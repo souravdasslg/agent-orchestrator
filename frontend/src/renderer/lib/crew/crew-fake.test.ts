@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCrewFake } from "./crew-fake";
 
 const PROJECT = "notes";
@@ -17,6 +17,10 @@ function seat(job: Awaited<ReturnType<typeof onlyJob>>, memberId: string) {
 }
 
 describe("crew fake engine", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("seeds the five default members, with writers and readers", async () => {
 		const members = await fake().listMembers(PROJECT);
 		expect(members.map((member) => `${member.name}:${member.access}`)).toEqual([
@@ -95,6 +99,38 @@ describe("crew fake engine", () => {
 		engine.step(1);
 		const room = await engine.getRoom(id, message.sequence);
 		expect(room[0]).toMatchObject({ author: { kind: "member", memberId: "builder" }, text: "Got it, on it." });
+	});
+
+	it("wakes the members a composer chip names, and a typed two-word name", async () => {
+		const engine = fake();
+		const { id } = await onlyJob(engine);
+		const crew = await engine.listMembers(PROJECT);
+		await engine.saveMembers(PROJECT, [...crew, { ...crew[2], id: "docs-writer", name: "Docs writer", position: 5 }]);
+		expect((await engine.post(id, "Please keep it small", ["qa", "nobody"])).mentions).toEqual(["qa"]);
+		expect((await engine.post(id, "@Docs writer add a note", [])).mentions).toEqual(["docs-writer"]);
+	});
+
+	it("tells the sidebar who is on the job, who is at work, and when a plan waits", async () => {
+		const engine = fake();
+		const [waiting] = await engine.status([PROJECT]);
+		expect(waiting).toMatchObject({ openJobs: 1, waitingForYou: true, working: 0 });
+		expect(waiting.members.map((member) => member.memberId)).toEqual(["captain", "designer", "builder", "qa"]);
+		await engine.approvePlan((await onlyJob(engine)).id);
+		const [running] = await engine.status([PROJECT]);
+		expect(running).toMatchObject({ waitingForYou: false, working: 2 });
+	});
+
+	it("runs its clock only while a job is moving", async () => {
+		vi.useFakeTimers();
+		const engine = createCrewFake({ autoAdvanceMs: 1_000, storage: null, initialScenario: "awaiting" });
+		await engine.listJobs(PROJECT);
+		expect(vi.getTimerCount()).toBe(0);
+		const job = await engine.createJob(PROJECT, "Fix the login timeout on slow networks");
+		expect(vi.getTimerCount()).toBe(1);
+		await vi.advanceTimersByTimeAsync(3_000);
+		expect((await engine.listJobs(PROJECT)).find((item) => item.id === job.id)?.phase).toBe("awaiting_approval");
+		expect(vi.getTimerCount()).toBe(0);
+		engine.dispose();
 	});
 
 	it("starts a job from a sentence with the writers who build and test", async () => {

@@ -11,21 +11,13 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { GitBranch } from "@/components/app-icons";
 import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
-import { crewUiEnabled } from "../../lib/crew/crew-flag";
+import { isOpenJob, membersOnJob } from "../../lib/crew/crew-jobs";
+import { crewAvailable, whenCrewUi } from "../../lib/crew/crew-scope";
 import { formatTimeCompact } from "../../lib/format-time";
-import type { CrewJob, CrewJobPhase, CrewMember } from "../../types/crew";
+import type { CrewJob, CrewMember } from "../../types/crew";
 import type { SessionStatus, WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
 import { ProductExternalLink } from "../ProductExternalLink";
 import { CrewFaceStack } from "./CrewFace";
-import { crewProjectEligible } from "./CrewSidebarRow";
-
-const CARD_ID_PREFIX = "crew-job:";
-
-const LANE: Partial<Record<CrewJobPhase, { column: KanbanColumn; status: SessionStatus }>> = {
-	planning: { column: "building", status: "working" },
-	awaiting_approval: { column: "needs_review", status: "needs_input" },
-	running: { column: "building", status: "working" },
-};
 
 export interface CrewBoardCards {
 	/** One board entry per open job, for the board's lanes. */
@@ -36,19 +28,32 @@ export interface CrewBoardCards {
 
 const NONE: CrewBoardCards = { sessions: [], render: () => null };
 
-/** The project's open crew jobs as board cards; empty when crews are off or the board is not a local project's. */
-export function useCrewBoardCards(projectId: string | undefined, hostId: string | undefined, workspace: WorkspaceSummary | undefined): CrewBoardCards {
-	const enabled = crewUiEnabled() && Boolean(projectId) && !hostId && workspace !== undefined && crewProjectEligible(workspace);
+/** The board's own fields for a job: its lane and status, read by the lanes and by the card alike. */
+function cardFields(job: CrewJob) {
+	const waiting = job.phase === "awaiting_approval";
+	return {
+		id: `crew-job:${job.id}`,
+		title: job.title,
+		branch: job.branch,
+		kanbanColumn: (waiting ? "needs_review" : "building") satisfies KanbanColumn,
+		status: (waiting ? "needs_input" : "working") satisfies SessionStatus,
+		provider: "claude-code",
+		updatedAt: job.updatedAt,
+	} as const;
+}
+
+function useCrewBoardCardsLive(projectId: string | undefined, hostId: string | undefined, workspace: WorkspaceSummary | undefined): CrewBoardCards {
+	const enabled = Boolean(projectId) && !hostId && crewAvailable(workspace);
 	const jobs = useCrewJobs(projectId ?? "", enabled);
 	const members = useCrewMembers(projectId ?? "", enabled);
 	return useMemo(() => {
 		if (!enabled || !workspace) return NONE;
-		const open = (jobs.data ?? []).filter((job) => LANE[job.phase]);
+		const open = (jobs.data ?? []).filter(isOpenJob);
 		if (open.length === 0) return NONE;
-		const byCardId = new Map(open.map((job) => [CARD_ID_PREFIX + job.id, job]));
 		const crew = members.data ?? [];
+		const byCardId = new Map<string, CrewJob>(open.map((job) => [cardFields(job).id, job]));
 		return {
-			sessions: open.map((job) => boardEntry(job, workspace)),
+			sessions: open.map((job) => ({ ...cardFields(job), workspaceId: workspace.id, workspaceName: workspace.name, kind: "worker", mode: "chat", runtimeConnected: false, prs: [] })),
 			render: (session) => {
 				const job = byCardId.get(session.id);
 				return job ? <CrewBoardCard job={job} members={crew} /> : null;
@@ -57,57 +62,36 @@ export function useCrewBoardCards(projectId: string | undefined, hostId: string 
 	}, [enabled, jobs.data, members.data, workspace]);
 }
 
-function boardEntry(job: CrewJob, workspace: WorkspaceSummary): WorkspaceSession {
-	const lane = LANE[job.phase] ?? { column: "building", status: "working" };
-	return {
-		id: CARD_ID_PREFIX + job.id,
-		workspaceId: workspace.id,
-		workspaceName: workspace.name,
-		title: job.title,
-		provider: "claude-code",
-		kind: "worker",
-		mode: "chat",
-		status: lane.status,
-		kanbanColumn: lane.column,
-		branch: job.branch,
-		runtimeConnected: false,
-		updatedAt: job.updatedAt,
-		prs: [],
-	};
+/** The project's open crew jobs as board cards; empty when crews are off or the board is not a local project's. */
+export const useCrewBoardCards: typeof useCrewBoardCardsLive = whenCrewUi(useCrewBoardCardsLive, () => NONE);
+
+/** The board's sessions with the crew's cards first; the same list while there are none. */
+export function withCrewCards(cards: CrewBoardCards, sessions: WorkspaceSession[]): WorkspaceSession[] {
+	return cards.sessions.length > 0 ? [...cards.sessions, ...sessions] : sessions;
 }
 
 export function CrewBoardCard({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
-	const lane = LANE[job.phase] ?? { column: "building" as const, status: "working" as const };
-	const onJob = members.filter((member) => job.seats.some((seat) => seat.memberId === member.id && !seat.standby));
 	const penHolder = job.pen ? members.find((member) => member.id === job.pen) : undefined;
 	return (
 		<div data-crew-board-card={job.id}>
 			<SessionCardView
 				branchIcon={<GitBranch aria-hidden="true" className="size-icon-2xs shrink-0" />}
 				externalLink={ProductExternalLink}
-				interactive
 				labels={{
 					formatTime: formatTimeCompact,
 					intakeIssue: (id) => t("shell.intakeIssue", { id }),
-					issue: (id) => t("shell.issueLink", { id }),
 					pr: prLabels(t),
 					updatedAt: (timestamp) => t("shell.lastMessageAt", { time: formatTimeCompact(timestamp) }),
 				}}
 				onOpen={() => void navigate({ to: "/projects/$projectId/crew", params: { projectId: job.projectId }, search: { job: job.id } })}
-				renderAvatar={() => <CrewFaceStack members={onJob} size="xs" ringClassName="ring-transparent" />}
+				renderAvatar={() => <CrewFaceStack members={membersOnJob(job, members)} ringClassName="ring-transparent" />}
 				session={{
-					id: CARD_ID_PREFIX + job.id,
-					title: job.title,
-					branch: job.branch,
-					kanbanColumn: lane.column,
-					provider: "claude-code",
-					status: lane.status,
+					...cardFields(job),
 					// The card's own status words, in the slot that replaces the board's
 					// phrase; a custom presentation would turn the needs-you tint off.
 					prMix: { lead: statusWords(job, penHolder?.name, t), detail: "" },
-					updatedAt: job.updatedAt,
 				}}
 			/>
 		</div>

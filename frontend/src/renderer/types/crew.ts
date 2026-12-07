@@ -115,7 +115,8 @@ export interface CrewRoomMessage {
 /** What the sidebar line needs for one project, read for all projects in one call. */
 export interface CrewProjectStatus {
 	projectId: string;
-	busy: Array<{ memberId: string; look: string; name: string; state: CrewSeatState }>;
+	/** How many members are at work on the project's open jobs. */
+	working: number;
 	/** A job is waiting for the user's yes. */
 	waitingForYou: boolean;
 	openJobs: number;

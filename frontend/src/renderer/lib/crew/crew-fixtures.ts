@@ -69,12 +69,10 @@ export const DEFAULT_CREW: readonly DefaultMember[] = [
 ];
 
 /** Members a plan adds when the request names no one: the writers who build and test. */
-export const PLAN_ADDS = ["builder", "qa"] as const;
+export const PLAN_ADDS: readonly string[] = ["builder", "qa"];
 
 /** The sample request the preview opens with. */
 export const SAMPLE_JOB_TEXT = "Dark mode for the editor. Design: https://www.figma.com/design/EXAMPLE/editor?node-id=4-21";
-
-export const SAMPLE_JOB_TITLE = "Dark mode for the editor";
 
 export const SAMPLE_PLAN = {
 	summary: "Here's the plan:",
@@ -86,7 +84,8 @@ export const SAMPLE_PLAN = {
 	],
 };
 
-type SeatChange = { state: CrewSeatState; doing?: string };
+/** What a member is doing after a beat. */
+export type SeatChange = { state: CrewSeatState; doing?: string };
 
 /** One beat of the scripted job, played after the user approves the plan. */
 export interface CrewScriptBeat {

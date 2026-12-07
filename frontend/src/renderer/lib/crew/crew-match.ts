@@ -1,19 +1,13 @@
 // Fork addition (Crew). Picks the members a request calls for before the
 // Captain reads it: a Figma link brings in the Designer, "test" brings in QA.
+import { splitComposerLinks } from "../../components/chat/composerLinks";
+import { continuesMentionName } from "../cloud-mentions";
 import type { CrewLink, CrewMember } from "../../types/crew";
 
-const URL_PATTERN = /https?:\/\/[^\s<>"')\]]+/gi;
-
+/** The request's web links, each once, in order (the composer's own link rules). */
 export function linksIn(text: string): CrewLink[] {
-	const seen = new Set<string>();
-	const links: CrewLink[] = [];
-	for (const match of text.matchAll(URL_PATTERN)) {
-		const url = match[0].replace(/[.,;:!?]+$/, "");
-		if (seen.has(url)) continue;
-		seen.add(url);
-		links.push({ url, kind: linkKind(url) });
-	}
-	return links;
+	const urls = new Set(splitComposerLinks(text).flatMap((segment) => (segment.href ? [segment.href] : [])));
+	return [...urls].map((url) => ({ url, kind: linkKind(url) }));
 }
 
 function linkKind(url: string): CrewLink["kind"] {
@@ -28,37 +22,64 @@ function linkKind(url: string): CrewLink["kind"] {
 	return "other";
 }
 
-/**
- * The members whose "call me when" hints appear in the request, in roster
- * order. The Captain is not returned: it leads every job anyway. A hint
- * matches a whole word, with or without an ending ("tests", "fixed",
- * "adding"), or anywhere when it contains a dot (a domain).
- */
-export function membersCalledBy(text: string, members: readonly CrewMember[]): CrewMember[] {
-	return members.filter((member) => member.role !== "captain" && hintCalling(text, member) !== undefined);
+/** A member the request calls in, the hint that did it, and the link the hint was found in, when a link did. */
+export interface CrewCall {
+	member: CrewMember;
+	hint: string;
+	link?: CrewLink;
 }
 
-/** The first of the member's hints the request matches, if any. */
-export function hintCalling(text: string, member: Pick<CrewMember, "callWhen">): string | undefined {
+/**
+ * The members whose "call me when" hints appear in the request, in roster
+ * order, each with the first hint that matched. The Captain is not returned:
+ * it leads every job anyway. A hint matches a whole word, with or without an
+ * ending ("tests", "fixed", "adding"), or anywhere when it contains a dot (a
+ * domain); a domain inside one of the request's links names that link.
+ */
+export function callsFor(text: string, members: readonly CrewMember[]): CrewCall[] {
 	const haystack = text.toLowerCase();
-	return member.callWhen.find((hint) => hintMatches(haystack, hint));
+	const links = linksIn(text);
+	return members.flatMap((member) => {
+		if (member.role === "captain") return [];
+		const hint = member.callWhen.find((item) => hintMatches(haystack, item));
+		if (hint === undefined) return [];
+		const domain = hint.trim().toLowerCase();
+		const link = domain.includes(".") ? links.find((item) => item.url.toLowerCase().includes(domain)) : undefined;
+		return [{ member, hint, link }];
+	});
 }
+
+/** Word hints compiled once each; a roster has a handful. */
+const WORD_HINTS = new Map<string, RegExp>();
 
 function hintMatches(haystack: string, rawHint: string): boolean {
 	const hint = rawHint.trim().toLowerCase();
 	if (!hint) return false;
 	if (hint.includes(".")) return haystack.includes(hint);
-	const escaped = hint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	return new RegExp(`(^|[^a-z0-9])${escaped}(s|es|ed|ing)?([^a-z0-9]|$)`).test(haystack);
+	let pattern = WORD_HINTS.get(hint);
+	if (!pattern) {
+		const escaped = hint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		pattern = new RegExp(`(^|[^a-z0-9])${escaped}(s|es|ed|ing)?([^a-z0-9]|$)`);
+		WORD_HINTS.set(hint, pattern);
+	}
+	return pattern.test(haystack);
 }
 
-/** "@Builder" and "@qa" in a post name members by their name, any case. */
+/**
+ * The members a post names with "@", by name or id, any case, each once:
+ * "@builder", "@QA" and "@Docs writer". As in the composer, an @ starts the
+ * text or follows a space, and the longest name wins.
+ */
 export function mentionsIn(text: string, members: readonly CrewMember[]): string[] {
+	const lower = text.toLowerCase();
+	const names = members
+		.flatMap((member) => [{ name: member.name.toLowerCase(), id: member.id }, { name: member.id, id: member.id }])
+		.sort((a, b) => b.name.length - a.name.length);
 	const ids: string[] = [];
-	for (const match of text.matchAll(/@([\p{L}\p{N}_-]+)/gu)) {
-		const name = match[1].toLowerCase();
-		const member = members.find((item) => item.name.toLowerCase() === name || item.id === name);
-		if (member && !ids.includes(member.id)) ids.push(member.id);
+	for (let at = lower.indexOf("@"); at >= 0; at = lower.indexOf("@", at + 1)) {
+		if (at > 0 && !/\s/.test(lower.charAt(at - 1))) continue;
+		const hit = names.find(({ name }) => lower.startsWith(name, at + 1) && !continuesMentionName(lower, at + 1 + name.length));
+		if (hit && !ids.includes(hit.id)) ids.push(hit.id);
 	}
 	return ids;
 }

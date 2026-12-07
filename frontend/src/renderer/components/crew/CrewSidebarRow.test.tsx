@@ -1,8 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrewProjectStatus } from "../../types/crew";
-import { CLOUD_PROJECT_KIND, STANDALONE_WORKSPACE_ID } from "../../types/workspace";
-import { crewProjectEligible, CrewSidebarRow } from "./CrewSidebarRow";
+import { CrewSidebarRow } from "./CrewSidebarRow";
 
 const navigate = vi.fn();
 let pathname = "/projects/notes";
@@ -19,7 +18,7 @@ const members = [
 ];
 
 function status(overrides: Partial<CrewProjectStatus> = {}): CrewProjectStatus {
-	return { projectId: "notes", busy: [], waitingForYou: false, openJobs: 1, members, ...overrides };
+	return { projectId: "notes", working: 0, waitingForYou: false, openJobs: 1, members, ...overrides };
 }
 
 describe("the Crew line in the sidebar", () => {
@@ -34,19 +33,8 @@ describe("the Crew line in the sidebar", () => {
 		expect(document.querySelectorAll("[data-crew-face]")).toHaveLength(3);
 	});
 
-	it("counts the members at work, not those waiting", () => {
-		render(
-			<CrewSidebarRow
-				projectId="notes"
-				projectName="Notes"
-				status={status({ busy: [
-					{ memberId: "captain", look: "violet.conductor", name: "Captain", state: "working" },
-					{ memberId: "builder", look: "orange.drummer", name: "Builder", state: "working" },
-					{ memberId: "qa", look: "teal.listener", name: "QA", state: "waiting" },
-				] })}
-				tree
-			/>,
-		);
+	it("says how many members are at work", () => {
+		render(<CrewSidebarRow projectId="notes" projectName="Notes" status={status({ working: 2 })} tree />);
 		expect(screen.getByRole("button").textContent).toContain("2 busy");
 	});
 
@@ -60,15 +48,5 @@ describe("the Crew line in the sidebar", () => {
 		pathname = "/projects/notes/crew";
 		rerender(<CrewSidebarRow projectId="notes" projectName="Notes" status={status()} tree />);
 		expect(screen.getByRole("button", { name: "Open the crew for Notes" }).getAttribute("aria-current")).toBe("page");
-	});
-
-	it("belongs only to local projects with a repository", () => {
-		const local = { id: "notes", name: "Notes" };
-		expect(crewProjectEligible(local)).toBe(true);
-		expect(crewProjectEligible({ ...local, id: STANDALONE_WORKSPACE_ID })).toBe(false);
-		expect(crewProjectEligible({ ...local, standaloneAgent: true })).toBe(false);
-		expect(crewProjectEligible({ ...local, hostId: "studio-mac" })).toBe(false);
-		expect(crewProjectEligible({ ...local, kind: CLOUD_PROJECT_KIND })).toBe(false);
-		expect(crewProjectEligible({ ...local, shared: { role: "viewer" } as never })).toBe(false);
 	});
 });

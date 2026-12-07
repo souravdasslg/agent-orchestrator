@@ -1,13 +1,14 @@
 // Fork addition (Crew). /projects/<id>/crew?job=<id>: a crew job's room. With
-// no job given it opens the project's newest job. Browser preview only for
-// now; anywhere else it returns to the project board.
+// no job given it opens the job waiting for the user's yes, else the newest
+// open one, else the newest. Browser preview only for now; anywhere else, and
+// for a project that can't have a crew, it returns to the project board.
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CrewRoom } from "../components/crew/CrewRoom";
 import { PageTopbar } from "../components/PageTopbar";
-import { useCrewJobs } from "../hooks/useCrew";
+import { useCrewAvailable, useCrewJobs } from "../hooks/useCrew";
 import { useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
-import { crewUiEnabled } from "../lib/crew/crew-flag";
+import { jobToOpen } from "../lib/crew/crew-jobs";
 
 type CrewSearch = { job?: string };
 
@@ -18,8 +19,10 @@ export const Route = createFileRoute("/_shell/projects/$projectId_/crew")({
 
 function CrewRoute() {
 	const { projectId } = Route.useParams();
-	if (!crewUiEnabled()) return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
-	return <CrewRouteBody projectId={projectId} />;
+	const available = useCrewAvailable(projectId);
+	if (available === false) return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
+	// Nothing to draw for the moment the project list takes to load.
+	return available ? <CrewRouteBody projectId={projectId} /> : null;
 }
 
 function CrewRouteBody({ projectId }: { projectId: string }) {
@@ -27,7 +30,7 @@ function CrewRouteBody({ projectId }: { projectId: string }) {
 	const { job: jobId } = Route.useSearch();
 	const workspaces = useWorkspaceQuery();
 	const jobs = useCrewJobs(projectId);
-	const job = jobs.data?.find((item) => item.id === jobId) ?? jobs.data?.[0];
+	const job = jobs.data?.find((item) => item.id === jobId) ?? jobToOpen(jobs.data ?? []);
 	const projectName = workspaces.data?.find((item) => item.id === projectId)?.name ?? projectId;
 	if (job) return <CrewRoom key={job.id} job={job} projectName={projectName} />;
 	return (

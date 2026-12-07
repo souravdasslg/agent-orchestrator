@@ -587,7 +587,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 				// new send meets a target that takes none.
 				holdAttachments={!task.isCloudProject || Boolean(cloudFiles) || Boolean(pendingLaunch)}
 				cloudAttachments={cloudFiles}
-				attachmentsRefusal={pendingLaunch ? undefined : attachmentsRefusal}
+				attachmentsRefusal={pendingLaunch ? undefined : crewStart?.attachmentsRefusal ?? attachmentsRefusal}
 				onHeldAttachmentsChange={onHeldAttachmentsChange}
 				onStageAttachments={workspaceReady ? stagePrepared : undefined}
 				filePaths={workspaceFiles.data?.paths}

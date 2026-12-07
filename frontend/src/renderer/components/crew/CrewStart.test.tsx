@@ -85,11 +85,10 @@ describe("the start screen's Crew chip", () => {
 		expect(navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/crew", params: { projectId: PROJECT }, search: { job: job.id } });
 	});
 
-	it("refuses files, which can't go to the crew yet", async () => {
-		const { fake, start } = renderStart();
+	it("has the composer hold files, which can't go to the crew yet", async () => {
+		const { start } = renderStart();
 		await screen.findByTestId("crew-start-chip");
-		await expect(start()?.send?.(FIGMA, [{ mimeType: "image/png", data: "" }])).rejects.toThrow("Files can't go to the crew yet");
-		expect(await fake.listJobs(PROJECT)).toEqual([]);
+		expect(start()?.attachmentsRefusal).toBe("Files can't go to the crew yet");
 	});
 
 	it("hands the send back to the page when One agent is picked, and remembers it", async () => {
@@ -98,6 +97,7 @@ describe("the start screen's Crew chip", () => {
 		fireEvent.click(await screen.findByRole("menuitemradio", { name: /One agent/ }));
 		await waitFor(() => expect(screen.getByTestId("crew-start-chip").dataset.crewSendTo).toBe("agent"));
 		expect(start()?.send).toBeUndefined();
+		expect(start()?.attachmentsRefusal).toBeUndefined();
 		type(start, FIGMA);
 		expect(screen.queryByTestId("crew-start-joining")).toBeNull();
 		expect(localStorage.getItem("ao.crew.sendTo")).toBe("agent");
@@ -111,7 +111,8 @@ describe("the start screen's Crew chip", () => {
 	});
 
 	it("is absent on Report a problem", async () => {
-		renderStart(true);
+		const { start } = renderStart(true);
 		expect(await screen.findByTestId("no-crew")).toBeTruthy();
+		expect(start()).toBeNull();
 	});
 });

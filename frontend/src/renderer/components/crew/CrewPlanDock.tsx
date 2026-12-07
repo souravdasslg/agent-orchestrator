@@ -56,7 +56,7 @@ export function CrewPlanDock({ captainName, approving, onApprove, onChange }: {
 						className="min-h-9 flex-1 resize-none text-sm"
 						onChange={(event) => setDraft(event.target.value)}
 						onKeyDown={(event) => {
-							if (event.key === "Enter" && !event.shiftKey) {
+							if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
 								event.preventDefault();
 								event.currentTarget.form?.requestSubmit();
 							}

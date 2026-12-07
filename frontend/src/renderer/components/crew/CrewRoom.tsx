@@ -2,12 +2,14 @@
 // screen: the session tab strip with the job as its tab, the real chat
 // (ChatWorkspace) fed the room as a conversation, and the side panel rail with
 // a Crew tab beside the usual four. Browser preview only for now.
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionInspectorShellView, inspectorEmptyClass, type InspectorTab, type InspectorView } from "@aoagents/product-ui";
 import { ArrowRight, Check, CheckWaves, Folder, List, Users } from "@/components/app-icons";
 import { useApproveCrewPlan, useCrewMembers, useCrewRoom, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeometry";
+import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
+import { captainOf, membersOnJob } from "../../lib/crew/crew-jobs";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact } from "../../lib/format-time";
@@ -15,13 +17,13 @@ import { cn } from "../../lib/utils";
 import { sidebarOccupiesLayout, useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import { SessionPaneTab, SessionTabSlot } from "../CenterPane";
+import { useNow } from "../approvals/ApprovalPrompt";
 import { ChatWorkspace } from "../chat/ChatWorkspace";
-import type { ComposerMention } from "../../lib/cloud-mentions";
 import type { ComposerMentionSource } from "../chat/ChatComposer";
+import { TRIGGER_CLASS } from "../chat/TurnSettingsBar";
 import { BrowserIcon } from "../icons";
 import { SessionTabsTopbar } from "../PageTopbar";
 import { SessionInspectorRail, inspectorSizing } from "../SessionInspectorRail";
-import { GHOST_PILL_CLASS } from "../ui/button";
 import { CrewFace, CrewFaceStack } from "./CrewFace";
 import { type CrewMessageDecorator, CrewMessageSlot } from "./CrewMessageSlot";
 import { CrewPanel } from "./CrewPanel";
@@ -45,14 +47,15 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 
 	const crew = useMemo(() => members.data ?? [], [members.data]);
 	const messages = useMemo(() => room.data ?? [], [room.data]);
-	const snapshot = useMemo(() => crewRoomSnapshot(job, messages, crew), [crew, job, messages]);
-	const onJob = useMemo(() => crew.filter((member) => job.seats.some((seat) => seat.memberId === member.id && !seat.standby)), [crew, job.seats]);
-	const captain = crew.find((member) => member.role === "captain");
+	const snapshot = useMemo(() => crewRoomSnapshot(job.id, job.title, messages, crew), [crew, job.id, job.title, messages]);
+	const onJob = useMemo(() => membersOnJob({ seats: job.seats }, crew), [crew, job.seats]);
+	const captain = captainOf(crew);
 	const decorate = useMessageDecorator(messages, crew);
 
+	// The composer's chips already read "@Name" in the text; their ids tell the engine whom to wake.
 	const send = useCallback(async (text: string, _attachments?: unknown, _clientMessageId?: string, _excerpts?: unknown, _files?: unknown, _display?: string, mentions?: ComposerMention[]) => {
-		await post.mutateAsync(withMentions(text, mentions ?? [], crew));
-	}, [crew, post]);
+		await post.mutateAsync({ text, mentions: mentions?.map((mention) => mention.id) });
+	}, [post]);
 
 	const mentionSource = useMemo<ComposerMentionSource>(() => ({
 		onQuery: () => undefined,
@@ -74,7 +77,7 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 			captainName={captain.name}
 			approving={approve.isPending}
 			onApprove={() => approve.mutate(job.id)}
-			onChange={(text) => post.mutateAsync(`@${captain.name} ${text}`)}
+			onChange={(text) => post.mutateAsync({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id] })}
 		/>
 	) : undefined;
 
@@ -154,8 +157,8 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 function CrewChip({ members }: { members: readonly CrewMember[] }) {
 	const { t } = useTranslation();
 	return (
-		<span className={cn("inline-flex h-7 items-center gap-1.5 rounded-lg bg-transparent px-2 text-label! leading-4 text-foreground", GHOST_PILL_CLASS)} data-testid="crew-composer-chip">
-			<CrewFaceStack members={members} size="xs" max={4} ringClassName="ring-surface" />
+		<span className={cn("inline-flex items-center", TRIGGER_CLASS, "gap-1.5 px-2 text-foreground")} data-testid="crew-composer-chip">
+			<CrewFaceStack members={members} max={4} ringClassName="ring-surface" />
 			{t("crew.room.chip")}
 		</span>
 	);
@@ -163,19 +166,19 @@ function CrewChip({ members }: { members: readonly CrewMember[] }) {
 
 /**
  * Face and name above each member's message; under it, where the pen went
- * (a handoff) or that the user approved the plan that message laid out.
+ * (a handoff) or that the user approved the plan it laid out.
  */
 function useMessageDecorator(messages: readonly CrewRoomMessage[], members: readonly CrewMember[]): CrewMessageDecorator {
 	const { t } = useTranslation();
-	const now = useMinuteClock();
 	return useMemo(() => {
 		const byId = new Map(members.map((member) => [member.id, member]));
 		const posts = new Map(messages.map((message) => [message.id, message]));
-		const approvedAfter = new Map<string, CrewRoomMessage>();
-		let lastMember: string | undefined;
+		// An approval is drawn under the plan it approved: the last plan before it.
+		const approvals = new Map<string, CrewRoomMessage>();
+		let plan: string | undefined;
 		for (const message of messages) {
-			if (message.kind === "approval" && lastMember) approvedAfter.set(lastMember, message);
-			else if (message.author.kind === "member") lastMember = message.id;
+			if (message.kind === "plan") plan = message.id;
+			else if (message.kind === "approval" && plan) approvals.set(plan, message);
 		}
 		return (messageId) => {
 			const message = posts.get(messageId);
@@ -183,15 +186,15 @@ function useMessageDecorator(messages: readonly CrewRoomMessage[], members: read
 			const author = byId.get(message.author.memberId);
 			if (!author) return undefined;
 			const handoffTo = message.handoff ? byId.get(message.handoff.toId) : undefined;
-			const approval = approvedAfter.get(messageId);
-			const calledIn = author.role === "captain" && message.kind === "post" && message.mentions.length > 0 ? message.mentions.length : 0;
+			const approval = approvals.get(messageId);
+			const calledIn = author.role === "captain" && message.kind === "post" ? message.mentions.length : 0;
 			return {
 				header: (
 					<p className="mb-1 mt-3 flex items-center gap-2 text-control text-muted-foreground" data-crew-author={author.id}>
 						<CrewFace member={author} size="xs" />
 						<span className="font-medium text-foreground">{author.name}</span>
 						{calledIn > 0 ? <span>{t("crew.room.calledIn", { n: calledIn })}</span> : null}
-						<time className="text-xs text-passive" dateTime={message.createdAt}>{formatTimeCompact(message.createdAt, { now })}</time>
+						<CrewTime at={message.createdAt} />
 					</p>
 				),
 				footer: handoffTo || approval ? (
@@ -208,31 +211,18 @@ function useMessageDecorator(messages: readonly CrewRoomMessage[], members: read
 							<p className="flex items-center gap-2 text-control text-muted-foreground" data-crew-approval="">
 								<Check aria-hidden="true" className="size-3 text-success" />
 								{t("crew.room.approved")}
-								<time className="text-xs text-passive" dateTime={approval.createdAt}>{formatTimeCompact(approval.createdAt, { now })}</time>
+								<CrewTime at={approval.createdAt} />
 							</p>
 						) : null}
 					</div>
 				) : undefined,
 			};
 		};
-	}, [members, messages, now, t]);
+	}, [members, messages, t]);
 }
 
-/** The time, moved on once a minute, so "just now" ages in a quiet room. */
-function useMinuteClock(): number {
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-		return () => window.clearInterval(timer);
-	}, []);
-	return now;
-}
-
-/** A mention chip's member, written into the text as "@Name" if the text does not already say so. */
-function withMentions(text: string, mentions: readonly ComposerMention[], members: readonly CrewMember[]): string {
-	const names = mentions.flatMap((mention) => {
-		const member = members.find((item) => item.id === mention.id);
-		return member && !text.toLowerCase().includes(`@${member.name.toLowerCase()}`) ? [`@${member.name}`] : [];
-	});
-	return names.length > 0 ? `${names.join(" ")} ${text}` : text;
+/** A message's time, moved on once a minute so "just now" ages in a quiet room; only the label redraws. */
+function CrewTime({ at }: { at: string }) {
+	const now = useNow(60_000);
+	return <time className="text-xs text-passive" dateTime={at}>{formatTimeCompact(at, { now })}</time>;
 }

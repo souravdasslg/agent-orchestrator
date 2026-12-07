@@ -5,6 +5,7 @@
 import { createContext, useContext } from "react";
 import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRoomMessage } from "../../types/crew";
 import type { CrewFake } from "./crew-fake";
+import { readCrewPref } from "./crew-prefs";
 
 export interface CrewClient {
 	listMembers(projectId: string): Promise<CrewMember[]>;
@@ -21,7 +22,8 @@ export interface CrewClient {
 	createJob(projectId: string, text: string): Promise<CrewJob>;
 	/** Only the user can approve a plan; a message from an agent never does. */
 	approvePlan(jobId: string): Promise<CrewJob>;
-	post(jobId: string, text: string): Promise<CrewRoomMessage>;
+	/** The user's post; mentions are the member ids its @ chips name (typed @names count too). */
+	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
 }
 
 declare global {
@@ -44,11 +46,7 @@ function loadPreviewFake(): Promise<CrewFake> {
 
 /** Tests turn the clock off with localStorage "ao.crew.autoplay" = "0" and step by hand. */
 function autoAdvanceMs(): number | null {
-	try {
-		return globalThis.localStorage?.getItem("ao.crew.autoplay") === "0" ? null : 2_500;
-	} catch {
-		return 2_500;
-	}
+	return readCrewPref("ao.crew.autoplay") === "0" ? null : 2_500;
 }
 
 /** The preview's client: every call waits for the fake engine to load once. */

@@ -5,14 +5,14 @@ import { describe, expect, it } from "vitest";
 import { BOT_CHARACTERS, BOT_COLORS, botLookToken } from "../../lib/bot-palette";
 import { CrewFace, CrewFaceStack, type CrewFaceSize } from "./CrewFace";
 
-const SIZES: Record<CrewFaceSize, string> = { xs: "size-4", sm: "size-5", md: "size-8", lg: "size-12", xl: "size-24" };
+const SIZES: Record<CrewFaceSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
 const CREW_SOURCES = ["src/renderer/components/crew", "src/renderer/lib/crew"];
 
 describe("crew faces", () => {
 	it("draws every character at every size", () => {
 		for (const character of BOT_CHARACTERS) {
 			for (const [size, sizeClass] of Object.entries(SIZES) as Array<[CrewFaceSize, string]>) {
-				const { container, unmount } = render(<CrewFace member={{ look: botLookToken(BOT_COLORS[0], character), name: character }} size={size} />);
+				const { container, unmount } = render(<CrewFace member={{ look: botLookToken(BOT_COLORS[0], character) }} size={size} />);
 				const face = container.querySelector("svg");
 				expect(face?.dataset.crewFace).toBe(character);
 				expect(face?.getAttribute("class")).toContain(sizeClass);
@@ -25,7 +25,7 @@ describe("crew faces", () => {
 	});
 
 	it("paints from the palette and crew tokens only", () => {
-		const { container } = render(<CrewFace member={{ look: "pink.arranger", name: "Designer" }} size="md" />);
+		const { container } = render(<CrewFace member={{ look: "pink.arranger" }} size="md" />);
 		const paints = [...container.querySelectorAll<SVGElement>("svg *")].flatMap((node) => [node.style.fill, node.style.stroke]).filter((paint) => paint && paint !== "none");
 		expect(paints.length).toBeGreaterThan(0);
 		for (const paint of paints) expect(paint).toMatch(/var\(--/);

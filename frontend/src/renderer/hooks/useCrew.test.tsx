@@ -28,30 +28,34 @@ describe("crew hooks", () => {
 
 	it("refreshes the job list and the sidebar status once a job starts", async () => {
 		const { wrapper } = setup();
-		const { result } = renderHook(() => ({ jobs: useCrewJobs(PROJECT), status: useCrewStatus([PROJECT]), create: useCreateCrewJob(PROJECT) }), { wrapper });
+		const { result } = renderHook(() => ({ jobs: useCrewJobs(PROJECT), status: useCrewStatus(PROJECT), create: useCreateCrewJob(PROJECT) }), { wrapper });
 		await waitFor(() => expect(result.current.jobs.data).toEqual([]));
 		await act(async () => {
 			await result.current.create.mutateAsync("Dark mode for the editor");
 		});
 		await waitFor(() => expect(result.current.jobs.data).toHaveLength(1));
-		await waitFor(() => expect(result.current.status.data?.get(PROJECT)?.openJobs).toBe(1));
+		await waitFor(() => expect(result.current.status.data?.openJobs).toBe(1));
 	});
 
-	it("shows the room's new messages after an approval and a post", async () => {
+	it("shows the room's new messages after an approval and a post, and leaves the roster alone", async () => {
 		const { fake, wrapper } = setup();
 		const job = await fake.createJob(PROJECT, "Dark mode for the editor");
 		fake.step(3);
 		expect((await fake.listJobs(PROJECT))[0].phase).toBe("awaiting_approval");
-		const { result } = renderHook(() => ({ room: useCrewRoom(job.id), approve: useApproveCrewPlan(), post: usePostToCrewRoom(job.id) }), { wrapper });
+		const rosterReads = vi.spyOn(fake, "listMembers");
+		const { result } = renderHook(() => ({ members: useCrewMembers(PROJECT), room: useCrewRoom(job.id), approve: useApproveCrewPlan(), post: usePostToCrewRoom(job.id) }), { wrapper });
 		await waitFor(() => expect(result.current.room.data).toBeDefined());
+		await waitFor(() => expect(result.current.members.data).toBeDefined());
 		const before = result.current.room.data?.length ?? 0;
 		await act(async () => {
 			await result.current.approve.mutateAsync(job.id);
-			await result.current.post.mutateAsync("@Builder keep it small");
+			// A composer chip names QA by id; "@Builder" is typed.
+			await result.current.post.mutateAsync({ text: "@Builder keep it small", mentions: ["qa"] });
 		});
 		await waitFor(() => expect(result.current.room.data?.length).toBeGreaterThan(before));
 		expect(result.current.room.data?.map((message) => message.kind)).toContain("approval");
-		expect(result.current.room.data?.at(-1)?.mentions).toEqual(["builder"]);
+		expect(result.current.room.data?.at(-1)?.mentions).toEqual(["qa", "builder"]);
+		expect(rosterReads).toHaveBeenCalledTimes(1);
 	});
 
 	it("reads .claude/agents only once the import list opens", async () => {

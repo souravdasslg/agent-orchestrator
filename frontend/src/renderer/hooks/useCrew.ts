@@ -1,86 +1,66 @@
 // Fork addition (Crew). Queries and actions for the Crew screens. They poll
-// until the daemon has a live crew event to invalidate ["crew"] with.
+// until the daemon has a live crew event to invalidate them with.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CrewMember } from "../types/crew";
-import { useCrewClient } from "../lib/crew/crew-client";
+import { type CrewClient, useCrewClient } from "../lib/crew/crew-client";
+import { crewAvailable, whenCrewUi } from "../lib/crew/crew-scope";
+import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
+import { useWorkspaceQuery } from "./useWorkspaceQuery";
 
 export const crewQueryRoot = ["crew"] as const;
+
+/** What each crew query reads; an action names the ones it changes. */
+type CrewRead = "members" | "status" | "jobs" | "room" | "agent-files";
+
+const crewKey = (read: CrewRead, id: string) => [...crewQueryRoot, read, id] as const;
+
+/**
+ * A polled read. The poll keeps it fresh, so it arms no stale timer between
+ * polls (as the workspace query does); a screen that mounts later still
+ * fetches data older than one poll.
+ */
+function polled(intervalMs: number) {
+	return { refetchInterval: intervalMs, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: refetchWhenOlderThan(intervalMs) };
+}
 
 export function useCrewMembers(projectId: string, enabled = true) {
 	const client = useCrewClient();
 	return useQuery({
-		queryKey: [...crewQueryRoot, "members", projectId],
+		queryKey: crewKey("members", projectId),
 		queryFn: () => client.listMembers(projectId),
 		enabled,
 		staleTime: 5_000,
 	});
 }
 
-/** One batch read for every project row in the sidebar. */
-export function useCrewStatus(projectIds: readonly string[], enabled = true) {
+/** The sidebar line's status for one project. */
+export function useCrewStatus(projectId: string, enabled = true) {
 	const client = useCrewClient();
-	const ids = [...projectIds].sort();
 	return useQuery({
-		queryKey: [...crewQueryRoot, "status", ids],
-		queryFn: () => client.status(ids),
-		enabled: enabled && ids.length > 0,
-		select: (statuses) => new Map(statuses.map((status) => [status.projectId, status])),
-		refetchInterval: 2_500,
-		staleTime: 1_000,
+		queryKey: crewKey("status", projectId),
+		queryFn: async () => (await client.status([projectId]))[0],
+		enabled,
+		...polled(2_500),
 	});
 }
 
 export function useCrewJobs(projectId: string, enabled = true) {
 	const client = useCrewClient();
 	return useQuery({
-		queryKey: [...crewQueryRoot, "jobs", projectId],
+		queryKey: crewKey("jobs", projectId),
 		queryFn: () => client.listJobs(projectId),
 		enabled,
-		refetchInterval: 1_500,
-		staleTime: 500,
+		...polled(1_500),
 	});
 }
 
-export function useCrewRoom(jobId: string | undefined) {
+/** The room keeps polling after the job is done: replies to the user's @mentions still arrive. */
+export function useCrewRoom(jobId: string) {
 	const client = useCrewClient();
 	return useQuery({
-		queryKey: [...crewQueryRoot, "room", jobId ?? ""],
-		queryFn: () => client.getRoom(jobId ?? ""),
-		enabled: Boolean(jobId),
-		refetchInterval: 1_500,
-		staleTime: 500,
-	});
-}
-
-function useCrewInvalidate() {
-	const queryClient = useQueryClient();
-	return () => queryClient.invalidateQueries({ queryKey: crewQueryRoot });
-}
-
-export function useCreateCrewJob(projectId: string) {
-	const client = useCrewClient();
-	const invalidate = useCrewInvalidate();
-	return useMutation({
-		mutationFn: (text: string) => client.createJob(projectId, text),
-		onSuccess: invalidate,
-	});
-}
-
-export function useApproveCrewPlan() {
-	const client = useCrewClient();
-	const invalidate = useCrewInvalidate();
-	return useMutation({
-		mutationFn: (jobId: string) => client.approvePlan(jobId),
-		onSuccess: invalidate,
-	});
-}
-
-export function usePostToCrewRoom(jobId: string) {
-	const client = useCrewClient();
-	const invalidate = useCrewInvalidate();
-	return useMutation({
-		mutationFn: (text: string) => client.post(jobId, text),
-		onSuccess: invalidate,
+		queryKey: crewKey("room", jobId),
+		queryFn: () => client.getRoom(jobId),
+		...polled(1_500),
 	});
 }
 
@@ -88,17 +68,42 @@ export function usePostToCrewRoom(jobId: string) {
 export function useCrewAgentFiles(projectId: string, enabled: boolean) {
 	const client = useCrewClient();
 	return useQuery({
-		queryKey: [...crewQueryRoot, "agent-files", projectId],
+		queryKey: crewKey("agent-files", projectId),
 		queryFn: () => client.listAgentFiles(projectId),
 		enabled,
 	});
 }
 
-export function useSaveCrewMembers(projectId: string) {
+/** A crew action that refreshes only the reads it changes. */
+function useCrewAction<Arg, Result>(run: (client: CrewClient, arg: Arg) => Promise<Result>, changes: readonly CrewRead[]) {
 	const client = useCrewClient();
-	const invalidate = useCrewInvalidate();
+	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (members: CrewMember[]) => client.saveMembers(projectId, members),
-		onSuccess: invalidate,
+		mutationFn: (arg: Arg) => run(client, arg),
+		onSuccess: () => Promise.all(changes.map((read) => queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, read] }))),
 	});
 }
+
+export function useCreateCrewJob(projectId: string) {
+	return useCrewAction((client, text: string) => client.createJob(projectId, text), ["jobs", "status"]);
+}
+
+export function useApproveCrewPlan() {
+	return useCrewAction((client, jobId: string) => client.approvePlan(jobId), ["jobs", "room", "status"]);
+}
+
+export function usePostToCrewRoom(jobId: string) {
+	return useCrewAction((client, post: { text: string; mentions?: readonly string[] }) => client.post(jobId, post.text, post.mentions), ["jobs", "room"]);
+}
+
+export function useSaveCrewMembers(projectId: string) {
+	return useCrewAction((client, members: CrewMember[]) => client.saveMembers(projectId, members), ["members", "status"]);
+}
+
+function useCrewAvailableLive(projectId: string, enabled = true): boolean | undefined {
+	const workspaces = useWorkspaceQuery({ enabled }).data;
+	return workspaces ? crewAvailable(workspaces.find((workspace) => workspace.id === projectId)) : undefined;
+}
+
+/** Whether the project can have a crew here (crewAvailable), from the app's project list; undefined while it loads. */
+export const useCrewAvailable: typeof useCrewAvailableLive = whenCrewUi(useCrewAvailableLive, () => false);

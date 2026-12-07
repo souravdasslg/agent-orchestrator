@@ -20,13 +20,15 @@ import {
 	SAMPLE_AGENT_FILES,
 	SAMPLE_FIRST_WRITER,
 	SAMPLE_JOB_TEXT,
-	SAMPLE_JOB_TITLE,
 	SAMPLE_PLAN,
 	SAMPLE_RUNNING_BEATS,
 	SAMPLE_SCRIPT,
 	SAMPLE_TASKS,
+	type SeatChange,
 } from "./crew-fixtures";
-import { linksIn, membersCalledBy, mentionsIn } from "./crew-match";
+import { captainOf, isOpenJob, membersOnJob } from "./crew-jobs";
+import { callsFor, linksIn, mentionsIn } from "./crew-match";
+import { readCrewPref, writeCrewPref } from "./crew-prefs";
 
 /** What a called member waits on before the plan is approved. */
 const STARTS_AFTER_YES = "Starts after your yes";
@@ -39,13 +41,14 @@ export interface CrewFake extends CrewClient {
 	step(count?: number): void;
 	/** Replaces every known project's jobs with one sample job in this state. */
 	setScenario(scenario: CrewFakeScenario): void;
-	/** Stops the timer. */
+	/** Stops the clock. */
 	dispose(): void;
 }
 
 export interface CrewFakeOptions {
-	/** Plays a beat this often; null plays only on step(). */
+	/** Plays a beat this often while a job is moving; null plays only on step(). */
 	autoAdvanceMs?: number | null;
+	/** Where members are saved; the browser's localStorage when left out, nowhere when null. */
 	storage?: Pick<Storage, "getItem" | "setItem"> | null;
 	now?: () => Date;
 	/** The state a project's first read seeds. */
@@ -63,14 +66,16 @@ interface JobState {
 	waitingForPen: Array<{ memberId: string; doing?: string }>;
 }
 
-type SeatChange = Pick<CrewSeat, "state" | "doing">;
-
 const MEMBERS_KEY = (projectId: string) => `ao.crew.members.${projectId}`;
-const OPEN_PHASES = new Set(["planning", "awaiting_approval", "running"]);
+
+/** A job the clock moves: planning, at work, or owing the user a reply. A plan waiting for a yes stays put. */
+function moving(state: JobState): boolean {
+	return state.job.phase === "planning" || state.job.phase === "running" || state.replies.length > 0;
+}
 
 export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	const now = options.now ?? (() => new Date());
-	const storage = options.storage === undefined ? safeLocalStorage() : options.storage;
+	const storage = options.storage;
 	const initialScenario = options.initialScenario ?? "awaiting";
 	const members = new Map<string, CrewMember[]>();
 	const jobs = new Map<string, JobState>();
@@ -89,9 +94,9 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	}
 
 	function readSavedMembers(projectId: string): CrewMember[] | null {
+		const raw = readCrewPref(MEMBERS_KEY(projectId), storage);
+		if (!raw) return null;
 		try {
-			const raw = storage?.getItem(MEMBERS_KEY(projectId));
-			if (!raw) return null;
 			const parsed: unknown = JSON.parse(raw);
 			return Array.isArray(parsed) ? (parsed as CrewMember[]) : null;
 		} catch {
@@ -99,11 +104,16 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		}
 	}
 
+	function memberOf(state: JobState, memberId: string): CrewMember | undefined {
+		return crewFor(state.job.projectId).find((member) => member.id === memberId);
+	}
+
 	function seed(projectId: string) {
 		if (seeded.has(projectId)) return;
 		seeded.add(projectId);
 		crewFor(projectId);
 		if (initialScenario !== "empty") addSampleJob(projectId, initialScenario);
+		wake();
 	}
 
 	function jobsFor(projectId: string): JobState[] {
@@ -130,22 +140,18 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		return message;
 	}
 
-	function setSeat(state: JobState, memberId: string, seat: Partial<CrewSeat>) {
-		const existing = state.job.seats.find((item) => item.memberId === memberId);
-		if (existing) Object.assign(existing, seat);
-		else state.job.seats.push({ memberId, state: "idle", ...seat });
-		if (seat.state && seat.state !== "working" && seat.doing === undefined) {
-			const current = state.job.seats.find((item) => item.memberId === memberId);
-			if (current) delete current.doing;
+	function setSeat(state: JobState, memberId: string, change: Partial<CrewSeat>) {
+		let seat = state.job.seats.find((item) => item.memberId === memberId);
+		if (seat) Object.assign(seat, change);
+		else {
+			seat = { memberId, state: "idle", ...change };
+			state.job.seats.push(seat);
 		}
-	}
-
-	function nameOf(state: JobState, memberId: string): string {
-		return crewFor(state.job.projectId).find((member) => member.id === memberId)?.name ?? memberId;
+		if (change.state && change.state !== "working" && change.doing === undefined) delete seat.doing;
 	}
 
 	function isWriter(state: JobState, memberId: string): boolean {
-		return crewFor(state.job.projectId).find((member) => member.id === memberId)?.access === "writes";
+		return memberOf(state, memberId)?.access === "writes";
 	}
 
 	/** A writer starts working only with the pen; while another writer holds it, it waits its turn. */
@@ -154,7 +160,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			const holder = state.job.pen;
 			if (holder && holder !== memberId) {
 				if (!state.waitingForPen.some((item) => item.memberId === memberId)) state.waitingForPen.push({ memberId, doing: change.doing });
-				setSeat(state, memberId, { state: "idle", doing: `Next, after ${nameOf(state, holder)}` });
+				setSeat(state, memberId, { state: "idle", doing: `Next, after ${memberOf(state, holder)?.name ?? holder}` });
 				return;
 			}
 			state.job.pen = memberId;
@@ -183,23 +189,22 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		setSeat(state, next.memberId, { state: "working", doing: next.doing });
 	}
 
-	function startJob(projectId: string, text: string, title?: string): JobState {
+	function startJob(projectId: string, text: string): JobState {
 		const crew = crewFor(projectId);
-		const captain = crew.find((member) => member.role === "captain");
+		const captain = captainOf(crew);
 		const created = stamp();
-		const called = membersCalledBy(text, crew);
-		const links = linksIn(text);
-		const jobTitle = title ?? titleFrom(text);
+		const calls = callsFor(text, crew);
+		const title = titleFrom(text);
 		const state: JobState = {
 			job: {
 				id: newId("job"),
 				projectId,
-				title: jobTitle,
-				input: { text, links },
+				title,
+				input: { text, links: linksIn(text) },
 				phase: "planning",
 				seats: [],
 				tasks: [],
-				branch: branchFor(jobTitle),
+				branch: branchFor(title),
 				latestSequence: 0,
 				createdAt: created,
 				updatedAt: created,
@@ -211,14 +216,15 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		};
 		jobs.set(state.job.id, state);
 		post(state, { kind: "user" }, "post", text);
-		const byLink = called.filter((member) => member.callWhen.some((hint) => hint.includes(".") && links.some((link) => link.url.toLowerCase().includes(hint.toLowerCase()))));
+		const called = calls.map((call) => call.member);
+		const byLink = calls.filter((call) => call.link).map((call) => call.member);
 		const added = [
 			...called.filter((member) => !byLink.includes(member)),
-			...crew.filter((member) => (PLAN_ADDS as readonly string[]).includes(member.id) && !called.includes(member)),
+			...crew.filter((member) => PLAN_ADDS.includes(member.id) && !called.includes(member)),
 		];
 		if (captain) {
 			setSeat(state, captain.id, { state: "working", doing: "Reading the request" });
-			const linkName = links.some((link) => link.kind === "figma") ? "The Figma link" : "The link";
+			const linkName = calls.some((call) => call.link?.kind === "figma") ? "The Figma link" : "The link";
 			const parts = [
 				byLink.length > 0 ? `${linkName} calls in the ${joinNames(byLink.map((member) => member.name))}` : "",
 				added.length > 0 ? `${byLink.length > 0 ? "and " : ""}I'm adding the ${joinNames(added.map((member) => member.name))}` : "",
@@ -234,13 +240,14 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		return state;
 	}
 
+	/** The Captain writes the whole plan into its message, as an agent would; the job keeps the steps for the screens that list them. */
 	function proposePlan(state: JobState) {
-		const captain = crewFor(state.job.projectId).find((member) => member.role === "captain");
+		const captain = captainOf(crewFor(state.job.projectId));
 		state.job.plan = { ...SAMPLE_PLAN, steps: [...SAMPLE_PLAN.steps] };
 		state.job.phase = "awaiting_approval";
 		if (captain) {
 			setSeat(state, captain.id, { state: "waiting", doing: "Waiting for your yes" });
-			post(state, { kind: "member", memberId: captain.id }, "plan", SAMPLE_PLAN.summary);
+			post(state, { kind: "member", memberId: captain.id }, "plan", planText(SAMPLE_PLAN.summary, SAMPLE_PLAN.steps));
 		}
 	}
 
@@ -250,7 +257,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		state.job.phase = "running";
 		post(state, { kind: "user" }, "approval", "You approved the plan");
 		const crew = crewFor(state.job.projectId);
-		state.job.tasks = SAMPLE_TASKS.filter((task) => crew.some((member) => member.id === task.assignee)).map((task) => ({
+		state.job.tasks = SAMPLE_TASKS.filter((task) => memberOf(state, task.assignee)).map((task) => ({
 			id: `${state.job.id}-${task.key}`,
 			jobId: state.job.id,
 			title: task.title,
@@ -260,9 +267,9 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		}));
 		for (const seat of state.job.seats) if (seat.doing === STARTS_AFTER_YES) delete seat.doing;
 		for (const task of state.job.tasks) if (task.assigneeId) setSeat(state, task.assigneeId, { standby: false });
-		const captain = crew.find((member) => member.role === "captain");
+		const captain = captainOf(crew);
 		if (captain) setSeat(state, captain.id, { state: "working", doing: "Watching the room" });
-		if (crew.some((member) => member.id === SAMPLE_FIRST_WRITER && member.access === "writes")) state.job.pen = SAMPLE_FIRST_WRITER;
+		if (isWriter(state, SAMPLE_FIRST_WRITER)) state.job.pen = SAMPLE_FIRST_WRITER;
 		// The first writer starts on its own task the moment the user says yes.
 		const first = state.job.tasks.find((task) => task.assigneeId === state.job.pen);
 		if (first?.assigneeId) {
@@ -277,16 +284,15 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	}
 
 	function playBeat(state: JobState, beat: CrewScriptBeat) {
-		const crew = crewFor(state.job.projectId);
-		if (!crew.some((member) => member.id === beat.from)) return;
-		const mentions = (beat.mentions ?? []).filter((id) => crew.some((member) => member.id === id));
+		if (!memberOf(state, beat.from)) return;
+		const mentions = (beat.mentions ?? []).filter((id) => memberOf(state, id));
 		post(state, { kind: "member", memberId: beat.from }, beat.kind, beat.text, {
 			mentions,
 			...(beat.handoffTo ? { handoff: { toId: beat.handoffTo } } : {}),
 		});
-		if (beat.handoffTo && crew.some((member) => member.id === beat.handoffTo)) passPen(state, beat.handoffTo);
+		if (beat.handoffTo && memberOf(state, beat.handoffTo)) passPen(state, beat.handoffTo);
 		for (const [memberId, seat] of Object.entries(beat.seats ?? {})) {
-			if (crew.some((member) => member.id === memberId)) changeSeat(state, memberId, seat);
+			if (memberOf(state, memberId)) changeSeat(state, memberId, seat);
 		}
 		for (const [key, taskState] of Object.entries(beat.tasks ?? {})) {
 			const task = state.job.tasks.find((item) => item.id === `${state.job.id}-${key}`);
@@ -297,7 +303,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	function advance(state: JobState) {
 		const reply = state.replies.shift();
 		if (reply) {
-			post(state, { kind: "member", memberId: reply.memberId }, "post", reply.text, { mentions: [] });
+			post(state, { kind: "member", memberId: reply.memberId }, "post", reply.text);
 			return;
 		}
 		if (state.job.phase === "planning") {
@@ -305,12 +311,9 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			return;
 		}
 		if (state.job.phase !== "running") return;
+		// The last beat finishes the job, so a running job always has one left.
 		const beat = SAMPLE_SCRIPT[state.beat];
-		if (!beat) {
-			state.job.phase = "done";
-			state.job.updatedAt = stamp();
-			return;
-		}
+		if (!beat) return;
 		state.beat += 1;
 		playBeat(state, beat);
 		if (state.beat >= SAMPLE_SCRIPT.length) {
@@ -322,7 +325,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	}
 
 	function addSampleJob(projectId: string, scenario: Exclude<CrewFakeScenario, "empty">) {
-		const state = startJob(projectId, SAMPLE_JOB_TEXT, SAMPLE_JOB_TITLE);
+		const state = startJob(projectId, SAMPLE_JOB_TEXT);
 		proposePlan(state);
 		if (scenario === "awaiting") return;
 		approve(state);
@@ -330,92 +333,98 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		for (let index = 0; index < beats; index += 1) advance(state);
 	}
 
-	const timer = options.autoAdvanceMs ? setInterval(() => fake.step(), options.autoAdvanceMs) : null;
+	let clock: ReturnType<typeof setInterval> | null = null;
+
+	/** Runs the clock while some job is moving; it stops itself once none is, so an idle preview does no work. */
+	function wake() {
+		if (!options.autoAdvanceMs || clock || !anyMoving()) return;
+		clock = setInterval(() => {
+			fake.step();
+			if (!anyMoving()) sleep();
+		}, options.autoAdvanceMs);
+	}
+
+	function anyMoving(): boolean {
+		return [...jobs.values()].some(moving);
+	}
+
+	function sleep() {
+		if (clock) clearInterval(clock);
+		clock = null;
+	}
 
 	const fake: CrewFake = {
 		async listMembers(projectId) {
-			return clone(crewFor(projectId));
+			return structuredClone(crewFor(projectId));
 		},
 		async saveMembers(projectId, next) {
 			const ordered = next.map((member, position) => ({ ...member, projectId, position }));
 			members.set(projectId, ordered);
-			try {
-				storage?.setItem(MEMBERS_KEY(projectId), JSON.stringify(ordered));
-			} catch {
-				// A full or blocked storage keeps the change for this page only.
-			}
-			return clone(ordered);
+			writeCrewPref(MEMBERS_KEY(projectId), JSON.stringify(ordered), storage);
+			return structuredClone(ordered);
 		},
 		async listAgentFiles() {
-			return clone(SAMPLE_AGENT_FILES);
+			return structuredClone(SAMPLE_AGENT_FILES);
 		},
 		async status(projectIds) {
 			return projectIds.map((projectId) => statusFor(projectId));
 		},
 		async listJobs(projectId) {
-			return clone(jobsFor(projectId).map((state) => state.job).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+			return structuredClone(jobsFor(projectId).map((state) => state.job).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
 		},
 		async getRoom(jobId, afterSequence = 0) {
 			const state = jobs.get(jobId);
 			if (!state) throw new Error("Unknown crew job");
-			return clone(state.messages.filter((message) => message.sequence > afterSequence));
+			return structuredClone(state.messages.filter((message) => message.sequence > afterSequence));
 		},
 		async createJob(projectId, text) {
 			const trimmed = text.trim();
 			if (!trimmed) throw new Error("A crew job needs a request");
 			seed(projectId);
-			return clone(startJob(projectId, trimmed).job);
+			const state = startJob(projectId, trimmed);
+			wake();
+			return structuredClone(state.job);
 		},
 		async approvePlan(jobId) {
 			const state = jobs.get(jobId);
 			if (!state) throw new Error("Unknown crew job");
 			approve(state);
-			return clone(state.job);
+			wake();
+			return structuredClone(state.job);
 		},
-		async post(jobId, text) {
+		async post(jobId, text, mentionIds = []) {
 			const state = jobs.get(jobId);
 			if (!state) throw new Error("Unknown crew job");
 			const trimmed = text.trim();
 			if (!trimmed) throw new Error("A post needs text");
-			const crew = crewFor(state.job.projectId);
-			const mentions = mentionsIn(trimmed, crew);
+			// The composer's chips name members by id; a typed "@Name" counts too.
+			const mentions = [...new Set([...mentionIds.filter((id) => memberOf(state, id)), ...mentionsIn(trimmed, crewFor(state.job.projectId))])];
 			const message = post(state, { kind: "user" }, "post", trimmed, { mentions });
 			for (const memberId of mentions) state.replies.push({ memberId, text: "Got it, on it." });
-			return clone(message);
+			wake();
+			return structuredClone(message);
 		},
 		step(count = 1) {
 			for (let index = 0; index < count; index += 1) {
-				for (const state of jobs.values()) {
-					if (OPEN_PHASES.has(state.job.phase) || state.replies.length > 0) advance(state);
-				}
+				for (const state of jobs.values()) if (moving(state)) advance(state);
 			}
 		},
 		setScenario(scenario) {
-			const projectIds = new Set([...seeded]);
-			for (const [id, state] of jobs) if (projectIds.has(state.job.projectId)) jobs.delete(id);
-			for (const projectId of projectIds) if (scenario !== "empty") addSampleJob(projectId, scenario);
+			for (const [id, state] of jobs) if (seeded.has(state.job.projectId)) jobs.delete(id);
+			for (const projectId of seeded) if (scenario !== "empty") addSampleJob(projectId, scenario);
+			wake();
 		},
-		dispose() {
-			if (timer) clearInterval(timer);
-		},
+		dispose: sleep,
 	};
 
 	function statusFor(projectId: string): CrewProjectStatus {
 		const crew = crewFor(projectId);
-		const open = jobsFor(projectId).filter((state) => OPEN_PHASES.has(state.job.phase));
-		const busy = new Map<string, CrewProjectStatus["busy"][number]>();
-		for (const state of open) {
-			for (const seat of state.job.seats) {
-				if (seat.state !== "working" && seat.state !== "waiting") continue;
-				const member = crew.find((item) => item.id === seat.memberId);
-				if (!member || busy.has(member.id)) continue;
-				busy.set(member.id, { memberId: member.id, look: member.look, name: member.name, state: seat.state });
-			}
-		}
-		const onJob = crew.filter((member) => open.some((state) => state.job.seats.some((seat) => seat.memberId === member.id && !seat.standby)));
+		const open = jobsFor(projectId).filter((state) => isOpenJob(state.job));
+		const onJobs = new Set(open.flatMap((state) => membersOnJob(state.job, crew).map((member) => member.id)));
+		const onJob = crew.filter((member) => onJobs.has(member.id));
 		return {
 			projectId,
-			busy: [...busy.values()],
+			working: crew.filter((member) => open.some((state) => state.job.seats.some((seat) => seat.memberId === member.id && seat.state === "working"))).length,
 			waitingForYou: open.some((state) => state.job.phase === "awaiting_approval"),
 			openJobs: open.length,
 			members: onJob.map((member) => ({ memberId: member.id, look: member.look, name: member.name })),
@@ -446,14 +455,6 @@ function joinNames(names: string[]): string {
 	return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-function clone<T>(value: T): T {
-	return structuredClone(value);
-}
-
-function safeLocalStorage(): Pick<Storage, "getItem" | "setItem"> | null {
-	try {
-		return globalThis.localStorage ?? null;
-	} catch {
-		return null;
-	}
+function planText(summary: string, steps: readonly string[]): string {
+	return [summary, "", ...steps.map((step, index) => `${index + 1}. ${step}`)].join("\n");
 }

@@ -14,15 +14,16 @@ const TASK_GLYPH: Record<CrewTaskState, CrewSeatState> = { pending: "idle", in_p
 export function CrewPanel({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
 	const { t } = useTranslation();
 	const byId = new Map(members.map((member) => [member.id, member]));
-	const seats = job.seats.filter((seat) => byId.has(seat.memberId));
-	const onJob = seats.filter((seat) => !seat.standby).length;
+	const seats = job.seats.flatMap((seat) => {
+		const member = byId.get(seat.memberId);
+		return member ? [{ seat, member }] : [];
+	});
+	const onJob = seats.filter(({ seat }) => !seat.standby).length;
 	return (
 		<div className="flex flex-col gap-2 px-1.5 pt-1" data-testid="crew-panel">
 			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>
 				<ul className="flex flex-col divide-y divide-border">
-					{seats.map((seat) => {
-						const member = byId.get(seat.memberId);
-						if (!member) return null;
+					{seats.map(({ seat, member }) => {
 						const editing = job.pen === member.id;
 						const doing = editing ? [t("crew.panel.editing"), seat.doing].filter(Boolean).join(" · ") : seat.doing;
 						return (

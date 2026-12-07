@@ -69,7 +69,7 @@ import {
 	BoardSessionCardAdapter,
 	sessionsBoardLabels,
 } from "./SessionsBoardAdapters";
-import { useCrewBoardCards } from "./crew/CrewBoardCard";
+import { useCrewBoardCards, withCrewCards } from "./crew/CrewBoardCard";
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -209,11 +209,11 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const [shareTarget, setShareTarget] = useState<WorkspaceSession | null>(null);
 	const [shareOpen, setShareOpen] = useState(false);
 	const shareTargetWorkspace = shareTarget ? workspaces.find((candidate) => candidate.id === shareTarget.workspaceId) : undefined;
-	const boardSessions = activeSessions.map((session) =>
+	const boardSessions = withCrewCards(crewCards, activeSessions.map((session) =>
 		session.status === "no_signal" || session.displayStatus === "No signal"
 			? { ...session, kanbanColumn: "building" as const }
 			: session,
-	);
+	));
 	// Search narrows the cards already loaded for this board; lanes and their
 	// order are the grid's, so a match stays where it was. Each board scope
 	// starts unfiltered (the local project route keeps this component mounted).
@@ -463,7 +463,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 								session={session}
 							/>
 						)}
-						sessions={[...filterBoardSessions(crewCards.sessions, deferredSearchQuery), ...visibleBoardSessions]}
+						sessions={visibleBoardSessions}
 					/>
 				)}
 			</div>

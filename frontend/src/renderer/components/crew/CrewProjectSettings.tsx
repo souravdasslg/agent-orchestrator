@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCrewAgentFiles, useCrewMembers, useSaveCrewMembers } from "../../hooks/useCrew";
+import { apiErrorMessage } from "../../lib/api-client";
 import { BOT_CHARACTERS, botLookToken, nextBotColor, parseBotLook } from "../../lib/bot-palette";
 import type { CrewAgentFile, CrewMember } from "../../types/crew";
 import type { ProjectSettingsSaveState } from "../ProjectSettingsForm";
@@ -18,38 +19,29 @@ import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { CrewFace } from "./CrewFace";
 
-export function CrewProjectSettings({ projectId, onSaveState }: { projectId: string; onSaveState?: (state: ProjectSettingsSaveState) => void }) {
+export function CrewProjectSettings({ projectId, onSaveState }: { projectId: string; onSaveState: (state: ProjectSettingsSaveState) => void }) {
 	const { t } = useTranslation();
 	const members = useCrewMembers(projectId);
 	const save = useSaveCrewMembers(projectId);
-	const [editing, setEditing] = useState<string | null>(null);
-	const [draft, setDraft] = useState<CrewMember | null>(null);
+	/** The member being edited; one not on the crew yet is a new one. */
+	const [editing, setEditing] = useState<CrewMember | null>(null);
 	const [importOpen, setImportOpen] = useState(false);
 	const files = useCrewAgentFiles(projectId, importOpen);
 	const crew = members.data ?? [];
+	const draft = editing && !crew.some((member) => member.id === editing.id) ? editing : null;
+	const adding = draft !== null;
 
 	const persist = async (next: CrewMember[]): Promise<void> => {
-		onSaveState?.({ phase: "saving" });
+		onSaveState({ phase: "saving" });
 		try {
 			await save.mutateAsync(next);
-			onSaveState?.({ phase: "saved" });
+			onSaveState({ phase: "saved" });
 		} catch (error) {
-			onSaveState?.({ phase: "failed", error: error instanceof Error ? error.message : String(error), retry: () => void persist(next) });
+			onSaveState({ phase: "failed", error: apiErrorMessage(error), retry: () => void persist(next) });
 		}
 	};
-	const close = () => {
-		setEditing(null);
-		setDraft(null);
-	};
-	const addMember = (from?: CrewAgentFile) => {
-		const member = newMember(projectId, crew, from?.name ?? t("crew.settings.newName"), from);
-		if (from) {
-			void persist([...crew, member]);
-			return;
-		}
-		setDraft(member);
-		setEditing(member.id);
-	};
+	const close = () => setEditing(null);
+	const importFile = (file: CrewAgentFile) => void persist([...crew, newMember(projectId, crew, file.name, file)]);
 
 	if (members.error) return <p className="text-sm text-error" role="alert">{t("crew.room.error", { message: members.error.message })}</p>;
 	if (!members.data) return <p className="text-sm text-settings-muted" role="status">{t("crew.room.loading")}</p>;
@@ -59,18 +51,18 @@ export function CrewProjectSettings({ projectId, onSaveState }: { projectId: str
 		<div className="flex flex-col gap-4" data-testid="crew-settings">
 			<SettingsSection title={t("crew.panel.title")} titleHidden grouped>
 				{rows.map((member) =>
-					editing === member.id ? (
+					editing?.id === member.id ? (
 						<CrewMemberEditor
 							key={member.id}
 							member={member}
 							onCancel={close}
-							onRemove={member.role === "captain" || member === draft ? undefined : () => {
+							onRemove={member.role === "captain" || adding ? undefined : () => {
 								close();
 								void persist(crew.filter((item) => item.id !== member.id));
 							}}
 							onSave={(next) => {
 								close();
-								void persist(member === draft ? [...crew, { ...next, id: freeId(next.name, crew) }] : crew.map((item) => (item.id === next.id ? next : item)));
+								void persist(adding ? [...crew, { ...next, id: freeId(next.name, crew) }] : crew.map((item) => (item.id === next.id ? next : item)));
 							}}
 						/>
 					) : (
@@ -79,13 +71,13 @@ export function CrewProjectSettings({ projectId, onSaveState }: { projectId: str
 							data-crew-member={member.id}
 							description={member.description || undefined}
 							label={member.name}
-							leading={<CrewFace className="size-7" member={member} size="md" />}
+							leading={<CrewFace member={member} size="md" />}
 						>
 							<span className="w-50 truncate text-xs text-settings-muted">
 								<span className="text-passive">{t("crew.settings.calledFor")} </span>
 								{member.role === "captain" ? t("crew.settings.everyJob") : member.callWhen.join(", ") || t("crew.settings.whenAsked")}
 							</span>
-							<Button disabled={editing !== null} onClick={() => setEditing(member.id)} size="sm" type="button" variant="ghost">
+							<Button disabled={editing !== null} onClick={() => setEditing(member)} size="sm" type="button" variant="ghost">
 								{t("crew.settings.edit")}
 							</Button>
 						</SettingsRow>
@@ -93,7 +85,7 @@ export function CrewProjectSettings({ projectId, onSaveState }: { projectId: str
 				)}
 			</SettingsSection>
 			<div className="flex flex-wrap gap-2">
-				<Button disabled={editing !== null} onClick={() => addMember()} size="sm" type="button" variant="secondary">{t("crew.settings.add")}</Button>
+				<Button disabled={editing !== null} onClick={() => setEditing(newMember(projectId, crew, t("crew.settings.newName")))} size="sm" type="button" variant="secondary">{t("crew.settings.add")}</Button>
 				<Button aria-expanded={importOpen} onClick={() => setImportOpen((open) => !open)} size="sm" type="button" variant="ghost">{t("crew.settings.import")}</Button>
 			</div>
 			{importOpen ? (
@@ -103,7 +95,7 @@ export function CrewProjectSettings({ projectId, onSaveState }: { projectId: str
 						const added = crew.some((member) => member.name.toLowerCase() === file.name.toLowerCase());
 						return (
 							<SettingsRow key={file.name} data-crew-agent-file={file.name} description={file.description} label={file.name}>
-								<Button disabled={added || editing !== null} onClick={() => addMember(file)} size="sm" type="button" variant="ghost">
+								<Button disabled={added || editing !== null} onClick={() => importFile(file)} size="sm" type="button" variant="ghost">
 									{added ? t("crew.settings.added") : t("crew.settings.addOne")}
 								</Button>
 							</SettingsRow>
@@ -143,12 +135,12 @@ function CrewMemberEditor({ member, onSave, onCancel, onRemove }: {
 					description: description.trim(),
 					callWhen: callWhen.split(",").map((hint) => hint.trim()).filter(Boolean),
 					instructions: instructions.trim(),
-					access: captain ? member.access : writes ? "writes" : "reads",
+					access: writes ? "writes" : "reads",
 				});
 			}}
 		>
 			<div className="flex items-center gap-3">
-				<CrewFace className="size-7" member={{ ...member, name }} size="md" />
+				<CrewFace member={member} size="md" />
 				<div className="grid min-w-0 flex-1 grid-cols-2 gap-3">
 					<div className="flex flex-col gap-1.5">
 						<Label htmlFor={`${id}-name`}>{t("crew.settings.name")}</Label>

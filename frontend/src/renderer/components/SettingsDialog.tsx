@@ -22,7 +22,7 @@ import { ProjectSettingsForm, type ProjectSettingsSaveState, type ProjectSetting
 import { CloudProjectScriptsSettings, ProjectScriptsSettings } from "./ProjectScriptsSettings";
 import { CrewProjectSettings } from "./crew/CrewProjectSettings";
 import { Users } from "@/components/app-icons";
-import { crewUiEnabled } from "../lib/crew/crew-flag";
+import { useCrewAvailable } from "../hooks/useCrew";
 import { ProjectInstructionsSettings } from "./ProjectInstructionsSettings";
 import { CloudProjectInstructionsSettings, CloudProjectRepositoriesSettings } from "./CloudProjectLayoutSettings";
 import { CloudProjectSharingSettings } from "./CloudProjectSharingSettings";
@@ -137,6 +137,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 		enabled: localProjectScope,
 		select: (workspaces) => workspaces.some((workspace) => workspace.id === projectId),
 	}).data === true;
+	const crewSection = useCrewAvailable(projectId, localProjectScope) === true && localProjectScope;
 	const cloudProjectsPending = localProjectScope && !knownLocal && cloudProjects.isLoading;
 	const cloudLookupFailed = localProjectScope && !cloudProject && !knownLocal && cloudProjects.isError;
 
@@ -197,7 +198,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 	}
 	if (!remoteHostId) projectSections.push({ id: "scripts", label: t("settings.project.scripts"), icon: Wrench });
 	if (!remoteHostId) projectSections.push({ id: "environment", label: t("settings.project.environment"), icon: KeyRound });
-	if (!remoteHostId && !isCloudProjectSettings && crewUiEnabled()) projectSections.push({ id: "crew", label: t("crew.panel.title"), icon: Users });
+	if (crewSection) projectSections.push({ id: "crew", label: t("crew.panel.title"), icon: Users });
 	// Sharing the whole project, as a session's Share does: only the project's
 	// own organization shares it, and only once WorkOS enables sharing for it.
 	const canShareProject = isCloudProjectSettings && cloudOrgId === offering.org?.id && offering.features?.includes(SHARE_FEATURE) === true;
