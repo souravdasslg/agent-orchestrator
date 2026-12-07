@@ -431,7 +431,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 					? <CloudProjectEnvironmentSettings projectId={displaySettings.projectId} cloudOrgId={cloudOrgId} onSaveState={setProjectSaveState} />
 					: <ProjectEnvironmentSettings projectId={displaySettings.projectId} onSaveState={setProjectSaveState} />;
 			}
-			if (displaySettings?.scope === "project" && activeProjectSection === "crew") return <CrewProjectSettings projectId={displaySettings.projectId} onSaveState={setProjectSaveState} />;
+			if (crewSection && displaySettings?.scope === "project" && activeProjectSection === "crew") return <CrewProjectSettings projectId={displaySettings.projectId} onSaveState={setProjectSaveState} />;
 			if (displaySettings?.scope === "project") {
 				const formSection: ProjectFormSection = activeProjectSection === "agents" || activeProjectSection === "sandbox" ? activeProjectSection : "general";
 				return <ProjectSettingsForm projectId={displaySettings.projectId} hostId={remoteHostId} cloudOrgId={cloudOrgId} section={formSection} onSaveState={setProjectSaveState} />;

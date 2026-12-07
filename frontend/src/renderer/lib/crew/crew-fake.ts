@@ -12,6 +12,7 @@ import type {
 	CrewSeat,
 	CrewTask,
 } from "../../types/crew";
+import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import type { CrewClient } from "./crew-client";
 import {
 	type CrewScriptBeat,
@@ -374,12 +375,12 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		},
 		async getRoom(jobId, afterSequence = 0) {
 			const state = jobs.get(jobId);
-			if (!state) throw new Error("Unknown crew job");
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
 			return structuredClone(state.messages.filter((message) => message.sequence > afterSequence));
 		},
 		async createJob(projectId, text) {
 			const trimmed = text.trim();
-			if (!trimmed) throw new Error("A crew job needs a request");
+			if (!trimmed) throw new AoError("CREW_JOB_REQUEST_EMPTY", "A crew job needs a request");
 			seed(projectId);
 			const state = startJob(projectId, trimmed);
 			wake();
@@ -387,16 +388,16 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		},
 		async approvePlan(jobId) {
 			const state = jobs.get(jobId);
-			if (!state) throw new Error("Unknown crew job");
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
 			approve(state);
 			wake();
 			return structuredClone(state.job);
 		},
 		async post(jobId, text, mentionIds = []) {
 			const state = jobs.get(jobId);
-			if (!state) throw new Error("Unknown crew job");
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
 			const trimmed = text.trim();
-			if (!trimmed) throw new Error("A post needs text");
+			if (!trimmed) throw new AoError("CREW_POST_EMPTY", "A post needs text");
 			// The composer's chips name members by id; a typed "@Name" counts too.
 			const mentions = [...new Set([...mentionIds.filter((id) => memberOf(state, id)), ...mentionsIn(trimmed, crewFor(state.job.projectId))])];
 			const message = post(state, { kind: "user" }, "post", trimmed, { mentions });

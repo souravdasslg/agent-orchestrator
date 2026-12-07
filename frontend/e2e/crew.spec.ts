@@ -5,6 +5,9 @@ import { installFakeAgent } from "./support/fake-bridge";
 
 const projectId = "notes-app";
 const request = "Compact density for the notes list. Design: https://www.figma.com/design/EXAMPLE/notes?node-id=1-2";
+const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+
+type FakeEngine = { step(count?: number): void; listJobs(projectId: string): Promise<unknown[]> };
 
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
@@ -22,7 +25,7 @@ async function setup(page: Page) {
 
 /** Plays one beat of every open job. */
 async function step(page: Page): Promise<void> {
-	await page.evaluate(() => (window as unknown as { __aoCrewFake?: { step(count?: number): void } }).__aoCrewFake?.step(1));
+	await page.evaluate(() => (window as unknown as { __aoCrewFake?: FakeEngine }).__aoCrewFake?.step(1));
 }
 
 async function editing(page: Page): Promise<string | null> {
@@ -80,8 +83,21 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await expect(card).toBeVisible();
 	await expect(card).toContainText("Compact density for the notes list");
 	await expect(card.getByTestId("session-status")).toHaveText(/editing|Working/);
+
+	// Board search finds the crew card, and says so when nothing matches.
+	const search = page.getByRole("searchbox", { name: "Search through board" });
+	await search.fill("compact density");
+	await expect(card).toBeVisible();
+	await search.fill("no card is called this");
+	await expect(page.getByTestId("board-search-empty")).toBeVisible();
+	await search.fill("");
 	await card.getByTestId("board-session-card").click();
 	await expect(page.locator(`[data-testid="crew-room"][data-crew-job="${jobId}"]`)).toBeVisible();
+
+	// A reload stays in the room (the fake engine starts over, on its sample job).
+	await page.reload();
+	await expect(page.getByTestId("crew-room")).toBeVisible();
+	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew/);
 
 	// The project's settings list the five members.
 	await page.locator('[data-telemetry-id="sidebar.project_menu"]').first().click();
@@ -89,4 +105,25 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await page.getByRole("dialog").getByRole("button", { name: "Crew" }).click();
 	await expect(page.locator("[data-crew-member]")).toHaveCount(5);
 	await expect(page.locator('[data-crew-member="captain"]')).toContainText("Called for Every job");
+});
+
+test("the start screen holds files the crew can't take, and only a crew's project has a room @T0", async ({ page }) => {
+	await setup(page);
+	await page.goto(`/#/new?project=${projectId}`);
+	const composer = page.locator('[aria-label="Message the agent"]');
+	await composer.fill(request);
+	await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
+	await page.locator('input[type="file"]').setInputFiles({ name: "sketch.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+	await expect(page.getByLabel("Remove sketch.png")).toBeVisible();
+	await composer.press("Enter");
+	await expect(page.getByText("Files can't go to the crew yet")).toBeVisible();
+	await expect(page).toHaveURL(/#\/new/);
+	// Only the sample job the fake engine seeds: the send started none.
+	const jobs = await page.evaluate(async (id) => (await (window as unknown as { __aoCrewFake?: FakeEngine }).__aoCrewFake?.listJobs(id))?.length, projectId);
+	expect(jobs).toBe(1);
+
+	// A project that can't have a crew has no room; its /crew returns to the board.
+	await page.goto("/#/projects/no-such-project/crew");
+	await expect(page).not.toHaveURL(/crew/);
+	await expect(page.getByTestId("crew-room")).toHaveCount(0);
 });
