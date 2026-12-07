@@ -636,6 +636,8 @@ export interface ChatWorkspaceProps {
 	composerLockedPlaceholder?: string;
 	/** Overrides the ordinary empty-chat hint, without changing artifact or orchestrator guidance. */
 	emptyComposerPlaceholder?: string;
+	/** The hint once the chat has messages, such as a crew room's "Message the crew". */
+	composerPlaceholder?: string;
 	sendBlockedReason?: string;
 	/** The snapshot is a saved copy, so its controller state says nothing about the agent now. */
 	savedCopy?: boolean;
@@ -1026,6 +1028,7 @@ function ChatWorkspaceContent({
 	composerNotice,
 	composerLockedPlaceholder,
 	emptyComposerPlaceholder,
+	composerPlaceholder,
 	sendBlockedReason,
 	savedCopy = false,
 	importBlock,
@@ -2954,7 +2957,7 @@ function ChatWorkspaceContent({
 										}
 										// Artifact and orchestrator welcomes use role-specific prompts until the
 										// conversation starts; every other idle chat keeps the default shortcut hint.
-										emptyPlaceholder={conversationEmpty ? (artifactSession ? t("chat.welcome.artifactPlaceholder") : sessionRole === "orchestrator" ? t("chat.welcome.orchestratorPlaceholder") : emptyComposerPlaceholder) : undefined}
+										emptyPlaceholder={conversationEmpty ? (artifactSession ? t("chat.welcome.artifactPlaceholder") : sessionRole === "orchestrator" ? t("chat.welcome.orchestratorPlaceholder") : emptyComposerPlaceholder) : composerPlaceholder}
 										skills={skills}
 										skillsLoading={skillsLoading}
 										filePaths={filePaths}

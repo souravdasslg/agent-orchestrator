@@ -52,6 +52,7 @@ import { cn } from "../lib/utils";
 import { useSessionLinkNavigation } from "../lib/use-session-link-navigation";
 import { MAX_CLOUD_CP_BINARY_BYTES } from "../../shared/cloud-binary";
 import { TryCloudNudge } from "./nudges/Nudges";
+import { useCrewStart, withCrewChip } from "./crew/CrewStart";
 
 /**
  * New task as a chat that has no session yet. The first send creates the
@@ -67,6 +68,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 	const queryClient = useQueryClient();
 	// A Cloud task's session starts spinning up as the page opens (not Coder's).
 	const task = useTaskLaunch({ projectId, hostId });
+	const crewStart = useCrewStart({ projectId, hostId, report });
 	// ao:// links in the echoed brief open in place, as in every other chat.
 	const openSessionLink = useSessionLinkNavigation(hostId);
 	const hostAccounts = useAgentAccounts(Boolean(task.account), hostId);
@@ -596,15 +598,17 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 				composerTray={
 					<>
 						<NewChatProjectPicker projectId={projectId} hostId={hostId} disabled={frozen || report} onChange={(project) => void navigate({ to: "/new", search: { project, host: hostId }, replace: true })} />
+						{crewStart?.notice}
 						{hostId ? null : <MobileConnected />}
 					</>
 				}
-				onSend={send}
+				onSend={crewStart?.send ?? send}
+				onComposerInput={crewStart?.onInput}
 				busy={pending}
 				// The Cloud session started for this task is still coming up.
 				// The session's own composer controls from the start: the same bar, held
 				// still once sent, with the agent at the top of the model menu.
-				draftSettings={frozen ? (frozenSettings ? <LaunchSettingsBar {...frozenSettings} /> : null) : (
+				draftSettings={frozen ? (frozenSettings ? <LaunchSettingsBar {...frozenSettings} /> : null) : withCrewChip(crewStart,
 					<>
 						<TurnSettingsBar
 							models={barSettings.models}

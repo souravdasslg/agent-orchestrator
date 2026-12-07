@@ -20,6 +20,9 @@ import { SwipeNavigation, type SwipeNavigationActions } from "./SwipeNavigation"
 import { GlobalSettingsForm } from "./GlobalSettingsForm";
 import { ProjectSettingsForm, type ProjectSettingsSaveState, type ProjectSettingsSection as ProjectFormSection } from "./ProjectSettingsForm";
 import { CloudProjectScriptsSettings, ProjectScriptsSettings } from "./ProjectScriptsSettings";
+import { CrewProjectSettings } from "./crew/CrewProjectSettings";
+import { Users } from "@/components/app-icons";
+import { crewUiEnabled } from "../lib/crew/crew-flag";
 import { ProjectInstructionsSettings } from "./ProjectInstructionsSettings";
 import { CloudProjectInstructionsSettings, CloudProjectRepositoriesSettings } from "./CloudProjectLayoutSettings";
 import { CloudProjectSharingSettings } from "./CloudProjectSharingSettings";
@@ -194,6 +197,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 	}
 	if (!remoteHostId) projectSections.push({ id: "scripts", label: t("settings.project.scripts"), icon: Wrench });
 	if (!remoteHostId) projectSections.push({ id: "environment", label: t("settings.project.environment"), icon: KeyRound });
+	if (!remoteHostId && !isCloudProjectSettings && crewUiEnabled()) projectSections.push({ id: "crew", label: t("crew.panel.title"), icon: Users });
 	// Sharing the whole project, as a session's Share does: only the project's
 	// own organization shares it, and only once WorkOS enables sharing for it.
 	const canShareProject = isCloudProjectSettings && cloudOrgId === offering.org?.id && offering.features?.includes(SHARE_FEATURE) === true;
@@ -426,6 +430,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 					? <CloudProjectEnvironmentSettings projectId={displaySettings.projectId} cloudOrgId={cloudOrgId} onSaveState={setProjectSaveState} />
 					: <ProjectEnvironmentSettings projectId={displaySettings.projectId} onSaveState={setProjectSaveState} />;
 			}
+			if (displaySettings?.scope === "project" && activeProjectSection === "crew") return <CrewProjectSettings projectId={displaySettings.projectId} onSaveState={setProjectSaveState} />;
 			if (displaySettings?.scope === "project") {
 				const formSection: ProjectFormSection = activeProjectSection === "agents" || activeProjectSection === "sandbox" ? activeProjectSection : "general";
 				return <ProjectSettingsForm projectId={displaySettings.projectId} hostId={remoteHostId} cloudOrgId={cloudOrgId} section={formSection} onSaveState={setProjectSaveState} />;

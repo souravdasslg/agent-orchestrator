@@ -212,6 +212,7 @@ import { namedPath } from "../../lib/workspace-file-path";
 import { parseArtifactCommentMessage } from "../../../shared/artifact-comment-batch";
 import { ArtifactCommentsLine } from "./AutomationMessage";
 import { EASE_OUT, MOTION_S } from "@/lib/motion";
+import { CrewMessageSlot } from "../crew/CrewMessageSlot";
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
@@ -1899,6 +1900,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 	retry?: TurnOutcomeRetryControl;
 }) {
 	const visibleText = useSmoothStreamingText(message);
+	const crew = useContext(CrewMessageSlot)?.(message.id);
 	const renderingStreaming = message.streaming || visibleText.length < message.text.length;
 	// Copy copies the stored markdown, so it need not wait for the typewriter to catch
 	// up. Rollback acts on the turn, so it waits for it to settle. While the turn is
@@ -1918,8 +1920,11 @@ export const AssistantMessage = memo(function AssistantMessage({
 			data-chat-message-id={!renderingStreaming ? message.id : undefined}
 			data-chat-message-revision={!renderingStreaming ? message.revision : undefined}
 			data-chat-message-role={!renderingStreaming ? message.role : undefined}
+			data-crew-message={crew ? "" : undefined}
 		>
+			{crew?.header}
 			<div data-chat-message-body=""><ChatMarkdown text={visibleText} streaming={renderingStreaming} /></div>
+			{crew?.footer}
 			{beforeActions ? <div className="mt-2.5">{beforeActions}</div> : null}
 			{showActions ? (
 				// One action row for the completed answer, not one after every prose

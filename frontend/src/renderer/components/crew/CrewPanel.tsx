@@ -1,0 +1,65 @@
+// Fork addition (Crew). The Crew tab in a crew room's side panel: who is on the
+// job and what each is doing (the one holding the pen is "Editing"), the shared
+// task list, and the job's one branch in the checkout the crew shares.
+import { InspectorSection } from "@aoagents/product-ui";
+import { useTranslation } from "react-i18next";
+import { GitBranch } from "@/components/app-icons";
+import { cn } from "../../lib/utils";
+import type { CrewJob, CrewMember, CrewSeatState, CrewTaskState } from "../../types/crew";
+import { CrewFace } from "./CrewFace";
+import { CrewStateGlyph } from "./CrewStateGlyph";
+
+const TASK_GLYPH: Record<CrewTaskState, CrewSeatState> = { pending: "idle", in_progress: "working", done: "done" };
+
+export function CrewPanel({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
+	const { t } = useTranslation();
+	const byId = new Map(members.map((member) => [member.id, member]));
+	const seats = job.seats.filter((seat) => byId.has(seat.memberId));
+	const onJob = seats.filter((seat) => !seat.standby).length;
+	return (
+		<div className="flex flex-col gap-2 px-1.5 pt-1" data-testid="crew-panel">
+			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>
+				<ul className="flex flex-col divide-y divide-border">
+					{seats.map((seat) => {
+						const member = byId.get(seat.memberId);
+						if (!member) return null;
+						const editing = job.pen === member.id;
+						const doing = editing ? [t("crew.panel.editing"), seat.doing].filter(Boolean).join(" · ") : seat.doing;
+						return (
+							<li key={member.id} className={cn("flex items-center gap-2.5 px-1 py-2", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
+								<CrewFace member={member} size="sm" />
+								<div className="min-w-0 flex-1">
+									<p className="truncate text-control font-medium leading-snug text-foreground">{member.name}</p>
+									{doing ? <p className="truncate text-xs leading-snug text-muted-foreground">{doing}</p> : null}
+								</div>
+								<CrewStateGlyph state={seat.state} />
+							</li>
+						);
+					})}
+				</ul>
+			</InspectorSection>
+			<InspectorSection title={t("crew.panel.tasks")} surface={false}>
+				{job.tasks.length === 0 ? <p className="px-1 py-1 text-xs text-passive">{t("crew.panel.tasksLater")}</p> : (
+					<ul className="flex flex-col divide-y divide-border">
+						{job.tasks.map((task) => {
+							const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
+							return (
+								<li key={task.id} className="flex items-center gap-2.5 px-1 py-2" data-crew-task={task.state}>
+									<CrewStateGlyph state={TASK_GLYPH[task.state]} />
+									<span className={cn("min-w-0 flex-1 truncate text-control", task.state === "done" ? "text-muted-foreground" : "text-foreground")}>{task.title}</span>
+									{owner ? <CrewFace member={owner} size="xs" /> : null}
+								</li>
+							);
+						})}
+					</ul>
+				)}
+			</InspectorSection>
+			<InspectorSection title={t("crew.panel.branch")} surface={false}>
+				<p className="flex items-center gap-1.5 px-1 py-1 font-mono text-xs text-muted-foreground">
+					<GitBranch aria-hidden="true" className="size-3 shrink-0" />
+					<span className="truncate">{job.branch}</span>
+				</p>
+			</InspectorSection>
+		</div>
+	);
+}

@@ -171,6 +171,7 @@ import { SessionArchiveDialog, type SessionArchiveChoice } from "./SessionArchiv
 import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } from "./CreateProjectFlow";
 import { ResizeHandle } from "./ResizeHandle";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "./NavRowHighlight";
+import { useCrewSidebarRow } from "./crew/CrewSidebarRow";
 import { SessionActivityGlyph, SessionMarkerIcon } from "./SessionMarkerGlyph";
 import { BotMascot } from "./bots/BotMascot";
 import { BotsSidebarRail, BotsSidebarSection } from "./bots/BotsSidebarSection";
@@ -1772,6 +1773,7 @@ const ProjectItem = memo(function ProjectItem({
 	const isProjectRestarting = useUiStore((state) => state.restartingProjectIds.has(projectKey));
 	// The session tree rail is part of Interface v2; off, the list keeps its indent.
 	const tree = useUiStore(newDesktopUiEnabled);
+	const crewRow = useCrewSidebarRow(workspace, tree);
 	const openOrchestratorOnProjectClick = useUiStore((state) => state.openOrchestratorOnProjectClick);
 	const requestNewTask = useUiStore((state) => state.requestNewTask);
 	const showGlobalToast = useUiStore((state) => state.showGlobalToast);
@@ -2520,12 +2522,13 @@ const ProjectItem = memo(function ProjectItem({
 					    and branches into each row (see .sidebar-tree in styles.css). The
 					    list opens, closes and gains its first session at full height in one
 					    frame, so the projects below never slide. */}
-					{expanded && sessions.length > 0 && (
+					{expanded && (sessions.length > 0 || crewRow) && (
 						<div
 							ref={projectSessionsRef}
 							className={cn(tree && "sidebar-tree", "sidebar-expanded-chrome overflow-hidden")}
 							data-tree-more={tree && hiddenSessionCount > 0 ? "" : undefined}
 						>
+							{crewRow}
 							<SessionReorderList
 								dndId={sessionDndId(projectKey)}
 								testId={`session-list-${projectKey}`}

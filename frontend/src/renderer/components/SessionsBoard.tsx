@@ -69,6 +69,7 @@ import {
 	BoardSessionCardAdapter,
 	sessionsBoardLabels,
 } from "./SessionsBoardAdapters";
+import { useCrewBoardCards } from "./crew/CrewBoardCard";
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -100,6 +101,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		? remoteProjectQuery.data ? [remoteProjectQuery.data] : []
 		: projectId ? all.filter((candidate) => candidate.id === projectId) : all;
 	const workspace = projectId ? workspaces[0] : undefined;
+	const crewCards = useCrewBoardCards(projectId, hostId, workspace);
 	// A Freestyle cloud project's orchestrator starts in place (see
 	// OrchestratorStartingChat); its session does not exist yet, so the
 	// project's provider decides, as the control plane's does.
@@ -444,7 +446,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 						columns={columns}
 						key={scopeKey}
 						labels={boardLabels}
-						renderSessionCard={(session) => (
+						renderSessionCard={(session) => crewCards.render(session) ?? (
 							<BoardSessionCardAdapter
 								participants={participantsBySession.get(session.id)}
 								me={cloudUserId}
@@ -461,7 +463,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 								session={session}
 							/>
 						)}
-						sessions={visibleBoardSessions}
+						sessions={[...filterBoardSessions(crewCards.sessions, deferredSearchQuery), ...visibleBoardSessions]}
 					/>
 				)}
 			</div>
