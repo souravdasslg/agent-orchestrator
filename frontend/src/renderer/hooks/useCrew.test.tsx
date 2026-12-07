@@ -1,0 +1,65 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { CrewClientContext } from "../lib/crew/crew-client";
+import { createCrewFake } from "../lib/crew/crew-fake";
+import { useApproveCrewPlan, useCreateCrewJob, useCrewAgentFiles, useCrewJobs, useCrewMembers, useCrewRoom, useCrewStatus, usePostToCrewRoom } from "./useCrew";
+
+const PROJECT = "notes";
+
+function setup() {
+	const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<QueryClientProvider client={client}>
+			<CrewClientContext.Provider value={fake}>{children}</CrewClientContext.Provider>
+		</QueryClientProvider>
+	);
+	return { fake, wrapper };
+}
+
+describe("crew hooks", () => {
+	it("reads the project's crew", async () => {
+		const { wrapper } = setup();
+		const { result } = renderHook(() => useCrewMembers(PROJECT), { wrapper });
+		await waitFor(() => expect(result.current.data?.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer"]));
+	});
+
+	it("refreshes the job list and the sidebar status once a job starts", async () => {
+		const { wrapper } = setup();
+		const { result } = renderHook(() => ({ jobs: useCrewJobs(PROJECT), status: useCrewStatus([PROJECT]), create: useCreateCrewJob(PROJECT) }), { wrapper });
+		await waitFor(() => expect(result.current.jobs.data).toEqual([]));
+		await act(async () => {
+			await result.current.create.mutateAsync("Dark mode for the editor");
+		});
+		await waitFor(() => expect(result.current.jobs.data).toHaveLength(1));
+		await waitFor(() => expect(result.current.status.data?.get(PROJECT)?.openJobs).toBe(1));
+	});
+
+	it("shows the room's new messages after an approval and a post", async () => {
+		const { fake, wrapper } = setup();
+		const job = await fake.createJob(PROJECT, "Dark mode for the editor");
+		fake.step(3);
+		expect((await fake.listJobs(PROJECT))[0].phase).toBe("awaiting_approval");
+		const { result } = renderHook(() => ({ room: useCrewRoom(job.id), approve: useApproveCrewPlan(), post: usePostToCrewRoom(job.id) }), { wrapper });
+		await waitFor(() => expect(result.current.room.data).toBeDefined());
+		const before = result.current.room.data?.length ?? 0;
+		await act(async () => {
+			await result.current.approve.mutateAsync(job.id);
+			await result.current.post.mutateAsync("@Builder keep it small");
+		});
+		await waitFor(() => expect(result.current.room.data?.length).toBeGreaterThan(before));
+		expect(result.current.room.data?.map((message) => message.kind)).toContain("approval");
+		expect(result.current.room.data?.at(-1)?.mentions).toEqual(["builder"]);
+	});
+
+	it("reads .claude/agents only once the import list opens", async () => {
+		const { fake, wrapper } = setup();
+		const read = vi.spyOn(fake, "listAgentFiles");
+		const { result, rerender } = renderHook(({ open }) => useCrewAgentFiles(PROJECT, open), { wrapper, initialProps: { open: false } });
+		expect(read).not.toHaveBeenCalled();
+		rerender({ open: true });
+		await waitFor(() => expect(result.current.data?.map((file) => file.name)).toEqual(["Accessibility", "API designer", "Release notes"]));
+	});
+});

@@ -14,6 +14,8 @@ declare global {
 		readonly VITE_AO_GIT_DIRTY?: string;
 		/** "on", "off" or "" (unset); see src/shared/teams-flag.ts. */
 		readonly VITE_AO_TEAMS?: string;
+		/** Fork addition: "1" shows the Crew screens in the browser preview. */
+		readonly VITE_AO_CREW?: string;
 	}
 }
 
