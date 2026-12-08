@@ -4,6 +4,7 @@
 import { InspectorSection } from "@aoagents/product-ui";
 import { useTranslation } from "react-i18next";
 import { GitBranch } from "@/components/app-icons";
+import { membersOnJob } from "../../lib/crew/crew-jobs";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember, CrewSeatState, CrewTaskState } from "../../types/crew";
 import { CrewFace } from "./CrewFace";
@@ -18,7 +19,7 @@ export function CrewPanel({ job, members }: { job: CrewJob; members: readonly Cr
 		const member = byId.get(seat.memberId);
 		return member ? [{ seat, member }] : [];
 	});
-	const onJob = seats.filter(({ seat }) => !seat.standby).length;
+	const onJob = membersOnJob(job, members).length;
 	return (
 		<div className="flex flex-col gap-2 px-1.5 pt-1" data-testid="crew-panel">
 			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>

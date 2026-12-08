@@ -26,8 +26,12 @@ function renderRoom(fake: ReturnType<typeof engine>) {
 	);
 }
 
+function seatRow(memberId: string): HTMLElement | null {
+	return document.querySelector<HTMLElement>(`[data-crew-seat="${memberId}"]`);
+}
+
 function seatLine(memberId: string): string {
-	return document.querySelector<HTMLElement>(`[data-crew-seat="${memberId}"]`)?.textContent ?? "";
+	return seatRow(memberId)?.textContent ?? "";
 }
 
 describe("a crew job's room", () => {
@@ -73,7 +77,7 @@ describe("a crew job's room", () => {
 		expect(seatLine("qa")).toContain("Next, after Builder");
 		// The Reviewer stays on standby until the Captain calls it: faded, and not counted on the job.
 		expect(seatLine("reviewer")).toContain("Called at the end");
-		expect(document.querySelector('[data-crew-seat="reviewer"]')?.className).toContain("opacity-55");
+		expect(seatRow("reviewer")?.className).toContain("opacity-55");
 		expect(screen.getByTestId("crew-panel").textContent).toContain("4 on this job");
 		expect(document.querySelector('[data-crew-handoff="builder"]')?.textContent).toContain("Handed to");
 

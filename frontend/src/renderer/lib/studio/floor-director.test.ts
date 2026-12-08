@@ -1,9 +1,11 @@
 // Fork addition (Crew). The scenes the floor boards animate, found again by
 // the director from the moment before and the moment after.
 import { describe, expect, it } from "vitest";
-import type { CrewRoomMessage } from "../../types/crew";
-import { BOARD_CREW, darkModeJob, floorJob } from "../../test/studio-fixtures";
-import type { CrewJob } from "../../types/crew";
+import { DEFAULT_CREW } from "../crew/crew-fixtures";
+import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
+import {
+	BIG_CREW, BOARD_CREW, BUSY_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob,
+} from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
 import { direct, MAX_PLANES, type SceneAction } from "./floor-director";
 import { buildFloor } from "./floor-model";
@@ -17,6 +19,12 @@ function message(jobId: string, from: string, kind: CrewRoomMessage["kind"], ext
 
 const kinds = (actions: SceneAction[]) => actions.map((action) => action.kind);
 const path = (values: readonly (readonly number[])[]) => corners(values.map((value) => [value[0], value[1]] as const));
+const walksOf = (actions: SceneAction[]) => Object.fromEntries(actions.flatMap((action) => action.kind === "walk" ? [[action.memberId, action.path]] : []));
+/** What the director plays between a crew's jobs before and after, with the room messages posted in between. */
+const play = (crew: readonly CrewMember[], before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) => {
+	const previous = buildFloor(before, crew);
+	return direct({ previous, next: buildFloor(after, crew, previous), jobs: after, messages, still: false });
+};
 
 describe("the director", () => {
 	const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
@@ -29,7 +37,7 @@ describe("the director", () => {
 	});
 
 	it("walks the plan from the room's screen to your desk, then rings the bell (your yes)", () => {
-		const actions = direct({ previous: buildFloor(planning, BOARD_CREW), next: buildFloor(waiting, BOARD_CREW), jobs: waiting, messages: [], still: false });
+		const actions = play(BOARD_CREW, planning, waiting);
 		expect(kinds(actions)).toEqual(["walk", "bell"]);
 		expect(actions[0]).toMatchObject({ memberId: "captain", path: path(boards.routes.yourYes), to: { kind: "yourDesk" } });
 		expect(actions[1]).toMatchObject({ jobId: "export-csv", actors: ["captain"] });
@@ -39,111 +47,123 @@ describe("the director", () => {
 		const before = [floorJob("dark-mode", "planning", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle" })];
 		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" })];
 		// The approval message may come with a later read of the room: the floors alone are enough.
-		const actions = direct({ previous: buildFloor(before, BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [], still: false });
+		const actions = play(BOARD_CREW, before, after);
 		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk", "walk", "walk"]);
 		expect(actions[0].actors).toEqual(["captain", "pm", "designer", "builder", "qa"]);
-		const walks = Object.fromEntries(actions.flatMap((action) => action.kind === "walk" ? [[action.memberId, action.path]] : []));
+		const walks = walksOf(actions);
 		expect(walks.captain).toEqual(path(boards.routes.kickoff.captain));
 		for (const role of ["pm", "designer", "builder", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.kickoff[role]));
 	});
 
 	it("carries the pen to just past the receiver's desk and back (passing the pen)", () => {
 		const after = [darkModeJob({ builder: "done", qa: "working" }, { pen: "qa" })];
-		const actions = direct({ previous: buildFloor([darkModeJob()], BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [], still: false });
+		const actions = play(BOARD_CREW, [darkModeJob()], after);
 		expect(kinds(actions)).toEqual(["pen"]);
 		const go = path(boards.routes.passThePen);
 		expect(actions[0]).toMatchObject({ from: "builder", to: "qa", actors: ["builder"], path: [...go, ...go.slice(0, -1).reverse()] });
 	});
 
 	it("flies a plane per @mention, drops repeats and keeps the newest three", () => {
-		const floor = buildFloor([darkModeJob()], BOARD_CREW);
 		const posts = [
 			message("dark-mode", "builder", "post", { mentions: ["qa"] }),
 			message("dark-mode", "designer", "post", { mentions: ["builder", "pm"] }),
 			message("dark-mode", "builder", "post", { mentions: ["qa", "builder", "ghost"] }),
 			message("dark-mode", "qa", "post", { mentions: ["designer"] }),
 		];
-		const actions = direct({ previous: floor, next: floor, jobs: [darkModeJob()], messages: posts, still: false });
+		const actions = play(BOARD_CREW, [darkModeJob()], [darkModeJob()], posts);
 		expect(actions.map((action) => action.kind === "plane" && `${action.from}>${action.to}`)).toEqual(["designer>pm", "builder>qa", "qa>designer"]);
 		expect(actions).toHaveLength(MAX_PLANES);
 	});
 
-	it("celebrates a shipped island before its crew leaves, takes it away once they have, and lets a cancelled one go quietly", () => {
+	it("celebrates a shipped island before its crew leaves and takes it away once they have; a cancelled one just goes", () => {
 		const running = [darkModeJob()];
-		const shipped = [darkModeJob({}, { phase: "done" })];
-		const cancelled = [darkModeJob({}, { phase: "cancelled" })];
-		const previous = buildFloor(running, BOARD_CREW);
-		const party = direct({ previous, next: buildFloor(shipped, BOARD_CREW), jobs: shipped, messages: [], still: false });
+		const party = play(BOARD_CREW, running, [darkModeJob({}, { phase: "done" })]);
 		expect(party[0]).toMatchObject({ kind: "shipped", jobId: "dark-mode", actors: ["captain", "pm", "designer", "builder", "qa"] });
 		expect(kinds(party).slice(1, -1).every((kind) => kind === "walk" || kind === "arrive")).toBe(true);
-		expect(party[party.length - 1]).toMatchObject({ kind: "islandGone", jobId: "dark-mode" });
-		const quiet = kinds(direct({ previous, next: buildFloor(cancelled, BOARD_CREW), jobs: cancelled, messages: [], still: false }));
+		expect(party[party.length - 1]).toMatchObject({ kind: "islandGone", jobId: "dark-mode", actors: ["captain", "pm", "designer", "builder", "qa"] });
+		const quiet = kinds(play(BOARD_CREW, running, [darkModeJob({}, { phase: "cancelled" })]));
 		expect(quiet).not.toContain("shipped");
-		expect(quiet).not.toContain("islandGone");
+		expect(quiet.slice(0, -1).every((kind) => kind === "walk" || kind === "arrive")).toBe(true);
+		expect(quiet[quiet.length - 1]).toBe("islandGone");
 	});
 
 	it("lets a member arrive without a walk where no board walks (into the lounge)", () => {
-		const shipped = [darkModeJob({}, { phase: "done" })];
-		const actions = direct({ previous: buildFloor([darkModeJob()], BOARD_CREW), next: buildFloor(shipped, BOARD_CREW), jobs: shipped, messages: [], still: false });
+		const actions = play(BOARD_CREW, [darkModeJob()], [darkModeJob({}, { phase: "done" })]);
 		expect(actions.find((action) => action.kind !== "shipped" && action.actors[0] === "designer")).toMatchObject({ kind: "arrive", to: { kind: "lounge" } });
 	});
 
 	it("makes a plane's member wait for it to land", () => {
-		const floor = buildFloor([darkModeJob()], BOARD_CREW);
-		const actions = direct({ previous: floor, next: floor, jobs: [darkModeJob()], messages: [message("dark-mode", "builder", "post", { mentions: ["qa"] })], still: false });
+		const actions = play(BOARD_CREW, [darkModeJob()], [darkModeJob()], [message("dark-mode", "builder", "post", { mentions: ["qa"] })]);
 		expect(actions[0].actors).toEqual(["builder", "qa"]);
 	});
 
 	it("gives every action its actors, so a member does one thing at a time", () => {
-		const actions = direct({ previous: buildFloor(planning, BOARD_CREW), next: buildFloor(waiting, BOARD_CREW), jobs: waiting, messages: [message("export-csv", "pm", "post", { mentions: ["captain"] })], still: false });
+		const actions = play(BOARD_CREW, planning, waiting, [message("export-csv", "pm", "post", { mentions: ["captain"] })]);
 		for (const action of actions) expect(action.actors.length).toBeGreaterThan(0);
 	});
 });
 
 describe("the director on the edge boards", () => {
-	const DEFAULTS = BOARD_CREW.filter((member) => member.id !== "pm");
-	const play = (before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) =>
-		direct({ previous: buildFloor(before, DEFAULTS), next: buildFloor(after, DEFAULTS), jobs: after, messages, still: false });
-	const walksOf = (actions: SceneAction[]) => Object.fromEntries(actions.flatMap((action) => action.kind === "walk" ? [[action.memberId, action.path]] : []));
-	const exportRunning = floorJob("export-csv", "running", 2, { captain: "working", designer: "done", builder: "done", qa: "working" }, { pen: "qa" });
+	const call = () => message("dark-mode", "captain", "post", { mentions: ["reviewer"] });
 
 	it("puts the island up at the yes and walks the room and the Captain to the second row, past the Builder holding Dark mode's pen (kickoff to the second row)", () => {
-		const waiting = floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", designer: "idle", builder: "idle", qa: "idle" });
-		const kicked = floorJob("export-csv", "running", 2, { captain: "working", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" });
-		const actions = play([waiting, darkModeJob()], [kicked, darkModeJob()]);
+		const actions = play(DEFAULT_CREW, [exportCsvWaiting, darkModeJob()], [exportCsvKicked, darkModeJob()]);
 		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk"]);
-		// The whole second row fills the floor: the foosball table packs away as the island goes up.
-		expect(actions[0]).toMatchObject({ jobId: "export-csv", foosball: false, actors: ["designer", "qa"] });
+		expect(actions[0]).toMatchObject({ jobId: "export-csv", actors: ["designer", "qa"] });
 		const walks = walksOf(actions);
 		for (const role of ["captain", "designer", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.kickoffRow2[role]));
 		expect(walks.builder).toBeUndefined();
 	});
 
 	it("celebrates, walks the crew back the shorter way, then takes the island away (back to the other job)", () => {
-		const shipped = { ...exportRunning, phase: "done" as const, pen: undefined };
-		const actions = play([exportRunning, darkModeJob()], [shipped, darkModeJob()]);
+		const actions = play(DEFAULT_CREW, [exportCsvRunning, darkModeJob()], [exportCsvShipped, darkModeJob()]);
 		expect(kinds(actions)).toEqual(["shipped", "walk", "walk", "walk", "islandGone"]);
 		expect(actions[0]).toMatchObject({ jobId: "export-csv", actors: ["captain", "designer", "qa"] });
 		const walks = walksOf(actions);
 		for (const role of ["captain", "designer", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.backToRow1[role]));
-		// The foosball table comes back once the island has gone.
-		expect(actions[4]).toMatchObject({ jobId: "export-csv", foosball: true, actors: ["captain", "designer", "qa"] });
+		expect(actions[4]).toMatchObject({ jobId: "export-csv", actors: ["captain", "designer", "qa"] });
 	});
 
 	it("lets the Reviewer appear at its desk when a second-row island blocks the way out of the lounge", () => {
-		const onSofa = darkModeJob({ builder: "done", qa: "done" }, { pen: undefined });
-		const called = darkModeJob({ designer: "done", builder: "done", qa: "done", reviewer: "working" }, { pen: undefined });
 		const half = floorJob("half", "running", 2, { captain: "working", designer: "idle" });
-		const actions = play([half, onSofa], [half, called], [message("dark-mode", "captain", "post", { mentions: ["reviewer"] })]);
+		const actions = play(DEFAULT_CREW, [half, darkModeBeforeCall], [half, darkModeCalled], [call()]);
 		expect(actions.find((action) => action.actors[0] === "reviewer" && action.kind !== "plane")).toMatchObject({ kind: "arrive", memberId: "reviewer" });
 	});
 
 	it("flies the Captain's call to the Reviewer on the sofa, then walks it to its desk (called last)", () => {
-		const called = darkModeJob({ designer: "done", builder: "done", qa: "done", reviewer: "working" }, { pen: undefined });
-		const call = message("dark-mode", "captain", "post", { mentions: ["reviewer"] });
-		const actions = play([darkModeJob({ builder: "done", qa: "done" }, { pen: undefined })], [called], [call]);
+		const actions = play(DEFAULT_CREW, [darkModeBeforeCall], [darkModeCalled], [call()]);
 		expect(kinds(actions)).toEqual(["plane", "walk"]);
 		expect(actions[0]).toMatchObject({ from: "captain", to: "reviewer", actors: ["captain", "reviewer"] });
 		expect(walksOf(actions).reviewer).toEqual(path(boards.routes.calledFromSofa.reviewer));
+	});
+});
+
+describe("the director where no board draws the moment", () => {
+	it("walks members off either sofa seat when desks free up at their island", () => {
+		const seats = { captain: "working", pm: "idle", designer: "idle", builder: "idle", qa: "idle", reviewer: "idle", writer: "working", data: "working" } as const;
+		const { qa: _qa, reviewer: _reviewer, ...fewer } = seats;
+		const actions = play(BUSY_CREW, [floorJob("big", "running", 1, seats)], [floorJob("big", "running", 1, fewer)]);
+		expect(actions.filter((action) => action.kind === "walk").map((action) => action.actors[0])).toEqual(["writer", "data"]);
+	});
+
+	it("puts a sofa job's island up where a shipped one has gone, then brings its crew over", () => {
+		const first = floorJob("a", "running", 1, { captain: "working", pm: "idle", designer: "idle" });
+		const second = floorJob("b", "running", 2, { captain: "working", builder: "idle" });
+		const third = floorJob("c", "running", 3, { captain: "working", qa: "idle" });
+		const fromSofa = floorJob("d", "running", 4, { captain: "working", writer: "working" });
+		const actions = play(BUSY_CREW, [first, second, third, fromSofa], [first, { ...second, phase: "done" }, third, fromSofa]);
+		// The Builder leaves for the lounge; the island goes; Search's goes up in its place; then the Captain and the Writer come over.
+		expect(kinds(actions)).toEqual(["shipped", "arrive", "islandGone", "islandUp", "walk", "arrive"]);
+		expect(actions[2]).toMatchObject({ jobId: "b", actors: ["builder"] });
+		expect(actions[3]).toMatchObject({ jobId: "d", actors: ["captain", "writer", "builder"] });
+		expect(actions[4]).toMatchObject({ memberId: "captain", to: { kind: "island", jobId: "d", desk: "head" } });
+		// A second-row island stands in front of the lounge, so the Writer comes from the sofa without a walk.
+		expect(actions[5]).toMatchObject({ memberId: "writer", to: { kind: "island", jobId: "d", slot: 1 } });
+	});
+
+	it("leaves everyone who stays in the lounge where they stand when someone leaves it", () => {
+		const actions = play(BIG_CREW, [], [floorJob("one", "running", 1, { captain: "working", pm: "working" })]);
+		// Ops steps out of the chip into the spot the PM left; Writer and Data don't move.
+		expect(actions.map((action) => [action.kind, action.actors[0]])).toEqual([["arrive", "ops"], ["islandUp", "captain"], ["arrive", "captain"], ["arrive", "pm"]]);
 	});
 });

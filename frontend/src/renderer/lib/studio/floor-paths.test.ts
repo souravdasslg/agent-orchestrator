@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import boards from "./floor-boards.json";
 import { deskSeat, headSeat, ISLAND_SLOTS, type GridPoint } from "./floor-layout";
-import { corners, obstaclesFor, route } from "./floor-paths";
+import { corners, obstaclesFor, route, type Rect } from "./floor-paths";
 
 const pt = (values: readonly number[]): GridPoint => [values[0], values[1]];
 const path = (values: readonly (readonly number[])[]) => corners(values.map(pt));
@@ -15,7 +15,7 @@ const fullFloor = obstaclesFor([0, 1, 2].map((slot) => ({ slot, desks: ISLAND_SL
 const twoJobs = obstaclesFor([{ slot: 0, desks: 4 }, { slot: 3, desks: 3 }]);
 /** Edge-Called: Dark mode alone. */
 const darkModeOnly = obstaclesFor([{ slot: 0, desks: 4 }]);
-const walks = (named: Record<string, readonly (readonly number[])[]>, obstacles: ReturnType<typeof obstaclesFor>) => {
+const walks = (named: Record<string, readonly (readonly number[])[]>, obstacles: readonly Rect[]) => {
 	for (const [who, walk] of Object.entries(named)) expect(route(pt(walk[0]), pt(walk[walk.length - 1]), obstacles), who).toEqual(path(walk));
 };
 
@@ -25,13 +25,11 @@ describe("the boards' walks", () => {
 	});
 
 	it("carries the pen from the Builder's desk to beside QA (passing the pen)", () => {
-		const walk = boards.routes.passThePen;
-		expect(route(pt(walk[0]), pt(walk[walk.length - 1]), firstRow)).toEqual(path(walk));
+		walks({ builder: boards.routes.passThePen }, firstRow);
 	});
 
 	it("walks QA over to the PM's desk (a quick question)", () => {
-		const walk = boards.routes.quickQuestion;
-		expect(route(pt(walk[0]), pt(walk[walk.length - 1]), firstRow)).toEqual(path(walk));
+		walks({ qa: boards.routes.quickQuestion }, firstRow);
 	});
 
 	it("walks each member from the room's table to their desk, and the Captain from the screen to the head (kickoff)", () => {
@@ -65,7 +63,7 @@ describe("reach", () => {
 	});
 
 	const lanes = boards.lanes;
-	const clearOf = (segments: Array<[GridPoint, GridPoint]>, obstacles: ReturnType<typeof obstaclesFor>) => {
+	const clearOf = (segments: Array<[GridPoint, GridPoint]>, obstacles: readonly Rect[]) => {
 		for (const [a, b] of segments) {
 			for (const [gx, gy, w, d] of obstacles) {
 				const crosses = Math.max(a[0], b[0]) > gx && Math.min(a[0], b[0]) < gx + w && Math.max(a[1], b[1]) > gy && Math.min(a[1], b[1]) < gy + d;
@@ -88,17 +86,23 @@ describe("reach", () => {
 		clearOf(segments, twoJobs);
 	});
 
+	/** The sofa's three spots: the middle (the Reviewer's own) and the two seats members work from. */
+	const sofa = [boards.lounge.own.reviewer, ...boards.lounge.sofa].map(pt);
+
+	it("walks off any of the sofa's spots to the first row while the second row is empty", () => {
+		for (const spot of sofa) expect(route(spot, deskSeat(0, 3), darkModeOnly), `${spot}`).toBeDefined();
+	});
+
 	it("closes the way out of the lounge while a second-row island stands in front of it", () => {
-		const sofa = pt(boards.routes.calledFromSofa.reviewer[0]);
 		for (const obstacles of [fullFloor, twoJobs, obstaclesFor([{ slot: 0, desks: 4 }, { slot: 2, desks: 2 }])]) {
-			expect(route(sofa, deskSeat(0, 3), obstacles)).toBeUndefined();
+			for (const spot of sofa) expect(route(spot, deskSeat(0, 3), obstacles), `${spot}`).toBeUndefined();
 		}
 	});
 
 	it("keeps the way out of the lounge clear on the floor the board walks it on", () => {
 		// With a second-row island up, the front lane and the lounge's side pass closer to its desks than the clearance: no board draws that walk.
 		clearOf([
-			[[lanes.sofa.from, lanes.sofa.y], [lanes.sofa.to, lanes.sofa.y]],
+			...[lanes.sofa, lanes.sofaNear, lanes.sofaFar].map((lane): [GridPoint, GridPoint] => [[lane.from, lane.y], [lane.to, lane.y]]),
 			[[lanes.loungeSide.x, lanes.loungeSide.from], [lanes.loungeSide.x, lanes.loungeSide.to]],
 			[[lanes.front.from, lanes.front.y], [lanes.aisle.x, lanes.front.y]],
 		], darkModeOnly);

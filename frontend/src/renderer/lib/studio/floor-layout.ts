@@ -16,12 +16,18 @@ export interface IslandSlot {
 	desks: number;
 	/** The places on the floor the island stands on: the whole second row stands on both of its halves. */
 	covers: readonly number[];
+	/** The island that takes a job with more members than any island has desks: its first ones sit here, the rest work from the sofa. */
+	overflow: boolean;
 }
 
 /** The first row, then the second row's two halves, then the whole second row. */
-export const ISLAND_SLOTS: readonly IslandSlot[] = boards.islands.map(({ corner, edge, desks, covers }) => ({ corner, edge, desks, covers }));
-/** The first row's slot: the one island that takes a job with more members than any island has desks. */
-export const FIRST_ROW = 0;
+export const ISLAND_SLOTS: readonly IslandSlot[] = boards.islands;
+
+/** The foosball table is out while an island could still go up: some slot has none of its places taken by the islands standing. */
+export function foosballOut(standing: Iterable<number>): boolean {
+	const taken = new Set([...standing].flatMap((slot) => ISLAND_SLOTS[slot].covers));
+	return ISLAND_SLOTS.some((slot) => slot.covers.every((place) => !taken.has(place)));
+}
 
 export const CORRIDOR = boards.corridor;
 export const ROOM = boards.room;
@@ -70,62 +76,74 @@ export interface FloorLayout {
 }
 
 /** The two sofa seats for members working from the lounge, laptops on their laps. */
-export const SOFA_SEATS: readonly GridPoint[] = boards.lounge.sofa.map(point);
-/** Where the lounge's "+N" chip stands. */
-export const CHIP: GridPoint = point(boards.lounge.chip);
+const SOFA_SEATS: readonly GridPoint[] = boards.lounge.sofa.map(point);
 /** The Reviewer's own spot: alone on the sofa, between its two seats. */
 const SOFA_MIDDLE: GridPoint = point(boards.lounge.own.reviewer);
+const TABLE_SEATS: readonly GridPoint[] = ROOM.seats.map(point);
+const OWN_SPOTS: Readonly<Record<string, GridPoint>> = Object.fromEntries(Object.entries(boards.lounge.own).map(([memberId, spot]) => [memberId, point(spot)]));
+const FREE_SPOTS: readonly GridPoint[] = boards.lounge.free.map(point);
+const LOUNGE_SPOTS: readonly GridPoint[] = [...Object.values(OWN_SPOTS), ...FREE_SPOTS];
 /** Two people closer than this would stand in each other; the boards keep everyone further apart. */
 export const MIN_APART = 0.6;
+
+/** Whether a spot is on the sofa: its middle or one of its seats. Only the sofa has a way out of the lounge. */
+export function onSofa(spot: GridPoint): boolean {
+	return [SOFA_MIDDLE, ...SOFA_SEATS].some((seat) => samePoint(seat, spot));
+}
 
 /**
  * Grid points for everyone the model placed: the fixed places first, then
  * the room's table in order, then members working from the lounge on the
- * sofa's seats, then everyone else in the lounge at their own spot or the
- * free ones in order. A spot someone already stands in is passed over.
+ * sofa's seats, then everyone else in the lounge. Pass the layout the floor
+ * shows now so a lounging member keeps their spot while it's free; the rest
+ * take their own spot or the free ones in order. A spot someone already
+ * stands in is passed over.
  */
-export function layoutFloor(model: FloorModel): FloorLayout {
+export function layoutFloor(model: FloorModel, shown?: FloorLayout): FloorLayout {
 	const people: PlacedPerson[] = [];
 	const unplaced: string[] = [];
 	const free = (spot: GridPoint) => people.every((person) => distance(person.at, spot) >= MIN_APART);
-	const put = (memberId: string, spots: readonly GridPoint[]) => {
+	const put = (memberId: string, spots: readonly GridPoint[], pose: (spot: GridPoint) => Pose) => {
 		const spot = spots.find(free);
-		if (spot) people.push({ memberId, at: spot, pose: sits(spot) ? "sit" : "stand" });
+		if (spot) people.push({ memberId, at: spot, pose: pose(spot) });
 		else unplaced.push(memberId);
 	};
-	const ownSpots = boards.lounge.own as Record<string, number[]>;
-	const freeSpots = boards.lounge.free.map(point);
-	const lounging = model.people.flatMap((person) => person.place.kind === "lounge" ? [{ memberId: person.memberId, jobId: person.place.jobId }] : []);
-	const tableSeats = ROOM.seats.map(point);
-	let table = 0;
-	for (const person of model.people) {
-		const at = placeOf(person.place);
-		if (at) people.push({ memberId: person.memberId, ...at });
-		else if (person.place.kind === "room") {
-			const seat = tableSeats[table++];
-			put(person.memberId, seat ? [seat] : []);
-		}
+	const sit = (): Pose => "sit";
+	const loungePose = (spot: GridPoint): Pose => (onSofa(spot) ? "sit" : "stand");
+	const atTable: string[] = [];
+	const sofaWorkers: string[] = [];
+	const loungers: string[] = [];
+	for (const { memberId, place } of model.people) {
+		if (place.kind === "lounge") (place.jobId ? sofaWorkers : loungers).push(memberId);
+		else if (place.kind === "room" && place.at === "table") atTable.push(memberId);
+		else people.push({ memberId, ...fixedSpot(place) });
 	}
-	for (const { memberId, jobId } of lounging) if (jobId) put(memberId, SOFA_SEATS);
-	for (const { memberId, jobId } of lounging) {
-		if (jobId) continue;
-		const own = ownSpots[memberId];
-		put(memberId, own ? [point(own), ...freeSpots] : freeSpots);
+	for (const memberId of atTable) put(memberId, TABLE_SEATS, sit);
+	for (const memberId of sofaWorkers) put(memberId, SOFA_SEATS, sit);
+	const wasAt = new Map(shown?.people.map((person) => [person.memberId, person.at]));
+	const rest: string[] = [];
+	for (const memberId of loungers) {
+		const was = wasAt.get(memberId);
+		const kept = was && LOUNGE_SPOTS.some((spot) => samePoint(spot, was)) && free(was);
+		if (kept) people.push({ memberId, at: was, pose: loungePose(was) });
+		else rest.push(memberId);
+	}
+	for (const memberId of rest) {
+		const own = OWN_SPOTS[memberId];
+		put(memberId, own ? [own, ...FREE_SPOTS] : FREE_SPOTS, loungePose);
 	}
 	return { people, unplaced };
 }
 
-/** The fixed spots: island seats, the room's screen and your desk. The table and the lounge are filled in order. */
-function placeOf(place: FloorPlace): { at: GridPoint; pose: Pose } | undefined {
+/** The fixed spots: island seats, the room's screen and your desk. */
+function fixedSpot(place: Exclude<FloorPlace, { kind: "lounge" }>): { at: GridPoint; pose: Pose } {
 	switch (place.kind) {
 		case "island":
 			return { at: place.desk === "head" ? headSeat(place.slot) : deskSeat(place.slot, place.desk), pose: "sit" };
 		case "room":
-			return place.at === "screen" ? { at: point(ROOM.present), pose: "stand" } : undefined;
+			return { at: point(ROOM.present), pose: "stand" };
 		case "yourDesk":
 			return { at: point(boards.yourDesk.visitor), pose: "stand" };
-		case "lounge":
-			return undefined;
 	}
 }
 
@@ -133,11 +151,15 @@ function point(values: readonly number[]): GridPoint {
 	return [values[0], values[1]];
 }
 
-function sits(spot: GridPoint): boolean {
-	return [SOFA_MIDDLE, ...SOFA_SEATS].some((seat) => distance(seat, spot) === 0);
+const EPS = 1e-6;
+
+/** Two grid points are the same spot, allowing for floating-point drift. */
+export function samePoint(a: GridPoint, b: GridPoint): boolean {
+	return Math.abs(a[0] - b[0]) < EPS && Math.abs(a[1] - b[1]) < EPS;
 }
 
-function distance(a: GridPoint, b: GridPoint): number {
+/** The straight-line distance between two grid points. */
+export function distance(a: GridPoint, b: GridPoint): number {
 	return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 

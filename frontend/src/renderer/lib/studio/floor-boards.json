@@ -39,6 +39,7 @@
 			"covers": [
 				0
 			],
+			"overflow": true,
 			"board": "first row (every floor board)"
 		},
 		{
@@ -48,6 +49,7 @@
 			"covers": [
 				1
 			],
+			"overflow": false,
 			"board": "Studio-Busy, Weekly digest"
 		},
 		{
@@ -57,6 +59,7 @@
 			"covers": [
 				2
 			],
+			"overflow": false,
 			"board": "Studio-Busy, Fix login timeout"
 		},
 		{
@@ -67,6 +70,7 @@
 				1,
 				2
 			],
+			"overflow": false,
 			"board": "Edge-Two-Jobs, Export CSV across the second row"
 		}
 	],
@@ -329,10 +333,20 @@
 		"loungeSide": {
 			"x": 1.55,
 			"from": 6.95,
-			"to": 8.3
+			"to": 8.85
 		},
 		"sofa": {
 			"y": 8.3,
+			"from": 0.95,
+			"to": 1.55
+		},
+		"sofaNear": {
+			"y": 7.75,
+			"from": 0.95,
+			"to": 1.55
+		},
+		"sofaFar": {
+			"y": 8.85,
 			"from": 0.95,
 			"to": 1.55
 		}

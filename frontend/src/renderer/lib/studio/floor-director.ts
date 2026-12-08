@@ -4,20 +4,23 @@
 // from the two floors, so jobs and room messages read at different times
 // can't lose a scene. Each action names its actors; a player
 // starts an action once none of its actors is busy, so a member does one
-// thing at a time. A hidden window or reduced motion plays nothing: the
-// floor simply shows the new moment.
+// thing at a time. After each island action the player sets the foosball
+// table from the islands then standing (foosballOut). A hidden window or
+// reduced motion plays nothing: the floor simply shows the new moment.
 import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { CORRIDOR, layoutFloor, type GridPoint, type PlacedPerson } from "./floor-layout";
-import type { FloorModel, FloorPlace } from "./floor-model";
-import { obstaclesFor, route } from "./floor-paths";
+import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
+import type { FloorIsland, FloorModel, FloorPlace } from "./floor-model";
+import { obstaclesFor, route, type Rect } from "./floor-paths";
 
 export type SceneAction =
 	/** A Crew job ended with a PR: confetti over its island before anyone leaves it, and its row on the big screen reads Shipped. */
 	| { kind: "shipped"; jobId: string; actors: string[] }
-	/** The shipped island goes once everyone at it has left, and its row leaves the big screen; the foosball table comes back if there's room again. */
-	| { kind: "islandGone"; jobId: string; foosball: boolean; actors: string[] }
-	/** The user said yes: the job's island goes up (the foosball table packs away if the floor is now full) and the plan goes up on the room's screen before the crew walks out. */
-	| { kind: "kickoff"; jobId: string; foosball: boolean; actors: string[] }
+	/** An island goes once everyone at it has left (a shipped one after its confetti), and its row leaves the big screen. */
+	| { kind: "islandGone"; jobId: string; actors: string[] }
+	/** A running job's island goes up with no kickoff (where one has just gone, after it), before its crew walks over. */
+	| { kind: "islandUp"; jobId: string; actors: string[] }
+	/** The user said yes: the job's island goes up and the plan goes up on the room's screen before the crew walks out. */
+	| { kind: "kickoff"; jobId: string; actors: string[] }
 	/** A member walks to their new place along the route. */
 	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[] }
 	/** A member is at their new place with no walk: no board walks between those places. */
@@ -35,6 +38,8 @@ export const MAX_PLANES = 3;
 export interface DirectorInput {
 	previous?: FloorModel;
 	next: FloorModel;
+	/** The layout the floor shows now, so a member who stays in the lounge keeps their spot; without it the previous floor is laid out afresh. */
+	shown?: FloorLayout;
 	/** The project's jobs now, to tell a shipped job from a cancelled one. */
 	jobs: readonly CrewJob[];
 	/** Room messages posted since the previous floor, any job, oldest first: their @mentions fly as planes. */
@@ -43,19 +48,20 @@ export interface DirectorInput {
 	still: boolean;
 }
 
-export function direct({ previous, next, jobs, messages, still }: DirectorInput): SceneAction[] {
+export function direct({ previous, next, shown, jobs, messages, still }: DirectorInput): SceneAction[] {
 	if (!previous || still) return [];
-	const before = pointsOf(previous);
-	const after = pointsOf(next);
+	const was = shown ?? layoutFloor(previous);
+	const before = pointsOf(was);
+	const after = pointsOf(layoutFloor(next, was));
 	const obstacles = obstaclesFor(islandsOf(previous, next));
 	const actions: SceneAction[] = [];
 	const onFloor = new Set(next.people.map((person) => person.memberId));
 
 	// The pen changed hands at an island: the last holder carries it over.
 	for (const island of next.islands) {
-		const was = previous.islands.find((candidate) => candidate.jobId === island.jobId)?.pen;
-		if (was && island.pen && was !== island.pen && onFloor.has(was) && onFloor.has(island.pen)) {
-			actions.push(penCarry(was, island.pen, island.jobId, before, obstacles));
+		const giver = previous.islands.find((candidate) => candidate.jobId === island.jobId)?.pen;
+		if (giver && island.pen && giver !== island.pen && onFloor.has(giver) && onFloor.has(island.pen)) {
+			actions.push(penCarry(giver, island.pen, island.jobId, before, obstacles));
 		}
 	}
 
@@ -73,34 +79,42 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 	}
 	actions.push(...planes.slice(-MAX_PLANES));
 
-	// Islands that emptied because their job shipped celebrate before anyone leaves.
-	const nextIslands = new Set(next.islands.map((island) => island.jobId));
-	const shipped = previous.islands.filter((island) => !nextIslands.has(island.jobId) && jobs.find((job) => job.id === island.jobId)?.phase === "done");
-	for (const island of shipped) actions.push({ kind: "shipped", jobId: island.jobId, actors: atIsland(previous, island.jobId) });
+	// Islands that went, with the crew that was at them; a shipped one celebrates before anyone leaves.
+	const gone = previous.islands.filter((island) => !stands(next, island)).map((island) => ({ ...island, actors: atIsland(previous, island.jobId) }));
+	for (const island of gone) if (jobs.find((job) => job.id === island.jobId)?.phase === "done") actions.push({ kind: "shipped", jobId: island.jobId, actors: island.actors });
 
 	// The room's job now has an island: the island and the plan go up, then the room walks out.
 	const room = previous.room;
-	if (room && nextIslands.has(room.jobId)) {
-		actions.push({ kind: "kickoff", jobId: room.jobId, foosball: next.foosball, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
-	}
+	const kickedOff = room && next.islands.some((island) => island.jobId === room.jobId) ? room.jobId : undefined;
+	if (room && kickedOff) actions.push({ kind: "kickoff", jobId: kickedOff, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
+
+	// Islands that came up without a kickoff wait for any island that stood in their place to go; their crews move after them.
+	const up = next.islands.filter((island) => !stands(previous, island) && island.jobId !== kickedOff).map((island) => ({
+		jobId: island.jobId,
+		crew: atIsland(next, island.jobId),
+		after: gone.filter((old) => ISLAND_SLOTS[old.slot].covers.some((place) => ISLAND_SLOTS[island.slot].covers.includes(place))).flatMap((old) => old.actors),
+	}));
+	const joining = new Set(up.flatMap((island) => island.crew));
 
 	// Everyone whose place changed walks there, or arrives if no board walks that way:
-	// no board walks into the lounge, and only the sofa's walk out of it (called last).
-	for (const person of next.people) {
-		const from = before.get(person.memberId);
-		const to = after.get(person.memberId);
-		const was = previous.people.find((candidate) => candidate.memberId === person.memberId)?.place;
-		const stays = from?.at[0] === to?.at[0] && from?.at[1] === to?.at[1];
-		if (was && samePlace(was, person.place) && stays) continue;
-		const walks = from && to && person.place.kind !== "lounge" && (was?.kind !== "lounge" || from.pose === "sit");
-		const path = walks ? route(from.at, to.at, obstacles) : undefined;
+	// no board walks into the lounge, and only the sofa has a way out of it.
+	const move = (memberId: string, to: FloorPlace) => {
+		const start = before.get(memberId);
+		const end = after.get(memberId);
+		const place = previous.people.find((candidate) => candidate.memberId === memberId)?.place;
+		const stays = start && end ? samePoint(start, end) : start === end;
+		if (place && samePlace(place, to) && stays) return;
+		const walks = start && end && to.kind !== "lounge" && (place?.kind !== "lounge" || onSofa(start));
+		const path = walks ? route(start, end, obstacles) : undefined;
 		actions.push(path
-			? { kind: "walk", memberId: person.memberId, path, to: person.place, actors: [person.memberId] }
-			: { kind: "arrive", memberId: person.memberId, to: person.place, actors: [person.memberId] });
-	}
+			? { kind: "walk", memberId, path, to, actors: [memberId] }
+			: { kind: "arrive", memberId, to, actors: [memberId] });
+	};
+	for (const person of next.people) if (!joining.has(person.memberId)) move(person.memberId, person.place);
 
-	// A shipped island goes once its crew has walked away.
-	for (const island of shipped) actions.push({ kind: "islandGone", jobId: island.jobId, foosball: next.foosball, actors: atIsland(previous, island.jobId) });
+	for (const island of gone) actions.push({ kind: "islandGone", jobId: island.jobId, actors: island.actors });
+	for (const island of up) actions.push({ kind: "islandUp", jobId: island.jobId, actors: [...new Set([...island.crew, ...island.after])] });
+	for (const person of next.people) if (joining.has(person.memberId)) move(person.memberId, person.place);
 
 	// A plan that just reached your desk: the bell, once the Captain is there.
 	if (next.planJobId && next.planJobId !== previous.planJobId) {
@@ -110,8 +124,12 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 	return actions;
 }
 
-function pointsOf(floor: FloorModel): Map<string, PlacedPerson> {
-	return new Map(layoutFloor(floor).people.map((person) => [person.memberId, person]));
+function pointsOf(layout: FloorLayout): Map<string, GridPoint> {
+	return new Map(layout.people.map((person) => [person.memberId, person.at]));
+}
+
+function stands(floor: FloorModel, island: FloorIsland): boolean {
+	return floor.islands.some((other) => other.jobId === island.jobId && other.slot === island.slot);
 }
 
 /** The islands standing during the change: the ones leaving are still there while people walk away. */
@@ -126,9 +144,9 @@ function atIsland(floor: FloorModel, jobId: string): string[] {
 }
 
 /** The giver walks the corridor to just past the receiver's desk, as on the passing-the-pen board, and back. */
-function penCarry(from: string, to: string, jobId: string, points: Map<string, PlacedPerson>, obstacles: ReturnType<typeof obstaclesFor>): SceneAction {
-	const start = points.get(from)?.at;
-	const receiver = points.get(to)?.at;
+function penCarry(from: string, to: string, jobId: string, points: Map<string, GridPoint>, obstacles: readonly Rect[]): SceneAction {
+	const start = points.get(from);
+	const receiver = points.get(to);
 	const there = start && receiver ? route(start, [receiver[0] + 0.15, CORRIDOR], obstacles) : undefined;
 	const path = there && [...there, ...there.slice(0, -1).reverse()];
 	return { kind: "pen", from, to, jobId, path, actors: [from] };

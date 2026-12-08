@@ -295,7 +295,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		});
 		// A member on standby joins the job when the Captain calls them by name.
 		if (beat.from === captainOf(crewFor(state.job.projectId))?.id) {
-			for (const memberId of mentions) if (state.job.seats.some((seat) => seat.memberId === memberId && seat.standby)) setSeat(state, memberId, { standby: false });
+			for (const seat of state.job.seats) if (seat.standby && mentions.includes(seat.memberId)) seat.standby = false;
 		}
 		if (beat.handoffTo && memberOf(state, beat.handoffTo)) passPen(state, beat.handoffTo);
 		for (const [memberId, seat] of Object.entries(beat.seats ?? {})) {

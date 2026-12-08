@@ -2,11 +2,13 @@
 // seats the board shows in, the places and desks the board draws out.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
-import type { CrewJob, CrewMember } from "../../types/crew";
-import { BOARD_CREW, BUSY_CREW, crewMember, darkModeJob as darkMode, floorJob as job, floorTasks as tasks } from "../../test/studio-fixtures";
+import type { CrewJob } from "../../types/crew";
+import {
+	BIG_CREW, BOARD_CREW, BUSY_CREW, darkModeCalled, darkModeJob as darkMode, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob as job, floorTasks as tasks,
+} from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
 import { buildFloor, SCREEN_ROWS, type FloorModel, type FloorPlace } from "./floor-model";
-import { layoutFloor, MIN_APART } from "./floor-layout";
+import { distance, layoutFloor, MIN_APART } from "./floor-layout";
 
 const placeOf = (floor: FloorModel, id: string) => floor.people.find((person) => person.memberId === id)?.place;
 const desksOf = (floor: FloorModel, jobId: string) => {
@@ -170,14 +172,8 @@ describe("members who were removed or added later", () => {
 	});
 });
 
-/** The jobs and crews the edge boards show. */
-const DEFAULTS: CrewMember[] = BOARD_CREW.filter((member) => member.id !== "pm");
-const darkWithReviewer = (extraSeats = {}) => darkMode(extraSeats, { pen: "builder", tasks: tasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "in_progress"], ["Tests", "qa", "pending"], ["Review", "reviewer", "pending"]]) });
-const csvTasks = (states: Array<"done" | "in_progress" | "pending">) => tasks("export-csv", [["Columns", "designer", states[0]], ["Export", "builder", states[1]], ["Tests", "qa", states[2]]]);
-const exportCsv = job("export-csv", "running", 2, { captain: "working", designer: "done", builder: "done", qa: "working" }, { pen: "qa", tasks: csvTasks(["done", "done", "in_progress"]) });
-
 describe("two jobs, one crew (Edge-Two-Jobs)", () => {
-	const floor = buildFloor([exportCsv, darkWithReviewer()], DEFAULTS);
+	const floor = buildFloor([exportCsvRunning, darkMode()], DEFAULT_CREW);
 
 	it("keeps Dark mode in the first row and gives Export CSV's three desks the whole second row", () => {
 		expect(floor.islands.map((row) => [row.jobId, row.slot, row.desks.length])).toEqual([["dark-mode", 0, 4], ["export-csv", 3, 3]]);
@@ -199,30 +195,29 @@ describe("two jobs, one crew (Edge-Two-Jobs)", () => {
 });
 
 describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
-	const waiting = job("export-csv", "awaiting_approval", 2, { captain: "waiting", designer: "idle", builder: "idle", qa: "idle" });
-	const kicked = job("export-csv", "running", 2, { captain: "working", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", tasks: csvTasks(["in_progress", "pending", "pending"]) });
-
-	it("seats the Designer and QA at the room's table while the Builder keeps Dark mode's pen", () => {
-		const floor = buildFloor([waiting, darkWithReviewer()], DEFAULTS);
+	it("seats the Designer and QA at the room's table while the Builder keeps Dark mode's pen, with the foosball table out", () => {
+		const floor = buildFloor([exportCsvWaiting, darkMode()], DEFAULT_CREW);
 		expect(placeOf(floor, "captain")).toEqual({ kind: "yourDesk", jobId: "export-csv" });
 		expect(floor.room).toMatchObject({ jobId: "export-csv", presenter: undefined, table: ["designer", "qa"] });
 		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
-		expect(layoutFloor(floor).people.filter((person) => ["designer", "qa"].includes(person.memberId)).map((person) => person.at)).toEqual(boards.room.seats.slice(0, 2));
+		const atTable = layoutFloor(floor).people.filter((person) => ["designer", "qa"].includes(person.memberId));
+		expect(atTable.map((person) => person.at)).toEqual(boards.room.seats.slice(0, 2));
+		expect(atTable.map((person) => person.pose)).toEqual(["sit", "sit"]);
+		expect(floor.foosball).toBe(true);
 	});
 
-	it("puts Export CSV's island across the second row at the yes, with the Designer holding its pen", () => {
-		const floor = buildFloor([kicked, darkWithReviewer()], DEFAULTS);
+	it("puts Export CSV's island across the second row at the yes, with the Designer holding its pen, and packs the foosball table away", () => {
+		const floor = buildFloor([exportCsvKicked, darkMode()], DEFAULT_CREW);
 		expect(floor.islands.map((row) => [row.jobId, row.slot, row.pen])).toEqual([["dark-mode", 0, "builder"], ["export-csv", 3, "designer"]]);
+		expect(floor.foosball).toBe(false);
 		expect(desksOf(floor, "export-csv")).toEqual({ head: "here", designer: "here", builder: "away", qa: "here" });
 		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
 	});
 });
 
 describe("back to the other job, then called last (Edge-Back, Edge-Called)", () => {
-	const shipped = { ...exportCsv, phase: "done" as const, pen: undefined };
-
 	it("brings Export CSV's crew back to their Dark mode desks once it ships, with the Reviewer still on the sofa", () => {
-		const floor = buildFloor([shipped, darkWithReviewer()], DEFAULTS);
+		const floor = buildFloor([exportCsvShipped, darkMode()], DEFAULT_CREW);
 		expect(floor.islands.map((row) => row.jobId)).toEqual(["dark-mode"]);
 		expect(desksOf(floor, "dark-mode")).toEqual({ head: "here", designer: "here", builder: "here", qa: "here", reviewer: "empty" });
 		expect(floor.people.find((person) => person.memberId === "reviewer")).toMatchObject({ place: { kind: "lounge" }, standby: true });
@@ -230,16 +225,13 @@ describe("back to the other job, then called last (Edge-Back, Edge-Called)", () 
 	});
 
 	it("seats the Reviewer at its own desk once called", () => {
-		const called = darkMode({ designer: "done", builder: "done", qa: "done", reviewer: "working" }, { tasks: tasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "done"], ["Tests", "qa", "done"], ["Review", "reviewer", "in_progress"]]) });
-		const floor = buildFloor([shipped, called], DEFAULTS);
+		const floor = buildFloor([exportCsvShipped, darkModeCalled], DEFAULT_CREW);
 		expect(placeOf(floor, "reviewer")).toEqual(island("dark-mode", 0, 3));
 		expect(at(floor, "reviewer")).toEqual(boards.boardSeats.firstRowNoPm.reviewer);
 		expect(floor.screen[0].steps).toEqual(["done", "done", "done", "now"]);
 	});
 });
 
-/** Ten members: the busy board's eight and two more. */
-const BIG_CREW: CrewMember[] = [...BUSY_CREW, crewMember("ops", "Ops"), crewMember("docs", "Docs")];
 
 describe("a full house (Edge-Full-House)", () => {
 	const jobs: CrewJob[] = [
@@ -290,11 +282,22 @@ describe("a full house (Edge-Full-House)", () => {
 
 describe("a big crew, quiet (Edge-Big-Crew)", () => {
 	it("fills the quiet board's spots, then the task wall and the lounge table, and puts the rest in the chip", () => {
-		const layout = layoutFloor(buildFloor([], BIG_CREW));
+		const floor = buildFloor([], BIG_CREW);
+		for (const role of ["captain", "designer", "builder", "qa", "reviewer"] as const) expect(at(floor, role)).toEqual(boards.lounge.own[role]);
+		expect(["pm", "writer", "data"].map((id) => at(floor, id))).toEqual(boards.lounge.free);
+		expect(layoutFloor(floor).unplaced).toEqual(["ops", "docs"]);
+	});
+
+	it("keeps everyone who stays in the lounge where they stand, and moves the chip's first into a freed spot", () => {
+		const quiet = layoutFloor(buildFloor([], BIG_CREW));
+		const pmAtWork = buildFloor([job("one", "running", 1, { captain: "working", pm: "working" })], BIG_CREW);
+		const layout = layoutFloor(pmAtWork, quiet);
 		const spot = (id: string) => layout.people.find((person) => person.memberId === id)?.at;
-		for (const role of ["captain", "designer", "builder", "qa", "reviewer"] as const) expect(spot(role)).toEqual(boards.lounge.own[role]);
-		expect(["pm", "writer", "data"].map(spot)).toEqual(boards.lounge.free);
-		expect(layout.unplaced).toEqual(["ops", "docs"]);
+		expect(["writer", "data"].map(spot)).toEqual(boards.lounge.free.slice(1));
+		expect(spot("ops")).toEqual(boards.lounge.free[0]);
+		expect(layout.unplaced).toEqual(["docs"]);
+		// Laid out afresh, the lounge would deal its spots again from the top.
+		expect(at(pmAtWork, "writer")).toEqual(boards.lounge.free[0]);
 	});
 });
 
@@ -303,13 +306,13 @@ describe("nobody stands in anyone else", () => {
 		const people = layoutFloor(floor).people;
 		for (const a of people) {
 			for (const b of people) {
-				if (a.memberId < b.memberId) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.memberId} and ${b.memberId}`).toBeGreaterThanOrEqual(MIN_APART);
+				if (a.memberId < b.memberId) expect(distance(a.at, b.at), `${a.memberId} and ${b.memberId}`).toBeGreaterThanOrEqual(MIN_APART);
 			}
 		}
 	};
 
 	it("keeps every board's people apart", () => {
-		apart(buildFloor([exportCsv, darkWithReviewer()], DEFAULTS));
+		apart(buildFloor([exportCsvRunning, darkMode()], DEFAULT_CREW));
 		apart(buildFloor([], BIG_CREW));
 		apart(buildFloor([job("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkMode()], BOARD_CREW));
 	});
@@ -320,5 +323,18 @@ describe("nobody stands in anyone else", () => {
 		expect(floor.people.filter((person) => person.place.kind === "lounge" && person.place.jobId).map((person) => person.memberId)).toEqual(["ops"]);
 		expect(at(floor, "reviewer")).not.toEqual(boards.lounge.own.reviewer);
 		apart(floor);
+	});
+});
+
+describe("a member on standby for a job with no island", () => {
+	it("waits in the lounge, called last, as for a job at an island", () => {
+		const floor = buildFloor([
+			job("a", "running", 1, { captain: "working", pm: "idle", designer: "idle", builder: "idle", qa: "idle", writer: "idle" }),
+			job("b", "running", 2, { captain: "working", data: "idle" }),
+			job("c", "running", 3, { captain: "working", ops: "idle" }),
+			job("d", "running", 4, { captain: "working", reviewer: "working", docs: { standby: true } }),
+		], BIG_CREW);
+		expect(floor.screen.find((row) => row.jobId === "d")?.faded).toBe(true);
+		expect(floor.people.find((person) => person.memberId === "docs")).toMatchObject({ place: { kind: "lounge" }, standby: true, state: "idle" });
 	});
 });
