@@ -21,8 +21,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 let measurer: SVGSVGElement | undefined;
 
-/** Where an SVG fragment draws on the board, margin included; undefined when it draws nothing. */
-export function measure(inner: string): BoardRect | undefined {
+/** Reads an SVG fragment laid out on the board (hidden), where it measures as it draws: its boxes and transforms in board px. */
+export function laidOut<T>(inner: string, read: (root: SVGGElement) => T): T {
 	if (!measurer) {
 		measurer = document.createElementNS(SVG_NS, "svg");
 		measurer.setAttribute("viewBox", `0 0 ${FRAME.width} ${FRAME.height}`);
@@ -31,8 +31,16 @@ export function measure(inner: string): BoardRect | undefined {
 		document.body.append(measurer);
 	}
 	measurer.innerHTML = `${art.defs}<g>${inner}</g>`;
-	const box = (measurer.lastElementChild as SVGGElement).getBBox();
-	measurer.innerHTML = "";
+	try {
+		return read(measurer.lastElementChild as SVGGElement);
+	} finally {
+		measurer.innerHTML = "";
+	}
+}
+
+/** Where an SVG fragment draws on the board, margin included; undefined when it draws nothing. */
+export function measure(inner: string): BoardRect | undefined {
+	const box = laidOut(inner, (root) => root.getBBox());
 	if (box.width === 0 && box.height === 0) return undefined;
 	const x = Math.floor(box.x - MARGIN);
 	const y = Math.floor(box.y - MARGIN);

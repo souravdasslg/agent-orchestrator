@@ -1,7 +1,7 @@
 // Fork addition (Crew). The floor's keyframe player against CSS's own rules.
 import { describe, expect, it } from "vitest";
 import art from "./floor-art.json";
-import { easing, type Loop, loopAt, type Track, transformCss, valueAt } from "./floor-keyframes";
+import { easing, type Loop, loopAt, matrixOf, multiply, parseTransform, type Track, transformCss, valueAt } from "./floor-keyframes";
 
 const loop = (selector: keyof typeof art.loops.rules): Loop => art.loops.rules[selector];
 
@@ -57,5 +57,17 @@ describe("the floor's keyframe player", () => {
 		expect(loopAt(wisp, "opacity", 1)).toBe(1);
 		expect(loopAt(wisp, "opacity", wisp.delay + 0.4 * wisp.period)).toBeCloseTo(0.55, 6);
 		expect(transformCss(loopAt(loop(".fl-type .fl-hl"), "transform", 0.21))).toBe("translateY(-2px)");
+	});
+
+	it("turns a transform list into the matrix CSS draws it with, the last function acting first", () => {
+		expect(matrixOf(parseTransform("translate(2px, 3px) scale(2)"))).toEqual([2, 0, 0, 2, 2, 3]);
+		expect(matrixOf(parseTransform("scaleY(0.1) translateX(4px)"))).toEqual([1, 0, 0, 0.1, 4, 0]);
+		expect(matrixOf([])).toEqual([1, 0, 0, 1, 0, 0]);
+		const quarter = matrixOf(parseTransform("rotate(90deg)"));
+		expect(quarter.map((value) => Math.round(value * 1e9) / 1e9)).toEqual([0, 1, -1, 0, 0, 0]);
+		// A point through translate(10, 0) then rotate(90deg): (1, 0) turns to (0, 1), then moves to (10, 1).
+		const [a, b, c, d, e, f] = multiply([1, 0, 0, 1, 10, 0], quarter);
+		expect([a * 1 + c * 0 + e, b * 1 + d * 0 + f].map((value) => Math.round(value * 1e9) / 1e9)).toEqual([10, 1]);
+		expect(() => matrixOf([["skewX", [10]]])).toThrow("skewX");
 	});
 });

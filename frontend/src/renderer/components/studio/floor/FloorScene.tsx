@@ -3,14 +3,18 @@
 // boards' own drawing as a picture on a quad that lies in the plane the thing
 // stands in. The quad covers exactly the board pixels the boards draw it at,
 // so a still floor matches the board, and the depth buffer decides who walks
-// behind a desk or behind the glass. The canvas is see-through: the room behind
+// behind a desk or behind the glass. What the boards animate in a piece (eyes,
+// typing hands, a glow, QA's bug) is its own picture, moved every frame on the
+// floor's clock (floor-layers.ts). The canvas is see-through: the room behind
 // and the furniture in front are plain SVG under and over it (StudioFloor).
 // The floor's look is an illustration, an exception to DESIGN.md.
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { type BoardRect, rasterize } from "./floor-raster";
-import { floorCamera, onPlane, type Plane, world } from "./floor-stage";
+import type { Matrix } from "../../../lib/studio/floor-keyframes";
+import { cutRuns, type Mover, movedAt, moverOf } from "./floor-layers";
+import { type BoardRect, laidOut, type Raster, rasterize } from "./floor-raster";
+import { floorCamera, onPlane, type Plane, TOWARD_VIEWER, world } from "./floor-stage";
 
 export interface FloorPiece {
 	/** Stable while the piece stays on the floor (a member id, an island's job). */
@@ -28,15 +32,35 @@ interface FloorSceneProps {
 	pieces: readonly FloorPiece[];
 	/** Device px per board px, for sharp pictures at the size the floor is shown. */
 	scale: number;
+	/** The floor's clock (performance.now() when it came on screen): the pictures' loops count from it, as the SVG layers' do. */
+	clock: number;
 }
 
-export default function FloorScene({ pieces, scale }: FloorSceneProps) {
+/**
+ * How far each run of a piece stands in front of the one painted before it,
+ * toward the viewer, in world units: enough for the depth buffer to keep their
+ * order, far less than anything stands from the piece (a lane is 0.7 grid
+ * units or more away).
+ */
+const RUN_LIFT = 0.001;
+const STILL = [1, 0, 0, 1, 0, 0] as const;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+let reducedMotion: MediaQueryList | undefined;
+
+/** The boards' loops are off: animation none under reduced motion. */
+function motionOff(): boolean {
+	reducedMotion ??= window.matchMedia(REDUCED_MOTION);
+	return reducedMotion.matches;
+}
+
+export default function FloorScene({ pieces, scale, clock }: FloorSceneProps) {
 	const camera = useMemo(() => {
 		const fixed = floorCamera();
 		// The floor's frame is fixed: the canvas's size changes how sharp it is, never what it shows.
 		(fixed as unknown as { manual: boolean }).manual = true;
 		return fixed;
 	}, []);
+	const walls = pieces.flatMap((piece) => (piece.glass ? [piece.plane] : []));
 	return (
 		<Canvas
 			frameloop="demand"
@@ -48,78 +72,253 @@ export default function FloorScene({ pieces, scale }: FloorSceneProps) {
 			gl={{ antialias: true, alpha: true }}
 			style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
 		>
-			{pieces.map((piece) => <Piece key={piece.key} piece={piece} scale={scale} />)}
+			<Wake />
+			<GlassSort walls={walls} />
+			{pieces.map((piece) => <Piece key={piece.key} piece={piece} scale={scale} clock={clock} />)}
 		</Canvas>
 	);
 }
 
-interface Picture {
-	texture: THREE.CanvasTexture;
-	rect: BoardRect;
+/** Draws again when the page shows or the motion setting changes: the loops go on from the floor's clock, or come to rest. */
+function Wake() {
+	const invalidate = useThree((state) => state.invalidate);
+	useEffect(() => {
+		const wake = () => {
+			if (!document.hidden) invalidate();
+		};
+		const motion = window.matchMedia(REDUCED_MOTION);
+		document.addEventListener("visibilitychange", wake);
+		motion.addEventListener("change", wake);
+		return () => {
+			document.removeEventListener("visibilitychange", wake);
+			motion.removeEventListener("change", wake);
+		};
+	}, [invalidate]);
+	return null;
 }
 
-function Piece({ piece, scale }: { piece: FloorPiece; scale: number }) {
+const planeKey = ({ normal, offset }: Plane) => `${normal.x},${normal.y},${normal.z},${offset}`;
+
+/**
+ * See-through things (soft edges, glass) are drawn far to near, and three.js
+ * judges far by each thing's middle. That fails across a big glass wall:
+ * someone behind it can be nearer than the wall's middle and would blend over
+ * it untinted. The wall's plane decides first: along any ray, what is on the
+ * viewer's side of it is nearer than what is beyond, so beyond, the wall,
+ * then the near side is always the right order. Within a side, middles decide.
+ */
+function GlassSort({ walls }: { walls: readonly Plane[] }) {
+	const gl = useThree((state) => state.gl);
 	const invalidate = useThree((state) => state.invalidate);
-	const [picture, setPicture] = useState<Picture>();
+	const key = walls.map(planeKey).join("|");
+	const latest = useRef(walls);
+	latest.current = walls;
+	useEffect(() => {
+		const planes = latest.current;
+		const point = new THREE.Vector3();
+		const side = (object: THREE.Object3D) => {
+			point.setFromMatrixPosition(object.matrixWorld);
+			return planes.reduce((sides, plane) => {
+				if (object.userData.wall === planeKey(plane)) return 3 * sides + 1;
+				const near = Math.sign(plane.normal.dot(point) - plane.offset) === Math.sign(plane.normal.dot(TOWARD_VIEWER));
+				return 3 * sides + (near ? 2 : 0);
+			}, 0);
+		};
+		type Item = { object: THREE.Object3D; groupOrder: number; renderOrder: number; z: number; id: number };
+		gl.setTransparentSort((a: Item, b: Item) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || side(a.object) - side(b.object) || b.z - a.z || a.id - b.id);
+		invalidate();
+		return () => gl.setTransparentSort(null);
+	}, [gl, invalidate, key]);
+	return null;
+}
+
+/** One run of a piece as a picture on a quad in the piece's plane. */
+class Picture {
+	readonly object = new THREE.Group();
+	mover?: Mover;
+	private readonly geometry = new THREE.BufferGeometry();
+	private readonly materials: THREE.MeshBasicMaterial[];
+	private readonly texture: THREE.CanvasTexture;
+	private laid = "";
+
+	constructor(readonly svg: string, readonly scale: number, readonly rect: BoardRect, canvas: HTMLCanvasElement, glass: boolean) {
+		this.texture = new THREE.CanvasTexture(canvas);
+		this.texture.minFilter = THREE.LinearFilter;
+		this.texture.magFilter = THREE.LinearFilter;
+		this.texture.generateMipmaps = false;
+		// Premultiplied, as Chrome keeps a layer: a soft edge sampled between texels keeps its colour, no dark rim.
+		this.texture.premultiplyAlpha = true;
+		this.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+		this.geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+		this.geometry.setIndex([0, 1, 2, 0, 2, 3]);
+		this.materials = materialsFor(this.texture, glass);
+		for (const material of this.materials) {
+			const mesh = new THREE.Mesh(this.geometry, material);
+			if (glass) mesh.userData.wall = "";
+			this.object.add(mesh);
+		}
+	}
+
+	/** Marks the picture as the glass wall in this plane, for the see-through sort. */
+	wall(plane: Plane): void {
+		for (const mesh of this.object.children) if ("wall" in mesh.userData) mesh.userData.wall = planeKey(plane);
+	}
+
+	/**
+	 * Lays the picture's quad in the plane, its corners around the piece's
+	 * middle, moved by `motion` (board px, as its loop moves it) and faded to
+	 * `opacity`. An affine move of the corners moves every pixel as it would
+	 * on the board.
+	 */
+	lay(plane: Plane, middle: THREE.Vector3, motion: Matrix = STILL, opacity = 1): void {
+		const laid = `${planeKey(plane)}|${middle.x},${middle.y},${middle.z}|${motion.join()}|${opacity}`;
+		if (laid === this.laid) return;
+		this.laid = laid;
+		const [x, y, w, h] = this.rect;
+		const [a, b, c, d, e, f] = motion;
+		const position = this.geometry.getAttribute("position") as THREE.BufferAttribute;
+		let radius = 0;
+		for (const [index, [px, py]] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].entries()) {
+			const corner = onPlane(a * px + c * py + e, b * px + d * py + f, plane).sub(middle);
+			position.setXYZ(index, corner.x, corner.y, corner.z);
+			radius = Math.max(radius, corner.length());
+		}
+		position.needsUpdate = true;
+		// three.js sorts see-through things by their bounding sphere's centre: every run's is the piece's middle, so
+		// the runs keep their paint order (each one's lift) and sort among other pieces as the piece.
+		this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius);
+		// Faded, a picture's solid pass draws nothing and its soft pass draws all of it; its colour fades with its
+		// alpha, as premultiplied texels do.
+		for (const material of this.materials) {
+			material.opacity = opacity;
+			material.color.setScalar(opacity);
+		}
+	}
+
+	dispose(): void {
+		this.geometry.dispose();
+		for (const material of this.materials) material.dispose();
+		this.texture.dispose();
+	}
+}
+
+/**
+ * A piece: its runs as pictures stacked in paint order, each a little in
+ * front of the one before. All of them stand at the piece's middle, so
+ * three.js sorts them among other see-through things as one. A new drawing
+ * swaps in whole once all its pictures are ready, keeping those it shares.
+ */
+function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; clock: number }) {
+	const invalidate = useThree((state) => state.invalidate);
+	const group = useMemo(() => new THREE.Group(), []);
+	const pictures = useRef<Picture[]>([]);
+	const middle = useRef(new THREE.Vector3());
+	const latest = useRef(piece);
+	latest.current = piece;
+	const runs = useMemo(
+		() => laidOut(piece.svg, (root) => cutRuns(root).map(({ svg, moves }) => ({ svg, mover: moves && moverOf(moves.element, moves.loop) }))),
+		[piece.svg],
+	);
+	const glass = piece.glass ?? false;
+	const { normal, offset } = piece.plane;
+	const [gx, gy, lift] = piece.at ?? [0, 0, 0];
+
+	/** Seconds on the floor's clock, or null while the loops are off. */
+	const seconds = () => (motionOff() ? null : (performance.now() - clock) / 1000);
+	const layAll = () => {
+		const { plane } = latest.current;
+		const shown = pictures.current;
+		if (shown.length === 0) return;
+		const left = Math.min(...shown.map(({ rect }) => rect[0]));
+		const top = Math.min(...shown.map(({ rect }) => rect[1]));
+		const right = Math.max(...shown.map(({ rect }) => rect[0] + rect[2]));
+		const bottom = Math.max(...shown.map(({ rect }) => rect[1] + rect[3]));
+		middle.current = onPlane((left + right) / 2, (top + bottom) / 2, plane);
+		const t = seconds();
+		for (const picture of shown) {
+			picture.wall(plane);
+			const moved = picture.mover && movedAt(picture.mover, t);
+			picture.lay(plane, middle.current, moved?.motion, moved?.opacity);
+		}
+		place();
+	};
+	const place = () => {
+		const [x, y, z] = latest.current.at ?? [0, 0, 0];
+		group.position.copy(world(x, y, z)).add(middle.current);
+		invalidate();
+	};
+
 	useEffect(() => {
 		let current = true;
-		void rasterize(piece.svg, scale).then((raster) => {
-			if (!current) return;
-			const texture = raster && new THREE.CanvasTexture(raster.canvas);
-			if (texture) {
-				texture.minFilter = THREE.LinearFilter;
-				texture.magFilter = THREE.LinearFilter;
-				texture.generateMipmaps = false;
+		const spare = new Map<string, Picture[]>();
+		for (const picture of pictures.current) if (picture.scale === scale) spare.set(picture.svg, [...(spare.get(picture.svg) ?? []), picture]);
+		const fresh: Picture[] = [];
+		void Promise.all(runs.map(async ({ svg }) => {
+			const kept = spare.get(svg)?.shift();
+			if (kept) return kept;
+			const raster: Raster | undefined = await rasterize(svg, scale);
+			if (!raster) return undefined;
+			const picture = new Picture(svg, scale, raster.rect, raster.canvas, glass);
+			fresh.push(picture);
+			return picture;
+		})).then((made) => {
+			if (!current) {
+				for (const picture of fresh) picture.dispose();
+				return;
 			}
-			setPicture(texture && raster ? { texture, rect: raster.rect } : undefined);
-			invalidate();
+			const next = made.flatMap((picture, index) => {
+				if (!picture) return [];
+				picture.mover = runs[index].mover;
+				return [picture];
+			});
+			for (const picture of pictures.current) if (!next.includes(picture)) picture.dispose();
+			pictures.current = next;
+			group.clear();
+			for (const [index, picture] of next.entries()) {
+				picture.object.position.copy(TOWARD_VIEWER).multiplyScalar(index * RUN_LIFT);
+				group.add(picture.object);
+			}
+			layAll();
 		});
 		return () => {
 			current = false;
 		};
-	}, [piece.svg, scale, invalidate]);
-	useEffect(() => () => picture?.texture.dispose(), [picture]);
+	}, [runs, scale, glass]);
+	// layAll and place read the latest piece through a ref.
+	useLayoutEffect(layAll, [normal.x, normal.y, normal.z, offset]);
+	useLayoutEffect(place, [gx, gy, lift]);
+	useEffect(() => () => {
+		group.clear();
+		for (const picture of pictures.current) picture.dispose();
+		pictures.current = [];
+	}, [group]);
 
-	const { normal, offset } = piece.plane;
-	const { x: nx, y: ny, z: nz } = normal;
-	const shape = useMemo(() => picture && quad(picture.rect, { normal: new THREE.Vector3(nx, ny, nz), offset }), [picture, nx, ny, nz, offset]);
-	const geometry = shape?.geometry;
-	useEffect(() => () => geometry?.dispose(), [geometry]);
-	const materials = useMemo(() => picture && materialsFor(picture.texture, piece.glass ?? false), [picture, piece.glass]);
-	useEffect(() => () => materials?.forEach((material) => material.dispose()), [materials]);
-	const [gx, gy, lift] = piece.at ?? [0, 0, 0];
-	useEffect(() => invalidate(), [geometry, gx, gy, lift, invalidate]);
+	useFrame((state) => {
+		const t = seconds();
+		let moving = false;
+		for (const picture of pictures.current) {
+			if (!picture.mover) continue;
+			const { motion, opacity } = movedAt(picture.mover, t);
+			picture.lay(latest.current.plane, middle.current, motion, opacity);
+			moving = true;
+		}
+		// Every frame while its loops run and the page shows.
+		if (moving && t !== null && !document.hidden) state.invalidate();
+	});
 
-	if (!shape || !materials) return null;
-	// Placed at its middle, so three.js blends see-through pieces back to front by where they really are.
-	const position = world(gx, gy, lift).add(shape.middle);
-	return (
-		<group position={position}>
-			{materials.map((material) => <mesh key={material.uuid} geometry={shape.geometry} material={material} />)}
-		</group>
-	);
-}
-
-/** A quad in a plane covering a board rectangle, around its middle. */
-function quad([x, y, w, h]: BoardRect, plane: Plane): { geometry: THREE.BufferGeometry; middle: THREE.Vector3 } {
-	const middle = onPlane(x + w / 2, y + h / 2, plane);
-	const corners = [onPlane(x, y, plane), onPlane(x + w, y, plane), onPlane(x + w, y + h, plane), onPlane(x, y + h, plane)].map((corner) => corner.sub(middle));
-	const geometry = new THREE.BufferGeometry();
-	geometry.setAttribute("position", new THREE.Float32BufferAttribute(corners.flatMap((corner) => corner.toArray()), 3));
-	geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
-	geometry.setIndex([0, 1, 2, 0, 2, 3]);
-	return { geometry, middle };
+	return <primitive object={group} />;
 }
 
 /**
  * Glass: one see-through pass. Anything else in two passes: its solid pixels
  * write depth like any opaque thing, then its soft edges blend over whatever
- * is behind them.
+ * is behind them. Texels are premultiplied, so blending adds them whole.
  */
-function materialsFor(map: THREE.Texture, glass: boolean): THREE.Material[] {
-	if (glass) return [new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, transparent: true, depthWrite: false })];
+function materialsFor(map: THREE.Texture, glass: boolean): THREE.MeshBasicMaterial[] {
+	const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
+	if (glass) return [new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, ...blend })];
 	const solid = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.99 });
-	const edges = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth });
+	const edges = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, ...blend, depthFunc: THREE.LessEqualDepth });
 	// The edge pass draws only the soft pixels: the solid ones are already there.
 	edges.onBeforeCompile = (shader) => {
 		shader.fragmentShader = shader.fragmentShader.replace("#include <alphatest_fragment>", "#include <alphatest_fragment>\n\tif (diffuseColor.a >= 0.99) discard;");

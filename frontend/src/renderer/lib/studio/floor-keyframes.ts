@@ -85,6 +85,41 @@ export function transformCss(list: TransformList): string {
 
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
+/** A 2D affine matrix as SVG writes one, [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+export type Matrix = readonly [number, number, number, number, number, number];
+
+/** n, then m. */
+export function multiply(m: Matrix, n: Matrix): Matrix {
+	return [
+		m[0] * n[0] + m[2] * n[1],
+		m[1] * n[0] + m[3] * n[1],
+		m[0] * n[2] + m[2] * n[3],
+		m[1] * n[2] + m[3] * n[3],
+		m[0] * n[4] + m[2] * n[5] + m[4],
+		m[1] * n[4] + m[3] * n[5] + m[5],
+	];
+}
+
+/** A transform list as one matrix: as in CSS, the last function acts first. */
+export function matrixOf(list: TransformList): Matrix {
+	return list.reduce<Matrix>((m, [name, args]) => multiply(m, matrixOfFunction(name, full(name, args))), [1, 0, 0, 1, 0, 0]);
+}
+
+function matrixOfFunction(name: string, args: readonly number[]): Matrix {
+	const [x, y] = args;
+	if (name === "translate") return [1, 0, 0, 1, x, y];
+	if (name === "translateX") return [1, 0, 0, 1, x, 0];
+	if (name === "translateY") return [1, 0, 0, 1, 0, x];
+	if (name === "scale") return [x, 0, 0, y, 0, 0];
+	if (name === "scaleX") return [x, 0, 0, 1, 0, 0];
+	if (name === "scaleY") return [1, 0, 0, x, 0, 0];
+	if (name === "rotate") {
+		const r = (x * Math.PI) / 180;
+		return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0];
+	}
+	throw new Error(`a transform the floor doesn't play: ${name}`);
+}
+
 const IDENTITY: Readonly<Record<string, number>> = { translate: 0, translateX: 0, translateY: 0, rotate: 0, scale: 1, scaleX: 1, scaleY: 1 };
 
 /** A function's arguments in full: translate(x) is translate(x, 0), scale(s) is scale(s, s). */

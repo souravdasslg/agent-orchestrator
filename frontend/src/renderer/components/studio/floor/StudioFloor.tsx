@@ -67,7 +67,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 				<div style={stage}>
 					<style>{art.loops.css}</style>
 					<ArtLayer inner={drawing.back} clock={clock} defs={art.defs} />
-					<FloorScene pieces={drawing.pieces} scale={scale} />
+					<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
 					<ArtLayer inner={drawing.carried} clock={clock} />
 					<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
