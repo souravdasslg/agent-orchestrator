@@ -47,6 +47,8 @@ export interface CrewFake extends CrewMembersClient, CrewJobsClient {
 	step(count?: number): void;
 	/** Replaces every known project's jobs with one sample job in this state. */
 	setScenario(scenario: CrewFakeScenario): void;
+	/** Cancels an open job where it stands, for tests: no screen cancels a job yet. */
+	cancelJob(jobId: string): void;
 	/** Stops the clock. */
 	dispose(): void;
 }
@@ -443,6 +445,16 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			for (const [id, state] of jobs) if (seeded.has(state.job.projectId)) jobs.delete(id);
 			for (const projectId of seeded) if (scenario !== "empty") addSampleJob(projectId, scenario);
 			wake();
+		},
+		cancelJob(jobId) {
+			const state = jobs.get(jobId);
+			if (!state || !isOpenJob(state.job)) return;
+			state.job.phase = "cancelled";
+			state.job.pen = undefined;
+			state.job.updatedAt = stamp();
+			state.waitingForPen = [];
+			// Replies owed would keep the job moving.
+			state.replies = [];
 		},
 		dispose: sleep,
 	};

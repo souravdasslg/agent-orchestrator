@@ -167,4 +167,20 @@ describe("crew fake engine", () => {
 		// As the boards' Export CSV: the Captain, the Designer for the link, the Builder and QA; no Reviewer, no Docs writer.
 		expect(second.seats.map((item) => item.memberId)).toEqual(["captain", "designer", "builder", "qa"]);
 	});
+
+	it("cancels an open job where it stands: the pen is freed and nothing more plays", async () => {
+		const engine = fake();
+		const { id } = await onlyJob(engine);
+		await engine.approvePlan(id);
+		engine.step(2);
+		await engine.post(id, "@Builder one more thing", ["builder"]);
+		engine.cancelJob(id);
+		const cancelled = await onlyJob(engine);
+		expect(cancelled.phase).toBe("cancelled");
+		expect(cancelled.pen).toBeUndefined();
+		engine.step(3);
+		expect((await onlyJob(engine)).latestSequence).toBe(cancelled.latestSequence);
+		const [status] = await engine.status([PROJECT]);
+		expect(status.openJobs).toBe(0);
+	});
 });
