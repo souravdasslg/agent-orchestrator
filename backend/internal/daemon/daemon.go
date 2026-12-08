@@ -87,6 +87,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/cloudsuggest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/computeruse"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/connectors"
+	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	devimportsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/devimport"
 	fsbrowsersvc "github.com/aoagents/agent-orchestrator/backend/internal/service/fsbrowser"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/githubpat"
@@ -1516,6 +1517,7 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
+		Crew:               crewsvc.New(store, sessionSvc), // Fork addition (Crew).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {

@@ -1098,6 +1098,7 @@ func operations() []operation {
 	ops = append(ops, botOperations()...)
 	ops = append(ops, botFolderOperations()...)
 	ops = append(ops, connectorOperations()...)
+	ops = append(ops, crewOperations()...) // Fork addition (Crew).
 	ops = append(ops, systemOperations()...)
 	ops = append(ops, computerUseOperations()...)
 	ops = append(ops, remoteComputerUseOperations()...)

@@ -66,7 +66,8 @@ func (s *Service) Replace(ctx context.Context, projectID domain.ProjectID, crew 
 		return nil, err
 	}
 	if err := domain.ValidateCrew(crew); err != nil {
-		return nil, apierr.Invalid("CREW_INVALID", err.Error(), nil)
+		reason := strings.TrimPrefix(err.Error(), domain.ErrInvalidCrew.Error()+": ")
+		return nil, apierr.Invalid("CREW_INVALID", strings.ToUpper(reason[:1])+reason[1:], nil)
 	}
 	captain := current[slices.IndexFunc(current, func(member domain.CrewMember) bool { return member.Role == domain.CrewRoleCaptain })]
 	if kept, ok := domain.CrewMemberByID(crew, captain.ID); !ok || kept.Role != domain.CrewRoleCaptain {

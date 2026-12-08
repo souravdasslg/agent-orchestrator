@@ -8823,6 +8823,223 @@ paths:
       summary: Replace a project's per-project config
       tags:
       - projects
+  /api/v1/projects/{id}/crew:
+    get:
+      operationId: listCrew
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: 'List a project''s crew in order: what it saved, or the five defaults'
+      tags:
+      - projects
+    put:
+      operationId: replaceCrew
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersReplaceCrewRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Save a project's whole crew; it keeps exactly one Captain, its own
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/{memberId}/start:
+    post:
+      operationId: startCrewMember
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew member identifier, e.g. designer.
+        in: path
+        name: memberId
+        required: true
+        schema:
+          description: Crew member identifier, e.g. designer.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersStartCrewMemberRequest'
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersStartCrewMemberResponse'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Start a chat session for one crew member; it knows who it is and the
+        rest of the crew
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/importable:
+    get:
+      operationId: listCrewImportable
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewImportableResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: List the agents in the project's .claude/agents that the crew can take
+        in
+      tags:
+      - projects
   /api/v1/projects/{id}/instructions:
     patch:
       operationId: setProjectInstructions
@@ -26949,6 +27166,142 @@ components:
       required:
       - files
       type: object
+    ControllersCrewAgentFileView:
+      properties:
+        description:
+          type: string
+        instructions:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+      required:
+      - path
+      - name
+      - description
+      - instructions
+      type: object
+    ControllersCrewImportableResponse:
+      properties:
+        files:
+          items:
+            $ref: '#/components/schemas/ControllersCrewAgentFileView'
+          type: array
+      required:
+      - files
+      type: object
+    ControllersCrewMemberInput:
+      properties:
+        access:
+          enum:
+          - writes
+          - reads
+          type: string
+        callWhen:
+          description: Hints that bring the member into a job, e.g. figma.com.
+          items:
+            type: string
+          type: array
+        description:
+          maxLength: 200
+          type: string
+        harness:
+          description: The member's agent; empty uses the project's worker agent.
+          type: string
+        id:
+          description: Lowercase letters, digits and dashes; kept across renames.
+          maxLength: 64
+          type: string
+        importedFrom:
+          description: The agent file the member came from, e.g. .claude/agents/qa.md.
+          maxLength: 300
+          type: string
+        instructions:
+          maxLength: 20000
+          type: string
+        look:
+          description: Colour and character, e.g. pink.arranger.
+          maxLength: 32
+          type: string
+        model:
+          maxLength: 100
+          type: string
+        name:
+          maxLength: 40
+          type: string
+        role:
+          enum:
+          - captain
+          - member
+          type: string
+      required:
+      - id
+      - role
+      - name
+      - look
+      - description
+      - instructions
+      - callWhen
+      - access
+      type: object
+    ControllersCrewMemberView:
+      properties:
+        access:
+          enum:
+          - writes
+          - reads
+          type: string
+        builtIn:
+          type: boolean
+        callWhen:
+          items:
+            type: string
+          type: array
+        description:
+          type: string
+        harness:
+          type: string
+        id:
+          type: string
+        importedFrom:
+          type: string
+        instructions:
+          type: string
+        look:
+          type: string
+        model:
+          type: string
+        name:
+          type: string
+        role:
+          enum:
+          - captain
+          - member
+          type: string
+      required:
+      - id
+      - role
+      - name
+      - look
+      - description
+      - instructions
+      - callWhen
+      - access
+      - harness
+      - model
+      - builtIn
+      - importedFrom
+      type: object
+    ControllersCrewResponse:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/ControllersCrewMemberView'
+          type: array
+      required:
+      - members
+      type: object
     ControllersForkSessionRequest:
       properties:
         clientRequestId:
@@ -27425,6 +27778,15 @@ components:
           type: string
       required:
       - apiKey
+      type: object
+    ControllersReplaceCrewRequest:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/ControllersCrewMemberInput'
+          type: array
+      required:
+      - members
       type: object
     ControllersRequestRereviewRequest:
       properties:
@@ -27923,6 +28285,18 @@ components:
           type: string
         secret:
           type: string
+      type: object
+    ControllersStartCrewMemberRequest:
+      properties:
+        prompt:
+          type: string
+      type: object
+    ControllersStartCrewMemberResponse:
+      properties:
+        sessionId:
+          type: string
+      required:
+      - sessionId
       type: object
     ControllersUsageCloudHour:
       properties:
