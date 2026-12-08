@@ -106,19 +106,22 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				if (running) people.set(action.memberId, walker(action.memberId, action.path, t - start));
 				break;
 			case "pen": {
-				// As Pass the Pen plays it: lifted into the giver's hand as they set out, carried there, held a moment,
-				// set down on the receiver's desk; a short wait, and the giver walks back the same way.
-				const s = t - start;
+				// As Pass the Pen plays it: lifted into the giver's hand as they set out (a moment before they leave their
+				// seat), carried there, held a moment, set down on the receiver's desk; a short wait, and the giver walks
+				// back the same way.
+				const lead = action.path ? PEN.lead : 0;
+				const s = t - start - lead;
 				const walk = action.path ? length(action.path) * STEP_S : 0;
 				const lowering = walk + PEN.hold;
 				if (!started) moment.pens.set(action.jobId, { desk: action.from });
 				else if (s < lowering + PEN.setDown) {
-					const up = action.path ? Math.min(1, s / PEN.pickup) : 1;
+					const up = action.path ? Math.min(1, (s + lead) / PEN.pickup) : 1;
 					moment.pens.set(action.jobId, { carrier: action.from, to: action.to, up, down: Math.max(0, (s - lowering) / PEN.setDown) });
 				}
 				if (running && action.path) {
 					const back = s - (lowering + PEN.setDown + PEN.wait);
 					if (back > 0) people.set(action.from, walker(action.from, [...action.path].reverse(), back));
+					else if (s < 0) people.set(action.from, { ...walker(action.from, action.path, 0), lift: 0 });
 					else if (s < walk) people.set(action.from, walker(action.from, action.path, s));
 					else people.set(action.from, { ...walker(action.from, action.path, walk), lift: 0 });
 				}
@@ -160,7 +163,7 @@ function duration(action: SceneAction): number {
 		case "walk":
 			return length(action.path) * STEP_S;
 		case "pen":
-			return (action.path ? 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
+			return (action.path ? PEN.lead + 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
 		default:
 			return MOMENT_S[action.kind];
 	}

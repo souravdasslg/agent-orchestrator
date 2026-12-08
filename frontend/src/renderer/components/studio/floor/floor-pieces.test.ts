@@ -10,7 +10,7 @@ import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob } from "../../../test/studio-fixtures";
-import { bellStyle, carriedPen, confetti, drawFloor, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
+import { bellStyle, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -168,5 +168,21 @@ describe("the floor's drawing", () => {
 		const before = drawFloor({ floor, people: still(floor), jobs, pens: new Map([[island.jobId, { desk: "qa" }]]) }, BOARD_CREW);
 		const onDesk = drawFloor({ floor: buildFloor([darkModeJob({}, { pen: "qa" })], BOARD_CREW), people: still(floor), jobs }, BOARD_CREW);
 		expect(before.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg).toBe(onDesk.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg);
+	});
+
+	it("keeps the giver's and the receiver's tags, typing and glow until the pen lands, as Pass the Pen swaps them", () => {
+		const before = buildFloor([darkModeJob()], BOARD_CREW);
+		const after = buildFloor([darkModeJob({ builder: "done", qa: "working" }, { pen: "qa" })], BOARD_CREW);
+		const person = (floor: FloorModel, memberId: string) => floor.people.find((candidate) => candidate.memberId === memberId)!;
+		const pick = ({ state, holdsPen }: { state: string; holdsPen: boolean }) => ({ state, holdsPen });
+		const was = { builder: pick(person(before, "builder")), qa: pick(person(before, "qa")) };
+		expect(was.builder).toEqual({ state: "working", holdsPen: true });
+		for (const pen of [{ desk: "builder" }, { carrier: "builder", to: "qa", up: 1, down: 0.5 }]) {
+			const shown = handingOver(after, before, new Map([["dark-mode", pen]]));
+			expect({ builder: pick(person(shown, "builder")), qa: pick(person(shown, "qa")) }).toEqual(was);
+			expect(person(shown, "designer")).toBe(person(after, "designer"));
+		}
+		// Once it lands the playback has no pen for the job: the floor after, as it is.
+		expect(handingOver(after, before, new Map())).toBe(after);
 	});
 });

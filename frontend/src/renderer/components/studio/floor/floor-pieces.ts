@@ -340,6 +340,25 @@ function roomScreen({ floor, kickoff, jobs }: FloorView, byId: ReadonlyMap<strin
 	return roomPlan(ART, fit(job?.title ?? "", FITS.roomTitle), { drafting: floor.room.phase === "planning", ...heads });
 }
 
+/**
+ * The floor while pens are being passed on: as Pass the Pen swaps them when the pen lands, the giver and the
+ * receiver keep the floor before's state (their tags, typing and laptop glow) until then.
+ */
+export function handingOver(floor: FloorModel, previous: FloorModel | undefined, pens: Moment["pens"] | undefined): FloorModel {
+	if (!previous || !pens?.size) return floor;
+	const was = new Map(previous.people.map((person) => [person.memberId, person]));
+	const passing = new Set([...pens.values()].flatMap((pen) => ("desk" in pen ? [pen.desk] : [pen.carrier, pen.to])));
+	// A pen still on the giver's desk is waiting to go to whoever holds it after.
+	for (const [jobId, pen] of pens) if ("desk" in pen) for (const island of floor.islands) if (island.jobId === jobId && island.pen) passing.add(island.pen);
+	return {
+		...floor,
+		people: floor.people.map((person) => {
+			const before = passing.has(person.memberId) ? was.get(person.memberId) : undefined;
+			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen } : person;
+		}),
+	};
+}
+
 /** The islands drawn at this moment: the floor before's until they go, the floor after's once they are up. */
 export function islandsShown({ floor, previous, gone, up }: FloorView): FloorIsland[] {
 	if (!previous) return floor.islands;

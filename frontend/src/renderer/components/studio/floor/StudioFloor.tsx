@@ -22,7 +22,7 @@ import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
-import { bellStyle, drawFloor } from "./floor-pieces";
+import { bellStyle, drawFloor, handingOver } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
 
@@ -45,9 +45,10 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		() => (moment ? [...moment.people.values()] : scene.layout.people.map((person) => ({ ...person, lift: 0, walking: false }))),
 		[moment, scene.layout],
 	);
+	const shownFloor = useMemo(() => handingOver(scene.floor, scene.previous, moment?.pens), [scene, moment?.pens]);
 	const drawing = useMemo(
-		() => drawFloor({ floor: scene.floor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, pens: moment?.pens, jobs }, members),
-		[scene, moment, people, jobs, members],
+		() => drawFloor({ floor: shownFloor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, pens: moment?.pens, jobs }, members),
+		[shownFloor, scene.previous, moment, people, jobs, members],
 	);
 	const shownLayout: FloorLayout = useMemo(() => ({ people, unplaced: scene.layout.unplaced }), [people, scene.layout]);
 	const loopsCss = useMemo(() => `${art.loops.css}\n${blinkCss(members.map((member) => member.id))}`, [members]);
@@ -73,7 +74,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 					<ArtLayer inner={drawing.carried} clock={clock} />
 					<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
-						<FloorOverlay floor={scene.floor} layout={shownLayout} jobs={jobs} members={members} />
+						<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} />
 					</div>
 					<ArtLayer inner={drawing.top} clock={clock} />
 				</div>

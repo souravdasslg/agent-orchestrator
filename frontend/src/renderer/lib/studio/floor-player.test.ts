@@ -76,18 +76,21 @@ describe("the floor's player", () => {
 		const giver = pen.action.from;
 		const route = pen.action.path;
 		const walk = cells(route) * STEP_S;
-		expect(pen.end - pen.start).toBeCloseTo(2 * walk + PEN.hold + PEN.setDown + PEN.wait);
+		expect(pen.end - pen.start).toBeCloseTo(PEN.lead + 2 * walk + PEN.hold + PEN.setDown + PEN.wait);
 		const at = (s: number) => momentAt(played, pen.start + s);
+		// Seconds since the giver set out, a moment after the pen left the desk.
+		const out = (s: number) => at(PEN.lead + s);
 		const there = route[route.length - 1];
-		// Lifted into the hand as they set out, carried, held at the receiver, set down on QA's desk.
+		// Lifted into the hand just before they set out, carried, held at the receiver, set down on QA's desk.
 		if (pen.start > 0) expect(momentAt(played, pen.start - 0.01).pens.get("dark-mode")).toEqual({ desk: giver });
 		expect(at(PEN.pickup / 2).pens.get("dark-mode")).toEqual({ carrier: giver, to: "qa", up: 0.5, down: 0 });
-		expect(at(walk + PEN.hold / 2).pens.get("dark-mode")).toEqual({ carrier: giver, to: "qa", up: 1, down: 0 });
-		expect(at(walk + PEN.hold / 2).people.get(giver)).toMatchObject({ at: there, walking: true, lift: 0 });
-		expect(at(walk + PEN.hold + PEN.setDown / 2).pens.get("dark-mode")).toMatchObject({ up: 1, down: expect.closeTo(0.5, 6) });
-		expect(at(walk + PEN.hold + PEN.setDown + 0.01).pens.has("dark-mode")).toBe(false);
+		expect(at(PEN.lead / 2).people.get(giver)).toMatchObject({ at: route[0], walking: true, lift: 0 });
+		expect(out(walk + PEN.hold / 2).pens.get("dark-mode")).toEqual({ carrier: giver, to: "qa", up: 1, down: 0 });
+		expect(out(walk + PEN.hold / 2).people.get(giver)).toMatchObject({ at: there, walking: true, lift: 0 });
+		expect(out(walk + PEN.hold + PEN.setDown / 2).pens.get("dark-mode")).toMatchObject({ up: 1, down: expect.closeTo(0.5, 6) });
+		expect(out(walk + PEN.hold + PEN.setDown + 0.01).pens.has("dark-mode")).toBe(false);
 		// Waits at the receiver, then walks back along the same route.
-		expect(at(walk + PEN.hold + PEN.setDown + PEN.wait - 0.01).people.get(giver)?.at).toEqual(there);
+		expect(out(walk + PEN.hold + PEN.setDown + PEN.wait - 0.01).people.get(giver)?.at).toEqual(there);
 		expect(at(pen.end - pen.start - 0.001).people.get(giver)?.at[1]).toBeCloseTo(route[0][1], 1);
 		const home = played.after.people.find((person) => person.memberId === giver);
 		expect(momentAt(played, pen.end).people.get(giver)).toMatchObject({ at: home?.at, walking: false });
