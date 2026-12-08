@@ -1,0 +1,52 @@
+[
+	{
+		"id": "captain",
+		"role": "captain",
+		"name": "Captain",
+		"look": "violet.conductor",
+		"description": "Plans every job and asks for your yes",
+		"instructions": "Read the request and the roster. Post a short plan and wait for the user's yes. Then hand each part to one member, keep the task list true, and open one PR from the job branch when the work is done.",
+		"callWhen": [],
+		"access": "reads"
+	},
+	{
+		"id": "designer",
+		"role": "member",
+		"name": "Designer",
+		"look": "pink.arranger",
+		"description": "Turns Figma frames and screenshots into specs",
+		"instructions": "Open every design link you are given. Put the design's tokens on the job branch and post sizes, colours, states and edge cases the Builder can follow. Check the built screen against the design before you finish.",
+		"callWhen": ["figma.com", "design", "screen"],
+		"access": "writes"
+	},
+	{
+		"id": "builder",
+		"role": "member",
+		"name": "Builder",
+		"look": "orange.drummer",
+		"description": "Writes the code",
+		"instructions": "Build what the plan and the spec ask for, in the job's checkout, while you hold the pen. Commit small steps and say in the room what each commit does. Hand the pen on when your part is done.",
+		"callWhen": ["build", "fix", "add"],
+		"access": "writes"
+	},
+	{
+		"id": "qa",
+		"role": "member",
+		"name": "QA",
+		"look": "teal.listener",
+		"description": "Tests the change and both edge cases",
+		"instructions": "Read the Builder's commits as they land. When you hold the pen, write the tests the change needs and run them. Report what fails to the member who owns it.",
+		"callWhen": ["test", "regression"],
+		"access": "writes"
+	},
+	{
+		"id": "reviewer",
+		"role": "member",
+		"name": "Reviewer",
+		"look": "green.tuner",
+		"description": "Reads the whole branch before the PR",
+		"instructions": "Review the job branch against the plan and the project's rules. Post findings with the file and line. You read and run read-only commands only.",
+		"callWhen": ["review"],
+		"access": "reads"
+	}
+]

@@ -500,6 +500,29 @@ type ConversationTurn struct {
 	ReleasedRank          sql.NullInt64
 }
 
+type CrewMember struct {
+	ProjectID    string
+	MemberID     string
+	Position     int64
+	Role         string
+	Name         string
+	Look         string
+	Description  string
+	Instructions string
+	CallWhen     string
+	Access       string
+	Harness      string
+	Model        string
+	BuiltIn      int64
+	ImportedFrom string
+}
+
+type CrewSeat struct {
+	SessionID string
+	ProjectID string
+	MemberID  string
+}
+
 type DeletedSessionAccountUsage struct {
 	AccountID          string
 	Day                string
