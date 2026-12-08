@@ -95,7 +95,10 @@ export const PEN_WALL = art.moments.penWall;
 export interface Timed {
 	action: SceneAction;
 	start: number;
+	/** When its members are free for their next action. */
 	end: number;
+	/** When it stops showing: later than `end` for a ship's confetti, which goes on falling while the crew leaves, and a kickoff's plan, which stays up until the room has cleared and work has started. */
+	shows: number;
 }
 
 export interface Playback {
@@ -174,7 +177,7 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 	// Where each member stands once their actions so far are done: a plane's flight depends on where its two stand.
 	const spots = new Map<string, Spot>(before.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
 	const finals = new Map<string, Spot>(after.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
-	const timeline = actions.map((action) => {
+	const timeline: Timed[] = actions.map((action) => {
 		const start = Math.max(0, ...action.actors.map((memberId) => free.get(memberId) ?? 0)) + (action.kind === "walk" ? (action.wait ?? 0) : 0);
 		const end = start + duration(action, spots);
 		for (const memberId of action.actors) free.set(memberId, end);
@@ -183,16 +186,17 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 			const spot = finals.get(action.memberId);
 			if (spot) spots.set(action.memberId, spot);
 		}
-		return { action, start, end };
+		return { action, start, end, shows: end };
 	});
-	const lasts = timeline.map(({ action, start, end }) => {
-		if (action.kind === "shipped") return Math.max(end, start + confettiFor(action.slot).seconds);
-		if (action.kind === "kickoff") return Math.max(end, workStarts(timeline, action, end), roomClears(timeline, action));
-		return end;
-	});
+	// What outlasts its members needs the whole timeline: the walks a kickoff starts come after it.
+	for (const timed of timeline) {
+		const { action, start, end } = timed;
+		if (action.kind === "shipped") timed.shows = Math.max(end, start + confettiFor(action.slot).seconds);
+		if (action.kind === "kickoff") timed.shows = Math.max(end, workStarts(timeline, action, end), roomClears(timeline, action));
+	}
 	const moves = new Map<string, Timed[]>();
 	for (const timed of timeline) if (timed.action.kind === "walk" || timed.action.kind === "arrive") moves.set(timed.action.memberId, [...(moves.get(timed.action.memberId) ?? []), timed]);
-	return { timeline, before, after, length: Math.max(0, ...lasts), was: standingStill(before), settled: standingStill(after), moves };
+	return { timeline, before, after, length: Math.max(0, ...timeline.map(({ shows }) => shows)), was: standingStill(before), settled: standingStill(after), moves };
 }
 
 /** A placed member standing (or sitting) still: no step, no walk. */
@@ -220,7 +224,7 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 			people.set(memberId, { memberId, at: last.action.path[last.action.path.length - 1], pose: "stand", lift: 0, walking: false });
 		}
 	}
-	for (const { action, start, end } of timeline) {
+	for (const { action, start, end, shows } of timeline) {
 		const started = t >= start;
 		const running = started && t < end;
 		switch (action.kind) {
@@ -231,22 +235,20 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 				// As Pass the Pen plays it: lifted into the giver's hand as they set out (a moment before they leave their
 				// seat), carried there, held a moment, set down on the receiver's desk; a short wait, and the giver walks
 				// back the same way.
-				const lead = action.path ? PEN.lead : 0;
+				const { lead, walk, lowering, landed, back } = penTimes(action);
+				// Seconds since the giver set out (below 0 while the pen leaves the desk before them).
 				const s = t - start - lead;
-				const walk = action.path ? length(action.path) * STEP_S : 0;
-				const lowering = walk + PEN.hold;
 				if (!started) moment.pens.set(action.jobId, { desk: action.from });
-				else if (s < lowering + PEN.setDown) {
-					const up = action.path ? Math.min(1, (s + lead) / PEN.pickup) : 1;
-					moment.pens.set(action.jobId, { carrier: action.from, to: action.to, up, down: Math.max(0, (s - lowering) / PEN.setDown) });
+				else if (s < landed) {
+					const up = action.path ? clamp01((s + lead) / PEN.pickup) : 1;
+					moment.pens.set(action.jobId, { carrier: action.from, to: action.to, up, down: clamp01((s - lowering) / PEN.setDown) });
 				}
-				if (t < end) moment.handover.set(action.jobId, s - (lowering + PEN.setDown));
+				if (t < end) moment.handover.set(action.jobId, s - landed);
 				if (running && action.path) {
-					const back = s - (lowering + PEN.setDown + PEN.wait);
-					if (back > 0) people.set(action.from, walker(action.from, [...action.path].reverse(), back));
-					else if (s < 0) people.set(action.from, { ...walker(action.from, action.path, 0), lift: 0 });
-					else if (s < walk) people.set(action.from, walker(action.from, action.path, s));
-					else people.set(action.from, { ...walker(action.from, action.path, walk), lift: 0 });
+					if (s > back) people.set(action.from, walker(action.from, reversed(action.path), s - back));
+					else if (s >= 0 && s < walk) people.set(action.from, walker(action.from, action.path, s));
+					// Still: in their seat before setting out, at the receiver until walking back.
+					else people.set(action.from, { ...walker(action.from, action.path, Math.max(0, Math.min(s, walk))), lift: 0 });
 				}
 				break;
 			}
@@ -270,13 +272,13 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 			}
 			case "islandUp":
 				if (started) moment.up.add(action.jobId);
-				if (running && !isFirstRow(action.slot)) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
+				if (running && !isFirstRow(action.slot)) moment.fade.set(action.jobId, clamp01((t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
 				break;
 			case "plane":
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });
 				break;
 			case "shipped":
-				if (started && t - start < confettiFor(action.slot).seconds) moment.shipped.set(action.jobId, t - start);
+				if (started && t < shows) moment.shipped.set(action.jobId, t - start);
 				if (running) action.seats.forEach((memberId, order) => memberId && moment.jumps.set(memberId, { at: start, order }));
 				if (started) moment.shipping.set(action.jobId, t - start);
 				break;
@@ -307,9 +309,9 @@ function workStarts(timeline: readonly Timed[], kickoff: Extract<SceneAction, { 
 function duration(action: SceneAction, spots: ReadonlyMap<string, Spot>): number {
 	switch (action.kind) {
 		case "walk":
-			return length(action.path) * STEP_S;
+			return walkSeconds(action.path);
 		case "pen":
-			return (action.path ? PEN.lead + 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
+			return penTimes(action).end;
 		case "kickoff":
 			return kickoffSeconds(!!action.presenter, action.rows);
 		case "plane": {
@@ -319,6 +321,34 @@ function duration(action: SceneAction, spots: ReadonlyMap<string, Spot>): number
 		default:
 			return MOMENT_S[action.kind];
 	}
+}
+
+/**
+ * A pen carry's times, in seconds from when the giver sets out (the pen
+ * leaves the desk `lead` before): there in `walk`, lowering the pen from
+ * `lowering`, landed at `landed`, walking back from `back`, and its whole
+ * length from its start, `end`. Without a route the pen just moves.
+ */
+function penTimes(action: Extract<SceneAction, { kind: "pen" }>) {
+	const lead = action.path ? PEN.lead : 0;
+	const walk = action.path ? walkSeconds(action.path) : 0;
+	const lowering = walk + PEN.hold;
+	const landed = lowering + PEN.setDown;
+	const back = action.path ? landed + PEN.wait : landed;
+	return { lead, walk, lowering, landed, back, end: lead + back + walk };
+}
+
+/** How long a route takes at the walking pace. */
+function walkSeconds(path: readonly GridPoint[]): number {
+	return length(path) * STEP_S;
+}
+
+/** A route the other way round, reversed once per route. */
+const REVERSED = new WeakMap<readonly GridPoint[], readonly GridPoint[]>();
+function reversed(path: readonly GridPoint[]): readonly GridPoint[] {
+	let back = REVERSED.get(path);
+	if (!back) REVERSED.set(path, (back = [...path].reverse()));
+	return back;
 }
 
 /** Where a walk leaves its walker: where the floor after has them if it ends there, else standing at its end. */
