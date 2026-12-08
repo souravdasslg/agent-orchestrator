@@ -99,8 +99,14 @@ export const SAMPLE_SCRIPT: readonly CrewScriptBeat[] = [
 	},
 	{
 		from: "qa", kind: "post", text: "Contrast passes on both themes. Five tests added, all green.",
-		seats: { qa: { state: "done", doing: "Tests pass" }, reviewer: { state: "working", doing: "Reading the job branch" } },
-		tasks: { tests: "done", review: "in_progress" },
+		seats: { qa: { state: "done", doing: "Tests pass" } },
+		tasks: { tests: "done" },
+	},
+	{
+		from: "captain", kind: "post", text: "Reviewer, you're up. The diff is ready.",
+		mentions: ["reviewer"],
+		seats: { reviewer: { state: "working", doing: "Reading the diff" } },
+		tasks: { review: "in_progress" },
 	},
 	{
 		from: "reviewer", kind: "post", text: "Looks good. One nit: call the setting theme, not mode, so it matches the menu.",

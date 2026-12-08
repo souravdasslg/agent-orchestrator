@@ -57,6 +57,8 @@ describe("the floor over a sample job", () => {
 		for (const memberId of ["captain", "designer", "builder", "qa"]) {
 			expect(kickoff.actions).toContainEqual(expect.objectContaining({ kind: "walk", memberId }));
 		}
+		expect(kickoff.actions.some((action) => action.actors.includes("reviewer"))).toBe(false);
+		expect(kickoff.next.people.find((person) => person.memberId === "reviewer")).toMatchObject({ place: { kind: "lounge" }, standby: true });
 
 		// The run: every handoff carries the pen, every @mention flies a plane, and the end ships.
 		const played: SceneAction[] = [];
@@ -71,6 +73,10 @@ describe("the floor over a sample job", () => {
 		const pens = played.filter((action): action is Extract<SceneAction, { kind: "pen" }> => action.kind === "pen");
 		expect(pens.map((pen) => `${pen.from}>${pen.to}`)).toEqual(["designer>builder", "builder>qa"]);
 		expect(played.some((action) => action.kind === "plane")).toBe(true);
+		// Called last: the Reviewer waits on the sofa until the Captain's plane lands, then walks to its desk.
+		const call = played.findIndex((action) => action.kind === "plane" && action.from === "captain" && action.to === "reviewer");
+		expect(call).toBeGreaterThanOrEqual(0);
+		expect(played.slice(call + 1).find((action) => action.actors.includes("reviewer"))).toMatchObject({ kind: "walk", memberId: "reviewer" });
 		expect(previous?.islands).toEqual([]);
 		expect(previous?.startJob).toBe(true);
 		fake.dispose();

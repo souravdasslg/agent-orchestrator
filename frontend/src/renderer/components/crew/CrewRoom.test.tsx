@@ -71,6 +71,10 @@ describe("a crew job's room", () => {
 		await waitFor(() => expect(document.querySelector("[data-crew-editing]")?.getAttribute("data-crew-seat")).toBe("builder"));
 		expect(seatLine("builder")).toContain("Editing · Adding the theme switch");
 		expect(seatLine("qa")).toContain("Next, after Builder");
+		// The Reviewer stays on standby until the Captain calls it: faded, and not counted on the job.
+		expect(seatLine("reviewer")).toContain("Called at the end");
+		expect(document.querySelector('[data-crew-seat="reviewer"]')?.className).toContain("opacity-55");
+		expect(screen.getByTestId("crew-panel").textContent).toContain("4 on this job");
 		expect(document.querySelector('[data-crew-handoff="builder"]')?.textContent).toContain("Handed to");
 
 		act(() => fake.step(1));

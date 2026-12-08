@@ -270,7 +270,6 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			updatedAt: stamp(),
 		}));
 		for (const seat of state.job.seats) if (seat.doing === STARTS_AFTER_YES) delete seat.doing;
-		for (const task of state.job.tasks) if (task.assigneeId) setSeat(state, task.assigneeId, { standby: false });
 		const captain = captainOf(crew);
 		if (captain) setSeat(state, captain.id, { state: "working", doing: "Watching the room" });
 		if (isWriter(state, SAMPLE_FIRST_WRITER)) state.job.pen = SAMPLE_FIRST_WRITER;
@@ -294,6 +293,10 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			mentions,
 			...(beat.handoffTo ? { handoff: { toId: beat.handoffTo } } : {}),
 		});
+		// A member on standby joins the job when the Captain calls them by name.
+		if (beat.from === captainOf(crewFor(state.job.projectId))?.id) {
+			for (const memberId of mentions) if (state.job.seats.some((seat) => seat.memberId === memberId && seat.standby)) setSeat(state, memberId, { standby: false });
+		}
 		if (beat.handoffTo && memberOf(state, beat.handoffTo)) passPen(state, beat.handoffTo);
 		for (const [memberId, seat] of Object.entries(beat.seats ?? {})) {
 			if (memberOf(state, memberId)) changeSeat(state, memberId, seat);

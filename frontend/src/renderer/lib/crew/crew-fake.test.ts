@@ -54,7 +54,7 @@ describe("crew fake engine", () => {
 		const approved = await engine.approvePlan(id);
 		expect(approved.pen).toBe("designer");
 		expect(approved.seats.map((item) => item.doing)).not.toContain("Starts after your yes");
-		expect(approved.seats.filter((item) => item.standby).map((item) => item.memberId)).toEqual([]);
+		expect(approved.seats.filter((item) => item.standby).map((item) => item.memberId)).toEqual(["reviewer"]);
 		expect(seat(approved, "designer")).toMatchObject({ state: "working", doing: "Dark palette from Figma" });
 		expect(seat(approved, "builder")).toMatchObject({ state: "idle", doing: "Theme setting and editor colours" });
 		expect(approved.tasks.find((task) => task.assigneeId === "designer")?.state).toBe("in_progress");
@@ -71,6 +71,21 @@ describe("crew fake engine", () => {
 		expect(job.pen).toBe("qa");
 		expect(seat(job, "qa")).toMatchObject({ state: "working", doing: "Testing both themes" });
 		expect(seat(job, "builder")?.state).toBe("done");
+	});
+
+	it("keeps the Reviewer on standby until the Captain calls it, once the tests pass", async () => {
+		const engine = fake();
+		const { id } = await onlyJob(engine);
+		await engine.approvePlan(id);
+		engine.step(8);
+		let job = await onlyJob(engine);
+		expect(job.tasks.find((task) => task.assigneeId === "qa")?.state).toBe("done");
+		expect(seat(job, "reviewer")).toMatchObject({ standby: true, state: "idle", doing: "Called at the end" });
+		engine.step(1);
+		job = await onlyJob(engine);
+		const call = (await engine.getRoom(id)).at(-1);
+		expect(call).toMatchObject({ author: { kind: "member", memberId: "captain" }, text: "Reviewer, you're up. The diff is ready.", mentions: ["reviewer"] });
+		expect(seat(job, "reviewer")).toMatchObject({ standby: false, state: "working", doing: "Reading the diff" });
 	});
 
 	it("never approves a plan from a post, only from approvePlan", async () => {
