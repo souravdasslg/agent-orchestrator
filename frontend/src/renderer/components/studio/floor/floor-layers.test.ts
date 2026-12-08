@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
 import { floorMember, person, seatIsland } from "../../../lib/studio/floor-draw";
-import { blinkLoop } from "../../../lib/studio/floor-blinks";
+import { blinkOf } from "../../../lib/studio/floor-blinks";
 import { BOARD_CREW } from "../../../test/studio-fixtures";
 import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
 import { cutRuns, jumpClass, jumpLoop, movedAt } from "./floor-layers";
@@ -69,7 +69,8 @@ describe("cutting a piece into runs", () => {
 	it("blinks a member the boards don't draw on one of the boards' rhythms", () => {
 		const added = floorMember({ ...BOARD_CREW[1], id: "m-writer" });
 		const runs = cutRuns(parsed(person(added, 0, 0, "sit")));
-		expect(runs.map((run) => run.moves?.loop)).toEqual([undefined, blinkLoop("m-writer"), undefined]);
+		// Their eyes carry the class of the boards' blink they take, so the boards' own rule moves them.
+		expect(runs.map((run) => run.moves?.loop)).toEqual([undefined, art.loops.rules[`.fl-blink-${blinkOf("m-writer")}` as keyof typeof art.loops.rules], undefined]);
 	});
 
 	it("refuses to cut open a group that acts as a whole, or to move an element with its own transform", () => {
