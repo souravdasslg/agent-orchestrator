@@ -432,9 +432,14 @@ export function penObject(cls = ""): string {
 		+ '<g transform="rotate(-40)"><rect x="-9" y="-2.2" width="15" height="4.4" rx="1.2" fill="#fbf8f1"></rect><path d="M6 -2.2 L11 0 L6 2.2 Z" fill="#d9cfbd"></path><rect x="-9" y="-2.2" width="3" height="4.4" rx="1" fill="#c9c2d6"></rect></g></g>';
 }
 
-/** The pen on the holder's desk at gx, in front of their laptop. */
+/** Where the pen lies on the holder's desk at gx, in front of their laptop, in board px. */
+export function penSpot(gx: number, edge: number, z = 30): GridPoint {
+	return at(gx + 0.28, edge + 0.85, z);
+}
+
+/** The pen on the holder's desk at gx. */
 export function penAt(gx: number, edge: number, z = 30): string {
-	const [x, y] = at(gx + 0.28, edge + 0.85, z);
+	const [x, y] = penSpot(gx, edge, z);
 	return `<g transform="translate(${f1(x)} ${f1(y)})">${penObject()}</g>`;
 }
 

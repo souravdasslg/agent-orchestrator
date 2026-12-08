@@ -18,7 +18,7 @@ import type { FloorModel } from "../../../lib/studio/floor-model";
 import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import { FloorOverlay } from "./FloorOverlay";
-import { drawFloor } from "./floor-pieces";
+import { bellStyle, drawFloor } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
 
@@ -40,7 +40,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		[moment, scene.layout],
 	);
 	const drawing = useMemo(
-		() => drawFloor({ floor: scene.floor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, kickoff: moment?.kickoff, planes: moment?.planes, jobs }, members),
+		() => drawFloor({ floor: scene.floor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, pens: moment?.pens, jobs }, members),
 		[scene, moment, people, jobs, members],
 	);
 	const shownLayout: FloorLayout = useMemo(() => ({ people, unplaced: scene.layout.unplaced }), [people, scene.layout]);
@@ -55,8 +55,8 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		width: FRAME.width * fit,
 		height: FRAME.height * fit,
 	} : undefined;
-	const svgLayer = (inner: string) => (
-		<svg className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: art.defs + inner }} />
+	const svgLayer = (inner: string, style?: CSSProperties) => (
+		<svg className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true" style={style} dangerouslySetInnerHTML={{ __html: art.defs + inner }} />
 	);
 
 	return (
@@ -65,7 +65,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 				<div style={stage}>
 					{svgLayer(drawing.back)}
 					<FloorScene pieces={drawing.pieces} scale={scale} />
-					{svgLayer(drawing.front)}
+					{svgLayer(drawing.front, bellStyle(moment?.bell))}
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
 						<FloorOverlay floor={scene.floor} layout={shownLayout} jobs={jobs} members={members} />
 					</div>

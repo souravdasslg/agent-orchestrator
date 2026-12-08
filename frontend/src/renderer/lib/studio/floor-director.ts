@@ -171,12 +171,11 @@ function atIsland(floor: FloorModel, jobId: string): string[] {
 	return floor.people.filter((person) => person.place.kind === "island" && person.place.jobId === jobId).map((person) => person.memberId);
 }
 
-/** The giver walks the corridor to just past the receiver's desk, as on the passing-the-pen board, and back. */
+/** The giver walks the corridor to just past the receiver's desk, as on the passing-the-pen board (and back the same way). */
 function penCarry(from: string, to: string, jobId: string, points: Map<string, GridPoint>, obstacles: readonly Rect[]): SceneAction {
 	const start = points.get(from);
 	const receiver = points.get(to);
-	const there = start && receiver ? route(start, [receiver[0] + 0.15, CORRIDOR], obstacles) : undefined;
-	const path = there && [...there, ...there.slice(0, -1).reverse()];
+	const path = start && receiver ? route(start, [receiver[0] + 0.15, CORRIDOR], obstacles) : undefined;
 	return { kind: "pen", from, to, jobId, path, actors: [from] };
 }
 

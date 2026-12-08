@@ -2,8 +2,10 @@
 // moment starts and ends, and where everyone is at any time while the floor
 // moves from the floor before to the floor after. One action per member at a
 // time: an action starts once every member in it is done with their last.
-// Walks keep the boards' even pace; the other moments have simple first
-// timings, to be matched to the boards.
+// Walks keep the boards' even pace; the bell and the confetti take the
+// boards' own lengths; the other moments have simple first timings, to be
+// matched to the boards.
+import art from "./floor-art.json";
 import type { SceneAction } from "./floor-director";
 import { distance, type FloorLayout, type GridPoint, type Pose } from "./floor-layout";
 
@@ -11,8 +13,16 @@ import { distance, type FloorLayout, type GridPoint, type Pose } from "./floor-l
 export const STEP_S = 0.5;
 /** One step's bounce while walking: its length in seconds and its height in board px. */
 export const BOB = { seconds: 0.4, px: 3 };
-/** How long the moments without a walk take, in seconds. */
-export const MOMENT_S = { shipped: 2.4, islandGone: 0.6, islandUp: 0.6, kickoff: 1.2, arrive: 0, plane: 1.2, pen: 0.6, bell: 1.5 } as const;
+/**
+ * How long the moments without a walk take, in seconds. Shipped is the hold
+ * before the crew leaves (Edge-Back: 10% of its 18-s loop); the bell, Your
+ * Yes's two rings.
+ */
+export const MOMENT_S = { shipped: 1.8, islandGone: 0.6, islandUp: 0.6, kickoff: 1.2, arrive: 0, plane: 1.2, bell: art.moments.bell.seconds } as const;
+/** How long the confetti flies from the ship: it goes on falling while the crew leaves. */
+export const CONFETTI_S = art.moments.confetti.seconds;
+/** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
+export const PEN = art.moments.pen;
 
 export interface Timed {
 	action: SceneAction;
@@ -48,11 +58,20 @@ export interface Moment {
 	kickoff?: string;
 	/** Paper planes in the air: how far along each is, 0 to 1. */
 	planes: { from: string; to: string; progress: number }[];
-	/** Jobs whose confetti is in the air. */
-	shipped: Set<string>;
-	/** The bell at your desk rings. */
-	bell: boolean;
+	/** Jobs whose confetti is in the air, with the seconds since they shipped. */
+	shipped: Map<string, number>;
+	/** Seconds since the bell at your desk began to ring, while it rings. */
+	bell?: number;
+	/** Where a pen being passed on is, by job. Without an entry it is on the holder's desk. */
+	pens: Map<string, PenAt>;
 }
+
+/**
+ * A pen being passed on: still on the giver's desk, or with the giver, `up`
+ * of the way (0 to 1) from their desk into their hand and `down` of the way
+ * from their hand onto the receiver's desk.
+ */
+export type PenAt = { desk: string } | { carrier: string; to: string; up: number; down: number };
 
 export function play(actions: readonly SceneAction[], before: FloorLayout, after: FloorLayout): Playback {
 	const free = new Map<string, number>();
@@ -62,7 +81,8 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 		for (const memberId of action.actors) free.set(memberId, end);
 		return { action, start, end };
 	});
-	return { timeline, before, after, length: Math.max(0, ...timeline.map((timed) => timed.end)) };
+	const lasts = timeline.map(({ action, start, end }) => (action.kind === "shipped" ? Math.max(end, start + CONFETTI_S) : end));
+	return { timeline, before, after, length: Math.max(0, ...lasts) };
 }
 
 /** The floor at time t, in seconds from the start of the playback. */
@@ -70,7 +90,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 	const was = new Map(before.people.map((person) => [person.memberId, person]));
 	const people = new Map<string, MomentPerson>();
 	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
-	const moment: Moment = { people, gone: new Set(), up: new Set(), planes: [], shipped: new Set(), bell: false };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), planes: [], shipped: new Map(), pens: new Map() };
 	// Members who move are where the floor before had them until their move starts.
 	for (const { action, start } of timeline) {
 		if ((action.kind === "walk" || action.kind === "arrive") && t < start) {
@@ -85,15 +105,25 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 			case "walk":
 				if (running) people.set(action.memberId, walker(action.memberId, action.path, t - start));
 				break;
-			case "pen":
+			case "pen": {
+				// As Pass the Pen plays it: lifted into the giver's hand as they set out, carried there, held a moment,
+				// set down on the receiver's desk; a short wait, and the giver walks back the same way.
+				const s = t - start;
+				const walk = action.path ? length(action.path) * STEP_S : 0;
+				const lowering = walk + PEN.hold;
+				if (!started) moment.pens.set(action.jobId, { desk: action.from });
+				else if (s < lowering + PEN.setDown) {
+					const up = action.path ? Math.min(1, s / PEN.pickup) : 1;
+					moment.pens.set(action.jobId, { carrier: action.from, to: action.to, up, down: Math.max(0, (s - lowering) / PEN.setDown) });
+				}
 				if (running && action.path) {
-					// There along the route and back the same way.
-					const half = (end - start) / 2;
-					const back = t - start > half;
-					const path = back ? [...action.path].reverse() : action.path;
-					people.set(action.from, walker(action.from, path, back ? t - start - half : t - start));
+					const back = s - (lowering + PEN.setDown + PEN.wait);
+					if (back > 0) people.set(action.from, walker(action.from, [...action.path].reverse(), back));
+					else if (s < walk) people.set(action.from, walker(action.from, action.path, s));
+					else people.set(action.from, { ...walker(action.from, action.path, walk), lift: 0 });
 				}
 				break;
+			}
 			case "islandGone":
 				if (t >= end) moment.gone.add(action.jobId);
 				break;
@@ -108,10 +138,10 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });
 				break;
 			case "shipped":
-				if (running) moment.shipped.add(action.jobId);
+				if (started && t - start < CONFETTI_S) moment.shipped.set(action.jobId, t - start);
 				break;
 			case "bell":
-				if (running) moment.bell = true;
+				if (running) moment.bell = t - start;
 				break;
 			case "arrive":
 				break;
@@ -130,7 +160,7 @@ function duration(action: SceneAction): number {
 		case "walk":
 			return length(action.path) * STEP_S;
 		case "pen":
-			return action.path ? 2 * length(action.path) * STEP_S : MOMENT_S.pen;
+			return (action.path ? 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
 		default:
 			return MOMENT_S[action.kind];
 	}

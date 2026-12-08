@@ -3,13 +3,14 @@
 // table, everyone else as a card where they stand, and the big screen's two
 // sizes.
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { dash, fixed, floorMember, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import art from "../../../lib/studio/floor-art.json";
+import { dash, fixed, floorMember, penObject, penSpot, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
 import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
-import type { MomentPerson } from "../../../lib/studio/floor-player";
+import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob } from "../../../test/studio-fixtures";
-import { drawFloor, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
+import { bellStyle, carriedPen, confetti, drawFloor, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -123,5 +124,49 @@ describe("the floor's drawing", () => {
 		expect(drawing.top).toContain(` ${fixed(x + 2, 1)} ${fixed(y - 40, 1)}"`);
 		expect(drawing.top).toContain('data-floor-plane="0.50"');
 		expect(drawing.front).not.toContain("data-floor-plane");
+	});
+
+	it("rings the bell by Your Yes's keyframes, and leaves it still with its waves hidden at rest", () => {
+		expect(bellStyle(undefined)).toEqual({});
+		const swing = art.moments.bell.bell.keyframes.find((frame) => frame.transform === "rotate(16deg)")!;
+		expect(bellStyle(swing.offset * MOMENT_S.bell)).toEqual({ "--floor-bell": "rotate(16deg)", "--floor-waves": "0.85" });
+	});
+
+	it("throws Edge-Back's confetti over the middle of the shipped island, and nothing once it has landed", () => {
+		const [island] = buildFloor([exportCsvRunning], BOARD_CREW).islands;
+		const { corner, edge } = ISLAND_SLOTS[island.slot];
+		const [x, y] = iso([(corner + seatGx(corner, island.desks.length - 1)) / 2, edge + 0.55], 30);
+		const flying = confetti(island, 1);
+		expect(flying).toContain(`translate(${fixed(x, 1)} ${fixed(y, 1)})`);
+		expect(flying.match(/<g style=/g)?.length).toBe(art.moments.confetti.pieces.length);
+		expect(confetti(island, CONFETTI_S)).not.toContain("<g style=");
+	});
+
+	it("carries a pen being passed on as Pass the Pen does: off the desks, from the giver's desk into their hand, then arcing onto the receiver's", () => {
+		const jobs = [darkModeJob()];
+		const floor = buildFloor(jobs, BOARD_CREW);
+		const [island] = floor.islands;
+		const { corner, edge } = ISLAND_SLOTS[island.slot];
+		const deskOf = (memberId: string) => penSpot(seatGx(corner, island.desks.findIndex((desk) => desk.memberId === memberId)), edge);
+		const builder = still(floor).find((person) => person.memberId === "builder")!;
+		const walking: MomentPerson = { ...builder, at: [9.6, 3], pose: "stand", walking: true };
+		const where = new Map([["builder", walking]]);
+		const [fx, fy] = iso(walking.at);
+		const hand = [fx + 14, fy - 46];
+		const pen = (x: number, y: number) => `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-pen="builder">${penObject()}</g>`;
+		const carry = { carrier: "builder", to: "qa", up: 0, down: 0 };
+		expect(carriedPen(island, carry, where)).toBe(pen(...deskOf("builder")));
+		expect(carriedPen(island, { ...carry, up: 1 }, where)).toBe(pen(hand[0], hand[1]));
+		const [qx, qy] = deskOf("qa");
+		// Halfway down, at the top of the arc: the board's lift over the higher end.
+		expect(carriedPen(island, { ...carry, up: 1, down: 0.5 }, where)).toBe(pen((hand[0] + qx) / 2, Math.min(hand[1], qy) - PEN.lift));
+		expect(carriedPen(island, { ...carry, up: 1, down: 1 }, where)).toBe(pen(qx, qy));
+		const people = [...still(floor).filter((person) => person.memberId !== "builder"), walking];
+		const carried = drawFloor({ floor, people, jobs, pens: new Map([[island.jobId, { ...carry, up: 1 }]]) }, BOARD_CREW);
+		expect(carried.front.startsWith(pen(hand[0], hand[1]))).toBe(true);
+		expect(carried.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg).not.toContain(penObject());
+		const before = drawFloor({ floor, people: still(floor), jobs, pens: new Map([[island.jobId, { desk: "qa" }]]) }, BOARD_CREW);
+		const onDesk = drawFloor({ floor: buildFloor([darkModeJob({}, { pen: "qa" })], BOARD_CREW), people: still(floor), jobs }, BOARD_CREW);
+		expect(before.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg).toBe(onDesk.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg);
 	});
 });

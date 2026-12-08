@@ -1,17 +1,20 @@
 // Fork addition (Crew). What the Studio floor draws at one moment, in the
 // boards' painter's order: the SVG behind everyone, the pieces among the crew
-// (each in the plane it stands in), the SVG in front of everyone, and the
-// paper planes in flight over it all, name tags included. The
+// (each in the plane it stands in), the SVG in front of everyone (a pen being
+// passed on included), and the paper planes and confetti in flight over it
+// all, name tags included. The
 // fixed art is the boards' own (floor-art.json, written by the boards'
 // generator); people and islands are drawn by floor-draw.ts, a port of the
 // boards' drawing.
 import art from "../../../lib/studio/floor-art.json";
 import {
-	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, PAPER, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, wallBoard, type WallSticky,
+	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, PAPER, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatGx, seatIsland, tallDash,
+	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
+import { type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
 import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, type Pose, ROOM, samePoint } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, StickyColumn } from "../../../lib/studio/floor-model";
-import type { Moment, MomentPerson } from "../../../lib/studio/floor-player";
+import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, type PenAt } from "../../../lib/studio/floor-player";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import { alongGx, alongGy, card } from "./floor-stage";
@@ -52,6 +55,10 @@ export interface FloorView {
 	jobs: readonly CrewJob[];
 	/** Paper planes in the air. */
 	planes?: Moment["planes"];
+	/** Confetti in the air, by job, with the seconds since it shipped. */
+	shipped?: Moment["shipped"];
+	/** Pens being passed on. */
+	pens?: Moment["pens"];
 }
 
 /** How far behind a row of chairs its plane stands: a chair's back is behind the one sitting in it. */
@@ -122,19 +129,21 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 		return !!person && !person.walking && person.pose === "sit" && samePoint(person.at, seat);
 	};
 	const seated = new Set<string>();
-	const islands: FloorPiece[] = islandsShown(view).map((island) => {
+	const shown = islandsShown(view);
+	const islands: FloorPiece[] = shown.map((island) => {
 		const { corner, edge } = ISLAND_SLOTS[island.slot];
 		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
 		const captain = island.head && byId.get(island.head.memberId);
 		const headHere = !!island.head && seatedAt(island.head.memberId, headSeat(island.slot));
 		for (const memberId of here) seated.add(memberId);
 		if (headHere && island.head) seated.add(island.head.memberId);
+		const passing = view.pens?.get(island.jobId);
 		const svg = seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
 			here,
 			typing: here.filter((memberId) => places.get(memberId)?.state === "working"),
 			head: island.head ? (headHere ? "here" : "away") : null,
 			empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
-			pen: island.pen ?? null,
+			pen: passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null),
 			pool: island.slot === 0,
 			...(captain ? { captain } : {}),
 		});
@@ -174,6 +183,8 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			...cards,
 		],
 		front: [
+			// Drawn over the crew and under the lamps, as Pass the Pen draws it.
+			...[...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")),
 			front.lamps,
 			front.meetingFront,
 			floor.foosball ? front.foosball : "",
@@ -181,12 +192,75 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			front.yourChair,
 			front.plant,
 		].join(""),
-		top: (view.planes ?? []).map(({ from, to, progress }) => {
-			const thrower = where.get(from);
-			const catcher = where.get(to);
-			return thrower && catcher ? paperPlane(throwsFrom(thrower), landsOn(catcher), progress) : "";
-		}).join(""),
+		top: [
+			...(view.planes ?? []).map(({ from, to, progress }) => {
+				const thrower = where.get(from);
+				const catcher = where.get(to);
+				return thrower && catcher ? paperPlane(throwsFrom(thrower), landsOn(catcher), progress) : "";
+			}),
+			...[...(view.shipped ?? [])].map(([jobId, seconds]) => {
+				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
+				return island ? confetti(island, seconds) : "";
+			}),
+		].join(""),
 	};
+}
+
+/** Where a carried pen rides, from the carrier's feet, in board px: Pass the Pen's hand. */
+const PEN_IN_HAND = [14, -46] as const;
+
+/**
+ * A pen being passed on, where Pass the Pen has it: lifted from the giver's
+ * desk into their hand, carried at hand height (the board's pen doesn't bob
+ * with the walk), then along its arc down onto the receiver's desk.
+ */
+export function carriedPen(island: FloorIsland | undefined, { carrier, to, up, down }: Extract<PenAt, { carrier: string }>, where: ReadonlyMap<string, MomentPerson>): string {
+	const desk = (memberId: string): GridPoint | undefined => {
+		const index = island?.desks.findIndex((candidate) => candidate.memberId === memberId) ?? -1;
+		if (!island || index < 0) return undefined;
+		const { corner, edge } = ISLAND_SLOTS[island.slot];
+		return penSpot(seatGx(corner, index), edge);
+	};
+	const person = where.get(carrier);
+	const feet = person && iso(person.at);
+	const hand: GridPoint | undefined = feet ? [feet[0] + PEN_IN_HAND[0], feet[1] + PEN_IN_HAND[1]] : desk(carrier);
+	if (!hand) return "";
+	const target = desk(to) ?? hand;
+	const peak: GridPoint = [(hand[0] + target[0]) / 2, Math.min(hand[1], target[1]) - PEN.lift];
+	const [x, y] = down > 0 ? glide([hand, peak, target], down) : glide([desk(carrier) ?? hand, hand], up);
+	return `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-pen="${carrier}">${penObject()}</g>`;
+}
+
+/** A point k of the way (0 to 1) through evenly spaced keyframes, each stretch eased as Pass the Pen eases its pen. */
+function glide(points: readonly GridPoint[], k: number): GridPoint {
+	const keyframes = points.map(([x, y], index) => ({ offset: index / (points.length - 1), easing: PEN.easing, transform: `translate(${x}px, ${y}px)` }));
+	const track: Track = { base: { transform: "none", opacity: "1" }, keyframes };
+	const [[, [x, y]]] = valueAt(track, "transform", k);
+	return [x, y];
+}
+
+/** The CSS variables that ring the bell on your desk (the art's sf-bell and its waves), `seconds` into Your Yes's rings; at rest without. */
+export function bellStyle(seconds: number | undefined): Record<string, string> {
+	const { bell, waves } = art.moments.bell;
+	if (seconds === undefined) return {};
+	const p = seconds / MOMENT_S.bell;
+	return { "--floor-bell": transformCss(valueAt(bell, "transform", p)), "--floor-waves": String(valueAt(waves, "opacity", p)) };
+}
+
+/**
+ * Edge-Back's confetti `seconds` after the ship, over the middle of the
+ * island: between its corner and its last desk, at its front, as the board
+ * centres it.
+ */
+export function confetti(island: FloorIsland, seconds: number): string {
+	const { corner, edge } = ISLAND_SLOTS[island.slot];
+	const [x, y] = iso([(corner + seatGx(corner, island.desks.length - 1)) / 2, edge + ISLAND_FRONT], 30);
+	const p = seconds / CONFETTI_S;
+	const pieces = art.moments.confetti.pieces.map(({ shape, track }) => {
+		const opacity = valueAt(track, "opacity", p);
+		return opacity > 0 ? `<g style="transform: ${transformCss(valueAt(track, "transform", p))}; opacity: ${fixed(opacity, 3)}">${shape}</g>` : "";
+	});
+	return `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces.join("")}</g>`;
 }
 
 /** Where a thrown plane starts, in board px: just under the thrower's tag, as the boards throw one. */

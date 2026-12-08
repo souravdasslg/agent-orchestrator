@@ -2,11 +2,11 @@
 // boards' pace, one action per member at a time, islands up and gone in order.
 import { describe, expect, it } from "vitest";
 import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, floorJob } from "../../test/studio-fixtures";
+import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvRunning, floorJob } from "../../test/studio-fixtures";
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
-import { along, BOB, MOMENT_S, momentAt, play, STEP_S } from "./floor-player";
+import { along, BOB, CONFETTI_S, MOMENT_S, momentAt, PEN, play, STEP_S } from "./floor-player";
 
 /** The playback between a crew's jobs before and after, with the room messages posted in between. */
 function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
@@ -31,8 +31,9 @@ describe("the floor's player", () => {
 		expect(walk.end).toBeCloseTo(cells(walk.action.path) * STEP_S);
 		expect(bell).toMatchObject({ start: walk.end, end: walk.end + MOMENT_S.bell });
 		expect(played.length).toBe(bell.end);
-		expect(momentAt(played, walk.end - 0.01).bell).toBe(false);
-		expect(momentAt(played, walk.end + 0.01).bell).toBe(true);
+		expect(momentAt(played, walk.end - 0.01).bell).toBeUndefined();
+		expect(momentAt(played, walk.end + 0.01).bell).toBeCloseTo(0.01, 6);
+		expect(momentAt(played, walk.end + MOMENT_S.bell + 0.01).bell).toBeUndefined();
 	});
 
 	it("has a walker where the floor before had them, then along the route standing, then where the floor after has them", () => {
@@ -68,16 +69,38 @@ describe("the floor's player", () => {
 		for (const person of played.before.people) expect(inRoom.people.get(person.memberId)?.at).toEqual(person.at);
 	});
 
-	it("carries the pen there and back the same way, and leaves the giver at their desk (passing the pen)", () => {
+	it("carries the pen as Pass the Pen does: there, a hold, the pen set down, a wait, and back the same way (passing the pen)", () => {
 		const played = playback([darkModeJob()], [darkModeJob({ builder: "done", qa: "working" }, { pen: "qa" })]);
 		const pen = played.timeline.find((timed) => timed.action.kind === "pen");
 		if (pen?.action.kind !== "pen" || !pen.action.path) throw new Error("expected a carried pen");
 		const giver = pen.action.from;
 		const route = pen.action.path;
-		expect(pen.end - pen.start).toBeCloseTo(2 * cells(route) * STEP_S);
-		expect(momentAt(played, pen.start + (pen.end - pen.start) / 2 - 0.001).people.get(giver)?.at[0]).toBeCloseTo(route[route.length - 1][0], 1);
+		const walk = cells(route) * STEP_S;
+		expect(pen.end - pen.start).toBeCloseTo(2 * walk + PEN.hold + PEN.setDown + PEN.wait);
+		const at = (s: number) => momentAt(played, pen.start + s);
+		const there = route[route.length - 1];
+		// Lifted into the hand as they set out, carried, held at the receiver, set down on QA's desk.
+		if (pen.start > 0) expect(momentAt(played, pen.start - 0.01).pens.get("dark-mode")).toEqual({ desk: giver });
+		expect(at(PEN.pickup / 2).pens.get("dark-mode")).toEqual({ carrier: giver, to: "qa", up: 0.5, down: 0 });
+		expect(at(walk + PEN.hold / 2).pens.get("dark-mode")).toEqual({ carrier: giver, to: "qa", up: 1, down: 0 });
+		expect(at(walk + PEN.hold / 2).people.get(giver)).toMatchObject({ at: there, walking: true, lift: 0 });
+		expect(at(walk + PEN.hold + PEN.setDown / 2).pens.get("dark-mode")).toMatchObject({ up: 1, down: expect.closeTo(0.5, 6) });
+		expect(at(walk + PEN.hold + PEN.setDown + 0.01).pens.has("dark-mode")).toBe(false);
+		// Waits at the receiver, then walks back along the same route.
+		expect(at(walk + PEN.hold + PEN.setDown + PEN.wait - 0.01).people.get(giver)?.at).toEqual(there);
+		expect(at(pen.end - pen.start - 0.001).people.get(giver)?.at[1]).toBeCloseTo(route[0][1], 1);
 		const home = played.after.people.find((person) => person.memberId === giver);
 		expect(momentAt(played, pen.end).people.get(giver)).toMatchObject({ at: home?.at, walking: false });
+	});
+
+	it("keeps the confetti falling after the shipped hold, while the crew leaves, and plays until it lands", () => {
+		const shipped = { ...exportCsvRunning, phase: "done" as const, pen: undefined };
+		const played = playback([darkModeJob(), exportCsvRunning], [darkModeJob(), shipped]);
+		const ship = played.timeline.find((timed) => timed.action.kind === "shipped")!;
+		expect(ship.end - ship.start).toBe(MOMENT_S.shipped);
+		expect(momentAt(played, ship.end + 1).shipped.get("export-csv")).toBeCloseTo(MOMENT_S.shipped + 1, 6);
+		expect(played.length).toBeGreaterThanOrEqual(ship.start + CONFETTI_S);
+		expect(momentAt(played, ship.start + CONFETTI_S).shipped.has("export-csv")).toBe(false);
 	});
 
 	it("finds the point a distance along a route", () => {

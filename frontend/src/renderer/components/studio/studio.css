@@ -137,3 +137,15 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 .studio-job-label-branch {
 	font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }
+
+/* The bell on your desk: at rest, its waves hidden, as Your Yes rests between rings; the floor rings it by these variables. */
+.studio-floor-art .sf-bell {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+	transform: var(--floor-bell, none);
+}
+
+.studio-floor-art .sf-wave0,
+.studio-floor-art .sf-wave1 {
+	opacity: var(--floor-waves, 0);
+}

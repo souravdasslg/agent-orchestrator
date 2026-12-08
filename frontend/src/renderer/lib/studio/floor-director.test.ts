@@ -60,7 +60,7 @@ describe("the director", () => {
 		const actions = play(BOARD_CREW, [darkModeJob()], after);
 		expect(kinds(actions)).toEqual(["pen"]);
 		const go = path(boards.routes.passThePen);
-		expect(actions[0]).toMatchObject({ from: "builder", to: "qa", actors: ["builder"], path: [...go, ...go.slice(0, -1).reverse()] });
+		expect(actions[0]).toMatchObject({ from: "builder", to: "qa", actors: ["builder"], path: go });
 	});
 
 	it("flies a plane per @mention, drops repeats and keeps the newest three", () => {
