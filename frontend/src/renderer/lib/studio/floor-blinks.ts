@@ -21,16 +21,3 @@ export function blinkOf(memberId: string): string {
 export function blinkLoop(memberId: string): Loop {
 	return RULES[`.fl-blink-${blinkOf(memberId)}`];
 }
-
-/** The floor's CSS blink for each member the boards' CSS doesn't cover, as the boards write theirs. */
-export function blinkCss(memberIds: readonly string[]): string {
-	return memberIds.filter((id) => !OWN.includes(id)).map((id) => {
-		const own = new RegExp(`\\.studio-floor-art \\.fl-blink-${blinkOf(id)}\\{([^}]*)\\}`).exec(art.loops.css);
-		return own ? `.studio-floor-art .fl-blink-${cssIdent(id)}{${own[1]}}` : "";
-	}).join("\n");
-}
-
-/** An id as a CSS class name: anything but letters, digits, _ and - escaped, and a leading digit. */
-function cssIdent(id: string): string {
-	return id.replace(/[^\w-]|^\d/g, (char) => `\\${char.codePointAt(0)!.toString(16)} `);
-}

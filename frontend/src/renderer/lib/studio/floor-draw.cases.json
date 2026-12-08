@@ -1249,7 +1249,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			271.2,
 			427.0,
@@ -1269,7 +1270,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1290,6 +1292,7 @@
 					"hair": "designer",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "designer",
 				"deskProp": "swatches"
 			},
 			271.2,
@@ -1311,6 +1314,7 @@
 					"hair": "designer",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "designer",
 				"deskProp": "swatches"
 			},
 			1068.0,
@@ -1331,7 +1335,8 @@
 					"hue": 55,
 					"hair": "builder",
 					"skin": "oklch(0.52 0.07 45)"
-				}
+				},
+				"blink": "builder"
 			},
 			271.2,
 			427.0,
@@ -1351,7 +1356,8 @@
 					"hue": 55,
 					"hair": "builder",
 					"skin": "oklch(0.52 0.07 45)"
-				}
+				},
+				"blink": "builder"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1372,6 +1378,7 @@
 					"hair": "qa",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "qa",
 				"deskProp": "bugJar"
 			},
 			271.2,
@@ -1393,6 +1400,7 @@
 					"hair": "qa",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "qa",
 				"deskProp": "bugJar"
 			},
 			1068.0,
@@ -1413,7 +1421,8 @@
 					"hue": 145,
 					"hair": "reviewer",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "reviewer"
 			},
 			271.2,
 			427.0,
@@ -1433,7 +1442,8 @@
 					"hue": 145,
 					"hair": "reviewer",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "reviewer"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1453,7 +1463,8 @@
 					"hue": 95,
 					"hair": "pm",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "pm"
 			},
 			271.2,
 			427.0,
@@ -1473,7 +1484,8 @@
 					"hue": 95,
 					"hair": "pm",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "pm"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1493,7 +1505,8 @@
 					"hue": 265,
 					"hair": "designer",
 					"skin": "oklch(0.8 0.06 60)"
-				}
+				},
+				"blink": "writer"
 			},
 			271.2,
 			427.0,
@@ -1513,7 +1526,8 @@
 					"hue": 265,
 					"hair": "designer",
 					"skin": "oklch(0.8 0.06 60)"
-				}
+				},
+				"blink": "writer"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1533,7 +1547,8 @@
 					"hue": 320,
 					"hair": "qa",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "data"
 			},
 			271.2,
 			427.0,
@@ -1553,7 +1568,8 @@
 					"hue": 320,
 					"hair": "qa",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "data"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1573,7 +1589,8 @@
 					"hue": 225,
 					"hair": "builder",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "ops"
 			},
 			271.2,
 			427.0,
@@ -1593,7 +1610,8 @@
 					"hue": 225,
 					"hair": "builder",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "ops"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1613,7 +1631,8 @@
 					"hue": 115,
 					"hair": "reviewer",
 					"skin": "oklch(0.84 0.06 60)"
-				}
+				},
+				"blink": "docs"
 			},
 			271.2,
 			427.0,
@@ -1633,7 +1652,8 @@
 					"hue": 115,
 					"hair": "reviewer",
 					"skin": "oklch(0.84 0.06 60)"
-				}
+				},
+				"blink": "docs"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1653,7 +1673,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			1068.0,
 			497.20000000000005,
@@ -1673,7 +1694,8 @@
 					"hue": 95,
 					"hair": "pm",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "pm"
 			},
 			715.2,
 			320.79999999999995,
@@ -1693,7 +1715,8 @@
 					"hue": 145,
 					"hair": "reviewer",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "reviewer"
 			},
 			271.2,
 			427.0,
@@ -1713,7 +1736,8 @@
 					"hue": 320,
 					"hair": "qa",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "data"
 			},
 			297.6,
 			413.79999999999995,
@@ -1734,6 +1758,7 @@
 					"hair": "qa",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "qa",
 				"deskProp": "bugJar"
 			},
 			681.6,
@@ -1755,6 +1780,7 @@
 					"hair": "designer",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "designer",
 				"deskProp": "swatches"
 			},
 			784.8,
@@ -1775,7 +1801,8 @@
 					"hue": 145,
 					"hair": "reviewer",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "reviewer"
 			},
 			784.8,
 			634.0,
@@ -1823,7 +1850,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			0,
 			-54,
@@ -1842,6 +1870,7 @@
 					"hair": "designer",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "designer",
 				"deskProp": "swatches"
 			},
 			13,
@@ -1860,7 +1889,8 @@
 					"hue": 225,
 					"hair": "builder",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "ops"
 			},
 			21,
 			20,
@@ -1878,7 +1908,8 @@
 					"hue": 115,
 					"hair": "reviewer",
 					"skin": "oklch(0.84 0.06 60)"
-				}
+				},
+				"blink": "docs"
 			},
 			12,
 			12,
@@ -1896,7 +1927,8 @@
 					"hue": 55,
 					"hair": "builder",
 					"skin": "oklch(0.52 0.07 45)"
-				}
+				},
+				"blink": "builder"
 			},
 			15,
 			28.5,
@@ -1914,7 +1946,8 @@
 					"hue": 265,
 					"hair": "designer",
 					"skin": "oklch(0.8 0.06 60)"
-				}
+				},
+				"blink": "writer"
 			},
 			16,
 			18,
@@ -1932,7 +1965,8 @@
 					"hue": 95,
 					"hair": "pm",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "pm"
 			},
 			4,
 			4,
@@ -1952,7 +1986,8 @@
 					"hue": 55,
 					"hair": "builder",
 					"skin": "oklch(0.52 0.07 45)"
-				}
+				},
+				"blink": "builder"
 			},
 			"t"
 		],
@@ -1971,6 +2006,7 @@
 					"hair": "qa",
 					"skin": "oklch(0.84 0.06 60)"
 				},
+				"blink": "qa",
 				"deskProp": "bugJar"
 			},
 			""
@@ -1989,7 +2025,8 @@
 					"hue": 320,
 					"hair": "qa",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "data"
 			},
 			"t"
 		],
@@ -2007,7 +2044,8 @@
 					"hue": 95,
 					"hair": "pm",
 					"skin": "oklch(0.6 0.075 50)"
-				}
+				},
+				"blink": "pm"
 			},
 			""
 		],
@@ -2025,7 +2063,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			"",
 			"gx"
@@ -2044,7 +2083,8 @@
 					"hue": 295,
 					"hair": "captain",
 					"skin": "oklch(0.7 0.08 55)"
-				}
+				},
+				"blink": "captain"
 			},
 			"t",
 			"gx"
@@ -2063,7 +2103,8 @@
 					"hue": 265,
 					"hair": "designer",
 					"skin": "oklch(0.8 0.06 60)"
-				}
+				},
+				"blink": "writer"
 			},
 			"t",
 			"gy"
@@ -2082,7 +2123,8 @@
 					"hue": 115,
 					"hair": "reviewer",
 					"skin": "oklch(0.84 0.06 60)"
-				}
+				},
+				"blink": "docs"
 			},
 			"",
 			"gy"
@@ -2293,6 +2335,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2302,7 +2345,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2312,6 +2356,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				},
 				{
@@ -2321,7 +2366,8 @@
 						"hue": 145,
 						"hair": "reviewer",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "reviewer"
 				}
 			],
 			{
@@ -2358,6 +2404,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2367,7 +2414,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2377,6 +2425,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				},
 				{
@@ -2386,7 +2435,8 @@
 						"hue": 145,
 						"hair": "reviewer",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "reviewer"
 				}
 			],
 			{
@@ -2421,7 +2471,8 @@
 						"hue": 95,
 						"hair": "pm",
 						"skin": "oklch(0.6 0.075 50)"
-					}
+					},
+					"blink": "pm"
 				},
 				{
 					"id": "designer",
@@ -2431,6 +2482,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2440,7 +2492,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2450,6 +2503,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				},
 				{
@@ -2459,7 +2513,8 @@
 						"hue": 265,
 						"hair": "designer",
 						"skin": "oklch(0.8 0.06 60)"
-					}
+					},
+					"blink": "writer"
 				}
 			],
 			{
@@ -2496,6 +2551,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2505,7 +2561,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2515,6 +2572,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				},
 				{
@@ -2524,7 +2582,8 @@
 						"hue": 145,
 						"hair": "reviewer",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "reviewer"
 				}
 			],
 			{
@@ -2564,6 +2623,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2573,7 +2633,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2583,6 +2644,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				}
 			],
@@ -2619,6 +2681,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -2628,7 +2691,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "qa",
@@ -2638,6 +2702,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				}
 			],
@@ -2673,7 +2738,8 @@
 						"hue": 265,
 						"hair": "designer",
 						"skin": "oklch(0.8 0.06 60)"
-					}
+					},
+					"blink": "writer"
 				},
 				{
 					"id": "ops",
@@ -2682,7 +2748,8 @@
 						"hue": 225,
 						"hair": "builder",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "ops"
 				}
 			],
 			{
@@ -2717,7 +2784,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				},
 				{
 					"id": "reviewer",
@@ -2726,7 +2794,8 @@
 						"hue": 145,
 						"hair": "reviewer",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "reviewer"
 				}
 			],
 			{
@@ -2761,7 +2830,8 @@
 						"hue": 265,
 						"hair": "designer",
 						"skin": "oklch(0.8 0.06 60)"
-					}
+					},
+					"blink": "writer"
 				},
 				{
 					"id": "data",
@@ -2770,7 +2840,8 @@
 						"hue": 320,
 						"hair": "qa",
 						"skin": "oklch(0.6 0.075 50)"
-					}
+					},
+					"blink": "data"
 				}
 			],
 			{
@@ -2806,7 +2877,8 @@
 						"hue": 115,
 						"hair": "reviewer",
 						"skin": "oklch(0.84 0.06 60)"
-					}
+					},
+					"blink": "docs"
 				},
 				{
 					"id": "qa",
@@ -2816,6 +2888,7 @@
 						"hair": "qa",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "qa",
 					"deskProp": "bugJar"
 				}
 			],
@@ -2843,6 +2916,7 @@
 							"hair": "designer",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "designer",
 						"deskProp": "swatches"
 					},
 					"Tokens",
@@ -2857,7 +2931,8 @@
 							"hue": 55,
 							"hair": "builder",
 							"skin": "oklch(0.52 0.07 45)"
-						}
+						},
+						"blink": "builder"
 					},
 					"Switch",
 					1,
@@ -2872,6 +2947,7 @@
 							"hair": "qa",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "qa",
 						"deskProp": "bugJar"
 					},
 					"Tests",
@@ -2886,7 +2962,8 @@
 							"hue": 145,
 							"hair": "reviewer",
 							"skin": "oklch(0.7 0.08 55)"
-						}
+						},
+						"blink": "reviewer"
 					},
 					"Review",
 					0,
@@ -2914,7 +2991,8 @@
 							"hue": 95,
 							"hair": "pm",
 							"skin": "oklch(0.6 0.075 50)"
-						}
+						},
+						"blink": "pm"
 					},
 					"Brief",
 					2,
@@ -2929,6 +3007,7 @@
 							"hair": "designer",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "designer",
 						"deskProp": "swatches"
 					},
 					"Screens",
@@ -2944,6 +3023,7 @@
 							"hair": "qa",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "qa",
 						"deskProp": "bugJar"
 					},
 					"Tests",
@@ -2958,7 +3038,8 @@
 							"hue": 265,
 							"hair": "designer",
 							"skin": "oklch(0.8 0.06 60)"
-						}
+						},
+						"blink": "writer"
 					},
 					"Copy",
 					0,
@@ -2987,6 +3068,7 @@
 							"hair": "designer",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "designer",
 						"deskProp": "swatches"
 					},
 					"Tokens",
@@ -3001,7 +3083,8 @@
 							"hue": 55,
 							"hair": "builder",
 							"skin": "oklch(0.52 0.07 45)"
-						}
+						},
+						"blink": "builder"
 					},
 					"Switch",
 					2,
@@ -3016,6 +3099,7 @@
 							"hair": "qa",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "qa",
 						"deskProp": "bugJar"
 					},
 					"Tests",
@@ -3030,7 +3114,8 @@
 							"hue": 145,
 							"hair": "reviewer",
 							"skin": "oklch(0.7 0.08 55)"
-						}
+						},
+						"blink": "reviewer"
 					},
 					"Review",
 					0,
@@ -3044,7 +3129,8 @@
 							"hue": 225,
 							"hair": "builder",
 							"skin": "oklch(0.7 0.08 55)"
-						}
+						},
+						"blink": "ops"
 					},
 					"Deploy",
 					1,
@@ -3087,7 +3173,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3097,6 +3184,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3106,7 +3194,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -3135,7 +3224,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3145,6 +3235,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3154,7 +3245,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -3174,7 +3266,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3184,6 +3277,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3193,7 +3287,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Export CSV",
@@ -3221,7 +3316,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3231,6 +3327,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3240,7 +3337,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -3260,7 +3358,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3270,6 +3369,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3279,7 +3379,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Export CSV",
@@ -3303,7 +3404,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3313,6 +3415,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3322,7 +3425,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -3342,7 +3446,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3352,6 +3457,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3361,7 +3467,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Export CSV",
@@ -3385,7 +3492,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3394,7 +3502,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						}
 					],
 					"Offline mode",
@@ -3409,7 +3518,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -3418,7 +3528,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "ops",
@@ -3427,7 +3538,8 @@
 								"hue": 225,
 								"hair": "builder",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "ops"
 						},
 						{
 							"id": "docs",
@@ -3436,7 +3548,8 @@
 								"hue": 115,
 								"hair": "reviewer",
 								"skin": "oklch(0.84 0.06 60)"
-							}
+							},
+							"blink": "docs"
 						}
 					],
 					"Weekly digest",
@@ -3460,7 +3573,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3470,6 +3584,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3479,7 +3594,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -3499,7 +3615,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -3509,6 +3626,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -3518,7 +3636,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Export CSV",
@@ -3533,7 +3652,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						}
 					],
 					"Third",
@@ -3559,7 +3679,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3568,7 +3689,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						},
 						{
 							"id": "designer",
@@ -3578,6 +3700,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						}
 					],
@@ -3609,7 +3732,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3618,7 +3742,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						},
 						{
 							"id": "designer",
@@ -3628,6 +3753,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						}
 					],
@@ -3649,7 +3775,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -3658,7 +3785,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "ops",
@@ -3667,7 +3795,8 @@
 								"hue": 225,
 								"hair": "builder",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "ops"
 						}
 					],
 					"Weekly digest",
@@ -3687,7 +3816,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -3696,7 +3826,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "reviewer",
@@ -3705,7 +3836,8 @@
 								"hue": 145,
 								"hair": "reviewer",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "reviewer"
 						}
 					],
 					"Login timeout",
@@ -3735,7 +3867,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3744,7 +3877,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						},
 						{
 							"id": "designer",
@@ -3754,6 +3888,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						}
 					],
@@ -3775,7 +3910,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -3784,7 +3920,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "ops",
@@ -3793,7 +3930,8 @@
 								"hue": 225,
 								"hair": "builder",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "ops"
 						}
 					],
 					"Weekly digest",
@@ -3813,7 +3951,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -3822,7 +3961,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "reviewer",
@@ -3831,7 +3971,8 @@
 								"hue": 145,
 								"hair": "reviewer",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "reviewer"
 						}
 					],
 					"Login timeout",
@@ -3851,7 +3992,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -3860,7 +4002,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "qa",
@@ -3870,6 +4013,7 @@
 								"hair": "qa",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "qa",
 							"deskProp": "bugJar"
 						}
 					],
@@ -3890,7 +4034,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3899,7 +4044,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						}
 					],
 					"Offline mode",
@@ -3925,7 +4071,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -3934,7 +4081,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						},
 						{
 							"id": "designer",
@@ -3944,6 +4092,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						}
 					],
@@ -3965,7 +4114,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -3974,7 +4124,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "ops",
@@ -3983,7 +4134,8 @@
 								"hue": 225,
 								"hair": "builder",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "ops"
 						}
 					],
 					"Weekly digest",
@@ -4003,7 +4155,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4012,7 +4165,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "reviewer",
@@ -4021,7 +4175,8 @@
 								"hue": 145,
 								"hair": "reviewer",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "reviewer"
 						}
 					],
 					"Login timeout",
@@ -4041,7 +4196,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "data",
@@ -4050,7 +4206,8 @@
 								"hue": 320,
 								"hair": "qa",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "data"
 						}
 					],
 					"Search",
@@ -4070,7 +4227,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4079,7 +4237,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "qa",
@@ -4089,6 +4248,7 @@
 								"hair": "qa",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "qa",
 							"deskProp": "bugJar"
 						}
 					],
@@ -4119,7 +4279,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -4128,7 +4289,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						},
 						{
 							"id": "designer",
@@ -4138,6 +4300,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						}
 					],
@@ -4159,7 +4322,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -4168,7 +4332,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "ops",
@@ -4177,7 +4342,8 @@
 								"hue": 225,
 								"hair": "builder",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "ops"
 						}
 					],
 					"Weekly digest",
@@ -4197,7 +4363,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4206,7 +4373,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "reviewer",
@@ -4215,7 +4383,8 @@
 								"hue": 145,
 								"hair": "reviewer",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "reviewer"
 						}
 					],
 					"Login timeout",
@@ -4235,7 +4404,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "data",
@@ -4244,7 +4414,8 @@
 								"hue": 320,
 								"hair": "qa",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "data"
 						}
 					],
 					"Search",
@@ -4264,7 +4435,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4273,7 +4445,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "qa",
@@ -4283,6 +4456,7 @@
 								"hair": "qa",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "qa",
 							"deskProp": "bugJar"
 						}
 					],
@@ -4313,7 +4487,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "designer",
@@ -4323,6 +4498,7 @@
 								"hair": "designer",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "designer",
 							"deskProp": "swatches"
 						},
 						{
@@ -4332,7 +4508,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						}
 					],
 					"Dark mode",
@@ -4353,7 +4530,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "writer",
@@ -4362,7 +4540,8 @@
 								"hue": 265,
 								"hair": "designer",
 								"skin": "oklch(0.8 0.06 60)"
-							}
+							},
+							"blink": "writer"
 						},
 						{
 							"id": "data",
@@ -4371,7 +4550,8 @@
 								"hue": 320,
 								"hair": "qa",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "data"
 						}
 					],
 					"Weekly digest",
@@ -4391,7 +4571,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4400,7 +4581,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "reviewer",
@@ -4409,7 +4591,8 @@
 								"hue": 145,
 								"hair": "reviewer",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "reviewer"
 						}
 					],
 					"Login timeout",
@@ -4429,7 +4612,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "builder",
@@ -4438,7 +4622,8 @@
 								"hue": 55,
 								"hair": "builder",
 								"skin": "oklch(0.52 0.07 45)"
-							}
+							},
+							"blink": "builder"
 						},
 						{
 							"id": "qa",
@@ -4448,6 +4633,7 @@
 								"hair": "qa",
 								"skin": "oklch(0.84 0.06 60)"
 							},
+							"blink": "qa",
 							"deskProp": "bugJar"
 						}
 					],
@@ -4468,7 +4654,8 @@
 								"hue": 295,
 								"hair": "captain",
 								"skin": "oklch(0.7 0.08 55)"
-							}
+							},
+							"blink": "captain"
 						},
 						{
 							"id": "pm",
@@ -4477,7 +4664,8 @@
 								"hue": 95,
 								"hair": "pm",
 								"skin": "oklch(0.6 0.075 50)"
-							}
+							},
+							"blink": "pm"
 						}
 					],
 					"Offline mode",
@@ -4547,7 +4735,8 @@
 						"hue": 295,
 						"hair": "captain",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "captain"
 				},
 				{
 					"id": "designer",
@@ -4557,6 +4746,7 @@
 						"hair": "designer",
 						"skin": "oklch(0.84 0.06 60)"
 					},
+					"blink": "designer",
 					"deskProp": "swatches"
 				},
 				{
@@ -4566,7 +4756,8 @@
 						"hue": 55,
 						"hair": "builder",
 						"skin": "oklch(0.52 0.07 45)"
-					}
+					},
+					"blink": "builder"
 				}
 			],
 			13,
@@ -4587,7 +4778,8 @@
 						"hue": 295,
 						"hair": "captain",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "captain"
 				},
 				{
 					"id": "writer",
@@ -4596,7 +4788,8 @@
 						"hue": 265,
 						"hair": "designer",
 						"skin": "oklch(0.8 0.06 60)"
-					}
+					},
+					"blink": "writer"
 				},
 				{
 					"id": "data",
@@ -4605,7 +4798,8 @@
 						"hue": 320,
 						"hair": "qa",
 						"skin": "oklch(0.6 0.075 50)"
-					}
+					},
+					"blink": "data"
 				},
 				{
 					"id": "ops",
@@ -4614,7 +4808,8 @@
 						"hue": 225,
 						"hair": "builder",
 						"skin": "oklch(0.7 0.08 55)"
-					}
+					},
+					"blink": "ops"
 				}
 			],
 			12,
@@ -4635,7 +4830,8 @@
 						"hue": 115,
 						"hair": "reviewer",
 						"skin": "oklch(0.84 0.06 60)"
-					}
+					},
+					"blink": "docs"
 				}
 			],
 			13,
@@ -4696,6 +4892,7 @@
 							"hair": "designer",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "designer",
 						"deskProp": "swatches"
 					},
 					"Columns"
@@ -4708,7 +4905,8 @@
 							"hue": 55,
 							"hair": "builder",
 							"skin": "oklch(0.52 0.07 45)"
-						}
+						},
+						"blink": "builder"
 					},
 					"Export"
 				],
@@ -4721,6 +4919,7 @@
 							"hair": "qa",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "qa",
 						"deskProp": "bugJar"
 					},
 					"Tests"
@@ -4744,6 +4943,7 @@
 							"hair": "designer",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "designer",
 						"deskProp": "swatches"
 					},
 					"Tokens"
@@ -4756,7 +4956,8 @@
 							"hue": 55,
 							"hair": "builder",
 							"skin": "oklch(0.52 0.07 45)"
-						}
+						},
+						"blink": "builder"
 					},
 					"Switch"
 				],
@@ -4769,6 +4970,7 @@
 							"hair": "qa",
 							"skin": "oklch(0.84 0.06 60)"
 						},
+						"blink": "qa",
 						"deskProp": "bugJar"
 					},
 					"Tests"
@@ -4781,7 +4983,8 @@
 							"hue": 145,
 							"hair": "reviewer",
 							"skin": "oklch(0.7 0.08 55)"
-						}
+						},
+						"blink": "reviewer"
 					},
 					"Review"
 				]
@@ -4803,7 +5006,8 @@
 							"hue": 265,
 							"hair": "designer",
 							"skin": "oklch(0.8 0.06 60)"
-						}
+						},
+						"blink": "writer"
 					},
 					"Copy"
 				]
@@ -4825,7 +5029,8 @@
 							"hue": 225,
 							"hair": "builder",
 							"skin": "oklch(0.7 0.08 55)"
-						}
+						},
+						"blink": "ops"
 					},
 					"Deploy"
 				],
@@ -4837,7 +5042,8 @@
 							"hue": 115,
 							"hair": "reviewer",
 							"skin": "oklch(0.84 0.06 60)"
-						}
+						},
+						"blink": "docs"
 					},
 					"Notes"
 				]

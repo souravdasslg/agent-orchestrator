@@ -13,6 +13,7 @@ import boards from "./floor-boards.json";
 import { chairOf, type GridPoint, headChair, type IslandRow, iso, type Pose, seatGx } from "./floor-layout";
 import { AMBER, BLUE, FG, GREEN, INK, MUTED, PAPER, PAPER_INK } from "./floor-colors";
 import type { TextFrame } from "./floor-fit";
+import { blinkOf } from "./floor-blinks";
 import { fixed, pyFloat, pyRound } from "./py-number";
 
 const f0 = (value: number) => fixed(value, 0);
@@ -65,14 +66,13 @@ export interface FloorBody {
 /** A thing a member keeps on their desk: the Designer's swatches, QA's bug jar. */
 type DeskProp = "swatches" | "bugJar";
 
-/**
- * A member as the floor draws them. The id names the eyes' blink class
- * (fl-blink-<id>); the name labels a faded face.
- */
+/** A member as the floor draws them. The name labels a faded face. */
 export interface FloorMember {
 	id: string;
 	name: string;
 	body: FloorBody;
+	/** Whose blink their eyes take (their class fl-blink-<blink>): one the boards' CSS runs. */
+	blink: string;
 	deskProp?: DeskProp;
 }
 
@@ -102,7 +102,7 @@ export const FLOOR_BODIES: Readonly<Record<HairShape, FloorBody>> = {
 };
 
 /** The Captain the boards draw at an island's head. */
-const BOARD_CAPTAIN: FloorMember = { id: "captain", name: "Captain", body: FLOOR_BODIES.captain };
+const BOARD_CAPTAIN: FloorMember = { id: "captain", name: "Captain", body: FLOOR_BODIES.captain, blink: "captain" };
 
 /** A hat part's paint as the boards draw it: {d} is the member's darkest tone, {ink} the faces' ink. */
 const HAT_PAINT: Readonly<Record<HatPaint, string>> = {
@@ -148,7 +148,7 @@ export function floorBody(look: string): FloorBody {
 /** A crew member as the floor draws them. */
 export function floorMember(member: Pick<CrewMember, "id" | "name" | "look">): FloorMember {
 	const deskProp = DESK_PROPS[member.id];
-	return { id: member.id, name: member.name, body: floorBody(member.look), ...(deskProp && { deskProp }) };
+	return { id: member.id, name: member.name, body: floorBody(member.look), blink: blinkOf(member.id), ...(deskProp && { deskProp }) };
 }
 
 // ---------------------------------------------------------------- geometry
@@ -196,7 +196,7 @@ function roundedPath(points: readonly GridPoint[], r = 0.3): string {
 /** A member's head, centred at (cx, cy), at scale s. */
 export function head(member: FloorMember, cx: number, cy: number, s = 1.45): string {
 	const { hue, hair, skin } = member.body;
-	const eyes = `<g class="fl-blink-${escapeHtml(member.id)}"><circle cx="13.3" cy="16.4" r="1" fill="${INK}"></circle><circle cx="18.7" cy="16.4" r="1" fill="${INK}"></circle></g>`;
+	const eyes = `<g class="fl-blink-${member.blink}"><circle cx="13.3" cy="16.4" r="1" fill="${INK}"></circle><circle cx="18.7" cy="16.4" r="1" fill="${INK}"></circle></g>`;
 	const mouth = `<path d="M14 19.4q2 1.4 4 0" fill="none" stroke="${INK}" stroke-width="0.9"></path>`;
 	const hairShape = HAIR[hair].replaceAll("{d}", dark(hue)).replaceAll("{ink}", INK);
 	return `<g transform="translate(${f1(cx - 16 * s)} ${f1(cy - 16 * s)}) scale(${pyFloat(s)})"><circle cx="16" cy="16" r="7.5" fill="${skin}"></circle>${eyes}${mouth}${hairShape}</g>`;

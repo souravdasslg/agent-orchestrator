@@ -17,7 +17,6 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
-import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
 import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
@@ -55,7 +54,6 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	// The floor's clock: every loop on it counts from when it came on screen, as a board's count from its page's load.
 	const [clock] = useState(() => performance.now());
 	const { bubbles, onGone } = useBubbles(scene, rooms, members);
-	const loopsCss = useMemo(() => `${art.loops.css}\n${blinkCss(members.map((member) => member.id))}`, [members]);
 
 	return (
 		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage" data-floor-playing={playing || undefined}>
@@ -66,7 +64,6 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 				jobs={jobs}
 				members={members}
 				bubbles={bubbles}
-				loopsCss={loopsCss}
 				onPlayed={onPlayed}
 				onBubblesGone={onGone}
 				onOpenRoom={onOpenRoom}
@@ -83,7 +80,6 @@ interface FloorFrameProps {
 	jobs: readonly CrewJob[];
 	members: readonly CrewMember[];
 	bubbles: readonly Bubble[];
-	loopsCss: string;
 	/** The scene's playback has played to its end. */
 	onPlayed: (scene: Scene) => void;
 	/** No bubble is up or due any more at `at`, on the page's clock. */
@@ -92,7 +88,7 @@ interface FloorFrameProps {
 }
 
 /** The floor on screen, frame by frame: the playback's moment and the bubbles' clock tick here. */
-function FloorFrame({ size, scene, clock, jobs, members, bubbles, loopsCss, onPlayed, onBubblesGone, onOpenRoom }: FloorFrameProps) {
+function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBubblesGone, onOpenRoom }: FloorFrameProps) {
 	const seconds = usePlaybackClock(scene, onPlayed);
 	const playing = !!scene.playback && seconds < scene.playback.length;
 	const moment = useMemo(() => (playing && scene.playback ? momentAt(scene.playback, seconds) : undefined), [playing, scene.playback, seconds]);
@@ -121,7 +117,7 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, loopsCss, onPl
 
 	return (
 		<div style={stage}>
-			<style>{loopsCss}</style>
+			<style>{art.loops.css}</style>
 			<ArtLayer inner={drawing.back} clock={clock} defs={art.defs} />
 			<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
 			<ArtLayer inner={drawing.carried} clock={clock} />

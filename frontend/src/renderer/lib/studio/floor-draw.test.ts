@@ -14,6 +14,7 @@ import {
 	type SeatIslandOptions, segments, type StepState, tallDash, type TallScreenRow, wallBoard, type WallOptions, type WallSticky,
 } from "./floor-draw";
 import { chairOf, type IslandRow, iso, seatGx } from "./floor-layout";
+import { blinkOf } from "./floor-blinks";
 import { fixed, pyFloat, pyRound } from "./py-number";
 
 interface DrawCase {
@@ -135,7 +136,7 @@ describe("floorBody", () => {
 	});
 
 	it("draws a crew member with their own id, name and body", () => {
-		expect(floorMember({ id: "m-7", name: "Ada", look: "blue.arranger" })).toEqual({ id: "m-7", name: "Ada", body: { ...FLOOR_BODIES.designer, hue: 250 } });
+		expect(floorMember({ id: "m-7", name: "Ada", look: "blue.arranger" })).toEqual({ id: "m-7", name: "Ada", body: { ...FLOOR_BODIES.designer, hue: 250 }, blink: blinkOf("m-7") });
 	});
 
 	it("takes each palette colour's hue from the app's tokens", () => {
@@ -180,8 +181,9 @@ describe("live text in the drawing", () => {
 		expect(steps).toContain(`<text x="26" y="32" font-size="9" font-weight="600" fill="#f6f5f4">${ESCAPED} tests</text>`);
 	});
 
-	it("escapes a member's id where it names a class", () => {
-		const odd = { ...qa, id: `x"><script>` };
-		expect(head(odd, 0, 0)).toContain('<g class="fl-blink-x&quot;&gt;&lt;script&gt;">');
+	it("names the eyes' class by the member's blink, never their id", () => {
+		const odd = floorMember({ ...DEFAULT_CREW[3], id: `x"><script>` });
+		expect(head(odd, 0, 0)).toContain(`<g class="fl-blink-${blinkOf(odd.id)}">`);
+		expect(head(odd, 0, 0)).not.toContain("script");
 	});
 });
