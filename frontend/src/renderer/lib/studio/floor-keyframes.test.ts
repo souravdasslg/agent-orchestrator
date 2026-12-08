@@ -1,7 +1,7 @@
 // Fork addition (Crew). The floor's keyframe player against CSS's own rules.
 import { describe, expect, it } from "vitest";
 import art from "./floor-art.json";
-import { easing, type Loop, loopAt, matrixOf, multiply, parseTransform, type Track, transformCss, valueAt } from "./floor-keyframes";
+import { apply, easing, type Loop, loopAt, matrixOf, multiply, parseTransform, type Track, transformCss, valueAt } from "./floor-keyframes";
 
 const loop = (selector: keyof typeof art.loops.rules): Loop => art.loops.rules[selector];
 
@@ -68,8 +68,7 @@ describe("the floor's keyframe player", () => {
 		const quarter = matrixOf(parseTransform("rotate(90deg)"));
 		expect(quarter.map((value) => Math.round(value * 1e9) / 1e9)).toEqual([0, 1, -1, 0, 0, 0]);
 		// A point through translate(10, 0) then rotate(90deg): (1, 0) turns to (0, 1), then moves to (10, 1).
-		const [a, b, c, d, e, f] = multiply([1, 0, 0, 1, 10, 0], quarter);
-		expect([a * 1 + c * 0 + e, b * 1 + d * 0 + f].map((value) => Math.round(value * 1e9) / 1e9)).toEqual([10, 1]);
+		expect(apply(multiply([1, 0, 0, 1, 10, 0], quarter), 1, 0).map((value) => Math.round(value * 1e9) / 1e9)).toEqual([10, 1]);
 		expect(() => matrixOf([["skewX", [10]]])).toThrow("skewX");
 	});
 });

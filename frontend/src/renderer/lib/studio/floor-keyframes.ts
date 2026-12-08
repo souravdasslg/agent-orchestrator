@@ -120,6 +120,14 @@ const round = (value: number) => Math.round(value * 1000) / 1000;
 /** A 2D affine matrix as SVG writes one, [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f. */
 export type Matrix = readonly [number, number, number, number, number, number];
 
+/** The matrix that moves nothing. */
+export const IDENTITY_MATRIX: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** The point (x, y) moved by m. */
+export function apply(m: Matrix, x: number, y: number): readonly [number, number] {
+	return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+}
+
 /** n, then m. */
 export function multiply(m: Matrix, n: Matrix): Matrix {
 	return [
@@ -134,7 +142,7 @@ export function multiply(m: Matrix, n: Matrix): Matrix {
 
 /** A transform list as one matrix: as in CSS, the last function acts first. */
 export function matrixOf(list: TransformList): Matrix {
-	return list.reduce<Matrix>((m, [name, args]) => multiply(m, matrixOfFunction(name, full(name, args))), [1, 0, 0, 1, 0, 0]);
+	return list.reduce<Matrix>((m, [name, args]) => multiply(m, matrixOfFunction(name, full(name, args))), IDENTITY_MATRIX);
 }
 
 function matrixOfFunction(name: string, args: readonly number[]): Matrix {

@@ -10,12 +10,6 @@ import { FRAME } from "./floor-stage";
 /** A rectangle on the board, in board px: x, y, width, height. */
 export type BoardRect = readonly [number, number, number, number];
 
-export interface Raster {
-	canvas: HTMLCanvasElement;
-	/** Where the picture lies on the board. */
-	rect: BoardRect;
-}
-
 /** Room around a piece's own box for strokes, blurs and soft shadows. */
 const MARGIN = 12;
 const FONT = `<style>text{font-family:${BOARD_FONT}}</style>`;
@@ -40,13 +34,20 @@ export function laidOut<T>(inner: string, read: (root: SVGGElement) => T): T {
 	}
 }
 
-/** Where an SVG fragment draws on the board, margin included; undefined when it draws nothing. */
-export function measure(inner: string): BoardRect | undefined {
-	const box = laidOut(inner, (root) => root.getBBox());
-	if (box.width === 0 && box.height === 0) return undefined;
-	const x = Math.floor(box.x - MARGIN);
-	const y = Math.floor(box.y - MARGIN);
-	return [x, y, Math.ceil(box.x + box.width + MARGIN) - x, Math.ceil(box.y + box.height + MARGIN) - y];
+/**
+ * Where each SVG fragment draws on the board, margin included; undefined for
+ * one that draws nothing. They are laid out together, each in a group of its
+ * own, and measured in one layout.
+ */
+export function measureAll(inners: readonly string[]): Array<BoardRect | undefined> {
+	if (inners.length === 0) return [];
+	return laidOut(inners.map((inner) => `<g>${inner}</g>`).join(""), (root) => [...root.children].map((group) => {
+		const box = (group as SVGGElement).getBBox();
+		if (box.width === 0 && box.height === 0) return undefined;
+		const x = Math.floor(box.x - MARGIN);
+		const y = Math.floor(box.y - MARGIN);
+		return [x, y, Math.ceil(box.x + box.width + MARGIN) - x, Math.ceil(box.y + box.height + MARGIN) - y] as const;
+	}));
 }
 
 /** The SVG document for a fragment, cropped to a board rectangle and drawn at scale device px per board px. */
@@ -55,10 +56,8 @@ function svgDocument(inner: string, rect: BoardRect, scale: number): string {
 	return `<svg xmlns="${SVG_NS}" viewBox="${x} ${y} ${w} ${h}" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}">${FONT}${art.defs}${inner}</svg>`;
 }
 
-/** Draws a fragment at scale device px per board px; undefined when it draws nothing. */
-export async function rasterize(inner: string, scale: number): Promise<Raster | undefined> {
-	const rect = measure(inner);
-	if (!rect) return undefined;
+/** Draws a fragment, cropped to where it draws on the board (measureAll), at scale device px per board px. */
+export async function rasterize(inner: string, rect: BoardRect, scale: number): Promise<HTMLCanvasElement> {
 	const image = new Image();
 	image.src = svgDataUrl(svgDocument(inner, rect, scale));
 	await image.decode();
@@ -66,5 +65,5 @@ export async function rasterize(inner: string, scale: number): Promise<Raster | 
 	canvas.width = Math.round(rect[2] * scale);
 	canvas.height = Math.round(rect[3] * scale);
 	canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-	return { canvas, rect };
+	return canvas;
 }

@@ -11,10 +11,10 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { Matrix } from "../../../lib/studio/floor-keyframes";
+import { apply, IDENTITY_MATRIX, type Matrix } from "../../../lib/studio/floor-keyframes";
 import { REDUCED_MOTION, reducedMotion } from "../../../lib/studio/floor-motion";
 import { cutRuns, type Mover, movedAt, moverOf } from "./floor-layers";
-import { type BoardRect, laidOut, type Raster, rasterize } from "./floor-raster";
+import { type BoardRect, laidOut, measureAll, rasterize } from "./floor-raster";
 import { floorCamera, onPlane, type Plane, TOWARD_VIEWER, world } from "./floor-stage";
 
 export interface FloorPiece {
@@ -46,7 +46,6 @@ interface FloorSceneProps {
  * units or more away).
  */
 const RUN_LIFT = 0.001;
-const STILL = [1, 0, 0, 1, 0, 0] as const;
 
 export default function FloorScene({ pieces, scale, clock }: FloorSceneProps) {
 	const camera = useMemo(() => {
@@ -194,16 +193,15 @@ class Picture {
 	 * `opacity`. An affine move of the corners moves every pixel as it would
 	 * on the board.
 	 */
-	lay(plane: Plane, middle: THREE.Vector3, motion: Matrix = STILL, opacity = 1): void {
+	lay(plane: Plane, middle: THREE.Vector3, motion: Matrix = IDENTITY_MATRIX, opacity = 1): void {
 		const laid = `${planeKey(plane)}|${middle.x},${middle.y},${middle.z}|${motion.join()}|${opacity}`;
 		if (laid === this.laid) return;
 		this.laid = laid;
 		const [x, y, w, h] = this.rect;
-		const [a, b, c, d, e, f] = motion;
 		const position = this.geometry.getAttribute("position") as THREE.BufferAttribute;
 		let radius = 0;
 		for (const [index, [px, py]] of [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].entries()) {
-			const corner = onPlane(a * px + c * py + e, b * px + d * py + f, plane).sub(middle);
+			const corner = onPlane(...apply(motion, px, py), plane).sub(middle);
 			position.setXYZ(index, corner.x, corner.y, corner.z);
 			radius = Math.max(radius, corner.length());
 		}
@@ -282,13 +280,16 @@ function Piece({ piece, scale, clock, generation }: { piece: FloorPiece; scale: 
 		}
 		const spare = new Map<string, Picture[]>();
 		for (const picture of pictures.current) if (picture.scale === scale) spare.set(picture.svg, [...(spare.get(picture.svg) ?? []), picture]);
+		const kept = runs.map(({ svg }) => spare.get(svg)?.shift());
+		const drawn = runs.flatMap(({ svg }, index) => (kept[index] ? [] : [svg]));
+		const rects = measureAll(drawn);
+		const rectOf = new Map(drawn.map((svg, index) => [svg, rects[index]]));
 		const fresh: Picture[] = [];
-		void Promise.all(runs.map(async ({ svg }) => {
-			const kept = spare.get(svg)?.shift();
-			if (kept) return kept;
-			const raster: Raster | undefined = await rasterize(svg, scale);
-			if (!raster) return undefined;
-			const picture = new Picture(svg, scale, generation, raster.rect, raster.canvas, glass);
+		void Promise.all(runs.map(async ({ svg }, index) => {
+			if (kept[index]) return kept[index];
+			const rect = rectOf.get(svg);
+			if (!rect) return undefined;
+			const picture = new Picture(svg, scale, generation, rect, await rasterize(svg, rect, scale), glass);
 			fresh.push(picture);
 			return picture;
 		})).then((made) => {
