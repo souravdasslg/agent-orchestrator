@@ -132,6 +132,7 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	gap: 3px;
 	white-space: nowrap;
 	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	line-height: normal;
 	-webkit-font-smoothing: antialiased;
 }
 
