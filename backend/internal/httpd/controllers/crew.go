@@ -27,7 +27,7 @@ type CrewService interface {
 	List(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error)
 	Replace(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error)
 	Importable(ctx context.Context, projectID domain.ProjectID) ([]crewsvc.AgentFile, error)
-	Start(ctx context.Context, projectID domain.ProjectID, memberID, prompt string) (domain.Session, error)
+	Start(ctx context.Context, projectID domain.ProjectID, member, prompt string) (domain.CrewMember, domain.Session, error)
 }
 
 // CrewController owns the /projects/{id}/crew routes.
@@ -112,12 +112,12 @@ func (c *CrewController) start(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, true) {
 		return
 	}
-	session, err := c.Svc.Start(r.Context(), projectID(r), memberID, req.Prompt)
+	member, session, err := c.Svc.Start(r.Context(), projectID(r), memberID, req.Prompt)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
 	}
-	envelope.WriteJSON(w, http.StatusCreated, StartCrewMemberResponse{SessionID: string(session.ID)})
+	envelope.WriteJSON(w, http.StatusCreated, StartCrewMemberResponse{SessionID: string(session.ID), MemberID: member.ID, Name: member.Name})
 }
 
 // decodeCrewBody reads a JSON body strictly; optional lets an empty body
@@ -144,7 +144,7 @@ func crewResponse(crew []domain.CrewMember) CrewResponse {
 			ID: member.ID, Role: string(member.Role), Name: member.Name, Look: member.Look,
 			Description: member.Description, Instructions: member.Instructions, CallWhen: nonNil(member.CallWhen),
 			Access: string(member.Access), Harness: member.Harness, Model: member.Model,
-			BuiltIn: member.BuiltIn, ImportedFrom: member.ImportedFrom,
+			ImportedFrom: member.ImportedFrom,
 		})
 	}
 	return out

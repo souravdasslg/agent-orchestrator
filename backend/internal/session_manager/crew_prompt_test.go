@@ -32,7 +32,8 @@ func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := New(Deps{Runtime: &fakeRuntime{}, Agents: fakeAgents{}, Workspace: &fakeWorkspace{}, Store: store, Messenger: &fakeMessenger{}, LookPath: func(string) (string, error) { return "/bin/true", nil }})
-	m.recordCrewSeat(WithCrewMember(ctx, "proj", "qa"), "proj", created.ID)
+	m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: "qa"}, created.ID)
+	// A plain context, as on a restore: the seat comes from the database.
 	prompt, err := m.buildSystemPrompt(ctx, domain.KindWorker, "proj", created.ID, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -42,29 +43,32 @@ func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 	}
 }
 
-// crewTestStore adds a project's saved crew and the crew seats to the fake.
+// crewTestStore adds a project's saved crew and the crew seats to the fake,
+// and counts seat reads.
 type crewTestStore struct {
 	*fakeStore
-	crews map[domain.ProjectID][]domain.CrewMember
-	seats map[domain.SessionID][2]string
+	crews     map[domain.ProjectID][]domain.CrewMember
+	seats     map[domain.SessionID]string
+	seatReads *int
 }
 
 func newCrewTestStore(st *fakeStore) crewTestStore {
-	return crewTestStore{fakeStore: st, crews: map[domain.ProjectID][]domain.CrewMember{}, seats: map[domain.SessionID][2]string{}}
+	return crewTestStore{fakeStore: st, crews: map[domain.ProjectID][]domain.CrewMember{}, seats: map[domain.SessionID]string{}, seatReads: new(int)}
 }
 
-func (s crewTestStore) CrewMembers(_ context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error) {
+func (s crewTestStore) CrewRoster(_ context.Context, projectID domain.ProjectID, _ string) ([]domain.CrewMember, error) {
 	return s.crews[projectID], nil
 }
 
-func (s crewTestStore) RecordCrewSeat(_ context.Context, sessionID domain.SessionID, projectID domain.ProjectID, memberID string) error {
-	s.seats[sessionID] = [2]string{string(projectID), memberID}
+func (s crewTestStore) RecordCrewSeat(_ context.Context, sessionID domain.SessionID, memberID string) error {
+	s.seats[sessionID] = memberID
 	return nil
 }
 
-func (s crewTestStore) CrewSeat(_ context.Context, sessionID domain.SessionID) (domain.ProjectID, string, bool, error) {
-	seat, ok := s.seats[sessionID]
-	return domain.ProjectID(seat[0]), seat[1], ok, nil
+func (s crewTestStore) CrewSeat(_ context.Context, sessionID domain.SessionID) (string, bool, error) {
+	*s.seatReads++
+	memberID, ok := s.seats[sessionID]
+	return memberID, ok, nil
 }
 
 func TestCrewMemberSpawnKnowsItselfAndTheDefaultCrew(t *testing.T) {
@@ -72,16 +76,19 @@ func TestCrewMemberSpawnKnowsItselfAndTheDefaultCrew(t *testing.T) {
 	m, st, _ := newChatManager(t, launcher)
 	crew := newCrewTestStore(st)
 	m.store = crew
-	ctx := WithCrewMember(context.Background(), chatTestProject, "designer")
-	sess, _, _, err := m.Spawn(ctx, ports.SpawnConfig{
+	sess, _, _, err := m.Spawn(context.Background(), ports.SpawnConfig{
 		ProjectID: chatTestProject, Kind: domain.KindWorker, Harness: domain.HarnessCodex,
-		RequestedMode: domain.SessionModeChat,
+		RequestedMode: domain.SessionModeChat, CrewMemberID: "designer",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seat := crew.seats[sess.ID]; seat != [2]string{"mer", "designer"} {
+	if seat := crew.seats[sess.ID]; seat != "designer" {
 		t.Fatalf("seat = %v", seat)
+	}
+	// The spawn hands its member to its own prompt rather than reading the seat back.
+	if *crew.seatReads != 0 {
+		t.Fatalf("the spawn read the seat back %d times", *crew.seatReads)
 	}
 	prompt := launcher.started[0].SystemPrompt
 	// The project never saved a crew, so the roster is the five defaults.
@@ -100,7 +107,7 @@ func TestCrewPromptIsRebuiltFromTheSeat(t *testing.T) {
 	m, st, _, _ := newManager()
 	crew := newCrewTestStore(st)
 	m.store = crew
-	crew.seats["mer-5"] = [2]string{"mer", "reviewer"}
+	crew.seats["mer-5"] = "reviewer"
 	restored, err := m.buildSystemPrompt(context.Background(), domain.KindWorker, "mer", "mer-5", "", false)
 	if err != nil {
 		t.Fatal(err)
@@ -127,8 +134,8 @@ func TestCrewPromptFollowsTheSavedCrew(t *testing.T) {
 	saved = append(saved[:3], saved[4]) // QA left the crew.
 	saved[0].Name = "Skipper"
 	crew.crews["mer"] = saved
-	crew.seats["mer-1"] = [2]string{"mer", "builder"}
-	crew.seats["mer-2"] = [2]string{"mer", "qa"}
+	crew.seats["mer-1"] = "builder"
+	crew.seats["mer-2"] = "qa"
 
 	builder, err := m.buildSystemPrompt(context.Background(), domain.KindWorker, "mer", "mer-1", "", false)
 	if err != nil {
@@ -146,13 +153,12 @@ func TestCrewPromptFollowsTheSavedCrew(t *testing.T) {
 	}
 }
 
-func TestCrewSeatIsRecordedOnlyInTheProjectItNames(t *testing.T) {
+func TestOnlyACrewSpawnRecordsASeat(t *testing.T) {
 	m, st, _, _ := newManager()
 	crew := newCrewTestStore(st)
 	m.store = crew
-	m.recordCrewSeat(WithCrewMember(context.Background(), "other", "designer"), "mer", "mer-1")
-	m.recordCrewSeat(context.Background(), "mer", "mer-2")
-	if len(crew.seats) != 0 {
-		t.Fatalf("recorded seats: %v", crew.seats)
+	ctx := context.Background()
+	if got := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "mer"}, "mer-2"); got != ctx || len(crew.seats) != 0 {
+		t.Fatalf("an ordinary spawn recorded seats %v", crew.seats)
 	}
 }

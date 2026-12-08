@@ -7497,7 +7497,7 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	}
 	// Decide attribution once, before the first prompt asks for the footer.
 	attr = m.recordSpawnAttribution(ctx, cfg.ProjectID, sessionID)
-	m.recordCrewSeat(ctx, cfg.ProjectID, sessionID) // Fork addition (Crew).
+	ctx = m.recordCrewSeat(ctx, cfg, sessionID) // Fork addition (Crew).
 	systemPrompt, err = m.buildSystemPrompt(ctx, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
 	if err != nil {
 		return "", "", spawnAttribution{}, err
@@ -7601,7 +7601,7 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 	if kind == domain.KindWorker && requestedOutput == domain.RequestedOutputArtifact {
 		cfg.AdditionalSections = append(cfg.AdditionalSections, artifactOutputPrompt)
 	}
-	if crew := m.crewPrompt(ctx, sessionID); crew != "" { // Fork addition (Crew).
+	if crew := m.crewPrompt(ctx, projectID, sessionID); crew != "" { // Fork addition (Crew).
 		cfg.AdditionalSections = append(cfg.AdditionalSections, crew)
 	}
 	cfg.TimeZone = userTimeZone(ctx, m.dataDir)

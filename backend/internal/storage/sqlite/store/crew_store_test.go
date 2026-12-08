@@ -36,6 +36,21 @@ func TestCrewMembersRoundTripInOrder(t *testing.T) {
 		t.Fatalf("read back:\n%+v\nwant:\n%+v", got, crew)
 	}
 
+	// The roster for one member's prompt carries only that member's instructions.
+	roster, err := s.CrewRoster(ctx, "mer", "docs-writer")
+	if err != nil || len(roster) != len(crew) {
+		t.Fatalf("roster: %d members, %v", len(roster), err)
+	}
+	for index, member := range roster {
+		want := crew[index]
+		if member.ID != "docs-writer" {
+			want.Instructions = ""
+		}
+		if !reflect.DeepEqual(member, want) {
+			t.Fatalf("roster member %d:\n%+v\nwant:\n%+v", index, member, want)
+		}
+	}
+
 	// Saving again replaces the whole crew and its order.
 	smaller := []domain.CrewMember{crew[5], crew[0]}
 	if err := s.ReplaceCrewMembers(ctx, "mer", smaller); err != nil {
@@ -81,21 +96,21 @@ func TestCrewSeatRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, found, err := s.CrewSeat(ctx, rec.ID); err != nil || found {
+	if _, found, err := s.CrewSeat(ctx, rec.ID); err != nil || found {
 		t.Fatalf("no seat: found=%v, %v", found, err)
 	}
-	if err := s.RecordCrewSeat(ctx, rec.ID, "mer", "designer"); err != nil {
+	if err := s.RecordCrewSeat(ctx, rec.ID, "designer"); err != nil {
 		t.Fatal(err)
 	}
 	// Spawn can build a prompt twice; recording again is harmless.
-	if err := s.RecordCrewSeat(ctx, rec.ID, "mer", "designer"); err != nil {
+	if err := s.RecordCrewSeat(ctx, rec.ID, "designer"); err != nil {
 		t.Fatalf("recording again: %v", err)
 	}
-	project, member, found, err := s.CrewSeat(ctx, rec.ID)
-	if err != nil || !found || project != "mer" || member != "designer" {
-		t.Fatalf("seat = %q %q %v, %v", project, member, found, err)
+	member, found, err := s.CrewSeat(ctx, rec.ID)
+	if err != nil || !found || member != "designer" {
+		t.Fatalf("seat = %q %v, %v", member, found, err)
 	}
-	if err := s.RecordCrewSeat(ctx, "missing-session", "mer", "designer"); err == nil {
+	if err := s.RecordCrewSeat(ctx, "missing-session", "designer"); err == nil {
 		t.Fatal("recorded a seat for a session that does not exist")
 	}
 }
@@ -112,13 +127,13 @@ func TestCrewSeatGoesWithItsSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RecordCrewSeat(ctx, rec.ID, "mer", "qa"); err != nil {
+	if err := s.RecordCrewSeat(ctx, rec.ID, "qa"); err != nil {
 		t.Fatal(err)
 	}
 	if deleted, err := s.DeleteSession(ctx, rec.ID); err != nil || !deleted {
 		t.Fatalf("delete seed session: %v, %v", deleted, err)
 	}
-	if _, _, found, err := s.CrewSeat(ctx, rec.ID); err != nil || found {
+	if _, found, err := s.CrewSeat(ctx, rec.ID); err != nil || found {
 		t.Fatalf("seat outlived its session: found=%v, %v", found, err)
 	}
 }

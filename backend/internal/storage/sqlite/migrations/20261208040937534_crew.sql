@@ -18,7 +18,6 @@ CREATE TABLE crew_members (
     -- Empty harness or model: the project's own worker agent.
     harness       TEXT    NOT NULL DEFAULT '',
     model         TEXT    NOT NULL DEFAULT '',
-    built_in      INTEGER NOT NULL DEFAULT 0 CHECK (built_in IN (0, 1)),
     -- Where an imported member came from, such as ".claude/agents/qa.md".
     imported_from TEXT    NOT NULL DEFAULT '',
     PRIMARY KEY (project_id, member_id)
@@ -26,14 +25,13 @@ CREATE TABLE crew_members (
 
 CREATE UNIQUE INDEX crew_members_name ON crew_members (project_id, name COLLATE NOCASE);
 
--- Which crew member a session is. Written at spawn and read whenever the
--- session's prompt is rebuilt, so a restored member still knows its crew.
--- No link to crew_members: a member removed from the crew keeps its seat and
--- simply drops out of the roster. Kept apart from sessions, whose every update
--- bumps the revision that fences observer writes.
+-- Which member of its project's crew a session is. Written at spawn and read
+-- whenever the session's prompt is rebuilt, so a restored member still knows
+-- its crew. No link to crew_members: a member removed from the crew keeps its
+-- seat and simply drops out of the roster. Kept apart from sessions, whose
+-- every update bumps the revision that fences observer writes.
 CREATE TABLE crew_seats (
     session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-    project_id TEXT NOT NULL,
     member_id  TEXT NOT NULL
 );
 

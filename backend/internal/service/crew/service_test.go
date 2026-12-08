@@ -8,34 +8,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
-	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
-	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
-	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
+	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 )
 
-type recordingSessions struct {
-	ctx context.Context
-	cfg ports.SpawnConfig
-}
-
-func (r *recordingSessions) Spawn(ctx context.Context, cfg ports.SpawnConfig) (domain.Session, int, int, error) {
-	r.ctx, r.cfg = ctx, cfg
-	return domain.Session{ID: "mer-1"}, 0, 0, nil
-}
-
-func newTestService(t *testing.T) (*Service, *recordingSessions, string) {
+func newTestService(t *testing.T) (*Service, *crewtest.Spawns, string) {
 	t.Helper()
-	store := sqlitetest.MustOpen(t)
-	dir := t.TempDir()
-	if err := store.UpsertProject(context.Background(), domain.ProjectRecord{ID: "mer", Path: dir, RegisteredAt: time.Now().UTC().Truncate(time.Second)}); err != nil {
-		t.Fatal(err)
-	}
-	sessions := &recordingSessions{}
-	return New(store, sessions), sessions, dir
+	store, dir := crewtest.NewStore(t)
+	spawns := &crewtest.Spawns{}
+	return New(store, spawns), spawns, dir
 }
 
 func errorCode(err error) string {
@@ -50,7 +33,7 @@ func TestListGivesTheDefaultsUntilTheFirstSave(t *testing.T) {
 	svc, _, _ := newTestService(t)
 	ctx := context.Background()
 	crew, err := svc.List(ctx, "mer")
-	if err != nil || len(crew) != 5 || crew[0].ID != "captain" || !crew[0].BuiltIn {
+	if err != nil || len(crew) != 5 || crew[0].ID != "captain" {
 		t.Fatalf("defaults: %+v, %v", crew, err)
 	}
 	if _, err := svc.List(ctx, "missing"); errorCode(err) != "PROJECT_NOT_FOUND" {
@@ -58,14 +41,14 @@ func TestListGivesTheDefaultsUntilTheFirstSave(t *testing.T) {
 	}
 }
 
-func TestReplaceSavesTheCrewAndOwnsTheBuiltInFlag(t *testing.T) {
+func TestReplaceSavesTheCrewInOrder(t *testing.T) {
 	svc, _, _ := newTestService(t)
 	ctx := context.Background()
 	crew, _ := svc.List(ctx, "mer")
 	crew[1].Name = "Pixel"
 	crew = append(crew, domain.CrewMember{
 		ID: "docs", Role: domain.CrewRoleMember, Name: "Docs", Look: "blue.tuner",
-		Access: domain.CrewAccessWrites, BuiltIn: true, ImportedFrom: ".claude/agents/docs.md",
+		Access: domain.CrewAccessWrites, ImportedFrom: ".claude/agents/docs.md",
 	})
 	if _, err := svc.Replace(ctx, "mer", crew); err != nil {
 		t.Fatal(err)
@@ -74,11 +57,11 @@ func TestReplaceSavesTheCrewAndOwnsTheBuiltInFlag(t *testing.T) {
 	if err != nil || len(saved) != 6 {
 		t.Fatalf("read back: %+v, %v", saved, err)
 	}
-	if saved[1].Name != "Pixel" || !saved[1].BuiltIn {
+	if saved[1].Name != "Pixel" {
 		t.Fatalf("edited default: %+v", saved[1])
 	}
-	if saved[5].BuiltIn || saved[5].ImportedFrom != ".claude/agents/docs.md" {
-		t.Fatalf("a new member claimed to be built in: %+v", saved[5])
+	if saved[5].ID != "docs" || saved[5].ImportedFrom != ".claude/agents/docs.md" {
+		t.Fatalf("added member: %+v", saved[5])
 	}
 }
 
@@ -165,22 +148,27 @@ func TestStartSpawnsTheMemberAsAChatWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, err := svc.Start(ctx, "mer", "builder", " Add the switch ")
-	if err != nil || session.ID != "mer-1" {
-		t.Fatalf("start: %+v, %v", session, err)
+	member, session, err := svc.Start(ctx, "mer", "builder", " Add the switch ")
+	if err != nil || session.ID != crewtest.SessionID || member.ID != "builder" {
+		t.Fatalf("start: %+v %+v, %v", member, session, err)
 	}
-	cfg := sessions.cfg
+	cfg := sessions.Config
 	if cfg.ProjectID != "mer" || cfg.Kind != domain.KindWorker || cfg.RequestedMode != domain.SessionModeChat {
 		t.Fatalf("spawn config: %+v", cfg)
 	}
 	if cfg.Harness != domain.HarnessCodex || cfg.AgentConfig.Model != "gpt-5.6-sol" || cfg.DisplayName != "Builder" || cfg.Prompt != "Add the switch" {
 		t.Fatalf("member settings didn't reach the spawn: %+v", cfg)
 	}
-	if project, member, ok := sessionmanager.CrewMemberFromContext(sessions.ctx); !ok || project != "mer" || member != "builder" {
-		t.Fatalf("seat on the spawn = %q %q %v", project, member, ok)
+	if cfg.CrewMemberID != "builder" {
+		t.Fatalf("seat on the spawn = %q", cfg.CrewMemberID)
 	}
 
-	if _, err := svc.Start(ctx, "mer", "nobody", ""); errorCode(err) != "CREW_MEMBER_NOT_FOUND" {
+	// A member can be named instead, in any case.
+	if member, _, err := svc.Start(ctx, "mer", "bUILDER", ""); err != nil || member.ID != "builder" || sessions.Config.CrewMemberID != "builder" {
+		t.Fatalf("start by name: %+v, %v", member, err)
+	}
+
+	if _, _, err := svc.Start(ctx, "mer", "nobody", ""); errorCode(err) != "CREW_MEMBER_NOT_FOUND" {
 		t.Fatalf("unknown member: %v", err)
 	}
 }

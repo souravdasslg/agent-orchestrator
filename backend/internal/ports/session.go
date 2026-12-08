@@ -125,6 +125,8 @@ type SpawnConfig struct {
 	// Transfer, when set, continues a session moved from another machine
 	// instead of starting a new conversation.
 	Transfer *SpawnTransfer
+	// Fork addition (Crew): the member of the project's crew this session is.
+	CrewMemberID string
 	// FastMode and AutoCompactWindow are a Chat session's starting Fast mode
 	// and auto-compaction ("200k", "500k", "1m" or "off"), saved with its new
 	// conversation. They are chat settings, not launch options: a spawn that

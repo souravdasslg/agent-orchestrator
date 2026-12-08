@@ -9,8 +9,13 @@ const navigate = vi.fn();
 let workspaces: Array<Record<string, unknown>> = [];
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("../../hooks/useWorkspaceQuery", () => ({ useWorkspaceQuery: () => ({ data: workspaces }) }));
-vi.mock("../../lib/crew/crew-flag", () => ({ crewUiEnabled: () => true, crewSettingsEnabled: () => true }));
+vi.mock("../../hooks/useWorkspaceQuery", () => ({ workspaceQueryOptions: { queryKey: ["workspaces"], queryFn: () => Promise.resolve(workspaces) } }));
+vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
+// The start chip shows only where the app's engine runs jobs, as the preview's does.
+vi.mock("../../lib/crew/crew-client", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../lib/crew/crew-client")>()),
+	appCrewClient: { servesJobs: true },
+}));
 
 const PROJECT = "notes";
 const FIGMA = "Dark mode for the editor. Design: https://www.figma.com/design/EXAMPLE/editor?node-id=4-21";

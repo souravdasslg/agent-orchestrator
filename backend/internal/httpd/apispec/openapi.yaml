@@ -27252,8 +27252,6 @@ components:
           - writes
           - reads
           type: string
-        builtIn:
-          type: boolean
         callWhen:
           items:
             type: string
@@ -27290,7 +27288,6 @@ components:
       - access
       - harness
       - model
-      - builtIn
       - importedFrom
       type: object
     ControllersCrewResponse:
@@ -28293,10 +28290,16 @@ components:
       type: object
     ControllersStartCrewMemberResponse:
       properties:
+        memberId:
+          type: string
+        name:
+          type: string
         sessionId:
           type: string
       required:
       - sessionId
+      - memberId
+      - name
       type: object
     ControllersUsageCloudHour:
       properties:

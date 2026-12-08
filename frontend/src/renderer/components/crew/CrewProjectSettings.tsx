@@ -92,7 +92,7 @@ export function CrewProjectSettings({ projectId, onSaveState }: { projectId: str
 				<SettingsSection title={t("crew.settings.import")} titleHidden grouped>
 					{files.data?.length === 0 ? <p className="settings-content-row text-sm text-settings-muted">{t("crew.settings.importNone")}</p> : null}
 					{(files.data ?? []).map((file) => {
-						const added = crew.some((member) => member.name.toLowerCase() === file.name.toLowerCase());
+						const added = crew.some((member) => member.importedFrom === file.path);
 						return (
 							<SettingsRow key={file.path} data-crew-agent-file={file.name} description={file.description} label={file.name}>
 								<Button disabled={added || editing !== null} onClick={() => importFile(file)} size="sm" type="button" variant="ghost">
@@ -144,11 +144,11 @@ function CrewMemberEditor({ member, onSave, onCancel, onRemove }: {
 				<div className="grid min-w-0 flex-1 grid-cols-2 gap-3">
 					<div className="flex flex-col gap-1.5">
 						<Label htmlFor={`${id}-name`}>{t("crew.settings.name")}</Label>
-						<Input autoFocus id={`${id}-name`} maxLength={40} onChange={(event) => setName(event.target.value)} required value={name} />
+						<Input autoFocus id={`${id}-name`} onChange={(event) => setName(event.target.value)} required value={name} />
 					</div>
 					<div className="flex flex-col gap-1.5">
 						<Label htmlFor={`${id}-does`}>{t("crew.settings.does")}</Label>
-						<Input id={`${id}-does`} maxLength={200} onChange={(event) => setDescription(event.target.value)} value={description} />
+						<Input id={`${id}-does`} onChange={(event) => setDescription(event.target.value)} value={description} />
 					</div>
 				</div>
 			</div>
@@ -160,7 +160,7 @@ function CrewMemberEditor({ member, onSave, onCancel, onRemove }: {
 			)}
 			<div className="flex flex-col gap-1.5">
 				<Label htmlFor={`${id}-instructions`}>{t("crew.settings.instructions")}</Label>
-				<Textarea className="min-h-20" id={`${id}-instructions`} maxLength={20000} onChange={(event) => setInstructions(event.target.value)} rows={4} value={instructions} />
+				<Textarea className="min-h-20" id={`${id}-instructions`} onChange={(event) => setInstructions(event.target.value)} rows={4} value={instructions} />
 			</div>
 			{captain ? null : (
 				<div className="flex items-center gap-2.5">
@@ -204,8 +204,7 @@ function newMember(projectId: string, crew: readonly CrewMember[], name: string,
 		instructions: from?.instructions ?? "",
 		callWhen: [],
 		access: from ? "reads" : "writes",
-		builtIn: false,
 		position: crew.length,
-		...(from ? { importedFrom: from.path } : {}),
+		importedFrom: from?.path,
 	};
 }

@@ -513,13 +513,11 @@ type CrewMember struct {
 	Access       string
 	Harness      string
 	Model        string
-	BuiltIn      int64
 	ImportedFrom string
 }
 
 type CrewSeat struct {
 	SessionID string
-	ProjectID string
 	MemberID  string
 }
 

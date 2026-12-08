@@ -35,7 +35,6 @@ type CrewMemberView struct {
 	Access       string   `json:"access" enum:"writes,reads"`
 	Harness      string   `json:"harness"`
 	Model        string   `json:"model"`
-	BuiltIn      bool     `json:"builtIn"`
 	ImportedFrom string   `json:"importedFrom"`
 }
 
@@ -67,7 +66,10 @@ type StartCrewMemberRequest struct {
 	Prompt string `json:"prompt,omitempty"`
 }
 
-// StartCrewMemberResponse names the member's new session.
+// StartCrewMemberResponse names the member's new session, and the member a
+// start by name found.
 type StartCrewMemberResponse struct {
 	SessionID string `json:"sessionId"`
+	MemberID  string `json:"memberId"`
+	Name      string `json:"name"`
 }

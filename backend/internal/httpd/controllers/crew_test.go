@@ -4,7 +4,6 @@ package controllers_test
 // service and a real database.
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -14,32 +13,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
-	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/controllers"
-	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
-	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
+	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 )
 
-type crewSpawns struct{ cfg ports.SpawnConfig }
-
-func (s *crewSpawns) Spawn(_ context.Context, cfg ports.SpawnConfig) (domain.Session, int, int, error) {
-	s.cfg = cfg
-	return domain.Session{ID: "mer-7"}, 0, 0, nil
-}
-
-func newCrewTestServer(t *testing.T) (*httptest.Server, *crewSpawns, string) {
+func newCrewTestServer(t *testing.T) (*httptest.Server, *crewtest.Spawns, string) {
 	t.Helper()
-	store := sqlitetest.MustOpen(t)
-	dir := t.TempDir()
-	if err := store.UpsertProject(context.Background(), domain.ProjectRecord{ID: "mer", Path: dir, RegisteredAt: time.Now().UTC().Truncate(time.Second)}); err != nil {
-		t.Fatal(err)
-	}
-	spawns := &crewSpawns{}
+	store, dir := crewtest.NewStore(t)
+	spawns := &crewtest.Spawns{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv := httptest.NewServer(httpd.NewRouterWithControl(config.Config{}, log, nil, httpd.APIDeps{Crew: crewsvc.New(store, spawns)}, httpd.ControlDeps{}))
 	t.Cleanup(srv.Close)
@@ -63,7 +48,7 @@ func TestCrewAPI_ListsTheDefaultsOnAFreshProject(t *testing.T) {
 	}
 	var got controllers.CrewResponse
 	mustJSON(t, body, &got)
-	if len(got.Members) != 5 || got.Members[0].ID != "captain" || got.Members[0].Role != "captain" || !got.Members[0].BuiltIn {
+	if len(got.Members) != 5 || got.Members[0].ID != "captain" || got.Members[0].Role != "captain" {
 		t.Fatalf("defaults = %+v", got.Members)
 	}
 	if got.Members[1].CallWhen == nil || got.Members[4].Access != "reads" {
@@ -101,10 +86,10 @@ func TestCrewAPI_SavesAndReadsBack(t *testing.T) {
 	body, _, _ = doRequest(t, srv, http.MethodGet, "/api/v1/projects/mer/crew", "")
 	var saved controllers.CrewResponse
 	mustJSON(t, body, &saved)
-	if len(saved.Members) != 6 || saved.Members[1].Name != "Pixel" || !saved.Members[1].BuiltIn {
+	if len(saved.Members) != 6 || saved.Members[1].Name != "Pixel" {
 		t.Fatalf("read back = %+v", saved.Members)
 	}
-	if docs := saved.Members[5]; docs.BuiltIn || docs.Harness != "codex" || docs.Model != "gpt-5.6-sol" {
+	if docs := saved.Members[5]; docs.ID != "docs" || docs.Harness != "codex" || docs.Model != "gpt-5.6-sol" {
 		t.Fatalf("new member = %+v", docs)
 	}
 }
@@ -124,7 +109,7 @@ func TestCrewAPI_RefusesWhatCantBeSaved(t *testing.T) {
 		"twin names":       {`{"members":[` + member("captain", "captain", "Captain") + `,` + member("designer", "member", "captain") + `]}`, http.StatusBadRequest, "CREW_INVALID"},
 		"bad id":           {`{"members":[` + member("Captain!", "captain", "Captain") + `]}`, http.StatusBadRequest, "CREW_INVALID"},
 		"captain replaced": {`{"members":[` + member("designer", "captain", "Designer") + `]}`, http.StatusBadRequest, "CREW_CAPTAIN_REQUIRED"},
-		"built in sent":    {`{"members":[{"id":"captain","builtIn":true}]}`, http.StatusBadRequest, "INVALID_JSON"},
+		"unknown field":    {`{"members":[{"id":"captain","builtIn":true}]}`, http.StatusBadRequest, "INVALID_JSON"},
 		"not json":         {`{`, http.StatusBadRequest, "INVALID_JSON"},
 		"too large":        {`{"members":[{"instructions":"` + strings.Repeat("a", 1<<20) + `"}]}`, http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE"},
 	} {
@@ -175,11 +160,14 @@ func TestCrewAPI_StartsAMember(t *testing.T) {
 	}
 	var got controllers.StartCrewMemberResponse
 	mustJSON(t, body, &got)
-	if got.SessionID != "mer-7" || spawns.cfg.DisplayName != "Designer" || spawns.cfg.Prompt != "Match the frame" {
-		t.Fatalf("start = %+v, spawn = %+v", got, spawns.cfg)
+	if got.SessionID != string(crewtest.SessionID) || got.MemberID != "designer" || got.Name != "Designer" {
+		t.Fatalf("start = %+v", got)
+	}
+	if cfg := spawns.Config; cfg.DisplayName != "Designer" || cfg.Prompt != "Match the frame" || cfg.CrewMemberID != "designer" {
+		t.Fatalf("spawn = %+v", cfg)
 	}
 	// The prompt is optional.
-	if body, status, _ := doRequest(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/qa/start", ""); status != http.StatusCreated || spawns.cfg.DisplayName != "QA" {
+	if body, status, _ := doRequest(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/qa/start", ""); status != http.StatusCreated || spawns.Config.DisplayName != "QA" {
 		t.Fatalf("start without a body = %d; body=%s", status, body)
 	}
 	body, status, _ = doRequest(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/nobody/start", "")

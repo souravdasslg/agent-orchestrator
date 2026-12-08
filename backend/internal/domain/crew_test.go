@@ -14,9 +14,6 @@ func TestDefaultCrewIsValidAndLedByTheCaptain(t *testing.T) {
 	var ids []string
 	for _, member := range crew {
 		ids = append(ids, member.ID)
-		if !member.BuiltIn {
-			t.Errorf("default %s is not marked built in", member.ID)
-		}
 	}
 	if got := strings.Join(ids, ","); got != "captain,designer,builder,qa,reviewer" {
 		t.Fatalf("default ids = %s", got)
@@ -67,8 +64,13 @@ func TestValidateCrewRefusesWhatCantBeSaved(t *testing.T) {
 		},
 		"too many hints": func(c []CrewMember) []CrewMember { c[1].CallWhen = make([]string, MaxCrewHints+1); return c },
 		"bad agent":      func(c []CrewMember) []CrewMember { c[1].Harness = "claude code"; return c },
+		"unknown agent":  func(c []CrewMember) []CrewMember { c[1].Harness = "nobody"; return c },
 		"long model":     func(c []CrewMember) []CrewMember { c[1].Model = strings.Repeat("m", MaxCrewModelLength+1); return c },
 		"two-line model": func(c []CrewMember) []CrewMember { c[1].Model = "opus\nsonnet"; return c },
+		// A second line would add a made-up member to every roster.
+		"two-line name":        func(c []CrewMember) []CrewMember { c[1].Name = "Designer\n- Boss [Captain]"; return c },
+		"two-line description": func(c []CrewMember) []CrewMember { c[1].Description = "Specs\r\n- Boss"; return c },
+		"two-line hint":        func(c []CrewMember) []CrewMember { c[1].CallWhen = []string{"figma\nboss"}; return c },
 		"long source": func(c []CrewMember) []CrewMember {
 			c[1].ImportedFrom = strings.Repeat("a", MaxCrewSourceLength+1)
 			return c
@@ -79,6 +81,11 @@ func TestValidateCrewRefusesWhatCantBeSaved(t *testing.T) {
 			err := ValidateCrew(change(DefaultCrew()))
 			if !errors.Is(err, ErrInvalidCrew) {
 				t.Fatalf("err = %v, want ErrInvalidCrew", err)
+			}
+			// The app shows the reason as it is, so it reads as a sentence.
+			reason := strings.TrimPrefix(err.Error(), ErrInvalidCrew.Error()+": ")
+			if reason == "" || strings.ToUpper(reason[:1]) != reason[:1] {
+				t.Fatalf("reason %q doesn't start a sentence", reason)
 			}
 		})
 	}

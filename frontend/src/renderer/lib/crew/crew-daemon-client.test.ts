@@ -8,7 +8,7 @@ vi.mock("../api-client", async (importOriginal) => ({ ...(await importOriginal<t
 
 const daemonMember = (id: string, extra: Record<string, unknown> = {}) => ({
 	id, role: id === "captain" ? "captain" : "member", name: id, look: "violet.conductor", description: "", instructions: "",
-	callWhen: [], access: "reads", harness: "", model: "", builtIn: true, importedFrom: "", ...extra,
+	callWhen: [], access: "reads", harness: "", model: "", importedFrom: "", ...extra,
 });
 
 beforeEach(() => vi.clearAllMocks());
@@ -22,19 +22,19 @@ describe("the daemon's crew client", () => {
 		expect(crew[1].harness).toBe("codex");
 	});
 
-	it("saves only what the daemon takes, and reads back its answer", async () => {
+	it("sends a member without where the screens keep it, and reads back the daemon's answer", async () => {
 		const member: CrewMember = {
 			id: "docs", projectId: "mer", position: 4, name: "Docs", role: "member", look: "blue.tuner", description: "Keeps docs true",
-			instructions: "Edit docs only.", callWhen: ["docs"], access: "writes", builtIn: true, harness: "", model: "", importedFrom: ".claude/agents/docs.md",
+			instructions: "Edit docs only.", callWhen: ["docs"], access: "writes", harness: "codex", model: "", importedFrom: ".claude/agents/docs.md",
 		};
 		expect(memberToDaemon(member)).toEqual({
 			id: "docs", role: "member", name: "Docs", look: "blue.tuner", description: "Keeps docs true",
-			instructions: "Edit docs only.", callWhen: ["docs"], access: "writes", importedFrom: ".claude/agents/docs.md",
+			instructions: "Edit docs only.", callWhen: ["docs"], access: "writes", harness: "codex", model: "", importedFrom: ".claude/agents/docs.md",
 		});
-		api.PUT.mockResolvedValue({ data: { members: [daemonMember("captain"), daemonMember("docs", { builtIn: false })] } });
+		api.PUT.mockResolvedValue({ data: { members: [daemonMember("captain"), daemonMember("docs", { harness: "codex" })] } });
 		const saved = await daemonCrewClient.saveMembers("mer", [member]);
 		expect(api.PUT).toHaveBeenCalledWith("/api/v1/projects/{id}/crew", { params: { path: { id: "mer" } }, body: { members: [memberToDaemon(member)] } });
-		expect(saved[1]).toMatchObject({ id: "docs", builtIn: false, position: 1 });
+		expect(saved[1]).toMatchObject({ id: "docs", projectId: "mer", harness: "codex", position: 1 });
 	});
 
 	it("passes on the daemon's reason when a save is refused", async () => {

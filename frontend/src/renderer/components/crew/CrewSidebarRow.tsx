@@ -8,7 +8,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useCrewStatus } from "../../hooks/useCrew";
-import { crewAvailable, whenCrewUi } from "../../lib/crew/crew-scope";
+import { crewAvailable, whenCrew } from "../../lib/crew/crew-scope";
 import { cn } from "../../lib/utils";
 import type { CrewProjectStatus } from "../../types/crew";
 import type { WorkspaceSummary } from "../../types/workspace";
@@ -21,14 +21,14 @@ import { CrewFaceStack } from "./CrewFace";
 const TREE_ROW_HIT_CLASS = "before:absolute before:inset-y-0 before:right-full before:w-(--tree-indent) before:content-['']";
 
 function useCrewSidebarRowLive(workspace: WorkspaceSummary, tree: boolean): ReactNode {
-	const enabled = crewAvailable(workspace);
+	const enabled = crewAvailable(workspace, "jobs");
 	const status = useCrewStatus(workspace.id, enabled).data;
 	if (!enabled || !status || status.openJobs === 0) return null;
 	return <CrewSidebarRow projectId={workspace.id} projectName={workspace.name} status={status} tree={tree} />;
 }
 
 /** The project's Crew line, or null when crews are off, the project can't have one, or no job is open. */
-export const useCrewSidebarRow: typeof useCrewSidebarRowLive = whenCrewUi(useCrewSidebarRowLive, () => null);
+export const useCrewSidebarRow: typeof useCrewSidebarRowLive = whenCrew("jobs", useCrewSidebarRowLive, () => null);
 
 export function CrewSidebarRow({ projectId, projectName, status, tree }: {
 	projectId: string;

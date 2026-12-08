@@ -20,6 +20,24 @@ func (s *Store) CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]
 	if err != nil {
 		return nil, fmt.Errorf("read crew of project %s: %w", projectID, err)
 	}
+	return crewFromRows(rows), nil
+}
+
+// CrewRoster is CrewMembers as one member's prompt reads it: only that
+// member's own instructions are loaded.
+func (s *Store) CrewRoster(ctx context.Context, projectID domain.ProjectID, memberID string) ([]domain.CrewMember, error) {
+	rows, err := s.qr.ListCrewRoster(ctx, gen.ListCrewRosterParams{MemberID: memberID, ProjectID: string(projectID)})
+	if err != nil {
+		return nil, fmt.Errorf("read crew roster of project %s: %w", projectID, err)
+	}
+	members := make([]gen.ListCrewMembersRow, len(rows))
+	for index, row := range rows {
+		members[index] = gen.ListCrewMembersRow(row)
+	}
+	return crewFromRows(members), nil
+}
+
+func crewFromRows(rows []gen.ListCrewMembersRow) []domain.CrewMember {
 	crew := make([]domain.CrewMember, 0, len(rows))
 	for _, row := range rows {
 		// A damaged hint list reads as no hints rather than hiding the member.
@@ -38,11 +56,10 @@ func (s *Store) CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]
 			Access:       domain.CrewAccess(row.Access),
 			Harness:      row.Harness,
 			Model:        row.Model,
-			BuiltIn:      row.BuiltIn == 1,
 			ImportedFrom: row.ImportedFrom,
 		})
 	}
-	return crew, nil
+	return crew
 }
 
 // ReplaceCrewMembers saves a project's whole crew in one transaction; the
@@ -72,7 +89,6 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 				Access:       string(member.Access),
 				Harness:      member.Harness,
 				Model:        member.Model,
-				BuiltIn:      boolInt(member.BuiltIn),
 				ImportedFrom: member.ImportedFrom,
 			}); err != nil {
 				return fmt.Errorf("member %s: %w", member.ID, err)
@@ -82,26 +98,26 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 	})
 }
 
-// RecordCrewSeat records which crew member a session is. Recording the same
-// session again replaces its seat.
-func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, projectID domain.ProjectID, memberID string) error {
+// RecordCrewSeat records which member of its project's crew a session is.
+// Recording the same session again replaces its seat.
+func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, memberID string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if err := s.qw.UpsertCrewSeat(ctx, gen.UpsertCrewSeatParams{SessionID: string(sessionID), ProjectID: string(projectID), MemberID: memberID}); err != nil {
+	if err := s.qw.UpsertCrewSeat(ctx, gen.UpsertCrewSeatParams{SessionID: string(sessionID), MemberID: memberID}); err != nil {
 		return fmt.Errorf("record crew seat of session %s: %w", sessionID, err)
 	}
 	return nil
 }
 
-// CrewSeat returns which crew member a session is; found is false for a
-// session that isn't on a crew.
-func (s *Store) CrewSeat(ctx context.Context, sessionID domain.SessionID) (projectID domain.ProjectID, memberID string, found bool, err error) {
-	row, err := s.qr.GetCrewSeat(ctx, string(sessionID))
+// CrewSeat returns which member of its project's crew a session is; found is
+// false for a session that isn't on a crew.
+func (s *Store) CrewSeat(ctx context.Context, sessionID domain.SessionID) (memberID string, found bool, err error) {
+	memberID, err = s.qr.GetCrewSeat(ctx, string(sessionID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", false, nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", "", false, fmt.Errorf("read crew seat of session %s: %w", sessionID, err)
+		return "", false, fmt.Errorf("read crew seat of session %s: %w", sessionID, err)
 	}
-	return domain.ProjectID(row.ProjectID), row.MemberID, true, nil
+	return memberID, true, nil
 }

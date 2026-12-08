@@ -1,7 +1,9 @@
-// Fork addition (Crew). Where crews show: which projects can have one, and the
-// one switch every crew hook in an upstream screen goes through.
+// Fork addition (Crew). Where crews show: which projects can have one, which
+// parts the app's crew engine serves, and the one switch every crew hook in an
+// upstream screen goes through.
 import { CLOUD_PROJECT_KIND, isScratchpadWorkspace, STANDALONE_WORKSPACE_ID, type WorkspaceSummary } from "../../types/workspace";
-import { crewSettingsEnabled, crewUiEnabled } from "./crew-flag";
+import { appCrewClient } from "./crew-client";
+import { crewEnabled } from "./crew-flag";
 
 export type CrewProjectFields = Pick<WorkspaceSummary, "id" | "hostId" | "kind" | "shared" | "standaloneAgent">;
 
@@ -18,26 +20,25 @@ function crewProject(workspace: CrewProjectFields | undefined): workspace is Cre
 		&& workspace.kind !== CLOUD_PROJECT_KIND;
 }
 
-/** Whether the project's crew jobs and room show here. */
-export function crewAvailable(workspace: CrewProjectFields | undefined): boolean {
-	return crewUiEnabled() && crewProject(workspace);
+/** The parts of a crew a screen shows: its settings, or its jobs and room. */
+export type CrewPart = "settings" | "jobs";
+
+/** Whether crews are on and the app's crew engine serves the part; fixed while the app runs. */
+function crewServes(part: CrewPart): boolean {
+	return crewEnabled() && (part === "settings" || appCrewClient.servesJobs);
 }
 
-/** Whether the project's settings have a Crew section here. */
-export function crewSettingsAvailable(workspace: CrewProjectFields | undefined): boolean {
-	return crewSettingsEnabled() && crewProject(workspace);
+/** Whether a part of the project's crew shows here. */
+export function crewAvailable(workspace: CrewProjectFields | undefined, part: CrewPart): boolean {
+	return crewServes(part) && crewProject(workspace);
 }
 
 /**
- * Picks a crew hook once, as the app loads: the live one while crews are on,
- * otherwise a stand-in that runs no hooks, so upstream's screens pay nothing
- * for crews they don't show. The choice never changes while the app runs.
+ * Picks a crew hook once, as the app loads: the live one while the part
+ * shows, otherwise a stand-in that runs no hooks, so upstream's screens pay
+ * nothing for crews they don't show. The choice never changes while the app
+ * runs.
  */
-export function whenCrewUi<Hook>(live: Hook, off: Hook): Hook {
-	return crewUiEnabled() ? live : off;
-}
-
-/** whenCrewUi for the Crew settings section, which also runs in the desktop app. */
-export function whenCrewSettings<Hook>(live: Hook, off: Hook): Hook {
-	return crewSettingsEnabled() ? live : off;
+export function whenCrew<Hook>(part: CrewPart, live: Hook, off: Hook): Hook {
+	return crewServes(part) ? live : off;
 }

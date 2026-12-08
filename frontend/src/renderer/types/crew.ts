@@ -24,8 +24,6 @@ export interface CrewMember {
 	callWhen: string[];
 	/** Writers change files and run tests, one at a time (they hold the pen); readers read and talk at any time. */
 	access: CrewAccess;
-	/** One of the defaults every project starts with. */
-	builtIn: boolean;
 	position: number;
 	/** The member's own agent and model; empty or absent runs it on the project's worker agent. */
 	harness?: string;

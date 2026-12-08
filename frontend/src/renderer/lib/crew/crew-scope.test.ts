@@ -1,42 +1,43 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOUD_PROJECT_KIND, STANDALONE_WORKSPACE_ID } from "../../types/workspace";
-import { crewAvailable, crewSettingsAvailable, whenCrewSettings, whenCrewUi } from "./crew-scope";
+import { crewAvailable, whenCrew } from "./crew-scope";
 
-const flag = vi.hoisted(() => ({ on: true, settings: true }));
-vi.mock("./crew-flag", () => ({ crewUiEnabled: () => flag.on, crewSettingsEnabled: () => flag.settings }));
+const app = vi.hoisted(() => ({ crews: true, servesJobs: true }));
+vi.mock("./crew-flag", () => ({ crewEnabled: () => app.crews }));
+vi.mock("./crew-client", () => ({ appCrewClient: { get servesJobs() { return app.servesJobs; } } }));
+
+beforeEach(() => {
+	app.crews = true;
+	app.servesJobs = true;
+});
 
 describe("where crews show", () => {
 	it("belongs only to local projects with a repository", () => {
-		flag.on = true;
 		const local = { id: "notes", name: "Notes" };
-		expect(crewAvailable(local)).toBe(true);
-		expect(crewAvailable(undefined)).toBe(false);
-		expect(crewAvailable({ ...local, id: STANDALONE_WORKSPACE_ID })).toBe(false);
-		expect(crewAvailable({ ...local, standaloneAgent: true })).toBe(false);
-		expect(crewAvailable({ ...local, hostId: "studio-mac" })).toBe(false);
-		expect(crewAvailable({ ...local, kind: CLOUD_PROJECT_KIND })).toBe(false);
-		expect(crewAvailable({ ...local, shared: { role: "viewer" } as never })).toBe(false);
+		expect(crewAvailable(local, "jobs")).toBe(true);
+		expect(crewAvailable(undefined, "jobs")).toBe(false);
+		expect(crewAvailable({ ...local, id: STANDALONE_WORKSPACE_ID }, "jobs")).toBe(false);
+		expect(crewAvailable({ ...local, standaloneAgent: true }, "settings")).toBe(false);
+		expect(crewAvailable({ ...local, hostId: "studio-mac" }, "settings")).toBe(false);
+		expect(crewAvailable({ ...local, kind: CLOUD_PROJECT_KIND }, "jobs")).toBe(false);
+		expect(crewAvailable({ ...local, shared: { role: "viewer" } as never }, "jobs")).toBe(false);
 	});
 
 	it("shows nowhere, and runs the stand-in hooks, while crews are off", () => {
-		flag.on = false;
-		expect(crewAvailable({ id: "notes" })).toBe(false);
-		expect(whenCrewUi("live", "off")).toBe("off");
-		flag.on = true;
-		expect(whenCrewUi("live", "off")).toBe("live");
+		app.crews = false;
+		expect(crewAvailable({ id: "notes" }, "jobs")).toBe(false);
+		expect(crewAvailable({ id: "notes" }, "settings")).toBe(false);
+		expect(whenCrew("jobs", "live", "off")).toBe("off");
+		expect(whenCrew("settings", "live", "off")).toBe("off");
+		app.crews = true;
+		expect(whenCrew("jobs", "live", "off")).toBe("live");
 	});
 
-	it("keeps Crew settings in the desktop app, where the room stays off", () => {
-		flag.on = false;
-		flag.settings = true;
-		expect(crewAvailable({ id: "notes" })).toBe(false);
-		expect(crewSettingsAvailable({ id: "notes" })).toBe(true);
-		expect(crewSettingsAvailable({ id: "notes", hostId: "studio-mac" })).toBe(false);
-		expect(whenCrewSettings("live", "off")).toBe("live");
-		flag.settings = false;
-		expect(crewSettingsAvailable({ id: "notes" })).toBe(false);
-		expect(whenCrewSettings("live", "off")).toBe("off");
-		flag.on = true;
-		flag.settings = true;
+	it("shows settings but no jobs when the app's engine doesn't run them, as in the desktop app today", () => {
+		app.servesJobs = false;
+		expect(crewAvailable({ id: "notes" }, "settings")).toBe(true);
+		expect(crewAvailable({ id: "notes" }, "jobs")).toBe(false);
+		expect(whenCrew("settings", "live", "off")).toBe("live");
+		expect(whenCrew("jobs", "live", "off")).toBe("off");
 	});
 });

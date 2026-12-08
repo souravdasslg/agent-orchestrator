@@ -4,7 +4,6 @@
 package crew
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -20,7 +19,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
-	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
+	"github.com/aoagents/agent-orchestrator/backend/internal/skillbridge"
 )
 
 // Store is the crew's persistence boundary.
@@ -58,32 +57,25 @@ func (s *Service) List(ctx context.Context, projectID domain.ProjectID) ([]domai
 	return domain.CrewOrDefaults(saved), nil
 }
 
-// Replace saves a project's whole crew. The Captain stays, and only the
-// defaults a project started with stay marked built in.
+// Replace saves a project's whole crew. The Captain stays: its id keeps the
+// captain's role.
 func (s *Service) Replace(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error) {
+	if err := domain.ValidateCrew(crew); err != nil {
+		reason := strings.TrimPrefix(err.Error(), domain.ErrInvalidCrew.Error()+": ")
+		return nil, apierr.Invalid("CREW_INVALID", reason, nil)
+	}
 	current, err := s.List(ctx, projectID)
 	if err != nil {
 		return nil, err
-	}
-	if err := domain.ValidateCrew(crew); err != nil {
-		reason := strings.TrimPrefix(err.Error(), domain.ErrInvalidCrew.Error()+": ")
-		return nil, apierr.Invalid("CREW_INVALID", strings.ToUpper(reason[:1])+reason[1:], nil)
 	}
 	captain := current[slices.IndexFunc(current, func(member domain.CrewMember) bool { return member.Role == domain.CrewRoleCaptain })]
 	if kept, ok := domain.CrewMemberByID(crew, captain.ID); !ok || kept.Role != domain.CrewRoleCaptain {
 		return nil, apierr.Invalid("CREW_CAPTAIN_REQUIRED", fmt.Sprintf("The crew keeps its Captain (%s)", captain.Name), nil)
 	}
-	saved := make([]domain.CrewMember, len(crew))
-	for index, member := range crew {
-		before, ok := domain.CrewMemberByID(current, member.ID)
-		member.BuiltIn = ok && before.BuiltIn
-		member.CallWhen = slices.Clone(member.CallWhen)
-		saved[index] = member
-	}
-	if err := s.store.ReplaceCrewMembers(ctx, projectID, saved); err != nil {
+	if err := s.store.ReplaceCrewMembers(ctx, projectID, crew); err != nil {
 		return nil, err
 	}
-	return saved, nil
+	return crew, nil
 }
 
 // AgentFile is an agent defined in the project's .claude/agents, which the
@@ -138,16 +130,10 @@ func readAgentFile(path string) (AgentFile, bool) {
 	if err != nil {
 		return AgentFile{}, false
 	}
-	data = bytes.ReplaceAll(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")), []byte("\r\n"), []byte("\n"))
-	rest, ok := bytes.CutPrefix(data, []byte("---\n"))
+	front, body, ok := skillbridge.SplitFrontmatter(data)
 	if !ok {
 		return AgentFile{}, false
 	}
-	front, body, ok := bytes.Cut(rest, []byte("\n---"))
-	if !ok {
-		return AgentFile{}, false
-	}
-	_, body, _ = bytes.Cut(body, []byte("\n"))
 	var meta struct {
 		Name        string `yaml:"name"`
 		Description string `yaml:"description"`
@@ -163,7 +149,7 @@ func readAgentFile(path string) (AgentFile, bool) {
 	// Agent files often carry long, multi-line descriptions with examples;
 	// the roster takes their first line, and the name is cut to fit.
 	return AgentFile{
-		Name:         clip(strings.TrimSpace(meta.Name), domain.MaxCrewNameLength),
+		Name:         clip(firstLine(meta.Name), domain.MaxCrewNameLength),
 		Description:  clip(firstLine(meta.Description), domain.MaxCrewDescriptionLength),
 		Instructions: instructions,
 	}, true
@@ -178,28 +164,32 @@ func firstLine(text string) string {
 	return ""
 }
 
-// clip cuts text to at most limit characters, ending a cut with "…".
+// clip cuts text to at most limit characters, the "…" that ends a cut
+// included.
 func clip(text string, limit int) string {
-	runes := []rune(text)
-	if len(runes) <= limit {
+	if utf8.RuneCountInString(text) <= limit {
 		return text
 	}
-	return strings.TrimSpace(string(runes[:limit-1])) + "…"
+	return domain.CapSingleLine(text, limit-1)
 }
 
-// Start opens a chat session for one member of the project's crew, on the
-// member's own agent or the project's worker agent. The session knows who it
-// is and the rest of the crew.
-func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, memberID, prompt string) (domain.Session, error) {
+// Start opens a chat session for one member of the project's crew, named by
+// id or by name in any case, on the member's own agent or the project's worker
+// agent. The session knows who it is and the rest of the crew.
+func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, prompt string) (domain.CrewMember, domain.Session, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
-		return domain.Session{}, err
+		return domain.CrewMember{}, domain.Session{}, err
 	}
-	member, ok := domain.CrewMemberByID(crew, memberID)
+	member, ok := domain.CrewMemberByID(crew, ref)
 	if !ok {
-		return domain.Session{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
+		index := slices.IndexFunc(crew, func(member domain.CrewMember) bool { return strings.EqualFold(member.Name, ref) })
+		if index < 0 {
+			return domain.CrewMember{}, domain.Session{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", ref))
+		}
+		member = crew[index]
 	}
-	session, _, _, err := s.sessions.Spawn(sessionmanager.WithCrewMember(ctx, projectID, member.ID), ports.SpawnConfig{
+	session, _, _, err := s.sessions.Spawn(ctx, ports.SpawnConfig{
 		ProjectID:           projectID,
 		Kind:                domain.KindWorker,
 		Harness:             domain.AgentHarness(member.Harness),
@@ -208,8 +198,9 @@ func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, memberI
 		Prompt:              strings.TrimSpace(prompt),
 		DisplayName:         member.Name,
 		DisplayNameExplicit: true,
+		CrewMemberID:        member.ID,
 	})
-	return session, err
+	return member, session, err
 }
 
 func (s *Service) project(ctx context.Context, projectID domain.ProjectID) (domain.ProjectRecord, error) {

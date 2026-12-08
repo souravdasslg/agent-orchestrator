@@ -19,26 +19,21 @@ func (q *Queries) DeleteCrewMembers(ctx context.Context, projectID string) error
 }
 
 const getCrewSeat = `-- name: GetCrewSeat :one
-SELECT project_id, member_id FROM crew_seats WHERE session_id = ?
+SELECT member_id FROM crew_seats WHERE session_id = ?
 `
 
-type GetCrewSeatRow struct {
-	ProjectID string
-	MemberID  string
-}
-
-func (q *Queries) GetCrewSeat(ctx context.Context, sessionID string) (GetCrewSeatRow, error) {
+func (q *Queries) GetCrewSeat(ctx context.Context, sessionID string) (string, error) {
 	row := q.db.QueryRowContext(ctx, getCrewSeat, sessionID)
-	var i GetCrewSeatRow
-	err := row.Scan(&i.ProjectID, &i.MemberID)
-	return i, err
+	var member_id string
+	err := row.Scan(&member_id)
+	return member_id, err
 }
 
 const insertCrewMember = `-- name: InsertCrewMember :exec
 INSERT INTO crew_members (
     project_id, member_id, position, role, name, look, description,
-    instructions, call_when, access, harness, model, built_in, imported_from
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    instructions, call_when, access, harness, model, imported_from
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCrewMemberParams struct {
@@ -54,7 +49,6 @@ type InsertCrewMemberParams struct {
 	Access       string
 	Harness      string
 	Model        string
-	BuiltIn      int64
 	ImportedFrom string
 }
 
@@ -72,7 +66,6 @@ func (q *Queries) InsertCrewMember(ctx context.Context, arg InsertCrewMemberPara
 		arg.Access,
 		arg.Harness,
 		arg.Model,
-		arg.BuiltIn,
 		arg.ImportedFrom,
 	)
 	return err
@@ -80,8 +73,8 @@ func (q *Queries) InsertCrewMember(ctx context.Context, arg InsertCrewMemberPara
 
 const listCrewMembers = `-- name: ListCrewMembers :many
 
-SELECT member_id, position, role, name, look, description, instructions,
-       call_when, access, harness, model, built_in, imported_from
+SELECT member_id, role, name, look, description, instructions,
+       call_when, access, harness, model, imported_from
 FROM crew_members
 WHERE project_id = ?
 ORDER BY position, member_id
@@ -89,7 +82,6 @@ ORDER BY position, member_id
 
 type ListCrewMembersRow struct {
 	MemberID     string
-	Position     int64
 	Role         string
 	Name         string
 	Look         string
@@ -99,7 +91,6 @@ type ListCrewMembersRow struct {
 	Access       string
 	Harness      string
 	Model        string
-	BuiltIn      int64
 	ImportedFrom string
 }
 
@@ -115,7 +106,6 @@ func (q *Queries) ListCrewMembers(ctx context.Context, projectID string) ([]List
 		var i ListCrewMembersRow
 		if err := rows.Scan(
 			&i.MemberID,
-			&i.Position,
 			&i.Role,
 			&i.Name,
 			&i.Look,
@@ -125,7 +115,71 @@ func (q *Queries) ListCrewMembers(ctx context.Context, projectID string) ([]List
 			&i.Access,
 			&i.Harness,
 			&i.Model,
-			&i.BuiltIn,
+			&i.ImportedFrom,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCrewRoster = `-- name: ListCrewRoster :many
+SELECT member_id, role, name, look, description,
+       CAST(CASE WHEN member_id = ?1 THEN instructions ELSE '' END AS TEXT) AS instructions,
+       call_when, access, harness, model, imported_from
+FROM crew_members
+WHERE project_id = ?2
+ORDER BY position, member_id
+`
+
+type ListCrewRosterParams struct {
+	MemberID  string
+	ProjectID string
+}
+
+type ListCrewRosterRow struct {
+	MemberID     string
+	Role         string
+	Name         string
+	Look         string
+	Description  string
+	Instructions string
+	CallWhen     string
+	Access       string
+	Harness      string
+	Model        string
+	ImportedFrom string
+}
+
+// A crew as one member's prompt reads it: every member, with only that
+// member's own instructions.
+func (q *Queries) ListCrewRoster(ctx context.Context, arg ListCrewRosterParams) ([]ListCrewRosterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCrewRoster, arg.MemberID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCrewRosterRow{}
+	for rows.Next() {
+		var i ListCrewRosterRow
+		if err := rows.Scan(
+			&i.MemberID,
+			&i.Role,
+			&i.Name,
+			&i.Look,
+			&i.Description,
+			&i.Instructions,
+			&i.CallWhen,
+			&i.Access,
+			&i.Harness,
+			&i.Model,
 			&i.ImportedFrom,
 		); err != nil {
 			return nil, err
@@ -142,20 +196,17 @@ func (q *Queries) ListCrewMembers(ctx context.Context, projectID string) ([]List
 }
 
 const upsertCrewSeat = `-- name: UpsertCrewSeat :exec
-INSERT INTO crew_seats (session_id, project_id, member_id)
-VALUES (?, ?, ?)
-ON CONFLICT (session_id) DO UPDATE SET
-    project_id = excluded.project_id,
-    member_id = excluded.member_id
+INSERT INTO crew_seats (session_id, member_id)
+VALUES (?, ?)
+ON CONFLICT (session_id) DO UPDATE SET member_id = excluded.member_id
 `
 
 type UpsertCrewSeatParams struct {
 	SessionID string
-	ProjectID string
 	MemberID  string
 }
 
 func (q *Queries) UpsertCrewSeat(ctx context.Context, arg UpsertCrewSeatParams) error {
-	_, err := q.db.ExecContext(ctx, upsertCrewSeat, arg.SessionID, arg.ProjectID, arg.MemberID)
+	_, err := q.db.ExecContext(ctx, upsertCrewSeat, arg.SessionID, arg.MemberID)
 	return err
 }

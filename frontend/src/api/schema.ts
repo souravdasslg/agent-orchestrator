@@ -9327,7 +9327,6 @@ export interface components {
         ControllersCrewMemberView: {
             /** @enum {string} */
             access: "writes" | "reads";
-            builtIn: boolean;
             callWhen: string[];
             description: string;
             harness: string;
@@ -9756,6 +9755,8 @@ export interface components {
             prompt?: string;
         };
         ControllersStartCrewMemberResponse: {
+            memberId: string;
+            name: string;
             sessionId: string;
         };
         ControllersUsageCloudHour: {

@@ -1,6 +1,6 @@
 // Fork addition (Crew). A crew member's session knows who it is, its own
 // instructions and the rest of its project's crew. The seat is recorded once
-// at spawn; every prompt build, at spawn and on each restore, reads it back.
+// at spawn; every later prompt build (each restore) reads it back.
 package sessionmanager
 
 import (
@@ -9,67 +9,54 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
-type crewSeatKey struct{}
-
-type crewSeatRequest struct {
-	projectID domain.ProjectID
-	memberID  string
-}
-
-// WithCrewMember marks a spawn as the session of one member of a project's
-// crew. The spawn records the seat before it builds the session's prompt.
-func WithCrewMember(ctx context.Context, projectID domain.ProjectID, memberID string) context.Context {
-	return context.WithValue(ctx, crewSeatKey{}, crewSeatRequest{projectID: projectID, memberID: memberID})
-}
-
-// CrewMemberFromContext reads the seat WithCrewMember put on a spawn.
-func CrewMemberFromContext(ctx context.Context) (projectID domain.ProjectID, memberID string, ok bool) {
-	seat, ok := ctx.Value(crewSeatKey{}).(crewSeatRequest)
-	return seat.projectID, seat.memberID, ok
-}
+// crewMemberKey hands a spawn's crew member from recordCrewSeat to the prompt
+// built in the same spawn, which then needn't read the seat back.
+type crewMemberKey struct{}
 
 // crewStore is the part of the store crew sessions need; stores without it
 // simply start no crew sessions.
 type crewStore interface {
-	CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error)
-	RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, projectID domain.ProjectID, memberID string) error
-	CrewSeat(ctx context.Context, sessionID domain.SessionID) (domain.ProjectID, string, bool, error)
+	CrewRoster(ctx context.Context, projectID domain.ProjectID, memberID string) ([]domain.CrewMember, error)
+	RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, memberID string) error
+	CrewSeat(ctx context.Context, sessionID domain.SessionID) (memberID string, found bool, err error)
 }
 
-// recordCrewSeat records the seat a spawn was started for. A spawn in another
-// project than its seat names records nothing.
-func (m *Manager) recordCrewSeat(ctx context.Context, projectID domain.ProjectID, sessionID domain.SessionID) {
-	seatProject, memberID, ok := CrewMemberFromContext(ctx)
-	if !ok || sessionID == "" || seatProject != projectID {
-		return
+// recordCrewSeat records which crew member a spawn is for, so every later
+// prompt build (restores included) finds it.
+func (m *Manager) recordCrewSeat(ctx context.Context, cfg ports.SpawnConfig, sessionID domain.SessionID) context.Context {
+	if cfg.CrewMemberID == "" || sessionID == "" {
+		return ctx
 	}
-	store, ok := m.store.(crewStore)
-	if !ok {
-		return
+	if store, ok := m.store.(crewStore); ok {
+		if err := store.RecordCrewSeat(ctx, sessionID, cfg.CrewMemberID); err != nil {
+			m.logger.Warn("crew: record seat", "session", sessionID, "member", cfg.CrewMemberID, "error", err)
+		}
 	}
-	if err := store.RecordCrewSeat(ctx, sessionID, projectID, memberID); err != nil {
-		m.logger.Warn("crew: record seat", "session", sessionID, "member", memberID, "error", err)
-	}
+	return context.WithValue(ctx, crewMemberKey{}, cfg.CrewMemberID)
 }
 
 // crewPrompt is the crew section of a crew member's prompt, or "" for every
 // other session and for a member no longer on its crew.
-func (m *Manager) crewPrompt(ctx context.Context, sessionID domain.SessionID) string {
+func (m *Manager) crewPrompt(ctx context.Context, projectID domain.ProjectID, sessionID domain.SessionID) string {
 	store, ok := m.store.(crewStore)
 	if !ok || sessionID == "" {
 		return ""
 	}
-	projectID, memberID, found, err := store.CrewSeat(ctx, sessionID)
-	if err != nil {
-		m.logger.Warn("crew: read seat", "session", sessionID, "error", err)
-		return ""
+	memberID, found := ctx.Value(crewMemberKey{}).(string)
+	if !found {
+		var err error
+		if memberID, found, err = store.CrewSeat(ctx, sessionID); err != nil {
+			m.logger.Warn("crew: read seat", "session", sessionID, "error", err)
+			return ""
+		}
 	}
 	if !found {
 		return ""
 	}
-	saved, err := store.CrewMembers(ctx, projectID)
+	saved, err := store.CrewRoster(ctx, projectID, memberID)
 	if err != nil {
 		m.logger.Warn("crew: read crew", "project", projectID, "error", err)
 		return ""
@@ -105,11 +92,11 @@ func crewPromptText(crew []domain.CrewMember, memberID string) string {
 		if member.ID == self.ID {
 			b.WriteString(" (you)")
 		}
-		notes := []string{string(member.Access)}
+		tag := string(member.Access)
 		if member.Role == domain.CrewRoleCaptain {
-			notes = append([]string{"Captain"}, notes...)
+			tag = "Captain, " + tag
 		}
-		fmt.Fprintf(&b, " [%s]", strings.Join(notes, ", "))
+		fmt.Fprintf(&b, " [%s]", tag)
 		if member.Description != "" {
 			fmt.Fprintf(&b, ": %s", strings.TrimSuffix(member.Description, "."))
 		}

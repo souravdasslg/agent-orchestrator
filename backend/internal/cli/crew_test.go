@@ -6,7 +6,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"log/slog"
 	"net"
@@ -19,28 +18,16 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
-	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd"
-	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/runfile"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
-	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
+	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 )
 
-type crewCLISpawns struct{ cfg ports.SpawnConfig }
-
-func (s *crewCLISpawns) Spawn(_ context.Context, cfg ports.SpawnConfig) (domain.Session, int, int, error) {
-	s.cfg = cfg
-	return domain.Session{SessionRecord: domain.SessionRecord{ID: "mer-3"}}, 0, 0, nil
-}
-
-func startCrewTestDaemon(t *testing.T) *crewCLISpawns {
+func startCrewTestDaemon(t *testing.T) *crewtest.Spawns {
 	t.Helper()
-	store := sqlitetest.MustOpen(t)
-	if err := store.UpsertProject(context.Background(), domain.ProjectRecord{ID: "mer", Path: t.TempDir(), RegisteredAt: time.Now().UTC().Truncate(time.Second)}); err != nil {
-		t.Fatal(err)
-	}
-	spawns := &crewCLISpawns{}
+	store, _ := crewtest.NewStore(t)
+	spawns := &crewtest.Spawns{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv := httptest.NewServer(httpd.NewRouterWithControl(config.Config{}, log, nil, httpd.APIDeps{
 		Projects: &fakeProjectManager{},
@@ -82,7 +69,7 @@ func TestCrewListPrintsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("crew ls --json: %v\n%s", err, out)
 	}
-	for _, want := range []string{`"id": "builder"`, `"callWhen": [`, `"builtIn": true`, `"access": "writes"`} {
+	for _, want := range []string{`"id": "builder"`, `"callWhen": [`, `"access": "writes"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("crew ls --json lacks %s:\n%s", want, out)
 		}
@@ -95,15 +82,15 @@ func TestCrewStartFindsTheMemberByIDOrName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("crew start: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "started Designer as session mer-3") {
+	if !strings.Contains(out, "started Designer as session mer-1") {
 		t.Fatalf("crew start printed:\n%s", out)
 	}
-	if spawns.cfg.DisplayName != "Designer" || spawns.cfg.Prompt != "Match the frame" || spawns.cfg.ProjectID != "mer" {
-		t.Fatalf("spawn = %+v", spawns.cfg)
+	if cfg := spawns.Config; cfg.DisplayName != "Designer" || cfg.Prompt != "Match the frame" || cfg.ProjectID != "mer" || cfg.CrewMemberID != "designer" {
+		t.Fatalf("spawn = %+v", cfg)
 	}
 
-	if out, err := runCrewCLI(t, "crew", "start", "qa", "--project", "mer"); err != nil || spawns.cfg.DisplayName != "QA" || spawns.cfg.Prompt != "" {
-		t.Fatalf("crew start qa: %v, %+v\n%s", err, spawns.cfg, out)
+	if out, err := runCrewCLI(t, "crew", "start", "qa", "--project", "mer"); err != nil || spawns.Config.DisplayName != "QA" || spawns.Config.Prompt != "" {
+		t.Fatalf("crew start qa: %v, %+v\n%s", err, spawns.Config, out)
 	}
 
 	out, err = runCrewCLI(t, "crew", "start", "nobody", "--project", "mer")

@@ -1,7 +1,7 @@
 package session
 
 // Fork addition (Crew): a crew member started through this service still
-// carries its seat when the spawn reaches the session manager.
+// names its member when the spawn reaches the session manager.
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
-	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
 )
 
 // neverSavedCrew is a project store whose projects have not saved a crew.
@@ -29,17 +28,16 @@ func TestCrewStartReachesTheManagerWithItsSeat(t *testing.T) {
 	fc := &fakeCommander{}
 	svc := NewWithDeps(Deps{Manager: fc, Store: st})
 
-	if _, err := crew.New(neverSavedCrew{st}, svc).Start(context.Background(), "mer", "designer", "  Match the Figma frame  "); err != nil {
+	if _, _, err := crew.New(neverSavedCrew{st}, svc).Start(context.Background(), "mer", "designer", "  Match the Figma frame  "); err != nil {
 		t.Fatal(err)
 	}
 	if !fc.spawned {
 		t.Fatal("the manager was never asked to spawn")
 	}
-	project, member, ok := sessionmanager.CrewMemberFromContext(fc.spawnCtx)
-	if !ok || project != "mer" || member != "designer" {
-		t.Fatalf("seat on the spawn = %q %q %v", project, member, ok)
-	}
 	cfg := fc.spawnedCfg
+	if cfg.CrewMemberID != "designer" || cfg.ProjectID != "mer" {
+		t.Fatalf("seat on the spawn = %q in %q", cfg.CrewMemberID, cfg.ProjectID)
+	}
 	if cfg.Kind != domain.KindWorker || cfg.RequestedMode != domain.SessionModeChat {
 		t.Fatalf("kind %q, mode %q; want a chat worker", cfg.Kind, cfg.RequestedMode)
 	}

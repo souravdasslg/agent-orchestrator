@@ -12,7 +12,7 @@ import type { TFunction } from "i18next";
 import { GitBranch } from "@/components/app-icons";
 import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
 import { isOpenJob, membersOnJob } from "../../lib/crew/crew-jobs";
-import { crewAvailable, whenCrewUi } from "../../lib/crew/crew-scope";
+import { crewAvailable, whenCrew } from "../../lib/crew/crew-scope";
 import { formatTimeCompact } from "../../lib/format-time";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import type { SessionStatus, WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
@@ -43,7 +43,7 @@ function cardFields(job: CrewJob) {
 }
 
 function useCrewBoardCardsLive(projectId: string | undefined, hostId: string | undefined, workspace: WorkspaceSummary | undefined): CrewBoardCards {
-	const enabled = Boolean(projectId) && !hostId && crewAvailable(workspace);
+	const enabled = Boolean(projectId) && !hostId && crewAvailable(workspace, "jobs");
 	const jobs = useCrewJobs(projectId ?? "", enabled);
 	const members = useCrewMembers(projectId ?? "", enabled);
 	return useMemo(() => {
@@ -63,7 +63,7 @@ function useCrewBoardCardsLive(projectId: string | undefined, hostId: string | u
 }
 
 /** The project's open crew jobs as board cards; empty when crews are off or the board is not a local project's. */
-export const useCrewBoardCards: typeof useCrewBoardCardsLive = whenCrewUi(useCrewBoardCardsLive, () => NONE);
+export const useCrewBoardCards: typeof useCrewBoardCardsLive = whenCrew("jobs", useCrewBoardCardsLive, () => NONE);
 
 /** The board's sessions with the crew's cards first; the same list while there are none. */
 export function withCrewCards(cards: CrewBoardCards, sessions: WorkspaceSession[]): WorkspaceSession[] {

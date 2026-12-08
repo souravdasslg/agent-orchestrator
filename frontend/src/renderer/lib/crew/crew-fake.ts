@@ -355,6 +355,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	}
 
 	const fake: CrewFake = {
+		servesJobs: true,
 		async listMembers(projectId) {
 			return structuredClone(crewFor(projectId));
 		},

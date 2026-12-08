@@ -3,9 +3,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CrewMember } from "../types/crew";
 import { type CrewClient, useCrewClient } from "../lib/crew/crew-client";
-import { crewAvailable, crewSettingsAvailable, whenCrewSettings, whenCrewUi } from "../lib/crew/crew-scope";
+import { crewAvailable, type CrewPart, whenCrew } from "../lib/crew/crew-scope";
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
-import { useWorkspaceQuery } from "./useWorkspaceQuery";
+import { workspaceQueryOptions } from "./useWorkspaceQuery";
 
 export const crewQueryRoot = ["crew"] as const;
 
@@ -97,21 +97,41 @@ export function usePostToCrewRoom(jobId: string) {
 }
 
 export function useSaveCrewMembers(projectId: string) {
-	return useCrewAction((client, members: CrewMember[]) => client.saveMembers(projectId, members), ["members", "status"]);
+	const client = useCrewClient();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (members: CrewMember[]) => client.saveMembers(projectId, members),
+		// The save answers with the crew as stored, so only the status is read again.
+		onSuccess: (saved) => {
+			queryClient.setQueryData(crewKey("members", projectId), saved);
+			return queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "status"] });
+		},
+	});
+}
+
+/**
+ * Whether a part of the project's crew shows here (crewAvailable), read from
+ * the local project list alone (crews are local only); re-renders only when
+ * the answer flips, and is undefined while the list loads.
+ */
+function useCrewPartAvailable(projectId: string, part: CrewPart, enabled: boolean): boolean | undefined {
+	return useQuery({
+		...workspaceQueryOptions,
+		enabled,
+		select: (workspaces) => crewAvailable(workspaces.find((workspace) => workspace.id === projectId), part),
+	}).data;
 }
 
 function useCrewAvailableLive(projectId: string, enabled = true): boolean | undefined {
-	const workspaces = useWorkspaceQuery({ enabled }).data;
-	return workspaces ? crewAvailable(workspaces.find((workspace) => workspace.id === projectId)) : undefined;
+	return useCrewPartAvailable(projectId, "jobs", enabled);
 }
 
-/** Whether the project can have a crew here (crewAvailable), from the app's project list; undefined while it loads. */
-export const useCrewAvailable: typeof useCrewAvailableLive = whenCrewUi(useCrewAvailableLive, () => false);
+/** Whether the project can have a crew here (crewAvailable); undefined while the project list loads. */
+export const useCrewAvailable: typeof useCrewAvailableLive = whenCrew("jobs", useCrewAvailableLive, () => false);
 
 function useCrewSettingsAvailableLive(projectId: string, enabled = true): boolean | undefined {
-	const workspaces = useWorkspaceQuery({ enabled }).data;
-	return workspaces ? crewSettingsAvailable(workspaces.find((workspace) => workspace.id === projectId)) : undefined;
+	return useCrewPartAvailable(projectId, "settings", enabled);
 }
 
-/** Whether the project's settings have a Crew section (crewSettingsAvailable); undefined while the project list loads. */
-export const useCrewSettingsAvailable: typeof useCrewSettingsAvailableLive = whenCrewSettings(useCrewSettingsAvailableLive, () => false);
+/** Whether the project's settings have a Crew section; undefined while the project list loads. */
+export const useCrewSettingsAvailable: typeof useCrewSettingsAvailableLive = whenCrew("settings", useCrewSettingsAvailableLive, () => false);

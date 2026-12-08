@@ -9,6 +9,8 @@ import type { CrewFake } from "./crew-fake";
 import { readCrewPref } from "./crew-prefs";
 
 export interface CrewClient {
+	/** Whether this engine runs jobs and the room; every engine serves members and agent files. */
+	readonly servesJobs: boolean;
 	listMembers(projectId: string): Promise<CrewMember[]>;
 	/** Saves the whole roster in its new order. */
 	saveMembers(projectId: string, members: CrewMember[]): Promise<CrewMember[]>;
@@ -52,6 +54,7 @@ function autoAdvanceMs(): number | null {
 
 /** The preview's client: every call waits for the fake engine to load once. */
 export const previewCrewClient: CrewClient = {
+	servesJobs: true,
 	listMembers: async (...args) => (await loadPreviewFake()).listMembers(...args),
 	saveMembers: async (...args) => (await loadPreviewFake()).saveMembers(...args),
 	listAgentFiles: async (...args) => (await loadPreviewFake()).listAgentFiles(...args),
@@ -63,8 +66,11 @@ export const previewCrewClient: CrewClient = {
 	post: async (...args) => (await loadPreviewFake()).post(...args),
 };
 
-/** The preview's projects are its own mock list, which the daemon doesn't know, so the preview keeps the fake. */
-const appCrewClient: CrewClient = usesPreviewWorkspaceData ? previewCrewClient : daemonCrewClient;
+/**
+ * The app's crew engine, chosen as it loads: the preview's projects are its own
+ * mock list, which the daemon doesn't know, so the preview keeps the fake.
+ */
+export const appCrewClient: CrewClient = usesPreviewWorkspaceData ? previewCrewClient : daemonCrewClient;
 
 /** Tests and stories provide their own client; the app uses the preview's fake or the daemon. */
 export const CrewClientContext = createContext<CrewClient | null>(null);

@@ -4,7 +4,6 @@ package cli
 // member's session.
 
 import (
-	"context"
 	"fmt"
 	"net/url"
 	"strings"
@@ -25,7 +24,6 @@ type crewMemberDTO struct {
 	Access       string   `json:"access"`
 	Harness      string   `json:"harness"`
 	Model        string   `json:"model"`
-	BuiltIn      bool     `json:"builtIn"`
 	ImportedFrom string   `json:"importedFrom"`
 }
 
@@ -39,6 +37,8 @@ type crewStartRequestDTO struct {
 
 type crewStartDTO struct {
 	SessionID string `json:"sessionId"`
+	MemberID  string `json:"memberId"`
+	Name      string `json:"name"`
 }
 
 func newCrewCommand(ctx *commandContext) *cobra.Command {
@@ -62,14 +62,18 @@ func newCrewListCommand(ctx *commandContext) *cobra.Command {
 		Short:   "List the crew in order",
 		Args:    usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			projectID, crew, err := ctx.fetchCrew(cmd.Context(), project)
+			resolved, err := ctx.resolveSpawnProject(cmd.Context(), project)
 			if err != nil {
+				return err
+			}
+			var crew crewListDTO
+			if err := ctx.getJSON(cmd.Context(), "projects/"+url.PathEscape(resolved.ID)+"/crew", &crew); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), crew)
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "crew of %s\n", projectID)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "crew of %s\n", resolved.ID)
 			writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 			_, _ = fmt.Fprintln(writer, "ID\tNAME\tACCESS\tCALL WHEN\tWHAT THEY DO")
 			for _, member := range crew.Members {
@@ -95,23 +99,19 @@ func newCrewStartCommand(ctx *commandContext) *cobra.Command {
 		Short: "Start a chat session for one crew member, by id or name",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projectID, crew, err := ctx.fetchCrew(cmd.Context(), project)
+			resolved, err := ctx.resolveSpawnProject(cmd.Context(), project)
 			if err != nil {
 				return err
 			}
-			member, ok := findCrewMember(crew.Members, args[0])
-			if !ok {
-				return usageError{fmt.Errorf("the crew of %s has no member %q; see `ao crew ls`", projectID, args[0])}
-			}
 			var res crewStartDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/" + url.PathEscape(member.ID) + "/start"
+			path := "projects/" + url.PathEscape(resolved.ID) + "/crew/" + url.PathEscape(strings.TrimSpace(args[0])) + "/start"
 			if err := ctx.postJSON(cmd.Context(), path, crewStartRequestDTO{Prompt: prompt}, &res); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), res)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "started %s as session %s\n", member.Name, res.SessionID)
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "started %s as session %s\n", res.Name, res.SessionID)
 			return err
 		},
 	}
@@ -119,26 +119,4 @@ func newCrewStartCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&prompt, "prompt", "", "First message for the member")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
-}
-
-func (c *commandContext) fetchCrew(ctx context.Context, explicitProject string) (string, crewListDTO, error) {
-	project, err := c.resolveSpawnProject(ctx, explicitProject)
-	if err != nil {
-		return "", crewListDTO{}, err
-	}
-	var crew crewListDTO
-	if err := c.getJSON(ctx, "projects/"+url.PathEscape(project.ID)+"/crew", &crew); err != nil {
-		return "", crewListDTO{}, err
-	}
-	return project.ID, crew, nil
-}
-
-func findCrewMember(members []crewMemberDTO, ref string) (crewMemberDTO, bool) {
-	ref = strings.TrimSpace(ref)
-	for _, member := range members {
-		if member.ID == ref || strings.EqualFold(member.Name, ref) {
-			return member, true
-		}
-	}
-	return crewMemberDTO{}, false
 }
