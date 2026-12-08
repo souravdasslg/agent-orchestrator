@@ -37,7 +37,8 @@ describe("the director", () => {
 	it("puts the plan up and walks the room out to the new island once the user says yes (kickoff)", () => {
 		const before = [floorJob("dark-mode", "planning", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle" })];
 		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" })];
-		const actions = direct({ previous: buildFloor(before, BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [message("dark-mode", "captain", "approval")], still: false });
+		// The approval message may come with a later read of the room: the floors alone are enough.
+		const actions = direct({ previous: buildFloor(before, BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [], still: false });
 		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk", "walk", "walk"]);
 		expect(actions[0].actors).toEqual(["captain", "pm", "designer", "builder", "qa"]);
 		const walks = Object.fromEntries(actions.flatMap((action) => action.kind === "walk" ? [[action.memberId, action.path]] : []));
@@ -47,7 +48,7 @@ describe("the director", () => {
 
 	it("carries the pen to just past the receiver's desk and back (passing the pen)", () => {
 		const after = [darkModeJob({ builder: "done", qa: "working" }, { pen: "qa" })];
-		const actions = direct({ previous: buildFloor([darkModeJob()], BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [message("dark-mode", "builder", "handoff", { handoff: { toId: "qa" } })], still: false });
+		const actions = direct({ previous: buildFloor([darkModeJob()], BOARD_CREW), next: buildFloor(after, BOARD_CREW), jobs: after, messages: [], still: false });
 		expect(kinds(actions)).toEqual(["pen"]);
 		const go = path(boards.routes.passThePen);
 		expect(actions[0]).toMatchObject({ from: "builder", to: "qa", actors: ["builder"], path: [...go, ...go.slice(0, -1).reverse()] });

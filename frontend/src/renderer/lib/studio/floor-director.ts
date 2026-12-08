@@ -1,6 +1,8 @@
 // Fork addition (Crew). What the Studio floor plays between two moments:
 // the last floor, the new one, and the room messages posted in between
-// become a queue of scene actions. Each action names its actors; a player
+// become a queue of scene actions. Everything but the paper planes comes
+// from the two floors, so jobs and room messages read at different times
+// can't lose a scene. Each action names its actors; a player
 // starts an action once none of its actors is busy, so a member does one
 // thing at a time. A hidden window or reduced motion plays nothing: the
 // floor simply shows the new moment.
@@ -20,7 +22,7 @@ export type SceneAction =
 	| { kind: "arrive"; memberId: string; to: FloorPlace; actors: string[] }
 	/** An @mention flies as a paper plane from the author to the member named. */
 	| { kind: "plane"; from: string; to: string; jobId: string; actors: string[] }
-	/** A handoff: the giver carries the pen over and walks back; without a route, the pen just moves. */
+	/** The pen changed hands: the giver carries it over and walks back; without a route, the pen just moves. */
 	| { kind: "pen"; from: string; to: string; jobId: string; path?: GridPoint[]; actors: string[] }
 	/** A plan reached your desk: the Captain rings the bell. */
 	| { kind: "bell"; jobId: string; actors: string[] };
@@ -33,7 +35,7 @@ export interface DirectorInput {
 	next: FloorModel;
 	/** The project's jobs now, to tell a shipped job from a cancelled one. */
 	jobs: readonly CrewJob[];
-	/** Room messages posted since the previous floor, any job, oldest first. */
+	/** Room messages posted since the previous floor, any job, oldest first: their @mentions fly as planes. */
 	messages: readonly CrewRoomMessage[];
 	/** The window is hidden or the user asked for reduced motion: nothing plays. */
 	still: boolean;
@@ -47,16 +49,19 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 	const actions: SceneAction[] = [];
 	const onFloor = new Set(next.people.map((person) => person.memberId));
 
-	// Messages first, in the order they were posted.
+	// The pen changed hands at an island: the last holder carries it over.
+	for (const island of next.islands) {
+		const was = previous.islands.find((candidate) => candidate.jobId === island.jobId)?.pen;
+		if (was && island.pen && was !== island.pen && onFloor.has(was) && onFloor.has(island.pen)) {
+			actions.push(penCarry(was, island.pen, island.jobId, before, obstacles));
+		}
+	}
+
+	// Planes, in the order their messages were posted.
 	const planes: Array<Extract<SceneAction, { kind: "plane" }>> = [];
 	for (const message of messages) {
-		if (message.author.kind !== "member") continue;
+		if (message.author.kind !== "member" || message.kind !== "post") continue;
 		const author = message.author.memberId;
-		if (message.kind === "handoff" && message.handoff && onFloor.has(author) && onFloor.has(message.handoff.toId)) {
-			actions.push(penCarry(author, message.handoff.toId, message.jobId, before, obstacles));
-			continue;
-		}
-		if (message.kind !== "post") continue;
 		for (const to of message.mentions) {
 			if (to === author || !onFloor.has(author) || !onFloor.has(to)) continue;
 			const repeat = planes.findIndex((plane) => plane.from === author && plane.to === to);
@@ -74,11 +79,10 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 		actions.push({ kind: "shipped", jobId: island.jobId, actors: atIsland(previous, island.jobId) });
 	}
 
-	// A plan approved: it goes up on the screen, then the room walks out.
-	for (const message of messages) {
-		if (message.kind !== "approval" || !previous.room || previous.room.jobId !== message.jobId) continue;
-		const room = previous.room;
-		actions.push({ kind: "kickoff", jobId: message.jobId, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
+	// The room's job now has an island: its plan goes up on the screen, then the room walks out.
+	const room = previous.room;
+	if (room && nextIslands.has(room.jobId)) {
+		actions.push({ kind: "kickoff", jobId: room.jobId, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
 	}
 
 	// Everyone whose place changed walks there, or arrives if no board walks that way.
