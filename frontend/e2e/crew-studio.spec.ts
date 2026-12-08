@@ -53,8 +53,14 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await composer.press("Enter");
 	await expect(studio.getByTestId("studio-feed")).toContainText("can the switch live in the toolbar?");
 
-	// Escape leaves Studio while not typing; Open the room goes to the job's room.
+	// Escape leaves Studio only when nothing else has it: not while typing, and an open menu closes first.
 	await composer.press("Escape");
+	await expect(studio).toBeVisible();
+	await studio.getByRole("button", { name: `Switch project, now ${projectId}` }).click();
+	const projects = page.getByRole("menu");
+	await expect(projects.getByRole("menuitemradio", { name: projectId })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(projects).toBeHidden();
 	await expect(studio).toBeVisible();
 	await studio.getByRole("button", { name: "Open the room" }).click();
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=/);
@@ -86,4 +92,35 @@ test("Studio is not there for a project that can't have a crew @T0", async ({ pa
 	await page.goto("/#/projects/no-such-project/studio");
 	await expect(page).not.toHaveURL(/studio/);
 	await expect(page.getByRole("dialog", { name: "Studio" })).toHaveCount(0);
+});
+
+test("the Studio window's own page shows the floor's screen with Keep on top and Dock back @T0", async ({ page }) => {
+	await setup(page);
+	// The desktop app's Studio window bridge, recorded.
+	await page.addInitScript(() => {
+		const calls: unknown[][] = [];
+		const record = (name: string) => async (...args: unknown[]) => { calls.push([name, ...args]); };
+		Object.assign(window, {
+			__studioCalls: calls,
+			aoStudio: {
+				popOut: record("popOut"), dockBack: record("dockBack"), focus: record("focus"), setKeepOnTop: record("setKeepOnTop"), openRoom: record("openRoom"),
+				state: async () => ({ projectId: "notes-app", keepOnTop: true }),
+				onChange: () => () => undefined, onDockedBack: () => () => undefined, onShowRoom: () => () => undefined,
+			},
+		});
+	});
+	await page.goto(`/studio.html#/studio/${projectId}`);
+	const studio = page.getByRole("main", { name: "Studio" });
+	await expect(studio).toBeVisible();
+	await expect(studio.getByRole("button", { name: "Exit studio" })).toHaveCount(0);
+	await expect(studio.getByRole("button", { name: "Keep on top" })).toHaveAttribute("aria-pressed", "true");
+	await expect(studio.getByRole("list", { name: "Who's on the floor" })).toContainText("Captain, at your desk with the plan for");
+
+	await studio.getByRole("button", { name: "Keep on top" }).click();
+	await studio.getByRole("button", { name: "Open the room" }).click();
+	await studio.getByRole("button", { name: "Dock back" }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __studioCalls: unknown[][] }).__studioCalls.map((call) => call[0]))).toEqual(["setKeepOnTop", "openRoom", "dockBack"]);
+	const room = await page.evaluate(() => (window as unknown as { __studioCalls: unknown[][] }).__studioCalls[1][1] as { projectId: string; jobId?: string });
+	expect(room.projectId).toBe(projectId);
+	expect(room.jobId).toBeTruthy();
 });
