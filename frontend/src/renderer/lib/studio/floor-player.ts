@@ -6,6 +6,7 @@
 // the board that plays it (floor-art.json's moments).
 import art from "./floor-art.json";
 import type { SceneAction } from "./floor-director";
+import { clamp01 } from "./floor-keyframes";
 import { distance, type FloorLayout, type GridPoint, type Pose, samePoint } from "./floor-layout";
 import { flight, landsOn, type Spot, throwsFrom } from "./floor-throws";
 
@@ -105,6 +106,12 @@ export interface Playback {
 	after: FloorLayout;
 	/** When the last moment ends. */
 	length: number;
+	/** Everyone where the floor before has them, standing still. */
+	was: ReadonlyMap<string, MomentPerson>;
+	/** Everyone where the floor after has them, standing still. */
+	settled: ReadonlyMap<string, MomentPerson>;
+	/** Each member's walks and arrivals, in order. */
+	moves: ReadonlyMap<string, Timed[]>;
 }
 
 export interface MomentPerson {
@@ -185,25 +192,32 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 		if (action.kind === "kickoff") return Math.max(end, workStarts(timeline, action, end), roomClears(timeline, action));
 		return end;
 	});
-	return { timeline, before, after, length: Math.max(0, ...lasts) };
+	const moves = new Map<string, Timed[]>();
+	for (const timed of timeline) if (timed.action.kind === "walk" || timed.action.kind === "arrive") moves.set(timed.action.memberId, [...(moves.get(timed.action.memberId) ?? []), timed]);
+	return { timeline, before, after, length: Math.max(0, ...lasts), was: standingStill(before), settled: standingStill(after), moves };
+}
+
+/** A placed member standing (or sitting) still: no step, no walk. */
+export function atRest(person: FloorLayout["people"][number]): MomentPerson {
+	return { ...person, lift: 0, walking: false };
+}
+
+function standingStill(layout: FloorLayout): Map<string, MomentPerson> {
+	return new Map(layout.people.map((person) => [person.memberId, atRest(person)]));
 }
 
 /** The floor at time t, in seconds from the start of the playback. */
-export function momentAt({ timeline, before, after }: Playback, t: number): Moment {
-	const was = new Map(before.people.map((person) => [person.memberId, person]));
-	const people = new Map<string, MomentPerson>();
-	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
+export function momentAt({ timeline, was, settled, moves }: Playback, t: number): Moment {
+	const people = new Map(settled);
 	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), waiting: new Set(), untagged: new Set() };
 	// Members who move are where the floor before had them until their first move starts, and between two moves
 	// where the first one left them.
-	const moves = new Map<string, Timed[]>();
-	for (const timed of timeline) if (timed.action.kind === "walk" || timed.action.kind === "arrive") moves.set(timed.action.memberId, [...(moves.get(timed.action.memberId) ?? []), timed]);
 	for (const [memberId, list] of moves) {
 		const begun = list.filter(({ start }) => t >= start);
 		const last = begun[begun.length - 1];
 		if (!last) {
 			const from = was.get(memberId);
-			if (from) people.set(memberId, { ...from, lift: 0, walking: false });
+			if (from) people.set(memberId, from);
 		} else if (last !== list[list.length - 1] && t >= last.end && last.action.kind === "walk") {
 			people.set(memberId, { memberId, at: last.action.path[last.action.path.length - 1], pose: "stand", lift: 0, walking: false });
 		}
@@ -247,7 +261,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				if (started && t < roomClears(timeline, action)) {
 					moment.kickoff = action.jobId;
 					const { rowsAfter, rowGap, rowFade } = kickoffTiming(!!action.presenter);
-					moment.rows = Array.from({ length: action.rows }, (_, row) => Math.min(1, Math.max(0, (t - start - rowsAfter - row * rowGap) / rowFade)));
+					moment.rows = Array.from({ length: action.rows }, (_, row) => clamp01((t - start - rowsAfter - row * rowGap) / rowFade));
 				}
 				if (t < workStarts(timeline, action, end)) moment.waiting.add(action.jobId);
 				for (const timed of timeline) {

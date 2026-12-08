@@ -8,7 +8,7 @@ import { dash, floorMember, penObject, penSpot, person, PLAN_HELD, seatIsland, t
 import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
-import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
+import { atRest, CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
@@ -20,7 +20,7 @@ beforeAll(() => {
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * CHAR_PX }) } as unknown as CanvasRenderingContext2D);
 });
 
-const still = (floor: FloorModel): MomentPerson[] => layoutFloor(floor).people.map((person) => ({ ...person, lift: 0, walking: false }));
+const still = (floor: FloorModel): MomentPerson[] => layoutFloor(floor).people.map(atRest);
 const draw = (jobs: CrewJob[], people?: (floor: FloorModel) => MomentPerson[]) => {
 	const floor = buildFloor(jobs, BOARD_CREW);
 	return { floor, drawing: drawFloor({ floor, people: (people ?? still)(floor), jobs }, BOARD_CREW) };

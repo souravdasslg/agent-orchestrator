@@ -22,7 +22,7 @@ import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, post
 import { direct, roomsBehind, unread } from "../../../lib/studio/floor-director";
 import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
-import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
+import { atRest, type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
@@ -49,7 +49,7 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	const [clock] = useState(() => performance.now());
 
 	const people = useMemo(
-		() => (moment ? [...moment.people.values()] : scene.layout.people.map((person) => ({ ...person, lift: 0, walking: false }))),
+		() => (moment ? [...moment.people.values()] : scene.layout.people.map(atRest)),
 		[moment, scene.layout],
 	);
 	const bubbles = useBubbles(scene, roomJobs, rooms, members);
