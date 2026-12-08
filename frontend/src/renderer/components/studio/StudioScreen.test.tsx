@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_STUDIO_WINDOW, type AoStudioBridge, type StudioWindowState } from "../../../shared/studio-window";
 import { CrewClientContext } from "../../lib/crew/crew-client";
-import { createCrewFake, type CrewFake } from "../../lib/crew/crew-fake";
+import { createCrewFake, type CrewFake, type CrewFakeScenario } from "../../lib/crew/crew-fake";
 import { TooltipProvider } from "../ui/tooltip";
 import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
 
@@ -47,7 +47,7 @@ function renderStudio(fake: CrewFake, props: Partial<StudioScreenProps> = {}) {
 	return handlers;
 }
 
-function engine(scenario: "empty" | "awaiting" | "running") {
+function engine(scenario: CrewFakeScenario) {
 	return createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: scenario });
 }
 
@@ -105,6 +105,18 @@ describe("Studio in the main window", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Send" }));
 		await waitFor(async () => expect((await fake.getRoom(job.id)).at(-1)?.text).toBe("@QA can you check the dark theme too?"));
 		await waitFor(() => expect((composer as HTMLInputElement).value).toBe(""));
+	});
+
+	it("keeps a shipped job's last line beside Start a job, and its room one click away", async () => {
+		const fake = engine("done");
+		const [job] = await fake.listJobs(PROJECT);
+		const newest = (await fake.getRoom(job.id)).at(-1)!;
+		const { onOpenRoom } = renderStudio(fake);
+		expect((await screen.findByTestId("studio-feed")).textContent).toContain(newest.text.split("\n")[0]);
+		expect(screen.getByRole("button", { name: "Start a job" })).toBeTruthy();
+		expect(screen.queryByRole("textbox")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
+		expect(onOpenRoom).toHaveBeenCalledWith(job.id);
 	});
 
 	it("starts a job when none is open", async () => {

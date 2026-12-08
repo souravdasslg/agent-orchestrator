@@ -53,7 +53,9 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 	const jobs = useCrewJobs(projectId).data ?? [];
 	const members = useCrewMembers(projectId).data ?? [];
 	const floor = useFloor(jobs, members);
-	const job = jobToOpen(jobs.filter(isOpenJob));
+	// The footer's line and Open the room follow the newest job, a shipped one too; only an open job takes posts.
+	const job = jobToOpen(jobs);
+	const openJob = job && isOpenJob(job) ? job : undefined;
 
 	// Escape leaves the main window's Studio, unless a field, menu or dialog has it.
 	useEffect(() => {
@@ -93,7 +95,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 			</div>
 			<footer className="flex h-16 shrink-0 items-center gap-4 border-t border-border px-4">
 				{job ? <RoomLine job={job} members={members} /> : <div className="flex-1" />}
-				{job ? <RoomComposer key={job.id} job={job} /> : (
+				{openJob ? <RoomComposer key={openJob.id} job={openJob} /> : (
 					<Button type="button" variant="primary" onClick={onStartJob}>
 						<Plus className="size-icon-md" aria-hidden="true" />
 						<span>{t("studio.startJob")}</span>
