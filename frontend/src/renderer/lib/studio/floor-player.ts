@@ -7,7 +7,7 @@
 import art from "./floor-art.json";
 import type { SceneAction } from "./floor-director";
 import { clamp01 } from "./floor-keyframes";
-import { distance, type FloorLayout, type GridPoint, type Pose, samePoint } from "./floor-layout";
+import { distance, type FloorLayout, type GridPoint, isFirstRow, type Pose, samePoint } from "./floor-layout";
 import { flight, landsOn, type Spot, throwsFrom } from "./floor-throws";
 
 /** Seconds to cross one grid cell: the boards' walking pace. */
@@ -27,7 +27,7 @@ export const BACK = art.moments.back;
  */
 export const KICKOFF_ROW2 = art.moments.kickoffRow2;
 /** Floor-Kickoff, in seconds: the plan's rows going up once the last of the crew is in the room, the walk out, work starting once the pen's holder sits. */
-export const KICKOFF = art.moments.kickoff;
+const KICKOFF = art.moments.kickoff;
 
 /**
  * A kickoff's timings, in seconds: Floor-Kickoff's when someone presents at
@@ -49,7 +49,7 @@ export function kickoffTiming(presented: boolean) {
 }
 
 /** How long a kickoff holds the room before the first one walks out: the plan's rows going up, then a moment. */
-export function kickoffSeconds(presented: boolean, rows: number): number {
+function kickoffSeconds(presented: boolean, rows: number): number {
 	const { rowsAfter, rowGap, outAfterRows } = kickoffTiming(presented);
 	return rowsAfter + Math.max(0, rows - 1) * rowGap + outAfterRows;
 }
@@ -78,12 +78,12 @@ export const SHIPPED = art.moments.shipped;
 
 /** The confetti for an island in this slot: Floor-Shipped's over the first row, Edge-Back's over the second. */
 export function confettiFor(slot: number) {
-	return slot === 0 ? art.moments.confettiFirstRow : art.moments.confetti;
+	return isFirstRow(slot) ? art.moments.confettiFirstRow : art.moments.confetti;
 }
 
 /** When a shipped island's row on the big screen reads Shipped, from the ship: as Floor-Shipped has it in the first row, as Edge-Back has it in the second. */
 export function shippedScreenAfter(slot: number): number {
-	return slot === 0 ? SHIPPED.screenAfterShip : BACK.screenAfterShip;
+	return isFirstRow(slot) ? SHIPPED.screenAfterShip : BACK.screenAfterShip;
 }
 /** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
 export const PEN = art.moments.pen;
@@ -255,7 +255,7 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 			case "islandGone":
 				// The first row's desks stand on a quiet floor too, as the boards draw them: no fade there.
 				if (t >= end) moment.gone.add(action.jobId);
-				else if (t >= end - BACK.goneFade && action.slot !== 0) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
+				else if (t >= end - BACK.goneFade && !isFirstRow(action.slot)) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
 				break;
 			case "kickoff": {
 				if (started && t < roomClears(timeline, action)) {
@@ -272,7 +272,7 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 			}
 			case "islandUp":
 				if (started) moment.up.add(action.jobId);
-				if (running && action.slot !== 0) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
+				if (running && !isFirstRow(action.slot)) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
 				break;
 			case "plane":
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });

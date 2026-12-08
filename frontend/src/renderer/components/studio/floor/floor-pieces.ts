@@ -11,11 +11,12 @@ import { PAPER } from "../../../lib/studio/floor-colors";
 import { fixed } from "../../../lib/studio/py-number";
 import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash,
+	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
-import { deskSeat, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
+import { clamp01, easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
+import { fitText } from "../../../lib/studio/floor-fit";
+import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
 import { confettiFor, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
@@ -94,34 +95,8 @@ const TIGHT_STICKIES = 4;
 const TIGHT = { step: 22, top: 20, textY: 12, height: 18 };
 const TIGHTEST = { step: 17, top: 19, textY: 12, height: 16 };
 const COLUMN: Readonly<Record<StickyColumn, WallSticky["column"]>> = { todo: 0, doing: 1, done: 2 };
-/**
- * Room for a title in each frame, in board px, at the drawing's type: a
- * sticky, a roomy and a tight big-screen row, the room's plan, and a step on
- * it. The boards' titles are a word or two; a longer one is cut to fit.
- */
-const FITS = {
-	sticky: { width: 52, px: 10, weight: 600 },
-	roomyRow: { width: 95, px: 10, weight: 700 },
-	tightRow: { width: 56, px: 8, weight: 700 },
-	roomTitle: { width: 102, px: 10, weight: 700 },
-	roomStep: { width: 42, px: 9, weight: 600 },
-} as const;
-const FONT = '-apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
 /** The boards' paper plane, nose along +x. */
 const PLANE = `<path d="M-10 -6 L11 0 L-10 6 L-6 0 Z" fill="${PAPER}"></path><path d="M-6 0 L11 0 L-10 6 Z" fill="#d9d3c4"></path>`;
-let measurer: CanvasRenderingContext2D | null | undefined;
-
-/** A title cut with an ellipsis to fit its frame, measured in the drawing's own type. */
-function fit(text: string, { width, px, weight }: { width: number; px: number; weight: number }): string {
-	measurer ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
-	if (!measurer) return text;
-	measurer.font = `${weight} ${px}px ${FONT}`;
-	const fits = (candidate: string) => measurer!.measureText(candidate).width <= width;
-	if (fits(text)) return text;
-	let end = text.length;
-	while (end > 1 && !fits(`${text.slice(0, end).trimEnd()}…`)) end--;
-	return `${text.slice(0, end).trimEnd()}…`;
-}
 
 /** The floor at one moment, drawn afresh. */
 export function drawFloor(view: FloorView, members: readonly CrewMember[]): FloorDrawing {
@@ -156,7 +131,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		{ key: "meeting-chairs-near", svg: middle.meetingChairsNear, plane: alongGx(ROOM.front[0][1] - CHAIR_BACK) },
 	];
 	// With no job at the first row, its desks stay as the quiet boards draw them: chairs tucked in, laptops shut.
-	const quietIsland: FloorPiece = { key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) };
+	const quietIsland: FloorPiece = { key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[FIRST_ROW_SLOT].edge + ISLAND_FRONT) };
 
 	return (view, members) => {
 		const { floor } = view;
@@ -193,7 +168,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const islands: FloorPiece[] = shown.map((island) => {
 			const { corner, edge } = ISLAND_SLOTS[island.slot];
 			const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
-			const captain = island.head && byId.get(island.head.memberId);
+			const head = island.head && byId.get(island.head.memberId);
 			const headHere = !!island.head && seatedAt(island.head.memberId, headSeat(island.slot));
 			for (const memberId of here) seated.add(memberId);
 			if (headHere && island.head) seated.add(island.head.memberId);
@@ -202,21 +177,21 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			const typing = waits ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
 			const pen = waits ? null : passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
 			const moves = jumpsAt(island, view);
-			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
+			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.map((desk) => byId.get(desk.memberId)), {
 				here,
 				typing,
 				head: island.head ? (headHere ? "here" : "away") : null,
 				empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
 				pen,
-				pool: island.slot === 0,
-				...(captain ? { captain } : {}),
+				pool: isFirstRow(island.slot),
+				captain: head,
 				moves,
 			}));
 			const opacity = view.fade?.get(island.jobId);
 			const key = `island-${island.jobId}`;
 			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) }));
 		});
-		if (!shown.some((island) => island.slot === 0)) islands.push(quietIsland);
+		if (!shown.some((island) => isFirstRow(island.slot))) islands.push(quietIsland);
 		const sofa: string[] = [];
 		const cards: FloorPiece[] = [];
 		let player = "";
@@ -385,7 +360,7 @@ export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefi
 export function confetti(island: FloorIsland, seconds: number): string {
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
 	const last = seatGx(corner, island.desks.length - 1);
-	const [x, y] = iso([((island.slot === 0 ? seatGx(corner, 0) : corner) + last) / 2, edge + ISLAND_FRONT], 30);
+	const [x, y] = iso([((isFirstRow(island.slot) ? seatGx(corner, 0) : corner) + last) / 2, edge + ISLAND_FRONT], 30);
 	const burst = confettiFor(island.slot);
 	const p = seconds / burst.seconds;
 	const pieces = burst.pieces.map(({ shape, track }) => {
@@ -402,7 +377,7 @@ export function confetti(island: FloorIsland, seconds: number): string {
  */
 export function paperPlane(start: GridPoint, end: GridPoint, progress: number, lift: number): string {
 	const control: GridPoint = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - lift];
-	const t = Math.min(1, Math.max(0, progress));
+	const t = clamp01(progress);
 	const along = (axis: 0 | 1) => (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t * t * end[axis];
 	const slope = (axis: 0 | 1) => 2 * (1 - t) * (control[axis] - start[axis]) + 2 * t * (end[axis] - control[axis]);
 	const angle = (Math.atan2(slope(1), slope(0)) * 180) / Math.PI;
@@ -430,8 +405,8 @@ function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, bef
 		const from = was?.get(sticky.taskId);
 		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
 		const sets = sticky.column === "done" ? PEN_WALL.toDone : PEN_WALL.toDoing;
-		const k = moves ? ease(Math.min(1, Math.max(0, (before.seconds - sets) / PEN_WALL.slide))) : 1;
-		stickies.push({ member, title: fit(sticky.title, FITS.sticky), column: COLUMN[sticky.column], row, ...(moves && k < 1 ? { from: { ...from, k } } : {}) });
+		const k = moves ? ease(clamp01((before.seconds - sets) / PEN_WALL.slide)) : 1;
+		stickies.push({ member, title: fitText(sticky.title, TEXT_FRAMES.sticky), column: COLUMN[sticky.column], row, ...(moves && k < 1 ? { from: { ...from, k } } : {}) });
 	}
 	const most = Math.max(...Object.values(rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
@@ -459,31 +434,30 @@ function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, sh
 	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
 		return dash(ART, floor.screen.map((row): ScreenRow => ({
 			faces: facesOf(row.faces),
-			title: fit(row.title, FITS.roomyRow),
+			title: fitText(row.title, TEXT_FRAMES.roomyRow),
 			steps: shipped.has(row.jobId) ? "shipped" : row.status === "running" ? row.steps : row.status === "awaiting_approval" ? "yes" : null,
 		})));
 	}
 	// The tight rows have no Shipped mark: a shipped job's steps all read done.
 	const steps = (row: FloorScreenRow) => (shipped.has(row.jobId) ? row.steps.map(() => "done" as const) : row.status === "running" ? row.steps : null);
-	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fit(row.title, FITS.tightRow), steps: steps(row), placed: !row.faded })), floor.screenMore);
+	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fitText(row.title, TEXT_FRAMES.tightRow), steps: steps(row), placed: !row.faded })), floor.screenMore);
 }
 
 /** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */
 function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
-	const heads = captain ? { captain } : {};
 	const kicked = kickoff ? jobs.find((job) => job.id === kickoff) : undefined;
 	if (kicked) {
 		// Each step with the face of whoever has its task; the Captain's where no task matches it.
 		const steps = (kicked.plan?.steps ?? []).flatMap((title) => {
 			const owner = kicked.tasks.find((task) => task.title === title)?.assigneeId;
 			const member = (owner ? byId.get(owner) : undefined) ?? captain;
-			return member ? [{ member, title: fit(title, FITS.roomStep) }] : [];
+			return member ? [{ member, title: fitText(title, TEXT_FRAMES.roomStep) }] : [];
 		});
-		return roomSteps(ART, fit(kicked.title, FITS.roomTitle), steps, { ...heads, ...(rows ? { rows } : {}), underway: !waiting?.has(kicked.id) });
+		return roomSteps(ART, fitText(kicked.title, TEXT_FRAMES.stepsTitle), steps, { captain, rows, underway: !waiting?.has(kicked.id) });
 	}
 	if (!floor.room) return "";
 	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);
-	return roomPlan(ART, fit(job?.title ?? "", FITS.roomTitle), { drafting: floor.room.phase === "planning", ...heads });
+	return roomPlan(ART, fitText(job?.title ?? "", TEXT_FRAMES.planTitle), { drafting: floor.room.phase === "planning", captain });
 }
 
 /**

@@ -23,6 +23,18 @@ interface IslandSlot {
 
 /** The first row, then the second row's two halves, then the whole second row. */
 export const ISLAND_SLOTS: readonly IslandSlot[] = boards.islands;
+/** The first row's slot. */
+export const FIRST_ROW_SLOT = 0;
+
+/**
+ * Whether a slot is the first row's. The boards draw the first row's island
+ * as the Floor boards do: a pool of light under it, Floor-Shipped's confetti
+ * and screen timing, and desks that stand on a quiet floor too, so it never
+ * fades. The second row's islands are drawn as the edge boards do.
+ */
+export function isFirstRow(slot: number): boolean {
+	return slot === FIRST_ROW_SLOT;
+}
 
 /** The foosball table is out while an island could still go up: some slot has none of its places taken by the islands standing. */
 export function foosballOut(standing: Iterable<number>): boolean {

@@ -447,11 +447,12 @@ export interface SeatIslandOptions {
  * roster order. Members not here are at another job: their laptops wait
  * open. a: the class prefix for the glow and the bug's crawl.
  */
-export function seatIsland(a: string, row: IslandRow, members: readonly FloorMember[], options: SeatIslandOptions = {}): string {
+/** `members` by desk, in desk order: a desk whose member is gone (undefined) stays empty, the others keep their places. */
+export function seatIsland(a: string, row: IslandRow, members: readonly (FloorMember | undefined)[], options: SeatIslandOptions = {}): string {
 	const { here = [], typing = [], head: headDesk = "here", empty = [], pen = null, pool = false, captain = BOARD_CAPTAIN, moves = {} } = options;
 	const cls = (memberId: string) => (moves[memberId] ? { cls: moves[memberId] } : {});
 	const [corner, edge] = row;
-	const seats = members.map((member, index) => ({ member, gx: seatGx(corner, index) }));
+	const seats = members.flatMap((member, index) => (member ? [{ member, gx: seatGx(corner, index) }] : []));
 	const out: string[] = [];
 	if (headDesk) {
 		const [hx, hy] = headChair(row);

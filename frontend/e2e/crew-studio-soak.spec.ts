@@ -60,7 +60,11 @@ const LONGEST_PLAYBACK_MS = 20_300;
  * and then play one more from there, after a poll of jobs and one of rooms.
  */
 const SETTLE_DEADLINE_MS = 2 * POLL_MS + 2 * LONGEST_PLAYBACK_MS + 1_400;
-/** No moment of a playback holds the floor still longer than the kickoff (1.2 s); 3 s of stillness means it stopped. */
+/**
+ * The floor marks its stage while a playback plays (a long walk changes no
+ * HTML: walkers' tags hide until they sit); once it isn't playing, 3 s with no
+ * change means it came to rest.
+ */
 const STILL_MS = 3_000;
 /** The floor can't have read the last change before a poll of jobs and one of rooms. */
 const MIN_QUIET_MS = 2 * POLL_MS + 1_000;
@@ -431,20 +435,21 @@ test.describe("Studio floor soak", () => {
 			counters.settleChecks += 1;
 			const quiet = await pageNow();
 			for (;;) {
-				const { now, last, planes, mutated } = await page.evaluate(() => ({
+				const { now, last, planes, playing, mutated } = await page.evaluate(() => ({
 					now: performance.now(),
+					playing: !!document.querySelector("[data-floor-playing]"),
 					last: window.__soak!.lastFloorMutation,
 					planes: document.querySelectorAll("[data-floor-plane]").length,
 					mutated: window.__soak!.lastMutated.join(", "),
 				}));
-				if (now - quiet >= MIN_QUIET_MS && now - last >= STILL_MS && planes === 0) {
+				if (now - quiet >= MIN_QUIET_MS && now - last >= STILL_MS && planes === 0 && !playing) {
 					const ms = Math.max(0, Math.round(last - quiet));
 					settles.push({ atS: Math.round(elapsedS()), ms, why });
 					if (ms > SETTLE_DEADLINE_MS) fail("slow settle", `${why}: the floor last changed ${ms} ms after the engine went quiet (limit ${SETTLE_DEADLINE_MS} ms)`);
 					break;
 				}
 				if (now - quiet > SETTLE_DEADLINE_MS + STILL_MS) {
-					fail("never settled", `${why}: still changing ${Math.round(now - quiet)} ms after the engine went quiet; planes ${planes}; last changes: ${mutated}`);
+					fail("never settled", `${why}: still changing ${Math.round(now - quiet)} ms after the engine went quiet; planes ${planes}; playing ${playing}; last changes: ${mutated}`);
 					return;
 				}
 				await pause(250);

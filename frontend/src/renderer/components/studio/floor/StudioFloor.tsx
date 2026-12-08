@@ -52,14 +52,14 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	const size = useSize(box);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
 	const rooms = useCrewRooms(openJobs);
-	const { scene, onPlayed } = useFloorPlayback(floor, jobs, rooms);
+	const { scene, playing, onPlayed } = useFloorPlayback(floor, jobs, rooms);
 	// The floor's clock: every loop on it counts from when it came on screen, as a board's count from its page's load.
 	const [clock] = useState(() => performance.now());
 	const { bubbles, onGone } = useBubbles(scene, rooms, members);
 	const loopsCss = useMemo(() => `${art.loops.css}\n${blinkCss(members.map((member) => member.id))}`, [members]);
 
 	return (
-		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage">
+		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage" data-floor-playing={playing || undefined}>
 			<FloorFrame
 				size={size}
 				scene={scene}
@@ -146,7 +146,7 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, loopsCss, onPl
  * floor waits for its rooms to catch up, so a call and the walk it starts
  * play in order.
  */
-function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms): { scene: Scene; onPlayed: (scene: Scene) => void } {
+function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms): { scene: Scene; playing: boolean; onPlayed: (scene: Scene) => void } {
 	const [scene, setScene] = useState<Scene>(() => firstScene(floor));
 	const [played, setPlayed] = useState<Scene>();
 	const read = useRef(new Map<string, number>());
@@ -159,7 +159,7 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Ro
 		if (next) setScene(next);
 	}, [floor, jobs, rooms, since, scene, playing]);
 
-	return { scene, onPlayed: setPlayed };
+	return { scene, playing, onPlayed: setPlayed };
 }
 
 /** Seconds into the scene's playback, ticking each frame until it has played; 0 before its first frame. */

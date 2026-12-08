@@ -95,6 +95,46 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await expect(page.getByTestId("studio-button")).toBeVisible();
 });
 
+test("the floor marks its stage while a move plays, and clears the mark once it has played @T0", async ({ page }) => {
+	await setup(page);
+	await page.goto(`/#/projects/${projectId}/studio`);
+	const stage = page.getByTestId("studio-floor-stage");
+	await expect(stage.locator('[data-floor-tag="captain"]')).toBeVisible();
+	// The floor as it comes on screen plays nothing.
+	await expect(stage).not.toHaveAttribute("data-floor-playing");
+	// Your yes: the Captain walks back and the crew kicks off, which plays for a while.
+	await fake(page, async (engine) => {
+		const waiting = (await engine.listJobs("notes-app")).find((job) => job.phase === "awaiting_approval");
+		if (waiting) await engine.approvePlan(waiting.id);
+	});
+	await expect(stage).toHaveAttribute("data-floor-playing", "true", { timeout: 10_000 });
+	await expect(stage).not.toHaveAttribute("data-floor-playing", { timeout: 60_000 });
+});
+
+test("the floor draws again after its graphics context is lost and restored @T0", async ({ page }) => {
+	// Reduced motion: the floor stands still, so the frames before and after can be compared exactly.
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await setup(page);
+	await page.goto(`/#/projects/${projectId}/studio`);
+	const stage = page.getByTestId("studio-floor-stage");
+	await expect(stage.locator('[data-floor-tag="captain"]')).toBeVisible();
+	await page.waitForTimeout(1_000);
+	const before = await stage.screenshot();
+	await page.evaluate(async () => {
+		const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="studio-floor-stage"] canvas');
+		const lose = (canvas?.getContext("webgl2") ?? canvas?.getContext("webgl"))?.getExtension("WEBGL_lose_context");
+		if (!canvas || !lose) throw new Error("no WebGL context to lose");
+		const lost = new Promise((done) => canvas.addEventListener("webglcontextlost", done, { once: true }));
+		lose.loseContext();
+		await lost;
+		await new Promise((done) => setTimeout(done, 300));
+		const restored = new Promise((done) => canvas.addEventListener("webglcontextrestored", done, { once: true }));
+		lose.restoreContext();
+		await restored;
+	});
+	await expect.poll(async () => (await stage.screenshot()).equals(before), { timeout: 10_000 }).toBe(true);
+});
+
 test("the plan card at your desk opens the room on Change plan and starts the job on Approve plan @T0", async ({ page }) => {
 	await setup(page);
 	await page.goto(`/#/projects/${projectId}/studio`);

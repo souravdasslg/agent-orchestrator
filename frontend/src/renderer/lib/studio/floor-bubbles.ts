@@ -17,7 +17,7 @@ import { deskSeat, type GridPoint, onSofa, type Pose, samePoint } from "./floor-
 import type { FloorPlace } from "./floor-model";
 import type { Playback } from "./floor-player";
 
-export type BubbleStyle = "above" | "side";
+type BubbleStyle = "above" | "side";
 /** The moments that say fixed words. */
 export type BubbleMoment = keyof typeof art.bubbles.moments;
 

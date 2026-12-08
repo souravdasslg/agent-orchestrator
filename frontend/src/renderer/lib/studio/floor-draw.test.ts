@@ -13,7 +13,7 @@ import {
 	laptop, type LaptopOptions, MUG, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland,
 	type SeatIslandOptions, segments, type StepState, tallDash, type TallScreenRow, wallBoard, type WallOptions, type WallSticky,
 } from "./floor-draw";
-import type { IslandRow } from "./floor-layout";
+import { chairOf, type IslandRow, iso, seatGx } from "./floor-layout";
 import { fixed, pyFloat, pyRound } from "./py-number";
 
 interface DrawCase {
@@ -65,6 +65,19 @@ describe("the floor's drawing matches the boards' generator", () => {
 			expect(DRAW[fn](args as never)).toBe(svg);
 		});
 	}
+});
+
+describe("seatIsland", () => {
+	it("leaves a gone member's desk out and keeps everyone else at their own desk", () => {
+		const row: IslandRow = [1.98, 3.4];
+		const [builder, qa] = [floorMember(DEFAULT_CREW[2]), floorMember(QA)];
+		const svg = seatIsland("sf", row, [builder, undefined, qa], { here: [builder.id, qa.id], head: null });
+		const chairAt = (index: number) => chairOf(seatGx(row[0], index), row[1]);
+		expect(svg).toContain(chair(...chairAt(0)));
+		expect(svg).not.toContain(chair(...chairAt(1)));
+		expect(svg).toContain(chair(...chairAt(2)));
+		expect(svg).toContain(person(qa, ...iso(chairAt(2)), "sit"));
+	});
 });
 
 describe("tallDash", () => {

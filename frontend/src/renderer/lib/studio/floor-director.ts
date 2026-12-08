@@ -47,7 +47,7 @@ export type SceneAction =
 /** Planes in the air at once; a busy room sends only its newest. */
 export const MAX_PLANES = 3;
 
-export interface DirectorInput {
+interface DirectorInput {
 	previous?: FloorModel;
 	next: FloorModel;
 	/** The layout the floor shows now, so a member who stays in the lounge keeps their spot; without it the previous floor is laid out afresh. */
@@ -185,9 +185,9 @@ export function direct({ previous, next, shown, layout, jobs, messages, still }:
 
 export type Move = Extract<SceneAction, { kind: "walk" | "arrive" }>;
 /** An island going, with the crew that was at it. */
-export type GoneIsland = Pick<FloorIsland, "jobId" | "slot"> & { actors: string[] };
+type GoneIsland = Pick<FloorIsland, "jobId" | "slot"> & { actors: string[] };
 /** An island going up without a kickoff: the crew joining it, and those leaving islands that stood in its place. */
-export type UpIsland = { jobId: string; slot: number; crew: string[]; after: string[] };
+type UpIsland = { jobId: string; slot: number; crew: string[]; after: string[] };
 
 /**
  * The moves and the islands' changes in the order they play: one wait graph,
