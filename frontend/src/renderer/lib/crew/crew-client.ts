@@ -79,10 +79,21 @@ export const previewCrewClient: CrewClient = {
 };
 
 /**
- * The app's crew engine, chosen as it loads: the preview's projects are its own
- * mock list, which the daemon doesn't know, so the preview keeps the fake.
+ * Which engine the app's crew screens use: the preview's projects are its own
+ * mock list, which the daemon doesn't know, so the preview keeps the fake. A
+ * development build of the desktop app runs the fake too when asked (localStorage
+ * "ao.crew.engine" = "sample"), on its real projects, members included, so Studio
+ * and its window can be tried before the daemon runs jobs. Each app window then
+ * runs a sample crew of its own.
  */
-export const appCrewClient: CrewClient = usesPreviewWorkspaceData ? previewCrewClient : daemonCrewClient;
+export function crewEngineFor({ preview, dev, asked }: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
+	return preview || (dev && asked === "sample") ? "sample" : "daemon";
+}
+
+/** The app's crew engine, chosen once as it loads. */
+export const appCrewClient: CrewClient = crewEngineFor({ preview: usesPreviewWorkspaceData, dev: import.meta.env.DEV, asked: readCrewPref("ao.crew.engine") }) === "sample"
+	? previewCrewClient
+	: daemonCrewClient;
 
 /** Tests and stories provide their own client; the app uses the preview's fake or the daemon. */
 export const CrewClientContext = createContext<CrewClient | null>(null);
