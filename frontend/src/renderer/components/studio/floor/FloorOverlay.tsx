@@ -5,6 +5,7 @@
 // its island or the room, You at your desk, and the crew's speech bubbles
 // over their tags (or beside them, where tags stack).
 // Placed in board px inside the floor's stage, which scales with the window.
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
@@ -55,23 +56,51 @@ const MOMENT_WORDS = { bell: "studio.say.planReady", kickoff: "studio.say.kickof
 
 export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: FloorOverlayProps) {
 	const { t } = useTranslation();
-	const byId = new Map(members.map((member) => [member.id, member]));
-	const jobOf = (jobId: string) => jobs.find((job) => job.id === jobId);
-	const people = new Map(floor.people.map((person) => [person.memberId, person]));
+	// What is drawn from the floor, the jobs and the crew alone stays from frame to frame while the tags and bubbles move.
+	const byId = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
+	const people = useMemo(() => new Map(floor.people.map((person) => [person.memberId, person])), [floor]);
+	const awayFaces = useMemo(() => floor.islands.flatMap((island) => [
+		...(island.head?.occupant === "away" ? [{ memberId: island.head.memberId, at: headSeat(island.slot) }] : []),
+		...island.desks.flatMap((desk, index) => (desk.occupant === "away" ? [{ memberId: desk.memberId, at: deskSeat(island.slot, index) }] : [])),
+	].map(({ memberId, at }) => {
+		const member = byId.get(memberId);
+		const [x, y] = iso(at);
+		return member ? (
+			<div key={`away-${island.jobId}-${memberId}`} className="studio-away" style={{ left: Math.round(x), top: Math.round(y - 66) }}>
+				<CrewFace member={member} size="xs" />
+			</div>
+		) : null;
+	})), [floor, byId]);
+	const labels = useMemo(() => {
+		const jobOf = (jobId: string) => jobs.find((job) => job.id === jobId);
+		return (
+			<>
+				{floor.islands.map((island) => {
+					const job = jobOf(island.jobId);
+					return job ? <JobLabel key={`label-${island.jobId}`} at={labelAt(island)} title={job.title} branch={job.branch} /> : null;
+				})}
+				{floor.room && (
+					<JobLabel at={ROOM_LABEL} title={jobOf(floor.room.jobId)?.title ?? ""} sub={t(floor.room.phase === "planning" ? "studio.planning" : "studio.planReady")} />
+				)}
+			</>
+		);
+	}, [floor, jobs, t]);
+	const chip = useMemo(() => layout.unplaced.length > 0 && (
+		// Past the lounge's spots: the rest as one chip by the lounge table, faces overlapped, as Edge-Big-Crew draws it.
+		<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] + 17) }}>
+			<span className="inline-flex">
+				{layout.unplaced.flatMap((memberId) => byId.get(memberId) ?? []).map((member, index, shown) => (
+					<span key={member.id} className="studio-chip-face" style={{ marginLeft: index === 0 ? 0 : -5, zIndex: shown.length - index }}>
+						<CrewFace member={member} size="xs" />
+					</span>
+				))}
+			</span>
+			<span>+{layout.unplaced.length}</span>
+		</div>
+	), [layout.unplaced, byId]);
 	return (
 		<div className="pointer-events-none absolute inset-0" aria-hidden="true">
-			{floor.islands.flatMap((island) => [
-				...(island.head?.occupant === "away" ? [{ memberId: island.head.memberId, at: headSeat(island.slot) }] : []),
-				...island.desks.flatMap((desk, index) => (desk.occupant === "away" ? [{ memberId: desk.memberId, at: deskSeat(island.slot, index) }] : [])),
-			].map(({ memberId, at }) => {
-				const member = byId.get(memberId);
-				const [x, y] = iso(at);
-				return member ? (
-					<div key={`away-${island.jobId}-${memberId}`} className="studio-away" style={{ left: Math.round(x), top: Math.round(y - 66) }}>
-						<CrewFace member={member} size="xs" />
-					</div>
-				) : null;
-			}))}
+			{awayFaces}
 			{layout.people.map(({ memberId, at, pose }) => {
 				const member = byId.get(memberId);
 				const person = people.get(memberId);
@@ -106,26 +135,8 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 					</div>
 				);
 			})}
-			{floor.islands.map((island) => {
-				const job = jobOf(island.jobId);
-				return job ? <JobLabel key={`label-${island.jobId}`} at={labelAt(island)} title={job.title} branch={job.branch} /> : null;
-			})}
-			{floor.room && (
-				<JobLabel at={ROOM_LABEL} title={jobOf(floor.room.jobId)?.title ?? ""} sub={t(floor.room.phase === "planning" ? "studio.planning" : "studio.planReady")} />
-			)}
-			{layout.unplaced.length > 0 && (
-				// Past the lounge's spots: the rest as one chip by the lounge table, faces overlapped, as Edge-Big-Crew draws it.
-				<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] + 17) }}>
-					<span className="inline-flex">
-						{layout.unplaced.flatMap((memberId) => byId.get(memberId) ?? []).map((member, index, shown) => (
-							<span key={member.id} className="studio-chip-face" style={{ marginLeft: index === 0 ? 0 : -5, zIndex: shown.length - index }}>
-								<CrewFace member={member} size="xs" />
-							</span>
-						))}
-					</span>
-					<span>+{layout.unplaced.length}</span>
-				</div>
-			)}
+			{labels}
+			{chip}
 			<div className="studio-tag studio-you" style={{ left: Math.round(YOU[0]), top: Math.round(YOU[1] - 9) }}>
 				<span>{t("studio.you")}</span>
 			</div>

@@ -21,6 +21,7 @@ import { confettiFor, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, t
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
+import { byKey, lastOf } from "./floor-memo";
 import { jumpClass } from "./floor-layers";
 import { alongGx, alongGy, CARD } from "./floor-stage";
 
@@ -122,119 +123,171 @@ function fit(text: string, { width, px, weight }: { width: number; px: number; w
 	return `${text.slice(0, end).trimEnd()}…`;
 }
 
+/** The floor at one moment, drawn afresh. */
 export function drawFloor(view: FloorView, members: readonly CrewMember[]): FloorDrawing {
+	return floorDrawer()(view, members);
+}
+
+/**
+ * Draws a floor's moments one after another, each as drawFloor draws it,
+ * keeping what didn't change since the frame before: the boards, each island
+ * and each person are drawn again only when what they show moved on. A walk,
+ * a fade or a flight changes every frame; what the floor holds rarely does.
+ */
+export function floorDrawer(): (view: FloorView, members: readonly CrewMember[]) => FloorDrawing {
 	const { back, middle, front } = art;
-	const { floor } = view;
-	const byId = new Map<string, FloorMember>(members.map((member) => [member.id, floorMember(member)]));
-	const captainId = members.find((member) => member.role === "captain")?.id;
-	const captain = captainId ? byId.get(captainId) : undefined;
-	const places = new Map(floor.people.map((person) => [person.memberId, person]));
-	const where = new Map(view.people.map((person) => [person.memberId, person]));
-	const seatedAt = (memberId: string, seat: GridPoint) => {
-		const person = where.get(memberId);
-		return !!person && !person.walking && person.pose === "sit" && samePoint(person.at, seat);
-	};
-	const seated = new Set<string>();
-	const shown = islandsShown(view);
-	// A pen being passed on: the floor before's wall and big screen until it lands.
-	const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
-	// A job shipped: the floor before's wall and big screen while its island is up, its row turning to Shipped.
-	const shipFloor = view.previous && view.shipping?.size ? view.previous : undefined;
-	const shipped = new Set([...(view.shipping ?? [])].filter(([jobId, seconds]) => {
-		const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
-		return seconds >= shippedScreenAfter(island?.slot ?? 0);
-	}).map(([jobId]) => jobId));
-	const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
-	const screen = shipFloor
-		? bigScreen(shipFloor, byId, shipped)
-		: handover === undefined ? bigScreen(floor, byId, new Set(), view.waiting) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
-	const islands: FloorPiece[] = shown.map((island) => {
-		const { corner, edge } = ISLAND_SLOTS[island.slot];
-		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
-		const captain = island.head && byId.get(island.head.memberId);
-		const headHere = !!island.head && seatedAt(island.head.memberId, headSeat(island.slot));
-		for (const memberId of here) seated.add(memberId);
-		if (headHere && island.head) seated.add(island.head.memberId);
-		const passing = view.pens?.get(island.jobId);
-		const waits = view.waiting?.has(island.jobId) ?? false;
-		const svg = seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
-			here,
-			typing: waits ? [] : here.filter((memberId) => places.get(memberId)?.state === "working"),
-			head: island.head ? (headHere ? "here" : "away") : null,
-			empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
-			pen: waits ? null : passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null),
-			pool: island.slot === 0,
-			...(captain ? { captain } : {}),
-			moves: jumpsAt(island, view),
-		});
-		const opacity = view.fade?.get(island.jobId);
-		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) };
-	});
+	const crewNow = lastOf<{ byId: Map<string, FloorMember>; captain?: FloorMember }>();
+	const shownNow = lastOf<FloorIsland[]>();
+	const wallNow = lastOf<string>();
+	const screenNow = lastOf<string>();
+	const roomNow = lastOf<string>();
+	const backNow = lastOf<string>();
+	const frontNow = lastOf<string>();
+	const piecesNow = lastOf<FloorPiece[]>();
+	const drawingNow = lastOf<FloorDrawing>();
+	const islandSvgs = byKey<string>();
+	const people = byKey<string>();
+	const pieceOf = byKey<FloorPiece>();
+	const meeting: FloorPiece[] = [
+		// The room's left glass: in front of the aisle, behind whoever is in the room.
+		{ key: "meeting-left", svg: middle.meetingLeft, plane: alongGy(ROOM.wallX), glass: true },
+		{ key: "meeting-chairs-far", svg: middle.meetingChairsFar, plane: alongGx(ROOM.seats[0][1] - CHAIR_BACK) },
+		{ key: "meeting-table", svg: middle.meetingTable, plane: alongGx(ROOM.edge) },
+		{ key: "meeting-chairs-near", svg: middle.meetingChairsNear, plane: alongGx(ROOM.front[0][1] - CHAIR_BACK) },
+	];
 	// With no job at the first row, its desks stay as the quiet boards draw them: chairs tucked in, laptops shut.
-	if (!shown.some((island) => island.slot === 0)) islands.push({ key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) });
-	const sofa: string[] = [];
-	const cards: FloorPiece[] = [];
-	let player = "";
-	for (const { memberId, at, pose, lift, walking } of view.people) {
-		const member = byId.get(memberId);
-		if (!member || seated.has(memberId)) continue;
-		const holding = held(places.get(memberId), walking, at);
-		if (!walking && onSofa(at)) {
-			const [x, y] = iso(at, SOFA_SEAT_Z);
-			sofa.push(person(member, x, y, "sit", { holding: BOOK }));
-		} else if (!walking && floor.foosball && samePoint(at, FOOSBALL_HANDLES)) {
-			// Playing at the near handles: drawn over the table, as the quiet boards draw it.
-			player = person(member, ...iso(at), "stand");
-		} else {
-			cards.push({ key: `person-${memberId}`, svg: person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }), plane: CARD, at: [at[0], at[1], lift] });
+	const quietIsland: FloorPiece = { key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) };
+
+	return (view, members) => {
+		const { floor } = view;
+		const { byId, captain } = crewNow([members], () => {
+			const byId = new Map<string, FloorMember>(members.map((member) => [member.id, floorMember(member)]));
+			const captainId = members.find((member) => member.role === "captain")?.id;
+			return { byId, captain: captainId ? byId.get(captainId) : undefined };
+		});
+		const places = new Map(floor.people.map((person) => [person.memberId, person]));
+		const where = new Map(view.people.map((person) => [person.memberId, person]));
+		const seatedAt = (memberId: string, seat: GridPoint) => {
+			const person = where.get(memberId);
+			return !!person && !person.walking && person.pose === "sit" && samePoint(person.at, seat);
+		};
+		const seated = new Set<string>();
+		const shown = shownNow([floor, view.previous, idsOf(view.gone), idsOf(view.up)], () => islandsShown(view));
+		const waiting = idsOf(view.waiting);
+		// A pen being passed on: the floor before's wall and big screen until it lands.
+		const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
+		// A job shipped: the floor before's wall and big screen while its island is up, its row turning to Shipped.
+		const shipFloor = view.previous && view.shipping?.size ? view.previous : undefined;
+		const shipped = new Set([...(view.shipping ?? [])].filter(([jobId, seconds]) => {
+			const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
+			return seconds >= shippedScreenAfter(island?.slot ?? 0);
+		}).map(([jobId]) => jobId));
+		const wall = wallNow([shipFloor, floor, view.previous, byId, handover], () => {
+			const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
+			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore);
+		});
+		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), handover, waiting], () => (shipFloor
+			? bigScreen(shipFloor, byId, shipped)
+			: handover === undefined ? bigScreen(floor, byId, new Set(), view.waiting) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade)));
+		const room = roomNow([floor, byId, view.kickoff, view.rows?.join(), waiting, view.jobs], () => roomScreen(view, byId, captain));
+		const islands: FloorPiece[] = shown.map((island) => {
+			const { corner, edge } = ISLAND_SLOTS[island.slot];
+			const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
+			const captain = island.head && byId.get(island.head.memberId);
+			const headHere = !!island.head && seatedAt(island.head.memberId, headSeat(island.slot));
+			for (const memberId of here) seated.add(memberId);
+			if (headHere && island.head) seated.add(island.head.memberId);
+			const passing = view.pens?.get(island.jobId);
+			const waits = view.waiting?.has(island.jobId) ?? false;
+			const typing = waits ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
+			const pen = waits ? null : passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
+			const moves = jumpsAt(island, view);
+			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
+				here,
+				typing,
+				head: island.head ? (headHere ? "here" : "away") : null,
+				empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
+				pen,
+				pool: island.slot === 0,
+				...(captain ? { captain } : {}),
+				moves,
+			}));
+			const opacity = view.fade?.get(island.jobId);
+			const key = `island-${island.jobId}`;
+			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) }));
+		});
+		if (!shown.some((island) => island.slot === 0)) islands.push(quietIsland);
+		const sofa: string[] = [];
+		const cards: FloorPiece[] = [];
+		let player = "";
+		for (const { memberId, at, pose, lift, walking } of view.people) {
+			const member = byId.get(memberId);
+			if (!member || seated.has(memberId)) continue;
+			const holding = held(places.get(memberId), walking, at);
+			if (!walking && onSofa(at)) {
+				const [x, y] = iso(at, SOFA_SEAT_Z);
+				sofa.push(people.get(`sofa-${memberId}`, [member, x, y], () => person(member, x, y, "sit", { holding: BOOK })));
+			} else if (!walking && floor.foosball && samePoint(at, FOOSBALL_HANDLES)) {
+				// Playing at the near handles: drawn over the table, as the quiet boards draw it.
+				const [x, y] = iso(at);
+				player = people.get(`player-${memberId}`, [member, x, y], () => person(member, x, y, "stand"));
+			} else {
+				const svg = people.get(`card-${memberId}`, [member, pose, holding], () => person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }));
+				const key = `person-${memberId}`;
+				cards.push(pieceOf.get(key, [svg, at[0], at[1], lift], () => ({ key, svg, plane: CARD, at: [at[0], at[1], lift] })));
+			}
 		}
-	}
-	return {
-		back: [
-			back.room,
-			shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore),
-			back.meetingBack.replace("@@SCREEN@@", roomScreen(view, byId, captain)),
-			back.loungeBack,
-			...sofa,
-			back.loungeFront,
-			back.bigScreen.replace("@@DASH@@", screen),
-			back.islandLight,
-		].join(""),
-		pieces: [
-			// The room's left glass: in front of the aisle, behind whoever is in the room.
-			{ key: "meeting-left", svg: middle.meetingLeft, plane: alongGy(ROOM.wallX), glass: true },
-			{ key: "meeting-chairs-far", svg: middle.meetingChairsFar, plane: alongGx(ROOM.seats[0][1] - CHAIR_BACK) },
-			{ key: "meeting-table", svg: middle.meetingTable, plane: alongGx(ROOM.edge) },
-			{ key: "meeting-chairs-near", svg: middle.meetingChairsNear, plane: alongGx(ROOM.front[0][1] - CHAIR_BACK) },
-			...islands,
-			...cards,
-		],
-		carried: [...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")).join(""),
-		front: [
-			front.lamps,
-			front.meetingFront,
-			foosball(view.previous ? foosballAt(shown, view.fade) : floor.foosball ? 1 : 0, player ? front.foosballPlay + player : front.foosball),
-			// A plan waiting for your yes: Your Yes's desk, the monitor's "?" over its resting screen, and after the
-			// chair and the plant, the dim over everything but your desk.
-			...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
-			front.yourChair,
-			front.plant,
-			floor.planJobId ? art.yes.dim : "",
-		].join(""),
-		top: [
-			...(view.planes ?? []).map(({ from, to, progress }) => {
-				const thrower = where.get(from);
-				const catcher = where.get(to);
-				if (!thrower || !catcher) return "";
-				const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
-				return paperPlane(start, end, progress, flight(start, end).lift);
-			}),
-			...[...(view.shipped ?? [])].map(([jobId, seconds]) => {
-				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
-				return island ? confetti(island, seconds) : "";
-			}),
-		].join(""),
+		islandSvgs.sweep();
+		people.sweep();
+		pieceOf.sweep();
+		const sofaSvg = sofa.join("");
+		const foosballShows = view.previous ? foosballAt(shown, view.fade) : floor.foosball ? 1 : 0;
+		const list = [...meeting, ...islands, ...cards];
+		const drawing: FloorDrawing = {
+			back: backNow([wall, room, screen, sofaSvg], () => [
+				back.room,
+				wall,
+				back.meetingBack.replace("@@SCREEN@@", room),
+				back.loungeBack,
+				sofaSvg,
+				back.loungeFront,
+				back.bigScreen.replace("@@DASH@@", screen),
+				back.islandLight,
+			].join("")),
+			pieces: piecesNow(list, () => list),
+			carried: [...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")).join(""),
+			front: frontNow([foosballShows, player, floor.planJobId], () => [
+				front.lamps,
+				front.meetingFront,
+				foosball(foosballShows, player ? front.foosballPlay + player : front.foosball),
+				// A plan waiting for your yes: Your Yes's desk, the monitor's "?" over its resting screen, and after the
+				// chair and the plant, the dim over everything but your desk.
+				...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
+				front.yourChair,
+				front.plant,
+				floor.planJobId ? art.yes.dim : "",
+			].join("")),
+			top: [
+				...(view.planes ?? []).map(({ from, to, progress }) => {
+					const thrower = where.get(from);
+					const catcher = where.get(to);
+					if (!thrower || !catcher) return "";
+					const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
+					return paperPlane(start, end, progress, flight(start, end).lift);
+				}),
+				...[...(view.shipped ?? [])].map(([jobId, seconds]) => {
+					const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
+					return island ? confetti(island, seconds) : "";
+				}),
+			].join(""),
+		};
+		return drawingNow([drawing.back, drawing.pieces, drawing.carried, drawing.front, drawing.top], () => drawing);
 	};
+}
+
+/** A set of ids as one value, for a cache to tell whether it changed: an absent set holds none. */
+function idsOf(ids: Iterable<string> | undefined): string {
+	return JSON.stringify([...(ids ?? [])].sort());
 }
 
 /** The jump class of each member jumping at this island, by id. */
