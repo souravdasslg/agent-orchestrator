@@ -28,6 +28,8 @@ export function labelAt(island: FloorIsland): GridPoint {
 
 /** The room's label, over its screen. */
 const ROOM_LABEL = iso([11.95, 0], 166);
+/** Where the lounge's chip stands, for members past its spots. */
+const CHIP = iso(boards.lounge.chip as unknown as GridPoint);
 
 interface FloorOverlayProps {
 	floor: FloorModel;
@@ -81,6 +83,19 @@ export function FloorOverlay({ floor, layout, jobs, members }: FloorOverlayProps
 			})}
 			{floor.room && (
 				<JobLabel at={ROOM_LABEL} title={jobOf(floor.room.jobId)?.title ?? ""} sub={t(floor.room.phase === "planning" ? "studio.planning" : "studio.planReady")} />
+			)}
+			{layout.unplaced.length > 0 && (
+				// Past the lounge's spots: the rest as one chip by the lounge table, faces overlapped, as Edge-Big-Crew draws it.
+				<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] - 4) }}>
+					<span className="inline-flex">
+						{layout.unplaced.flatMap((memberId) => byId.get(memberId) ?? []).map((member, index, shown) => (
+							<span key={member.id} className="studio-chip-face" style={{ marginLeft: index === 0 ? 0 : -5, zIndex: shown.length - index }}>
+								<CrewFace member={member} size="xs" />
+							</span>
+						))}
+					</span>
+					<span>+{layout.unplaced.length}</span>
+				</div>
 			)}
 			<div className="studio-tag" style={{ left: Math.round(youX), top: Math.round(youY - 30), padding: "0 9px" }}>
 				<span>{t("studio.you")}</span>

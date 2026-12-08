@@ -1,0 +1,34 @@
+// Fork addition (Crew). The floor's HTML over the drawing: name tags with what
+// the boards put on them, and the lounge's chip for members past its spots.
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import boards from "../../../lib/studio/floor-boards.json";
+import { type GridPoint, iso, layoutFloor } from "../../../lib/studio/floor-layout";
+import { buildFloor } from "../../../lib/studio/floor-model";
+import { BIG_CREW, BOARD_CREW, darkModeJob } from "../../../test/studio-fixtures";
+import { FloorOverlay } from "./FloorOverlay";
+
+describe("the floor's tags", () => {
+	it("tags QA Next while the Builder holds the pen, as Studio-Main does", () => {
+		const jobs = [darkModeJob()];
+		const floor = buildFloor(jobs, BOARD_CREW);
+		const { container } = render(<FloorOverlay floor={floor} layout={layoutFloor(floor)} jobs={jobs} members={BOARD_CREW} />);
+		const tag = (id: string) => container.querySelector(`[data-floor-tag="${id}"]`);
+		expect(tag("qa")?.querySelector(".studio-tag-sub")?.textContent).toBe("Next");
+		expect(tag("builder")?.querySelector(".studio-tag-pen")).not.toBeNull();
+		expect(tag("designer")?.querySelector(".studio-tag-sub")).toBeNull();
+	});
+
+	it("shows the members past the lounge's spots as one chip by the lounge table, as Edge-Big-Crew does", () => {
+		const floor = buildFloor([], BIG_CREW);
+		const layout = layoutFloor(floor);
+		expect(layout.unplaced.length).toBeGreaterThan(0);
+		const { container } = render(<FloorOverlay floor={floor} layout={layout} jobs={[]} members={BIG_CREW} />);
+		const chip = container.querySelector<HTMLElement>(".studio-chip");
+		const [x, y] = iso(boards.lounge.chip as unknown as GridPoint);
+		expect(chip?.style.left).toBe(`${Math.round(x)}px`);
+		expect(chip?.style.top).toBe(`${Math.round(y - 4)}px`);
+		expect(chip?.querySelectorAll("[data-crew-face]")).toHaveLength(layout.unplaced.length);
+		expect(chip?.textContent).toBe(`+${layout.unplaced.length}`);
+	});
+});

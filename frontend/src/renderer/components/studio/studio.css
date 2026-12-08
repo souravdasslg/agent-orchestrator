@@ -70,6 +70,18 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	box-shadow: 0 0 10px rgba(255, 250, 240, 0.55);
 }
 
+.studio-chip {
+	padding: 0 9px 0 4px;
+	gap: 6px;
+}
+
+.studio-chip-face {
+	position: relative;
+	display: inline-flex;
+	border-radius: 4px;
+	box-shadow: 0 0 0 1.5px rgba(24, 23, 22, 0.95);
+}
+
 .studio-away {
 	position: absolute;
 	transform: translate(-50%, -50%);
