@@ -1,0 +1,90 @@
+// Fork addition (Crew). The director's queue played over time: walks at the
+// boards' pace, one action per member at a time, islands up and gone in order.
+import { describe, expect, it } from "vitest";
+import type { CrewJob } from "../../types/crew";
+import { BOARD_CREW, darkModeJob, floorJob } from "../../test/studio-fixtures";
+import { direct } from "./floor-director";
+import { distance, type GridPoint, layoutFloor } from "./floor-layout";
+import { buildFloor } from "./floor-model";
+import { along, BOB, MOMENT_S, momentAt, play, STEP_S } from "./floor-player";
+
+/** The playback between a crew's jobs before and after. */
+function playback(before: CrewJob[], after: CrewJob[]) {
+	const previous = buildFloor(before, BOARD_CREW);
+	const next = buildFloor(after, BOARD_CREW, previous);
+	const shown = layoutFloor(previous);
+	const actions = direct({ previous, next, shown, jobs: after, messages: [], still: false });
+	return play(actions, shown, layoutFloor(next, shown));
+}
+
+const cells = (path: readonly GridPoint[]) => path.slice(1).reduce((sum, point, i) => sum + distance(path[i], point), 0);
+
+describe("the floor's player", () => {
+	const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
+	const waiting = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
+
+	it("walks at the boards' pace, then rings the bell once the Captain is at your desk (your yes)", () => {
+		const played = playback(planning, waiting);
+		const [walk, bell] = played.timeline;
+		if (walk.action.kind !== "walk") throw new Error("expected a walk first");
+		expect(walk.start).toBe(0);
+		expect(walk.end).toBeCloseTo(cells(walk.action.path) * STEP_S);
+		expect(bell).toMatchObject({ start: walk.end, end: walk.end + MOMENT_S.bell });
+		expect(played.length).toBe(bell.end);
+		expect(momentAt(played, walk.end - 0.01).bell).toBe(false);
+		expect(momentAt(played, walk.end + 0.01).bell).toBe(true);
+	});
+
+	it("has a walker where the floor before had them, then along the route standing, then where the floor after has them", () => {
+		const played = playback(planning, waiting);
+		const [{ action, end }] = played.timeline;
+		if (action.kind !== "walk") throw new Error("expected a walk first");
+		const before = played.before.people.find((person) => person.memberId === "captain");
+		const after = played.after.people.find((person) => person.memberId === "captain");
+		expect(momentAt(played, 0).people.get("captain")).toMatchObject({ at: action.path[0], walking: true, pose: "stand" });
+		expect(action.path[0]).toEqual(before?.at);
+		const halfway = momentAt(played, end / 2).people.get("captain");
+		expect(halfway?.at).toEqual(along(action.path, cells(action.path) / 2));
+		expect(halfway?.lift).toBeGreaterThanOrEqual(0);
+		expect(halfway?.lift).toBeLessThanOrEqual(BOB.px);
+		expect(momentAt(played, end).people.get("captain")).toMatchObject({ at: after?.at, pose: after?.pose, walking: false, lift: 0 });
+		// Nobody else moves.
+		for (const person of played.after.people.filter((placed) => placed.memberId !== "captain")) {
+			expect(momentAt(played, end / 2).people.get(person.memberId)).toMatchObject({ at: person.at, walking: false });
+		}
+	});
+
+	it("puts the island up at the yes and walks the crew out together once the plan is up (kickoff)", () => {
+		const before = [floorJob("dark-mode", "planning", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle" })];
+		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" })];
+		const played = playback(before, after);
+		const [kickoff, ...walks] = played.timeline;
+		expect(kickoff).toMatchObject({ action: { kind: "kickoff" }, start: 0, end: MOMENT_S.kickoff });
+		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
+		expect(walks).toHaveLength(5);
+		for (const walk of walks) expect(walk.start).toBe(MOMENT_S.kickoff);
+		// Before the walks start, everyone is still in the room.
+		const inRoom = momentAt(played, MOMENT_S.kickoff / 2);
+		for (const person of played.before.people) expect(inRoom.people.get(person.memberId)?.at).toEqual(person.at);
+	});
+
+	it("carries the pen there and back the same way, and leaves the giver at their desk (passing the pen)", () => {
+		const played = playback([darkModeJob()], [darkModeJob({ builder: "done", qa: "working" }, { pen: "qa" })]);
+		const pen = played.timeline.find((timed) => timed.action.kind === "pen");
+		if (pen?.action.kind !== "pen" || !pen.action.path) throw new Error("expected a carried pen");
+		const giver = pen.action.from;
+		const route = pen.action.path;
+		expect(pen.end - pen.start).toBeCloseTo(2 * cells(route) * STEP_S);
+		expect(momentAt(played, pen.start + (pen.end - pen.start) / 2 - 0.001).people.get(giver)?.at[0]).toBeCloseTo(route[route.length - 1][0], 1);
+		const home = played.after.people.find((person) => person.memberId === giver);
+		expect(momentAt(played, pen.end).people.get(giver)).toMatchObject({ at: home?.at, walking: false });
+	});
+
+	it("finds the point a distance along a route", () => {
+		const route: GridPoint[] = [[0, 0], [2, 0], [2, 3]];
+		expect(along(route, 0)).toEqual([0, 0]);
+		expect(along(route, 1)).toEqual([1, 0]);
+		expect(along(route, 3.5)).toEqual([2, 1.5]);
+		expect(along(route, 9)).toEqual([2, 3]);
+	});
+});

@@ -1,0 +1,223 @@
+// Fork addition (Crew). What the Studio floor draws at one moment, in the
+// boards' painter's order: the SVG behind everyone, the pieces among the crew
+// (each in the plane it stands in), and the SVG in front of everyone. The
+// fixed art is the boards' own (floor-art.json, written by the boards'
+// generator); people and islands are drawn by floor-draw.ts, a port of the
+// boards' drawing.
+import art from "../../../lib/studio/floor-art.json";
+import {
+	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, wallBoard, type WallSticky,
+} from "../../../lib/studio/floor-draw";
+import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
+import type { FloorIsland, FloorModel, FloorPerson, StickyColumn } from "../../../lib/studio/floor-model";
+import type { MomentPerson } from "../../../lib/studio/floor-player";
+import type { CrewJob, CrewMember } from "../../../types/crew";
+import type { FloorPiece } from "./FloorScene";
+import { SOFA_SEAT_Z } from "./FloorOverlay";
+import { alongGx, alongGy, card } from "./floor-stage";
+
+export interface FloorDrawing {
+	back: string;
+	pieces: FloorPiece[];
+	front: string;
+}
+
+/** The floor at one moment: the floor it moves to, the one it leaves while the move plays, and where everyone is. */
+export interface FloorView {
+	floor: FloorModel;
+	previous?: FloorModel;
+	people: readonly MomentPerson[];
+	/** Islands of the floor before that have gone. */
+	gone?: ReadonlySet<string>;
+	/** Islands of the floor after that are up. */
+	up?: ReadonlySet<string>;
+	/** The job whose approved plan is up on the room's screen. */
+	kickoff?: string;
+	/** The project's jobs, for their titles and plans. */
+	jobs: readonly CrewJob[];
+}
+
+/** How far behind a row of chairs its plane stands: a chair's back is behind the one sitting in it. */
+const CHAIR_BACK = 0.15;
+/**
+ * How far in front of its desks' back edge an island's plane stands: in
+ * front of its seats and its head desk, behind the lane in front of it. A
+ * walker in the corridor behind it is hidden by the desks; one in the lane
+ * in front is not.
+ */
+const ISLAND_FRONT = 0.55;
+/** Where a piece drawn at the grid's origin is drawn on the board. */
+const [ORIGIN_X, ORIGIN_Y] = iso([0, 0]);
+/** The prefix of the art's gradient ids (url(#sf-pool)). */
+const ART = "sf";
+/** The roomy big screen holds two jobs; past that it lists them in tight rows. */
+const ROOMY_ROWS = 2;
+/** Stickies a column of the task wall holds: two roomy, or four tight. */
+const ROOMY_STICKIES = 2;
+const TIGHT_STICKIES = 4;
+const TIGHT = { step: 22, top: 20, textY: 12, height: 18 };
+const COLUMN: Readonly<Record<StickyColumn, WallSticky["column"]>> = { todo: 0, doing: 1, done: 2 };
+/**
+ * Room for a title in each frame, in board px, at the drawing's type: a
+ * sticky, a roomy and a tight big-screen row, the room's plan, and a step on
+ * it. The boards' titles are a word or two; a longer one is cut to fit.
+ */
+const FITS = {
+	sticky: { width: 52, px: 10, weight: 600 },
+	roomyRow: { width: 95, px: 10, weight: 700 },
+	tightRow: { width: 56, px: 8, weight: 700 },
+	roomTitle: { width: 102, px: 10, weight: 700 },
+	roomStep: { width: 42, px: 9, weight: 600 },
+} as const;
+const FONT = '-apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
+let measurer: CanvasRenderingContext2D | null | undefined;
+
+/** A title cut with an ellipsis to fit its frame, measured in the drawing's own type. */
+function fit(text: string, { width, px, weight }: { width: number; px: number; weight: number }): string {
+	measurer ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+	if (!measurer) return text;
+	measurer.font = `${weight} ${px}px ${FONT}`;
+	const fits = (candidate: string) => measurer!.measureText(candidate).width <= width;
+	if (fits(text)) return text;
+	let end = text.length;
+	while (end > 1 && !fits(`${text.slice(0, end).trimEnd()}…`)) end--;
+	return `${text.slice(0, end).trimEnd()}…`;
+}
+
+export function drawFloor(view: FloorView, members: readonly CrewMember[]): FloorDrawing {
+	const { back, middle, front } = art;
+	const { floor } = view;
+	const byId = new Map<string, FloorMember>(members.map((member) => [member.id, floorMember(member)]));
+	const captainId = members.find((member) => member.role === "captain")?.id;
+	const captain = captainId ? byId.get(captainId) : undefined;
+	const places = new Map(floor.people.map((person) => [person.memberId, person]));
+	const where = new Map(view.people.map((person) => [person.memberId, person]));
+	const seatedAt = (memberId: string, seat: GridPoint) => {
+		const person = where.get(memberId);
+		return !!person && !person.walking && person.pose === "sit" && samePoint(person.at, seat);
+	};
+	const seated = new Set<string>();
+	const islands: FloorPiece[] = islandsShown(view).map((island) => {
+		const { corner, edge } = ISLAND_SLOTS[island.slot];
+		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
+		const captain = island.head && byId.get(island.head.memberId);
+		const headHere = !!island.head && seatedAt(island.head.memberId, headSeat(island.slot));
+		for (const memberId of here) seated.add(memberId);
+		if (headHere && island.head) seated.add(island.head.memberId);
+		const svg = seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
+			here,
+			typing: here.filter((memberId) => places.get(memberId)?.state === "working"),
+			head: island.head ? (headHere ? "here" : "away") : null,
+			empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
+			pen: island.pen ?? null,
+			pool: island.slot === 0,
+			...(captain ? { captain } : {}),
+		});
+		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT) };
+	});
+	const sofa: string[] = [];
+	const cards: FloorPiece[] = [];
+	for (const { memberId, at, pose, lift, walking } of view.people) {
+		const member = byId.get(memberId);
+		if (!member || seated.has(memberId)) continue;
+		const holding = held(places.get(memberId), walking);
+		if (!walking && onSofa(at)) {
+			const [x, y] = iso(at, SOFA_SEAT_Z);
+			sofa.push(person(member, x, y, "sit", { holding: BOOK }));
+		} else {
+			cards.push({ key: `person-${memberId}`, svg: person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }), plane: card(0, 0), at: [at[0], at[1], lift] });
+		}
+	}
+	return {
+		back: [
+			back.room,
+			taskWall(floor, byId),
+			back.meetingBack.replace("@@SCREEN@@", roomScreen(view, byId, captain)),
+			back.loungeBack,
+			...sofa,
+			back.loungeFront,
+			back.bigScreen.replace("@@DASH@@", bigScreen(floor, byId)),
+			back.islandLight,
+		].join(""),
+		pieces: [
+			// The room's left glass: in front of the aisle, behind whoever is in the room.
+			{ key: "meeting-left", svg: middle.meetingLeft, plane: alongGy(ROOM.wallX), glass: true },
+			{ key: "meeting-chairs-far", svg: middle.meetingChairsFar, plane: alongGx(ROOM.seats[0][1] - CHAIR_BACK) },
+			{ key: "meeting-table", svg: middle.meetingTable, plane: alongGx(ROOM.edge) },
+			{ key: "meeting-chairs-near", svg: middle.meetingChairsNear, plane: alongGx(ROOM.front[0][1] - CHAIR_BACK) },
+			...islands,
+			...cards,
+		],
+		front: [
+			front.lamps,
+			front.meetingFront,
+			floor.foosball ? front.foosball : "",
+			floor.planJobId ? front.yourDesk.waiting : front.yourDesk.idle,
+			front.yourChair,
+			front.plant,
+		].join(""),
+	};
+}
+
+/** The task wall: the first island's tasks as stickies in their owners' colours, under to do, doing and done. */
+function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>): string {
+	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
+	const stickies: WallSticky[] = [];
+	for (const sticky of floor.stickies) {
+		const member = sticky.assigneeId ? byId.get(sticky.assigneeId) : undefined;
+		const row = rows[sticky.column]++;
+		if (member && row < TIGHT_STICKIES) stickies.push({ member, title: fit(sticky.title, FITS.sticky), column: COLUMN[sticky.column], row });
+	}
+	return Math.max(...Object.values(rows)) > ROOMY_STICKIES ? wallBoard(stickies, TIGHT) : wallBoard(stickies);
+}
+
+/** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */
+function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>): string {
+	if (floor.screen.length === 0) return art.back.quietScreen;
+	const facesOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
+		return dash(ART, floor.screen.map((row): ScreenRow => ({
+			faces: facesOf(row.faces),
+			title: fit(row.title, FITS.roomyRow),
+			steps: row.status === "running" ? row.steps : row.status === "awaiting_approval" ? "yes" : null,
+		})));
+	}
+	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fit(row.title, FITS.tightRow), steps: row.status === "running" ? row.steps : null, placed: !row.faded })), floor.screenMore);
+}
+
+/** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */
+function roomScreen({ floor, kickoff, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
+	const heads = captain ? { captain } : {};
+	const kicked = kickoff ? jobs.find((job) => job.id === kickoff) : undefined;
+	if (kicked) {
+		// Each step with the face of whoever has its task; the Captain's where no task matches it.
+		const steps = (kicked.plan?.steps ?? []).flatMap((title) => {
+			const owner = kicked.tasks.find((task) => task.title === title)?.assigneeId;
+			const member = (owner ? byId.get(owner) : undefined) ?? captain;
+			return member ? [{ member, title: fit(title, FITS.roomStep) }] : [];
+		});
+		return roomSteps(ART, fit(kicked.title, FITS.roomTitle), steps, heads);
+	}
+	if (!floor.room) return "";
+	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);
+	return roomPlan(ART, fit(job?.title ?? "", FITS.roomTitle), { drafting: floor.room.phase === "planning", ...heads });
+}
+
+/** The islands drawn at this moment: the floor before's until they go, the floor after's once they are up. */
+export function islandsShown({ floor, previous, gone, up }: FloorView): FloorIsland[] {
+	if (!previous) return floor.islands;
+	const was = new Set(previous.islands.map((island) => island.jobId));
+	const stays = new Set(floor.islands.map((island) => island.jobId));
+	return [
+		...previous.islands.filter((island) => !stays.has(island.jobId) && !gone?.has(island.jobId)),
+		...floor.islands.filter((island) => was.has(island.jobId) || up?.has(island.jobId)),
+	];
+}
+
+/** What a member holds where they are, as the boards draw them: the plan at your desk, a clipboard at the room's screen. */
+function held(person: FloorPerson | undefined, walking: boolean): string {
+	if (!person || walking) return "";
+	if (person.place.kind === "yourDesk") return PLAN_HELD;
+	if (person.place.kind === "room" && person.place.at === "screen") return CLIPBOARD;
+	return "";
+}

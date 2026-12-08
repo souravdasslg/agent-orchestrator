@@ -46,6 +46,11 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await expect(people).toContainText("Builder, Idle, in the meeting room for Dark mode for the editor");
 	await expect(people).toContainText("Reviewer, in the lounge");
 	await expect(studio.getByTestId("studio-feed")).toContainText("Captain");
+	// The floor itself draws: the office, the scene's canvas, a tag over each member, the room's job label.
+	const stage = studio.getByTestId("studio-floor-stage");
+	await expect(stage.locator("canvas")).toHaveCount(1);
+	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer"]) await expect(stage.locator(`[data-floor-tag="${memberId}"]`)).toBeVisible();
+	await expect(stage.getByText("Plan ready")).toBeVisible();
 
 	// A post from the footer lands in the job's room.
 	const composer = studio.getByRole("textbox", { name: "Message the crew, @name to ask one member" });

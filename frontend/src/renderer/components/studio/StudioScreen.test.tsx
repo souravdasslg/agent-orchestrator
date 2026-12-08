@@ -11,6 +11,9 @@ import { crewMember, floorJob } from "../../test/studio-fixtures";
 import { TooltipProvider } from "../ui/tooltip";
 import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
 
+// The floor draws with WebGL, which jsdom has not: its own tests cover it.
+vi.mock("./floor/StudioFloor", () => ({ default: () => null }));
+
 vi.mock("../../hooks/useWorkspaceQuery", () => ({
 	useWorkspaceQuery: () => ({ data: [{ id: "notes", name: "Notes" }, { id: "site", name: "Site" }] }),
 }));

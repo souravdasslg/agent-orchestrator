@@ -4,7 +4,7 @@
 // its footer shows the room's newest line and posts to it, or starts a job when
 // none is open. The floor's scene is an illustration, an exception to DESIGN.md
 // as the crew's faces are; this chrome uses the app's own tokens and components.
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, LogOut, MessageSquare, Minimize2, Pin, Plus, Send, SquareArrowOutUpRight } from "@/components/app-icons";
@@ -25,6 +25,9 @@ import { Input } from "../ui/input";
 import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import "./studio.css";
+
+/** The floor itself, with Three.js: loaded only when Studio opens. */
+const StudioFloor = lazy(() => import("./floor/StudioFloor"));
 
 export type StudioMode = "main" | "window";
 
@@ -71,13 +74,17 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 
 	const screen = (
 		<div
-			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "flex h-screen flex-col bg-background"}
+			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "relative flex h-screen flex-col bg-background"}
 			role={mode === "main" ? "dialog" : "main"}
 			aria-modal={mode === "main" ? true : undefined}
 			aria-label={t("studio.title")}
 			data-testid="studio"
 			data-studio-mode={mode}
 		>
+			{/* The floor lies under the bar and the footer, as the boards draw it: its frame is the whole window's. */}
+			<Suspense fallback={null}>
+				<StudioFloor floor={floor} jobs={jobs} members={members} />
+			</Suspense>
 			<header className={cn("studio-bar relative flex min-h-9 shrink-0 items-center gap-1 border-b border-border bg-background px-2", isMacPlatform() && MAC_HEADER_CLASS)} style={dragStyle}>
 				<div className="pointer-events-none absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center">
 					<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
@@ -93,7 +100,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 			<div className="relative min-h-0 flex-1" data-testid="studio-floor">
 				<FloorPeopleList floor={floor} jobs={jobs} members={members} />
 			</div>
-			<footer className="flex h-16 shrink-0 items-center gap-4 border-t border-border px-4">
+			<footer className="relative flex h-16 shrink-0 items-center gap-4 border-t border-border bg-background px-4">
 				{job ? <RoomLine job={job} members={members} /> : <div className="flex-1" />}
 				{openJob ? <RoomComposer key={openJob.id} job={openJob} /> : (
 					<Button type="button" variant="primary" onClick={onStartJob}>

@@ -1,0 +1,60 @@
+// Fork addition (Crew). Turns a piece of the boards' SVG into a picture for the
+// Studio floor's scene: Chromium measures where the piece lies on the board
+// and draws it, at the scale the floor is shown, into a canvas the scene uses
+// as a texture. The boards' text takes the system font, as on the boards.
+import art from "../../../lib/studio/floor-art.json";
+import { FRAME } from "./floor-stage";
+
+/** A rectangle on the board, in board px: x, y, width, height. */
+export type BoardRect = readonly [number, number, number, number];
+
+export interface Raster {
+	canvas: HTMLCanvasElement;
+	/** Where the picture lies on the board. */
+	rect: BoardRect;
+}
+
+/** Room around a piece's own box for strokes, blurs and soft shadows. */
+const MARGIN = 12;
+const FONT = '<style>text{font-family:-apple-system,BlinkMacSystemFont,"Geist","Helvetica Neue",sans-serif}</style>';
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+let measurer: SVGSVGElement | undefined;
+
+/** Where an SVG fragment draws on the board, margin included; undefined when it draws nothing. */
+export function measure(inner: string): BoardRect | undefined {
+	if (!measurer) {
+		measurer = document.createElementNS(SVG_NS, "svg");
+		measurer.setAttribute("viewBox", `0 0 ${FRAME.width} ${FRAME.height}`);
+		measurer.setAttribute("aria-hidden", "true");
+		Object.assign(measurer.style, { position: "fixed", left: "0", top: "0", width: `${FRAME.width}px`, height: `${FRAME.height}px`, visibility: "hidden", pointerEvents: "none" });
+		document.body.append(measurer);
+	}
+	measurer.innerHTML = `${art.defs}<g>${inner}</g>`;
+	const box = (measurer.lastElementChild as SVGGElement).getBBox();
+	measurer.innerHTML = "";
+	if (box.width === 0 && box.height === 0) return undefined;
+	const x = Math.floor(box.x - MARGIN);
+	const y = Math.floor(box.y - MARGIN);
+	return [x, y, Math.ceil(box.x + box.width + MARGIN) - x, Math.ceil(box.y + box.height + MARGIN) - y];
+}
+
+/** The SVG document for a fragment, cropped to a board rectangle and drawn at scale device px per board px. */
+export function svgDocument(inner: string, rect: BoardRect, scale: number): string {
+	const [x, y, w, h] = rect;
+	return `<svg xmlns="${SVG_NS}" viewBox="${x} ${y} ${w} ${h}" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}">${FONT}${art.defs}${inner}</svg>`;
+}
+
+/** Draws a fragment at scale device px per board px; undefined when it draws nothing. */
+export async function rasterize(inner: string, scale: number): Promise<Raster | undefined> {
+	const rect = measure(inner);
+	if (!rect) return undefined;
+	const image = new Image();
+	image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgDocument(inner, rect, scale))}`;
+	await image.decode();
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.round(rect[2] * scale);
+	canvas.height = Math.round(rect[3] * scale);
+	canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+	return { canvas, rect };
+}

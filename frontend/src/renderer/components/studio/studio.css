@@ -22,3 +22,118 @@ html[data-new-desktop-ui][data-ao-platform="darwin"] .studio-bar {
 html[data-new-desktop-ui] .studio-bar .group\/button {
 	font-size: var(--font-size-md);
 }
+
+/* The floor's name tags, faded faces and "You", as the floor boards draw them
+ * (an illustration: the floor is an exception to DESIGN.md). Placed in board
+ * px inside the floor's stage, which scales with the window. */
+.studio-tag {
+	position: absolute;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	height: 21px;
+	box-sizing: border-box;
+	padding: 0 8px 0 6px;
+	border-radius: 11px;
+	background: rgba(24, 23, 22, 0.88);
+	border: 1px solid rgba(255, 255, 255, 0.09);
+	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1;
+	color: #f6f5f4;
+	white-space: nowrap;
+	-webkit-font-smoothing: antialiased;
+}
+
+.studio-tag-sub {
+	margin-left: 2px;
+	padding: 2px 5px;
+	border-radius: 6px;
+	background: #34322f;
+	color: #c9c7c3;
+	font-weight: 600;
+	font-size: 10px;
+}
+
+.studio-tag-pen {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 17px;
+	height: 17px;
+	margin-right: -4px;
+	border-radius: 9px;
+	background: #fbf8f1;
+	color: #2b2a33;
+	box-shadow: 0 0 10px rgba(255, 250, 240, 0.55);
+}
+
+.studio-away {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	width: 24px;
+	height: 24px;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 12px;
+	border: 1.5px dashed rgba(246, 245, 244, 0.45);
+	background: rgba(24, 23, 22, 0.6);
+}
+
+.studio-away > * {
+	opacity: 0.7;
+}
+
+.studio-spin {
+	animation: studio-spin 3s linear infinite;
+	transform-origin: 50% 50%;
+}
+
+@keyframes studio-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-spin {
+		animation: none;
+	}
+}
+
+/* The floor's SVG layers take the boards' type. */
+.studio-floor-art text {
+	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+}
+
+/* A job's title over its island or the room, with its branch or where its plan is. */
+.studio-job-label {
+	position: absolute;
+	transform: translateX(-50%);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	white-space: nowrap;
+	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+
+.studio-job-label-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: #f6f5f4;
+}
+
+.studio-job-label-sub {
+	font-size: 11px;
+	color: #a9a8a5;
+}
+
+.studio-job-label-branch {
+	font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
