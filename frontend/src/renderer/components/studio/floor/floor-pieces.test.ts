@@ -9,8 +9,8 @@ import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
+import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
+import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -245,6 +245,16 @@ describe("the floor's drawing", () => {
 		expect(working.back).toContain("sf-now");
 		expect(island(working)).toContain(penObject());
 		expect(island(working)).toContain("fl-type");
+	});
+
+	it("keeps the pen's holder's tag as it was until work starts, as the kickoff boards switch it with the pen", () => {
+		const before = buildFloor([exportCsvWaiting], BOARD_CREW);
+		const after = buildFloor([exportCsvKicked], BOARD_CREW, before);
+		const designer = (floor: FloorModel) => floor.people.find((person) => person.memberId === "designer");
+		const waiting = waitingForWork(after, before, new Set(["export-csv"]));
+		expect(designer(waiting)).toMatchObject({ state: designer(before)?.state, holdsPen: false, place: designer(after)?.place });
+		expect(waitingForWork(after, before, new Set())).toBe(after);
+		expect(designer(after)).toMatchObject({ state: "working", holdsPen: true });
 	});
 
 	it("celebrates a ship as Floor-Shipped does: the island's crew jump on the floor's clock, and its row on the held big screen reads Shipped a moment later", () => {

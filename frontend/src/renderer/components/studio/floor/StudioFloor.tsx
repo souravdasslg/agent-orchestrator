@@ -26,7 +26,7 @@ import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
-import { bellStyle, bringingThePlan, drawFloor, handingOver, planCardAt } from "./floor-pieces";
+import { bellStyle, bringingThePlan, drawFloor, handingOver, planCardAt, waitingForWork } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
 import { PlanCard } from "./PlanCard";
@@ -53,7 +53,10 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 		[moment, scene.layout],
 	);
 	const bubbles = useBubbles(scene, roomJobs, rooms, members);
-	const shownFloor = useMemo(() => bringingThePlan(handingOver(scene.floor, scene.previous, moment?.pens), scene.previous, moment?.bell), [scene, moment?.pens, moment?.bell]);
+	const shownFloor = useMemo(
+		() => bringingThePlan(waitingForWork(handingOver(scene.floor, scene.previous, moment?.pens), scene.previous, moment?.waiting), scene.previous, moment?.bell),
+		[scene, moment?.pens, moment?.waiting, moment?.bell],
+	);
 	const planJob = jobs.find((job) => job.id === shownFloor.planJobId && job.phase === "awaiting_approval");
 	const carrier = planJob && reducedMotion() ? shownFloor.people.find((person) => person.place.kind === "yourDesk")?.memberId : undefined;
 	const shownBubbles = useMemo(() => planWaitingBubble(bubbles, carrier), [bubbles, carrier]);

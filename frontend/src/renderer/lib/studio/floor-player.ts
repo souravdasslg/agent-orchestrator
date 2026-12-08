@@ -240,8 +240,9 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				break;
 			}
 			case "islandGone":
+				// The first row's desks stand on a quiet floor too, as the boards draw them: no fade there.
 				if (t >= end) moment.gone.add(action.jobId);
-				else if (t >= end - BACK.goneFade) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
+				else if (t >= end - BACK.goneFade && action.slot !== 0) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
 				break;
 			case "kickoff": {
 				if (started && t < roomClears(timeline, action)) {
@@ -258,7 +259,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 			}
 			case "islandUp":
 				if (started) moment.up.add(action.jobId);
-				if (running) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
+				if (running && action.slot !== 0) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
 				break;
 			case "plane":
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });

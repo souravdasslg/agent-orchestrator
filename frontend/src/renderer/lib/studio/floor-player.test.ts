@@ -68,10 +68,10 @@ describe("the floor's player", () => {
 		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", plan })];
 		const played = playback(before, after);
 		const [up, kickoff, ...walks] = played.timeline;
-		// The island fades up at the yes, as on Edge-Kickoff-Row2 (Floor-Kickoff's stands from the start).
+		// The island is up at the yes; in the first row it doesn't fade, as Floor-Kickoff's desks stand from the start.
 		expect(up).toMatchObject({ action: { kind: "islandUp" }, start: 0 });
-		expect(up.end).toBeCloseTo(0.6, 6);
-		expect(momentAt(played, 0.4).fade.get("dark-mode")).toBeCloseTo(0.5, 6);
+		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
+		expect(momentAt(played, 0.4).fade.has("dark-mode")).toBe(false);
 		// Floor-Kickoff: rows 0.88 s apart from 0.9306 s, each fading in over 0.22 s; the first one out 1.76 s after the last row.
 		expect(art.moments.kickoff).toMatchObject({ rowsAfterIn: 0.9306, rowGap: 0.88, rowFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354 });
 		expect(kickoff).toMatchObject({ action: { kind: "kickoff", rows: 4 }, start: 0 });

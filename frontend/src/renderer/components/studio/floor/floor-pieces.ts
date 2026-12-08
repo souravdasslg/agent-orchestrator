@@ -432,6 +432,24 @@ function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: Re
 }
 
 /**
+ * The floor while kicked-off jobs wait for work to start: the pen's holder
+ * keeps the floor before's state (its tag, without the pen) until then, as
+ * the kickoff boards switch the holder's tag as the pen appears.
+ */
+export function waitingForWork(floor: FloorModel, previous: FloorModel | undefined, waiting: ReadonlySet<string> | undefined): FloorModel {
+	if (!previous || !waiting?.size) return floor;
+	const holders = new Set(floor.islands.filter((island) => waiting.has(island.jobId) && island.pen).map((island) => island.pen!));
+	const was = new Map(previous.people.map((person) => [person.memberId, person]));
+	return {
+		...floor,
+		people: floor.people.map((person) => {
+			const before = holders.has(person.memberId) ? was.get(person.memberId) : undefined;
+			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: false } : person;
+		}),
+	};
+}
+
+/**
  * The floor while pens are being passed on: as Pass the Pen swaps them when the pen lands, the giver and the
  * receiver keep the floor before's state (their tags, "Next" included, typing and laptop glow) until then.
  */

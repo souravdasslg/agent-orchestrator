@@ -22,9 +22,9 @@ export type SceneAction =
 	 */
 	| { kind: "shipped"; jobId: string; slot: number; seats: Array<string | undefined>; actors: string[] }
 	/** An island goes once everyone at it has left (a shipped one after its confetti), and its row leaves the big screen. */
-	| { kind: "islandGone"; jobId: string; actors: string[] }
+	| { kind: "islandGone"; jobId: string; slot: number; actors: string[] }
 	/** A running job's island goes up with no kickoff (where one has just gone, after it), before its crew walks over. */
-	| { kind: "islandUp"; jobId: string; actors: string[] }
+	| { kind: "islandUp"; jobId: string; slot: number; actors: string[] }
 	/**
 	 * The user said yes: the plan goes up on the room's screen row by row,
 	 * then the room walks out one by one, whoever presents first, the table in
@@ -114,7 +114,7 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 	const fileIn = filesIn && captainFrom ? route(presentAt, captainFrom, obstacles)?.reverse() : undefined;
 	const presenter = fileIn ? captainId : room?.presenter;
 	if (room && kickedIsland) {
-		actions.push({ kind: "islandUp", jobId: kickedIsland.jobId, actors: [] });
+		actions.push({ kind: "islandUp", jobId: kickedIsland.jobId, slot: kickedIsland.slot, actors: [] });
 		if (fileIn && captainId) actions.push({ kind: "walk", memberId: captainId, path: fileIn, to: { kind: "room", jobId: room.jobId, at: "screen" }, actors: [captainId] });
 		const job = jobs.find((candidate) => candidate.id === kickedIsland.jobId);
 		actions.push({
@@ -131,6 +131,7 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 	// Islands that came up without a kickoff wait for any island that stood in their place to go; their crews move after them.
 	const up = next.islands.filter((island) => !stands(previous, island) && island.jobId !== kickedOff).map((island) => ({
 		jobId: island.jobId,
+		slot: island.slot,
 		crew: atIsland(next, island.jobId),
 		after: gone.filter((old) => ISLAND_SLOTS[old.slot].covers.some((place) => ISLAND_SLOTS[island.slot].covers.includes(place))).flatMap((old) => old.actors),
 	}));
@@ -201,8 +202,8 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 		for (const [waiter, on] of waitsFor) if (on === memberId && due(waiter) && (islandsPlayed || !joining.has(waiter))) play(waiter);
 	};
 	for (const memberId of moves.keys()) if (!joining.has(memberId) && due(memberId)) play(memberId);
-	for (const island of gone) actions.push({ kind: "islandGone", jobId: island.jobId, actors: island.actors });
-	for (const island of up) actions.push({ kind: "islandUp", jobId: island.jobId, actors: [...new Set([...island.crew, ...island.after])] });
+	for (const island of gone) actions.push({ kind: "islandGone", jobId: island.jobId, slot: island.slot, actors: island.actors });
+	for (const island of up) actions.push({ kind: "islandUp", jobId: island.jobId, slot: island.slot, actors: [...new Set([...island.crew, ...island.after])] });
 	islandsPlayed = true;
 	for (const memberId of moves.keys()) if (joining.has(memberId) && due(memberId)) play(memberId);
 	// Two trading places can't wait for each other: the first just goes.
