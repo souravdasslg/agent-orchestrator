@@ -1,6 +1,7 @@
 import { desktopPostHogEnabled } from "./main/posthog-policy";
 import { parseSharedArtifactLink } from "../../packages/shared/artifacts/shared-artifact-link";
 import { openSharedArtifact, SHARED_ARTIFACT_VIEWER_ORIGINS } from "./main/shared-artifact-window";
+import { registerStudioWindow } from "./main/studio-window"; // Fork addition (Crew)
 import { installDevRendererFraming } from "./main/dev-frame-ancestors";
 import type { SideCloseRequest, SideCloseState } from "./shared/side-close";
 import { SideCloseRecovery, type SideSnapshotCoverage } from "./main/side-close";
@@ -4538,6 +4539,13 @@ registerAgentLoginIpc({
 	ipcMain,
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
+});
+// Fork addition (Crew): the Studio window, a project's crew floor in a second window.
+registerStudioWindow({
+	ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK,
+	stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(),
+	mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow,
+	isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(),
 });
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
