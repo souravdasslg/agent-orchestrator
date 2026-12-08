@@ -275,4 +275,9 @@ var legacyActorlessUserCLICommands = map[string]struct{}{
 	"ao project orchestration set": {},
 	"ao smoke list":                {},
 	"ao smoke set":                 {},
+
+	// Fork addition (Crew).
+	"ao crew":       {},
+	"ao crew ls":    {},
+	"ao crew start": {},
 }
