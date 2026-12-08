@@ -5,8 +5,8 @@ import art from "../../../lib/studio/floor-art.json";
 import { floorMember, person, seatIsland } from "../../../lib/studio/floor-draw";
 import { blinkLoop } from "../../../lib/studio/floor-blinks";
 import { BOARD_CREW } from "../../../test/studio-fixtures";
-import { loopAt } from "../../../lib/studio/floor-keyframes";
-import { cutRuns, jumpClass, jumpLoop } from "./floor-layers";
+import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
+import { cutRuns, jumpClass, jumpLoop, movedAt } from "./floor-layers";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -96,5 +96,20 @@ describe("cutting a piece into runs", () => {
 		expect(moving.filter((name) => name === "sf-bug")).toHaveLength(1);
 		// Still runs only between moving ones.
 		expect(runs.some((run, index) => index > 0 && !run.moves && !runs[index - 1].moves)).toBe(false);
+	});
+});
+
+describe("a moving element at rest", () => {
+	it("is drawn with its own transform and opacity, as the boards draw it with animations off", () => {
+		const before: Matrix = [2, 0.5, -0.25, 1.5, 30.2, -7.1];
+		const after: Matrix = [0.4, 0.1, 0.3, 0.9, -3.3, 12.7];
+		const own: Loop = { period: 2, delay: 1, track: { base: { transform: "translate(3px, -4px) rotate(30deg) scale(1.5)", opacity: "0.35" }, keyframes: [{ offset: 0.5, easing: "linear", transform: "translateY(-9px)", opacity: "1" }] } };
+		for (const loop of [own, jumpLoop(2, 5), ...Object.values(art.loops.rules)] as Loop[]) {
+			const { base } = loop.track;
+			expect(movedAt({ loop, before, after }, null)).toEqual({
+				motion: multiply(multiply(before, matrixOf(parseTransform(base.transform))), after),
+				opacity: Number.parseFloat(base.opacity),
+			});
+		}
 	});
 });

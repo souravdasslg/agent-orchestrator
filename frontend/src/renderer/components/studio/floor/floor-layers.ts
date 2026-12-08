@@ -7,7 +7,7 @@
 // The floor's look is an illustration, an exception to DESIGN.md.
 import art from "../../../lib/studio/floor-art.json";
 import { blinkLoop } from "../../../lib/studio/floor-blinks";
-import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
+import { type Loop, loopAt, type Matrix, matrixOf, multiply } from "../../../lib/studio/floor-keyframes";
 import { SHIPPED } from "../../../lib/studio/floor-player";
 
 const LOOPS: ReadonlyArray<readonly [selector: string, loop: Loop]> = Object.entries(art.loops.rules);
@@ -15,7 +15,7 @@ const LOOPS: ReadonlyArray<readonly [selector: string, loop: Loop]> = Object.ent
 /** What a group acts on as a whole: cut open, it would act on each run apart. */
 const WHOLE = ["opacity", "filter", "mask", "clip-path", "style"];
 
-export interface Run {
+interface Run {
 	/** Its SVG, in board px, inside whatever groups its elements sit in. */
 	svg: string;
 	/** For a run that moves: its one element, and the boards' loop that moves it. */
@@ -68,7 +68,7 @@ export function cutRuns(root: Element): Run[] {
 		// Groups alone paint nothing.
 		if (!order.slice(from, to).some((element) => element.localName !== "g")) return;
 		const svg = [...root.children].map((child) => cut(child, from, to)?.outerHTML ?? "").join("");
-		runs.push(moves ? { svg, moves } : { svg });
+		runs.push({ svg, moves });
 	};
 	let from = 0;
 	for (const [index, element] of order.entries()) {
@@ -119,7 +119,6 @@ export interface Mover {
 export function moverOf(element: Element, loop: Loop): Mover {
 	const ctm = (element as SVGGraphicsElement).getCTM();
 	if (!ctm) throw new Error("floor art: a moving element that isn't laid out");
-	const inverse = ctm.inverse();
 	let origin: readonly [number, number] = [0, 0];
 	if (loop.origin) {
 		if (loop.box !== "fill-box") throw new Error(`floor art: a transform-origin the floor doesn't place: ${loop.box ?? "view-box"} ${loop.origin}`);
@@ -128,13 +127,11 @@ export function moverOf(element: Element, loop: Loop): Mover {
 		const at = (token: string, start: number, size: number) => start + (token.endsWith("%") ? (Number.parseFloat(token) / 100) * size : Number.parseFloat(token));
 		origin = [at(x, box.x, box.width), at(y, box.y, box.height)];
 	}
-	const [ox, oy] = origin;
-	return {
-		loop,
-		before: multiply([ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f], [1, 0, 0, 1, ox, oy]),
-		after: multiply([1, 0, 0, 1, -ox, -oy], [inverse.a, inverse.b, inverse.c, inverse.d, inverse.e, inverse.f]),
-	};
+	const before = ctm.translate(...origin);
+	return { loop, before: matrixFrom(before), after: matrixFrom(before.inverse()) };
 }
+
+const matrixFrom = ({ a, b, c, d, e, f }: DOMMatrix): Matrix => [a, b, c, d, e, f];
 
 /**
  * How a moving element is drawn `seconds` into the floor's clock: its loop's
@@ -142,7 +139,7 @@ export function moverOf(element: Element, loop: Loop): Mover {
  * reduced motion) as the board draws it with its animations off.
  */
 export function movedAt({ loop, before, after }: Mover, seconds: number | null): { motion: Matrix; opacity: number } {
-	const { base } = loop.track;
-	const transform = seconds === null ? parseTransform(base.transform) : loopAt(loop, "transform", seconds);
-	return { motion: multiply(multiply(before, matrixOf(transform)), after), opacity: seconds === null ? Number.parseFloat(base.opacity) : loopAt(loop, "opacity", seconds) };
+	// Before its delay a loop gives the element's own values.
+	const t = seconds ?? -Infinity;
+	return { motion: multiply(multiply(before, matrixOf(loopAt(loop, "transform", t))), after), opacity: loopAt(loop, "opacity", t) };
 }
