@@ -1,0 +1,139 @@
+// Fork addition (Crew). What the Studio floor plays between two moments:
+// the last floor, the new one, and the room messages posted in between
+// become a queue of scene actions. Each action names its actors; a player
+// starts an action once none of its actors is busy, so a member does one
+// thing at a time. A hidden window or reduced motion plays nothing: the
+// floor simply shows the new moment.
+import type { CrewJob, CrewRoomMessage } from "../../types/crew";
+import { CORRIDOR, layoutFloor, type GridPoint } from "./floor-layout";
+import type { FloorModel, FloorPlace } from "./floor-model";
+import { obstaclesFor, route } from "./floor-paths";
+
+export type SceneAction =
+	/** A Crew job ended with a PR: confetti over its island before anyone leaves it. */
+	| { kind: "shipped"; jobId: string; actors: string[] }
+	/** The user said yes: the plan goes up on the room's screen before the crew walks out. */
+	| { kind: "kickoff"; jobId: string; actors: string[] }
+	/** A member walks to their new place along the route. */
+	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[] }
+	/** A member is at their new place with no walk: no board walks between those places. */
+	| { kind: "arrive"; memberId: string; to: FloorPlace; actors: string[] }
+	/** An @mention flies as a paper plane from the author to the member named. */
+	| { kind: "plane"; from: string; to: string; jobId: string; actors: string[] }
+	/** A handoff: the giver carries the pen over and walks back; without a route, the pen just moves. */
+	| { kind: "pen"; from: string; to: string; jobId: string; path?: GridPoint[]; actors: string[] }
+	/** A plan reached your desk: the Captain rings the bell. */
+	| { kind: "bell"; jobId: string; actors: string[] };
+
+/** Planes in the air at once; a busy room sends only its newest. */
+export const MAX_PLANES = 3;
+
+export interface DirectorInput {
+	previous?: FloorModel;
+	next: FloorModel;
+	/** The project's jobs now, to tell a shipped job from a cancelled one. */
+	jobs: readonly CrewJob[];
+	/** Room messages posted since the previous floor, any job, oldest first. */
+	messages: readonly CrewRoomMessage[];
+	/** The window is hidden or the user asked for reduced motion: nothing plays. */
+	still: boolean;
+}
+
+export function direct({ previous, next, jobs, messages, still }: DirectorInput): SceneAction[] {
+	if (!previous || still) return [];
+	const before = pointsOf(previous);
+	const after = pointsOf(next);
+	const obstacles = obstaclesFor(islandsOf(previous, next));
+	const actions: SceneAction[] = [];
+	const onFloor = new Set(next.people.map((person) => person.memberId));
+
+	// Messages first, in the order they were posted.
+	const planes: Array<Extract<SceneAction, { kind: "plane" }>> = [];
+	for (const message of messages) {
+		if (message.author.kind !== "member") continue;
+		const author = message.author.memberId;
+		if (message.kind === "handoff" && message.handoff && onFloor.has(author) && onFloor.has(message.handoff.toId)) {
+			actions.push(penCarry(author, message.handoff.toId, message.jobId, before, obstacles));
+			continue;
+		}
+		if (message.kind !== "post") continue;
+		for (const to of message.mentions) {
+			if (to === author || !onFloor.has(author) || !onFloor.has(to)) continue;
+			const repeat = planes.findIndex((plane) => plane.from === author && plane.to === to);
+			if (repeat >= 0) planes.splice(repeat, 1);
+			planes.push({ kind: "plane", from: author, to, jobId: message.jobId, actors: [author] });
+		}
+	}
+	actions.push(...planes.slice(-MAX_PLANES));
+
+	// Islands that emptied because their job shipped celebrate before anyone leaves.
+	const nextIslands = new Set(next.islands.map((island) => island.jobId));
+	for (const island of previous.islands) {
+		if (nextIslands.has(island.jobId)) continue;
+		if (jobs.find((job) => job.id === island.jobId)?.phase !== "done") continue;
+		actions.push({ kind: "shipped", jobId: island.jobId, actors: atIsland(previous, island.jobId) });
+	}
+
+	// A plan approved: it goes up on the screen, then the room walks out.
+	for (const message of messages) {
+		if (message.kind !== "approval" || !previous.room || previous.room.jobId !== message.jobId) continue;
+		const room = previous.room;
+		actions.push({ kind: "kickoff", jobId: message.jobId, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
+	}
+
+	// Everyone whose place changed walks there, or arrives if no board walks that way.
+	for (const person of next.people) {
+		const from = before.get(person.memberId);
+		const to = after.get(person.memberId);
+		const was = previous.people.find((candidate) => candidate.memberId === person.memberId)?.place;
+		if (was && samePlace(was, person.place)) continue;
+		const path = from && to ? route(from, to, obstacles) : undefined;
+		actions.push(path
+			? { kind: "walk", memberId: person.memberId, path, to: person.place, actors: [person.memberId] }
+			: { kind: "arrive", memberId: person.memberId, to: person.place, actors: [person.memberId] });
+	}
+
+	// A plan that just reached your desk: the bell, once the Captain is there.
+	if (next.planJobId && next.planJobId !== previous.planJobId) {
+		const carrier = next.people.find((person) => person.place.kind === "yourDesk")?.memberId;
+		actions.push({ kind: "bell", jobId: next.planJobId, actors: carrier ? [carrier] : [] });
+	}
+	return actions;
+}
+
+function pointsOf(floor: FloorModel): Map<string, GridPoint> {
+	return new Map(layoutFloor(floor).people.map((person) => [person.memberId, person.at]));
+}
+
+/** The islands standing during the change: the ones leaving are still there while people walk away. */
+function islandsOf(previous: FloorModel, next: FloorModel): Array<{ slot: number; desks: number }> {
+	const bySlot = new Map<number, number>();
+	for (const island of [...previous.islands, ...next.islands]) bySlot.set(island.slot, Math.max(bySlot.get(island.slot) ?? 0, island.desks.length));
+	return [...bySlot].map(([slot, desks]) => ({ slot, desks }));
+}
+
+function atIsland(floor: FloorModel, jobId: string): string[] {
+	return floor.people.filter((person) => person.place.kind === "island" && person.place.jobId === jobId).map((person) => person.memberId);
+}
+
+/** The giver walks the corridor to just past the receiver's desk, as on the passing-the-pen board, and back. */
+function penCarry(from: string, to: string, jobId: string, points: Map<string, GridPoint>, obstacles: ReturnType<typeof obstaclesFor>): SceneAction {
+	const start = points.get(from);
+	const receiver = points.get(to);
+	const there = start && receiver ? route(start, [receiver[0] + 0.15, CORRIDOR], obstacles) : undefined;
+	const path = there && [...there, ...there.slice(0, -1).reverse()];
+	return { kind: "pen", from, to, jobId, path, actors: [from] };
+}
+
+function samePlace(a: FloorPlace, b: FloorPlace): boolean {
+	switch (a.kind) {
+		case "island":
+			return b.kind === "island" && a.jobId === b.jobId && a.slot === b.slot && a.desk === b.desk;
+		case "room":
+			return b.kind === "room" && a.jobId === b.jobId && a.at === b.at;
+		case "yourDesk":
+			return b.kind === "yourDesk" && a.jobId === b.jobId;
+		case "lounge":
+			return b.kind === "lounge";
+	}
+}

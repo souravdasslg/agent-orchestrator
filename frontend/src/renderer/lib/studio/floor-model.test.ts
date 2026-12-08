@@ -1,50 +1,11 @@
 // Fork addition (Crew). Each approved floor board as a case: the jobs and
 // seats the board shows in, the places and desks the board draws out.
 import { describe, expect, it } from "vitest";
-import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask } from "../../types/crew";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
+import { BOARD_CREW, BUSY_CREW, darkModeJob as darkMode, floorJob as job, floorTasks as tasks } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
 import { buildFloor, type FloorModel, type FloorPlace } from "./floor-model";
 import { layoutFloor } from "./floor-layout";
-
-const member = (id: string, name: string): CrewMember => ({ id, name, role: "member", look: "gold.planner", description: "", instructions: "", callWhen: [], access: "reads" });
-const [captain, designer, builder, qa, reviewer] = DEFAULT_CREW;
-const pm = member("pm", "PM");
-/** The boards' crew: the PM sits first at the island, then the five defaults' members. */
-const BOARD_CREW: CrewMember[] = [captain, pm, designer, builder, qa, reviewer];
-const BUSY_CREW: CrewMember[] = [...BOARD_CREW, member("writer", "Writer"), member("data", "Data")];
-
-type SeatSpec = CrewSeatState | Partial<CrewSeat>;
-
-function job(id: string, phase: CrewJob["phase"], day: number, seats: Record<string, SeatSpec>, extra: Partial<CrewJob> = {}): CrewJob {
-	const stamp = `2026-12-0${day}T10:00:00.000Z`;
-	return {
-		id,
-		projectId: "ao-demo",
-		title: id,
-		input: { text: id, links: [] },
-		phase,
-		seats: Object.entries(seats).map(([memberId, spec]) => ({ memberId, ...(typeof spec === "string" ? { state: spec } : { state: "idle" as const, ...spec }) })),
-		tasks: [],
-		branch: `crew/${id}`,
-		latestSequence: 0,
-		createdAt: stamp,
-		updatedAt: stamp,
-		...extra,
-	};
-}
-
-function tasks(jobId: string, list: Array<[string, string, CrewTask["state"]]>): CrewTask[] {
-	return list.map(([title, assigneeId, state], index) => ({ id: `${jobId}-t${index}`, jobId, title, assigneeId, state, updatedAt: "2026-12-01T10:00:00.000Z" }));
-}
-
-/** Dark mode at work, as on the at-work board: the Builder holds the pen, QA is next, the Reviewer is called last. */
-const darkMode = (extraSeats: Record<string, SeatSpec> = {}) => job("dark-mode", "running", 1, {
-	captain: "working", pm: "idle", designer: "done", builder: "working", qa: "idle", reviewer: { standby: true }, ...extraSeats,
-}, {
-	pen: "builder",
-	tasks: tasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "in_progress"], ["Tests", "qa", "pending"], ["Review", "reviewer", "pending"]]),
-});
 
 const placeOf = (floor: FloorModel, id: string) => floor.people.find((person) => person.memberId === id)?.place;
 const desksOf = (floor: FloorModel, jobId: string) => {
