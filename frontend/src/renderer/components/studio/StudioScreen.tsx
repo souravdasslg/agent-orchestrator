@@ -24,12 +24,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Input } from "../ui/input";
 import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import "./studio.css";
 
 /** The floor itself, with Three.js: loaded only when Studio opens. */
 const StudioFloor = lazy(() => import("./floor/StudioFloor"));
 
-export type StudioMode = "main" | "window";
+type StudioMode = "main" | "window";
 
 /** The macOS traffic lights sit over the bar, as over a full-screen artifact (SessionArtifactsView). */
 const MAC_HEADER_CLASS = "min-h-traffic-light-clearance pl-(--size-titlebar-cluster-left) [html[data-native-fullscreen]_&]:min-h-9 [html[data-native-fullscreen]_&]:pl-1";
@@ -98,7 +99,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 				</div>
 			</header>
 			{/* Only a list for screen readers: clicks go through to the floor's plan card. */}
-			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor">
+			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor" style={FLOOR_CSS_VARS}>
 				<FloorPeopleList floor={floor} jobs={jobs} members={members} />
 			</div>
 			<footer className="relative flex h-16 shrink-0 items-center gap-4 border-t border-border bg-background px-4">

@@ -452,8 +452,29 @@ test.describe("Studio floor soak", () => {
 			await caughtUp(why);
 		}
 
-		/** The settled floor's HTML (which shows the floor the player last moved to) against the engine's jobs and crew. */
+		/**
+		 * The settled floor against the engine. When it is behind, a picture of it, then the same check every
+		 * 2 s for up to a minute, so the report says whether the floor was slow or stuck.
+		 */
 		async function caughtUp(why: string) {
+			const { problems, inChip } = await behind();
+			if (inChip > 0) counters.inChip += 1;
+			if (problems.length === 0) return;
+			const shot = `behind-${counters.settleChecks}.png`;
+			await page.screenshot({ path: join(outDir, shot) });
+			let later = "still behind a minute later";
+			for (let waited = 2; waited <= 60; waited += 2) {
+				await pause(2000);
+				if ((await behind()).problems.length === 0) {
+					later = `caught up ${waited} s later`;
+					break;
+				}
+			}
+			fail("floor behind the engine", `${why}: ${problems.join("; ")} (${later}; ${shot})`);
+		}
+
+		/** What the floor's HTML (which shows the floor the player last moved to) gets wrong against the engine's jobs and crew. */
+		async function behind(): Promise<{ problems: string[]; inChip: number }> {
 			const snapshot = await engine.snapshot();
 			const shown = await page.evaluate(() => {
 				const root = document.querySelector('[data-testid="studio-floor-stage"]');
@@ -487,7 +508,6 @@ test.describe("Studio floor soak", () => {
 			const unexplained = missing.filter((id) => !inChip.includes(id));
 			if (extra.length > 0 || unexplained.length > 0) problems.push(`tags ${JSON.stringify([...shown.tags].sort())} for crew ${JSON.stringify([...memberIds].sort())}`);
 			if (shown.chip !== inChip.length) problems.push(`${shown.chip} faces in the lounge's chip for ${inChip.length} members without a spot (${inChip.join(", ")})`);
-			if (inChip.length > 0) counters.inChip += 1;
 			const running = snapshot.jobs.filter((job) => job.phase === "running");
 			const islands = shown.labels.filter((label) => label.island);
 			for (const label of islands) if (!running.some((job) => job.title === label.title)) problems.push(`an island for "${label.title}", which isn't running`);
@@ -505,7 +525,7 @@ test.describe("Studio floor soak", () => {
 			}
 			const holders = new Set(running.flatMap((job) => (job.pen ? [job.pen] : [])));
 			for (const pen of shown.pens) if (!holders.has(pen)) problems.push(`${pen} shows the pen but holds none`);
-			if (problems.length > 0) fail("floor behind the engine", `${why}: ${problems.join("; ")}`);
+			return { problems, inChip: inChip.length };
 		}
 
 		async function gc() {

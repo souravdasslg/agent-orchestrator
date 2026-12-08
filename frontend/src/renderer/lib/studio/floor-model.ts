@@ -32,9 +32,9 @@ export interface FloorPerson {
 }
 
 /** Whether a desk's owner sits at it, is somewhere else on the floor (their face shows faded), or is in the lounge (it waits empty). */
-export type DeskOccupant = "here" | "away" | "empty";
+type DeskOccupant = "here" | "away" | "empty";
 
-export interface FloorDesk {
+interface FloorDesk {
 	memberId: string;
 	occupant: DeskOccupant;
 }
@@ -49,7 +49,7 @@ export interface FloorIsland {
 	pen?: string;
 }
 
-export interface FloorRoom {
+interface FloorRoom {
 	jobId: string;
 	phase: "planning" | "awaiting_approval";
 	steps: string[];

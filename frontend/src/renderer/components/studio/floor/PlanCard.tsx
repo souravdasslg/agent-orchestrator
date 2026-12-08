@@ -8,6 +8,7 @@
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useApproveCrewPlan } from "../../../hooks/useCrew";
+import { PAPER } from "../../../lib/studio/floor-colors";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
 
@@ -65,7 +66,7 @@ function Face({ member, size, ring }: { member: CrewMember; size: number; ring?:
 	return (
 		<span
 			className="studio-plan-face"
-			style={{ width: size, height: size, borderRadius: Math.max(3, Math.floor(size / 4)), boxShadow: ring ? "0 0 0 2px #f2eee4" : undefined }}
+			style={{ width: size, height: size, borderRadius: Math.max(3, Math.floor(size / 4)), boxShadow: ring ? `0 0 0 2px ${PAPER}` : undefined }}
 		>
 			<CrewFace member={member} />
 		</span>

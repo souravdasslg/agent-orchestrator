@@ -5,6 +5,7 @@
 // planes, read from every board's plane()) give the flight for their lengths,
 // and a throw between two of their lengths takes the time between theirs.
 import art from "./floor-art.json";
+import { HEAD_ABOVE_HIP, STAND_HIP } from "./floor-draw";
 import { type GridPoint, iso, onSofa, type Pose } from "./floor-layout";
 
 /** How high a sofa seat is, in board px: the boards seat sofa members on it. */
@@ -17,7 +18,7 @@ export function headTop(at: GridPoint, pose: Pose): GridPoint {
 		return [x, y - 80];
 	}
 	const [x, y] = iso(at);
-	return [x, y - (pose === "stand" ? 18 : 0) - 54 - 13];
+	return [x, y - (pose === "stand" ? STAND_HIP : 0) - HEAD_ABOVE_HIP - 13];
 }
 
 /** Where a member stands for a throw: a grid point and a pose. */

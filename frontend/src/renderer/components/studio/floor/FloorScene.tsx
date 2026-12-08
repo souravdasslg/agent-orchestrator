@@ -9,7 +9,7 @@
 // and the furniture in front are plain SVG under and over it (StudioFloor).
 // The floor's look is an illustration, an exception to DESIGN.md.
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Matrix } from "../../../lib/studio/floor-keyframes";
 import { cutRuns, type Mover, movedAt, moverOf } from "./floor-layers";
@@ -76,9 +76,32 @@ export default function FloorScene({ pieces, scale, clock }: FloorSceneProps) {
 		>
 			<Wake />
 			<GlassSort walls={walls} />
-			{pieces.map((piece) => <Piece key={piece.key} piece={piece} scale={scale} clock={clock} />)}
+			<Pieces pieces={pieces} scale={scale} clock={clock} />
 		</Canvas>
 	);
+}
+
+/**
+ * The floor's pieces. Their pictures keep no copy once on the GPU, so when
+ * the WebGL context is lost (a GPU reset, the system waking) every piece
+ * drops its pictures and draws them again, to upload once the context is back.
+ */
+function Pieces({ pieces, scale, clock }: FloorSceneProps) {
+	const gl = useThree((state) => state.gl);
+	const invalidate = useThree((state) => state.invalidate);
+	const [generation, setGeneration] = useState(0);
+	useEffect(() => {
+		const canvas = gl.domElement;
+		const lost = () => setGeneration((count) => count + 1);
+		const restored = () => invalidate();
+		canvas.addEventListener("webglcontextlost", lost);
+		canvas.addEventListener("webglcontextrestored", restored);
+		return () => {
+			canvas.removeEventListener("webglcontextlost", lost);
+			canvas.removeEventListener("webglcontextrestored", restored);
+		};
+	}, [gl, invalidate]);
+	return pieces.map((piece) => <Piece key={piece.key} piece={piece} scale={scale} clock={clock} generation={generation} />);
 }
 
 /** Draws again when the page shows or the motion setting changes: the loops go on from the floor's clock, or come to rest. */
@@ -143,8 +166,14 @@ class Picture {
 	private readonly texture: THREE.CanvasTexture;
 	private laid = "";
 
-	constructor(readonly svg: string, readonly scale: number, readonly rect: BoardRect, canvas: HTMLCanvasElement, glass: boolean) {
+	constructor(readonly svg: string, readonly scale: number, readonly generation: number, readonly rect: BoardRect, canvas: HTMLCanvasElement, glass: boolean) {
 		this.texture = new THREE.CanvasTexture(canvas);
+		// Once on the GPU the picture needs no copy of its own: the canvas gives its pixels back.
+		this.texture.onUpdate = () => {
+			canvas.width = 0;
+			canvas.height = 0;
+			this.texture.onUpdate = null;
+		};
 		this.texture.minFilter = THREE.LinearFilter;
 		this.texture.magFilter = THREE.LinearFilter;
 		this.texture.generateMipmaps = false;
@@ -210,7 +239,7 @@ class Picture {
  * three.js sorts them among other see-through things as one. A new drawing
  * swaps in whole once all its pictures are ready, keeping those it shares.
  */
-function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; clock: number }) {
+function Piece({ piece, scale, clock, generation }: { piece: FloorPiece; scale: number; clock: number; generation: number }) {
 	const invalidate = useThree((state) => state.invalidate);
 	const group = useMemo(() => new THREE.Group(), []);
 	const pictures = useRef<Picture[]>([]);
@@ -253,6 +282,11 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 
 	useEffect(() => {
 		let current = true;
+		if (pictures.current.some((picture) => picture.generation !== generation)) {
+			group.clear();
+			for (const picture of pictures.current) picture.dispose();
+			pictures.current = [];
+		}
 		const spare = new Map<string, Picture[]>();
 		for (const picture of pictures.current) if (picture.scale === scale) spare.set(picture.svg, [...(spare.get(picture.svg) ?? []), picture]);
 		const fresh: Picture[] = [];
@@ -261,7 +295,7 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 			if (kept) return kept;
 			const raster: Raster | undefined = await rasterize(svg, scale);
 			if (!raster) return undefined;
-			const picture = new Picture(svg, scale, raster.rect, raster.canvas, glass);
+			const picture = new Picture(svg, scale, generation, raster.rect, raster.canvas, glass);
 			fresh.push(picture);
 			return picture;
 		})).then((made) => {
@@ -286,7 +320,7 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 		return () => {
 			current = false;
 		};
-	}, [runs, scale, glass]);
+	}, [runs, scale, glass, generation]);
 	// layAll and place read the latest piece through a ref.
 	useLayoutEffect(layAll, [normal.x, normal.y, normal.z, offset, piece.opacity]);
 	useLayoutEffect(place, [gx, gy, lift]);

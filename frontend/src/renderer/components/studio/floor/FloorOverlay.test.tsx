@@ -27,7 +27,7 @@ describe("the floor's tags", () => {
 		const chip = container.querySelector<HTMLElement>(".studio-chip");
 		const [x, y] = iso(boards.lounge.chip as unknown as GridPoint);
 		expect(chip?.style.left).toBe(`${Math.round(x)}px`);
-		expect(chip?.style.top).toBe(`${Math.round(y - 4)}px`);
+		expect(chip?.style.top).toBe(`${Math.round(y + 17)}px`);
 		expect(chip?.querySelectorAll("[data-crew-face]")).toHaveLength(layout.unplaced.length);
 		expect(chip?.textContent).toBe(`+${layout.unplaced.length}`);
 	});

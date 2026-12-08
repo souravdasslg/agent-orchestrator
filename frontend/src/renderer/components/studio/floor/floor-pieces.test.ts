@@ -4,14 +4,15 @@
 // sizes.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
-import { dash, fixed, floorMember, penObject, penSpot, person, PLAN_HELD, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
-import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
+import { dash, floorMember, penObject, penSpot, person, PLAN_HELD, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import { fixed } from "../../../lib/studio/py-number";
+import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
-import { alongGx, card } from "./floor-stage";
+import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
 const CHAR_PX = 5;
@@ -54,7 +55,7 @@ describe("the floor's drawing", () => {
 		// The Reviewer, called last, is on the sofa: in the back layer, not a card.
 		expect(drawing.pieces.some((piece) => piece.key === "person-reviewer")).toBe(false);
 		expect(drawing.back).toContain("fl-blink-reviewer");
-		expect(drawing.pieces.find((piece) => piece.key === "person-qa")).toMatchObject({ plane: card(0, 0), at: [9.6, 3, 2] });
+		expect(drawing.pieces.find((piece) => piece.key === "person-qa")).toMatchObject({ plane: CARD, at: [9.6, 3, 2] });
 		// QA left their desk: the island draws it without them.
 		const island = drawing.pieces.find((piece) => piece.key.startsWith("island-"));
 		expect(island?.svg).not.toContain("fl-blink-qa");

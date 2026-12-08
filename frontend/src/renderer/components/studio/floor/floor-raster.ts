@@ -2,7 +2,9 @@
 // Studio floor's scene: Chromium measures where the piece lies on the board
 // and draws it, at the scale the floor is shown, into a canvas the scene uses
 // as a texture. The boards' text takes the system font, as on the boards.
+import { svgDataUrl } from "../../../lib/image-files";
 import art from "../../../lib/studio/floor-art.json";
+import { BOARD_FONT } from "../../../lib/studio/floor-colors";
 import { FRAME } from "./floor-stage";
 
 /** A rectangle on the board, in board px: x, y, width, height. */
@@ -16,7 +18,7 @@ export interface Raster {
 
 /** Room around a piece's own box for strokes, blurs and soft shadows. */
 const MARGIN = 12;
-const FONT = '<style>text{font-family:-apple-system,BlinkMacSystemFont,"Geist","Helvetica Neue",sans-serif}</style>';
+const FONT = `<style>text{font-family:${BOARD_FONT}}</style>`;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 let measurer: SVGSVGElement | undefined;
@@ -48,7 +50,7 @@ export function measure(inner: string): BoardRect | undefined {
 }
 
 /** The SVG document for a fragment, cropped to a board rectangle and drawn at scale device px per board px. */
-export function svgDocument(inner: string, rect: BoardRect, scale: number): string {
+function svgDocument(inner: string, rect: BoardRect, scale: number): string {
 	const [x, y, w, h] = rect;
 	return `<svg xmlns="${SVG_NS}" viewBox="${x} ${y} ${w} ${h}" width="${Math.round(w * scale)}" height="${Math.round(h * scale)}">${FONT}${art.defs}${inner}</svg>`;
 }
@@ -58,7 +60,7 @@ export async function rasterize(inner: string, scale: number): Promise<Raster | 
 	const rect = measure(inner);
 	if (!rect) return undefined;
 	const image = new Image();
-	image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgDocument(inner, rect, scale))}`;
+	image.src = svgDataUrl(svgDocument(inner, rect, scale));
 	await image.decode();
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.round(rect[2] * scale);

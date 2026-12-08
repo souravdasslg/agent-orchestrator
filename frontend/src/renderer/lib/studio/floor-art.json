@@ -1,16 +1,6 @@
 {
  "frame": {
-  "width": 1440,
-  "height": 900,
-  "background": "#131216",
-  "origin": [
-   624,
-   220
-  ],
-  "unit": [
-   48,
-   24
-  ]
+  "background": "#131216"
  },
  "defs": "<defs>\n<radialGradient id=\"sf-pool\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" stop-color=\"#ffdca0\" stop-opacity=\"0.55\"></stop><stop offset=\"60%\" stop-color=\"#ffcf87\" stop-opacity=\"0.16\"></stop><stop offset=\"100%\" stop-color=\"#ffcf87\" stop-opacity=\"0\"></stop></radialGradient>\n<radialGradient id=\"sf-floorshadow\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" stop-color=\"#000\" stop-opacity=\"0.55\"></stop><stop offset=\"100%\" stop-color=\"#000\" stop-opacity=\"0\"></stop></radialGradient>\n<linearGradient id=\"sf-cone\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#ffe2ad\" stop-opacity=\"0.30\"></stop><stop offset=\"100%\" stop-color=\"#ffe2ad\" stop-opacity=\"0\"></stop></linearGradient>\n<linearGradient id=\"sf-sky\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#1b2440\"></stop><stop offset=\"100%\" stop-color=\"#2b3352\"></stop></linearGradient>\n<filter id=\"sf-blur\" x=\"-30%\" y=\"-80%\" width=\"160%\" height=\"260%\"><feGaussianBlur stdDeviation=\"3\"></feGaussianBlur></filter>\n<radialGradient id=\"sf-spot\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" stop-color=\"#000\" stop-opacity=\"0\"></stop><stop offset=\"55%\" stop-color=\"#000\" stop-opacity=\"0\"></stop><stop offset=\"100%\" stop-color=\"#000\" stop-opacity=\"0.5\"></stop></radialGradient>\n</defs>",
  "back": {

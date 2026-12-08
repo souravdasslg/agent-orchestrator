@@ -10,26 +10,34 @@ import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
 import boards from "../../../lib/studio/floor-boards.json";
 import { type BubbleMoment, type BubbleNow, bubbleSpot, fitBubble, postStyle } from "../../../lib/studio/floor-bubbles";
-import { seatGx } from "../../../lib/studio/floor-draw";
+import { AMBER, BLUE, MUTED } from "../../../lib/studio/floor-colors";
 import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson } from "../../../lib/studio/floor-model";
 import { headTop } from "./floor-pieces";
 
 const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z";
 
-/** Where a job's label stands, in board px: over the task wall for the first row, on the floor in front of a second-row island. */
-export function labelAt(island: FloorIsland): GridPoint {
-	if (island.slot === 0) return iso([6.0, 0], 172);
+/**
+ * Where a job's label stands in a slot, in board px, when the boards fix it:
+ * over the task wall for the first row; for the second row's right half
+ * (two desks at most), on the left, clear of your desk.
+ */
+const FIXED_LABELS: Readonly<Partial<Record<number, GridPoint>>> = { 0: iso([6.0, 0], 172), 2: [640, 606] };
+
+/** Where a job's label stands, in board px: as fixed for its slot, or on the floor in front of its island. */
+function labelAt(island: FloorIsland): GridPoint {
+	const fixed = FIXED_LABELS[island.slot];
+	if (fixed) return fixed;
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
 	const { width, depth } = boards.desk;
-	// The second row's right half with two desks or fewer: its label sits left, clear of your desk.
-	if (corner === ISLAND_SLOTS[2].corner && island.desks.length <= 2) return [640, 606];
-	const [x, y] = iso([(corner + seatGx(corner, island.desks.length - 1) + width / 2) / 2, edge + depth / 2]);
+	const [x, y] = iso([(corner + deskSeat(island.slot, island.desks.length - 1)[0] + width / 2) / 2, edge + depth / 2]);
 	return [x, y + 91];
 }
 
 /** The room's label, over its screen. */
 const ROOM_LABEL = iso([11.95, 0], 166);
+/** Where the "You" tag over your desk stands. */
+const YOU = iso([10.45, 9.28], 34);
 /** Where the lounge's chip stands, for members past its spots. */
 const CHIP = iso(boards.lounge.chip as unknown as GridPoint);
 
@@ -50,7 +58,6 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const jobOf = (jobId: string) => jobs.find((job) => job.id === jobId);
 	const people = new Map(floor.people.map((person) => [person.memberId, person]));
-	const [youX, youY] = iso([10.45, 9.28], 34);
 	return (
 		<div className="pointer-events-none absolute inset-0" aria-hidden="true">
 			{floor.islands.flatMap((island) => [
@@ -71,7 +78,7 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 				if (!member || !person) return null;
 				const [x, y] = headTop(at, pose);
 				return (
-					<div key={memberId} className="studio-tag" style={{ left: Math.round(x), top: Math.round(y - 21) }} data-floor-tag={memberId}>
+					<div key={memberId} className="studio-tag" style={{ left: Math.round(x), top: Math.round(y) }} data-floor-tag={memberId}>
 						<StateGlyph state={person.state} />
 						<span>{member.name}</span>
 						{person.holdsPen && (
@@ -108,7 +115,7 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 			)}
 			{layout.unplaced.length > 0 && (
 				// Past the lounge's spots: the rest as one chip by the lounge table, faces overlapped, as Edge-Big-Crew draws it.
-				<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] - 4) }}>
+				<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] + 17) }}>
 					<span className="inline-flex">
 						{layout.unplaced.flatMap((memberId) => byId.get(memberId) ?? []).map((member, index, shown) => (
 							<span key={member.id} className="studio-chip-face" style={{ marginLeft: index === 0 ? 0 : -5, zIndex: shown.length - index }}>
@@ -119,7 +126,7 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 					<span>+{layout.unplaced.length}</span>
 				</div>
 			)}
-			<div className="studio-tag" style={{ left: Math.round(youX), top: Math.round(youY - 30), padding: "0 9px" }}>
+			<div className="studio-tag studio-you" style={{ left: Math.round(YOU[0]), top: Math.round(YOU[1] - 9) }}>
 				<span>{t("studio.you")}</span>
 			</div>
 		</div>
@@ -142,15 +149,15 @@ function StateGlyph({ state }: { state: FloorPerson["state"] }) {
 		case "working":
 			return (
 				<svg className="studio-spin" width="11" height="11" viewBox="0 0 16 16">
-					<circle cx="8" cy="8" r="5.5" fill="none" stroke="#60a5fa" strokeWidth="1.8" strokeDasharray="2.4 2.1" />
+					<circle cx="8" cy="8" r="5.5" fill="none" stroke={BLUE} strokeWidth="1.8" strokeDasharray="2.4 2.1" />
 				</svg>
 			);
 		case "waiting":
-			return <span style={{ display: "inline-flex", width: 11, justifyContent: "center", color: "#f59e0b", fontSize: 12, fontWeight: 700, lineHeight: 1 }}>?</span>;
+			return <span style={{ display: "inline-flex", width: 11, justifyContent: "center", color: AMBER, fontSize: 12, fontWeight: 700, lineHeight: 1 }}>?</span>;
 		case "done":
 			return (
 				<svg width="11" height="11" viewBox="0 0 16 16">
-					<polyline points="3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="#a9a8a5" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+					<polyline points="3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke={MUTED} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
 				</svg>
 			);
 		default:

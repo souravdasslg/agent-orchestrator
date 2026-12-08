@@ -7,20 +7,22 @@
 // generator); people and islands are drawn by floor-draw.ts, a port of the
 // boards' drawing.
 import art from "../../../lib/studio/floor-art.json";
+import { PAPER } from "../../../lib/studio/floor-colors";
+import { fixed } from "../../../lib/studio/py-number";
 import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, MUG, PAPER, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatGx, seatIsland, tallDash,
+	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
-import { deskSeat, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
+import { deskSeat, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
 import { confettiFor, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import { jumpClass } from "./floor-layers";
-import { alongGx, alongGy, card } from "./floor-stage";
+import { alongGx, alongGy, CARD } from "./floor-stage";
 
 export interface FloorDrawing {
 	back: string;
@@ -184,7 +186,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			// Playing at the near handles: drawn over the table, as the quiet boards draw it.
 			player = person(member, ...iso(at), "stand");
 		} else {
-			cards.push({ key: `person-${memberId}`, svg: person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }), plane: card(0, 0), at: [at[0], at[1], lift] });
+			cards.push({ key: `person-${memberId}`, svg: person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }), plane: CARD, at: [at[0], at[1], lift] });
 		}
 	}
 	return {

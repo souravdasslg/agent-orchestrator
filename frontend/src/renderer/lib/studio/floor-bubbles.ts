@@ -11,7 +11,7 @@
 // the boards' generator). With reduced motion a bubble shows without its pop.
 import type { CrewRoomMessage } from "../../types/crew";
 import art from "./floor-art.json";
-import { type Track, transformCss, valueAt } from "./floor-keyframes";
+import { clamp01, type Track, transformCss, valueAt } from "./floor-keyframes";
 import { deskSeat, type GridPoint, onSofa, type Pose, samePoint } from "./floor-layout";
 import type { FloorPlace } from "./floor-model";
 import type { Playback } from "./floor-player";
@@ -69,7 +69,7 @@ export function goneAt(bubble: Bubble): number {
 export function bubbleAt(bubble: Bubble, now: number, reduced: boolean): { opacity: number; scale: string } {
 	const { seconds, pop, span } = timingOf(bubble);
 	const p = (now - bubble.at) / 1000 / seconds;
-	const opacity = Math.min(1, Math.max(0, valueAt(pop, "opacity", p) * (span ? valueAt(span, "opacity", p) : 1)));
+	const opacity = clamp01(valueAt(pop, "opacity", p) * (span ? valueAt(span, "opacity", p) : 1));
 	if (reduced) return { opacity: opacity > 0 ? 1 : 0, scale: "scale(1)" };
 	return { opacity, scale: transformCss(valueAt(pop, "transform", p)) };
 }
@@ -135,6 +135,9 @@ export function postStyle(place: FloorPlace | undefined, at: GridPoint, pose: Po
 	return atDesk || onSofa(at) ? "side" : "above";
 }
 
+/** A tag's height in board px, as studio.css draws .studio-tag. */
+const TAG_HEIGHT = 21;
+
 /** How wide the boards take a tag to draw (their tag_w), to set a bubble beside it. */
 export function tagWidth(name: string, pen: boolean, sub?: string): number {
 	let width = 14 + 11 + 5 + name.length * 6.6;
@@ -149,7 +152,7 @@ export function tagWidth(name: string, pen: boolean, sub?: string): number {
  * level with its middle.
  */
 export function bubbleSpot(style: BubbleStyle, says: Bubble["says"], [x, y]: GridPoint, tag: { name: string; pen: boolean; sub?: string }): { left: number; top: number; lead: string } {
-	if (style === "side") return { left: whole(x + tagWidth(tag.name, tag.pen, tag.sub) / 2 + 10), top: whole(y - 10.5), lead: art.bubbles.post.side.lead };
+	if (style === "side") return { left: whole(x + tagWidth(tag.name, tag.pen, tag.sub) / 2 + 10), top: whole(y - TAG_HEIGHT / 2), lead: art.bubbles.post.side.lead };
 	const { dx, dy, lead } = "post" in says ? art.bubbles.post.above : art.bubbles.moments[says.moment];
 	return { left: whole(x + dx), top: whole(y + dy), lead };
 }

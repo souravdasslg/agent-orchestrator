@@ -8,11 +8,10 @@
 // height on the board). The camera's right, up and toward-the-viewer axes are
 // orthonormal, so a board pixel and a depth along the view are a point.
 import * as THREE from "three";
-import art from "../../../lib/studio/floor-art.json";
+import boards from "../../../lib/studio/floor-boards.json";
 
-export const FRAME = { width: art.frame.width, height: art.frame.height };
-const [OX, OY] = art.frame.origin;
-const [U, V] = art.frame.unit;
+const { originX: OX, originY: OY, unitX: U, unitY: V, width, height } = boards.projection;
+export const FRAME = { width, height };
 
 /** Board px per world unit across the screen. */
 const S = Math.sqrt(2 * U * U);
@@ -34,7 +33,6 @@ const VERTICAL = new THREE.Vector3(0, 1, 0);
 
 /** The fixed camera: the board's frame exactly, whatever size the canvas is drawn at. */
 export function floorCamera(): THREE.OrthographicCamera {
-	const { width, height } = FRAME;
 	const camera = new THREE.OrthographicCamera(-width / 2 / S, width / 2 / S, height / 2 / S, -height / 2 / S, 0.1, 300);
 	const view = new THREE.Matrix4().set(
 		RIGHT.x, RIGHT.y, RIGHT.z, (OX - width / 2) / S,
@@ -72,19 +70,12 @@ export function alongGy(gx: number): Plane {
 	return through(new THREE.Vector3(1, 0, 0), world(gx, 0));
 }
 
-/** An upright card square to the view through a grid point: a person standing or sitting there. */
-export function card(gx: number, gy: number): Plane {
-	return through(new THREE.Vector3().crossVectors(RIGHT, VERTICAL), world(gx, gy));
-}
+/** An upright card square to the view through the grid's origin: a person, drawn there and moved to where they stand. */
+export const CARD: Plane = through(new THREE.Vector3().crossVectors(RIGHT, VERTICAL), world(0, 0));
 
 /** The point of a plane that board pixel (x, y) shows. */
 export function onPlane(x: number, y: number, plane: Plane): THREE.Vector3 {
 	const onScreen = RIGHT.clone().multiplyScalar((x - OX) / S).addScaledVector(UP, (OY - y) / S);
 	const along = (plane.offset - plane.normal.dot(onScreen)) / plane.normal.dot(TOWARD_VIEWER);
 	return onScreen.addScaledVector(TOWARD_VIEWER, along);
-}
-
-/** Where a world point shows on the board, in board px. */
-export function toBoard(point: THREE.Vector3): readonly [number, number] {
-	return [OX + S * RIGHT.dot(point), OY - S * UP.dot(point)];
 }

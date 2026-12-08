@@ -8,7 +8,7 @@
 // (floor-art.json's moments and loops), never retyped.
 
 /** One keyframe: when (0 to 1 of the track; the boards' resting frames may fall outside), its easing and what it sets. */
-export interface Keyframe {
+interface Keyframe {
 	offset: number;
 	easing: string;
 	transform?: string;
@@ -34,7 +34,12 @@ export interface Loop {
 }
 
 /** A transform list as numbers: each function's name and arguments, px and deg dropped. */
-export type TransformList = ReadonlyArray<readonly [name: string, args: readonly number[]]>;
+type TransformList = ReadonlyArray<readonly [name: string, args: readonly number[]]>;
+
+/** The value held between 0 and 1. */
+export function clamp01(value: number): number {
+	return Math.min(1, Math.max(0, value));
+}
 
 /** The value of `prop` at progress p (0 to 1) through the track. */
 export function valueAt(track: Track, prop: "opacity", p: number): number;
@@ -61,7 +66,7 @@ function value(track: Track, prop: "transform" | "opacity", p: number): number |
 	while (i > 0 && frames[i].offset > p) i--;
 	const from = frames[i];
 	const to = frames[i + 1];
-	const k = to.offset > from.offset ? easing(from.easing)(Math.min(1, Math.max(0, (p - from.offset) / (to.offset - from.offset)))) : 1;
+	const k = to.offset > from.offset ? easing(from.easing)(clamp01((p - from.offset) / (to.offset - from.offset))) : 1;
 	const a = parse(prop, from[prop]!);
 	const b = parse(prop, to[prop]!);
 	return typeof a === "number" && typeof b === "number" ? a + (b - a) * k : mix(a as TransformList, b as TransformList, k);

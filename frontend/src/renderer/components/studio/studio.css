@@ -2,6 +2,9 @@
  * Interface v2 its controls take the floating top bar's height and type
  * (styles.css, .center-panel-shell--floating-topbar), which the Studio, laid
  * over the whole window, sits outside of. */
+
+/* The floor's type and colours come from lib/studio/floor-colors.ts as --studio-floor-* variables on the floor's wrapper. */
+
 html[data-new-desktop-ui] .studio-bar {
 	--floating-topbar-height: calc(var(--size-topbar-primary) + 2 * (var(--size-center-panel-inset-mac) + 1px));
 	--floating-topbar-gap: calc(var(--space-2) + 1px);
@@ -28,7 +31,8 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
  * px inside the floor's stage, which scales with the window. */
 .studio-tag {
 	position: absolute;
-	transform: translateX(-50%);
+	/* A tag stands on its point: left and top give its bottom middle. */
+	transform: translate(-50%, -100%);
 	display: flex;
 	align-items: center;
 	gap: 5px;
@@ -38,11 +42,11 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	border-radius: 11px;
 	background: rgba(24, 23, 22, 0.88);
 	border: 1px solid rgba(255, 255, 255, 0.09);
-	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-family: var(--studio-floor-font);
 	font-size: 11px;
 	font-weight: 600;
 	line-height: 1;
-	color: #f6f5f4;
+	color: var(--studio-floor-fg);
 	white-space: nowrap;
 	-webkit-font-smoothing: antialiased;
 }
@@ -53,7 +57,6 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	border-radius: 6px;
 	background: #34322f;
 	color: #c9c7c3;
-	font-weight: 600;
 	font-size: 10px;
 }
 
@@ -66,8 +69,12 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	margin-right: -4px;
 	border-radius: 9px;
 	background: #fbf8f1;
-	color: #2b2a33;
+	color: var(--studio-floor-paper-ink);
 	box-shadow: 0 0 10px rgba(255, 250, 240, 0.55);
+}
+
+.studio-you {
+	padding: 0 9px;
 }
 
 .studio-chip {
@@ -119,7 +126,7 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 
 /* The floor's SVG layers take the boards' type. */
 .studio-floor-art text {
-	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-family: var(--studio-floor-font);
 }
 
 /* A job's title over its island or the room, with its branch or where its plan is. */
@@ -131,7 +138,7 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	align-items: center;
 	gap: 3px;
 	white-space: nowrap;
-	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-family: var(--studio-floor-font);
 	line-height: normal;
 	-webkit-font-smoothing: antialiased;
 }
@@ -139,12 +146,12 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 .studio-job-label-title {
 	font-size: 13px;
 	font-weight: 600;
-	color: #f6f5f4;
+	color: var(--studio-floor-fg);
 }
 
 .studio-job-label-sub {
 	font-size: 11px;
-	color: #a9a8a5;
+	color: var(--studio-floor-muted);
 }
 
 .studio-job-label-branch {
@@ -192,9 +199,9 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 .studio-bub,
 .studio-say {
 	position: absolute;
-	background: #f2eee4;
-	color: #2b2a33;
-	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	background: var(--studio-floor-paper);
+	color: var(--studio-floor-paper-ink);
+	font-family: var(--studio-floor-font);
 	font-size: 12px;
 	font-weight: 600;
 	line-height: 1.2;
@@ -222,7 +229,7 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	margin-top: -5px;
 	border-style: solid;
 	border-width: 5px 5px 5px 0;
-	border-color: transparent #f2eee4 transparent transparent;
+	border-color: transparent var(--studio-floor-paper) transparent transparent;
 }
 
 /* The plan card on the floor, as Your Yes lays it out: the plan on paper with
@@ -232,11 +239,11 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	box-sizing: border-box;
 	padding: 16px 18px 14px;
 	border-radius: 14px;
-	background: #f2eee4;
-	color: #2b2a33;
+	background: var(--studio-floor-paper);
+	color: var(--studio-floor-paper-ink);
 	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25);
 	pointer-events: auto;
-	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-family: var(--studio-floor-font);
 	-webkit-font-smoothing: antialiased;
 }
 
@@ -331,7 +338,7 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 }
 
 .studio-plan-actions button:focus-visible {
-	outline: 2px solid #60a5fa;
+	outline: 2px solid var(--studio-floor-blue);
 	outline-offset: 2px;
 }
 
@@ -343,11 +350,11 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 .studio-plan-change {
 	border: 1px solid #cfc6b4;
 	background: transparent;
-	color: #2b2a33;
+	color: var(--studio-floor-paper-ink);
 }
 
 .studio-plan-approve {
 	border: 0;
-	background: #2b2a33;
-	color: #f2eee4;
+	background: var(--studio-floor-paper-ink);
+	color: var(--studio-floor-paper);
 }

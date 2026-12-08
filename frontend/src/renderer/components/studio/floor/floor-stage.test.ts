@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { iso } from "../../../lib/studio/floor-layout";
-import { alongGx, alongGy, card, floorCamera, onPlane, toBoard, TOWARD_VIEWER, world } from "./floor-stage";
+import type * as THREE from "three";
+import { alongGx, alongGy, CARD, FRAME, floorCamera, onPlane, TOWARD_VIEWER, world } from "./floor-stage";
+
+/** Where a world point shows on the board, in board px, through the floor's own camera. */
+function toBoard(point: THREE.Vector3): readonly [number, number] {
+	const { x, y } = point.clone().project(floorCamera());
+	return [((x + 1) / 2) * FRAME.width, ((1 - y) / 2) * FRAME.height];
+}
 
 const close = (a: readonly number[], b: readonly number[]) => a.forEach((value, i) => expect(value).toBeCloseTo(b[i], 6));
 /** How near the viewer a world point is. */
@@ -14,7 +21,7 @@ describe("the floor's stage", () => {
 	});
 
 	it("puts a board pixel on a plane at a point that shows at that same pixel", () => {
-		for (const plane of [alongGx(3.95), alongGy(9.8), card(4.65, 3.05)]) {
+		for (const plane of [alongGx(3.95), alongGy(9.8), CARD]) {
 			for (const [x, y] of [[100, 200], [624, 220], [1300, 850]] as const) close(toBoard(onPlane(x, y, plane)), [x, y]);
 		}
 	});

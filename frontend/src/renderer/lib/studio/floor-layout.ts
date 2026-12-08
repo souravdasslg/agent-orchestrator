@@ -4,10 +4,11 @@
 // boards drew it. iso() turns a grid point into a board pixel.
 import boards from "./floor-boards.json";
 import type { FloorModel, FloorPlace } from "./floor-model";
+import { pyRound } from "./py-number";
 
 export type GridPoint = readonly [number, number];
 
-export interface IslandSlot {
+interface IslandSlot {
 	/** The near corner of the Captain's head desk. */
 	corner: number;
 	/** The back edge of the island's desks, where their chairs tuck in. */
@@ -31,7 +32,6 @@ export function foosballOut(standing: Iterable<number>): boolean {
 
 export const CORRIDOR = boards.corridor;
 export const ROOM = boards.room;
-export const FOOSBALL: GridPoint = [boards.foosball[0], boards.foosball[1]];
 
 /** A grid point on the board, at height z above the floor. */
 export function iso(point: GridPoint, z = 0): GridPoint {
@@ -40,18 +40,35 @@ export function iso(point: GridPoint, z = 0): GridPoint {
 	return [originX + (gx - gy) * unitX, originY + (gx + gy) * unitY - z];
 }
 
-/** Where a member sits at desk index of an island: in front of its back edge. */
-export function deskSeat(slot: number, index: number): GridPoint {
-	const island = ISLAND_SLOTS[slot];
-	const { firstOffset, step, chairBehind } = boards.desk;
-	return [round(island.corner + firstOffset + step * index), round(island.edge - chairBehind)];
+/** An island's place: the near corner (gx) of its Captain's head desk, and its desks' back edge (gy). */
+export type IslandRow = readonly [corner: number, edge: number];
+
+/** The centre (gx) of an island's desk index: past the head desk's corner, then one desk and its gap apart. */
+export function seatGx(corner: number, index: number): number {
+	return pyRound(corner + boards.desk.firstOffset + boards.desk.step * index, 2);
 }
 
-/** Where the Captain sits at the head of an island, looking along it. */
-export function headSeat(slot: number): GridPoint {
-	const island = ISLAND_SLOTS[slot];
+/** A member's chair behind their desk at gx. */
+export function chairOf(gx: number, edge: number): GridPoint {
+	return [gx, pyRound(edge - boards.desk.chairBehind, 2)];
+}
+
+/** The Captain's chair at the island's head, looking along it. */
+export function headChair([corner, edge]: IslandRow): GridPoint {
 	const [dx, dy] = boards.desk.headChair;
-	return [round(island.corner + dx), round(island.edge + dy)];
+	return [pyRound(corner + dx, 2), pyRound(edge + dy, 2)];
+}
+
+/** Where a member sits at desk index of an island: in front of its back edge. */
+export function deskSeat(slot: number, index: number): GridPoint {
+	const { corner, edge } = ISLAND_SLOTS[slot];
+	return chairOf(seatGx(corner, index), edge);
+}
+
+/** Where the Captain sits at the head of an island. */
+export function headSeat(slot: number): GridPoint {
+	const { corner, edge } = ISLAND_SLOTS[slot];
+	return headChair([corner, edge]);
 }
 
 /** A desk's footprint: [gx, gy, width along gx, depth along gy]. */
@@ -63,7 +80,7 @@ export function deskRect(slot: number, index: number): readonly [number, number,
 
 export type Pose = "sit" | "stand";
 
-export interface PlacedPerson {
+interface PlacedPerson {
 	memberId: string;
 	at: GridPoint;
 	pose: Pose;

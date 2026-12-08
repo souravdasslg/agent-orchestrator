@@ -6,12 +6,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BOT_COLORS } from "../bot-palette";
+import { escapeHtml } from "@pierre/words/html";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
 import {
-	apple, BOOK, chair, CLIPBOARD, dash, desk, domeLamp, domeLight, escapeXml, fixed, islandLamp, islandLight, FLOOR_BODIES, type FloorBody, floorBody, type FloorMember, floorMember, hands, handsAt, head, headsRow,
-	type IslandRow, laptop, type LaptopOptions, MUG, OPEN_BOOK, person, PLAN_HELD, pyFloat, pyRound, roomPlan, roomSteps, type ScreenRow, seatIsland,
+	apple, BOOK, chair, CLIPBOARD, dash, desk, FLOOR_BODIES, type FloorBody, floorBody, type FloorMember, floorMember, hands, handsAt, head, headsRow,
+	laptop, type LaptopOptions, MUG, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland,
 	type SeatIslandOptions, segments, type StepState, tallDash, type TallScreenRow, wallBoard, type WallOptions, type WallSticky,
 } from "./floor-draw";
+import type { IslandRow } from "./floor-layout";
+import { fixed, pyFloat, pyRound } from "./py-number";
 
 interface DrawCase {
 	fn: string;
@@ -19,38 +22,37 @@ interface DrawCase {
 	svg: string;
 }
 
+/** The default crew's QA, as the app keeps it. */
+const QA = DEFAULT_CREW[3];
+
 const CASES: DrawCase[] = JSON.parse(readFileSync(resolve(process.cwd(), "src/renderer/lib/studio/floor-draw.cases.json"), "utf8"));
 
-const HOLDING: Record<string, string> = { CLIPBOARD, PLAN_HELD, BOOK, MUG, OPEN_BOOK };
+const HOLDING: Record<string, string> = { CLIPBOARD, PLAN_HELD, BOOK, MUG };
 
 /** Each piece called with a case's arguments, in the generator's order. */
 const DRAW: Record<string, (args: never) => string> = {
 	fixed: ([value, digits]: [number, number]) => fixed(value, digits),
 	round: ([value, digits]: [number, number]) => pyFloat(pyRound(value, digits)),
-	person: ([member, x, y, pose, cls, innerCls, holding]: [FloorMember, number, number, "sit" | "stand", string, string, string]) =>
-		person(member, x, y, pose, { cls, innerCls, holding: holding ? HOLDING[holding] : "" }),
+	person: ([member, x, y, pose, cls, holding]: [FloorMember, number, number, "sit" | "stand", string, string]) =>
+		person(member, x, y, pose, { cls, holding: holding ? HOLDING[holding] : "" }),
 	holding: ([name]: [string]) => HOLDING[name],
 	head: ([member, cx, cy, s]: [FloorMember, number, number, number]) => head(member, cx, cy, s),
 	hands: ([gx, edge, member, cls]: [number, number, FloorMember, string]) => hands(gx, edge, member, cls),
 	handsAt: ([cx, cy, member, cls, facing]: [number, number, FloorMember, string, "gy" | "gx"]) => handsAt(cx, cy, member, cls, facing),
-	chair: ([gx, gy, facing]: [number, number, "gy" | "-gy" | "gx"]) => chair(gx, gy, facing),
+	chair: ([gx, gy, facing]: [number, number, "gy" | "gx"]) => chair(gx, gy, facing),
 	desk: ([a, b, w, d, sideways]: [number, number, number, number, boolean]) => desk(a, b, w, d, sideways),
-	laptop: ([gx, gy, glow, closed, facing, under]: [number, number, string, boolean, LaptopOptions["facing"], string]) => laptop(gx, gy, { glow, closed, facing, under }),
-	apple: ([x, y, s, fill, opacity]: [number, number, number, string, number]) => apple(x, y, s, fill, opacity),
+	laptop: ([gx, gy, glow, facing, under]: [number, number, string, LaptopOptions["facing"], string]) => laptop(gx, gy, { glow, facing, under }),
+	apple: ([x, y]: [number, number]) => apple(x, y),
 	seatIsland: ([a, row, members, options]: [string, IslandRow, FloorMember[], SeatIslandOptions]) => seatIsland(a, row, members, options),
-	wallBoard: ([stickies, options]: [Array<[FloorMember, string, WallSticky["column"], number, WallSticky["cls"]]>, WallOptions]) =>
-		wallBoard(stickies.map(([member, title, column, row, cls]) => ({ member, title, column, row, cls })), options),
+	wallBoard: ([stickies, options]: [Array<[FloorMember, string, WallSticky["column"], number]>, WallOptions]) =>
+		wallBoard(stickies.map(([member, title, column, row]) => ({ member, title, column, row })), options),
 	dash: ([a, rows]: [string, Array<[FloorMember[], string, ScreenRow["steps"]]>]) => dash(a, rows.map(([faces, title, steps]) => ({ faces, title, steps }))),
-	tallDash: ([a, rows, more]: [string, Array<[FloorMember[], string, TallScreenRow["steps"], boolean]>, number?]) =>
+	tallDash: ([a, rows, more]: [string, Array<[FloorMember[], string, TallScreenRow["steps"], boolean]>, number]) =>
 		tallDash(a, rows.map(([faces, title, steps, placed]) => ({ faces, title, steps, placed })), more),
-	segments: ([a, x, y, w, states, newCls]: [string, number, number, number, StepState[], string]) => segments(a, x, y, w, states, newCls),
+	segments: ([a, x, y, w, states]: [string, number, number, number, StepState[]]) => segments(a, x, y, w, states),
 	headsRow: ([members, x, y, s, step]: [FloorMember[], number, number, number, number]) => headsRow(members, x, y, s, step),
 	roomPlan: ([a, title, drafting]: [string, string, boolean]) => roomPlan(a, title, { drafting }),
 	roomSteps: ([a, title, steps]: [string, string, Array<[FloorMember, string]>]) => roomSteps(a, title, steps.map(([member, word]) => ({ member, title: word }))),
-	domeLight: ([p, gx, gy, z, spread]: [string, number, number, number, number]) => domeLight(p, gx, gy, z, spread),
-	domeLamp: ([p, gx, gy, z]: [string, number, number, number]) => domeLamp(p, gx, gy, z),
-	islandLight: ([p]: [string]) => islandLight(p),
-	islandLamp: ([p]: [string]) => islandLamp(p),
 };
 
 describe("the floor's drawing matches the boards' generator", () => {
@@ -66,11 +68,11 @@ describe("the floor's drawing matches the boards' generator", () => {
 });
 
 describe("tallDash", () => {
-	it("prints five rows and a count past them as it prints all seven rows", () => {
-		const qa = floorMember({ id: "qa", name: "QA", look: "teal.listener" });
+	it("prints at most five rows, then the count past them", () => {
+		const qa = floorMember(QA);
 		const rows: TallScreenRow[] = Array.from({ length: 7 }, (_, i) => ({ faces: [qa], title: `Job ${i}`, steps: i % 2 ? null : ["done", "now"], placed: i < 3 }));
-		expect(tallDash("s1", rows.slice(0, 5), 2)).toBe(tallDash("s1", rows));
-		expect(tallDash("s1", rows)).toContain(">+2 more</text>");
+		expect(tallDash("s1", rows, 2)).toBe(tallDash("s1", rows.slice(0, 5), 2));
+		expect(tallDash("s1", rows.slice(0, 5), 2)).toContain(">+2 more</text>");
 		expect(tallDash("s1", rows.slice(0, 5), 0)).not.toContain("more</text>");
 	});
 });
@@ -135,11 +137,11 @@ describe("floorBody", () => {
 describe("live text in the drawing", () => {
 	const HOSTILE = `<b>&"'`;
 	const ESCAPED = "&lt;b&gt;&amp;&quot;&#39;";
-	const qa = floorMember({ id: "qa", name: "QA", look: "teal.listener" });
+	const qa = floorMember(QA);
 
 	it("escapes the five characters markup reads", () => {
-		expect(escapeXml(HOSTILE)).toBe(ESCAPED);
-		expect(escapeXml("Export notes as CSV")).toBe("Export notes as CSV");
+		expect(escapeHtml(HOSTILE)).toBe(ESCAPED);
+		expect(escapeHtml("Export notes as CSV")).toBe("Export notes as CSV");
 	});
 
 	it("escapes a job's title on the big screen, both sizes", () => {
@@ -147,8 +149,8 @@ describe("live text in the drawing", () => {
 		expect(dash("s1", [row(HOSTILE)])).toContain(`<text x="46" y="19" font-size="10" font-weight="700" fill="#f6f5f4">${ESCAPED}</text>`);
 		expect(dash("s1", [row(HOSTILE)])).toBe(dash("s1", [row("TITLE")]).replace("TITLE", ESCAPED));
 		const tall = (title: string): TallScreenRow => ({ ...row(title), steps: null, placed: false });
-		expect(tallDash("s1", [tall(HOSTILE)])).toContain(`<text x="38" y="15" font-size="8" font-weight="700" fill="#f6f5f4">${ESCAPED}</text>`);
-		expect(tallDash("s1", [tall(HOSTILE)])).toBe(tallDash("s1", [tall("TITLE")]).replace("TITLE", ESCAPED));
+		expect(tallDash("s1", [tall(HOSTILE)], 0)).toContain(`<text x="38" y="15" font-size="8" font-weight="700" fill="#f6f5f4">${ESCAPED}</text>`);
+		expect(tallDash("s1", [tall(HOSTILE)], 0)).toBe(tallDash("s1", [tall("TITLE")], 0).replace("TITLE", ESCAPED));
 	});
 
 	it("escapes a sticky's title on the task wall", () => {
