@@ -1,7 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type CrewClient, CrewClientContext } from "../../lib/crew/crew-client";
+import { createCrewFake } from "../../lib/crew/crew-fake";
 import type { CrewProjectStatus } from "../../types/crew";
-import { CrewSidebarRow } from "./CrewSidebarRow";
+import type { WorkspaceSummary } from "../../types/workspace";
+import { CrewSidebarRow, useCrewSidebarRow } from "./CrewSidebarRow";
 
 const navigate = vi.fn();
 let pathname = "/projects/notes";
@@ -10,6 +15,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => navigate,
 	useRouterState: ({ select }: { select: (state: { location: { pathname: string } }) => unknown }) => select({ location: { pathname } }),
 }));
+vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
 
 const members = [
 	{ memberId: "captain", look: "violet.conductor", name: "Captain" },
@@ -48,5 +54,31 @@ describe("the Crew line in the sidebar", () => {
 		pathname = "/projects/notes/crew";
 		rerender(<CrewSidebarRow projectId="notes" projectName="Notes" status={status()} tree />);
 		expect(screen.getByRole("button", { name: "Open the crew for Notes" }).getAttribute("aria-current")).toBe("page");
+	});
+});
+
+describe("the sidebar's crew hook", () => {
+	function rowFor(client: CrewClient) {
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const wrapper = ({ children }: { children: ReactNode }) => (
+			<QueryClientProvider client={queryClient}>
+				<CrewClientContext.Provider value={client}>{children}</CrewClientContext.Provider>
+			</QueryClientProvider>
+		);
+		return renderHook(() => useCrewSidebarRow({ id: "notes", name: "Notes" } as WorkspaceSummary, true), { wrapper });
+	}
+
+	it("draws the line while a job is open", async () => {
+		const { result } = rowFor(createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "awaiting" }));
+		await waitFor(() => expect(result.current).not.toBeNull());
+	});
+
+	it("asks nothing of an engine that runs no jobs, as the daemon today", async () => {
+		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "awaiting" });
+		const status = vi.spyOn(fake, "status");
+		const { result } = rowFor({ ...fake, jobs: undefined });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(result.current).toBeNull();
+		expect(status).not.toHaveBeenCalled();
 	});
 });

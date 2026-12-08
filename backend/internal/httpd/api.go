@@ -304,7 +304,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		bots:          &controllers.BotsController{Svc: deps.Bots},
 		botFolders:    &controllers.BotFoldersController{Svc: deps.BotFolders},
 		connectors:    &controllers.ConnectorsController{Svc: deps.Connectors},
-		crew:          &controllers.CrewController{Svc: deps.Crew},
+		crew:          &controllers.CrewController{Svc: deps.Crew}, // Fork addition (Crew).
 		conversations: &controllers.ConversationsController{Svc: deps.Conversations, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents},
 		settings:      &controllers.SettingsController{Svc: deps.Settings},
 		access:        &controllers.AccessController{Registry: deps.Access},
@@ -520,7 +520,7 @@ func (a *API) Register(root chi.Router) {
 			a.bots.Register(r)
 			a.botFolders.Register(r)
 			a.connectors.Register(r)
-			a.crew.Register(r)
+			a.crew.Register(r) // Fork addition (Crew).
 			a.conversations.Register(r)
 			a.settings.Register(r)
 			a.dev.Register(r)

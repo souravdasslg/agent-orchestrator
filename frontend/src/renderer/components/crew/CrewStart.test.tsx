@@ -11,11 +11,6 @@ let workspaces: Array<Record<string, unknown>> = [];
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("../../hooks/useWorkspaceQuery", () => ({ workspaceQueryOptions: { queryKey: ["workspaces"], queryFn: () => Promise.resolve(workspaces) } }));
 vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
-// The start chip shows only where the app's engine runs jobs, as the preview's does.
-vi.mock("../../lib/crew/crew-client", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../lib/crew/crew-client")>()),
-	appCrewClient: { servesJobs: true },
-}));
 
 const PROJECT = "notes";
 const FIGMA = "Dark mode for the editor. Design: https://www.figma.com/design/EXAMPLE/editor?node-id=4-21";
@@ -33,13 +28,14 @@ function Slots({ report, expose }: { report?: boolean; expose: (start: CrewStart
 	);
 }
 
-function renderStart(report?: boolean) {
+/** The preview's fake runs jobs; withoutJobs is an engine like the daemon's today. */
+function renderStart(report?: boolean, withoutJobs = false) {
 	const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
 	let current: CrewStart | null = null;
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	render(
 		<QueryClientProvider client={client}>
-			<CrewClientContext.Provider value={fake}>
+			<CrewClientContext.Provider value={withoutJobs ? { ...fake, jobs: undefined } : fake}>
 				<Slots report={report} expose={(start) => { current = start; }} />
 			</CrewClientContext.Provider>
 		</QueryClientProvider>,
@@ -111,6 +107,12 @@ describe("the start screen's Crew chip", () => {
 	it("offers no chip and keeps the page's own send where the project can't have a crew", async () => {
 		workspaces = [{ id: PROJECT, name: "Notes", kind: "local", shared: true }];
 		const { start } = renderStart();
+		expect(await screen.findByTestId("no-crew")).toBeTruthy();
+		expect(start()?.send).toBeUndefined();
+	});
+
+	it("offers no chip where the crew's engine runs no jobs", async () => {
+		const { start } = renderStart(false, true);
 		expect(await screen.findByTestId("no-crew")).toBeTruthy();
 		expect(start()?.send).toBeUndefined();
 	});

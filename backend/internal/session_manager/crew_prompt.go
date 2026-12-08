@@ -1,6 +1,6 @@
 // Fork addition (Crew). A crew member's session knows who it is, its own
-// instructions and the rest of its project's crew. The seat is recorded once
-// at spawn; every later prompt build (each restore) reads it back.
+// instructions and the rest of its project's crew. The seat is recorded at
+// spawn and read back on every prompt build, the spawn's own included.
 package sessionmanager
 
 import (
@@ -12,51 +12,59 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
-// crewMemberKey hands a spawn's crew member from recordCrewSeat to the prompt
-// built in the same spawn, which then needn't read the seat back.
-type crewMemberKey struct{}
-
 // crewStore is the part of the store crew sessions need; stores without it
 // simply start no crew sessions.
 type crewStore interface {
-	CrewRoster(ctx context.Context, projectID domain.ProjectID, memberID string) ([]domain.CrewMember, error)
+	CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error)
 	RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, memberID string) error
 	CrewSeat(ctx context.Context, sessionID domain.SessionID) (memberID string, found bool, err error)
 }
 
-// recordCrewSeat records which crew member a spawn is for, so every later
-// prompt build (restores included) finds it.
-func (m *Manager) recordCrewSeat(ctx context.Context, cfg ports.SpawnConfig, sessionID domain.SessionID) context.Context {
-	if cfg.CrewMemberID == "" || sessionID == "" {
-		return ctx
+// recordCrewSeat records which crew member a spawn is for, so every prompt
+// build finds it. A fork of a crew member is the same member. A session moved
+// in from another machine arrives without a seat: its crew is in that
+// machine's database. A crew start whose seat can't be written fails, so a
+// member never forgets who it is at its first restore.
+func (m *Manager) recordCrewSeat(ctx context.Context, cfg ports.SpawnConfig, sessionID domain.SessionID) error {
+	store, ok := m.store.(crewStore)
+	if !ok || sessionID == "" {
+		return nil
 	}
-	if store, ok := m.store.(crewStore); ok {
-		if err := store.RecordCrewSeat(ctx, sessionID, cfg.CrewMemberID); err != nil {
-			m.logger.Warn("crew: record seat", "session", sessionID, "member", cfg.CrewMemberID, "error", err)
+	memberID := cfg.CrewMemberID
+	if memberID == "" && cfg.Fork != nil && cfg.Fork.SourceSessionID != "" {
+		source, found, err := store.CrewSeat(ctx, cfg.Fork.SourceSessionID)
+		if err != nil {
+			// An ordinary fork never depends on the crew's table.
+			m.logger.Warn("crew: read the fork source's seat", "source", cfg.Fork.SourceSessionID, "error", err)
+			return nil
+		}
+		if found {
+			memberID = source
 		}
 	}
-	return context.WithValue(ctx, crewMemberKey{}, cfg.CrewMemberID)
+	if memberID == "" {
+		return nil
+	}
+	return store.RecordCrewSeat(ctx, sessionID, memberID)
 }
 
 // crewPrompt is the crew section of a crew member's prompt, or "" for every
 // other session and for a member no longer on its crew.
 func (m *Manager) crewPrompt(ctx context.Context, projectID domain.ProjectID, sessionID domain.SessionID) string {
 	store, ok := m.store.(crewStore)
-	if !ok || sessionID == "" {
+	// Only a project's sessions can be on its crew.
+	if !ok || projectID == "" || sessionID == "" {
 		return ""
 	}
-	memberID, found := ctx.Value(crewMemberKey{}).(string)
-	if !found {
-		var err error
-		if memberID, found, err = store.CrewSeat(ctx, sessionID); err != nil {
-			m.logger.Warn("crew: read seat", "session", sessionID, "error", err)
-			return ""
-		}
+	memberID, found, err := store.CrewSeat(ctx, sessionID)
+	if err != nil {
+		m.logger.Warn("crew: read seat", "session", sessionID, "error", err)
+		return ""
 	}
 	if !found {
 		return ""
 	}
-	saved, err := store.CrewRoster(ctx, projectID, memberID)
+	saved, err := store.CrewMembers(ctx, projectID)
 	if err != nil {
 		m.logger.Warn("crew: read crew", "project", projectID, "error", err)
 		return ""
@@ -83,8 +91,8 @@ func crewPromptText(crew []domain.CrewMember, memberID string) string {
 	} else {
 		b.WriteString(" You may change files and run tests.")
 	}
-	if instructions := strings.TrimSpace(self.Instructions); instructions != "" {
-		fmt.Fprintf(&b, "\n\nYour own instructions:\n\n%s", instructions)
+	if self.Instructions != "" {
+		fmt.Fprintf(&b, "\n\nYour own instructions:\n\n%s", self.Instructions)
 	}
 	b.WriteString("\n\nThe crew, in order:\n")
 	for _, member := range crew {

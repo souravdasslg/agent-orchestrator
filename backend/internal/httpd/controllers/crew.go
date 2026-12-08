@@ -18,15 +18,19 @@ import (
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 )
 
-// maxCrewBodyBytes bounds a crew save: two dozen members with long
-// instructions.
-const maxCrewBodyBytes = 1 << 20
+// maxCrewBodyBytes bounds a crew request: a full crew at every limit, where a
+// JSON string takes at most six bytes a character (an escaped control
+// character), with room for its keys.
+const maxCrewBodyBytes = domain.MaxCrewMembers * (6*(domain.MaxCrewIDLength+domain.MaxCrewNameLength+domain.MaxBotColorLength+
+	domain.MaxCrewDescriptionLength+domain.MaxCrewInstructions+domain.MaxCrewHints*domain.MaxCrewHintLength+
+	domain.MaxCrewModelLength+domain.MaxCrewSourceLength) + 1024)
 
 // CrewService is the controller-facing crew contract.
 type CrewService interface {
 	List(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error)
 	Replace(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error)
 	Importable(ctx context.Context, projectID domain.ProjectID) ([]crewsvc.AgentFile, error)
+	Import(ctx context.Context, projectID domain.ProjectID, path, look string) ([]domain.CrewMember, error)
 	Start(ctx context.Context, projectID domain.ProjectID, member, prompt string) (domain.CrewMember, domain.Session, error)
 }
 
@@ -40,7 +44,8 @@ func (c *CrewController) Register(r chi.Router) {
 	r.Get("/projects/{id}/crew", c.list)
 	r.Put("/projects/{id}/crew", c.replace)
 	r.Get("/projects/{id}/crew/importable", c.importable)
-	r.Post("/projects/{id}/crew/{memberId}/start", c.start)
+	r.Post("/projects/{id}/crew/import", c.importFile)
+	r.Post("/projects/{id}/crew/{member}/start", c.start)
 }
 
 func (c *CrewController) list(w http.ResponseWriter, r *http.Request) {
@@ -49,11 +54,7 @@ func (c *CrewController) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	crew, err := c.Svc.List(r.Context(), projectID(r))
-	if err != nil {
-		envelope.WriteError(w, r, err)
-		return
-	}
-	envelope.WriteJSON(w, http.StatusOK, crewResponse(crew))
+	writeCrew(w, r, crew, err)
 }
 
 func (c *CrewController) replace(w http.ResponseWriter, r *http.Request) {
@@ -66,19 +67,11 @@ func (c *CrewController) replace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	crew := make([]domain.CrewMember, 0, len(req.Members))
-	for _, in := range req.Members {
-		crew = append(crew, domain.CrewMember{
-			ID: in.ID, Role: domain.CrewRole(in.Role), Name: in.Name, Look: in.Look,
-			Description: in.Description, Instructions: in.Instructions, CallWhen: in.CallWhen,
-			Access: domain.CrewAccess(in.Access), Harness: in.Harness, Model: in.Model, ImportedFrom: in.ImportedFrom,
-		})
+	for _, member := range req.Members {
+		crew = append(crew, domain.CrewMember(member))
 	}
 	saved, err := c.Svc.Replace(r.Context(), projectID(r), crew)
-	if err != nil {
-		envelope.WriteError(w, r, err)
-		return
-	}
-	envelope.WriteJSON(w, http.StatusOK, crewResponse(saved))
+	writeCrew(w, r, saved, err)
 }
 
 func (c *CrewController) importable(w http.ResponseWriter, r *http.Request) {
@@ -93,31 +86,48 @@ func (c *CrewController) importable(w http.ResponseWriter, r *http.Request) {
 	}
 	out := CrewImportableResponse{Files: make([]CrewAgentFileView, 0, len(files))}
 	for _, file := range files {
-		out.Files = append(out.Files, CrewAgentFileView{Path: file.Path, Name: file.Name, Description: file.Description, Instructions: file.Instructions})
+		out.Files = append(out.Files, CrewAgentFileView(file))
 	}
 	envelope.WriteJSON(w, http.StatusOK, out)
 }
 
-func (c *CrewController) start(w http.ResponseWriter, r *http.Request) {
+func (c *CrewController) importFile(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
-		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/{memberId}/start")
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/import")
 		return
 	}
-	memberID, err := url.PathUnescape(chi.URLParam(r, "memberId"))
-	if err != nil || memberID == "" {
-		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "CREW_MEMBER_ID_INVALID", "Invalid crew member id", nil)
+	var req ImportCrewMemberRequest
+	if !decodeCrewBody(w, r, &req, false) {
+		return
+	}
+	crew, err := c.Svc.Import(r.Context(), projectID(r), req.Path, req.Look)
+	writeCrew(w, r, crew, err)
+}
+
+func (c *CrewController) start(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/{member}/start")
+		return
+	}
+	member, err := url.PathUnescape(chi.URLParam(r, "member"))
+	if err != nil || member == "" {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "CREW_MEMBER_INVALID", "Invalid crew member", nil)
 		return
 	}
 	var req StartCrewMemberRequest
 	if !decodeCrewBody(w, r, &req, true) {
 		return
 	}
-	member, session, err := c.Svc.Start(r.Context(), projectID(r), memberID, req.Prompt)
+	if len(req.Prompt) > maxPromptLen {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "PROMPT_TOO_LONG", "Prompt must be 100 KiB or fewer", nil)
+		return
+	}
+	found, session, err := c.Svc.Start(r.Context(), projectID(r), member, req.Prompt)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
 	}
-	envelope.WriteJSON(w, http.StatusCreated, StartCrewMemberResponse{SessionID: string(session.ID), MemberID: member.ID, Name: member.Name})
+	envelope.WriteJSON(w, http.StatusCreated, StartCrewMemberResponse{SessionID: string(session.ID), MemberID: found.ID, Name: found.Name})
 }
 
 // decodeCrewBody reads a JSON body strictly; optional lets an empty body
@@ -137,15 +147,17 @@ func decodeCrewBody(w http.ResponseWriter, r *http.Request, dst any, optional bo
 	return false
 }
 
-func crewResponse(crew []domain.CrewMember) CrewResponse {
-	out := CrewResponse{Members: make([]CrewMemberView, 0, len(crew))}
-	for _, member := range crew {
-		out.Members = append(out.Members, CrewMemberView{
-			ID: member.ID, Role: string(member.Role), Name: member.Name, Look: member.Look,
-			Description: member.Description, Instructions: member.Instructions, CallWhen: nonNil(member.CallWhen),
-			Access: string(member.Access), Harness: member.Harness, Model: member.Model,
-			ImportedFrom: member.ImportedFrom,
-		})
+// writeCrew answers with a crew, or with what went wrong.
+func writeCrew(w http.ResponseWriter, r *http.Request, crew []domain.CrewMember, err error) {
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
 	}
-	return out
+	out := CrewResponse{Members: make([]CrewMember, 0, len(crew))}
+	for _, member := range crew {
+		view := CrewMember(member)
+		view.CallWhen = nonNil(view.CallWhen)
+		out.Members = append(out.Members, view)
+	}
+	envelope.WriteJSON(w, http.StatusOK, out)
 }

@@ -2,6 +2,7 @@ package sessionmanager
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +19,7 @@ var _ crewStore = (*sqlite.Store)(nil)
 
 func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 	ctx := context.Background()
-	store := sqlitetest.MustOpenAt(t, t.TempDir())
+	store := sqlitetest.MustOpen(t)
 	if err := store.UpsertProject(ctx, domain.ProjectRecord{ID: "proj", Path: t.TempDir(), Config: testRoleAgents()}); err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +33,9 @@ func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := New(Deps{Runtime: &fakeRuntime{}, Agents: fakeAgents{}, Workspace: &fakeWorkspace{}, Store: store, Messenger: &fakeMessenger{}, LookPath: func(string) (string, error) { return "/bin/true", nil }})
-	m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: "qa"}, created.ID)
-	// A plain context, as on a restore: the seat comes from the database.
+	if err := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: "qa"}, created.ID); err != nil {
+		t.Fatal(err)
+	}
 	prompt, err := m.buildSystemPrompt(ctx, domain.KindWorker, "proj", created.ID, "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -43,30 +45,32 @@ func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 	}
 }
 
-// crewTestStore adds a project's saved crew and the crew seats to the fake,
-// and counts seat reads.
+// crewTestStore adds a project's saved crew and the crew seats to the fake;
+// a seatError makes every seat write fail.
 type crewTestStore struct {
 	*fakeStore
 	crews     map[domain.ProjectID][]domain.CrewMember
 	seats     map[domain.SessionID]string
-	seatReads *int
+	seatError error
 }
 
-func newCrewTestStore(st *fakeStore) crewTestStore {
-	return crewTestStore{fakeStore: st, crews: map[domain.ProjectID][]domain.CrewMember{}, seats: map[domain.SessionID]string{}, seatReads: new(int)}
+func newCrewTestStore(st *fakeStore) *crewTestStore {
+	return &crewTestStore{fakeStore: st, crews: map[domain.ProjectID][]domain.CrewMember{}, seats: map[domain.SessionID]string{}}
 }
 
-func (s crewTestStore) CrewRoster(_ context.Context, projectID domain.ProjectID, _ string) ([]domain.CrewMember, error) {
+func (s *crewTestStore) CrewMembers(_ context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error) {
 	return s.crews[projectID], nil
 }
 
-func (s crewTestStore) RecordCrewSeat(_ context.Context, sessionID domain.SessionID, memberID string) error {
+func (s *crewTestStore) RecordCrewSeat(_ context.Context, sessionID domain.SessionID, memberID string) error {
+	if s.seatError != nil {
+		return s.seatError
+	}
 	s.seats[sessionID] = memberID
 	return nil
 }
 
-func (s crewTestStore) CrewSeat(_ context.Context, sessionID domain.SessionID) (string, bool, error) {
-	*s.seatReads++
+func (s *crewTestStore) CrewSeat(_ context.Context, sessionID domain.SessionID) (string, bool, error) {
 	memberID, ok := s.seats[sessionID]
 	return memberID, ok, nil
 }
@@ -85,10 +89,6 @@ func TestCrewMemberSpawnKnowsItselfAndTheDefaultCrew(t *testing.T) {
 	}
 	if seat := crew.seats[sess.ID]; seat != "designer" {
 		t.Fatalf("seat = %v", seat)
-	}
-	// The spawn hands its member to its own prompt rather than reading the seat back.
-	if *crew.seatReads != 0 {
-		t.Fatalf("the spawn read the seat back %d times", *crew.seatReads)
 	}
 	prompt := launcher.started[0].SystemPrompt
 	// The project never saved a crew, so the roster is the five defaults.
@@ -157,8 +157,57 @@ func TestOnlyACrewSpawnRecordsASeat(t *testing.T) {
 	m, st, _, _ := newManager()
 	crew := newCrewTestStore(st)
 	m.store = crew
-	ctx := context.Background()
-	if got := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "mer"}, "mer-2"); got != ctx || len(crew.seats) != 0 {
-		t.Fatalf("an ordinary spawn recorded seats %v", crew.seats)
+	if err := m.recordCrewSeat(context.Background(), ports.SpawnConfig{ProjectID: "mer"}, "mer-2"); err != nil || len(crew.seats) != 0 {
+		t.Fatalf("an ordinary spawn recorded seats %v, %v", crew.seats, err)
+	}
+}
+
+func TestAForkOfACrewMemberIsTheSameMember(t *testing.T) {
+	launcher := &recordingLauncher{}
+	m, st, _ := newChatManager(t, launcher)
+	crew := newCrewTestStore(st)
+	m.store = crew
+	crew.seats["mer-0"] = "designer"
+	fork, _, _, err := m.Spawn(context.Background(), ports.SpawnConfig{
+		ProjectID: chatTestProject, Kind: domain.KindWorker, Harness: domain.HarnessCodex,
+		RequestedMode: domain.SessionModeChat,
+		Fork:          &ports.SpawnFork{SourceSessionID: "mer-0", StartPoint: "abc"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if crew.seats[fork.ID] != "designer" || !strings.Contains(launcher.started[0].SystemPrompt, "You are Designer") {
+		t.Fatalf("fork's seat = %q; prompt:\n%s", crew.seats[fork.ID], launcher.started[0].SystemPrompt)
+	}
+	// A fork of an ordinary session is ordinary.
+	if err := m.recordCrewSeat(context.Background(), ports.SpawnConfig{ProjectID: chatTestProject, Fork: &ports.SpawnFork{SourceSessionID: "mer-9"}}, "mer-7"); err != nil || len(crew.seats) != 2 {
+		t.Fatalf("a fork of an ordinary session got a seat: %v, %v", crew.seats, err)
+	}
+}
+
+func TestACrewStartFailsWhenItsSeatCantBeRecorded(t *testing.T) {
+	launcher := &recordingLauncher{}
+	m, st, _ := newChatManager(t, launcher)
+	crew := newCrewTestStore(st)
+	crew.seatError = errors.New("disk full")
+	m.store = crew
+	if _, _, _, err := m.Spawn(context.Background(), ports.SpawnConfig{
+		ProjectID: chatTestProject, Kind: domain.KindWorker, Harness: domain.HarnessCodex,
+		RequestedMode: domain.SessionModeChat, CrewMemberID: "designer",
+	}); err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("spawn = %v; want the seat's error", err)
+	}
+	if len(launcher.started) != 0 {
+		t.Fatal("an agent started without knowing it is on the crew")
+	}
+}
+
+func TestASessionWithoutAProjectIsNeverOnACrew(t *testing.T) {
+	m, st, _, _ := newManager()
+	crew := newCrewTestStore(st)
+	m.store = crew
+	crew.seats["solo-1"] = "designer"
+	if got := m.crewPrompt(context.Background(), "", "solo-1"); got != "" {
+		t.Fatalf("a session with no project got a crew section:\n%s", got)
 	}
 }

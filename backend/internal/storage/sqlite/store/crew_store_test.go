@@ -36,21 +36,6 @@ func TestCrewMembersRoundTripInOrder(t *testing.T) {
 		t.Fatalf("read back:\n%+v\nwant:\n%+v", got, crew)
 	}
 
-	// The roster for one member's prompt carries only that member's instructions.
-	roster, err := s.CrewRoster(ctx, "mer", "docs-writer")
-	if err != nil || len(roster) != len(crew) {
-		t.Fatalf("roster: %d members, %v", len(roster), err)
-	}
-	for index, member := range roster {
-		want := crew[index]
-		if member.ID != "docs-writer" {
-			want.Instructions = ""
-		}
-		if !reflect.DeepEqual(member, want) {
-			t.Fatalf("roster member %d:\n%+v\nwant:\n%+v", index, member, want)
-		}
-	}
-
 	// Saving again replaces the whole crew and its order.
 	smaller := []domain.CrewMember{crew[5], crew[0]}
 	if err := s.ReplaceCrewMembers(ctx, "mer", smaller); err != nil {
@@ -102,7 +87,7 @@ func TestCrewSeatRoundTrip(t *testing.T) {
 	if err := s.RecordCrewSeat(ctx, rec.ID, "designer"); err != nil {
 		t.Fatal(err)
 	}
-	// Spawn can build a prompt twice; recording again is harmless.
+	// Recording again replaces the seat rather than failing.
 	if err := s.RecordCrewSeat(ctx, rec.ID, "designer"); err != nil {
 		t.Fatalf("recording again: %v", err)
 	}

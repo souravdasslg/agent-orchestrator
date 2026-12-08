@@ -3207,7 +3207,7 @@ export interface paths {
         };
         /** List a project's crew in order: what it saved, or the five defaults */
         get: operations["listCrew"];
-        /** Save a project's whole crew; it keeps exactly one Captain, its own */
+        /** Save a project's whole crew; it keeps its one Captain, and a member without an id is new */
         put: operations["replaceCrew"];
         post?: never;
         delete?: never;
@@ -3216,7 +3216,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{id}/crew/{memberId}/start": {
+    "/api/v1/projects/{id}/crew/{member}/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -3225,8 +3225,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a chat session for one crew member; it knows who it is and the rest of the crew */
+        /** Start a chat session for one crew member, named by id or name; it knows who it is and the rest of the crew */
         post: operations["startCrewMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/crew/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take one agent file in as a new member under a free name, and save the crew */
+        post: operations["importCrewMember"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3240,7 +3257,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the agents in the project's .claude/agents that the crew can take in */
+        /** List the agents in the project's .claude/agents that fit on a crew */
         get: operations["listCrewImportable"];
         put?: never;
         post?: never;
@@ -9297,14 +9314,13 @@ export interface components {
         };
         ControllersCrewAgentFileView: {
             description: string;
-            instructions: string;
             name: string;
             path: string;
         };
         ControllersCrewImportableResponse: {
             files: components["schemas"]["ControllersCrewAgentFileView"][];
         };
-        ControllersCrewMemberInput: {
+        ControllersCrewMember: {
             /** @enum {string} */
             access: "writes" | "reads";
             /** @description Hints that bring the member into a job, e.g. figma.com. */
@@ -9312,7 +9328,7 @@ export interface components {
             description: string;
             /** @description The member's agent; empty uses the project's worker agent. */
             harness?: string;
-            /** @description Lowercase letters, digits and dashes; kept across renames. */
+            /** @description Lowercase letters, digits and dashes; kept across renames. Leave it empty on a new member: the daemon makes one from its name. */
             id: string;
             /** @description The agent file the member came from, e.g. .claude/agents/qa.md. */
             importedFrom?: string;
@@ -9324,23 +9340,8 @@ export interface components {
             /** @enum {string} */
             role: "captain" | "member";
         };
-        ControllersCrewMemberView: {
-            /** @enum {string} */
-            access: "writes" | "reads";
-            callWhen: string[];
-            description: string;
-            harness: string;
-            id: string;
-            importedFrom: string;
-            instructions: string;
-            look: string;
-            model: string;
-            name: string;
-            /** @enum {string} */
-            role: "captain" | "member";
-        };
         ControllersCrewResponse: {
-            members: components["schemas"]["ControllersCrewMemberView"][];
+            members: components["schemas"]["ControllersCrewMember"][];
         };
         ControllersForkSessionRequest: {
             clientRequestId: string;
@@ -9351,6 +9352,12 @@ export interface components {
             sessionId: string;
             /** @description Web address that opens the new session in the Orchestrator app on a computer or phone, or offers to install it. */
             url?: string;
+        };
+        ControllersImportCrewMemberRequest: {
+            /** @description The new member's colour and character; the app owns the palette. */
+            look: string;
+            /** @description The agent file, as the importable list names it, e.g. .claude/agents/qa.md. */
+            path: string;
         };
         ControllersInterruptConversationRequest: {
             turnId?: string;
@@ -9578,7 +9585,7 @@ export interface components {
             apiKey: string;
         };
         ControllersReplaceCrewRequest: {
-            members: components["schemas"]["ControllersCrewMemberInput"][];
+            members: components["schemas"]["ControllersCrewMember"][];
         };
         ControllersRequestRereviewRequest: {
             /** @description Tracked pull request URL. Required when the session has multiple PRs. */
@@ -25347,8 +25354,8 @@ export interface operations {
             path: {
                 /** @description Project identifier (registry key). */
                 id: string;
-                /** @description Crew member identifier, e.g. designer. */
-                memberId: string;
+                /** @description A crew member's id or name, in any case, e.g. designer. */
+                member: string;
             };
             cookie?: never;
         };
@@ -25387,6 +25394,78 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    importCrewMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControllersImportCrewMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersCrewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

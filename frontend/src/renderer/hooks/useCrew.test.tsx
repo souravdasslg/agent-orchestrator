@@ -4,16 +4,22 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CrewClientContext } from "../lib/crew/crew-client";
 import { createCrewFake } from "../lib/crew/crew-fake";
-import { useApproveCrewPlan, useCreateCrewJob, useCrewAgentFiles, useCrewJobs, useCrewMembers, useCrewRoom, useCrewStatus, usePostToCrewRoom } from "./useCrew";
+import {
+	useApproveCrewPlan, useCreateCrewJob, useCrewAgentFiles, useCrewAvailable, useCrewJobs, useCrewJobsAvailable, useCrewMembers, useCrewRoom, useCrewStatus, usePostToCrewRoom,
+} from "./useCrew";
+
+vi.mock("../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
+vi.mock("./useWorkspaceQuery", () => ({ workspaceQueryOptions: { queryKey: ["workspaces"], queryFn: () => Promise.resolve([{ id: "notes", name: "Notes" }]) } }));
 
 const PROJECT = "notes";
 
-function setup() {
+/** withoutJobs is an engine like the daemon's today. */
+function setup(withoutJobs = false) {
 	const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<QueryClientProvider client={client}>
-			<CrewClientContext.Provider value={fake}>{children}</CrewClientContext.Provider>
+			<CrewClientContext.Provider value={withoutJobs ? { ...fake, jobs: undefined } : fake}>{children}</CrewClientContext.Provider>
 		</QueryClientProvider>
 	);
 	return { fake, wrapper };
@@ -56,6 +62,14 @@ describe("crew hooks", () => {
 		expect(result.current.room.data?.map((message) => message.kind)).toContain("approval");
 		expect(result.current.room.data?.at(-1)?.mentions).toEqual(["qa", "builder"]);
 		expect(rosterReads).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows a project's settings on any engine, and its jobs only on one that runs them", async () => {
+		const gates = () => ({ settings: useCrewAvailable(PROJECT), jobs: useCrewJobsAvailable(PROJECT) });
+		const withJobs = renderHook(gates, { wrapper: setup().wrapper });
+		await waitFor(() => expect(withJobs.result.current).toEqual({ settings: true, jobs: true }));
+		const withoutJobs = renderHook(gates, { wrapper: setup(true).wrapper });
+		await waitFor(() => expect(withoutJobs.result.current).toEqual({ settings: true, jobs: false }));
 	});
 
 	it("reads .claude/agents only once the import list opens", async () => {

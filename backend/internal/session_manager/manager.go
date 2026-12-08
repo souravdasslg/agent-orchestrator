@@ -7497,7 +7497,9 @@ func (m *Manager) spawnTexts(ctx context.Context, cfg ports.SpawnConfig, session
 	}
 	// Decide attribution once, before the first prompt asks for the footer.
 	attr = m.recordSpawnAttribution(ctx, cfg.ProjectID, sessionID)
-	ctx = m.recordCrewSeat(ctx, cfg, sessionID) // Fork addition (Crew).
+	if err := m.recordCrewSeat(ctx, cfg, sessionID); err != nil { // Fork addition (Crew).
+		return "", "", spawnAttribution{}, err
+	}
 	systemPrompt, err = m.buildSystemPrompt(ctx, cfg.Kind, cfg.ProjectID, sessionID, cfg.RequestedOutput, domain.NormalizeSessionMode(cfg.RequestedMode) == domain.SessionModeChat)
 	if err != nil {
 		return "", "", spawnAttribution{}, err

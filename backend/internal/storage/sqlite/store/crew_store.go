@@ -20,24 +20,6 @@ func (s *Store) CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]
 	if err != nil {
 		return nil, fmt.Errorf("read crew of project %s: %w", projectID, err)
 	}
-	return crewFromRows(rows), nil
-}
-
-// CrewRoster is CrewMembers as one member's prompt reads it: only that
-// member's own instructions are loaded.
-func (s *Store) CrewRoster(ctx context.Context, projectID domain.ProjectID, memberID string) ([]domain.CrewMember, error) {
-	rows, err := s.qr.ListCrewRoster(ctx, gen.ListCrewRosterParams{MemberID: memberID, ProjectID: string(projectID)})
-	if err != nil {
-		return nil, fmt.Errorf("read crew roster of project %s: %w", projectID, err)
-	}
-	members := make([]gen.ListCrewMembersRow, len(rows))
-	for index, row := range rows {
-		members[index] = gen.ListCrewMembersRow(row)
-	}
-	return crewFromRows(members), nil
-}
-
-func crewFromRows(rows []gen.ListCrewMembersRow) []domain.CrewMember {
 	crew := make([]domain.CrewMember, 0, len(rows))
 	for _, row := range rows {
 		// A damaged hint list reads as no hints rather than hiding the member.
@@ -54,12 +36,12 @@ func crewFromRows(rows []gen.ListCrewMembersRow) []domain.CrewMember {
 			Instructions: row.Instructions,
 			CallWhen:     hints,
 			Access:       domain.CrewAccess(row.Access),
-			Harness:      row.Harness,
+			Harness:      domain.AgentHarness(row.Harness),
 			Model:        row.Model,
 			ImportedFrom: row.ImportedFrom,
 		})
 	}
-	return crew
+	return crew, nil
 }
 
 // ReplaceCrewMembers saves a project's whole crew in one transaction; the
@@ -72,10 +54,7 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 			return err
 		}
 		for position, member := range crew {
-			hints, err := json.Marshal(nonNilSlice(member.CallWhen))
-			if err != nil {
-				return err
-			}
+			hints, _ := json.Marshal(nonNilSlice(member.CallWhen)) // A list of strings always encodes.
 			if err := q.InsertCrewMember(ctx, gen.InsertCrewMemberParams{
 				ProjectID:    string(projectID),
 				MemberID:     member.ID,
@@ -87,7 +66,7 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 				Instructions: member.Instructions,
 				CallWhen:     string(hints),
 				Access:       string(member.Access),
-				Harness:      member.Harness,
+				Harness:      string(member.Harness),
 				Model:        member.Model,
 				ImportedFrom: member.ImportedFrom,
 			}); err != nil {
@@ -99,7 +78,7 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 }
 
 // RecordCrewSeat records which member of its project's crew a session is.
-// Recording the same session again replaces its seat.
+// Recording the same session again replaces its seat rather than failing.
 func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, memberID string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()

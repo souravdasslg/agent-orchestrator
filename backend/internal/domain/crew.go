@@ -4,12 +4,13 @@
 package domain
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -34,26 +35,43 @@ const (
 	CrewAccessReads CrewAccess = "reads"
 )
 
+// CrewCaptainID is the Captain's id on every crew. The Captain can be renamed
+// but never removed, so its id never changes.
+const CrewCaptainID = "captain"
+
 // Limits on a crew, so a roster stays small enough to sit in every member's
-// prompt.
+// prompt. The API's field limits and its body cap follow these.
 const (
 	MaxCrewMembers           = 24
+	MaxCrewIDLength          = 64
 	MaxCrewNameLength        = 40
 	MaxCrewDescriptionLength = 200
 	MaxCrewInstructions      = 20000
 	MaxCrewHints             = 12
 	MaxCrewHintLength        = 80
-	MaxCrewModelLength       = 100
+	MaxCrewModelLength       = 256
 	MaxCrewSourceLength      = 300
 )
 
-// ErrInvalidCrew is a crew that can't be saved. The reason after it is a
-// sentence the app shows as it is.
-var ErrInvalidCrew = errors.New("invalid crew")
+// CrewError is a crew that can't be saved. Reason is a sentence the app shows
+// as it is.
+type CrewError struct {
+	Reason string
+}
+
+func (e *CrewError) Error() string {
+	return "invalid crew: " + e.Reason
+}
+
+func invalidCrew(format string, args ...any) error {
+	return &CrewError{Reason: fmt.Sprintf(format, args...)}
+}
 
 // CrewMember is one agent on a project's crew. Its place in the crew's list is
 // its order on screen and in the roster.
 type CrewMember struct {
+	// ID is kept across renames; a new member gets one from its name
+	// (NormalizeCrew).
 	ID   string
 	Role CrewRole
 	Name string
@@ -70,7 +88,7 @@ type CrewMember struct {
 	Access   CrewAccess
 	// Harness and Model pick the member's agent; empty means the project's own
 	// worker agent.
-	Harness string
+	Harness AgentHarness
 	Model   string
 	// ImportedFrom names the agent file a member came from, such as
 	// ".claude/agents/qa.md".
@@ -79,82 +97,178 @@ type CrewMember struct {
 
 var crewMemberIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
-// ValidateCrew checks a whole crew before it is saved.
-func ValidateCrew(crew []CrewMember) error {
-	if len(crew) == 0 {
-		return fmt.Errorf("%w: A crew needs its Captain", ErrInvalidCrew)
+// SameCrewName reports whether two names (or a name and an id) would read as
+// the same member: case doesn't count.
+func SameCrewName(a, b string) bool {
+	return strings.EqualFold(a, b)
+}
+
+// NormalizeCrew tidies a crew before it is checked and saved: text and hints
+// are trimmed, blank hints dropped, and a new member (no id yet) gets an id
+// made from its name.
+func NormalizeCrew(crew []CrewMember) []CrewMember {
+	out := make([]CrewMember, len(crew))
+	for i, member := range crew {
+		member.Name = strings.TrimSpace(member.Name)
+		member.Description = strings.TrimSpace(member.Description)
+		member.Instructions = strings.TrimSpace(member.Instructions)
+		member.Model = strings.TrimSpace(member.Model)
+		hints := make([]string, 0, len(member.CallWhen))
+		for _, hint := range member.CallWhen {
+			if hint = strings.TrimSpace(hint); hint != "" {
+				hints = append(hints, hint)
+			}
+		}
+		member.CallWhen = hints
+		out[i] = member
 	}
+	for i := range out {
+		if out[i].ID == "" {
+			out[i].ID = freeCrewID(out[i].Name, out, i)
+		}
+	}
+	return out
+}
+
+// freeCrewID makes an id for crew[self] from its name that no other member
+// uses as an id or a name: "Docs writer" is docs-writer, then docs-writer-2.
+func freeCrewID(name string, crew []CrewMember, self int) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		if r < utf8.RuneSelf && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	base := b.String()
+	if base == "" {
+		base = "member"
+	}
+	base = strings.TrimRight(base[:min(len(base), MaxCrewIDLength-4)], "-")
+	return freeCrewLabel(base, "-", crew, self)
+}
+
+// FreeCrewName is name, or name with the first free number after it, so that
+// it is neither another member's name nor another member's id.
+func FreeCrewName(name string, crew []CrewMember) string {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > MaxCrewNameLength-4 {
+		name = strings.TrimSpace(string([]rune(name)[:MaxCrewNameLength-4]))
+	}
+	return freeCrewLabel(name, " ", crew, -1)
+}
+
+// freeCrewLabel is base, or base with the first free number after it, so that
+// no member but crew[self] has it as an id or a name.
+func freeCrewLabel(base, separator string, crew []CrewMember, self int) string {
+	taken := func(label string) bool {
+		for i, member := range crew {
+			if i != self && (SameCrewName(member.ID, label) || SameCrewName(member.Name, label)) {
+				return true
+			}
+		}
+		return false
+	}
+	label := base
+	for n := 2; taken(label); n++ {
+		label = base + separator + strconv.Itoa(n)
+	}
+	return label
+}
+
+// ValidateCrew checks a whole crew before it is saved; what it refuses is a
+// *CrewError.
+func ValidateCrew(crew []CrewMember) error {
 	if len(crew) > MaxCrewMembers {
-		return fmt.Errorf("%w: A crew has at most %d members", ErrInvalidCrew, MaxCrewMembers)
+		return invalidCrew("A crew has at most %d members", MaxCrewMembers)
 	}
 	captains := 0
-	ids := make(map[string]bool, len(crew))
-	names := make(map[string]bool, len(crew))
-	for _, member := range crew {
+	for i, member := range crew {
 		if err := member.validate(); err != nil {
 			return err
 		}
-		if ids[member.ID] {
-			return fmt.Errorf("%w: Two members have the id %q", ErrInvalidCrew, member.ID)
+		for j, other := range crew {
+			switch {
+			case j < i && other.ID == member.ID:
+				return invalidCrew("Two members have the id %q", member.ID)
+			case j < i && SameCrewName(other.Name, member.Name):
+				return invalidCrew("Two members are called %q", member.Name)
+			// A start names a member by id or by name, so each must find one member.
+			case j != i && SameCrewName(other.ID, member.Name):
+				return invalidCrew("The name %q is taken: it is another member's id", member.Name)
+			}
 		}
-		ids[member.ID] = true
-		name := strings.ToLower(member.Name)
-		if names[name] {
-			return fmt.Errorf("%w: Two members are called %q", ErrInvalidCrew, member.Name)
-		}
-		names[name] = true
 		if member.Role == CrewRoleCaptain {
 			captains++
 		}
 	}
 	if captains != 1 {
-		return fmt.Errorf("%w: A crew has exactly one Captain, not %d", ErrInvalidCrew, captains)
+		return invalidCrew("A crew has exactly one Captain, not %d", captains)
 	}
 	return nil
 }
 
 func (m CrewMember) validate() error {
 	if !crewMemberIDPattern.MatchString(m.ID) {
-		return fmt.Errorf("%w: Member id %q must be lowercase letters, digits and dashes", ErrInvalidCrew, m.ID)
+		return invalidCrew("Member id %q must be lowercase letters, digits and dashes", m.ID)
 	}
-	if strings.TrimSpace(m.Name) == "" || m.Name != strings.TrimSpace(m.Name) || !utf8.ValidString(m.Name) || utf8.RuneCountInString(m.Name) > MaxCrewNameLength {
-		return fmt.Errorf("%w: Member %q needs a name of 1 to %d characters without surrounding spaces", ErrInvalidCrew, m.ID, MaxCrewNameLength)
+	if m.Name == "" || m.Name != strings.TrimSpace(m.Name) || utf8.RuneCountInString(m.Name) > MaxCrewNameLength {
+		return invalidCrew("Member %q needs a name of 1 to %d characters without surrounding spaces", m.ID, MaxCrewNameLength)
 	}
 	// Each of these is one line of the roster in every member's prompt.
 	if multiline(m.Name) || multiline(m.Description) || slices.ContainsFunc(m.CallWhen, multiline) || multiline(m.Model) {
-		return fmt.Errorf("%w: Member %q's name, description, hints and model must each be one line", ErrInvalidCrew, m.ID)
+		return invalidCrew("Member %q's name, description, hints and model must each be one line", m.ID)
 	}
-	if m.Role != CrewRoleCaptain && m.Role != CrewRoleMember {
-		return fmt.Errorf("%w: Member %q has an unknown role %q", ErrInvalidCrew, m.ID, m.Role)
+	switch m.Role {
+	case CrewRoleCaptain:
+		// The Captain plans and talks, and is in every job.
+		if m.ID != CrewCaptainID {
+			return invalidCrew("The Captain keeps the id %q", CrewCaptainID)
+		}
+		if m.Access != CrewAccessReads {
+			return invalidCrew("The Captain reads and talks; it doesn't change files")
+		}
+		if len(m.CallWhen) > 0 {
+			return invalidCrew("The Captain is in every job, so it has no hints")
+		}
+	case CrewRoleMember:
+	default:
+		return invalidCrew("Member %q has an unknown role %q", m.ID, m.Role)
 	}
 	if m.Access != CrewAccessWrites && m.Access != CrewAccessReads {
-		return fmt.Errorf("%w: Member %q has an unknown access %q", ErrInvalidCrew, m.ID, m.Access)
+		return invalidCrew("Member %q has an unknown access %q", m.ID, m.Access)
 	}
 	if ValidateBotColor(m.Look) != nil {
-		return fmt.Errorf("%w: Member %q has an unusable look %q", ErrInvalidCrew, m.ID, m.Look)
+		return invalidCrew("Member %q has an unusable look %q", m.ID, m.Look)
 	}
 	if utf8.RuneCountInString(m.Description) > MaxCrewDescriptionLength {
-		return fmt.Errorf("%w: Member %q's description is over %d characters", ErrInvalidCrew, m.ID, MaxCrewDescriptionLength)
+		return invalidCrew("Member %q's description is over %d characters", m.ID, MaxCrewDescriptionLength)
 	}
 	if utf8.RuneCountInString(m.Instructions) > MaxCrewInstructions {
-		return fmt.Errorf("%w: Member %q's instructions are over %d characters", ErrInvalidCrew, m.ID, MaxCrewInstructions)
+		return invalidCrew("Member %q's instructions are over %d characters", m.ID, MaxCrewInstructions)
 	}
 	if len(m.CallWhen) > MaxCrewHints {
-		return fmt.Errorf("%w: Member %q has more than %d hints", ErrInvalidCrew, m.ID, MaxCrewHints)
+		return invalidCrew("Member %q has more than %d hints", m.ID, MaxCrewHints)
 	}
 	for _, hint := range m.CallWhen {
 		if strings.TrimSpace(hint) == "" || utf8.RuneCountInString(hint) > MaxCrewHintLength {
-			return fmt.Errorf("%w: Member %q's hints must be 1 to %d characters", ErrInvalidCrew, m.ID, MaxCrewHintLength)
+			return invalidCrew("Member %q's hints must be 1 to %d characters", m.ID, MaxCrewHintLength)
 		}
 	}
-	if m.Harness != "" && !AgentHarness(m.Harness).IsKnown() {
-		return fmt.Errorf("%w: Member %q has an unknown agent %q", ErrInvalidCrew, m.ID, m.Harness)
+	if m.Harness != "" && !m.Harness.IsKnown() {
+		return invalidCrew("Member %q has an unknown agent %q", m.ID, m.Harness)
 	}
 	if utf8.RuneCountInString(m.Model) > MaxCrewModelLength {
-		return fmt.Errorf("%w: Member %q has an unusable model", ErrInvalidCrew, m.ID)
+		return invalidCrew("Member %q's model is over %d characters", m.ID, MaxCrewModelLength)
 	}
 	if utf8.RuneCountInString(m.ImportedFrom) > MaxCrewSourceLength {
-		return fmt.Errorf("%w: Member %q's source file path is over %d characters", ErrInvalidCrew, m.ID, MaxCrewSourceLength)
+		return invalidCrew("Member %q's source file path is over %d characters", m.ID, MaxCrewSourceLength)
 	}
 	return nil
 }
@@ -166,6 +280,20 @@ func multiline(text string) bool {
 // CrewMemberByID finds a member in a crew.
 func CrewMemberByID(crew []CrewMember, id string) (CrewMember, bool) {
 	index := slices.IndexFunc(crew, func(member CrewMember) bool { return member.ID == id })
+	if index < 0 {
+		return CrewMember{}, false
+	}
+	return crew[index], true
+}
+
+// FindCrewMember finds a member by its id or its name, case aside.
+// ValidateCrew keeps names and other members' ids apart, so a reference finds
+// at most one member.
+func FindCrewMember(crew []CrewMember, ref string) (CrewMember, bool) {
+	ref = strings.TrimSpace(ref)
+	index := slices.IndexFunc(crew, func(member CrewMember) bool {
+		return SameCrewName(member.ID, ref) || SameCrewName(member.Name, ref)
+	})
 	if index < 0 {
 		return CrewMember{}, false
 	}
@@ -185,10 +313,14 @@ func CrewOrDefaults(stored []CrewMember) []CrewMember {
 var crewDefaultsJSON []byte
 
 // DefaultCrew is the crew every project starts with: Captain, Designer,
-// Builder, QA and Reviewer. Each call returns a fresh copy.
+// Builder, QA and Reviewer. Each call returns a fresh copy. The app's browser
+// preview starts from the same file.
 func DefaultCrew() []CrewMember {
+	decoder := json.NewDecoder(bytes.NewReader(crewDefaultsJSON))
+	// A misspelt key would otherwise drop its field without a word.
+	decoder.DisallowUnknownFields()
 	var crew []CrewMember
-	if err := json.Unmarshal(crewDefaultsJSON, &crew); err != nil {
+	if err := decoder.Decode(&crew); err != nil {
 		panic(fmt.Sprintf("crew_defaults.json: %v", err))
 	}
 	return crew

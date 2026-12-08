@@ -6,14 +6,10 @@ package crew
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
@@ -45,7 +41,9 @@ func New(store Store, sessions Sessions) *Service {
 	return &Service{store: store, sessions: sessions}
 }
 
-// List returns a project's crew: what it saved, or the defaults.
+// List returns a project's crew: what it saved, or the defaults. The project
+// is checked first, even with a crew saved: an archived project keeps its
+// rows.
 func (s *Service) List(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error) {
 	if _, err := s.project(ctx, projectID); err != nil {
 		return nil, err
@@ -57,20 +55,20 @@ func (s *Service) List(ctx context.Context, projectID domain.ProjectID) ([]domai
 	return domain.CrewOrDefaults(saved), nil
 }
 
-// Replace saves a project's whole crew. The Captain stays: its id keeps the
-// captain's role.
+// Replace saves a project's whole crew in its new order. A member sent
+// without an id is new and gets one from its name.
 func (s *Service) Replace(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error) {
-	if err := domain.ValidateCrew(crew); err != nil {
-		reason := strings.TrimPrefix(err.Error(), domain.ErrInvalidCrew.Error()+": ")
-		return nil, apierr.Invalid("CREW_INVALID", reason, nil)
-	}
-	current, err := s.List(ctx, projectID)
-	if err != nil {
+	if _, err := s.project(ctx, projectID); err != nil {
 		return nil, err
 	}
-	captain := current[slices.IndexFunc(current, func(member domain.CrewMember) bool { return member.Role == domain.CrewRoleCaptain })]
-	if kept, ok := domain.CrewMemberByID(crew, captain.ID); !ok || kept.Role != domain.CrewRoleCaptain {
-		return nil, apierr.Invalid("CREW_CAPTAIN_REQUIRED", fmt.Sprintf("The crew keeps its Captain (%s)", captain.Name), nil)
+	return s.save(ctx, projectID, crew)
+}
+
+func (s *Service) save(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error) {
+	crew = domain.NormalizeCrew(crew)
+	var invalid *domain.CrewError
+	if errors.As(domain.ValidateCrew(crew), &invalid) {
+		return nil, apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
 	}
 	if err := s.store.ReplaceCrewMembers(ctx, projectID, crew); err != nil {
 		return nil, err
@@ -79,80 +77,98 @@ func (s *Service) Replace(ctx context.Context, projectID domain.ProjectID, crew 
 }
 
 // AgentFile is an agent defined in the project's .claude/agents, which the
-// app can bring in as a crew member.
+// crew can take in.
 type AgentFile struct {
 	// Path is relative to the project, such as ".claude/agents/qa.md".
-	Path         string
-	Name         string
-	Description  string
-	Instructions string
+	Path        string
+	Name        string
+	Description string
 }
 
-const agentFileLimit = 256 << 10
+// agentsDir is where a project keeps its agent files, relative to the project
+// and with forward slashes, as an AgentFile's Path is written.
+const agentsDir = ".claude/agents/"
 
-// Importable lists the agents defined in the project's .claude/agents folder,
-// skipping files that have no name.
+// Importable lists the agents defined in the project's .claude/agents folder
+// that fit on a crew.
 func (s *Service) Importable(ctx context.Context, projectID domain.ProjectID) ([]AgentFile, error) {
 	project, err := s.project(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(project.Path, ".claude", "agents")
+	dir := filepath.Join(project.Path, filepath.FromSlash(agentsDir))
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		return []AgentFile{}, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, errors.Errorf("read %s: %w", dir, err)
 	}
-	files := []AgentFile{}
+	var files []AgentFile
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
-			continue
+		if file, _, ok := readAgentFile(project.Path, agentsDir+entry.Name()); ok {
+			files = append(files, file)
 		}
-		file, ok := readAgentFile(filepath.Join(dir, entry.Name()))
-		if !ok {
-			continue
-		}
-		file.Path = filepath.ToSlash(filepath.Join(".claude", "agents", entry.Name()))
-		files = append(files, file)
 	}
 	return files, nil
 }
 
-func readAgentFile(path string) (AgentFile, bool) {
-	handle, err := os.Open(path)
+// Import takes one agent file from the project's .claude/agents in as a new
+// member who reads and talks, under a name no member has, and saves the crew.
+// The app picks the look, since it owns the palette.
+func (s *Service) Import(ctx context.Context, projectID domain.ProjectID, path, look string) ([]domain.CrewMember, error) {
+	project, err := s.project(ctx, projectID)
 	if err != nil {
-		return AgentFile{}, false
+		return nil, err
 	}
-	defer func() { _ = handle.Close() }()
-	data, err := io.ReadAll(io.LimitReader(handle, agentFileLimit))
-	if err != nil {
-		return AgentFile{}, false
-	}
-	front, body, ok := skillbridge.SplitFrontmatter(data)
+	file, instructions, ok := readAgentFile(project.Path, path)
 	if !ok {
-		return AgentFile{}, false
+		return nil, apierr.NotFound("CREW_AGENT_FILE_NOT_FOUND", fmt.Sprintf("The project has no agent file %q that fits on a crew", path))
 	}
-	var meta struct {
-		Name        string `yaml:"name"`
-		Description string `yaml:"description"`
+	saved, err := s.store.CrewMembers(ctx, projectID)
+	if err != nil {
+		return nil, err
 	}
-	if yaml.Unmarshal(front, &meta) != nil || strings.TrimSpace(meta.Name) == "" {
-		return AgentFile{}, false
+	crew := domain.CrewOrDefaults(saved)
+	return s.save(ctx, projectID, append(crew, domain.CrewMember{
+		Role:         domain.CrewRoleMember,
+		Name:         domain.FreeCrewName(file.Name, crew),
+		Look:         look,
+		Description:  file.Description,
+		Instructions: instructions,
+		Access:       domain.CrewAccessReads,
+		ImportedFrom: file.Path,
+	}))
+}
+
+// readAgentFile reads one agent file, named by its path in the project, if
+// it fits on a crew: a plain .md file directly in .claude/agents, with a name,
+// and instructions short enough to keep whole.
+func readAgentFile(projectPath, path string) (file AgentFile, instructions string, ok bool) {
+	name, inAgents := strings.CutPrefix(path, agentsDir)
+	if !inAgents || name == "" || strings.ContainsAny(name, `/\`) || !strings.EqualFold(filepath.Ext(name), ".md") {
+		return AgentFile{}, "", false
 	}
-	instructions := strings.TrimSpace(string(body))
+	full := filepath.Join(projectPath, filepath.FromSlash(path))
+	if info, err := os.Lstat(full); err != nil || !info.Mode().IsRegular() {
+		return AgentFile{}, "", false
+	}
+	doc, ok := skillbridge.ReadDocument(full)
+	// A request body is always text; a file may not be.
+	if !ok || doc.Name == "" || !utf8.ValidString(doc.Body) {
+		return AgentFile{}, "", false
+	}
 	// Instructions are never cut: a file too long for a crew isn't offered.
-	if utf8.RuneCountInString(instructions) > domain.MaxCrewInstructions {
-		return AgentFile{}, false
+	if len(doc.Body) > domain.MaxCrewInstructions && utf8.RuneCountInString(doc.Body) > domain.MaxCrewInstructions {
+		return AgentFile{}, "", false
 	}
 	// Agent files often carry long, multi-line descriptions with examples;
 	// the roster takes their first line, and the name is cut to fit.
 	return AgentFile{
-		Name:         clip(firstLine(meta.Name), domain.MaxCrewNameLength),
-		Description:  clip(firstLine(meta.Description), domain.MaxCrewDescriptionLength),
-		Instructions: instructions,
-	}, true
+		Path:        path,
+		Name:        clip(firstLine(doc.Name), domain.MaxCrewNameLength),
+		Description: clip(firstLine(doc.Description), domain.MaxCrewDescriptionLength),
+	}, doc.Body, true
 }
 
 func firstLine(text string) string {
@@ -174,25 +190,21 @@ func clip(text string, limit int) string {
 }
 
 // Start opens a chat session for one member of the project's crew, named by
-// id or by name in any case, on the member's own agent or the project's worker
-// agent. The session knows who it is and the rest of the crew.
+// id or by name, on the member's own agent or the project's worker agent. The
+// session knows who it is and the rest of the crew.
 func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, prompt string) (domain.CrewMember, domain.Session, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
 		return domain.CrewMember{}, domain.Session{}, err
 	}
-	member, ok := domain.CrewMemberByID(crew, ref)
+	member, ok := domain.FindCrewMember(crew, ref)
 	if !ok {
-		index := slices.IndexFunc(crew, func(member domain.CrewMember) bool { return strings.EqualFold(member.Name, ref) })
-		if index < 0 {
-			return domain.CrewMember{}, domain.Session{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", ref))
-		}
-		member = crew[index]
+		return domain.CrewMember{}, domain.Session{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", strings.TrimSpace(ref)))
 	}
 	session, _, _, err := s.sessions.Spawn(ctx, ports.SpawnConfig{
 		ProjectID:           projectID,
 		Kind:                domain.KindWorker,
-		Harness:             domain.AgentHarness(member.Harness),
+		Harness:             member.Harness,
 		AgentConfig:         ports.AgentConfig{Model: member.Model},
 		RequestedMode:       domain.SessionModeChat,
 		Prompt:              strings.TrimSpace(prompt),
@@ -203,15 +215,14 @@ func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, pr
 	return member, session, err
 }
 
+// project looks up a project the crew can belong to: an archived one counts
+// as missing, as it does for the project API.
 func (s *Service) project(ctx context.Context, projectID domain.ProjectID) (domain.ProjectRecord, error) {
-	if projectID == "" {
-		return domain.ProjectRecord{}, apierr.Invalid("PROJECT_ID_REQUIRED", "projectId is required", nil)
-	}
 	project, ok, err := s.store.GetProject(ctx, string(projectID))
 	if err != nil {
 		return domain.ProjectRecord{}, errors.Errorf("get project %s: %w", projectID, err)
 	}
-	if !ok {
+	if !ok || !project.ArchivedAt.IsZero() {
 		return domain.ProjectRecord{}, apierr.NotFound("PROJECT_NOT_FOUND", "Unknown project. Register it with `ao project add`")
 	}
 	return project, nil

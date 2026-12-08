@@ -105,7 +105,8 @@ describe("crew fake engine", () => {
 		const engine = fake();
 		const { id } = await onlyJob(engine);
 		const crew = await engine.listMembers(PROJECT);
-		await engine.saveMembers(PROJECT, [...crew, { ...crew[2], id: "docs-writer", name: "Docs writer", position: 5 }]);
+		// A new member comes without an id, and the fake names it as the daemon does.
+		await engine.saveMembers(PROJECT, [...crew, { ...crew[2], id: "", name: "Docs writer" }]);
 		expect((await engine.post(id, "Please keep it small", ["qa", "nobody"])).mentions).toEqual(["qa"]);
 		expect((await engine.post(id, "@Docs writer add a note", [])).mentions).toEqual(["docs-writer"]);
 	});

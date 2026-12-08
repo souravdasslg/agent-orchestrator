@@ -4,15 +4,13 @@
 import daemonDefaults from "../../../../../backend/internal/domain/crew_defaults.json";
 import type { CrewAgentFile, CrewMember, CrewMessageKind, CrewSeatState, CrewTaskState } from "../../types/crew";
 
-type DefaultMember = Omit<CrewMember, "projectId" | "position">;
-
 /**
  * The daemon's own defaults, every project's crew until it saves one; the
  * preview's fake starts from the same file, so the two never drift. The whole
  * crew works in one checkout per job: writers take turns with the pen, readers
  * read and talk at any time.
  */
-export const DEFAULT_CREW = daemonDefaults as readonly DefaultMember[];
+export const DEFAULT_CREW = daemonDefaults as readonly CrewMember[];
 
 /** Members a plan adds when the request names no one: the writers who build and test. */
 export const PLAN_ADDS: readonly string[] = ["builder", "qa"];
@@ -57,8 +55,8 @@ export const SAMPLE_TASKS = [
 /** The first writer to get the pen once the plan is approved. */
 export const SAMPLE_FIRST_WRITER = "designer";
 
-/** What the preview offers to import from .claude/agents; Phase 2 reads the real folder. */
-export const SAMPLE_AGENT_FILES: CrewAgentFile[] = [
+/** The agent files the preview's projects have in .claude/agents, with the instructions an import takes in. */
+export const SAMPLE_AGENT_FILES: ReadonlyArray<CrewAgentFile & { instructions: string }> = [
 	{ path: ".claude/agents/accessibility.md", name: "Accessibility", description: "Checks contrast, labels and focus order", instructions: "Check every changed screen for contrast, labels and keyboard focus. Report what fails, with the fix." },
 	{ path: ".claude/agents/api-designer.md", name: "API designer", description: "Shapes endpoints and their errors before code", instructions: "Propose the endpoint, its request and response, and every error it returns, before anyone writes it." },
 	{ path: ".claude/agents/release-notes.md", name: "Release notes", description: "Writes release notes from merged work", instructions: "Write short release notes in plain words: what changed for the user, nothing internal." },

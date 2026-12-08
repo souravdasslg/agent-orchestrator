@@ -1,6 +1,6 @@
 // Fork addition (Crew). The one door the Crew screens use to reach a crew
 // engine: the fake engine in the browser preview, the daemon in the desktop
-// app (crew-daemon-client.ts; it serves members and agent files so far).
+// app (crew-daemon-client.ts; it serves a project's members so far).
 import { createContext, useContext } from "react";
 import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRoomMessage } from "../../types/crew";
 import { usesPreviewWorkspaceData } from "../preview-mode";
@@ -8,14 +8,19 @@ import { daemonCrewClient } from "./crew-daemon-client";
 import type { CrewFake } from "./crew-fake";
 import { readCrewPref } from "./crew-prefs";
 
-export interface CrewClient {
-	/** Whether this engine runs jobs and the room; every engine serves members and agent files. */
-	readonly servesJobs: boolean;
+/** A project's crew, which every crew engine serves. */
+export interface CrewMembersClient {
 	listMembers(projectId: string): Promise<CrewMember[]>;
-	/** Saves the whole roster in its new order. */
+	/** Saves the whole roster in its new order; a member with an empty id is new and gets one. */
 	saveMembers(projectId: string, members: CrewMember[]): Promise<CrewMember[]>;
 	/** The helpers in the project's .claude/agents, to bring in as members. */
 	listAgentFiles(projectId: string): Promise<CrewAgentFile[]>;
+	/** Takes one agent file in as a new member under a free name, with the look the app picked, and answers with the crew. */
+	importMember(projectId: string, path: string, look: string): Promise<CrewMember[]>;
+}
+
+/** A crew's jobs and their rooms. */
+export interface CrewJobsClient {
 	/** One call for every project row in the sidebar. */
 	status(projectIds: string[]): Promise<CrewProjectStatus[]>;
 	/** Newest first. */
@@ -27,6 +32,11 @@ export interface CrewClient {
 	approvePlan(jobId: string): Promise<CrewJob>;
 	/** The user's post; mentions are the member ids its @ chips name (typed @names count too). */
 	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
+}
+
+export interface CrewClient extends CrewMembersClient {
+	/** Jobs and the room, from an engine that runs them; the daemon doesn't yet, so its screens don't show. */
+	readonly jobs?: CrewJobsClient;
 }
 
 declare global {
@@ -54,16 +64,18 @@ function autoAdvanceMs(): number | null {
 
 /** The preview's client: every call waits for the fake engine to load once. */
 export const previewCrewClient: CrewClient = {
-	servesJobs: true,
 	listMembers: async (...args) => (await loadPreviewFake()).listMembers(...args),
 	saveMembers: async (...args) => (await loadPreviewFake()).saveMembers(...args),
 	listAgentFiles: async (...args) => (await loadPreviewFake()).listAgentFiles(...args),
-	status: async (...args) => (await loadPreviewFake()).status(...args),
-	listJobs: async (...args) => (await loadPreviewFake()).listJobs(...args),
-	getRoom: async (...args) => (await loadPreviewFake()).getRoom(...args),
-	createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
-	approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
-	post: async (...args) => (await loadPreviewFake()).post(...args),
+	importMember: async (...args) => (await loadPreviewFake()).importMember(...args),
+	jobs: {
+		status: async (...args) => (await loadPreviewFake()).status(...args),
+		listJobs: async (...args) => (await loadPreviewFake()).listJobs(...args),
+		getRoom: async (...args) => (await loadPreviewFake()).getRoom(...args),
+		createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
+		approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
+		post: async (...args) => (await loadPreviewFake()).post(...args),
+	},
 };
 
 /**

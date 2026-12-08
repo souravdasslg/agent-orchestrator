@@ -21,14 +21,14 @@ import { CrewFaceStack } from "./CrewFace";
 const TREE_ROW_HIT_CLASS = "before:absolute before:inset-y-0 before:right-full before:w-(--tree-indent) before:content-['']";
 
 function useCrewSidebarRowLive(workspace: WorkspaceSummary, tree: boolean): ReactNode {
-	const enabled = crewAvailable(workspace, "jobs");
+	const enabled = crewAvailable(workspace);
 	const status = useCrewStatus(workspace.id, enabled).data;
 	if (!enabled || !status || status.openJobs === 0) return null;
 	return <CrewSidebarRow projectId={workspace.id} projectName={workspace.name} status={status} tree={tree} />;
 }
 
-/** The project's Crew line, or null when crews are off, the project can't have one, or no job is open. */
-export const useCrewSidebarRow: typeof useCrewSidebarRowLive = whenCrew("jobs", useCrewSidebarRowLive, () => null);
+/** The project's Crew line, or null when crews are off, the project can't have one, its engine runs no jobs, or no job is open. */
+export const useCrewSidebarRow: typeof useCrewSidebarRowLive = whenCrew(useCrewSidebarRowLive, () => null);
 
 export function CrewSidebarRow({ projectId, projectName, status, tree }: {
 	projectId: string;

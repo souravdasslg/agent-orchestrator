@@ -8921,10 +8921,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
-      summary: Save a project's whole crew; it keeps exactly one Captain, its own
+      summary: Save a project's whole crew; it keeps its one Captain, and a member
+        without an id is new
       tags:
       - projects
-  /api/v1/projects/{id}/crew/{memberId}/start:
+  /api/v1/projects/{id}/crew/{member}/start:
     post:
       operationId: startCrewMember
       parameters:
@@ -8935,12 +8936,12 @@ paths:
         schema:
           description: Project identifier (registry key).
           type: string
-      - description: Crew member identifier, e.g. designer.
+      - description: A crew member's id or name, in any case, e.g. designer.
         in: path
-        name: memberId
+        name: member
         required: true
         schema:
-          description: Crew member identifier, e.g. designer.
+          description: A crew member's id or name, in any case, e.g. designer.
           type: string
       requestBody:
         content:
@@ -8990,8 +8991,66 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
-      summary: Start a chat session for one crew member; it knows who it is and the
-        rest of the crew
+      summary: Start a chat session for one crew member, named by id or name; it knows
+        who it is and the rest of the crew
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/import:
+    post:
+      operationId: importCrewMember
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersImportCrewMemberRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Take one agent file in as a new member under a free name, and save
+        the crew
       tags:
       - projects
   /api/v1/projects/{id}/crew/importable:
@@ -9036,8 +9095,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
-      summary: List the agents in the project's .claude/agents that the crew can take
-        in
+      summary: List the agents in the project's .claude/agents that fit on a crew
       tags:
       - projects
   /api/v1/projects/{id}/instructions:
@@ -27170,8 +27228,6 @@ components:
       properties:
         description:
           type: string
-        instructions:
-          type: string
         name:
           type: string
         path:
@@ -27180,7 +27236,6 @@ components:
       - path
       - name
       - description
-      - instructions
       type: object
     ControllersCrewImportableResponse:
       properties:
@@ -27191,7 +27246,7 @@ components:
       required:
       - files
       type: object
-    ControllersCrewMemberInput:
+    ControllersCrewMember:
       properties:
         access:
           enum:
@@ -27202,6 +27257,7 @@ components:
           description: Hints that bring the member into a job, e.g. figma.com.
           items:
             type: string
+          maxItems: 12
           type: array
         description:
           maxLength: 200
@@ -27210,7 +27266,8 @@ components:
           description: The member's agent; empty uses the project's worker agent.
           type: string
         id:
-          description: Lowercase letters, digits and dashes; kept across renames.
+          description: 'Lowercase letters, digits and dashes; kept across renames.
+            Leave it empty on a new member: the daemon makes one from its name.'
           maxLength: 64
           type: string
         importedFrom:
@@ -27225,7 +27282,7 @@ components:
           maxLength: 32
           type: string
         model:
-          maxLength: 100
+          maxLength: 256
           type: string
         name:
           maxLength: 40
@@ -27245,56 +27302,11 @@ components:
       - callWhen
       - access
       type: object
-    ControllersCrewMemberView:
-      properties:
-        access:
-          enum:
-          - writes
-          - reads
-          type: string
-        callWhen:
-          items:
-            type: string
-          type: array
-        description:
-          type: string
-        harness:
-          type: string
-        id:
-          type: string
-        importedFrom:
-          type: string
-        instructions:
-          type: string
-        look:
-          type: string
-        model:
-          type: string
-        name:
-          type: string
-        role:
-          enum:
-          - captain
-          - member
-          type: string
-      required:
-      - id
-      - role
-      - name
-      - look
-      - description
-      - instructions
-      - callWhen
-      - access
-      - harness
-      - model
-      - importedFrom
-      type: object
     ControllersCrewResponse:
       properties:
         members:
           items:
-            $ref: '#/components/schemas/ControllersCrewMemberView'
+            $ref: '#/components/schemas/ControllersCrewMember'
           type: array
       required:
       - members
@@ -27322,6 +27334,20 @@ components:
       required:
       - sessionId
       - displayName
+      type: object
+    ControllersImportCrewMemberRequest:
+      properties:
+        look:
+          description: The new member's colour and character; the app owns the palette.
+          maxLength: 32
+          type: string
+        path:
+          description: The agent file, as the importable list names it, e.g. .claude/agents/qa.md.
+          maxLength: 300
+          type: string
+      required:
+      - path
+      - look
       type: object
     ControllersInterruptConversationRequest:
       properties:
@@ -27780,7 +27806,8 @@ components:
       properties:
         members:
           items:
-            $ref: '#/components/schemas/ControllersCrewMemberInput'
+            $ref: '#/components/schemas/ControllersCrewMember'
+          maxItems: 24
           type: array
       required:
       - members
@@ -28286,6 +28313,7 @@ components:
     ControllersStartCrewMemberRequest:
       properties:
         prompt:
+          maxLength: 102400
           type: string
       type: object
     ControllersStartCrewMemberResponse:

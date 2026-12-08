@@ -28,7 +28,7 @@ func TestCrewStartReachesTheManagerWithItsSeat(t *testing.T) {
 	fc := &fakeCommander{}
 	svc := NewWithDeps(Deps{Manager: fc, Store: st})
 
-	if _, _, err := crew.New(neverSavedCrew{st}, svc).Start(context.Background(), "mer", "designer", "  Match the Figma frame  "); err != nil {
+	if _, _, err := crew.New(neverSavedCrew{st}, svc).Start(context.Background(), "mer", "designer", "Match the Figma frame"); err != nil {
 		t.Fatal(err)
 	}
 	if !fc.spawned {

@@ -1,7 +1,7 @@
 package access
 
-// Fork addition (Crew): an agent can read its project's crew, never save it
-// or start a member.
+// Fork addition (Crew): an agent can read its project's crew, never change
+// it or start a member.
 
 import (
 	"net/http"
@@ -24,7 +24,8 @@ func TestAgentsMayReadTheCrewOnly(t *testing.T) {
 	for _, route := range [][2]string{
 		{http.MethodPut, "/api/v1/projects/{id}/crew"},
 		{http.MethodGet, "/api/v1/projects/{id}/crew/importable"},
-		{http.MethodPost, "/api/v1/projects/{id}/crew/{memberId}/start"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/import"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/{member}/start"},
 	} {
 		if action, ok := ActionForRoute(route[0], route[1]); ok {
 			t.Errorf("%s %s is open to agents as %s", route[0], route[1], action.ID)

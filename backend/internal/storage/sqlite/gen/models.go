@@ -508,12 +508,12 @@ type CrewMember struct {
 	Name         string
 	Look         string
 	Description  string
-	Instructions string
 	CallWhen     string
 	Access       string
 	Harness      string
 	Model        string
 	ImportedFrom string
+	Instructions string
 }
 
 type CrewSeat struct {

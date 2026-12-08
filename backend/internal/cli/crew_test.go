@@ -5,52 +5,38 @@ package cli
 // crew DTOs can't drift from the daemon's.
 
 import (
-	"bytes"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd"
-	"github.com/aoagents/agent-orchestrator/backend/internal/runfile"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 )
 
+// startCrewTestDaemon serves the crew API alone: a crew command never needs
+// the project API when it is given a project.
 func startCrewTestDaemon(t *testing.T) *crewtest.Spawns {
 	t.Helper()
 	store, _ := crewtest.NewStore(t)
 	spawns := &crewtest.Spawns{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := httptest.NewServer(httpd.NewRouterWithControl(config.Config{}, log, nil, httpd.APIDeps{
-		Projects: &fakeProjectManager{},
-		Crew:     crewsvc.New(store, spawns),
-	}, httpd.ControlDeps{}))
+	srv := httptest.NewServer(httpd.NewRouterWithControl(config.Config{}, log, nil, httpd.APIDeps{Crew: crewsvc.New(store, spawns)}, httpd.ControlDeps{}))
 	t.Cleanup(srv.Close)
-	rfPath := filepath.Join(t.TempDir(), "running.json")
-	t.Setenv("AO_RUN_FILE", rfPath)
+	cfg := setConfigEnv(t)
 	t.Setenv("AO_SESSION_ID", "")
-	t.Setenv("AO_PROJECT_ID", "")
-	if err := runfile.Write(rfPath, runfile.Info{PID: os.Getpid(), Port: srv.Listener.Addr().(*net.TCPAddr).Port, StartedAt: time.Now()}); err != nil {
-		t.Fatalf("write run-file: %v", err)
-	}
+	writeRunFileFor(t, cfg, srv)
 	return spawns
 }
 
 func runCrewCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	var out bytes.Buffer
-	root := NewRootCommand(Deps{Out: &out, Err: &out, HTTPClient: &http.Client{}, ProcessAlive: func(int) bool { return true }})
-	root.SetArgs(args)
-	err := root.Execute()
-	return out.String(), err
+	out, errOut, err := executeCLI(t, Deps{HTTPClient: &http.Client{}, ProcessAlive: func(int) bool { return true }}, args...)
+	return out + errOut, err
 }
 
 func TestCrewListPrintsTheDefaults(t *testing.T) {
@@ -65,7 +51,9 @@ func TestCrewListPrintsTheDefaults(t *testing.T) {
 		}
 	}
 
-	out, err = runCrewCLI(t, "crew", "ls", "--project", "mer", "--json")
+	// The session's project comes from AO_PROJECT_ID.
+	t.Setenv("AO_PROJECT_ID", "mer")
+	out, err = runCrewCLI(t, "crew", "ls", "--json")
 	if err != nil {
 		t.Fatalf("crew ls --json: %v\n%s", err, out)
 	}
@@ -75,7 +63,6 @@ func TestCrewListPrintsTheDefaults(t *testing.T) {
 		}
 	}
 }
-
 func TestCrewStartFindsTheMemberByIDOrName(t *testing.T) {
 	spawns := startCrewTestDaemon(t)
 	out, err := runCrewCLI(t, "crew", "start", "Designer", "--project", "mer", "--prompt", "Match the frame")

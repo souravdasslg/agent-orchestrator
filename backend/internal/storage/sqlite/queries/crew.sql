@@ -1,21 +1,11 @@
 -- Fork addition (Crew).
 
 -- name: ListCrewMembers :many
-SELECT member_id, role, name, look, description, instructions,
-       call_when, access, harness, model, imported_from
+SELECT member_id, role, name, look, description, call_when, access,
+       harness, model, imported_from, instructions
 FROM crew_members
 WHERE project_id = ?
-ORDER BY position, member_id;
-
--- name: ListCrewRoster :many
--- A crew as one member's prompt reads it: every member, with only that
--- member's own instructions.
-SELECT member_id, role, name, look, description,
-       CAST(CASE WHEN member_id = sqlc.arg(member_id) THEN instructions ELSE '' END AS TEXT) AS instructions,
-       call_when, access, harness, model, imported_from
-FROM crew_members
-WHERE project_id = sqlc.arg(project_id)
-ORDER BY position, member_id;
+ORDER BY position;
 
 -- name: DeleteCrewMembers :exec
 DELETE FROM crew_members WHERE project_id = ?;
@@ -23,7 +13,7 @@ DELETE FROM crew_members WHERE project_id = ?;
 -- name: InsertCrewMember :exec
 INSERT INTO crew_members (
     project_id, member_id, position, role, name, look, description,
-    instructions, call_when, access, harness, model, imported_from
+    call_when, access, harness, model, imported_from, instructions
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpsertCrewSeat :exec

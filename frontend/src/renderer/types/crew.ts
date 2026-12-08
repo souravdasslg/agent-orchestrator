@@ -1,45 +1,19 @@
-// Fork addition (Crew). The shapes the Crew screens read. The daemon serves the
-// crew's members and agent files (lib/crew/crew-daemon-client.ts maps them from
-// its API); a fake engine in lib/crew serves everything in the browser preview.
+// Fork addition (Crew). The shapes the Crew screens read. A project's members
+// and agent files are the daemon's own API types; jobs and the room are the
+// fake engine's in the browser preview until the daemon runs them.
+import type { components } from "../../api/schema";
+
+/** One agent on a project's crew: who it is, what it does and when to call it. A new member's id is empty until the daemon names it. */
+export type CrewMember = components["schemas"]["ControllersCrewMember"];
 
 /** The Captain leads every job; everyone else is a member it can call in. */
-export type CrewRole = "captain" | "member";
+export type CrewRole = CrewMember["role"];
 
 /** The whole crew works in one checkout per job, so only one writer edits at a time. */
-export type CrewAccess = "writes" | "reads";
-
-/** One agent on a project's crew: who it is, what it does and when to call it. */
-export interface CrewMember {
-	id: string;
-	projectId: string;
-	name: string;
-	role: CrewRole;
-	/** "<colour>.<character>": the colour comes from the account palette, the character picks the face's hat. */
-	look: string;
-	/** One line: what this member does. Every member reads it to know whom to ask. */
-	description: string;
-	/** The member's own instructions, added to its session's prompt. */
-	instructions: string;
-	/** Hints that bring this member into a job, such as "figma.com" or "test". */
-	callWhen: string[];
-	/** Writers change files and run tests, one at a time (they hold the pen); readers read and talk at any time. */
-	access: CrewAccess;
-	position: number;
-	/** The member's own agent and model; empty or absent runs it on the project's worker agent. */
-	harness?: string;
-	model?: string;
-	/** The agent file the member came from, such as ".claude/agents/qa.md". */
-	importedFrom?: string;
-}
+export type CrewAccess = CrewMember["access"];
 
 /** A helper defined in the project's .claude/agents, which Crew settings can bring in as a member. */
-export interface CrewAgentFile {
-	/** Relative to the project, such as ".claude/agents/qa.md". */
-	path: string;
-	name: string;
-	description: string;
-	instructions: string;
-}
+export type CrewAgentFile = components["schemas"]["ControllersCrewAgentFileView"];
 
 /** Where a member stands in one job. Derived from its session, never stored. */
 export type CrewSeatState = "idle" | "working" | "waiting" | "done" | "failed";

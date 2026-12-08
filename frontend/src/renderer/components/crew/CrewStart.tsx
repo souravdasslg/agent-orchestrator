@@ -6,7 +6,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCreateCrewJob, useCrewAvailable, useCrewMembers } from "../../hooks/useCrew";
+import { useCreateCrewJob, useCrewJobsAvailable, useCrewMembers } from "../../hooks/useCrew";
 import { newChatDraftScope, readChatSessionDraft } from "../../lib/chat-drafts";
 import { captainOf } from "../../lib/crew/crew-jobs";
 import { callsFor } from "../../lib/crew/crew-match";
@@ -58,7 +58,7 @@ function useCrewStartLive({ projectId, hostId, report }: { projectId: string; ho
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const possible = !report && !hostId;
-	const enabled = useCrewAvailable(projectId, possible) === true && possible;
+	const enabled = useCrewJobsAvailable(projectId, possible) === true && possible;
 	const members = useCrewMembers(projectId, enabled).data ?? [];
 	const create = useCreateCrewJob(projectId);
 	const [sendTo, setSendTo] = useState<SendTo>(() => (readCrewPref(SEND_TO_KEY) === "agent" ? "agent" : "crew"));
@@ -85,7 +85,7 @@ function useCrewStartLive({ projectId, hostId, report }: { projectId: string; ho
 }
 
 /** The start screen's crew pieces, or null where crews are off, the project is on another computer, or the page reports a problem. */
-export const useCrewStart: typeof useCrewStartLive = whenCrew("jobs", useCrewStartLive, () => null);
+export const useCrewStart: typeof useCrewStartLive = whenCrew(useCrewStartLive, () => null);
 
 /** The composer's settings with the Crew chip first; exactly the settings given while there is no chip. */
 export function withCrewChip(start: CrewStart | null, settings: ReactNode): ReactNode {

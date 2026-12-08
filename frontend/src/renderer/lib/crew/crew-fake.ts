@@ -1,7 +1,8 @@
 // Fork addition (Crew). A fake crew engine for the browser preview: it seeds a
 // crew per project, plays a scripted job after the user approves its plan, and
-// answers @mentions. It implements the same CrewClient the daemon will, so the
-// screens cannot tell them apart. Nothing here reaches the daemon.
+// answers @mentions. It serves members as the daemon does (naming new ones by
+// the daemon's rules), so the screens cannot tell them apart, and runs jobs,
+// which the daemon doesn't yet. Nothing here reaches the daemon.
 import type {
 	CrewAuthor,
 	CrewJob,
@@ -13,7 +14,7 @@ import type {
 	CrewTask,
 } from "../../types/crew";
 import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
-import type { CrewClient } from "./crew-client";
+import type { CrewJobsClient, CrewMembersClient } from "./crew-client";
 import {
 	type CrewScriptBeat,
 	DEFAULT_CREW,
@@ -37,7 +38,9 @@ const STARTS_AFTER_YES = "Starts after your yes";
 /** States the preview can jump to, for screenshots and tests. */
 export type CrewFakeScenario = "empty" | "awaiting" | "running" | "done";
 
-export interface CrewFake extends CrewClient {
+export interface CrewFake extends CrewMembersClient, CrewJobsClient {
+	/** The fake runs jobs itself, so as a CrewClient its jobs client is itself. */
+	readonly jobs: CrewJobsClient;
 	/** Plays the next beat of every job that is moving. */
 	step(count?: number): void;
 	/** Replaces every known project's jobs with one sample job in this state. */
@@ -89,7 +92,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		const known = members.get(projectId);
 		if (known) return known;
 		const saved = readSavedMembers(projectId);
-		const crew = saved ?? DEFAULT_CREW.map((member, position) => ({ ...member, projectId, position }));
+		const crew = saved ?? structuredClone([...DEFAULT_CREW]);
 		members.set(projectId, crew);
 		return crew;
 	}
@@ -354,19 +357,37 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		clock = null;
 	}
 
+	function save(projectId: string, next: CrewMember[]): CrewMember[] {
+		const named = next.map((member) => ({ ...member }));
+		named.forEach((member, index) => {
+			if (!member.id) member.id = freeLabel(idFrom(member.name), "-", named, index);
+		});
+		members.set(projectId, named);
+		writeCrewPref(MEMBERS_KEY(projectId), JSON.stringify(named), storage);
+		return structuredClone(named);
+	}
+
 	const fake: CrewFake = {
-		servesJobs: true,
+		get jobs() {
+			return fake;
+		},
 		async listMembers(projectId) {
 			return structuredClone(crewFor(projectId));
 		},
 		async saveMembers(projectId, next) {
-			const ordered = next.map((member, position) => ({ ...member, projectId, position }));
-			members.set(projectId, ordered);
-			writeCrewPref(MEMBERS_KEY(projectId), JSON.stringify(ordered), storage);
-			return structuredClone(ordered);
+			return save(projectId, next);
 		},
 		async listAgentFiles() {
-			return structuredClone(SAMPLE_AGENT_FILES);
+			return SAMPLE_AGENT_FILES.map(({ path, name, description }) => ({ path, name, description }));
+		},
+		async importMember(projectId, path, look) {
+			const file = SAMPLE_AGENT_FILES.find((item) => item.path === path);
+			if (!file) throw new AoError("CREW_AGENT_FILE_NOT_FOUND", `The project has no agent file "${path}" that fits on a crew`);
+			const crew = crewFor(projectId);
+			return save(projectId, [...crew, {
+				id: "", role: "member", name: freeLabel(file.name, " ", crew, -1), look, description: file.description,
+				instructions: file.instructions, callWhen: [], access: "reads", importedFrom: file.path,
+			}]);
 		},
 		async status(projectIds) {
 			return projectIds.map((projectId) => statusFor(projectId));
@@ -434,6 +455,19 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 	}
 
 	return fake;
+}
+
+/** A new member's id from its name, as the daemon makes it: "Docs writer" is docs-writer. */
+function idFrom(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60).replace(/^-+|-+$/g, "") || "member";
+}
+
+/** base, or base with the first free number after it, that no member but crew[self] has as an id or a name, in any case. */
+function freeLabel(base: string, separator: string, crew: readonly CrewMember[], self: number): string {
+	const taken = (label: string) => crew.some((member, index) => index !== self && [member.id, member.name].some((used) => used.toLowerCase() === label.toLowerCase()));
+	let label = base;
+	for (let n = 2; taken(label); n += 1) label = `${base}${separator}${n}`;
+	return label;
 }
 
 /** The request's first sentence without links: "Dark mode for the editor. Design: <link>" is "Dark mode for the editor". */

@@ -10,19 +10,23 @@ CREATE TABLE crew_members (
     role          TEXT    NOT NULL CHECK (role IN ('captain', 'member')),
     name          TEXT    NOT NULL,
     look          TEXT    NOT NULL,
-    description   TEXT    NOT NULL DEFAULT '',
-    instructions  TEXT    NOT NULL DEFAULT '',
+    description   TEXT    NOT NULL,
     -- JSON array of "call me when" hints, such as "figma.com".
-    call_when     TEXT    NOT NULL DEFAULT '[]',
+    call_when     TEXT    NOT NULL,
     access        TEXT    NOT NULL CHECK (access IN ('writes', 'reads')),
     -- Empty harness or model: the project's own worker agent.
-    harness       TEXT    NOT NULL DEFAULT '',
-    model         TEXT    NOT NULL DEFAULT '',
+    harness       TEXT    NOT NULL,
+    model         TEXT    NOT NULL,
     -- Where an imported member came from, such as ".claude/agents/qa.md".
-    imported_from TEXT    NOT NULL DEFAULT '',
+    imported_from TEXT    NOT NULL,
+    -- Last: a long text spills into overflow pages, which the columns before
+    -- it never have to walk.
+    instructions  TEXT    NOT NULL,
     PRIMARY KEY (project_id, member_id)
 );
 
+-- The crew's own check (domain.ValidateCrew) compares names in any case; this
+-- index only backs it up, for ASCII names.
 CREATE UNIQUE INDEX crew_members_name ON crew_members (project_id, name COLLATE NOCASE);
 
 -- Which member of its project's crew a session is. Written at spawn and read
@@ -37,5 +41,4 @@ CREATE TABLE crew_seats (
 
 -- +goose Down
 DROP TABLE crew_seats;
-DROP INDEX crew_members_name;
 DROP TABLE crew_members;
