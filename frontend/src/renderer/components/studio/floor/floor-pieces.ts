@@ -82,7 +82,9 @@ const ROOMY_ROWS = 2;
 /** Stickies a column of the task wall holds: two roomy, or four tight. */
 const ROOMY_STICKIES = 2;
 const TIGHT_STICKIES = 4;
+/** Three stickies in a column, as Edge-Called packs them; four, as Floor-Kickoff does. */
 const TIGHT = { step: 22, top: 20, textY: 12, height: 18 };
+const TIGHTEST = { step: 17, top: 19, textY: 12, height: 16 };
 const COLUMN: Readonly<Record<StickyColumn, WallSticky["column"]>> = { todo: 0, doing: 1, done: 2 };
 /**
  * Room for a title in each frame, in board px, at the drawing's type: a
@@ -312,7 +314,8 @@ function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>): st
 		const row = rows[sticky.column]++;
 		if (member && row < TIGHT_STICKIES) stickies.push({ member, title: fit(sticky.title, FITS.sticky), column: COLUMN[sticky.column], row });
 	}
-	return Math.max(...Object.values(rows)) > ROOMY_STICKIES ? wallBoard(stickies, TIGHT) : wallBoard(stickies);
+	const most = Math.max(...Object.values(rows));
+	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */

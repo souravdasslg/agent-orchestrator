@@ -9,7 +9,7 @@ import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout
 import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob } from "../../../test/studio-fixtures";
+import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bellStyle, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
@@ -190,5 +190,12 @@ describe("the floor's drawing", () => {
 		const quiet = draw([]).drawing.pieces.find((piece) => piece.key === "island-quiet");
 		expect(quiet).toEqual({ key: "island-quiet", svg: art.middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + 0.55) });
 		expect(draw([darkModeJob()]).drawing.pieces.some((piece) => piece.key === "island-quiet")).toBe(false);
+	});
+
+	it("packs the task wall's columns as the boards do: two roomy, three as Edge-Called, four as Floor-Kickoff", () => {
+		const wall = (states: Array<"pending" | "done">) => draw([darkModeJob({}, { tasks: floorTasks("dark-mode", [["Tokens", "designer", states[0]], ["Switch", "builder", states[1]], ["Tests", "qa", states[2]], ["Review", "reviewer", states[3]]]) })]).drawing.back;
+		expect(wall(["done", "done", "pending", "pending"])).toContain('width="56" height="24"');
+		expect(wall(["done", "done", "done", "pending"])).toContain('width="56" height="18"');
+		expect(wall(["pending", "pending", "pending", "pending"])).toContain('width="56" height="16"');
 	});
 });
