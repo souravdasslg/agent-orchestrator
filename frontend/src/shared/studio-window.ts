@@ -11,6 +11,16 @@ export const STUDIO_STATE_CHANNEL = "studio:state";
 export const STUDIO_CHANGED_CHANNEL = "studio:changed";
 /** Main to the main window: the Studio window docked back; show this project's Studio there. */
 export const STUDIO_DOCKED_BACK_CHANNEL = "studio:dockedBack";
+/** The Studio window asks main to open a crew room in the main window. */
+export const STUDIO_OPEN_ROOM_CHANNEL = "studio:openRoom";
+/** Main to the main window: open this crew room (and bring the main window forward). */
+export const STUDIO_SHOW_ROOM_CHANNEL = "studio:showRoom";
+
+/** A crew room to open: the project's, at a job when given. */
+export interface StudioRoomRequest {
+	projectId: string;
+	jobId?: string;
+}
 
 export interface StudioWindowState {
 	/** The project the Studio window shows; null while there is no Studio window. */
@@ -32,6 +42,10 @@ export interface AoStudioBridge {
 	state(): Promise<StudioWindowState>;
 	onChange(listener: (state: StudioWindowState) => void): () => void;
 	onDockedBack(listener: (projectId: string) => void): () => void;
+	/** From the Studio window: opens the crew room in the main window and brings it forward. */
+	openRoom(request: StudioRoomRequest): Promise<void>;
+	/** In the main window: the Studio window asked for this crew room. */
+	onShowRoom(listener: (request: StudioRoomRequest) => void): () => void;
 }
 
 /** The hash route the Studio window loads, for the renderer's root route studio.$projectId. */
