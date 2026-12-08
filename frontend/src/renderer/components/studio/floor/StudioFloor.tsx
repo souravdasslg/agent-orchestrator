@@ -14,6 +14,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
+import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { direct, roomsBehind, unread } from "../../../lib/studio/floor-director";
 import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
@@ -49,6 +50,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		[scene, moment, people, jobs, members],
 	);
 	const shownLayout: FloorLayout = useMemo(() => ({ people, unplaced: scene.layout.unplaced }), [people, scene.layout]);
+	const loopsCss = useMemo(() => `${art.loops.css}\n${blinkCss(members.map((member) => member.id))}`, [members]);
 
 	const fit = size ? Math.min(size.width / FRAME.width, size.height / FRAME.height) : 0;
 	// Pictures are drawn for the device's pixels, in steps, so resizing the window doesn't redraw them on every frame.
@@ -65,7 +67,7 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage">
 			{stage && (
 				<div style={stage}>
-					<style>{art.loops.css}</style>
+					<style>{loopsCss}</style>
 					<ArtLayer inner={drawing.back} clock={clock} defs={art.defs} />
 					<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
 					<ArtLayer inner={drawing.carried} clock={clock} />

@@ -6,6 +6,7 @@
 // Chrome draws an animated element on a board: rastered once, then moved.
 // The floor's look is an illustration, an exception to DESIGN.md.
 import art from "../../../lib/studio/floor-art.json";
+import { blinkLoop } from "../../../lib/studio/floor-blinks";
 import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
 
 const LOOPS: ReadonlyArray<readonly [selector: string, loop: Loop]> = Object.entries(art.loops.rules);
@@ -28,6 +29,8 @@ export interface Run {
 export function cutRuns(root: Element): Run[] {
 	const loops = new Map<Element, Loop>();
 	for (const [selector, loop] of LOOPS) for (const element of root.querySelectorAll(selector)) loops.set(element, loop);
+	// Added members' eyes blink too, on one of the boards' rhythms.
+	for (const element of root.querySelectorAll('[class^="fl-blink-"]')) if (!loops.has(element)) loops.set(element, blinkLoop(element.getAttribute("class")!.slice("fl-blink-".length)));
 	// Every element in paint order, and where its own elements end.
 	const order: Element[] = [];
 	const ends = new Map<Element, number>();

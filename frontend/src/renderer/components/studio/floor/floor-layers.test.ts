@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
 import { floorMember, person, seatIsland } from "../../../lib/studio/floor-draw";
+import { blinkLoop } from "../../../lib/studio/floor-blinks";
 import { BOARD_CREW } from "../../../test/studio-fixtures";
 import { cutRuns } from "./floor-layers";
 
@@ -45,10 +46,10 @@ describe("cutting a piece into runs", () => {
 		]);
 	});
 
-	it("leaves a member the boards don't animate still: no blink rule for a custom member", () => {
-		const custom = floorMember({ ...BOARD_CREW[1], id: "m-writer" });
-		const svg = person(custom, 0, 0, "sit");
-		expect(cutRuns(parsed(svg))).toEqual([{ svg }]);
+	it("blinks a member the boards don't draw on one of the boards' rhythms", () => {
+		const added = floorMember({ ...BOARD_CREW[1], id: "m-writer" });
+		const runs = cutRuns(parsed(person(added, 0, 0, "sit")));
+		expect(runs.map((run) => run.moves?.loop)).toEqual([undefined, blinkLoop("m-writer"), undefined]);
 	});
 
 	it("refuses to cut open a group that acts as a whole, or to move an element with its own transform", () => {
