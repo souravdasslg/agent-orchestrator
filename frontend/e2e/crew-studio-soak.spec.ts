@@ -321,7 +321,7 @@ test.describe("Studio floor soak", () => {
 		const seen = new Map<string, number>();
 		const unknownWarnings = new Map<string, number>();
 		const log: string[] = [];
-		const counters = { rounds: 0, actions: 0, jobsCreated: 0, approvals: 0, steps: 0, beats: 0, mentions: 0, done: 0, cancels: 0, cancelsMidWalk: 0, memberAdds: 0, memberImports: 0, memberRemovals: 0, remounts: 0, hides: 0, reducedMotion: 0, settleChecks: 0, maxOpenJobs: 0, notDrawn: 0 };
+		const counters = { rounds: 0, actions: 0, jobsCreated: 0, approvals: 0, steps: 0, beats: 0, mentions: 0, done: 0, cancels: 0, cancelsMidWalk: 0, memberAdds: 0, memberImports: 0, memberRemovals: 0, remounts: 0, hides: 0, reducedMotion: 0, settleChecks: 0, maxOpenJobs: 0, inChip: 0 };
 		let round = 0;
 		let action = 0;
 		let onBoard = false;
@@ -469,6 +469,8 @@ test.describe("Studio floor soak", () => {
 					// The screen-reader list says where the floor puts each member.
 					places: [...document.querySelectorAll('[data-testid="studio-floor"] ul li')].map((item) => item.textContent ?? ""),
 					pens: tags.filter((tag) => tag.querySelector(".studio-tag-pen")).map((tag) => tag.getAttribute("data-floor-tag") ?? ""),
+					// Members the lounge has no spot for: their faces in the chip by the lounge.
+					chip: root?.querySelectorAll(".studio-chip [data-crew-face]").length ?? 0,
 					labels,
 				};
 			});
@@ -477,17 +479,15 @@ test.describe("Studio floor soak", () => {
 			const memberIds = snapshot.members.map((member) => member.id);
 			const extra = shown.tags.filter((id) => !memberIds.includes(id));
 			const missing = memberIds.filter((id) => !shown.tags.includes(id));
-			// The layout has no spot for an idle lounger once those without a spot of their own outnumber the free ones,
-			// and nothing draws the ones it leaves out: those are counted, not failed.
+			// The layout has no spot for an idle lounger once those without a spot of their own outnumber the free ones:
+			// those show as faces in the lounge's chip, with no tag.
 			const loungers = snapshot.members.filter((member) => shown.places.includes(`${member.name}, in the lounge`)).map((member) => member.id);
 			const crowded = loungers.filter((id) => !OWN_LOUNGE_SPOT.has(id)).length > FREE_LOUNGE_SPOTS;
-			const notDrawn = missing.filter((id) => crowded && loungers.includes(id));
-			const unexplained = missing.filter((id) => !notDrawn.includes(id));
+			const inChip = missing.filter((id) => crowded && loungers.includes(id));
+			const unexplained = missing.filter((id) => !inChip.includes(id));
 			if (extra.length > 0 || unexplained.length > 0) problems.push(`tags ${JSON.stringify([...shown.tags].sort())} for crew ${JSON.stringify([...memberIds].sort())}`);
-			if (notDrawn.length > 0) {
-				counters.notDrawn += 1;
-				note(`not drawn, no lounge spot left: ${notDrawn.join(", ")} (lounge: ${loungers.join(", ")})`);
-			}
+			if (shown.chip !== inChip.length) problems.push(`${shown.chip} faces in the lounge's chip for ${inChip.length} members without a spot (${inChip.join(", ")})`);
+			if (inChip.length > 0) counters.inChip += 1;
 			const running = snapshot.jobs.filter((job) => job.phase === "running");
 			const islands = shown.labels.filter((label) => label.island);
 			for (const label of islands) if (!running.some((job) => job.title === label.title)) problems.push(`an island for "${label.title}", which isn't running`);

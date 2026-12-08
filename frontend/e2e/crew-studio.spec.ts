@@ -130,6 +130,28 @@ test("a quiet floor offers to start a job, which opens the start screen with Cre
 	await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
 });
 
+test("members past the lounge's spots show as faces in its chip, with no tag @T0", async ({ page }) => {
+	await setup(page);
+	// The default five and four more, saved in Settings before the app loads: the lounge's free spots hold three of them.
+	await page.addInitScript(() => {
+		const member = (id: string, name: string, look: string, role = "member") => ({ id, role, name, look, description: "", instructions: "", callWhen: [], access: "writes" });
+		localStorage.setItem("ao.crew.members.notes-app", JSON.stringify([
+			member("captain", "Captain", "violet.conductor", "captain"), member("designer", "Designer", "pink.arranger"), member("builder", "Builder", "orange.drummer"),
+			member("qa", "QA", "teal.listener"), member("reviewer", "Reviewer", "green.tuner"),
+			member("extra-1", "Extra 1", "red.pianist"), member("extra-2", "Extra 2", "amber.singer"), member("extra-3", "Extra 3", "blue.guitarist"), member("extra-4", "Extra 4", "teal.crash"),
+		]));
+	});
+	await page.goto(`/#/projects/${projectId}/studio`);
+	await fake(page, (engine) => engine.setScenario("empty"));
+	const studio = page.getByRole("dialog", { name: "Studio" });
+	await expect(studio.getByRole("list", { name: "Who's on the floor" })).toContainText("Extra 4, in the lounge");
+	const stage = page.getByTestId("studio-floor-stage");
+	await expect(stage.locator('[data-floor-tag="extra-3"]')).toHaveCount(1);
+	await expect(stage.locator('[data-floor-tag="extra-4"]')).toHaveCount(0);
+	await expect(stage.locator(".studio-chip")).toHaveText("+1");
+	await expect(stage.locator(".studio-chip [data-crew-face]")).toHaveCount(1);
+});
+
 test("Studio is not there for a project that can't have a crew @T0", async ({ page }) => {
 	await setup(page);
 	await page.goto("/#/projects/no-such-project/studio");
