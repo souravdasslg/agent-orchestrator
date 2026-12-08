@@ -12,6 +12,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Matrix } from "../../../lib/studio/floor-keyframes";
+import { REDUCED_MOTION, reducedMotion } from "../../../lib/studio/floor-motion";
 import { cutRuns, type Mover, movedAt, moverOf } from "./floor-layers";
 import { type BoardRect, laidOut, type Raster, rasterize } from "./floor-raster";
 import { floorCamera, onPlane, type Plane, TOWARD_VIEWER, world } from "./floor-stage";
@@ -46,14 +47,6 @@ interface FloorSceneProps {
  */
 const RUN_LIFT = 0.001;
 const STILL = [1, 0, 0, 1, 0, 0] as const;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-let reducedMotion: MediaQueryList | undefined;
-
-/** The boards' loops are off: animation none under reduced motion. */
-function motionOff(): boolean {
-	reducedMotion ??= window.matchMedia(REDUCED_MOTION);
-	return reducedMotion.matches;
-}
 
 export default function FloorScene({ pieces, scale, clock }: FloorSceneProps) {
 	const camera = useMemo(() => {
@@ -254,8 +247,8 @@ function Piece({ piece, scale, clock, generation }: { piece: FloorPiece; scale: 
 	const { normal, offset } = piece.plane;
 	const [gx, gy, lift] = piece.at ?? [0, 0, 0];
 
-	/** Seconds on the floor's clock, or null while the loops are off. */
-	const seconds = () => (motionOff() ? null : (performance.now() - clock) / 1000);
+	/** Seconds on the floor's clock, or null while the loops are off (animation none under reduced motion). */
+	const seconds = () => (reducedMotion() ? null : (performance.now() - clock) / 1000);
 	const layAll = () => {
 		const { plane } = latest.current;
 		const shown = pictures.current;

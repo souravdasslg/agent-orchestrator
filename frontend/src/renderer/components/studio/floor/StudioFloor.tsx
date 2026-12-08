@@ -16,6 +16,7 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
+import { pageHidden } from "../../../lib/page-hidden";
 import art from "../../../lib/studio/floor-art.json";
 import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
@@ -23,6 +24,7 @@ import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-d
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
 import { atRest, type Moment, momentAt } from "../../../lib/studio/floor-player";
+import { reducedMotion } from "../../../lib/studio/floor-motion";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
@@ -90,12 +92,12 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 					<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
 					<ArtLayer inner={drawing.carried} clock={clock} />
 					<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
-					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
+					<div style={boardFrame(fit)}>
 						<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
 					</div>
 					<ArtLayer inner={drawing.top} clock={clock} />
 					{planJob && card.opacity > 0 ? (
-						<div className="pointer-events-none" style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
+						<div className="pointer-events-none" style={boardFrame(fit)}>
 							<PlanCard key={planJob.id} job={planJob} members={members} box={art.yes.card} style={card} onChange={() => onOpenRoom(planJob.id)} />
 						</div>
 					) : null}
@@ -184,13 +186,14 @@ function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[]) 
 	return useMemo(() => bubblesNow(bubbles, now, reducedMotion()), [bubbles, now]);
 }
 
-function reducedMotion(): boolean {
-	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 /** Nothing plays in a hidden window or with reduced motion. */
 function still(): boolean {
-	return document.hidden || reducedMotion();
+	return pageHidden() || reducedMotion();
+}
+
+/** The boards' frame in board px, scaled to fit: for what is placed in board px (the tags, the plan card). */
+function boardFrame(fit: number): CSSProperties {
+	return { position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" };
 }
 
 function useSize(element: HTMLElement | null): { width: number; height: number } | undefined {
