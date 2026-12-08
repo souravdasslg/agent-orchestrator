@@ -560,6 +560,10 @@ export interface WallSticky {
 	row: number;
 	/** Classes on its outer and inner groups, for whatever moves it. */
 	cls?: string | readonly [outer: string, inner: string];
+	/** Sliding over from another spot on the wall: its column and row there, and how far along it is (0 to 1). */
+	from?: { column: number; row: number; k: number };
+	/** How much it shows, 0 to 1: a sticky going up fades in. */
+	opacity?: number;
 }
 
 /** The stickies' spacing: the boards' roomy default, or a tighter one (step 22, top 20, textY 12, height 18) for four in a column. */
@@ -590,11 +594,15 @@ export function wallBoard(stickies: readonly WallSticky[], { step = 30, top = 22
 		out.push(`<g transform="translate(${f1(column * i + column / 2)} 12)">${glyph}</g>`);
 		if (i) out.push(`<path d="M${f1(column * i)} 6 V82" stroke="#8f7456" stroke-width="1"></path>`);
 	});
-	for (const { member, title, column: col, row, cls = "" } of stickies) {
-		const x = column * col + column / 2 - 28;
-		const y = top + row * step;
+	const spot = (col: number, row: number) => [column * col + column / 2 - 28, top + row * step] as const;
+	for (const { member, title, column: col, row, cls = "", from, opacity = 1 } of stickies) {
+		if (opacity <= 0) continue;
+		const [toX, toY] = spot(col, row);
+		const [fromX, fromY] = from ? spot(from.column, from.row) : [toX, toY];
+		const k = from?.k ?? 1;
+		const [x, y] = [fromX + (toX - fromX) * k, fromY + (toY - fromY) * k];
 		const [outer, inner] = typeof cls === "string" ? [cls, ""] : cls;
-		const c = outer ? ` class="${outer}"` : "";
+		const c = `${outer ? ` class="${outer}"` : ""}${opacity < 1 ? ` opacity="${fixed(opacity, 3)}"` : ""}`;
 		const ic = inner ? ` class="${inner}"` : "";
 		const { hue } = member.body;
 		out.push(`<g${c}><g${ic}><g transform="translate(${f1(x)} ${f1(y)})"><rect x="0" y="0" width="56" height="${height}" rx="2" fill="${pastel(hue)}"></rect>`

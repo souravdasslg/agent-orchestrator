@@ -24,6 +24,12 @@ export const MOMENT_S = { shipped: 1.8, islandGone: 0.6, islandUp: 0.6, kickoff:
 export const CONFETTI_S = art.moments.confetti.seconds;
 /** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
 export const PEN = art.moments.pen;
+/**
+ * Pass the Pen's task wall and big screen, in seconds: how long a sticky
+ * slides, when the one going to done and the one going anywhere else set off
+ * (from the pen's landing), and how long the screen takes to step on.
+ */
+export const PEN_WALL = art.moments.penWall;
 
 export interface Timed {
 	action: SceneAction;
@@ -65,6 +71,12 @@ export interface Moment {
 	bell?: number;
 	/** Where a pen being passed on is, by job. Without an entry it is on the holder's desk. */
 	pens: Map<string, PenAt>;
+	/**
+	 * While a pen is passed on, by job: seconds since it landed on the
+	 * receiver's desk, negative before. The task wall and the big screen move
+	 * on around the landing, as Pass the Pen moves them.
+	 */
+	handover: Map<string, number>;
 }
 
 /**
@@ -99,7 +111,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 	const was = new Map(before.people.map((person) => [person.memberId, person]));
 	const people = new Map<string, MomentPerson>();
 	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
-	const moment: Moment = { people, gone: new Set(), up: new Set(), planes: [], shipped: new Map(), pens: new Map() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), planes: [], shipped: new Map(), pens: new Map(), handover: new Map() };
 	// Members who move are where the floor before had them until their move starts.
 	for (const { action, start } of timeline) {
 		if ((action.kind === "walk" || action.kind === "arrive") && t < start) {
@@ -127,6 +139,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 					const up = action.path ? Math.min(1, (s + lead) / PEN.pickup) : 1;
 					moment.pens.set(action.jobId, { carrier: action.from, to: action.to, up, down: Math.max(0, (s - lowering) / PEN.setDown) });
 				}
+				if (t < end) moment.handover.set(action.jobId, s - (lowering + PEN.setDown));
 				if (running && action.path) {
 					const back = s - (lowering + PEN.setDown + PEN.wait);
 					if (back > 0) people.set(action.from, walker(action.from, [...action.path].reverse(), back));

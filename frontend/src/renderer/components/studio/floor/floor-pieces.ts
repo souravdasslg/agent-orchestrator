@@ -12,10 +12,10 @@ import {
 	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, MUG, PAPER, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatGx, seatIsland, tallDash,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
+import { easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
 import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
-import type { FloorIsland, FloorModel, FloorPerson, StickyColumn } from "../../../lib/studio/floor-model";
-import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, type PenAt } from "../../../lib/studio/floor-player";
+import type { FloorIsland, FloorModel, FloorPerson, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
+import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
@@ -52,6 +52,8 @@ export interface FloorView {
 	shipped?: Moment["shipped"];
 	/** Pens being passed on. */
 	pens?: Moment["pens"];
+	/** Seconds since each pen being passed on landed, by job: the wall and the big screen move on around it. */
+	handover?: Moment["handover"];
 }
 
 /** How far behind a row of chairs its plane stands: a chair's back is behind the one sitting in it. */
@@ -119,6 +121,10 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	};
 	const seated = new Set<string>();
 	const shown = islandsShown(view);
+	// A pen being passed on: the floor before's wall and big screen until it lands.
+	const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
+	const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
+	const screen = handover === undefined ? bigScreen(floor, byId) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
 	const islands: FloorPiece[] = shown.map((island) => {
 		const { corner, edge } = ISLAND_SLOTS[island.slot];
 		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
@@ -160,12 +166,12 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	return {
 		back: [
 			back.room,
-			taskWall(floor, byId),
+			taskWall(floor, byId, wallBefore),
 			back.meetingBack.replace("@@SCREEN@@", roomScreen(view, byId, captain)),
 			back.loungeBack,
 			...sofa,
 			back.loungeFront,
-			back.bigScreen.replace("@@DASH@@", bigScreen(floor, byId)),
+			back.bigScreen.replace("@@DASH@@", screen),
 			back.islandLight,
 		].join(""),
 		pieces: [
@@ -317,17 +323,43 @@ export function paperPlane(start: GridPoint, end: GridPoint, progress: number, l
 		+ `<g transform="translate(${at([along(0), along(1)])}) rotate(${fixed(angle, 0)})" data-floor-plane="${fixed(t, 2)}">${PLANE}</g>`;
 }
 
-/** The task wall: the first island's tasks as stickies in their owners' colours, under to do, doing and done. */
-function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>): string {
+/**
+ * The task wall: the first island's tasks as stickies in their owners'
+ * colours, under to do, doing and done. Around a pen's landing (`before`:
+ * the wall before it and the seconds since it landed), each sticky that moves
+ * slides over from where it was, as Pass the Pen slides them: one going to
+ * done arrives as the pen lands, one going anywhere else sets off then.
+ */
+function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; seconds: number }): string {
+	const was = before && wallPlaces(before.stickies);
+	const ease = easing(PEN_WALL.easing);
 	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
 	const stickies: WallSticky[] = [];
 	for (const sticky of floor.stickies) {
 		const member = sticky.assigneeId ? byId.get(sticky.assigneeId) : undefined;
 		const row = rows[sticky.column]++;
-		if (member && row < TIGHT_STICKIES) stickies.push({ member, title: fit(sticky.title, FITS.sticky), column: COLUMN[sticky.column], row });
+		if (!member || row >= TIGHT_STICKIES) continue;
+		const from = was?.get(sticky.taskId);
+		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
+		const sets = sticky.column === "done" ? PEN_WALL.toDone : PEN_WALL.toDoing;
+		const k = moves ? ease(Math.min(1, Math.max(0, (before.seconds - sets) / PEN_WALL.slide))) : 1;
+		stickies.push({ member, title: fit(sticky.title, FITS.sticky), column: COLUMN[sticky.column], row, ...(moves && k < 1 ? { from: { ...from, k } } : {}) });
 	}
 	const most = Math.max(...Object.values(rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
+}
+
+/** Where each task's sticky stands on the wall: its column and its row in it. */
+function wallPlaces(stickies: readonly FloorSticky[]): Map<string, { column: WallSticky["column"]; row: number }> {
+	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
+	return new Map(stickies.map((sticky) => [sticky.taskId, { column: COLUMN[sticky.column], row: rows[sticky.column]++ }]));
+}
+
+/** One picture fading into another, k of the way (0 to 1), as the boards swap two screens: the one out as the other comes in. */
+function crossfade(from: string, to: string, k: number): string {
+	if (k <= 0) return from;
+	if (k >= 1) return to;
+	return `<g opacity="${fixed(1 - k, 3)}">${from}</g><g opacity="${fixed(k, 3)}">${to}</g>`;
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */

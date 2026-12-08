@@ -7,7 +7,7 @@ import art from "../../../lib/studio/floor-art.json";
 import { dash, fixed, floorMember, penObject, penSpot, person, PLAN_HELD, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
 import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
-import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN } from "../../../lib/studio/floor-player";
+import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
@@ -179,6 +179,41 @@ describe("the floor's drawing", () => {
 		expect(captain(bringingThePlan(after, before, -1)).state).toBe("working");
 		expect(bringingThePlan(after, before, 0)).toBe(after);
 		expect(bringingThePlan(after, before, undefined)).toBe(after);
+	});
+
+	it("slides the stickies and steps the big screen around the pen's landing, as Pass the Pen does", () => {
+		const before = buildFloor([darkModeJob()], BOARD_CREW);
+		const handedOn = darkModeJob({ builder: "done", qa: "working" }, {
+			pen: "qa",
+			tasks: floorTasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "done"], ["Tests", "qa", "in_progress"], ["Review", "reviewer", "pending"]]),
+		});
+		const after = buildFloor([handedOn], BOARD_CREW, before);
+		const at = (seconds: number) => drawFloor({ floor: after, previous: before, people: still(after), jobs: [handedOn], handover: new Map([["dark-mode", seconds]]) }, BOARD_CREW).back;
+		const sticky = (svg: string, title: string) => {
+			const found = new RegExp(`translate\\(([-\\d.]+) ([-\\d.]+)\\)"><rect[^<]*></rect><rect[^<]*></rect><text[^>]*>${title}</text>`).exec(svg);
+			return found && [Number(found[1]), Number(found[2])];
+		};
+		// The wall's columns are 73.6 px apart, a sticky 28 px left of its column's middle; roomy rows 30 px apart from 22.
+		const px = (value: number) => Math.round(value * 10) / 10;
+		const spot = (column: number, row: number) => [73.6 * column + 36.8 - 28, 22 + 30 * row];
+		const halfway = (a: number[], b: number[]) => [px((a[0] + b[0]) / 2), px((a[1] + b[1]) / 2)];
+		// Switch, going to done, slides over the 0.36 s before the pen lands; Tests, going to doing, the 0.36 s after.
+		expect(PEN_WALL).toMatchObject({ slide: 0.36, toDone: -0.36, toDoing: 0, easing: "ease-in-out" });
+		expect(sticky(at(-0.5), "Switch")).toEqual(spot(1, 0).map(px));
+		expect(sticky(at(-0.18), "Switch")).toEqual(halfway(spot(1, 0), spot(2, 1)));
+		expect(sticky(at(-0.18), "Tests")).toEqual(spot(0, 0).map(px));
+		expect(sticky(at(0.18), "Switch")).toEqual(spot(2, 1).map(px));
+		expect(sticky(at(0.18), "Tests")).toEqual(halfway(spot(0, 0), spot(1, 0)));
+		expect(sticky(at(0.5), "Tests")).toEqual(spot(1, 0).map(px));
+		// The big screen shows the floor before's steps until the pen lands, then fades to the floor after's over 0.135 s.
+		// The big screen's rows: between its frame and the island's light drawn right after it.
+		const [head, tail] = art.back.bigScreen.split("@@DASH@@");
+		const screen = (svg: string) => svg.slice(svg.indexOf(head) + head.length, svg.indexOf(tail + art.back.islandLight));
+		const screenOf = (floor: FloorModel, jobs: CrewJob[]) => screen(drawFloor({ floor, people: still(floor), jobs }, BOARD_CREW).back);
+		expect(screen(at(-0.1))).toBe(screenOf(before, [darkModeJob()]));
+		expect(screen(at(PEN_WALL.screenFade / 2))).toBe(`<g opacity="0.500">${screenOf(before, [darkModeJob()])}</g><g opacity="0.500">${screenOf(after, [handedOn])}</g>`);
+		expect(screen(at(PEN_WALL.screenFade))).toBe(screenOf(after, [handedOn]));
+		expect(PEN_WALL.screenFade).toBe(0.135);
 	});
 
 	it("throws Edge-Back's confetti over the middle of the shipped island, and nothing once it has landed", () => {

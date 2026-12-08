@@ -98,6 +98,12 @@ describe("the floor's player", () => {
 		expect(at(pen.end - pen.start - 0.001).people.get(giver)?.at[1]).toBeCloseTo(route[0][1], 1);
 		const home = played.after.people.find((person) => person.memberId === giver);
 		expect(momentAt(played, pen.end).people.get(giver)).toMatchObject({ at: home?.at, walking: false });
+		// The pen lands 1.53 s after the giver sets out, as on Pass the Pen; the wall and the screen count from then.
+		const landing = walk + PEN.hold + PEN.setDown;
+		expect(landing).toBeCloseTo(1.53, 2);
+		expect(out(landing - 0.2).handover.get("dark-mode")).toBeCloseTo(-0.2, 6);
+		expect(out(landing + 0.5).handover.get("dark-mode")).toBeCloseTo(0.5, 6);
+		expect(momentAt(played, pen.end).handover.size).toBe(0);
 	});
 
 	it("keeps the confetti falling after the shipped hold, while the crew leaves, and plays until it lands", () => {
