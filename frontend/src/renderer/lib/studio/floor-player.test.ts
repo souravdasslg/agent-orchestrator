@@ -3,35 +3,25 @@
 import { describe, expect, it } from "vitest";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
-import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob } from "../../test/studio-fixtures";
-import { direct } from "./floor-director";
-import { distance, type GridPoint, layoutFloor } from "./floor-layout";
-import { buildFloor } from "./floor-model";
+import {
+	BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, message,
+	planningBesideDarkMode as planning, playbackOf, waitingBesideDarkMode as waiting,
+} from "../../test/studio-fixtures";
+import type { GridPoint } from "./floor-layout";
 import art from "./floor-art.json";
-import { along, BOB, CONFETTI_S, MOMENT_S, momentAt, PEN, play, STEP_S } from "./floor-player";
+import { along, BOB, CONFETTI_S, length, MOMENT_S, momentAt, PEN, STEP_S } from "./floor-player";
 import { flight } from "./floor-throws";
 
-/** The playback between a crew's jobs before and after, with the room messages posted in between. */
-function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = [], crew: readonly CrewMember[] = BOARD_CREW) {
-	const previous = buildFloor(before, crew);
-	const next = buildFloor(after, crew, previous);
-	const shown = layoutFloor(previous);
-	const actions = direct({ previous, next, shown, jobs: after, messages, still: false });
-	return play(actions, shown, layoutFloor(next, shown));
-}
-
-const cells = (path: readonly GridPoint[]) => path.slice(1).reduce((sum, point, i) => sum + distance(path[i], point), 0);
+/** The playback between jobs before and after (the boards' crew unless given), with the room messages posted in between. */
+const playback = (before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = [], crew: readonly CrewMember[] = BOARD_CREW) => playbackOf(crew, before, after, messages);
 
 describe("the floor's player", () => {
-	const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
-	const waiting = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
-
 	it("walks at the boards' pace, then rings the bell once the Captain is at your desk (your yes), counting from the arrival", () => {
 		const played = playback(planning, waiting);
 		const [walk, bell] = played.timeline;
 		if (walk.action.kind !== "walk") throw new Error("expected a walk first");
 		expect(walk.start).toBe(0);
-		expect(walk.end).toBeCloseTo(cells(walk.action.path) * STEP_S);
+		expect(walk.end).toBeCloseTo(length(walk.action.path) * STEP_S);
 		expect(bell).toMatchObject({ start: walk.end, end: walk.end + MOMENT_S.bell });
 		expect(played.length).toBe(bell.end);
 		// On the way over the moment counts up to the arrival, so the desk can wait for the Captain.
@@ -50,7 +40,7 @@ describe("the floor's player", () => {
 		expect(momentAt(played, 0).people.get("captain")).toMatchObject({ at: action.path[0], walking: true, pose: "stand" });
 		expect(action.path[0]).toEqual(before?.at);
 		const halfway = momentAt(played, end / 2).people.get("captain");
-		expect(halfway?.at).toEqual(along(action.path, cells(action.path) / 2));
+		expect(halfway?.at).toEqual(along(action.path, length(action.path) / 2));
 		expect(halfway?.lift).toBeGreaterThanOrEqual(0);
 		expect(halfway?.lift).toBeLessThanOrEqual(BOB.px);
 		expect(momentAt(played, end).people.get("captain")).toMatchObject({ at: after?.at, pose: after?.pose, walking: false, lift: 0 });
@@ -146,7 +136,7 @@ describe("the floor's player", () => {
 		if (pen?.action.kind !== "pen" || !pen.action.path) throw new Error("expected a carried pen");
 		const giver = pen.action.from;
 		const route = pen.action.path;
-		const walk = cells(route) * STEP_S;
+		const walk = length(route) * STEP_S;
 		expect(pen.end - pen.start).toBeCloseTo(PEN.lead + 2 * walk + PEN.hold + PEN.setDown + PEN.wait);
 		const at = (s: number) => momentAt(played, pen.start + s);
 		// Seconds since the giver set out, a moment after the pen left the desk.
@@ -229,9 +219,7 @@ describe("the floor's player", () => {
 	});
 
 	it("flies the Captain's call to the sofa, and walks the Reviewer only once it has landed (called last)", () => {
-		const call: CrewRoomMessage = {
-			id: "call", jobId: "dark-mode", sequence: 1, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: "captain" }, kind: "post", text: "Reviewer, you're up.", mentions: ["reviewer"],
-		};
+		const call = message("dark-mode", "captain", "post", { text: "Reviewer, you're up.", mentions: ["reviewer"] });
 		const played = playback([darkModeBeforeCall], [darkModeCalled], [call]);
 		const reviewer = (t: number) => momentAt(played, t).people.get("reviewer");
 		const sofa = reviewer(0)?.at;
@@ -246,9 +234,7 @@ describe("the floor's player", () => {
 	});
 
 	it("flies a plane between neighbours' desks in Floor-Work's 1.28 s, and longer the further it goes", () => {
-		const note = (from: string, to: string): CrewRoomMessage => ({
-			id: `${from}-${to}`, jobId: "dark-mode", sequence: 1, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: from }, kind: "post", text: "", mentions: [to],
-		});
+		const note = (from: string, to: string) => message("dark-mode", from, "post", { mentions: [to] });
 		const flown = (from: string, to: string) => playback([darkModeJob()], [darkModeJob()], [note(from, to)]).timeline[0];
 		expect(flown("builder", "qa").end).toBeCloseTo(1.28, 6);
 		expect(flown("qa", "builder").end).toBeCloseTo(1.28, 6);

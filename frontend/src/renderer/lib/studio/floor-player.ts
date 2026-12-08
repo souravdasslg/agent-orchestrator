@@ -315,7 +315,8 @@ function endOf(path: readonly GridPoint[], final: Spot | undefined): Spot {
 	return final && samePoint(final.at, at) ? final : { at, pose: "stand" };
 }
 
-function length(path: readonly GridPoint[]): number {
+/** How many grid cells a route covers. */
+export function length(path: readonly GridPoint[]): number {
 	let total = 0;
 	for (let i = 1; i < path.length; i++) total += distance(path[i - 1], path[i]);
 	return total;

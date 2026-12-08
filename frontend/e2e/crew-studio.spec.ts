@@ -3,16 +3,10 @@
 // the screen-reader list and the footer, and sees the floor draw them: tags,
 // the room's label, a paper plane for an @mention.
 import { expect, test, type Page } from "@playwright/test";
+import type { CrewFake } from "../src/renderer/lib/crew/crew-fake";
 import { installFakeAgent } from "./support/fake-bridge";
 
 const projectId = "notes-app";
-
-type FakeEngine = {
-	step(count?: number): void;
-	setScenario(scenario: "empty" | "awaiting" | "running" | "done"): void;
-	listJobs(projectId: string): Promise<Array<{ id: string }>>;
-	getRoom(jobId: string): Promise<Array<{ author: { kind: string }; mentions: string[] }>>;
-};
 
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
@@ -29,7 +23,7 @@ async function setup(page: Page) {
 }
 
 /** Runs a call on the fake engine once the page has loaded it; the call runs in the page, so it reads nothing from the spec's scope. */
-async function fake(page: Page, call: (engine: FakeEngine) => void | Promise<void>): Promise<void> {
+async function fake(page: Page, call: (engine: CrewFake) => void | Promise<void>): Promise<void> {
 	await page.waitForFunction(() => "__aoCrewFake" in window);
 	await page.evaluate(`(${call.toString()})(window.__aoCrewFake)`);
 }

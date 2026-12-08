@@ -4,32 +4,21 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import {
-	BIG_CREW, BOARD_CREW, BUSY_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob,
+	BIG_CREW, BOARD_CREW, BUSY_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorChange, floorJob, message,
+	planningBesideDarkMode as planning, waitingBesideDarkMode as waiting,
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
 import { direct, MAX_PLANES, roomsBehind, type SceneAction, unread } from "./floor-director";
 import { buildFloor } from "./floor-model";
 import { corners } from "./floor-paths";
 
-let sequence = 0;
-function message(jobId: string, from: string, kind: CrewRoomMessage["kind"], extra: Partial<CrewRoomMessage> = {}): CrewRoomMessage {
-	sequence += 1;
-	return { id: `m${sequence}`, jobId, sequence, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: from }, kind, text: "", mentions: [], ...extra };
-}
-
 const kinds = (actions: SceneAction[]) => actions.map((action) => action.kind);
 const path = (values: readonly (readonly number[])[]) => corners(values.map((value) => [value[0], value[1]] as const));
 const walksOf = (actions: SceneAction[]) => Object.fromEntries(actions.flatMap((action) => action.kind === "walk" ? [[action.memberId, action.path]] : []));
 /** What the director plays between a crew's jobs before and after, with the room messages posted in between. */
-const play = (crew: readonly CrewMember[], before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) => {
-	const previous = buildFloor(before, crew);
-	return direct({ previous, next: buildFloor(after, crew, previous), jobs: after, messages, still: false });
-};
+const play = (crew: readonly CrewMember[], before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) => floorChange(crew, before, after, messages).actions;
 
 describe("the director", () => {
-	const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
-	const waiting = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
-
 	it("plays nothing on the first floor, in a hidden window or with reduced motion", () => {
 		const floor = buildFloor(waiting, BOARD_CREW);
 		expect(direct({ next: floor, jobs: waiting, messages: [], still: false })).toEqual([]);

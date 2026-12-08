@@ -1,7 +1,11 @@
 // Fork addition (Crew). Jobs and crews for the Studio floor's tests, in the
 // shapes the approved floor boards show.
-import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask } from "../types/crew";
+import type { CrewJob, CrewMember, CrewRoomMessage, CrewSeat, CrewSeatState, CrewTask } from "../types/crew";
 import { DEFAULT_CREW } from "../lib/crew/crew-fixtures";
+import { direct } from "../lib/studio/floor-director";
+import { layoutFloor } from "../lib/studio/floor-layout";
+import { buildFloor } from "../lib/studio/floor-model";
+import { play } from "../lib/studio/floor-player";
 
 export const crewMember = (id: string, name: string): CrewMember => ({ id, name, role: "member", look: "gold.planner", description: "", instructions: "", callWhen: [], access: "reads" });
 
@@ -64,3 +68,30 @@ export const darkModeCalled = darkModeJob({ designer: "done", builder: "done", q
 	pen: undefined,
 	tasks: floorTasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "done"], ["Tests", "qa", "done"], ["Review", "reviewer", "in_progress"]]),
 });
+
+/** Export CSV being planned in the room, beside Dark mode at work. */
+export const planningBesideDarkMode = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
+/** Export CSV's one-step plan waiting for your yes, beside Dark mode at work. */
+export const waitingBesideDarkMode = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
+
+let sequence = 0;
+/** A member's room message, each with the next sequence. */
+export function message(jobId: string, from: string, kind: CrewRoomMessage["kind"], extra: Partial<CrewRoomMessage> = {}): CrewRoomMessage {
+	sequence += 1;
+	return { id: `m${sequence}`, jobId, sequence, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: from }, kind, text: "", mentions: [], ...extra };
+}
+
+/** The floor change between a crew's jobs before and after, with the room messages posted in between: both floors, their layouts and what the director plays. */
+export function floorChange(crew: readonly CrewMember[], before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
+	const previous = buildFloor(before, crew);
+	const next = buildFloor(after, crew, previous);
+	const shown = layoutFloor(previous);
+	const actions = direct({ previous, next, shown, jobs: after, messages, still: false });
+	return { previous, next, shown, layout: layoutFloor(next, shown), actions };
+}
+
+/** The playback of that change. */
+export function playbackOf(crew: readonly CrewMember[], before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
+	const { actions, shown, layout } = floorChange(crew, before, after, messages);
+	return play(actions, shown, layout);
+}
