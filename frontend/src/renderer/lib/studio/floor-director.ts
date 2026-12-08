@@ -307,12 +307,13 @@ function samePlace(a: FloorPlace, b: FloorPlace): boolean {
 	}
 }
 
+/** Loaded rooms by job id, each oldest first; a room still loading is undefined. */
+export type Rooms = ReadonlyMap<string, readonly CrewRoomMessage[] | undefined>;
+
 /** A loaded room lacks a message its job reports. */
-export function roomsBehind(jobs: readonly CrewJob[], roomJobs: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>): boolean {
-	return roomJobs.some((jobId, index) => {
-		const room = rooms[index];
-		return !!room && (room.at(-1)?.sequence ?? 0) < (jobs.find((job) => job.id === jobId)?.latestSequence ?? 0);
-	});
+export function roomsBehind(jobs: readonly CrewJob[], rooms: Rooms): boolean {
+	const latest = new Map(jobs.map((job) => [job.id, job.latestSequence]));
+	return [...rooms].some(([jobId, room]) => !!room && (room.at(-1)?.sequence ?? 0) < (latest.get(jobId) ?? 0));
 }
 
 /**
@@ -320,8 +321,29 @@ export function roomsBehind(jobs: readonly CrewJob[], roomJobs: readonly string[
  * what was posted since the floor came on screen counts: what came before it
  * never flies.
  */
-export function unread(read: ReadonlyMap<string, number>, jobIds: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>, since: string): CrewRoomMessage[] {
-	return jobIds
-		.flatMap((jobId, index) => (rooms[index] ?? []).filter((message) => message.sequence > (read.get(jobId) ?? 0) && message.createdAt >= since))
-		.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+export function unread(read: ReadonlyMap<string, number>, rooms: Rooms, since: string): CrewRoomMessage[] {
+	return oldestFirst([...unreadByRoom(read, rooms, since).values()].flat());
+}
+
+/** The unread messages, as unread() gives them, each room's marked read in `read` under its job. */
+export function takeUnread(read: Map<string, number>, rooms: Rooms, since: string): CrewRoomMessage[] {
+	const byRoom = unreadByRoom(read, rooms, since);
+	for (const [jobId, messages] of byRoom) if (messages.length > 0) read.set(jobId, Math.max(read.get(jobId) ?? 0, ...messages.map((message) => message.sequence)));
+	return oldestFirst([...byRoom.values()].flat());
+}
+
+/** Each room's messages after the newest read there and since the floor came on screen, walked back from the newest: a room is oldest first. */
+function unreadByRoom(read: ReadonlyMap<string, number>, rooms: Rooms, since: string): Map<string, CrewRoomMessage[]> {
+	const byRoom = new Map<string, CrewRoomMessage[]>();
+	for (const [jobId, room = []] of rooms) {
+		const after = read.get(jobId) ?? 0;
+		let first = room.length;
+		while (first > 0 && room[first - 1].sequence > after) first--;
+		byRoom.set(jobId, room.slice(first).filter((message) => message.createdAt >= since));
+	}
+	return byRoom;
+}
+
+function oldestFirst(messages: CrewRoomMessage[]): CrewRoomMessage[] {
+	return messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }

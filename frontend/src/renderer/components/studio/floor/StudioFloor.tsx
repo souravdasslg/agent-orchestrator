@@ -19,11 +19,11 @@ import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
-import { direct, roomsBehind, unread } from "../../../lib/studio/floor-director";
+import { direct, type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
 import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
 import { atRest, type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
-import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
+import type { CrewJob, CrewMember } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
 import { bellStyle, bringingThePlan, drawFloor, handingOver, planCardAt, waitingForWork } from "./floor-pieces";
@@ -42,9 +42,9 @@ interface StudioFloorProps {
 export default function StudioFloor({ floor, jobs, members, onOpenRoom }: StudioFloorProps) {
 	const [box, setBox] = useState<HTMLDivElement | null>(null);
 	const size = useSize(box);
-	const roomJobs = useMemo(() => jobs.filter(isOpenJob).map((job) => job.id), [jobs]);
-	const rooms = useCrewRooms(roomJobs);
-	const { scene, moment } = useFloorPlayback(floor, jobs, roomJobs, rooms);
+	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
+	const rooms = useCrewRooms(openJobs);
+	const { scene, moment } = useFloorPlayback(floor, jobs, rooms);
 	// The floor's clock: every loop on it counts from when it came on screen, as a board's count from its page's load.
 	const [clock] = useState(() => performance.now());
 
@@ -52,7 +52,7 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 		() => (moment ? [...moment.people.values()] : scene.layout.people.map(atRest)),
 		[moment, scene.layout],
 	);
-	const bubbles = useBubbles(scene, roomJobs, rooms, members);
+	const bubbles = useBubbles(scene, rooms, members);
 	const shownFloor = useMemo(
 		() => bringingThePlan(waitingForWork(handingOver(scene.floor, scene.previous, moment?.pens), scene.previous, moment?.waiting), scene.previous, moment?.bell),
 		[scene, moment?.pens, moment?.waiting, moment?.bell],
@@ -120,7 +120,7 @@ interface Scene {
  * on from there, in one go however many polls it took. A floor waits for its
  * rooms to catch up, so a call and the walk it starts play in order.
  */
-function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], roomJobs: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>): { scene: Scene; moment?: Moment } {
+function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms): { scene: Scene; moment?: Moment } {
 	const [scene, setScene] = useState<Scene>(() => ({ floor, layout: layoutFloor(floor), started: 0 }));
 	const [clock, setClock] = useState<{ scene: Scene; seconds: number }>();
 	const read = useRef(new Map<string, number>());
@@ -129,16 +129,15 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], roomJobs:
 	const playing = !!scene.playback && seconds < scene.playback.length;
 
 	useEffect(() => {
-		if (playing || roomsBehind(jobs, roomJobs, rooms)) return;
+		if (playing || roomsBehind(jobs, rooms)) return;
 		const moved = scene.floor !== floor;
-		const messages = unread(read.current, roomJobs, rooms, since);
+		const messages = takeUnread(read.current, rooms, since);
 		if (!moved && messages.length === 0) return;
-		for (const message of messages) read.current.set(message.jobId, Math.max(read.current.get(message.jobId) ?? 0, message.sequence));
 		const layout = moved ? layoutFloor(floor, scene.layout) : scene.layout;
 		const actions = direct({ previous: scene.floor, next: floor, shown: scene.layout, jobs, messages, still: still() });
 		if (!moved && actions.length === 0) return;
 		setScene({ floor, layout, previous: scene.floor, playback: actions.length > 0 ? play(actions, scene.layout, layout) : undefined, started: performance.now() });
-	}, [floor, jobs, roomJobs, rooms, since, scene, playing]);
+	}, [floor, jobs, rooms, since, scene, playing]);
 
 	useEffect(() => {
 		const { playback } = scene;
@@ -161,7 +160,7 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], roomJobs:
  * screen, and the fixed words of the moments that play. The floor's clock
  * ticks while any bubble is up or due.
  */
-function useBubbles(scene: Scene, roomJobs: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>, members: readonly CrewMember[]) {
+function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[]) {
 	const [bubbles, setBubbles] = useState<Bubble[]>([]);
 	const [now, setNow] = useState(() => performance.now());
 	const read = useRef(new Map<string, number>());
@@ -169,12 +168,11 @@ function useBubbles(scene: Scene, roomJobs: readonly string[], rooms: ReadonlyAr
 	const captainId = members.find((member) => member.role === "captain")?.id;
 
 	useEffect(() => {
-		const messages = unread(read.current, roomJobs, rooms, since);
+		const messages = takeUnread(read.current, rooms, since);
 		if (messages.length === 0) return;
-		for (const message of messages) read.current.set(message.jobId, Math.max(read.current.get(message.jobId) ?? 0, message.sequence));
 		const fresh = postBubbles(messages, performance.now());
 		if (fresh.length > 0) setBubbles((current) => [...current, ...fresh]);
-	}, [roomJobs, rooms, since]);
+	}, [rooms, since]);
 
 	const said = useRef<Scene | undefined>(undefined);
 	useEffect(() => {

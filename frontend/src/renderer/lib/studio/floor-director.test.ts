@@ -8,7 +8,7 @@ import {
 	planningBesideDarkMode as planning, waitingBesideDarkMode as waiting,
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
-import { direct, MAX_PLANES, type Move, playOrder, roomsBehind, type SceneAction, unread } from "./floor-director";
+import { direct, MAX_PLANES, type Move, playOrder, roomsBehind, type SceneAction, takeUnread, unread } from "./floor-director";
 import type { GridPoint } from "./floor-layout";
 import { buildFloor } from "./floor-model";
 import { corners } from "./floor-paths";
@@ -226,14 +226,25 @@ describe("the rooms the floor reads", () => {
 		const since = "2026-12-08T10:02:00.000Z";
 		const csv = [at(1, "csv", 1), at(3, "csv", 2), at(6, "csv", 3)];
 		const dark = [at(4, "dark", 1)];
-		expect(unread(new Map(), ["csv", "dark"], [csv, dark], since)).toEqual([csv[1], dark[0], csv[2]]);
-		expect(unread(new Map([["csv", 2]]), ["csv", "dark"], [csv, undefined], since)).toEqual([csv[2]]);
+		expect(unread(new Map(), new Map([["csv", csv], ["dark", dark]]), since)).toEqual([csv[1], dark[0], csv[2]]);
+		expect(unread(new Map([["csv", 2]]), new Map([["csv", csv], ["dark", undefined]]), since)).toEqual([csv[2]]);
+	});
+
+	it("marks what it takes as read in each room, so it is taken once", () => {
+		const since = "2026-12-08T10:02:00.000Z";
+		const csv = [at(1, "csv", 1), at(3, "csv", 2)];
+		const read = new Map<string, number>();
+		expect(takeUnread(read, new Map([["csv", csv], ["dark", undefined]]), since)).toEqual([csv[1]]);
+		expect(read).toEqual(new Map([["csv", 2]]));
+		const later = [...csv, at(5, "csv", 3)];
+		expect(takeUnread(read, new Map([["csv", later]]), since)).toEqual([later[2]]);
+		expect(takeUnread(read, new Map([["csv", later]]), since)).toEqual([]);
 	});
 
 	it("is behind while a loaded room lacks a message its job reports, and not while it is still loading", () => {
 		const job = floorJob("csv", "running", 2, { captain: "working" }, { latestSequence: 2 });
-		expect(roomsBehind([job], ["csv"], [[at(1, "csv", 1)]])).toBe(true);
-		expect(roomsBehind([job], ["csv"], [[at(1, "csv", 1), at(2, "csv", 2)]])).toBe(false);
-		expect(roomsBehind([job], ["csv"], [undefined])).toBe(false);
+		expect(roomsBehind([job], new Map([["csv", [at(1, "csv", 1)]]]))).toBe(true);
+		expect(roomsBehind([job], new Map([["csv", [at(1, "csv", 1), at(2, "csv", 2)]]]))).toBe(false);
+		expect(roomsBehind([job], new Map([["csv", undefined]]))).toBe(false);
 	});
 });
