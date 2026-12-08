@@ -22,7 +22,7 @@ import { ProjectSettingsForm, type ProjectSettingsSaveState, type ProjectSetting
 import { CloudProjectScriptsSettings, ProjectScriptsSettings } from "./ProjectScriptsSettings";
 import { CrewProjectSettings } from "./crew/CrewProjectSettings";
 import { Users } from "@/components/app-icons";
-import { useCrewAvailable } from "../hooks/useCrew";
+import { useCrewSettingsAvailable } from "../hooks/useCrew";
 import { ProjectInstructionsSettings } from "./ProjectInstructionsSettings";
 import { CloudProjectInstructionsSettings, CloudProjectRepositoriesSettings } from "./CloudProjectLayoutSettings";
 import { CloudProjectSharingSettings } from "./CloudProjectSharingSettings";
@@ -137,7 +137,7 @@ function useSettingsLayer(settingsModal: SettingsModal | null, defaultHarnessVie
 		enabled: localProjectScope,
 		select: (workspaces) => workspaces.some((workspace) => workspace.id === projectId),
 	}).data === true;
-	const crewSection = useCrewAvailable(projectId, localProjectScope) === true && localProjectScope;
+	const crewSection = useCrewSettingsAvailable(projectId, localProjectScope) === true && localProjectScope;
 	const cloudProjectsPending = localProjectScope && !knownLocal && cloudProjects.isLoading;
 	const cloudLookupFailed = localProjectScope && !cloudProject && !knownLocal && cloudProjects.isError;
 

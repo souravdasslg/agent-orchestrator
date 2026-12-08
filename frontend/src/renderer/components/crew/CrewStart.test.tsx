@@ -10,7 +10,7 @@ let workspaces: Array<Record<string, unknown>> = [];
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("../../hooks/useWorkspaceQuery", () => ({ useWorkspaceQuery: () => ({ data: workspaces }) }));
-vi.mock("../../lib/crew/crew-flag", () => ({ crewUiEnabled: () => true }));
+vi.mock("../../lib/crew/crew-flag", () => ({ crewUiEnabled: () => true, crewSettingsEnabled: () => true }));
 
 const PROJECT = "notes";
 const FIGMA = "Dark mode for the editor. Design: https://www.figma.com/design/EXAMPLE/editor?node-id=4-21";

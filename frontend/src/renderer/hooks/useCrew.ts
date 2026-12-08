@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CrewMember } from "../types/crew";
 import { type CrewClient, useCrewClient } from "../lib/crew/crew-client";
-import { crewAvailable, whenCrewUi } from "../lib/crew/crew-scope";
+import { crewAvailable, crewSettingsAvailable, whenCrewSettings, whenCrewUi } from "../lib/crew/crew-scope";
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
 import { useWorkspaceQuery } from "./useWorkspaceQuery";
 
@@ -107,3 +107,11 @@ function useCrewAvailableLive(projectId: string, enabled = true): boolean | unde
 
 /** Whether the project can have a crew here (crewAvailable), from the app's project list; undefined while it loads. */
 export const useCrewAvailable: typeof useCrewAvailableLive = whenCrewUi(useCrewAvailableLive, () => false);
+
+function useCrewSettingsAvailableLive(projectId: string, enabled = true): boolean | undefined {
+	const workspaces = useWorkspaceQuery({ enabled }).data;
+	return workspaces ? crewSettingsAvailable(workspaces.find((workspace) => workspace.id === projectId)) : undefined;
+}
+
+/** Whether the project's settings have a Crew section (crewSettingsAvailable); undefined while the project list loads. */
+export const useCrewSettingsAvailable: typeof useCrewSettingsAvailableLive = whenCrewSettings(useCrewSettingsAvailableLive, () => false);

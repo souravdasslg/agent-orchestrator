@@ -1,9 +1,10 @@
 // Fork addition (Crew). The one door the Crew screens use to reach a crew
-// engine. Today the default is the fake engine in the browser preview; when the
-// daemon serves crews, only this file changes, to call it through apiClient
-// (planned routes: /api/v1/projects/{projectId}/crew/...).
+// engine: the fake engine in the browser preview, the daemon in the desktop
+// app (crew-daemon-client.ts; it serves members and agent files so far).
 import { createContext, useContext } from "react";
 import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRoomMessage } from "../../types/crew";
+import { usesPreviewWorkspaceData } from "../preview-mode";
+import { daemonCrewClient } from "./crew-daemon-client";
 import type { CrewFake } from "./crew-fake";
 import { readCrewPref } from "./crew-prefs";
 
@@ -62,9 +63,12 @@ export const previewCrewClient: CrewClient = {
 	post: async (...args) => (await loadPreviewFake()).post(...args),
 };
 
-/** Tests and stories provide their own client; the app uses the preview's. */
+/** The preview's projects are its own mock list, which the daemon doesn't know, so the preview keeps the fake. */
+const appCrewClient: CrewClient = usesPreviewWorkspaceData ? previewCrewClient : daemonCrewClient;
+
+/** Tests and stories provide their own client; the app uses the preview's fake or the daemon. */
 export const CrewClientContext = createContext<CrewClient | null>(null);
 
 export function useCrewClient(): CrewClient {
-	return useContext(CrewClientContext) ?? previewCrewClient;
+	return useContext(CrewClientContext) ?? appCrewClient;
 }

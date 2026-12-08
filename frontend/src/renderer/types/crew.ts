@@ -1,6 +1,6 @@
-// Fork addition (Crew). The shapes the Crew screens read. Today a fake engine in
-// lib/crew serves them in the browser preview; the daemon serves them later and
-// these become aliases of its generated API schema.
+// Fork addition (Crew). The shapes the Crew screens read. The daemon serves the
+// crew's members and agent files (lib/crew/crew-daemon-client.ts maps them from
+// its API); a fake engine in lib/crew serves everything in the browser preview.
 
 /** The Captain leads every job; everyone else is a member it can call in. */
 export type CrewRole = "captain" | "member";
@@ -27,10 +27,17 @@ export interface CrewMember {
 	/** One of the defaults every project starts with. */
 	builtIn: boolean;
 	position: number;
+	/** The member's own agent and model; empty or absent runs it on the project's worker agent. */
+	harness?: string;
+	model?: string;
+	/** The agent file the member came from, such as ".claude/agents/qa.md". */
+	importedFrom?: string;
 }
 
 /** A helper defined in the project's .claude/agents, which Crew settings can bring in as a member. */
 export interface CrewAgentFile {
+	/** Relative to the project, such as ".claude/agents/qa.md". */
+	path: string;
 	name: string;
 	description: string;
 	instructions: string;

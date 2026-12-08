@@ -92,5 +92,8 @@ describe("the Crew page in project settings", () => {
 		fireEvent.click(within(file).getByRole("button", { name: "Add" }));
 		await waitFor(async () => expect(await names(fake)).toContain("Accessibility"));
 		await waitFor(() => expect(within(file).getByRole("button", { name: "Added" })).toHaveProperty("disabled", true));
+		// The member remembers the file it came from; the daemon keeps it.
+		const imported = (await fake.listMembers(PROJECT)).find((member) => member.name === "Accessibility");
+		expect(imported).toMatchObject({ importedFrom: ".claude/agents/accessibility.md", access: "reads", builtIn: false });
 	});
 });
