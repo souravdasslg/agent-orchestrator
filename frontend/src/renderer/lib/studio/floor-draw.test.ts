@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { BOT_COLORS } from "../bot-palette";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
 import {
-	apple, BOOK, chair, CLIPBOARD, dash, desk, escapeXml, fixed, FLOOR_BODIES, type FloorBody, floorBody, type FloorMember, floorMember, hands, handsAt, head, headsRow,
+	apple, BOOK, chair, CLIPBOARD, dash, desk, domeLamp, domeLight, escapeXml, fixed, islandLamp, islandLight, FLOOR_BODIES, type FloorBody, floorBody, type FloorMember, floorMember, hands, handsAt, head, headsRow,
 	type IslandRow, laptop, type LaptopOptions, MUG, OPEN_BOOK, person, PLAN_HELD, pyFloat, pyRound, roomPlan, roomSteps, type ScreenRow, seatIsland,
 	type SeatIslandOptions, segments, type StepState, tallDash, type TallScreenRow, wallBoard, type WallOptions, type WallSticky,
 } from "./floor-draw";
@@ -41,12 +41,16 @@ const DRAW: Record<string, (args: never) => string> = {
 	wallBoard: ([stickies, options]: [Array<[FloorMember, string, WallSticky["column"], number, WallSticky["cls"]]>, WallOptions]) =>
 		wallBoard(stickies.map(([member, title, column, row, cls]) => ({ member, title, column, row, cls })), options),
 	dash: ([a, rows]: [string, Array<[FloorMember[], string, ScreenRow["steps"]]>]) => dash(a, rows.map(([faces, title, steps]) => ({ faces, title, steps }))),
-	tallDash: ([a, rows]: [string, Array<[FloorMember[], string, TallScreenRow["steps"], boolean]>]) =>
-		tallDash(a, rows.map(([faces, title, steps, placed]) => ({ faces, title, steps, placed }))),
+	tallDash: ([a, rows, more]: [string, Array<[FloorMember[], string, TallScreenRow["steps"], boolean]>, number?]) =>
+		tallDash(a, rows.map(([faces, title, steps, placed]) => ({ faces, title, steps, placed })), more),
 	segments: ([a, x, y, w, states, newCls]: [string, number, number, number, StepState[], string]) => segments(a, x, y, w, states, newCls),
 	headsRow: ([members, x, y, s, step]: [FloorMember[], number, number, number, number]) => headsRow(members, x, y, s, step),
 	roomPlan: ([a, title, drafting]: [string, string, boolean]) => roomPlan(a, title, { drafting }),
 	roomSteps: ([a, title, steps]: [string, string, Array<[FloorMember, string]>]) => roomSteps(a, title, steps.map(([member, word]) => ({ member, title: word }))),
+	domeLight: ([p, gx, gy, z, spread]: [string, number, number, number, number]) => domeLight(p, gx, gy, z, spread),
+	domeLamp: ([p, gx, gy, z]: [string, number, number, number]) => domeLamp(p, gx, gy, z),
+	islandLight: ([p]: [string]) => islandLight(p),
+	islandLamp: ([p]: [string]) => islandLamp(p),
 };
 
 describe("the floor's drawing matches the boards' generator", () => {
@@ -59,6 +63,16 @@ describe("the floor's drawing matches the boards' generator", () => {
 			expect(DRAW[fn](args as never)).toBe(svg);
 		});
 	}
+});
+
+describe("tallDash", () => {
+	it("prints five rows and a count past them as it prints all seven rows", () => {
+		const qa = floorMember({ id: "qa", name: "QA", look: "teal.listener" });
+		const rows: TallScreenRow[] = Array.from({ length: 7 }, (_, i) => ({ faces: [qa], title: `Job ${i}`, steps: i % 2 ? null : ["done", "now"], placed: i < 3 }));
+		expect(tallDash("s1", rows.slice(0, 5), 2)).toBe(tallDash("s1", rows));
+		expect(tallDash("s1", rows)).toContain(">+2 more</text>");
+		expect(tallDash("s1", rows.slice(0, 5), 0)).not.toContain("more</text>");
+	});
 });
 
 /** Every member the cases draw, by id, with the body the generator gave them. */

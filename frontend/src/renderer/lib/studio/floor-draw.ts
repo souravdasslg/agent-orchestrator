@@ -506,6 +506,45 @@ export function seatIsland(a: string, row: IslandRow, members: readonly FloorMem
 	return out.join("");
 }
 
+// ---------------------------------------------------------------- pendant lamps
+
+/**
+ * A pendant's cone of light and its pool on the desks below, for a lamp
+ * hanging at grid (gx, gy), z up: drawn under the people. p: the prefix of
+ * the board's cone and pool gradients.
+ */
+export function domeLight(p: string, gx: number, gy: number, z: number, spread = 80): string {
+	const [x, y] = at(gx, gy, z);
+	const [tx, ty] = at(gx, gy + 0.3, 22);
+	return `<path d="M${f1(x - 15)} ${f1(y + 5)} L${f1(x + 15)} ${f1(y + 5)} L${f1(tx + spread)} ${f1(ty)} L${f1(tx - spread)} ${f1(ty)} Z" fill="url(#${p}-cone)" opacity="0.7"></path>`
+		+ `<ellipse cx="${f1(tx)}" cy="${f1(ty)}" rx="${f0(spread + 10)}" ry="${f0((spread + 10) * 0.36)}" fill="url(#${p}-pool)" opacity="0.9"></ellipse>`;
+}
+
+/** A dome pendant on a long cord at grid (gx, gy), z up: dark green shade, brass cap and rim, warm bulb. Drawn over the people. */
+export function domeLamp(p: string, gx: number, gy: number, z: number): string {
+	const [x, y] = at(gx, gy, z);
+	return `<ellipse cx="${f1(x)}" cy="${f1(y + 6)}" rx="28" ry="11" fill="#ffe2ad" opacity="0.22" filter="url(#${p}-blur)"></ellipse>`
+		+ `<path d="M${f1(x)} ${f1(y - 110)} V${f1(y - 17)}" stroke="#4a4555" stroke-width="1.1"></path>`
+		+ `<rect x="${f1(x - 3)}" y="${f1(y - 20)}" width="6" height="5" rx="1.5" fill="#b8955a"></rect>`
+		+ `<path d="M${f1(x - 18)} ${f1(y + 5)} C${f1(x - 18)} ${f1(y - 10)} ${f1(x - 9)} ${f1(y - 16)} ${f1(x)} ${f1(y - 16)} C${f1(x + 9)} ${f1(y - 16)} ${f1(x + 18)} ${f1(y - 10)} ${f1(x + 18)} ${f1(y + 5)} Z" fill="#35564e"></path>`
+		+ `<path d="M${f1(x - 12)} ${f1(y - 7)} C${f1(x - 8)} ${f1(y - 12)} ${f1(x - 3)} ${f1(y - 13.5)} ${f1(x + 1)} ${f1(y - 13.5)}" stroke="#ffffff" stroke-opacity="0.25" stroke-width="1.4" fill="none" stroke-linecap="round"></path>`
+		+ `<ellipse cx="${f1(x)}" cy="${f1(y + 5)}" rx="18" ry="4.2" fill="#ffeccb"></ellipse><ellipse cx="${f1(x)}" cy="${f1(y + 5)}" rx="18" ry="4.2" fill="none" stroke="#c9a463" stroke-width="1.3"></ellipse>`;
+}
+
+/** Where the first row's two pendants hang, and how high. The boards hang none over the second row. */
+export const ISLAND_LAMPS: readonly GridPoint[] = [[4.2, 3.95], [6.5, 3.95]];
+export const LAMP_Z = 180;
+
+/** The first row's light from its two pendants, drawn under everyone. */
+export function islandLight(p: string): string {
+	return ISLAND_LAMPS.map(([gx, gy]) => domeLight(p, gx, gy, LAMP_Z, 86)).join("");
+}
+
+/** The first row's two pendants, drawn over everyone. */
+export function islandLamp(p: string): string {
+	return ISLAND_LAMPS.map(([gx, gy]) => domeLamp(p, gx, gy, LAMP_Z)).join("");
+}
+
 // ---------------------------------------------------------------- the task wall
 
 /** A sticky on the task wall: its owner's colours, its title, its column (0 to do, 1 doing, 2 done) and its row in that column. */
@@ -632,11 +671,12 @@ export const TALL_SCREEN_ROWS = 5;
 /**
  * The big screen with more jobs than dash holds: up to five tight rows, then
  * "+N more" for the rest (the busy and full-house boards). A row with no
- * steps is planning.
+ * steps is planning. more: how many jobs are past the rows given, when the
+ * caller has already cut them to five; by default, the rows past five.
  */
-export function tallDash(a: string, rows: readonly TallScreenRow[]): string {
+export function tallDash(a: string, rows: readonly TallScreenRow[], more?: number): string {
 	const shown = rows.slice(0, TALL_SCREEN_ROWS);
-	const more = rows.length - shown.length;
+	more ??= rows.length - shown.length;
 	const out: string[] = [];
 	shown.forEach(({ faces, title, steps, placed }, i) => {
 		const y = 11 + i * 14;
