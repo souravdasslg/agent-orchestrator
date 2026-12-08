@@ -8,7 +8,8 @@ import {
 	planningBesideDarkMode as planning, waitingBesideDarkMode as waiting,
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
-import { direct, MAX_PLANES, roomsBehind, type SceneAction, unread } from "./floor-director";
+import { direct, MAX_PLANES, type Move, playOrder, roomsBehind, type SceneAction, unread } from "./floor-director";
+import type { GridPoint } from "./floor-layout";
 import { buildFloor } from "./floor-model";
 import { corners } from "./floor-paths";
 
@@ -180,6 +181,41 @@ describe("the director where no board draws the moment", () => {
 			// The Writer's desk at d is the one the Builder left.
 			["arrive", ["writer", "builder"]],
 		]);
+	});
+});
+
+describe("the director's play order", () => {
+	const arrive = (memberId: string): Move => ({ kind: "arrive", memberId, to: { kind: "lounge" }, actors: [memberId] });
+	/** Moves from spot to spot, in the order given; the order played, with each step's actors. */
+	const order = (spots: Record<string, [from: GridPoint, to: GridPoint]>, islands: { gone?: string[]; up?: string[] } = {}) => {
+		const ids = Object.keys(spots);
+		const gone = islands.gone ? [{ jobId: "gone", slot: 1, actors: islands.gone }] : [];
+		const up = islands.up ? [{ jobId: "up", slot: 1, crew: islands.up, after: islands.gone ?? [] }] : [];
+		const steps = playOrder(
+			new Map(ids.map((memberId) => [memberId, arrive(memberId)])),
+			gone,
+			up,
+			new Set(islands.up),
+			new Map(ids.map((memberId) => [memberId, spots[memberId][0]])),
+			new Map(ids.map((memberId) => [memberId, spots[memberId][1]])),
+		);
+		return steps.map((step) => `${step.kind === "arrive" ? step.memberId : step.kind}:${step.actors.join("+")}`);
+	};
+
+	it("plays a member taking a spot after the one leaving it, whichever was added first", () => {
+		expect(order({ ops: [[0, 0], [1, 1]], pm: [[1, 1], [2, 2]] })).toEqual(["pm:pm", "ops:ops+pm"]);
+	});
+
+	it("lets the first of two trading places go without waiting", () => {
+		expect(order({ a: [[0, 0], [1, 1]], b: [[1, 1], [0, 0]] })).toEqual(["a:a", "b:b+a"]);
+		expect(order({ b: [[1, 1], [0, 0]], a: [[0, 0], [1, 1]] })).toEqual(["b:b", "a:a+b"]);
+	});
+
+	it("moves a gone island's crew before it goes and a new island's crew once it is up, the one leaving for a joiner's spot without waiting for them", () => {
+		const trade = { writer: [[0, 0], [1, 1]] as [GridPoint, GridPoint], builder: [[1, 1], [0, 0]] as [GridPoint, GridPoint] };
+		const played = ["builder:builder", "islandGone:builder", "islandUp:writer+builder", "writer:writer+builder"];
+		expect(order(trade, { gone: ["builder"], up: ["writer"] })).toEqual(played);
+		expect(order({ builder: trade.builder, writer: trade.writer }, { gone: ["builder"], up: ["writer"] })).toEqual(played);
 	});
 });
 
