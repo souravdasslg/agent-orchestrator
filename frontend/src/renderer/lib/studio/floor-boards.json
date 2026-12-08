@@ -17,8 +17,20 @@
 		"headChair": [
 			-0.28,
 			0.65
-		]
+		],
+		"head": {
+			"offsetY": 0.1,
+			"width": 0.78,
+			"depth": 1.1
+		}
 	},
+	"chairRadius": 0.25,
+	"yourDeskTop": [
+		9.2,
+		7.4,
+		2.5,
+		1.2
+	],
 	"islands": [
 		{
 			"corner": 1.98,
@@ -171,6 +183,33 @@
 		7.35
 	],
 	"corridor": 2.45,
+	"lanes": {
+		"corridor": {
+			"y": 2.45,
+			"from": 1.7,
+			"to": 10.4
+		},
+		"door": {
+			"x": 10.4,
+			"from": 1.15,
+			"to": 2.45
+		},
+		"room": {
+			"y": 1.15,
+			"from": 10.4,
+			"to": 13.35
+		},
+		"aisle": {
+			"x": 9.6,
+			"from": 2.45,
+			"to": 6.95
+		},
+		"front": {
+			"y": 6.95,
+			"from": 9.6,
+			"to": 10.3
+		}
+	},
 	"routes": {
 		"yourYes": [
 			[
