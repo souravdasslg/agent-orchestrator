@@ -107,8 +107,8 @@ describe("the floor's drawing", () => {
 	});
 
 	it("flies a plane along the boards' arc, nose along its path, its trail drawn up to it", () => {
-		// The boards' arc: 70 px over the higher end; halfway along it the plane points 11° down.
-		const plane = paperPlane([100, 200], [300, 240], 0.5);
+		// An arc 70 px over the higher end (Edge-Called's): halfway along it the plane points 11° down.
+		const plane = paperPlane([100, 200], [300, 240], 0.5, 70);
 		expect(plane).toContain('d="M100.0 200.0 Q200.0 130.0 300.0 240.0"');
 		expect(plane).toContain('stroke-dashoffset="50.0"');
 		expect(plane).toContain('transform="translate(200.0 175.0) rotate(11)"');

@@ -7,7 +7,8 @@
 // matched to the boards.
 import art from "./floor-art.json";
 import type { SceneAction } from "./floor-director";
-import { distance, type FloorLayout, type GridPoint, type Pose } from "./floor-layout";
+import { distance, type FloorLayout, type GridPoint, type Pose, samePoint } from "./floor-layout";
+import { flight, landsOn, type Spot, throwsFrom } from "./floor-throws";
 
 /** Seconds to cross one grid cell: the boards' walking pace. */
 export const STEP_S = 0.5;
@@ -18,7 +19,7 @@ export const BOB = { seconds: 0.4, px: 3 };
  * before the crew leaves (Edge-Back: 10% of its 18-s loop); the bell, Your
  * Yes's two rings.
  */
-export const MOMENT_S = { shipped: 1.8, islandGone: 0.6, islandUp: 0.6, kickoff: 1.2, arrive: 0, plane: 1.2, bell: art.moments.bell.seconds } as const;
+export const MOMENT_S = { shipped: 1.8, islandGone: 0.6, islandUp: 0.6, kickoff: 1.2, arrive: 0, bell: art.moments.bell.seconds } as const;
 /** How long the confetti flies from the ship: it goes on falling while the crew leaves. */
 export const CONFETTI_S = art.moments.confetti.seconds;
 /** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
@@ -75,10 +76,18 @@ export type PenAt = { desk: string } | { carrier: string; to: string; up: number
 
 export function play(actions: readonly SceneAction[], before: FloorLayout, after: FloorLayout): Playback {
 	const free = new Map<string, number>();
+	// Where each member stands once their actions so far are done: a plane's flight depends on where its two stand.
+	const spots = new Map<string, Spot>(before.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
+	const finals = new Map<string, Spot>(after.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
 	const timeline = actions.map((action) => {
 		const start = Math.max(0, ...action.actors.map((memberId) => free.get(memberId) ?? 0));
-		const end = start + duration(action);
+		const end = start + duration(action, spots);
 		for (const memberId of action.actors) free.set(memberId, end);
+		if (action.kind === "walk") spots.set(action.memberId, endOf(action.path, finals.get(action.memberId)));
+		if (action.kind === "arrive") {
+			const spot = finals.get(action.memberId);
+			if (spot) spots.set(action.memberId, spot);
+		}
 		return { action, start, end };
 	});
 	const lasts = timeline.map(({ action, start, end }) => (action.kind === "shipped" ? Math.max(end, start + CONFETTI_S) : end));
@@ -158,15 +167,25 @@ function roomLeft(timeline: readonly Timed[], crew: readonly string[], t: number
 	return timeline.every(({ action, end }) => action.kind !== "walk" || !crew.includes(action.memberId) || t >= end);
 }
 
-function duration(action: SceneAction): number {
+function duration(action: SceneAction, spots: ReadonlyMap<string, Spot>): number {
 	switch (action.kind) {
 		case "walk":
 			return length(action.path) * STEP_S;
 		case "pen":
 			return (action.path ? PEN.lead + 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
+		case "plane": {
+			const [from, to] = [spots.get(action.from), spots.get(action.to)];
+			return from && to ? flight(throwsFrom(from), landsOn(to)).seconds : 0;
+		}
 		default:
 			return MOMENT_S[action.kind];
 	}
+}
+
+/** Where a walk leaves its walker: where the floor after has them if it ends there, else standing at its end. */
+function endOf(path: readonly GridPoint[], final: Spot | undefined): Spot {
+	const at = path[path.length - 1];
+	return final && samePoint(final.at, at) ? final : { at, pose: "stand" };
 }
 
 function length(path: readonly GridPoint[]): number {

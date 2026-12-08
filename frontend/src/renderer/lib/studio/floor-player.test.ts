@@ -6,7 +6,9 @@ import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvR
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
+import art from "./floor-art.json";
 import { along, BOB, CONFETTI_S, MOMENT_S, momentAt, PEN, play, STEP_S } from "./floor-player";
+import { flight } from "./floor-throws";
 
 /** The playback between a crew's jobs before and after, with the room messages posted in between. */
 function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
@@ -123,9 +125,38 @@ describe("the floor's player", () => {
 		const played = playback([darkModeBeforeCall], [darkModeCalled], [call]);
 		const reviewer = (t: number) => momentAt(played, t).people.get("reviewer");
 		const sofa = reviewer(0)?.at;
-		expect(momentAt(played, MOMENT_S.plane / 2).planes).toEqual([{ from: "captain", to: "reviewer", progress: 0.5 }]);
-		expect(reviewer(MOMENT_S.plane / 2)).toMatchObject({ at: sofa, walking: false });
-		expect(momentAt(played, MOMENT_S.plane + 0.3).planes).toEqual([]);
-		expect(reviewer(MOMENT_S.plane + 0.3)?.walking).toBe(true);
+		// Edge-Called: the plane flies 1.62 s from the head of the first row to the sofa, and the Reviewer sets off as it lands.
+		const [plane, walk] = played.timeline;
+		expect(plane).toMatchObject({ action: { kind: "plane" }, start: 0, end: expect.closeTo(1.62, 6) });
+		expect(walk).toMatchObject({ action: { kind: "walk", memberId: "reviewer" }, start: plane.end });
+		expect(momentAt(played, plane.end / 2).planes).toEqual([{ from: "captain", to: "reviewer", progress: 0.5 }]);
+		expect(reviewer(plane.end - 0.01)).toMatchObject({ at: sofa, walking: false });
+		expect(momentAt(played, plane.end + 0.01).planes).toEqual([]);
+		expect(reviewer(plane.end + 0.01)?.walking).toBe(true);
+	});
+
+	it("flies a plane between neighbours' desks in Floor-Work's 1.28 s, and longer the further it goes", () => {
+		const note = (from: string, to: string): CrewRoomMessage => ({
+			id: `${from}-${to}`, jobId: "dark-mode", sequence: 1, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: from }, kind: "post", text: "", mentions: [to],
+		});
+		const flown = (from: string, to: string) => playback([darkModeJob()], [darkModeJob()], [note(from, to)]).timeline[0];
+		expect(flown("builder", "qa").end).toBeCloseTo(1.28, 6);
+		expect(flown("qa", "builder").end).toBeCloseTo(1.28, 6);
+		const far = flown("pm", "qa").end;
+		expect(far).toBeGreaterThan(1.28);
+		expect(far).toBeLessThan(1.62);
+	});
+
+	it("takes the boards' flight and arc for their own throws, straight between them, and the nearest past either end", () => {
+		const away = (px: number): GridPoint => [px, 0];
+		const played = ["Floor-Work", "Edge-Two-Jobs", "Edge-Called"];
+		for (const plane of art.moments.planes.filter((thrown) => played.includes(thrown.board))) {
+			expect(flight([0, 0], away(plane.distance))).toEqual({ seconds: plane.seconds, lift: plane.lift });
+		}
+		for (const plane of art.moments.planes) expect(flight([0, 0], away(plane.distance)).seconds).toBe(plane.seconds);
+		expect(flight([0, 0], away(10)).seconds).toBe(1.28);
+		expect(flight([0, 0], away(900))).toEqual({ seconds: 1.62, lift: 70 });
+		// Halfway in length between Edge-Two-Jobs' throw and Floor-Shipped's, halfway in time.
+		expect(flight([0, 0], away((121.9 + 199.8) / 2)).seconds).toBeCloseTo((1.44 + 1.62) / 2, 6);
 	});
 });

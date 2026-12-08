@@ -13,9 +13,10 @@ import {
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
-import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, type Pose, ROOM, samePoint } from "../../../lib/studio/floor-layout";
+import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, StickyColumn } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, type PenAt } from "../../../lib/studio/floor-player";
+import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import { alongGx, alongGy, card } from "./floor-stage";
@@ -30,18 +31,7 @@ export interface FloorDrawing {
 	top: string;
 }
 
-/** How high a sofa seat is, in board px: the boards seat sofa members on it. */
-export const SOFA_SEAT_Z = 15;
-
-/** The bottom middle of a member's name tag, in board px: over their head, and on the sofa a little higher, as the boards place it. */
-export function headTop(at: GridPoint, pose: Pose): GridPoint {
-	if (pose === "sit" && onSofa(at)) {
-		const [x, y] = iso(at, SOFA_SEAT_Z);
-		return [x, y - 80];
-	}
-	const [x, y] = iso(at);
-	return [x, y - (pose === "stand" ? 18 : 0) - 54 - 13];
-}
+export { headTop, SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 
 /** The floor at one moment: the floor it moves to, the one it leaves while the move plays, and where everyone is. */
 export interface FloorView {
@@ -99,12 +89,6 @@ const FITS = {
 	roomStep: { width: 42, px: 9, weight: 600 },
 } as const;
 const FONT = '-apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
-/**
- * How high a paper plane arcs over the line between two heads, in board px.
- * The boards arc theirs 60 to 95 px for their few throws; the floor uses one
- * height for every throw.
- */
-const PLANE_LIFT = 70;
 /** The boards' paper plane, nose along +x. */
 const PLANE = `<path d="M-10 -6 L11 0 L-10 6 L-6 0 Z" fill="${PAPER}"></path><path d="M-6 0 L11 0 L-10 6 Z" fill="#d9d3c4"></path>`;
 let measurer: CanvasRenderingContext2D | null | undefined;
@@ -209,7 +193,9 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			...(view.planes ?? []).map(({ from, to, progress }) => {
 				const thrower = where.get(from);
 				const catcher = where.get(to);
-				return thrower && catcher ? paperPlane(throwsFrom(thrower), landsOn(catcher), progress) : "";
+				if (!thrower || !catcher) return "";
+				const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
+				return paperPlane(start, end, progress, flight(start, end).lift);
 			}),
 			...[...(view.shipped ?? [])].map(([jobId, seconds]) => {
 				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
@@ -315,29 +301,13 @@ export function confetti(island: FloorIsland, seconds: number): string {
 	return `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces.join("")}</g>`;
 }
 
-/** Where a thrown plane starts, in board px: just under the thrower's tag, as the boards throw one. */
-function throwsFrom({ at, pose }: MomentPerson): GridPoint {
-	const [x, y] = headTop(at, pose);
-	return [x + 12, y + 30];
-}
-
-/** Where a plane lands on its catcher, in board px: on the head, or on someone on the sofa a little lower, as the boards aim one. */
-function landsOn({ at, pose }: MomentPerson): GridPoint {
-	if (pose === "sit" && onSofa(at)) {
-		const [x, y] = iso(at, SOFA_SEAT_Z);
-		return [x + 2, y - 40];
-	}
-	const [x, y] = headTop(at, pose);
-	return [x + 2, y + 34];
-}
-
 /**
  * A paper plane `progress` of the way (0 to 1) along its arc between two
- * board points, nose along its path, its trail drawn up to it: the boards'
- * flight.
+ * board points, the arc rising `lift` px over the higher end, nose along its
+ * path, its trail drawn up to it: the boards' flight.
  */
-export function paperPlane(start: GridPoint, end: GridPoint, progress: number): string {
-	const control: GridPoint = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - PLANE_LIFT];
+export function paperPlane(start: GridPoint, end: GridPoint, progress: number, lift: number): string {
+	const control: GridPoint = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - lift];
 	const t = Math.min(1, Math.max(0, progress));
 	const along = (axis: 0 | 1) => (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t * t * end[axis];
 	const slope = (axis: 0 | 1) => 2 * (1 - t) * (control[axis] - start[axis]) + 2 * t * (end[axis] - control[axis]);
