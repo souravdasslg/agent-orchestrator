@@ -24,6 +24,12 @@ func WithCrewMember(ctx context.Context, projectID domain.ProjectID, memberID st
 	return context.WithValue(ctx, crewSeatKey{}, crewSeatRequest{projectID: projectID, memberID: memberID})
 }
 
+// CrewMemberFromContext reads the seat WithCrewMember put on a spawn.
+func CrewMemberFromContext(ctx context.Context) (projectID domain.ProjectID, memberID string, ok bool) {
+	seat, ok := ctx.Value(crewSeatKey{}).(crewSeatRequest)
+	return seat.projectID, seat.memberID, ok
+}
+
 // crewStore is the part of the store crew sessions need; stores without it
 // simply start no crew sessions.
 type crewStore interface {
@@ -35,16 +41,16 @@ type crewStore interface {
 // recordCrewSeat records the seat a spawn was started for. A spawn in another
 // project than its seat names records nothing.
 func (m *Manager) recordCrewSeat(ctx context.Context, projectID domain.ProjectID, sessionID domain.SessionID) {
-	seat, ok := ctx.Value(crewSeatKey{}).(crewSeatRequest)
-	if !ok || sessionID == "" || seat.projectID != projectID {
+	seatProject, memberID, ok := CrewMemberFromContext(ctx)
+	if !ok || sessionID == "" || seatProject != projectID {
 		return
 	}
 	store, ok := m.store.(crewStore)
 	if !ok {
 		return
 	}
-	if err := store.RecordCrewSeat(ctx, sessionID, seat.projectID, seat.memberID); err != nil {
-		m.logger.Warn("crew: record seat", "session", sessionID, "member", seat.memberID, "error", err)
+	if err := store.RecordCrewSeat(ctx, sessionID, projectID, memberID); err != nil {
+		m.logger.Warn("crew: record seat", "session", sessionID, "member", memberID, "error", err)
 	}
 }
 
