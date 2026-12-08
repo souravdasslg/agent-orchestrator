@@ -127,13 +127,8 @@ export function moverOf(element: Element, loop: Loop): Mover {
 		const at = (token: string, start: number, size: number) => start + (token.endsWith("%") ? (Number.parseFloat(token) / 100) * size : Number.parseFloat(token));
 		origin = [at(x, box.x, box.width), at(y, box.y, box.height)];
 	}
-	const [ox, oy] = origin;
-	// Multiplied here, not by the CTM's own translate and inverse: Chromium's SVGMatrix works in floats and would round differently.
-	return {
-		loop,
-		before: multiply(matrixFrom(ctm), [1, 0, 0, 1, ox, oy]),
-		after: multiply([1, 0, 0, 1, -ox, -oy], matrixFrom(ctm.inverse())),
-	};
+	const before = ctm.translate(...origin);
+	return { loop, before: matrixFrom(before), after: matrixFrom(before.inverse()) };
 }
 
 const matrixFrom = ({ a, b, c, d, e, f }: DOMMatrix): Matrix => [a, b, c, d, e, f];
