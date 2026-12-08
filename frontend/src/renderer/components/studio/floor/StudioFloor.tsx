@@ -6,8 +6,10 @@
 // everyone as SVG, the name tags as HTML, and paper planes over them all.
 // When the floor changes or a member @mentions another in an open job's room,
 // the director's moments play on it (walks, the island going up, planes); a
-// hidden window or reduced motion shows the new floor at once. The floor's
-// look is an illustration, an exception to DESIGN.md.
+// hidden window or reduced motion shows the new floor at once. The boards'
+// free-running loops (steam, the neon, the screens' pulses, blinks on the
+// sofa) run as the boards' own CSS on one clock for the whole floor. The
+// floor's look is an illustration, an exception to DESIGN.md.
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
@@ -17,6 +19,7 @@ import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout"
 import type { FloorModel } from "../../../lib/studio/floor-model";
 import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
+import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
 import { bellStyle, drawFloor } from "./floor-pieces";
 import FloorScene from "./FloorScene";
@@ -34,6 +37,8 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 	const roomJobs = useMemo(() => jobs.filter(isOpenJob).map((job) => job.id), [jobs]);
 	const rooms = useCrewRooms(roomJobs);
 	const { scene, moment } = useFloorPlayback(floor, jobs, roomJobs, rooms);
+	// The floor's clock: every loop on it counts from when it came on screen, as a board's count from its page's load.
+	const [clock] = useState(() => performance.now());
 
 	const people = useMemo(
 		() => (moment ? [...moment.people.values()] : scene.layout.people.map((person) => ({ ...person, lift: 0, walking: false }))),
@@ -55,23 +60,20 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		width: FRAME.width * fit,
 		height: FRAME.height * fit,
 	} : undefined;
-	const svgLayer = (inner: string, style?: CSSProperties, defs = art.defs) => (
-		<svg className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true" style={style} dangerouslySetInnerHTML={{ __html: defs + inner }} />
-	);
 
 	return (
 		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage">
 			{stage && (
 				<div style={stage}>
-					{svgLayer(drawing.back)}
+					<style>{art.loops.css}</style>
+					<ArtLayer inner={drawing.back} clock={clock} defs={art.defs} />
 					<FloorScene pieces={drawing.pieces} scale={scale} />
-					{/* The pen uses none of the art's gradients, so its layer, redrawn every frame of a carry, skips them. */}
-					{svgLayer(drawing.carried, undefined, "")}
-					{svgLayer(drawing.front, bellStyle(moment?.bell))}
+					<ArtLayer inner={drawing.carried} clock={clock} />
+					<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
 						<FloorOverlay floor={scene.floor} layout={shownLayout} jobs={jobs} members={members} />
 					</div>
-					{svgLayer(drawing.top)}
+					<ArtLayer inner={drawing.top} clock={clock} />
 				</div>
 			)}
 		</div>

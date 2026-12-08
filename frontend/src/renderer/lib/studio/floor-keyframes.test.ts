@@ -1,7 +1,9 @@
 // Fork addition (Crew). The floor's keyframe player against CSS's own rules.
 import { describe, expect, it } from "vitest";
 import art from "./floor-art.json";
-import { easing, type Track, transformCss, valueAt } from "./floor-keyframes";
+import { easing, type Loop, loopAt, type Track, transformCss, valueAt } from "./floor-keyframes";
+
+const loop = (selector: keyof typeof art.loops.rules): Loop => art.loops.rules[selector];
 
 const track = (keyframes: Track["keyframes"], base: Track["base"] = { transform: "none", opacity: "1" }): Track => ({ base, keyframes });
 
@@ -42,5 +44,18 @@ describe("the floor's keyframe player", () => {
 		expect(valueAt(waves, "opacity", 1)).toBe(0);
 		// The swing starts 2% of the board's 11-s loop after the Captain arrives.
 		expect(bell.keyframes.find((frame) => frame.offset > 0)!.offset * seconds).toBeCloseTo(0.22, 2);
+	});
+
+	it("runs the boards' loops as CSS does: the rule's own timing from an implicit 0%, the element's own value through a delay", () => {
+		// fl-spin names only its 100% and runs linear, so halfway round is 180°.
+		expect(transformCss(loopAt(loop(".fl-spin"), "transform", 1.5 + 3 * 7))).toBe("rotate(180deg)");
+		const blink = loop(".fl-blink-captain");
+		expect(transformCss(loopAt(blink, "transform", 0.97 * blink.period + 2 * blink.period))).toBe("scaleY(0.1)");
+		expect(transformCss(loopAt(blink, "transform", 0.5 * blink.period))).toBe("scaleY(1)");
+		const wisp = loop(".sf-steam1");
+		expect(wisp.delay).toBe(1.6);
+		expect(loopAt(wisp, "opacity", 1)).toBe(1);
+		expect(loopAt(wisp, "opacity", wisp.delay + 0.4 * wisp.period)).toBeCloseTo(0.55, 6);
+		expect(transformCss(loopAt(loop(".fl-type .fl-hl"), "transform", 0.21))).toBe("translateY(-2px)");
 	});
 });

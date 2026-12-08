@@ -1,9 +1,11 @@
 // Fork addition (Crew). Plays the floor boards' CSS keyframes the way CSS
-// does, so a moment drawn by the app moves as the board's does: each property
-// has its own track (the base value stands in at 0% and 100% where no keyframe
-// sets it), and each segment eases by the timing function of the keyframe
-// that starts it. The tracks come from the boards' own generated keyframes
-// (floor-art.json's moments), never retyped.
+// does, so what the app draws moves as the board's does: each property has
+// its own track (the base value stands in at 0% and 100% where no keyframe
+// sets it, eased by the rule's own timing function), and each segment eases by
+// the timing function of the keyframe that starts it. A loop runs for ever
+// after its delay, its element at its own value until then (fill none). The
+// tracks come from the boards' own generated keyframes and rules
+// (floor-art.json's moments and loops), never retyped.
 
 /** One keyframe: when (0 to 1 of the track; the boards' resting frames may fall outside), its easing and what it sets. */
 export interface Keyframe {
@@ -13,10 +15,22 @@ export interface Keyframe {
 	opacity?: string;
 }
 
-/** A property's keyframes over one moment, with the element's own values. */
+/** A property's keyframes over one moment or one cycle, with the element's own values. */
 export interface Track {
 	base: { transform: string; opacity: string };
 	keyframes: readonly Keyframe[];
+	/** The rule's own timing function, which eases from an implicit 0% keyframe; CSS's default, ease, without. */
+	easing?: string;
+}
+
+/** A free-running loop, as the boards' CSS runs one: a cycle every `period` seconds, for ever, after `delay`. */
+export interface Loop {
+	period: number;
+	delay: number;
+	track: Track;
+	/** The CSS transform-box and transform-origin its transforms turn and scale about. */
+	box?: string;
+	origin?: string;
 }
 
 /** A transform list as numbers: each function's name and arguments, px and deg dropped. */
@@ -26,10 +40,22 @@ export type TransformList = ReadonlyArray<readonly [name: string, args: readonly
 export function valueAt(track: Track, prop: "opacity", p: number): number;
 export function valueAt(track: Track, prop: "transform", p: number): TransformList;
 export function valueAt(track: Track, prop: "transform" | "opacity", p: number): number | TransformList {
+	return value(track, prop, p);
+}
+
+/** A loop's value t seconds into the floor's clock: its element's own value during the delay. */
+export function loopAt(loop: Loop, prop: "opacity", t: number): number;
+export function loopAt(loop: Loop, prop: "transform", t: number): TransformList;
+export function loopAt(loop: Loop, prop: "transform" | "opacity", t: number): number | TransformList {
+	const s = t - loop.delay;
+	return s < 0 ? parse(prop, loop.track.base[prop]) : value(loop.track, prop, (s % loop.period) / loop.period);
+}
+
+function value(track: Track, prop: "transform" | "opacity", p: number): number | TransformList {
 	const frames: Keyframe[] = track.keyframes.filter((frame) => frame[prop] !== undefined);
 	const base = track.base[prop];
 	if (frames.length === 0) return parse(prop, base);
-	if (frames[0].offset > 0) frames.unshift({ offset: 0, easing: "ease", [prop]: base });
+	if (frames[0].offset > 0) frames.unshift({ offset: 0, easing: track.easing ?? "ease", [prop]: base });
 	if (frames[frames.length - 1].offset < 1) frames.push({ offset: 1, easing: "linear", [prop]: base });
 	let i = frames.length - 2;
 	while (i > 0 && frames[i].offset > p) i--;
