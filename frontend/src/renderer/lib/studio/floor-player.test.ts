@@ -1,8 +1,9 @@
 // Fork addition (Crew). The director's queue played over time: walks at the
 // boards' pace, one action per member at a time, islands up and gone in order.
 import { describe, expect, it } from "vitest";
-import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvRunning, floorJob } from "../../test/studio-fixtures";
+import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
+import { DEFAULT_CREW } from "../crew/crew-fixtures";
+import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob } from "../../test/studio-fixtures";
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
@@ -11,9 +12,9 @@ import { along, BOB, CONFETTI_S, MOMENT_S, momentAt, PEN, play, STEP_S } from ".
 import { flight } from "./floor-throws";
 
 /** The playback between a crew's jobs before and after, with the room messages posted in between. */
-function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
-	const previous = buildFloor(before, BOARD_CREW);
-	const next = buildFloor(after, BOARD_CREW, previous);
+function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = [], crew: readonly CrewMember[] = BOARD_CREW) {
+	const previous = buildFloor(before, crew);
+	const next = buildFloor(after, crew, previous);
 	const shown = layoutFloor(previous);
 	const actions = direct({ previous, next, shown, jobs: after, messages, still: false });
 	return play(actions, shown, layoutFloor(next, shown));
@@ -114,6 +115,27 @@ describe("the floor's player", () => {
 		expect(momentAt(played, ship.end + 1).shipped.get("export-csv")).toBeCloseTo(MOMENT_S.shipped + 1, 6);
 		expect(played.length).toBeGreaterThanOrEqual(ship.start + CONFETTI_S);
 		expect(momentAt(played, ship.start + CONFETTI_S).shipped.has("export-csv")).toBe(false);
+	});
+
+	it("holds after the ship, walks the crew back one after another, then fades the island out once the last one sits (Edge-Back)", () => {
+		const played = playback([exportCsvRunning, darkModeJob()], [exportCsvShipped, darkModeJob()], [], DEFAULT_CREW);
+		const ship = played.timeline.find((timed) => timed.action.kind === "shipped")!;
+		const walks = played.timeline.filter((timed) => timed.action.kind === "walk");
+		const gone = played.timeline.find((timed) => timed.action.kind === "islandGone")!;
+		// Edge-Back: the Captain sets off 1.8 s after the ship, then the Designer and QA, each 0.54 s after the one before.
+		expect(walks.map(({ action }) => action.kind === "walk" && action.memberId)).toEqual(["captain", "designer", "qa"]);
+		expect(walks.map(({ start }) => start - ship.start)).toEqual([expect.closeTo(1.8, 6), expect.closeTo(2.34, 6), expect.closeTo(2.88, 6)]);
+		// Each keeps its seat at the shipped island until it sets off.
+		const designer = played.before.people.find((person) => person.memberId === "designer")!;
+		expect(momentAt(played, walks[1].start - 0.01).people.get("designer")).toMatchObject({ at: designer.at, walking: false });
+		// The island waits 0.36 s once the last one sits, then fades out over 0.27 s: 9.18 s after the ship.
+		const last = Math.max(...walks.map(({ end }) => end));
+		expect(gone.start).toBe(last);
+		expect(gone.end - gone.start).toBeCloseTo(0.36 + 0.27, 6);
+		expect(gone.end - 0.27 - ship.start).toBeCloseTo(9.18, 2);
+		expect(momentAt(played, last + 0.3).fade.has("export-csv")).toBe(false);
+		expect(momentAt(played, gone.end - 0.27 / 2).fade.get("export-csv")).toBeCloseTo(0.5, 6);
+		expect(momentAt(played, gone.end).gone.has("export-csv")).toBe(true);
 	});
 
 	it("finds the point a distance along a route", () => {

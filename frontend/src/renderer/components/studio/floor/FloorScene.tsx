@@ -26,6 +26,8 @@ export interface FloorPiece {
 	glass?: boolean;
 	/** For a piece drawn at the grid's origin: where it stands, and how many board px it is lifted (a walker's step). */
 	at?: readonly [gx: number, gy: number, lift: number];
+	/** How much it shows, 0 to 1, while it fades in or out (an island going up or going). */
+	opacity?: number;
 }
 
 interface FloorSceneProps {
@@ -235,10 +237,11 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 		const bottom = Math.max(...shown.map(({ rect }) => rect[1] + rect[3]));
 		middle.current = onPlane((left + right) / 2, (top + bottom) / 2, plane);
 		const t = seconds();
+		const faded = latest.current.opacity ?? 1;
 		for (const picture of shown) {
 			picture.wall(plane);
 			const moved = picture.mover && movedAt(picture.mover, t);
-			picture.lay(plane, middle.current, moved?.motion, moved?.opacity);
+			picture.lay(plane, middle.current, moved?.motion, (moved?.opacity ?? 1) * faded);
 		}
 		place();
 	};
@@ -285,7 +288,7 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 		};
 	}, [runs, scale, glass]);
 	// layAll and place read the latest piece through a ref.
-	useLayoutEffect(layAll, [normal.x, normal.y, normal.z, offset]);
+	useLayoutEffect(layAll, [normal.x, normal.y, normal.z, offset, piece.opacity]);
 	useLayoutEffect(place, [gx, gy, lift]);
 	useEffect(() => () => {
 		group.clear();
@@ -299,7 +302,7 @@ function Piece({ piece, scale, clock }: { piece: FloorPiece; scale: number; cloc
 		for (const picture of pictures.current) {
 			if (!picture.mover) continue;
 			const { motion, opacity } = movedAt(picture.mover, t);
-			picture.lay(latest.current.plane, middle.current, motion, opacity);
+			picture.lay(latest.current.plane, middle.current, motion, opacity * (latest.current.opacity ?? 1));
 			moving = true;
 		}
 		// Every frame while its loops run and the page shows.

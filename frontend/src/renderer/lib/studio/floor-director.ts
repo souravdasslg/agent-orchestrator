@@ -11,6 +11,7 @@ import type { CrewJob, CrewRoomMessage } from "../../types/crew";
 import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
 import type { FloorIsland, FloorModel, FloorPlace } from "./floor-model";
 import { obstaclesFor, route, type Rect } from "./floor-paths";
+import { BACK } from "./floor-player";
 
 export type SceneAction =
 	/** A Crew job ended with a PR: confetti over its island before anyone leaves it, and its row on the big screen reads Shipped. */
@@ -21,8 +22,8 @@ export type SceneAction =
 	| { kind: "islandUp"; jobId: string; actors: string[] }
 	/** The user said yes: the job's island goes up and the plan goes up on the room's screen before the crew walks out. */
 	| { kind: "kickoff"; jobId: string; actors: string[] }
-	/** A member walks to their new place along the route. */
-	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[] }
+	/** A member walks to their new place along the route; with a wait, they stay put that many seconds first, to set off one after another as the boards stagger them. */
+	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[]; wait?: number }
 	/** A member is at their new place with no walk: no board walks between those places. */
 	| { kind: "arrive"; memberId: string; to: FloorPlace; actors: string[] }
 	/** An @mention flies as a paper plane from the author to wherever the member named is; the member waits for it to land. */
@@ -111,6 +112,15 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 		moves.set(memberId, path
 			? { kind: "walk", memberId, path, to: person.place, actors: [memberId] }
 			: { kind: "arrive", memberId, to: person.place, actors: [memberId] });
+	}
+	// A shipped island's crew walk back to their other jobs one after another, in seat order, as on Edge-Back.
+	for (const island of gone) {
+		if (jobs.find((job) => job.id === island.jobId)?.phase !== "done") continue;
+		const walkers = [...(island.head ? [island.head.memberId] : []), ...island.desks.map((desk) => desk.memberId)].filter((memberId) => island.actors.includes(memberId) && moves.get(memberId)?.kind === "walk");
+		walkers.forEach((memberId, index) => {
+			const move = moves.get(memberId);
+			if (index > 0 && move?.kind === "walk") moves.set(memberId, { ...move, wait: index * BACK.gap });
+		});
 	}
 	// A member taking the spot another is leaving waits for them to go, and plays right after them;
 	// not someone leaving an island that goes, which can't wait past the island going for a member who joins one.

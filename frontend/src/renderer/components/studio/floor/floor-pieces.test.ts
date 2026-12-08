@@ -10,7 +10,7 @@ import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
+import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -214,6 +214,18 @@ describe("the floor's drawing", () => {
 		expect(screen(at(PEN_WALL.screenFade / 2))).toBe(`<g opacity="0.500">${screenOf(before, [darkModeJob()])}</g><g opacity="0.500">${screenOf(after, [handedOn])}</g>`);
 		expect(screen(at(PEN_WALL.screenFade))).toBe(screenOf(after, [handedOn]));
 		expect(PEN_WALL.screenFade).toBe(0.135);
+	});
+
+	it("fades an island with the moment and packs the foosball table away (or brings it back) as the island filling (or freeing) the last slot fades", () => {
+		const first = { jobId: "a", slot: 0, desks: [] };
+		const row2 = { jobId: "b", slot: 3, desks: [] };
+		expect(foosballAt([first], undefined)).toBe(1);
+		expect(foosballAt([first, row2], undefined)).toBe(0);
+		expect(foosballAt([first, row2], new Map([["b", 0.25]]))).toBe(0.75);
+		expect(foosballAt([first, row2], new Map([["a", 0.5]]))).toBe(0.5);
+		const before = buildFloor([darkModeJob()], BOARD_CREW);
+		const drawing = drawFloor({ floor: before, previous: before, people: still(before), jobs: [darkModeJob()], fade: new Map([["dark-mode", 0.4]]) }, BOARD_CREW);
+		expect(drawing.pieces.find((piece) => piece.key === "island-dark-mode")?.opacity).toBe(0.4);
 	});
 
 	it("throws Edge-Back's confetti over the middle of the shipped island, and nothing once it has landed", () => {

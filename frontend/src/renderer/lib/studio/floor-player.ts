@@ -15,11 +15,31 @@ export const STEP_S = 0.5;
 /** One step's bounce while walking: its length in seconds and its height in board px. */
 export const BOB = { seconds: 0.4, px: 3 };
 /**
- * How long the moments without a walk take, in seconds. Shipped is the hold
- * before the crew leaves (Edge-Back: 10% of its 18-s loop); the bell, Your
- * Yes's two rings.
+ * Edge-Back, in seconds: the hold from the ship until the crew leaves, the
+ * stagger between those walking back (in seat order), and the island's wait
+ * once the last one sits and its fade.
  */
-export const MOMENT_S = { shipped: 1.8, islandGone: 0.6, islandUp: 0.6, kickoff: 1.2, arrive: 0, bell: art.moments.bell.seconds } as const;
+export const BACK = art.moments.back;
+/**
+ * Edge-Kickoff-Row2, in seconds from the yes: the island's wait and fade in,
+ * the plan's rows on the room's screen, the Captain setting off from your
+ * desk, the room walking out, work starting once the pen's holder sits.
+ */
+export const KICKOFF_ROW2 = art.moments.kickoffRow2;
+/**
+ * How long the moments without a walk take, in seconds. Shipped is the hold
+ * before the crew leaves; an island going waits a moment once its last one
+ * has left, then fades (both Edge-Back); one going up waits a moment, then
+ * fades in (Edge-Kickoff-Row2); the bell is Your Yes's two rings.
+ */
+export const MOMENT_S = {
+	shipped: BACK.hold,
+	islandGone: BACK.goneAfterLast + BACK.goneFade,
+	islandUp: KICKOFF_ROW2.islandAfterYes + KICKOFF_ROW2.islandFade,
+	kickoff: 1.2,
+	arrive: 0,
+	bell: art.moments.bell.seconds,
+} as const;
 /** How long the confetti flies from the ship: it goes on falling while the crew leaves. */
 export const CONFETTI_S = art.moments.confetti.seconds;
 /** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
@@ -61,6 +81,8 @@ export interface Moment {
 	gone: Set<string>;
 	/** Islands of the floor after that are up. */
 	up: Set<string>;
+	/** Islands fading in as they go up or out as they go, by job: how much they show, 0 to 1. */
+	fade: Map<string, number>;
 	/** The job whose plan is up on the room's screen from the user's yes until its crew is out of the room. */
 	kickoff?: string;
 	/** Paper planes in the air: how far along each is, 0 to 1. */
@@ -92,7 +114,7 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 	const spots = new Map<string, Spot>(before.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
 	const finals = new Map<string, Spot>(after.people.map(({ memberId, at, pose }) => [memberId, { at, pose }]));
 	const timeline = actions.map((action) => {
-		const start = Math.max(0, ...action.actors.map((memberId) => free.get(memberId) ?? 0));
+		const start = Math.max(0, ...action.actors.map((memberId) => free.get(memberId) ?? 0)) + (action.kind === "walk" ? (action.wait ?? 0) : 0);
 		const end = start + duration(action, spots);
 		for (const memberId of action.actors) free.set(memberId, end);
 		if (action.kind === "walk") spots.set(action.memberId, endOf(action.path, finals.get(action.memberId)));
@@ -111,7 +133,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 	const was = new Map(before.people.map((person) => [person.memberId, person]));
 	const people = new Map<string, MomentPerson>();
 	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
-	const moment: Moment = { people, gone: new Set(), up: new Set(), planes: [], shipped: new Map(), pens: new Map(), handover: new Map() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), pens: new Map(), handover: new Map() };
 	// Members who move are where the floor before had them until their move starts.
 	for (const { action, start } of timeline) {
 		if ((action.kind === "walk" || action.kind === "arrive") && t < start) {
@@ -151,6 +173,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 			}
 			case "islandGone":
 				if (t >= end) moment.gone.add(action.jobId);
+				else if (t >= end - BACK.goneFade) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
 				break;
 			case "kickoff":
 				if (started && !roomLeft(timeline, action.actors, t)) moment.kickoff = action.jobId;
@@ -158,6 +181,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				break;
 			case "islandUp":
 				if (started) moment.up.add(action.jobId);
+				if (running) moment.fade.set(action.jobId, Math.max(0, (t - start - KICKOFF_ROW2.islandAfterYes) / KICKOFF_ROW2.islandFade));
 				break;
 			case "plane":
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });

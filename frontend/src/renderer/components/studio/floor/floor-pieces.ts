@@ -13,7 +13,7 @@ import {
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
-import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
+import { deskSeat, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
@@ -42,6 +42,8 @@ export interface FloorView {
 	gone?: ReadonlySet<string>;
 	/** Islands of the floor after that are up. */
 	up?: ReadonlySet<string>;
+	/** Islands fading in or out, by job: how much they show. */
+	fade?: Moment["fade"];
 	/** The job whose approved plan is up on the room's screen. */
 	kickoff?: string;
 	/** The project's jobs, for their titles and plans. */
@@ -142,7 +144,8 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			pool: island.slot === 0,
 			...(captain ? { captain } : {}),
 		});
-		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT) };
+		const opacity = view.fade?.get(island.jobId);
+		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) };
 	});
 	// With no job at the first row, its desks stay as the quiet boards draw them: chairs tucked in, laptops shut.
 	if (!shown.some((island) => island.slot === 0)) islands.push({ key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) });
@@ -187,7 +190,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 		front: [
 			front.lamps,
 			front.meetingFront,
-			floor.foosball ? (player ? front.foosballPlay + player : front.foosball) : "",
+			foosball(view.previous ? foosballAt(shown, view.fade) : floor.foosball ? 1 : 0, player ? front.foosballPlay + player : front.foosball),
 			// A plan waiting for your yes: Your Yes's desk, the monitor's "?" over its resting screen, and after the
 			// chair and the plant, the dim over everything but your desk.
 			...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
@@ -411,6 +414,25 @@ export function handingOver(floor: FloorModel, previous: FloorModel | undefined,
 			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
 		}),
 	};
+}
+
+/** The foosball table (with whoever plays at it), showing as much as `opacity` (0 to 1). */
+function foosball(opacity: number, picture: string): string {
+	if (opacity <= 0) return "";
+	return opacity >= 1 ? picture : `<g opacity="${fixed(opacity, 3)}">${picture}</g>`;
+}
+
+/**
+ * How much the foosball table shows while islands go up and go: it is out
+ * while some slot is free, and packs away (or comes back) as the island that
+ * fills (or frees) the last slot fades in (or out), as on Edge-Kickoff-Row2
+ * and Edge-Back.
+ */
+export function foosballAt(islands: readonly FloorIsland[], fade: ReadonlyMap<string, number> | undefined): number {
+	const fading = islands.filter((island) => fade?.has(island.jobId));
+	const settled = foosballOut(islands.filter((island) => !fade?.has(island.jobId)).map((island) => island.slot));
+	if (settled === foosballOut(islands.map((island) => island.slot))) return settled ? 1 : 0;
+	return 1 - Math.max(...fading.map((island) => fade!.get(island.jobId)!));
 }
 
 /** The islands drawn at this moment: the floor before's until they go, the floor after's once they are up. */
