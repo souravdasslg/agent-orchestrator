@@ -7,8 +7,9 @@
 // generator); people and islands are drawn by floor-draw.ts, a port of the
 // boards' drawing.
 import art from "../../../lib/studio/floor-art.json";
+import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, PAPER, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatGx, seatIsland, tallDash,
+	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, MUG, PAPER, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatGx, seatIsland, tallDash,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
@@ -155,13 +156,17 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	if (!shown.some((island) => island.slot === 0)) islands.push({ key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) });
 	const sofa: string[] = [];
 	const cards: FloorPiece[] = [];
+	let player = "";
 	for (const { memberId, at, pose, lift, walking } of view.people) {
 		const member = byId.get(memberId);
 		if (!member || seated.has(memberId)) continue;
-		const holding = held(places.get(memberId), walking);
+		const holding = held(places.get(memberId), walking, at);
 		if (!walking && onSofa(at)) {
 			const [x, y] = iso(at, SOFA_SEAT_Z);
 			sofa.push(person(member, x, y, "sit", { holding: BOOK }));
+		} else if (!walking && floor.foosball && samePoint(at, FOOSBALL_HANDLES)) {
+			// Playing at the near handles: drawn over the table, as the quiet boards draw it.
+			player = person(member, ...iso(at), "stand");
 		} else {
 			cards.push({ key: `person-${memberId}`, svg: person(member, ORIGIN_X, ORIGIN_Y, pose, { holding }), plane: card(0, 0), at: [at[0], at[1], lift] });
 		}
@@ -190,7 +195,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 		front: [
 			front.lamps,
 			front.meetingFront,
-			floor.foosball ? front.foosball : "",
+			floor.foosball ? (player ? front.foosballPlay + player : front.foosball) : "",
 			floor.planJobId ? front.yourDesk.waiting : front.yourDesk.idle,
 			front.yourChair,
 			front.plant,
@@ -372,10 +377,19 @@ export function islandsShown({ floor, previous, gone, up }: FloorView): FloorIsl
 	];
 }
 
-/** What a member holds where they are, as the boards draw them: the plan at your desk, a clipboard at the room's screen. */
-function held(person: FloorPerson | undefined, walking: boolean): string {
+const LOUNGE = boards.lounge;
+/** Where the quiet boards' foosball player stands, at the table's near handles. */
+const FOOSBALL_HANDLES = LOUNGE.own.designer as unknown as GridPoint;
+/** What the quiet boards' loungers hold at each spot: a mug, or the open book by the task wall; nothing behind the table or at its handles. */
+const LOUNGE_HELD: ReadonlyArray<readonly [GridPoint, string]> = [
+	[LOUNGE.own.qa, MUG], [LOUNGE.own.captain, MUG], [LOUNGE.free[0], MUG], [LOUNGE.free[1], art.held.openBook], [LOUNGE.free[2], MUG],
+].map(([spot, item]) => [spot as unknown as GridPoint, item as string]);
+
+/** What a member holds where they are, as the boards draw them: the plan at your desk, a clipboard at the room's screen, a mug or a book in the lounge. */
+function held(person: FloorPerson | undefined, walking: boolean, at: GridPoint): string {
 	if (!person || walking) return "";
 	if (person.place.kind === "yourDesk") return PLAN_HELD;
 	if (person.place.kind === "room" && person.place.at === "screen") return CLIPBOARD;
+	if (person.place.kind === "lounge") return LOUNGE_HELD.find(([spot]) => samePoint(spot, at))?.[1] ?? "";
 	return "";
 }
