@@ -19,10 +19,11 @@ import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
-import { direct, type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
-import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout";
+import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
+import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
-import { atRest, type Moment, momentAt, play, type Playback } from "../../../lib/studio/floor-player";
+import { atRest, type Moment, momentAt } from "../../../lib/studio/floor-player";
+import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
@@ -104,16 +105,6 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	);
 }
 
-interface Scene {
-	floor: FloorModel;
-	layout: FloorLayout;
-	/** The floor the moves start from, while they play. */
-	previous?: FloorModel;
-	playback?: Playback;
-	/** When the playback started, on the page's clock. */
-	started: number;
-}
-
 /**
  * The floor shown and, while the director's moments play, the moment on
  * screen. What changes while a moment plays waits for it to end, then plays
@@ -121,7 +112,7 @@ interface Scene {
  * rooms to catch up, so a call and the walk it starts play in order.
  */
 function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms): { scene: Scene; moment?: Moment } {
-	const [scene, setScene] = useState<Scene>(() => ({ floor, layout: layoutFloor(floor), started: 0 }));
+	const [scene, setScene] = useState<Scene>(() => firstScene(floor));
 	const [clock, setClock] = useState<{ scene: Scene; seconds: number }>();
 	const read = useRef(new Map<string, number>());
 	const [since] = useState(() => new Date().toISOString());
@@ -130,13 +121,8 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Ro
 
 	useEffect(() => {
 		if (playing || roomsBehind(jobs, rooms)) return;
-		const moved = scene.floor !== floor;
-		const messages = takeUnread(read.current, rooms, since);
-		if (!moved && messages.length === 0) return;
-		const layout = moved ? layoutFloor(floor, scene.layout) : scene.layout;
-		const actions = direct({ previous: scene.floor, next: floor, shown: scene.layout, jobs, messages, still: still() });
-		if (!moved && actions.length === 0) return;
-		setScene({ floor, layout, previous: scene.floor, playback: actions.length > 0 ? play(actions, scene.layout, layout) : undefined, started: performance.now() });
+		const next = nextScene(scene, floor, jobs, takeUnread(read.current, rooms, since), still(), performance.now());
+		if (next) setScene(next);
 	}, [floor, jobs, rooms, since, scene, playing]);
 
 	useEffect(() => {

@@ -52,6 +52,8 @@ export interface DirectorInput {
 	next: FloorModel;
 	/** The layout the floor shows now, so a member who stays in the lounge keeps their spot; without it the previous floor is laid out afresh. */
 	shown?: FloorLayout;
+	/** The next floor laid out from the shown one, when the caller already has it; without it the director lays it out. */
+	layout?: FloorLayout;
 	/** The project's jobs now, to tell a shipped job from a cancelled one. */
 	jobs: readonly CrewJob[];
 	/** Room messages posted since the previous floor, any job, oldest first: their @mentions fly as planes. */
@@ -60,11 +62,11 @@ export interface DirectorInput {
 	still: boolean;
 }
 
-export function direct({ previous, next, shown, jobs, messages, still }: DirectorInput): SceneAction[] {
+export function direct({ previous, next, shown, layout, jobs, messages, still }: DirectorInput): SceneAction[] {
 	if (!previous || still) return [];
 	const was = shown ?? layoutFloor(previous);
 	const before = pointsOf(was);
-	const after = pointsOf(layoutFloor(next, was));
+	const after = pointsOf(layout ?? layoutFloor(next, was));
 	const obstacles = obstaclesFor(islandsOf(previous, next));
 	const actions: SceneAction[] = [];
 	const onFloor = new Set(next.people.map((person) => person.memberId));

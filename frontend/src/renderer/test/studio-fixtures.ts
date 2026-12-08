@@ -86,8 +86,8 @@ export function floorChange(crew: readonly CrewMember[], before: CrewJob[], afte
 	const previous = buildFloor(before, crew);
 	const next = buildFloor(after, crew, previous);
 	const shown = layoutFloor(previous);
-	const actions = direct({ previous, next, shown, jobs: after, messages, still: false });
-	return { previous, next, shown, layout: layoutFloor(next, shown), actions };
+	const layout = layoutFloor(next, shown);
+	return { previous, next, shown, layout, actions: direct({ previous, next, shown, layout, jobs: after, messages, still: false }) };
 }
 
 /** The playback of that change. */
