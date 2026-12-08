@@ -16,14 +16,13 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
-import { pageHidden } from "../../../lib/page-hidden";
 import art from "../../../lib/studio/floor-art.json";
 import { blinkCss } from "../../../lib/studio/floor-blinks";
 import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
 import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
-import { reducedMotion } from "../../../lib/studio/floor-motion";
+import { floorStill, reducedMotion } from "../../../lib/studio/floor-motion";
 import { momentAt } from "../../../lib/studio/floor-player";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
@@ -155,7 +154,7 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Ro
 
 	useEffect(() => {
 		if (playing || roomsBehind(jobs, rooms)) return;
-		const next = nextScene(scene, floor, jobs, takeUnread(read.current, rooms, since), still(), performance.now());
+		const next = nextScene(scene, floor, jobs, takeUnread(read.current, rooms, since), floorStill(), performance.now());
 		if (next) setScene(next);
 	}, [floor, jobs, rooms, since, scene, playing]);
 
@@ -170,7 +169,7 @@ function usePlaybackClock(scene: Scene, onPlayed: (scene: Scene) => void): numbe
 		if (!playback) return;
 		let frame = 0;
 		const tick = () => {
-			const seconds = still() ? playback.length : (performance.now() - scene.started) / 1000;
+			const seconds = floorStill() ? playback.length : (performance.now() - scene.started) / 1000;
 			setClock({ scene, seconds });
 			if (seconds < playback.length) frame = requestAnimationFrame(tick);
 			else onPlayed(scene);
@@ -227,11 +226,6 @@ function useBubbleClock(bubbles: readonly Bubble[], onGone: (at: number) => void
 		return () => cancelAnimationFrame(frame);
 	}, [bubbles, onGone]);
 	return now;
-}
-
-/** Nothing plays in a hidden window or with reduced motion. */
-function still(): boolean {
-	return pageHidden() || reducedMotion();
 }
 
 /** The boards' frame in board px, scaled to fit: for what is placed in board px (the tags, the plan card). */

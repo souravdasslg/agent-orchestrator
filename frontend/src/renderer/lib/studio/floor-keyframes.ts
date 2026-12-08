@@ -53,26 +53,53 @@ export function loopAt(loop: Loop, prop: "opacity", t: number): number;
 export function loopAt(loop: Loop, prop: "transform", t: number): TransformList;
 export function loopAt(loop: Loop, prop: "transform" | "opacity", t: number): number | TransformList {
 	const s = t - loop.delay;
-	return s < 0 ? parse(prop, loop.track.base[prop]) : value(loop.track, prop, (s % loop.period) / loop.period);
+	return s < 0 ? compiled(loop.track, prop).base : value(loop.track, prop, (s % loop.period) / loop.period);
 }
 
-function value(track: Track, prop: "transform" | "opacity", p: number): number | TransformList {
+type Prop = "transform" | "opacity";
+
+/** A property's track ready to play: its keyframes' offsets, easings and values, parsed once, with the base standing in at 0% and 100%. */
+interface Compiled {
+	base: number | TransformList;
+	offsets: number[];
+	easings: Array<(x: number) => number>;
+	values: Array<number | TransformList>;
+}
+
+const COMPILED = new WeakMap<Track, Partial<Record<Prop, Compiled>>>();
+
+/** A track's property, parsed the first time it plays: a frame then only finds its segment and mixes. */
+function compiled(track: Track, prop: Prop): Compiled {
+	let byProp = COMPILED.get(track);
+	if (!byProp) COMPILED.set(track, (byProp = {}));
+	const known = byProp[prop];
+	if (known) return known;
 	const frames: Keyframe[] = track.keyframes.filter((frame) => frame[prop] !== undefined);
 	const base = track.base[prop];
-	if (frames.length === 0) return parse(prop, base);
-	if (frames[0].offset > 0) frames.unshift({ offset: 0, easing: track.easing ?? "ease", [prop]: base });
-	if (frames[frames.length - 1].offset < 1) frames.push({ offset: 1, easing: "linear", [prop]: base });
-	let i = frames.length - 2;
-	while (i > 0 && frames[i].offset > p) i--;
-	const from = frames[i];
-	const to = frames[i + 1];
-	const k = to.offset > from.offset ? easing(from.easing)(clamp01((p - from.offset) / (to.offset - from.offset))) : 1;
-	const a = parse(prop, from[prop]!);
-	const b = parse(prop, to[prop]!);
+	if (frames.length > 0 && frames[0].offset > 0) frames.unshift({ offset: 0, easing: track.easing ?? "ease", [prop]: base });
+	if (frames.length > 0 && frames[frames.length - 1].offset < 1) frames.push({ offset: 1, easing: "linear", [prop]: base });
+	const made: Compiled = {
+		base: parse(prop, base),
+		offsets: frames.map((frame) => frame.offset),
+		easings: frames.map((frame) => easing(frame.easing)),
+		values: frames.map((frame) => parse(prop, frame[prop]!)),
+	};
+	byProp[prop] = made;
+	return made;
+}
+
+function value(track: Track, prop: Prop, p: number): number | TransformList {
+	const { base, offsets, easings, values } = compiled(track, prop);
+	if (values.length === 0) return base;
+	let i = values.length - 2;
+	while (i > 0 && offsets[i] > p) i--;
+	const k = offsets[i + 1] > offsets[i] ? easings[i](clamp01((p - offsets[i]) / (offsets[i + 1] - offsets[i]))) : 1;
+	const a = values[i];
+	const b = values[i + 1];
 	return typeof a === "number" && typeof b === "number" ? a + (b - a) * k : mix(a as TransformList, b as TransformList, k);
 }
 
-function parse(prop: "transform" | "opacity", value: string): number | TransformList {
+function parse(prop: Prop, value: string): number | TransformList {
 	return prop === "opacity" ? Number.parseFloat(value) : parseTransform(value);
 }
 
