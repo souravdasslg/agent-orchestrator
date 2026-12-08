@@ -156,4 +156,15 @@ describe("crew fake engine", () => {
 		const room = await engine.getRoom(job.id);
 		expect(room[1]?.text).toBe("Reading the request. I'm adding the Builder and QA.");
 	});
+
+	it("seats only the members a plan calls, and the Reviewer at the end of one job at a time", async () => {
+		const engine = fake();
+		const crew = await engine.listMembers(PROJECT);
+		await engine.saveMembers(PROJECT, [...crew, { ...crew[2], id: "", name: "Docs writer" }]);
+		const first = await onlyJob(engine);
+		expect(seat(first, "reviewer")).toMatchObject({ standby: true, doing: "Called at the end" });
+		const second = await engine.createJob(PROJECT, "Export notes as CSV. Design: https://www.figma.com/design/EXAMPLE/export");
+		// As the boards' Export CSV: the Captain, the Designer for the link, the Builder and QA; no Reviewer, no Docs writer.
+		expect(second.seats.map((item) => item.memberId)).toEqual(["captain", "designer", "builder", "qa"]);
+	});
 });

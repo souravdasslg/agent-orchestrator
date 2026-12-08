@@ -34,6 +34,8 @@ import { readCrewPref, writeCrewPref } from "./crew-prefs";
 
 /** What a called member waits on before the plan is approved. */
 const STARTS_AFTER_YES = "Starts after your yes";
+/** The member the Captain calls once the work is done. */
+const CALLED_LAST = "reviewer";
 
 /** States the preview can jump to, for screenshots and tests. */
 export type CrewFakeScenario = "empty" | "awaiting" | "running" | "done";
@@ -238,9 +240,11 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			});
 		}
 		for (const member of [...byLink, ...added]) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES });
-		for (const member of crew) {
-			if (member.role !== "captain" && !state.job.seats.some((seat) => seat.memberId === member.id)) setSeat(state, member.id, { state: "idle", doing: "Called at the end", standby: true });
-		}
+		// Only the members the plan calls get a seat, as on the floor boards. The Reviewer is called at the end, on one job
+		// at a time: a second job while it waits on another goes without it (the boards' Export CSV).
+		const reviewer = crew.find((member) => member.id === CALLED_LAST);
+		const waiting = [...jobs.values()].some((other) => other !== state && isOpenJob(other.job) && other.job.seats.some((seat) => seat.memberId === CALLED_LAST && seat.standby));
+		if (reviewer && !waiting && !state.job.seats.some((seat) => seat.memberId === reviewer.id)) setSeat(state, reviewer.id, { state: "idle", doing: "Called at the end", standby: true });
 		return state;
 	}
 
