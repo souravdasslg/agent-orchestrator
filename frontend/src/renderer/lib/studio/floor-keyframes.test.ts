@@ -36,7 +36,9 @@ describe("the floor's keyframe player", () => {
 	});
 
 	it("rings the bell as Your Yes does: still until 2% after the Captain arrives, its first swing to 16°", () => {
-		const { seconds, bell, waves } = art.moments.bell;
+		const { seconds, play } = art.yes;
+		const ruleFor = (selector: string): Track => play.find((rule) => rule.selector === selector)!.track;
+		const [bell, waves] = [ruleFor(".sf-bell"), ruleFor(".sf-wave0,.sf-wave1")];
 		const swing = bell.keyframes.find((frame) => frame.transform === "rotate(16deg)")!;
 		expect(transformCss(valueAt(bell, "transform", 0))).toBe("rotate(0deg)");
 		expect(transformCss(valueAt(bell, "transform", swing.offset))).toBe("rotate(16deg)");

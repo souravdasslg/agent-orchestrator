@@ -25,13 +25,16 @@ import { floorStill, reducedMotion } from "../../../lib/studio/floor-motion";
 import { momentAt } from "../../../lib/studio/floor-player";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
-import { ArtLayer } from "./FloorArtLayer";
+import { ArtDefs, ArtLayer, type LayerMoment, type PlayedRule } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
 import { frameMaker } from "./floor-frame";
-import { bellStyle, planCardAt } from "./floor-pieces";
+import { planCardAt } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
 import { PlanCard } from "./PlanCard";
+
+/** What plays on your desk while a plan comes to it, as Your Yes plays it. */
+const YES_PLAY: readonly PlayedRule[] = art.yes.play;
 
 interface StudioFloorProps {
 	floor: FloorModel;
@@ -100,6 +103,9 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
 	const carrier = planJob && reducedMotion() ? shownFloor.people.find((person) => person.place.kind === "yourDesk")?.memberId : undefined;
 	const shownBubbles = useMemo(() => planWaitingBubble(bubblesUp, carrier), [bubblesUp, carrier]);
 	const card = planCardAt(moment?.bell);
+	// Your Yes on your desk, from the Captain's arrival: the bell, its waves, the lamp, the monitor's "?" and the dim.
+	const bell = moment?.bell;
+	const yesMoment = useMemo<LayerMoment>(() => ({ rules: YES_PLAY, at: bell === undefined ? undefined : bell / art.yes.seconds }), [bell]);
 	// Walkers out of a kickoff's room show their tags once they sit.
 	const shownLayout: FloorLayout = useMemo(() => ({ people: people.filter((person) => !moment?.untagged.has(person.memberId)), unplaced: scene.layout.unplaced }), [people, moment, scene.layout]);
 
@@ -118,14 +124,15 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
 	return (
 		<div style={stage}>
 			<style>{art.loops.css}</style>
-			<ArtLayer inner={drawing.back} clock={clock} defs={art.defs} />
+			<ArtDefs defs={art.defs} />
+			<ArtLayer inner={drawing.back} clock={clock} />
 			<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
-			<ArtLayer inner={drawing.carried} clock={clock} />
-			<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
+			<ArtLayer inner={drawing.carried} clock={clock} loops={false} />
+			<ArtLayer inner={drawing.front} clock={clock} moment={yesMoment} />
 			<div style={boardFrame(fit)}>
 				<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
 			</div>
-			<ArtLayer inner={drawing.top} clock={clock} />
+			<ArtLayer inner={drawing.top} clock={clock} loops={false} />
 			{planJob && card.opacity > 0 ? (
 				<div className="pointer-events-none" style={boardFrame(fit)}>
 					<PlanCard key={planJob.id} job={planJob} members={members} box={art.yes.card} style={card} onChange={() => onOpenRoom(planJob.id)} />

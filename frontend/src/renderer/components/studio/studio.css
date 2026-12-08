@@ -158,41 +158,6 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-/* Your desk while a plan waits, as Your Yes draws it: the floor plays its
- * moment by these variables (floor-pieces.ts, bellStyle). At rest the lamp,
- * the monitor's "?" and the dim are on and the bell still; its waves show only
- * while it rings, as the board's loop has them, and under reduced motion as
- * the board's still frame draws them. */
-.studio-floor-art .sf-bell {
-	transform-box: fill-box;
-	transform-origin: 50% 100%;
-	transform: var(--floor-bell, none);
-}
-
-.studio-floor-art .sf-wave0,
-.studio-floor-art .sf-wave1 {
-	opacity: var(--floor-waves, 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.studio-floor-art .sf-wave0,
-	.studio-floor-art .sf-wave1 {
-		opacity: var(--floor-waves, 1);
-	}
-}
-
-.studio-floor-art .sf-lamp {
-	opacity: var(--floor-lamp, 1);
-}
-
-.studio-floor-art .sf-mon2 {
-	opacity: var(--floor-mon2, 1);
-}
-
-.studio-floor-art .sf-dim {
-	opacity: var(--floor-dim, 1);
-}
-
 /* Speech bubbles over the crew's heads, as the floor boards draw them (.fl-bub
  * over a tag, .fl-say beside one); the floor sets each one's place, pop and
  * fade (floor-bubbles.ts). */

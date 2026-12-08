@@ -18,7 +18,7 @@ import { clamp01, easing, type Track, transformCss, valueAt } from "../../../lib
 import { fitText } from "../../../lib/studio/floor-fit";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
-import { confettiFor, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
+import { confettiFor, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
@@ -304,34 +304,12 @@ function glide(points: readonly GridPoint[], k: number): GridPoint {
 	return [x, y];
 }
 
-/**
- * The CSS variables that play Your Yes on your desk, `seconds` from the
- * Captain's arrival (below 0 on the way over): the bell and its waves (the
- * art's sf-bell, sf-wave0 and sf-wave1), the lamp coming on (sf-lamp), the
- * monitor's "?" (sf-mon2) and the dim (sf-dim). At rest, without: all on,
- * the bell still (studio.css).
- */
-export function bellStyle(seconds: number | undefined): Record<string, string> {
-	const { bell, waves } = art.moments.bell;
-	if (seconds === undefined) return {};
-	const p = seconds / MOMENT_S.bell;
-	const { lamp, monitor, dim } = art.yes.tracks;
-	const at = (track: Track) => String(valueAt(track, "opacity", seconds / art.yes.seconds));
-	return {
-		"--floor-bell": transformCss(valueAt(bell, "transform", p)),
-		"--floor-waves": String(valueAt(waves, "opacity", p)),
-		"--floor-lamp": at(lamp),
-		"--floor-mon2": at(monitor),
-		"--floor-dim": at(dim),
-	};
-}
-
 /** The plan card's look `seconds` from the Captain's arrival (below 0 on the way over), as Your Yes brings it up; at rest, there. */
 export function planCardAt(seconds: number | undefined): { opacity: number; transform: string } {
 	if (seconds === undefined) return { opacity: 1, transform: "none" };
 	const p = seconds / art.yes.seconds;
-	const { card } = art.yes.tracks;
-	return { opacity: valueAt(card, "opacity", p), transform: transformCss(valueAt(card, "transform", p)) };
+	const { track } = art.yes.card;
+	return { opacity: valueAt(track, "opacity", p), transform: transformCss(valueAt(track, "transform", p)) };
 }
 
 /**

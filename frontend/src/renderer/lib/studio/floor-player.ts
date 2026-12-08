@@ -65,7 +65,7 @@ export const MOMENT_S = {
 	islandGone: BACK.goneAfterLast + BACK.goneFade,
 	islandUp: KICKOFF_ROW2.islandAfterYes + KICKOFF_ROW2.islandFade,
 	arrive: 0,
-	bell: art.moments.bell.seconds,
+	bell: art.yes.seconds,
 } as const;
 /** How long the confetti flies from the ship: it goes on falling while the crew leaves. Edge-Back's, for an island past the first row. */
 export const CONFETTI_S = art.moments.confetti.seconds;

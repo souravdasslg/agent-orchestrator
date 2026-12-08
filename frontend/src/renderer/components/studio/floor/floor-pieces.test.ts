@@ -8,10 +8,10 @@ import { dash, floorMember, penObject, penSpot, person, PLAN_HELD, seatIsland, t
 import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
-import { atRest, CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
+import { atRest, CONFETTI_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
+import { bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -127,30 +127,8 @@ describe("the floor's drawing", () => {
 		expect(drawing.front).not.toContain("data-floor-plane");
 	});
 
-	it("rings the bell by Your Yes's keyframes, and at rest leaves the desk as the board's still frame (studio.css)", () => {
-		expect(bellStyle(undefined)).toEqual({});
-		const swing = art.moments.bell.bell.keyframes.find((frame) => frame.transform === "rotate(16deg)")!;
-		expect(bellStyle(swing.offset * MOMENT_S.bell)).toMatchObject({ "--floor-bell": "rotate(16deg)", "--floor-waves": "0.85" });
-		// The bell's moment and Your Yes's desk count the same seconds from the Captain's arrival.
-		expect(art.yes.seconds).toBe(MOMENT_S.bell);
-	});
-
-	it("wakes your desk as Your Yes does: dark on the way over, then the dim, the lamp flickering on and the monitor's question mark", () => {
-		// On the way over: the lamp off, the monitor on its resting screen, no dim, the bell still.
-		expect(bellStyle(-2)).toEqual({ "--floor-bell": "rotate(0deg)", "--floor-waves": "0", "--floor-lamp": "0", "--floor-mon2": "0", "--floor-dim": "0" });
-		// Your Yes, from the arrival in % of its 11-s loop: the dim over 3%; the lamp 0.7 at 2%, 0.2 at 3%, on at 5%; the "?" at 2% over 0.5%.
-		const at = (pct: number, name: string) => Number(bellStyle((pct / 100) * 11)[name]);
-		expect(at(1.5, "--floor-dim")).toBeCloseTo(0.5, 1);
-		expect(at(3.01, "--floor-dim")).toBeCloseTo(1, 2);
-		expect(at(2, "--floor-lamp")).toBeCloseTo(0.7, 2);
-		expect(at(3, "--floor-lamp")).toBeCloseTo(0.2, 2);
-		expect(at(5.01, "--floor-lamp")).toBeCloseTo(1, 2);
-		expect(at(1.99, "--floor-mon2")).toBe(0);
-		expect(at(2.51, "--floor-mon2")).toBeCloseTo(1, 2);
-	});
-
 	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
-		expect(art.yes.card).toEqual({ left: 280, top: 438, width: 336 });
+		expect(art.yes.card).toMatchObject({ left: 280, top: 438, width: 336 });
 		expect(planCardAt(undefined)).toEqual({ opacity: 1, transform: "none" });
 		expect(planCardAt(-1).opacity).toBe(0);
 		// From 5% after the arrival to 9% of the 11-s loop: up 16 px, and from 96%.
