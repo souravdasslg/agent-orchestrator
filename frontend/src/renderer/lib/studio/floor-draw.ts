@@ -10,7 +10,8 @@ import { type BotColor, isBotColor, parseBotLook } from "../bot-palette";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
 import { type CrewLook, crewLook, type HatPart, HATS, type HatPaint, type SkinTone } from "../crew/crew-looks";
 import boards from "./floor-boards.json";
-import { chairOf, type GridPoint, headChair, type IslandRow, iso, type Pose, seatGx } from "./floor-layout";
+import { chairOf, type GridPoint, headChair, ISLAND_SLOTS, type IslandRow, iso, type Pose, seatGx } from "./floor-layout";
+import type { FloorIsland } from "./floor-model";
 import { AMBER, BLUE, FG, GREEN, INK, MUTED, PAPER, PAPER_INK } from "./floor-colors";
 import type { TextFrame } from "./floor-fit";
 import { blinkOf } from "./floor-blinks";
@@ -411,10 +412,17 @@ export function penSpot(gx: number, edge: number): GridPoint {
 	return at(gx + 0.28, edge + 0.85, 30);
 }
 
-/** The pen on the holder's desk at gx. */
-function penAt(gx: number, edge: number): string {
-	const [x, y] = penSpot(gx, edge);
-	return `<g transform="translate(${f1(x)} ${f1(y)})">${penObject()}</g>`;
+/** Where the pen lies on a member's desk at an island, if they have one there. */
+export function penSpotOf(island: Pick<FloorIsland, "slot" | "desks"> | undefined, memberId: string): GridPoint | undefined {
+	const index = island ? island.desks.findIndex((desk) => desk.memberId === memberId) : -1;
+	if (!island || index < 0) return undefined;
+	const { corner, edge } = ISLAND_SLOTS[island.slot];
+	return penSpot(seatGx(corner, index), edge);
+}
+
+/** The pen at a board point, `attrs` on its group. */
+export function penAt([x, y]: GridPoint, attrs = ""): string {
+	return `<g transform="translate(${f1(x)} ${f1(y)})"${attrs}>${penObject()}</g>`;
 }
 
 /** The Captain's mug on the island's head desk, in the Captain's colour. */
@@ -485,7 +493,7 @@ export function seatIsland(a: string, row: IslandRow, members: readonly (FloorMe
 		if (isHere && member.deskProp === "bugJar") out.push(bugJar(a, gx, edge));
 	}
 	const holder = pen ? seats.find(({ member }) => member.id === pen) : undefined;
-	if (holder) out.push(penAt(holder.gx, edge));
+	if (holder) out.push(penAt(penSpot(holder.gx, edge)));
 	return out.join("");
 }
 

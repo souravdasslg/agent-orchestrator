@@ -11,15 +11,15 @@ import { PAPER } from "../../../lib/studio/floor-colors";
 import { fixed } from "../../../lib/studio/py-number";
 import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penObject, penSpot, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
+	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { clamp01, easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
+import { clamp01, easing, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
 import { fitText } from "../../../lib/studio/floor-fit";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
 import { confettiFor, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
-import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
+import { arcTop, flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import type { PlayedRule } from "./FloorArtLayer";
@@ -288,28 +288,25 @@ function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Reco
  * with the walk), then along its arc down onto the receiver's desk.
  */
 export function carriedPen(island: FloorIsland | undefined, { carrier, to, up, down }: Extract<PenAt, { carrier: string }>, where: ReadonlyMap<string, MomentPerson>): string {
-	const desk = (memberId: string): GridPoint | undefined => {
-		const index = island?.desks.findIndex((candidate) => candidate.memberId === memberId) ?? -1;
-		if (!island || index < 0) return undefined;
-		const { corner, edge } = ISLAND_SLOTS[island.slot];
-		return penSpot(seatGx(corner, index), edge);
-	};
+	const from = penSpotOf(island, carrier);
 	const person = where.get(carrier);
 	const feet = person && iso(person.at);
-	const hand: GridPoint | undefined = feet ? [feet[0] + PEN.hand[0], feet[1] + PEN.hand[1]] : desk(carrier);
+	const hand: GridPoint | undefined = feet ? [feet[0] + PEN.hand[0], feet[1] + PEN.hand[1]] : from;
 	if (!hand) return "";
-	const target = desk(to) ?? hand;
-	const peak: GridPoint = [(hand[0] + target[0]) / 2, Math.min(hand[1], target[1]) - PEN.lift];
-	const [x, y] = down > 0 ? glide([hand, peak, target], down) : glide([desk(carrier) ?? hand, hand], up);
-	return `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-pen="${carrier}">${penObject()}</g>`;
+	const target = penSpotOf(island, to) ?? hand;
+	const point = down > 0 ? glide([hand, arcTop(hand, target, PEN.lift), target], down) : glide([from ?? hand, hand], up);
+	return penAt(point, ` data-floor-pen="${carrier}"`);
 }
 
-/** A point k of the way (0 to 1) through evenly spaced keyframes, each stretch eased as Pass the Pen eases its pen. */
+const PEN_EASE = easing(PEN.easing);
+
+/** A point k of the way (0 to 1) through evenly spaced points, each stretch eased as Pass the Pen eases its pen. */
 function glide(points: readonly GridPoint[], k: number): GridPoint {
-	const keyframes = points.map(([x, y], index) => ({ offset: index / (points.length - 1), easing: PEN.easing, transform: `translate(${x}px, ${y}px)` }));
-	const track: Track = { base: { transform: "none", opacity: "1" }, keyframes };
-	const [[, [x, y]]] = valueAt(track, "transform", k);
-	return [x, y];
+	const stretches = points.length - 1;
+	const i = Math.min(stretches - 1, Math.floor(clamp01(k) * stretches));
+	const f = PEN_EASE(clamp01(k * stretches - i));
+	const [a, b] = [points[i], points[i + 1]];
+	return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
 }
 
 /** The plan card's look `seconds` from the Captain's arrival (below 0 on the way over), as Your Yes brings it up; at rest, there. */
@@ -363,7 +360,7 @@ export function confetti(island: FloorIsland, seconds: number): ConfettiBurst {
  * path, its trail drawn up to it: the boards' flight.
  */
 export function paperPlane(start: GridPoint, end: GridPoint, progress: number, lift: number): string {
-	const control: GridPoint = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - lift];
+	const control = arcTop(start, end, lift);
 	const t = clamp01(progress);
 	const along = (axis: 0 | 1) => (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t * t * end[axis];
 	const slope = (axis: 0 | 1) => 2 * (1 - t) * (control[axis] - start[axis]) + 2 * t * (end[axis] - control[axis]);

@@ -55,6 +55,11 @@ const FLIGHTS: readonly Throw[] = art.moments.planes;
 const ARCS: readonly Throw[] = FLIGHTS.filter((plane) => ["Floor-Work", "Edge-Two-Jobs", "Edge-Called"].includes(plane.board));
 
 /** A plane's flight between two board points: its seconds in the air and how high its arc rises over the higher end. */
+/** The top of an arc from a to b: halfway across, `lift` board px over the higher end. */
+export function arcTop(a: GridPoint, b: GridPoint, lift: number): GridPoint {
+	return [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - lift];
+}
+
 export function flight(start: GridPoint, end: GridPoint): { seconds: number; lift: number } {
 	const distance = Math.hypot(end[0] - start[0], end[1] - start[1]);
 	return { seconds: between(FLIGHTS, distance, "seconds"), lift: between(ARCS, distance, "lift") };
