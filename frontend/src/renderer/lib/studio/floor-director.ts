@@ -14,10 +14,10 @@ import { obstaclesFor, route } from "./floor-paths";
 export type SceneAction =
 	/** A Crew job ended with a PR: confetti over its island before anyone leaves it, and its row on the big screen reads Shipped. */
 	| { kind: "shipped"; jobId: string; actors: string[] }
-	/** The shipped island goes once everyone at it has left, and its row leaves the big screen. */
-	| { kind: "islandGone"; jobId: string; actors: string[] }
-	/** The user said yes: the job's island goes up and the plan goes up on the room's screen before the crew walks out. */
-	| { kind: "kickoff"; jobId: string; actors: string[] }
+	/** The shipped island goes once everyone at it has left, and its row leaves the big screen; the foosball table comes back if there's room again. */
+	| { kind: "islandGone"; jobId: string; foosball: boolean; actors: string[] }
+	/** The user said yes: the job's island goes up (the foosball table packs away if the floor is now full) and the plan goes up on the room's screen before the crew walks out. */
+	| { kind: "kickoff"; jobId: string; foosball: boolean; actors: string[] }
 	/** A member walks to their new place along the route. */
 	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[] }
 	/** A member is at their new place with no walk: no board walks between those places. */
@@ -81,7 +81,7 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 	// The room's job now has an island: the island and the plan go up, then the room walks out.
 	const room = previous.room;
 	if (room && nextIslands.has(room.jobId)) {
-		actions.push({ kind: "kickoff", jobId: room.jobId, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
+		actions.push({ kind: "kickoff", jobId: room.jobId, foosball: next.foosball, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
 	}
 
 	// Everyone whose place changed walks there, or arrives if no board walks that way:
@@ -100,7 +100,7 @@ export function direct({ previous, next, jobs, messages, still }: DirectorInput)
 	}
 
 	// A shipped island goes once its crew has walked away.
-	for (const island of shipped) actions.push({ kind: "islandGone", jobId: island.jobId, actors: atIsland(previous, island.jobId) });
+	for (const island of shipped) actions.push({ kind: "islandGone", jobId: island.jobId, foosball: next.foosball, actors: atIsland(previous, island.jobId) });
 
 	// A plan that just reached your desk: the bell, once the Captain is there.
 	if (next.planJobId && next.planJobId !== previous.planJobId) {

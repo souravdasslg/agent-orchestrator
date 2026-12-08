@@ -112,7 +112,8 @@ describe("the director on the edge boards", () => {
 		const kicked = floorJob("export-csv", "running", 2, { captain: "working", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" });
 		const actions = play([waiting, darkModeJob()], [kicked, darkModeJob()]);
 		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk"]);
-		expect(actions[0]).toMatchObject({ jobId: "export-csv", actors: ["designer", "qa"] });
+		// The whole second row fills the floor: the foosball table packs away as the island goes up.
+		expect(actions[0]).toMatchObject({ jobId: "export-csv", foosball: false, actors: ["designer", "qa"] });
 		const walks = walksOf(actions);
 		for (const role of ["captain", "designer", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.kickoffRow2[role]));
 		expect(walks.builder).toBeUndefined();
@@ -125,7 +126,16 @@ describe("the director on the edge boards", () => {
 		expect(actions[0]).toMatchObject({ jobId: "export-csv", actors: ["captain", "designer", "qa"] });
 		const walks = walksOf(actions);
 		for (const role of ["captain", "designer", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.backToRow1[role]));
-		expect(actions[4]).toMatchObject({ jobId: "export-csv", actors: ["captain", "designer", "qa"] });
+		// The foosball table comes back once the island has gone.
+		expect(actions[4]).toMatchObject({ jobId: "export-csv", foosball: true, actors: ["captain", "designer", "qa"] });
+	});
+
+	it("lets the Reviewer appear at its desk when a second-row island blocks the way out of the lounge", () => {
+		const onSofa = darkModeJob({ builder: "done", qa: "done" }, { pen: undefined });
+		const called = darkModeJob({ designer: "done", builder: "done", qa: "done", reviewer: "working" }, { pen: undefined });
+		const half = floorJob("half", "running", 2, { captain: "working", designer: "idle" });
+		const actions = play([half, onSofa], [half, called], [message("dark-mode", "captain", "post", { mentions: ["reviewer"] })]);
+		expect(actions.find((action) => action.actors[0] === "reviewer" && action.kind !== "plane")).toMatchObject({ kind: "arrive", memberId: "reviewer" });
 	});
 
 	it("flies the Captain's call to the Reviewer on the sofa, then walks it to its desk (called last)", () => {

@@ -3,9 +3,9 @@
 // walkway, along the walkways (the corridor behind the first row, the
 // room's door and back lane, the aisle by the glass, the lane between the
 // rows, the lane by the left wall, the front lane past your desk and the
-// way out of the lounge) the shortest way, and straight in. A place with
-// no clear step to a walkway has no route; the director then shows the
-// move without a walk.
+// way out of the lounge) the shortest way, and straight in. Furniture
+// closes any stretch of a walkway it stands in. A place with no clear way
+// to another has no route; the director then shows the move without a walk.
 import boards from "./floor-boards.json";
 import { deskRect, deskSeat, headSeat, ISLAND_SLOTS, ROOM, type GridPoint } from "./floor-layout";
 
@@ -102,7 +102,10 @@ export function route(from: GridPoint, to: GridPoint, obstacles: readonly Rect[]
 		}
 		for (const foot of [...starts, ...ends]) if (onThisLane(foot, lane)) points.push(foot);
 		const ids = [...new Set(points.map(nodeId))].sort((a, b) => along(lane, nodes[a]) - along(lane, nodes[b]));
-		for (let index = 1; index < ids.length; index += 1) link(ids[index - 1], ids[index]);
+		for (let index = 1; index < ids.length; index += 1) {
+			const [a, b] = [nodes[ids[index - 1]], nodes[ids[index]]];
+			if (clear(a, b, obstacles) && clear(b, a, obstacles)) link(ids[index - 1], ids[index]);
+		}
 	}
 	const path = shortest(source, target, nodes.length, edges);
 	return path && corners(path.map((id) => nodes[id]));

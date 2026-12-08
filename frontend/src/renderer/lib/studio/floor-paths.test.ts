@@ -88,6 +88,13 @@ describe("reach", () => {
 		clearOf(segments, twoJobs);
 	});
 
+	it("closes the way out of the lounge while a second-row island stands in front of it", () => {
+		const sofa = pt(boards.routes.calledFromSofa.reviewer[0]);
+		for (const obstacles of [fullFloor, twoJobs, obstaclesFor([{ slot: 0, desks: 4 }, { slot: 2, desks: 2 }])]) {
+			expect(route(sofa, deskSeat(0, 3), obstacles)).toBeUndefined();
+		}
+	});
+
 	it("keeps the way out of the lounge clear on the floor the board walks it on", () => {
 		// With a second-row island up, the front lane and the lounge's side pass closer to its desks than the clearance: no board draws that walk.
 		clearOf([
