@@ -5,14 +5,18 @@
 // turns them into grid points. The rules follow the approved floor boards.
 import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask } from "../../types/crew";
 import { isOpenJob } from "../crew/crew-jobs";
-import { ISLAND_SLOTS } from "./floor-layout";
+import { FIRST_ROW, ISLAND_SLOTS } from "./floor-layout";
 
-/** Where a member stands: at a desk of an island, in the glass room, at your desk with a plan, or in the lounge. */
+/**
+ * Where a member stands: at a desk of an island, in the glass room, at your
+ * desk with a plan, or in the lounge. In the lounge with a job, they work on
+ * it from the sofa: the job has no desk for them.
+ */
 export type FloorPlace =
 	| { kind: "island"; jobId: string; slot: number; desk: "head" | number }
 	| { kind: "room"; jobId: string; at: "screen" | "table" }
 	| { kind: "yourDesk"; jobId: string }
-	| { kind: "lounge" };
+	| { kind: "lounge"; jobId?: string };
 
 export interface FloorPerson {
 	memberId: string;
@@ -38,7 +42,7 @@ export interface FloorIsland {
 	slot: number;
 	/** The Captain's desk at the head of the island. */
 	head?: FloorDesk;
-	/** One desk per other member with a seat, in roster order. */
+	/** One desk per other member with a seat, in roster order, as many as the island has. */
 	desks: FloorDesk[];
 	pen?: string;
 }
@@ -63,8 +67,8 @@ export interface FloorScreenRow {
 	faces: string[];
 	status: "running" | "planning" | "awaiting_approval";
 	steps: StepMark[];
-	/** A running job without an island: the row ends in a +1. */
-	offFloor: boolean;
+	/** A running job without an island: its faces are faded. */
+	faded: boolean;
 }
 
 export type StickyColumn = "todo" | "doing" | "done";
@@ -83,16 +87,21 @@ export interface FloorModel {
 	planJobId?: string;
 	/** Everyone on the crew, in roster order, each once. */
 	people: FloorPerson[];
+	/** The big screen's rows, as many as it shows. */
 	screen: FloorScreenRow[];
+	/** Open jobs past the screen's rows: "+N more". */
+	screenMore: number;
 	/** The tasks of the job at the first island, on the wall board. */
 	stickies: FloorSticky[];
-	/** The foosball table is out until the floor holds three islands. */
+	/** The foosball table is out while an island could still go up somewhere. */
 	foosball: boolean;
 	/** No open job: the footer offers Start a job in place of the composer. */
 	startJob: boolean;
 }
 
 const MAX_FACES = 3;
+/** Rows on the big screen before "+N more". */
+export const SCREEN_ROWS = 5;
 
 const byNewest = (a: CrewJob, b: CrewJob) => b.createdAt.localeCompare(a.createdAt);
 const byOldest = (a: CrewJob, b: CrewJob) => a.createdAt.localeCompare(b.createdAt);
@@ -104,13 +113,19 @@ const byOldest = (a: CrewJob, b: CrewJob) => a.createdAt.localeCompare(b.created
 export function buildFloor(jobs: readonly CrewJob[], members: readonly CrewMember[], previous?: FloorModel): FloorModel {
 	const open = jobs.filter(isOpenJob);
 	const captainId = members.find((member) => member.role === "captain")?.id;
-	const slotOf = assignSlots(open.filter((job) => job.phase === "running").sort(byOldest), members, captainId, previous);
+	const running = open.filter((job) => job.phase === "running");
+	const { slotOf, slotFree } = assignSlots([...running].sort(byOldest), members, captainId, previous);
 	const roomJob = open.filter((job) => job.phase === "planning" || job.phase === "awaiting_approval").sort(byNewest)[0];
 	const planJob = open.filter((job) => job.phase === "awaiting_approval").sort(byNewest)[0];
-	// Jobs that hold a place on the floor, newest first: a member on any other job has nowhere there to stand.
-	const placed = open.filter((job) => slotOf.has(job.id) || job.id === roomJob?.id).sort(byNewest);
+	const floor: FloorJobs = {
+		placed: open.filter((job) => slotOf.has(job.id) || job.id === roomJob?.id).sort(byNewest),
+		running: running.sort(byNewest),
+		planJob,
+		roomJob,
+		slotOf,
+	};
 
-	const people = members.map((member) => placePerson(member, members, captainId, placed, planJob, roomJob, slotOf));
+	const people = members.map((member) => placePerson(member, members, captainId, floor));
 	const placeOf = new Map(people.map((person) => [person.memberId, person.place]));
 	const desk = (memberId: string, jobId: string): FloorDesk => {
 		const place = placeOf.get(memberId);
@@ -125,7 +140,7 @@ export function buildFloor(jobs: readonly CrewJob[], members: readonly CrewMembe
 			jobId,
 			slot,
 			head: captainId && seated.some((member) => member.id === captainId) ? desk(captainId, jobId) : undefined,
-			desks: seated.filter((member) => member.id !== captainId).map((member) => desk(member.id, jobId)),
+			desks: deskMembers(job, members, captainId, slot).map((member) => desk(member.id, jobId)),
 			pen: job.pen,
 		};
 	}).sort((a, b) => a.slot - b.slot);
@@ -139,16 +154,29 @@ export function buildFloor(jobs: readonly CrewJob[], members: readonly CrewMembe
 	} : undefined;
 
 	const firstIsland = islands[0] && open.find((job) => job.id === islands[0].jobId);
+	const rows = screenRows(open, members, captainId, slotOf);
 	return {
 		islands,
 		room,
 		planJobId: planJob?.id,
 		people,
-		screen: screenRows(open, members, captainId, slotOf),
+		screen: rows.slice(0, SCREEN_ROWS),
+		screenMore: Math.max(0, rows.length - SCREEN_ROWS),
 		stickies: firstIsland ? firstIsland.tasks.map(sticky) : [],
-		foosball: islands.length < ISLAND_SLOTS.length,
+		foosball: slotFree,
 		startJob: open.length === 0,
 	};
+}
+
+/** The jobs a member can be placed by. */
+interface FloorJobs {
+	/** Jobs with a place on the floor (an island or the glass room), newest first. */
+	placed: CrewJob[];
+	/** Running jobs, newest first: a member with no place on the floor works on one from the sofa. */
+	running: CrewJob[];
+	planJob?: CrewJob;
+	roomJob?: CrewJob;
+	slotOf: Map<string, number>;
 }
 
 /** The members with a seat on the job, standby included (their desk waits for them), in roster order. */
@@ -156,30 +184,45 @@ function seatedMembers(job: CrewJob, members: readonly CrewMember[]): CrewMember
 	return members.filter((member) => job.seats.some((seat) => seat.memberId === member.id));
 }
 
-function desksNeeded(job: CrewJob, members: readonly CrewMember[], captainId: string | undefined): number {
-	return seatedMembers(job, members).filter((member) => member.id !== captainId).length;
+function otherMembers(job: CrewJob, members: readonly CrewMember[], captainId: string | undefined): CrewMember[] {
+	return seatedMembers(job, members).filter((member) => member.id !== captainId);
 }
 
-/** Running jobs, oldest first, keep the slot they had and otherwise take the first free slot their desks fit. */
-function assignSlots(running: CrewJob[], members: readonly CrewMember[], captainId: string | undefined, previous: FloorModel | undefined): Map<string, number> {
-	const fits = (job: CrewJob, slot: number) => desksNeeded(job, members, captainId) <= ISLAND_SLOTS[slot].desks;
-	const taken = new Map<string, number>();
+/** The members with a desk at the job's island, in roster order: the first ones, as many as it has desks. */
+function deskMembers(job: CrewJob, members: readonly CrewMember[], captainId: string | undefined, slot: number): CrewMember[] {
+	return otherMembers(job, members, captainId).slice(0, ISLAND_SLOTS[slot].desks);
+}
+
+const MOST_DESKS = Math.max(...ISLAND_SLOTS.map((slot) => slot.desks));
+
+/**
+ * Running jobs, oldest first, keep the slot they had and otherwise take the
+ * first free slot their desks fit; a slot is free while nothing stands on
+ * any of its places. A job with more members than any island has desks fits
+ * only the first row, with that row's desks.
+ */
+function assignSlots(running: CrewJob[], members: readonly CrewMember[], captainId: string | undefined, previous: FloorModel | undefined): { slotOf: Map<string, number>; slotFree: boolean } {
+	const fits = (job: CrewJob, slot: number) => {
+		const desks = otherMembers(job, members, captainId).length;
+		return desks <= ISLAND_SLOTS[slot].desks || (desks > MOST_DESKS && slot === FIRST_ROW);
+	};
+	const slotOf = new Map<string, number>();
 	const used = new Set<number>();
+	const free = (slot: number) => ISLAND_SLOTS[slot].covers.every((place) => !used.has(place));
+	const take = (job: CrewJob, slot: number) => {
+		slotOf.set(job.id, slot);
+		for (const place of ISLAND_SLOTS[slot].covers) used.add(place);
+	};
 	for (const island of previous?.islands ?? []) {
 		const job = running.find((candidate) => candidate.id === island.jobId);
-		if (job && fits(job, island.slot) && !used.has(island.slot)) {
-			taken.set(job.id, island.slot);
-			used.add(island.slot);
-		}
+		if (job && fits(job, island.slot) && free(island.slot)) take(job, island.slot);
 	}
 	for (const job of running) {
-		if (taken.has(job.id)) continue;
-		const slot = ISLAND_SLOTS.findIndex((_, index) => !used.has(index) && fits(job, index));
-		if (slot < 0) continue;
-		taken.set(job.id, slot);
-		used.add(slot);
+		if (slotOf.has(job.id)) continue;
+		const slot = ISLAND_SLOTS.findIndex((_, index) => free(index) && fits(job, index));
+		if (slot >= 0) take(job, slot);
 	}
-	return taken;
+	return { slotOf, slotFree: ISLAND_SLOTS.some((_, slot) => free(slot)) };
 }
 
 function liveSeat(job: CrewJob, memberId: string): CrewSeat | undefined {
@@ -188,41 +231,50 @@ function liveSeat(job: CrewJob, memberId: string): CrewSeat | undefined {
 
 /**
  * Each member once, at the first of: the Captain of a plan waiting for a yes,
- * at your desk; the pen holder, at their island; a working seat, newest job
- * first; any seat, newest job first; else the lounge.
+ * at your desk; the pen holder, at their island; a working seat with a place,
+ * newest job first; any seat with a place, newest job first. With no place on
+ * the floor, a running job they are on is worked from the sofa: the one whose
+ * pen they hold, else a working seat, else any, newest job first. Else the
+ * lounge.
  */
-function placePerson(member: CrewMember, members: readonly CrewMember[], captainId: string | undefined, placed: CrewJob[], planJob: CrewJob | undefined, roomJob: CrewJob | undefined, slotOf: Map<string, number>): FloorPerson {
-	const at = (job: CrewJob, seat: CrewSeat): FloorPerson => ({
-		memberId: member.id,
-		place: placeAt(job, member.id, members, captainId, roomJob, slotOf),
-		state: seat.state,
-		doing: seat.doing,
-		standby: false,
-		holdsPen: job.pen === member.id,
-	});
-	if (planJob && member.id === captainId) {
-		const seat = liveSeat(planJob, member.id);
-		if (seat) return { memberId: member.id, place: { kind: "yourDesk", jobId: planJob.id }, state: seat.state, doing: seat.doing, standby: false, holdsPen: false };
-	}
-	const penJob = placed.find((job) => slotOf.has(job.id) && job.pen === member.id && liveSeat(job, member.id));
-	if (penJob) return at(penJob, liveSeat(penJob, member.id)!);
-	const working = placed.find((job) => liveSeat(job, member.id)?.state === "working");
-	if (working) return at(working, liveSeat(working, member.id)!);
-	const any = placed.find((job) => liveSeat(job, member.id));
-	if (any) return at(any, liveSeat(any, member.id)!);
-	const standby = placed.map((job) => job.seats.find((seat) => seat.memberId === member.id && seat.standby)).find(Boolean);
+function placePerson(member: CrewMember, members: readonly CrewMember[], captainId: string | undefined, floor: FloorJobs): FloorPerson {
+	const seated = (job: CrewJob, place: FloorPlace): FloorPerson => {
+		const seat = liveSeat(job, member.id)!;
+		return { memberId: member.id, place, state: seat.state, doing: seat.doing, standby: false, holdsPen: place.kind !== "yourDesk" && job.pen === member.id };
+	};
+	/** The first job, by the first test it passes, where the member has a live seat and a place. */
+	const firstOf = (jobs: CrewJob[], place: (job: CrewJob) => FloorPlace | undefined, ...tests: Array<(job: CrewJob) => boolean>) => {
+		for (const test of tests) {
+			for (const job of jobs) {
+				const at = liveSeat(job, member.id) && test(job) ? place(job) : undefined;
+				if (at) return seated(job, at);
+			}
+		}
+		return undefined;
+	};
+	const { planJob, slotOf } = floor;
+	if (planJob && member.id === captainId && liveSeat(planJob, member.id)) return seated(planJob, { kind: "yourDesk", jobId: planJob.id });
+	const holdsPen = (job: CrewJob) => job.pen === member.id;
+	const working = (job: CrewJob) => liveSeat(job, member.id)?.state === "working";
+	const any = () => true;
+	const onFloor = firstOf(floor.placed, (job) => placeAt(job, member.id, members, captainId, floor), (job) => slotOf.has(job.id) && holdsPen(job), working, any);
+	if (onFloor) return onFloor;
+	const fromSofa = firstOf(floor.running, (job) => ({ kind: "lounge", jobId: job.id }), holdsPen, working, any);
+	if (fromSofa) return fromSofa;
+	const standby = floor.placed.map((job) => job.seats.find((seat) => seat.memberId === member.id && seat.standby)).find(Boolean);
 	return { memberId: member.id, place: { kind: "lounge" }, state: standby?.state ?? "free", doing: standby?.doing, standby: Boolean(standby), holdsPen: false };
 }
 
-function placeAt(job: CrewJob, memberId: string, members: readonly CrewMember[], captainId: string | undefined, roomJob: CrewJob | undefined, slotOf: Map<string, number>): FloorPlace {
-	const slot = slotOf.get(job.id);
+/** The member's place in a job on the floor: its island's head or one of its desks, or the glass room. Undefined past the island's desks. */
+function placeAt(job: CrewJob, memberId: string, members: readonly CrewMember[], captainId: string | undefined, floor: FloorJobs): FloorPlace | undefined {
+	const slot = floor.slotOf.get(job.id);
 	if (slot !== undefined) {
 		if (memberId === captainId) return { kind: "island", jobId: job.id, slot, desk: "head" };
-		const others = seatedMembers(job, members).filter((member) => member.id !== captainId);
-		return { kind: "island", jobId: job.id, slot, desk: others.findIndex((member) => member.id === memberId) };
+		const desk = deskMembers(job, members, captainId, slot).findIndex((member) => member.id === memberId);
+		return desk >= 0 ? { kind: "island", jobId: job.id, slot, desk } : undefined;
 	}
 	// The only other placed job is the room's.
-	return { kind: "room", jobId: job.id, at: memberId === captainId && roomJob?.phase === "planning" ? "screen" : "table" };
+	return { kind: "room", jobId: job.id, at: memberId === captainId && floor.roomJob?.phase === "planning" ? "screen" : "table" };
 }
 
 function stepMark(task: CrewTask): StepMark {
@@ -248,7 +300,7 @@ function screenRows(open: CrewJob[], members: readonly CrewMember[], captainId: 
 		faces: rowFaces(job, members, captainId),
 		status: job.phase as FloorScreenRow["status"],
 		steps: job.phase === "running" ? job.tasks.map(stepMark) : [],
-		offFloor: job.phase === "running" && !slotOf.has(job.id),
+		faded: job.phase === "running" && !slotOf.has(job.id),
 	}));
 }
 

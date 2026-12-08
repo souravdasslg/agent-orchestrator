@@ -9,8 +9,15 @@ const pt = (values: readonly number[]): GridPoint => [values[0], values[1]];
 const path = (values: readonly (readonly number[])[]) => corners(values.map(pt));
 /** The at-work boards: one island of five desks. */
 const firstRow = obstaclesFor([{ slot: 0, desks: 5 }]);
-/** The busy board: all three islands. */
-const fullFloor = obstaclesFor(ISLAND_SLOTS.map((island, slot) => ({ slot, desks: island.desks })));
+/** The busy board: the first row and the second row's two halves. */
+const fullFloor = obstaclesFor([0, 1, 2].map((slot) => ({ slot, desks: ISLAND_SLOTS[slot].desks })));
+/** Edge-Two-Jobs: Dark mode's four desks and Export CSV's three across the whole second row. */
+const twoJobs = obstaclesFor([{ slot: 0, desks: 4 }, { slot: 3, desks: 3 }]);
+/** Edge-Called: Dark mode alone. */
+const darkModeOnly = obstaclesFor([{ slot: 0, desks: 4 }]);
+const walks = (named: Record<string, readonly (readonly number[])[]>, obstacles: ReturnType<typeof obstaclesFor>) => {
+	for (const [who, walk] of Object.entries(named)) expect(route(pt(walk[0]), pt(walk[walk.length - 1]), obstacles), who).toEqual(path(walk));
+};
 
 describe("the boards' walks", () => {
 	it("takes the plan from the room's screen to your desk (your yes)", () => {
@@ -28,9 +35,19 @@ describe("the boards' walks", () => {
 	});
 
 	it("walks each member from the room's table to their desk, and the Captain from the screen to the head (kickoff)", () => {
-		for (const walk of Object.values(boards.routes.kickoff)) {
-			expect(route(pt(walk[0]), pt(walk[walk.length - 1]), firstRow)).toEqual(path(walk));
-		}
+		walks(boards.routes.kickoff, firstRow);
+	});
+
+	it("walks Export CSV's crew from the room along the middle lane, and the Captain from your desk (kickoff to the second row)", () => {
+		walks(boards.routes.kickoffRow2, twoJobs);
+	});
+
+	it("walks them back to the first row the shorter way, up the left lane or the aisle (back to the other job)", () => {
+		walks(boards.routes.backToRow1, twoJobs);
+	});
+
+	it("walks the Reviewer off the sofa, along the front of the floor and up the aisle (called last)", () => {
+		walks(boards.routes.calledFromSofa, darkModeOnly);
 	});
 });
 
@@ -42,24 +59,41 @@ describe("reach", () => {
 		}
 	});
 
-	it("has no walk to the second row's desks, which no board walks to", () => {
-		for (const slot of [1, 2]) expect(route(pt(boards.room.present), deskSeat(slot, 0), fullFloor)).toBeUndefined();
+	it("reaches every second-row desk from the room, along the middle lane", () => {
+		for (const slot of [1, 2]) for (let index = 0; index < ISLAND_SLOTS[slot].desks; index += 1) expect(route(pt(boards.room.present), deskSeat(slot, index), fullFloor)).toBeDefined();
+		for (let index = 0; index < ISLAND_SLOTS[3].desks; index += 1) expect(route(pt(boards.room.present), deskSeat(3, index), twoJobs)).toBeDefined();
 	});
 
-	it("keeps every walkway clear of the furniture on a full floor", () => {
-		const lanes = boards.lanes;
+	const lanes = boards.lanes;
+	const clearOf = (segments: Array<[GridPoint, GridPoint]>, obstacles: ReturnType<typeof obstaclesFor>) => {
+		for (const [a, b] of segments) {
+			for (const [gx, gy, w, d] of obstacles) {
+				const crosses = Math.max(a[0], b[0]) > gx && Math.min(a[0], b[0]) < gx + w && Math.max(a[1], b[1]) > gy && Math.min(a[1], b[1]) < gy + d;
+				expect(crosses, `${a} → ${b} crosses ${[gx, gy, w, d]}`).toBe(false);
+			}
+		}
+	};
+
+	it("keeps the walkways between the islands clear of the furniture on a full floor, either way the second row is split", () => {
 		const segments: Array<[GridPoint, GridPoint]> = [
 			[[lanes.corridor.from, lanes.corridor.y], [lanes.corridor.to, lanes.corridor.y]],
 			[[lanes.door.x, lanes.door.from], [lanes.door.x, lanes.door.to]],
 			[[lanes.room.from, lanes.room.y], [lanes.room.to, lanes.room.y]],
 			[[lanes.aisle.x, lanes.aisle.from], [lanes.aisle.x, lanes.aisle.to]],
-			[[lanes.front.from, lanes.front.y], [lanes.front.to, lanes.front.y]],
+			[[lanes.aisle.x, lanes.front.y], [lanes.front.to, lanes.front.y]],
+			[[lanes.middle.from, lanes.middle.y], [lanes.middle.to, lanes.middle.y]],
+			[[lanes.left.x, lanes.left.from], [lanes.left.x, lanes.left.to]],
 		];
-		for (const [a, b] of segments) {
-			for (const [gx, gy, w, d] of fullFloor) {
-				const crosses = Math.max(a[0], b[0]) > gx && Math.min(a[0], b[0]) < gx + w && Math.max(a[1], b[1]) > gy && Math.min(a[1], b[1]) < gy + d;
-				expect(crosses, `${a} → ${b} crosses ${[gx, gy, w, d]}`).toBe(false);
-			}
-		}
+		clearOf(segments, fullFloor);
+		clearOf(segments, twoJobs);
+	});
+
+	it("keeps the way out of the lounge clear on the floor the board walks it on", () => {
+		// With a second-row island up, the front lane and the lounge's side pass closer to its desks than the clearance: no board draws that walk.
+		clearOf([
+			[[lanes.sofa.from, lanes.sofa.y], [lanes.sofa.to, lanes.sofa.y]],
+			[[lanes.loungeSide.x, lanes.loungeSide.from], [lanes.loungeSide.x, lanes.loungeSide.to]],
+			[[lanes.front.from, lanes.front.y], [lanes.aisle.x, lanes.front.y]],
+		], darkModeOnly);
 	});
 });

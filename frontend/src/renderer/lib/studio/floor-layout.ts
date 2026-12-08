@@ -14,9 +14,14 @@ export interface IslandSlot {
 	edge: number;
 	/** How many members' desks fit before the island blocks an aisle. */
 	desks: number;
+	/** The places on the floor the island stands on: the whole second row stands on both of its halves. */
+	covers: readonly number[];
 }
 
-export const ISLAND_SLOTS: readonly IslandSlot[] = boards.islands.map(({ corner, edge, desks }) => ({ corner, edge, desks }));
+/** The first row, then the second row's two halves, then the whole second row. */
+export const ISLAND_SLOTS: readonly IslandSlot[] = boards.islands.map(({ corner, edge, desks, covers }) => ({ corner, edge, desks, covers }));
+/** The first row's slot: the one island that takes a job with more members than any island has desks. */
+export const FIRST_ROW = 0;
 
 export const CORRIDOR = boards.corridor;
 export const ROOM = boards.room;
@@ -60,37 +65,52 @@ export interface PlacedPerson {
 
 export interface FloorLayout {
 	people: PlacedPerson[];
-	/** Members the drawn floor has no spot for: more at the room's table or in the lounge than the boards drew. */
+	/** Members the drawn floor has no spot for, shown together in the chip by the lounge: more in the lounge (or at the room's table) than the boards drew. */
 	unplaced: string[];
 }
 
-const SOFA: GridPoint = point(boards.lounge.own.reviewer);
+/** The two sofa seats for members working from the lounge, laptops on their laps. */
+export const SOFA_SEATS: readonly GridPoint[] = boards.lounge.sofa.map(point);
+/** Where the lounge's "+N" chip stands. */
+export const CHIP: GridPoint = point(boards.lounge.chip);
+/** The Reviewer's own spot: alone on the sofa, between its two seats. */
+const SOFA_MIDDLE: GridPoint = point(boards.lounge.own.reviewer);
+/** Two people closer than this would stand in each other; the boards keep everyone further apart. */
+export const MIN_APART = 0.6;
 
-/** Grid points for everyone the model placed. Lounge spots: a member's own, else the free ones in order. */
+/**
+ * Grid points for everyone the model placed: the fixed places first, then
+ * the room's table in order, then members working from the lounge on the
+ * sofa's seats, then everyone else in the lounge at their own spot or the
+ * free ones in order. A spot someone already stands in is passed over.
+ */
 export function layoutFloor(model: FloorModel): FloorLayout {
 	const people: PlacedPerson[] = [];
 	const unplaced: string[] = [];
-	const tableSeats = ROOM.seats.map(point);
+	const free = (spot: GridPoint) => people.every((person) => distance(person.at, spot) >= MIN_APART);
+	const put = (memberId: string, spots: readonly GridPoint[]) => {
+		const spot = spots.find(free);
+		if (spot) people.push({ memberId, at: spot, pose: sits(spot) ? "sit" : "stand" });
+		else unplaced.push(memberId);
+	};
 	const ownSpots = boards.lounge.own as Record<string, number[]>;
 	const freeSpots = boards.lounge.free.map(point);
+	const lounging = model.people.flatMap((person) => person.place.kind === "lounge" ? [{ memberId: person.memberId, jobId: person.place.jobId }] : []);
+	const tableSeats = ROOM.seats.map(point);
 	let table = 0;
-	let free = 0;
 	for (const person of model.people) {
 		const at = placeOf(person.place);
-		if (at) {
-			people.push({ memberId: person.memberId, ...at });
-			continue;
-		}
-		if (person.place.kind === "room") {
+		if (at) people.push({ memberId: person.memberId, ...at });
+		else if (person.place.kind === "room") {
 			const seat = tableSeats[table++];
-			if (seat) people.push({ memberId: person.memberId, at: seat, pose: "sit" });
-			else unplaced.push(person.memberId);
-			continue;
+			put(person.memberId, seat ? [seat] : []);
 		}
-		const own = ownSpots[person.memberId];
-		const spot = own ? point(own) : freeSpots[free++];
-		if (spot) people.push({ memberId: person.memberId, at: spot, pose: samePoint(spot, SOFA) ? "sit" : "stand" });
-		else unplaced.push(person.memberId);
+	}
+	for (const { memberId, jobId } of lounging) if (jobId) put(memberId, SOFA_SEATS);
+	for (const { memberId, jobId } of lounging) {
+		if (jobId) continue;
+		const own = ownSpots[memberId];
+		put(memberId, own ? [point(own), ...freeSpots] : freeSpots);
 	}
 	return { people, unplaced };
 }
@@ -113,8 +133,12 @@ function point(values: readonly number[]): GridPoint {
 	return [values[0], values[1]];
 }
 
-function samePoint(a: GridPoint, b: GridPoint): boolean {
-	return a[0] === b[0] && a[1] === b[1];
+function sits(spot: GridPoint): boolean {
+	return [SOFA_MIDDLE, ...SOFA_SEATS].some((seat) => distance(seat, spot) === 0);
+}
+
+function distance(a: GridPoint, b: GridPoint): number {
+	return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 
 /** Grid sums like 1.98 + 1.57 drift in floating point; the boards print two decimals. */

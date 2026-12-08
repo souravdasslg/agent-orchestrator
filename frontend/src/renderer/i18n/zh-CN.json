@@ -3192,6 +3192,7 @@
 	"studio.where.room": "{{name}}，{{state}}，在 {{job}} 的会议室",
 	"studio.where.yourDesk": "{{name}}，带着 {{job}} 的计划在你的桌前",
 	"studio.where.lounge": "{{name}}，在休息区",
+	"studio.where.sofa": "{{name}}，{{state}}，在沙发上做 {{job}}",
 	"time.daysAgo": "{{n}} 天前",
 	"time.hoursAgo": "{{n}} 小时前",
 	"time.justNow": "刚刚",

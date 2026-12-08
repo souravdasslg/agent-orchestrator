@@ -3133,6 +3133,7 @@
 	"studio.where.room": "{{name}}、{{state}}、{{job}} の会議室",
 	"studio.where.yourDesk": "{{name}}、{{job}} の計画を持ってあなたの席に",
 	"studio.where.lounge": "{{name}}、ラウンジ",
+	"studio.where.sofa": "{{name}}、{{state}}、ソファで {{job}} を作業中",
 	"time.daysAgo": "{{n}}日前",
 	"time.hoursAgo": "{{n}}時間前",
 	"time.justNow": "たった今",

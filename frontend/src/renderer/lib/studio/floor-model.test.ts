@@ -2,10 +2,11 @@
 // seats the board shows in, the places and desks the board draws out.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
-import { BOARD_CREW, BUSY_CREW, darkModeJob as darkMode, floorJob as job, floorTasks as tasks } from "../../test/studio-fixtures";
+import type { CrewJob, CrewMember } from "../../types/crew";
+import { BOARD_CREW, BUSY_CREW, crewMember, darkModeJob as darkMode, floorJob as job, floorTasks as tasks } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
-import { buildFloor, type FloorModel, type FloorPlace } from "./floor-model";
-import { layoutFloor } from "./floor-layout";
+import { buildFloor, SCREEN_ROWS, type FloorModel, type FloorPlace } from "./floor-model";
+import { layoutFloor, MIN_APART } from "./floor-layout";
 
 const placeOf = (floor: FloorModel, id: string) => floor.people.find((person) => person.memberId === id)?.place;
 const desksOf = (floor: FloorModel, jobId: string) => {
@@ -83,9 +84,9 @@ describe("the busy board (Studio-Busy)", () => {
 	];
 	const floor = buildFloor(jobs, BUSY_CREW);
 
-	it("gives the three oldest running jobs the three islands and counts the fourth on the big screen", () => {
+	it("gives the three oldest running jobs the three islands and fades the fourth's faces on the big screen", () => {
 		expect(floor.islands.map((row) => [row.jobId, row.slot])).toEqual([["dark-mode", 0], ["weekly-digest", 1], ["login-timeout", 2]]);
-		expect(floor.screen.map((row) => [row.jobId, row.offFloor])).toEqual([
+		expect(floor.screen.map((row) => [row.jobId, row.faded])).toEqual([
 			["dark-mode", false], ["weekly-digest", false], ["login-timeout", false], ["export-csv", true], ["offline-mode", false],
 		]);
 		expect(floor.screen.map((row) => row.faces)).toEqual([
@@ -139,12 +140,13 @@ describe("islands over time", () => {
 		expect(after.islands.map((row) => [row.jobId, row.slot])).toEqual([["d", 0], ["b", 1], ["c", 2]]);
 	});
 
-	it("gives a job too big for the free islands none, and its members stand where they have a place", () => {
-		const big = job("big", "running", 2, { captain: "working", pm: "idle", designer: "idle", builder: "idle" });
-		const floor = buildFloor([big, small("a", 1)], BOARD_CREW, buildFloor([small("a", 1)], BOARD_CREW));
-		expect(floor.islands.map((row) => row.jobId)).toEqual(["a"]);
-		expect(floor.screen.find((row) => row.jobId === "big")?.offFloor).toBe(true);
-		expect(placeOf(floor, "designer")).toEqual({ kind: "lounge" });
+	it("gives a job too big for the free islands none, and its members work from the sofa or stand where they have a place", () => {
+		const big = job("big", "running", 3, { captain: "working", pm: "idle", designer: "idle", builder: "idle" });
+		const half = job("b", "running", 2, { captain: "working", qa: "idle" });
+		const floor = buildFloor([big, half, small("a", 1)], BOARD_CREW, buildFloor([half, small("a", 1)], BOARD_CREW));
+		expect(floor.islands.map((row) => [row.jobId, row.slot])).toEqual([["a", 0], ["b", 1]]);
+		expect(floor.screen.find((row) => row.jobId === "big")?.faded).toBe(true);
+		expect(floor.people.find((person) => person.memberId === "designer")).toMatchObject({ place: { kind: "lounge", jobId: "big" }, state: "idle" });
 		expect(placeOf(floor, "builder")).toEqual(island("a", 0, 0));
 	});
 
@@ -165,5 +167,158 @@ describe("members who were removed or added later", () => {
 	it("puts a member with no seat anywhere in the lounge as free", () => {
 		const floor = buildFloor([darkMode()], BUSY_CREW);
 		expect(floor.people.find((person) => person.memberId === "writer")).toMatchObject({ place: { kind: "lounge" }, state: "free", standby: false });
+	});
+});
+
+/** The jobs and crews the edge boards show. */
+const DEFAULTS: CrewMember[] = BOARD_CREW.filter((member) => member.id !== "pm");
+const darkWithReviewer = (extraSeats = {}) => darkMode(extraSeats, { pen: "builder", tasks: tasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "in_progress"], ["Tests", "qa", "pending"], ["Review", "reviewer", "pending"]]) });
+const csvTasks = (states: Array<"done" | "in_progress" | "pending">) => tasks("export-csv", [["Columns", "designer", states[0]], ["Export", "builder", states[1]], ["Tests", "qa", states[2]]]);
+const exportCsv = job("export-csv", "running", 2, { captain: "working", designer: "done", builder: "done", qa: "working" }, { pen: "qa", tasks: csvTasks(["done", "done", "in_progress"]) });
+
+describe("two jobs, one crew (Edge-Two-Jobs)", () => {
+	const floor = buildFloor([exportCsv, darkWithReviewer()], DEFAULTS);
+
+	it("keeps Dark mode in the first row and gives Export CSV's three desks the whole second row", () => {
+		expect(floor.islands.map((row) => [row.jobId, row.slot, row.desks.length])).toEqual([["dark-mode", 0, 4], ["export-csv", 3, 3]]);
+		expect(floor.foosball).toBe(false);
+	});
+
+	it("seats everyone once and fades their other desk, with the Reviewer called last on the sofa", () => {
+		expect(desksOf(floor, "dark-mode")).toEqual({ head: "away", designer: "away", builder: "here", qa: "away", reviewer: "empty" });
+		expect(desksOf(floor, "export-csv")).toEqual({ head: "here", designer: "here", builder: "away", qa: "here" });
+		const seats = boards.boardSeats.wholeSecondRow;
+		for (const role of ["captain", "designer", "qa"] as const) expect(at(floor, role)).toEqual(seats[role]);
+		expect(at(floor, "builder")).toEqual(boards.boardSeats.firstRowNoPm.builder);
+		expect(at(floor, "reviewer")).toEqual(boards.lounge.own.reviewer);
+		expect(floor.screen.map((row) => [row.jobId, row.faces, row.steps])).toEqual([
+			["dark-mode", ["captain", "designer", "builder"], ["done", "now", "todo", "todo"]],
+			["export-csv", ["captain", "designer", "builder"], ["done", "done", "now"]],
+		]);
+	});
+});
+
+describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
+	const waiting = job("export-csv", "awaiting_approval", 2, { captain: "waiting", designer: "idle", builder: "idle", qa: "idle" });
+	const kicked = job("export-csv", "running", 2, { captain: "working", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", tasks: csvTasks(["in_progress", "pending", "pending"]) });
+
+	it("seats the Designer and QA at the room's table while the Builder keeps Dark mode's pen", () => {
+		const floor = buildFloor([waiting, darkWithReviewer()], DEFAULTS);
+		expect(placeOf(floor, "captain")).toEqual({ kind: "yourDesk", jobId: "export-csv" });
+		expect(floor.room).toMatchObject({ jobId: "export-csv", presenter: undefined, table: ["designer", "qa"] });
+		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
+		expect(layoutFloor(floor).people.filter((person) => ["designer", "qa"].includes(person.memberId)).map((person) => person.at)).toEqual(boards.room.seats.slice(0, 2));
+	});
+
+	it("puts Export CSV's island across the second row at the yes, with the Designer holding its pen", () => {
+		const floor = buildFloor([kicked, darkWithReviewer()], DEFAULTS);
+		expect(floor.islands.map((row) => [row.jobId, row.slot, row.pen])).toEqual([["dark-mode", 0, "builder"], ["export-csv", 3, "designer"]]);
+		expect(desksOf(floor, "export-csv")).toEqual({ head: "here", designer: "here", builder: "away", qa: "here" });
+		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
+	});
+});
+
+describe("back to the other job, then called last (Edge-Back, Edge-Called)", () => {
+	const shipped = { ...exportCsv, phase: "done" as const, pen: undefined };
+
+	it("brings Export CSV's crew back to their Dark mode desks once it ships, with the Reviewer still on the sofa", () => {
+		const floor = buildFloor([shipped, darkWithReviewer()], DEFAULTS);
+		expect(floor.islands.map((row) => row.jobId)).toEqual(["dark-mode"]);
+		expect(desksOf(floor, "dark-mode")).toEqual({ head: "here", designer: "here", builder: "here", qa: "here", reviewer: "empty" });
+		expect(floor.people.find((person) => person.memberId === "reviewer")).toMatchObject({ place: { kind: "lounge" }, standby: true });
+		expect(floor.foosball).toBe(true);
+	});
+
+	it("seats the Reviewer at its own desk once called", () => {
+		const called = darkMode({ designer: "done", builder: "done", qa: "done", reviewer: "working" }, { tasks: tasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "done"], ["Tests", "qa", "done"], ["Review", "reviewer", "in_progress"]]) });
+		const floor = buildFloor([shipped, called], DEFAULTS);
+		expect(placeOf(floor, "reviewer")).toEqual(island("dark-mode", 0, 3));
+		expect(at(floor, "reviewer")).toEqual(boards.boardSeats.firstRowNoPm.reviewer);
+		expect(floor.screen[0].steps).toEqual(["done", "done", "done", "now"]);
+	});
+});
+
+/** Ten members: the busy board's eight and two more. */
+const BIG_CREW: CrewMember[] = [...BUSY_CREW, crewMember("ops", "Ops"), crewMember("docs", "Docs")];
+
+describe("a full house (Edge-Full-House)", () => {
+	const jobs: CrewJob[] = [
+		job("onboarding", "running", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle", writer: "idle", docs: "working" }, {
+			pen: "pm", tasks: tasks("onboarding", [["Brief", "pm", "done"], ["Screens", "designer", "in_progress"], ["Tests", "qa", "pending"], ["Copy", "writer", "pending"]]),
+		}),
+		job("weekly-digest", "running", 2, { captain: "working", writer: "idle", ops: "working" }, { pen: "ops", tasks: tasks("weekly-digest", [["Draft", "writer", "done"], ["Numbers", "ops", "in_progress"], ["Send", "writer", "pending"]]) }),
+		job("login-timeout", "running", 3, { captain: "working", builder: "working", reviewer: "working" }, { pen: "builder", tasks: tasks("login-timeout", [["Repro", "builder", "done"], ["Fix", "builder", "done"], ["Review", "reviewer", "in_progress"]]) }),
+		job("search", "running", 4, { captain: "working", data: "working" }, { pen: "data", tasks: tasks("search", [["Index", "data", "in_progress"], ["Query", "data", "pending"], ["Rank", "data", "pending"]]) }),
+		job("export-csv", "running", 5, { captain: "working", qa: "idle", builder: "idle" }, { tasks: tasks("export-csv", [["Button", "builder", "done"], ["Export", "builder", "pending"], ["Test", "qa", "pending"]]) }),
+		job("tags", "running", 6, { captain: "working", builder: "idle" }),
+		job("offline-mode", "planning", 7, { captain: "working", pm: "working" }),
+	];
+	const floor = buildFloor([...jobs].reverse(), BIG_CREW);
+
+	it("gives the oldest job, six desks long, the first row with its first five, and the second row's halves to the next two", () => {
+		expect(floor.islands.map((row) => [row.jobId, row.slot])).toEqual([["onboarding", 0], ["weekly-digest", 1], ["login-timeout", 2]]);
+		expect(desksOf(floor, "onboarding")).toEqual({ head: "away", pm: "here", designer: "here", builder: "away", qa: "here", writer: "away" });
+		for (const role of ["pm", "designer", "qa"] as const) expect(at(floor, role)).toEqual(boards.boardSeats.fullHouse[role]);
+		expect(floor.foosball).toBe(false);
+	});
+
+	it("puts Onboarding's sixth and Search's Data to work on the sofa, Data with Search's pen", () => {
+		expect(floor.people.find((person) => person.memberId === "data")).toMatchObject({ place: { kind: "lounge", jobId: "search" }, state: "working", holdsPen: true });
+		expect(floor.people.find((person) => person.memberId === "docs")).toMatchObject({ place: { kind: "lounge", jobId: "onboarding" }, state: "working", holdsPen: false });
+		expect(at(floor, "data")).toEqual(boards.boardSeats.fullHouse.data);
+		expect(at(floor, "docs")).toEqual(boards.boardSeats.fullHouse.docs);
+		expect(layoutFloor(floor).people.filter((person) => ["data", "docs"].includes(person.memberId)).every((person) => person.pose === "sit")).toBe(true);
+	});
+
+	it("lists five jobs on the big screen, then +2 more, with island-less jobs' faces faded", () => {
+		expect(floor.screen).toHaveLength(SCREEN_ROWS);
+		expect(floor.screenMore).toBe(2);
+		expect(floor.screen.map((row) => [row.jobId, row.faces, row.steps, row.faded])).toEqual([
+			["onboarding", ["captain", "pm", "designer"], ["done", "now", "todo", "todo"], false],
+			["weekly-digest", ["captain", "writer", "ops"], ["done", "now", "todo"], false],
+			["login-timeout", ["captain", "builder", "reviewer"], ["done", "done", "now"], false],
+			["search", ["captain", "data"], ["now", "todo", "todo"], true],
+			["export-csv", ["captain", "builder", "qa"], ["done", "todo", "todo"], true],
+		]);
+	});
+
+	it("keeps the Captain planning Offline mode in the room and Onboarding's tasks on the wall", () => {
+		expect(floor.room).toMatchObject({ jobId: "offline-mode", presenter: "captain", table: [] });
+		expect(floor.stickies.map((note) => [note.title, note.column])).toEqual([["Brief", "done"], ["Screens", "doing"], ["Tests", "todo"], ["Copy", "todo"]]);
+	});
+});
+
+describe("a big crew, quiet (Edge-Big-Crew)", () => {
+	it("fills the quiet board's spots, then the task wall and the lounge table, and puts the rest in the chip", () => {
+		const layout = layoutFloor(buildFloor([], BIG_CREW));
+		const spot = (id: string) => layout.people.find((person) => person.memberId === id)?.at;
+		for (const role of ["captain", "designer", "builder", "qa", "reviewer"] as const) expect(spot(role)).toEqual(boards.lounge.own[role]);
+		expect(["pm", "writer", "data"].map(spot)).toEqual(boards.lounge.free);
+		expect(layout.unplaced).toEqual(["ops", "docs"]);
+	});
+});
+
+describe("nobody stands in anyone else", () => {
+	const apart = (floor: FloorModel) => {
+		const people = layoutFloor(floor).people;
+		for (const a of people) {
+			for (const b of people) {
+				if (a.memberId < b.memberId) expect(Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]), `${a.memberId} and ${b.memberId}`).toBeGreaterThanOrEqual(MIN_APART);
+			}
+		}
+	};
+
+	it("keeps every board's people apart", () => {
+		apart(buildFloor([exportCsv, darkWithReviewer()], DEFAULTS));
+		apart(buildFloor([], BIG_CREW));
+		apart(buildFloor([job("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkMode()], BOARD_CREW));
+	});
+
+	it("moves a lounging Reviewer off the sofa when members work from its seats", () => {
+		const twoHalves = [job("a", "running", 2, { captain: "working", writer: "idle" }), job("b", "running", 3, { captain: "working", data: "idle" })];
+		const floor = buildFloor([darkMode(), ...twoHalves, job("c", "running", 4, { captain: "working", ops: "working" })], BIG_CREW);
+		expect(floor.people.filter((person) => person.place.kind === "lounge" && person.place.jobId).map((person) => person.memberId)).toEqual(["ops"]);
+		expect(at(floor, "reviewer")).not.toEqual(boards.lounge.own.reviewer);
+		apart(floor);
 	});
 });

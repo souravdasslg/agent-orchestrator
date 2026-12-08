@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_STUDIO_WINDOW, type AoStudioBridge, type StudioWindowState } from "../../../shared/studio-window";
 import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake, type CrewFake, type CrewFakeScenario } from "../../lib/crew/crew-fake";
+import { crewMember, floorJob } from "../../test/studio-fixtures";
 import { TooltipProvider } from "../ui/tooltip";
 import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
 
@@ -132,6 +133,16 @@ describe("Studio in the main window", () => {
 		await waitFor(() => expect(within(list).getAllByRole("listitem").length).toBe(5));
 		expect(list.textContent).toContain("Captain, at your desk with the plan for Dark mode for the editor");
 		expect(list.textContent).toContain("Reviewer, in the lounge");
+	});
+
+	it("tells screen readers who works from the sofa, and on which job", async () => {
+		const fake = engine("empty");
+		const members = [...(await fake.listMembers(PROJECT)), crewMember("ops", "Ops"), crewMember("docs", "Docs")];
+		// Six members besides the Captain: the first row's five desks, and the sixth on the sofa.
+		const onboarding = floorJob("onboarding", "running", 1, { captain: "working", designer: "idle", builder: "idle", qa: "idle", reviewer: "idle", ops: "idle", docs: "working" }, { projectId: PROJECT, title: "Onboarding flow" });
+		renderStudio({ ...fake, listMembers: async () => members, jobs: { ...fake.jobs, listJobs: async () => [onboarding], getRoom: async () => [] } } as CrewFake);
+		const list = await screen.findByRole("list", { name: "Who's on the floor" });
+		await waitFor(() => expect(list.textContent).toContain("Docs, Working, working from the sofa on Onboarding flow"));
 	});
 });
 

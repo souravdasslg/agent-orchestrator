@@ -271,8 +271,8 @@ function FloorPeopleList({ floor, jobs, members }: { floor: FloorModel; jobs: re
 				return t("studio.where.room", { name, state, job: titleOf(person.place.jobId) });
 			case "yourDesk":
 				return t("studio.where.yourDesk", { name, job: titleOf(person.place.jobId) });
-			default:
-				return t("studio.where.lounge", { name });
+			case "lounge":
+				return person.place.jobId ? t("studio.where.sofa", { name, state, job: titleOf(person.place.jobId) }) : t("studio.where.lounge", { name });
 		}
 	};
 	return (

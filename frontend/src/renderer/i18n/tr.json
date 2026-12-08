@@ -3667,6 +3667,7 @@
 	"studio.where.room": "{{name}}, {{state}}, {{job}} için toplantı odasında",
 	"studio.where.yourDesk": "{{name}}, {{job}} planıyla senin masanda",
 	"studio.where.lounge": "{{name}}, dinlenme alanında",
+	"studio.where.sofa": "{{name}}, {{state}}, kanepeden {{job}} üzerinde çalışıyor",
 	"time.daysAgo": "{{n}}g önce",
 	"time.hoursAgo": "{{n}}s önce",
 	"time.justNow": "az önce",

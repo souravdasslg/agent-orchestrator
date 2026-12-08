@@ -3732,6 +3732,7 @@
 	"studio.where.room": "{{name}}, {{state}}, в переговорной, {{job}}",
 	"studio.where.yourDesk": "{{name}}, у вашего стола с планом, {{job}}",
 	"studio.where.lounge": "{{name}}, в зоне отдыха",
+	"studio.where.sofa": "{{name}}, {{state}}, работает с дивана, {{job}}",
 	"time.daysAgo": "{{n}} дн. назад",
 	"time.hoursAgo": "{{n}} ч. назад",
 	"time.justNow": "только что",

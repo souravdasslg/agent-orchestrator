@@ -1,9 +1,11 @@
 // Fork addition (Crew). Walking routes on the Studio floor. People walk the
 // way the boards walk them: straight back out of their place to a
 // walkway, along the walkways (the corridor behind the first row, the
-// room's door and back lane, the aisle by the glass, the lane to your
-// desk) and straight in. A place with no clear step to a walkway has no
-// route; the director then shows the move without a walk.
+// room's door and back lane, the aisle by the glass, the lane between the
+// rows, the lane by the left wall, the front lane past your desk and the
+// way out of the lounge) the shortest way, and straight in. A place with
+// no clear step to a walkway has no route; the director then shows the
+// move without a walk.
 import boards from "./floor-boards.json";
 import { deskRect, deskSeat, headSeat, ISLAND_SLOTS, ROOM, type GridPoint } from "./floor-layout";
 
@@ -24,6 +26,10 @@ const LANES: readonly Lane[] = [
 	{ axis: "x", at: boards.lanes.room.y, from: boards.lanes.room.from, to: boards.lanes.room.to },
 	{ axis: "y", at: boards.lanes.aisle.x, from: boards.lanes.aisle.from, to: boards.lanes.aisle.to },
 	{ axis: "x", at: boards.lanes.front.y, from: boards.lanes.front.from, to: boards.lanes.front.to },
+	{ axis: "x", at: boards.lanes.middle.y, from: boards.lanes.middle.from, to: boards.lanes.middle.to },
+	{ axis: "y", at: boards.lanes.left.x, from: boards.lanes.left.from, to: boards.lanes.left.to },
+	{ axis: "y", at: boards.lanes.loungeSide.x, from: boards.lanes.loungeSide.from, to: boards.lanes.loungeSide.to },
+	{ axis: "x", at: boards.lanes.sofa.y, from: boards.lanes.sofa.from, to: boards.lanes.sofa.to },
 ];
 
 /** How far a walker keeps from a desk or table. */
@@ -105,8 +111,8 @@ export function route(from: GridPoint, to: GridPoint, obstacles: readonly Rect[]
 /**
  * Where a place meets each walkway it can step straight onto without crossing
  * furniture (its own chair aside). As on the boards, people push back from a
- * desk or table and step along gy only, so a walkway along gy is joined only
- * by a place already on it.
+ * desk or table, toward the back of the floor (smaller gy), and step along gy
+ * only, so a walkway along gy is joined only by a place already on it.
  */
 function feet(point: GridPoint, obstacles: readonly Rect[]): GridPoint[] {
 	const found: GridPoint[] = [];
@@ -115,7 +121,7 @@ function feet(point: GridPoint, obstacles: readonly Rect[]): GridPoint[] {
 			found.push(point);
 			continue;
 		}
-		if (lane.axis !== "x" || !within(point[0], lane)) continue;
+		if (lane.axis !== "x" || lane.at > point[1] || !within(point[0], lane)) continue;
 		const foot = onLane(lane, point[0]);
 		if (clear(point, foot, obstacles)) found.push(foot);
 	}

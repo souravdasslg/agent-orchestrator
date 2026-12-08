@@ -3194,6 +3194,7 @@
 	"studio.where.room": "{{name}}, {{state}}, en la sala de reuniones para {{job}}",
 	"studio.where.yourDesk": "{{name}}, en tu mesa con el plan para {{job}}",
 	"studio.where.lounge": "{{name}}, en la zona de descanso",
+	"studio.where.sofa": "{{name}}, {{state}}, trabajando desde el sofá en {{job}}",
 	"time.daysAgo": "hace {{n}}d",
 	"time.hoursAgo": "hace {{n}}h",
 	"time.justNow": "ahora mismo",
