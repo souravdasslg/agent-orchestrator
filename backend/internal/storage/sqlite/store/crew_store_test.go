@@ -99,3 +99,26 @@ func TestCrewSeatRoundTrip(t *testing.T) {
 		t.Fatal("recorded a seat for a session that does not exist")
 	}
 }
+
+func TestCrewSeatGoesWithItsSession(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	seedProject(t, s, "mer")
+	// A session with no workspace yet is still a seed, which DeleteSession
+	// removes; the seat must go with it.
+	seed := sampleRecord("mer")
+	seed.Metadata = domain.SessionMetadata{}
+	rec, err := s.CreateSession(ctx, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordCrewSeat(ctx, rec.ID, "mer", "qa"); err != nil {
+		t.Fatal(err)
+	}
+	if deleted, err := s.DeleteSession(ctx, rec.ID); err != nil || !deleted {
+		t.Fatalf("delete seed session: %v, %v", deleted, err)
+	}
+	if _, _, found, err := s.CrewSeat(ctx, rec.ID); err != nil || found {
+		t.Fatalf("seat outlived its session: found=%v, %v", found, err)
+	}
+}

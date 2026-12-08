@@ -4,10 +4,43 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
 )
+
+// The daemon hands the manager the SQLite store itself; if it ever stops
+// having the crew methods, members would silently lose their crew.
+var _ crewStore = (*sqlite.Store)(nil)
+
+func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
+	ctx := context.Background()
+	store := sqlitetest.MustOpenAt(t, t.TempDir())
+	if err := store.UpsertProject(ctx, domain.ProjectRecord{ID: "proj", Path: t.TempDir(), Config: testRoleAgents()}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	created, err := store.CreateSession(ctx, domain.SessionRecord{
+		ProjectID: "proj", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode, Mode: domain.SessionModeChat,
+		Activity:  domain.Activity{State: domain.ActivityExited, LastActivityAt: now},
+		CreatedAt: now, UpdatedAt: now, FirstSignalAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(Deps{Runtime: &fakeRuntime{}, Agents: fakeAgents{}, Workspace: &fakeWorkspace{}, Store: store, Messenger: &fakeMessenger{}, LookPath: func(string) (string, error) { return "/bin/true", nil }})
+	m.recordCrewSeat(WithCrewMember(ctx, "proj", "qa"), "proj", created.ID)
+	prompt, err := m.buildSystemPrompt(ctx, domain.KindWorker, "proj", created.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prompt, "You are QA") || !strings.Contains(prompt, "- Captain [Captain, reads]") {
+		t.Fatalf("prompt over SQLite lacks the crew:\n%s", prompt)
+	}
+}
 
 // crewTestStore adds a project's saved crew and the crew seats to the fake.
 type crewTestStore struct {

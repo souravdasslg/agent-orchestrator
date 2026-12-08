@@ -6,17 +6,18 @@ package crew
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
@@ -109,7 +110,7 @@ func (s *Service) Importable(ctx context.Context, projectID domain.ProjectID) ([
 		return []AgentFile{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", dir, err)
+		return nil, errors.Errorf("read %s: %w", dir, err)
 	}
 	files := []AgentFile{}
 	for _, entry := range entries {
@@ -153,11 +154,36 @@ func readAgentFile(path string) (AgentFile, bool) {
 	if yaml.Unmarshal(front, &meta) != nil || strings.TrimSpace(meta.Name) == "" {
 		return AgentFile{}, false
 	}
+	instructions := strings.TrimSpace(string(body))
+	// Instructions are never cut: a file too long for a crew isn't offered.
+	if utf8.RuneCountInString(instructions) > domain.MaxCrewInstructions {
+		return AgentFile{}, false
+	}
+	// Agent files often carry long, multi-line descriptions with examples;
+	// the roster takes their first line, and the name is cut to fit.
 	return AgentFile{
-		Name:         strings.TrimSpace(meta.Name),
-		Description:  strings.TrimSpace(meta.Description),
-		Instructions: strings.TrimSpace(string(body)),
+		Name:         clip(strings.TrimSpace(meta.Name), domain.MaxCrewNameLength),
+		Description:  clip(firstLine(meta.Description), domain.MaxCrewDescriptionLength),
+		Instructions: instructions,
 	}, true
+}
+
+func firstLine(text string) string {
+	for line := range strings.Lines(text) {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}
+
+// clip cuts text to at most limit characters, ending a cut with "…".
+func clip(text string, limit int) string {
+	runes := []rune(text)
+	if len(runes) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string(runes[:limit-1])) + "…"
 }
 
 // Start opens a chat session for one member of the project's crew, on the
@@ -191,7 +217,7 @@ func (s *Service) project(ctx context.Context, projectID domain.ProjectID) (doma
 	}
 	project, ok, err := s.store.GetProject(ctx, string(projectID))
 	if err != nil {
-		return domain.ProjectRecord{}, fmt.Errorf("get project %s: %w", projectID, err)
+		return domain.ProjectRecord{}, errors.Errorf("get project %s: %w", projectID, err)
 	}
 	if !ok {
 		return domain.ProjectRecord{}, apierr.NotFound("PROJECT_NOT_FOUND", "Unknown project. Register it with `ao project add`")

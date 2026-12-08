@@ -44,6 +44,8 @@ const (
 	MaxCrewInstructions      = 20000
 	MaxCrewHints             = 12
 	MaxCrewHintLength        = 80
+	MaxCrewModelLength       = 100
+	MaxCrewSourceLength      = 300
 )
 
 var (
@@ -149,6 +151,12 @@ func (m CrewMember) validate() error {
 	}
 	if m.Harness != "" && !botTokenPattern.MatchString(m.Harness) {
 		return fmt.Errorf("%w: member %q has an unusable agent %q", ErrInvalidCrew, m.ID, m.Harness)
+	}
+	if utf8.RuneCountInString(m.Model) > MaxCrewModelLength || strings.ContainsAny(m.Model, "\r\n") {
+		return fmt.Errorf("%w: member %q has an unusable model", ErrInvalidCrew, m.ID)
+	}
+	if utf8.RuneCountInString(m.ImportedFrom) > MaxCrewSourceLength {
+		return fmt.Errorf("%w: member %q's source file path is over %d characters", ErrInvalidCrew, m.ID, MaxCrewSourceLength)
 	}
 	return nil
 }

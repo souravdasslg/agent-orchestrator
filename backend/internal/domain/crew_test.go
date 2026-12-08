@@ -67,6 +67,12 @@ func TestValidateCrewRefusesWhatCantBeSaved(t *testing.T) {
 		},
 		"too many hints": func(c []CrewMember) []CrewMember { c[1].CallWhen = make([]string, MaxCrewHints+1); return c },
 		"bad agent":      func(c []CrewMember) []CrewMember { c[1].Harness = "claude code"; return c },
+		"long model":     func(c []CrewMember) []CrewMember { c[1].Model = strings.Repeat("m", MaxCrewModelLength+1); return c },
+		"two-line model": func(c []CrewMember) []CrewMember { c[1].Model = "opus\nsonnet"; return c },
+		"long source": func(c []CrewMember) []CrewMember {
+			c[1].ImportedFrom = strings.Repeat("a", MaxCrewSourceLength+1)
+			return c
+		},
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {

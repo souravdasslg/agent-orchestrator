@@ -3,8 +3,10 @@ package crew
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,14 +124,35 @@ func TestImportableReadsTheProjectsAgentFiles(t *testing.T) {
 	write("no-name.md", "---\ndescription: Nameless\n---\nBody\n")
 	write("broken.md", "---\nname: [unclosed\n---\nBody\n")
 	write("notes.txt", "---\nname: notes\n---\n")
+	write("huge.md", "---\nname: huge\n---\n"+strings.Repeat("x", domain.MaxCrewInstructions+1))
+	// Real agent files often have long names and multi-line descriptions
+	// with examples; the import fits them to the crew's limits.
+	longName := strings.Repeat("careful-", 8) + "reviewer"
+	write("reviewer.md", "---\nname: "+longName+"\ndescription: |\n  "+strings.Repeat("Use this agent for a careful review. ", 12)+"\n  <example>user: review this</example>\n---\nReview with care.\n")
 
 	files, err := svc.Importable(ctx, "mer")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := AgentFile{Path: ".claude/agents/qa.md", Name: "qa-checker", Description: "Runs the tests", Instructions: "Run every test.\n\nReport failures."}
-	if len(files) != 1 || files[0] != want {
-		t.Fatalf("importable = %+v, want only %+v", files, want)
+	if len(files) != 2 || files[0] != want || files[1].Path != ".claude/agents/reviewer.md" {
+		t.Fatalf("importable = %+v, want qa then reviewer", files)
+	}
+	long := files[1]
+	if !strings.HasSuffix(long.Name, "…") || !strings.HasPrefix(long.Description, "Use this agent for a careful review.") || !strings.HasSuffix(long.Description, "…") || strings.Contains(long.Description, "example") {
+		t.Fatalf("long file not fitted: %+v", long)
+	}
+
+	// Every file offered can be added to the crew and saved as the app adds it.
+	crew := domain.DefaultCrew()
+	for index, file := range files {
+		crew = append(crew, domain.CrewMember{
+			ID: fmt.Sprintf("imported-%d", index), Role: domain.CrewRoleMember, Name: file.Name, Look: "blue.tuner",
+			Description: file.Description, Instructions: file.Instructions, Access: domain.CrewAccessReads, ImportedFrom: file.Path,
+		})
+	}
+	if _, err := svc.Replace(ctx, "mer", crew); err != nil {
+		t.Fatalf("an offered file can't be saved: %v", err)
 	}
 }
 
