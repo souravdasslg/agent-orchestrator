@@ -12,7 +12,7 @@ import {
 } from "./floor-bubbles";
 import { direct } from "./floor-director";
 import boards from "./floor-boards.json";
-import { layoutFloor } from "./floor-layout";
+import { deskSeat, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
 import { play } from "./floor-player";
 
@@ -112,7 +112,9 @@ describe("the floor's speech bubbles", () => {
 	});
 
 	it("sets a post beside the tag where tags stack (an island's desks, the sofa), else over it", () => {
-		expect(postStyle({ kind: "island", jobId: "j", slot: 0, desk: 1 }, [5.75, 3.05], "sit")).toBe("side");
+		expect(postStyle({ kind: "island", jobId: "j", slot: 0, desk: 1 }, deskSeat(0, 1), "sit")).toBe("side");
+		// Still seated in the meeting room on the way to their desk: over the tag.
+		expect(postStyle({ kind: "island", jobId: "j", slot: 0, desk: 1 }, [11.2, 5.3], "sit")).toBe("above");
 		expect(postStyle({ kind: "island", jobId: "j", slot: 0, desk: "head" }, [1.7, 4.05], "sit")).toBe("above");
 		expect(postStyle({ kind: "lounge", jobId: "j" }, [boards.lounge.own.reviewer[0], boards.lounge.own.reviewer[1]], "sit")).toBe("side");
 		expect(postStyle({ kind: "island", jobId: "j", slot: 0, desk: 1 }, [9.6, 3], "stand")).toBe("above");

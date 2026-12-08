@@ -12,7 +12,7 @@
 import type { CrewRoomMessage } from "../../types/crew";
 import art from "./floor-art.json";
 import { type Track, transformCss, valueAt } from "./floor-keyframes";
-import { type GridPoint, onSofa, type Pose } from "./floor-layout";
+import { deskSeat, type GridPoint, onSofa, type Pose, samePoint } from "./floor-layout";
 import type { FloorPlace } from "./floor-model";
 import type { Playback } from "./floor-player";
 
@@ -124,10 +124,15 @@ export function momentBubbles(playback: Playback, started: number, captainId: st
 	});
 }
 
-/** Where a member's post sits: beside the tag where tags stack (at an island's desk, on the sofa), else over it. */
+/**
+ * Where a member's post sits: beside the tag where tags stack (seated at their
+ * island desk, or on the sofa), else over it, as anywhere they are on the way
+ * to their desk.
+ */
 export function postStyle(place: FloorPlace | undefined, at: GridPoint, pose: Pose): BubbleStyle {
 	if (pose !== "sit") return "above";
-	return (place?.kind === "island" && place.desk !== "head") || onSofa(at) ? "side" : "above";
+	const atDesk = place?.kind === "island" && place.desk !== "head" && samePoint(at, deskSeat(place.slot, place.desk));
+	return atDesk || onSofa(at) ? "side" : "above";
 }
 
 /** How wide the boards take a tag to draw (their tag_w), to set a bubble beside it. */

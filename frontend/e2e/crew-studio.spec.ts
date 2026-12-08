@@ -57,6 +57,8 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await expect(stage.locator("canvas")).toHaveCount(1);
 	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer"]) await expect(stage.locator(`[data-floor-tag="${memberId}"]`)).toBeVisible();
 	await expect(stage.getByText("Plan ready")).toBeVisible();
+	// The plan was posted before the floor came on screen: no bubble says it.
+	await expect(stage.locator("[data-floor-bubble]")).toHaveCount(0);
 
 	// A post from the footer lands in the job's room.
 	const composer = studio.getByRole("textbox", { name: "Message the crew, @name to ask one member" });
@@ -90,6 +92,8 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 			engine.step();
 		}
 	});
+	// Posts from before the floor came on screen say nothing; the crew's new posts pop over their heads.
+	await expect(stage.locator("[data-floor-bubble]").first()).toBeAttached({ timeout: 15_000 });
 	await stage.locator("[data-floor-plane]").waitFor({ state: "attached", timeout: 15_000 });
 	await page.locator("body").press("Escape");
 	await expect(studio).toBeHidden();
