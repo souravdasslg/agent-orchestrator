@@ -4540,13 +4540,7 @@ registerAgentLoginIpc({
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
-// Fork addition (Crew): the Studio window, a project's crew floor in a second window.
-registerStudioWindow({
-	ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK,
-	stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(),
-	mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow,
-	isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(),
-});
+registerStudioWindow({ ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
 // is unavailable to the sandboxed renderer on macOS — see webUtils.getPathForFile

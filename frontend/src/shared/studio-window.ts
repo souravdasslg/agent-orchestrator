@@ -16,10 +16,12 @@ export const STUDIO_OPEN_ROOM_CHANNEL = "studio:openRoom";
 /** Main to the main window: open this crew room (and bring the main window forward). */
 export const STUDIO_SHOW_ROOM_CHANNEL = "studio:showRoom";
 
-/** A crew room to open: the project's, at a job when given. */
+/** What the Studio window asks the main window to open: a job's crew room, the project's newest room, or the start screen with Crew on. */
 export interface StudioRoomRequest {
 	projectId: string;
 	jobId?: string;
+	/** The start screen with Crew on, in place of a room. */
+	start?: boolean;
 }
 
 export interface StudioWindowState {
@@ -48,7 +50,21 @@ export interface AoStudioBridge {
 	onShowRoom(listener: (request: StudioRoomRequest) => void): () => void;
 }
 
-/** The hash route the Studio window loads, for the renderer's root route studio.$projectId. */
+/** The hash the Studio window's page reads its project from. */
 export function studioWindowHash(projectId: string): string {
 	return `#/studio/${encodeURIComponent(projectId)}`;
+}
+
+/** The Studio window's page, beside the app's own page in the renderer. */
+export const STUDIO_WINDOW_PAGE = "studio.html";
+
+/** The project a Studio window's hash names; undefined for any other hash. */
+export function studioProjectFromHash(hash: string): string | undefined {
+	const match = /^#\/studio\/([^/]+)$/.exec(hash);
+	if (!match) return undefined;
+	try {
+		return decodeURIComponent(match[1]);
+	} catch {
+		return undefined;
+	}
 }

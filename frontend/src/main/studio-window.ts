@@ -1,9 +1,10 @@
 // Fork addition (Crew). The Studio window: a second app window, one at most,
 // that shows one project's crew floor, say on a second monitor. It loads the
-// app's own renderer at the Studio route, closes with the main window and on
-// quit, keeps its size and place between runs, and tells every app window
-// when it opens, closes, moves to another project or changes Keep on top.
-// It can also ask the main window to open a crew room and come forward.
+// renderer's Studio page (studio.html), which starts none of the main window's
+// runtimes. It closes with the main window and on quit, keeps its size and
+// place between runs, and tells every app window when it opens, closes, moves
+// to another project or changes Keep on top. It can also ask the main window
+// to open a crew room or the start screen, and come forward.
 
 import { BrowserWindow, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import {
@@ -17,6 +18,7 @@ import {
 	STUDIO_SET_KEEP_ON_TOP_CHANNEL,
 	STUDIO_SHOW_ROOM_CHANNEL,
 	STUDIO_STATE_CHANNEL,
+	STUDIO_WINDOW_PAGE,
 	studioWindowHash,
 	type StudioRoomRequest,
 	type StudioWindowState,
@@ -76,8 +78,10 @@ function projectIdArgument(value: unknown): string {
 /** A room request rebuilt from its checked fields only. */
 function roomRequestArgument(value: unknown): StudioRoomRequest {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Studio window: invalid room request");
-	const { projectId, jobId } = value as Record<string, unknown>;
+	const { projectId, jobId, start } = value as Record<string, unknown>;
 	const request: StudioRoomRequest = { projectId: projectIdArgument(projectId) };
+	if (start !== undefined && typeof start !== "boolean") throw new Error("Studio window: invalid start value");
+	if (start) return { ...request, start: true };
 	if (jobId === undefined) return request;
 	if (typeof jobId !== "string" || jobId.length === 0 || jobId.length > MAX_JOB_ID_LENGTH) throw new Error("Studio window: invalid job id");
 	return { ...request, jobId };
@@ -106,7 +110,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 	}
 
 	function pageUrl(projectId: string): string {
-		const url = new URL(deps.rendererUrl());
+		const url = new URL(STUDIO_WINDOW_PAGE, deps.rendererUrl());
 		url.hash = studioWindowHash(projectId);
 		return url.href;
 	}

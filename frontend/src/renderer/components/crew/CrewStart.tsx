@@ -84,6 +84,11 @@ function useCrewStartLive({ projectId, hostId, report }: { projectId: string; ho
 	};
 }
 
+/** The start screen's next send goes to the crew (its Crew chip on). */
+export function sendNextToCrew(): void {
+	writeCrewPref(SEND_TO_KEY, "crew");
+}
+
 /** The start screen's crew pieces, or null where crews are off, the project is on another computer, or the page reports a problem. */
 export const useCrewStart: typeof useCrewStartLive = whenCrew(useCrewStartLive, () => null);
 

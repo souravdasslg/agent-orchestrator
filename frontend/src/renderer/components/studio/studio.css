@@ -1,0 +1,24 @@
+/* Fork addition (Crew). The Studio bar is drawn like the board's top bar: in
+ * Interface v2 its controls take the floating top bar's height and type
+ * (styles.css, .center-panel-shell--floating-topbar), which the Studio, laid
+ * over the whole window, sits outside of. */
+html[data-new-desktop-ui] .studio-bar {
+	--floating-topbar-height: calc(var(--size-topbar-primary) + 2 * (var(--size-center-panel-inset-mac) + 1px));
+	--floating-topbar-gap: calc(var(--space-2) + 1px);
+	--size-topbar-control: calc(var(--floating-topbar-height) - 1px - 2 * var(--floating-topbar-gap));
+}
+
+html[data-new-desktop-ui][data-ao-platform="darwin"] .studio-bar {
+	--floating-topbar-height: calc(var(--size-topbar-primary) + 14px);
+	--floating-topbar-gap: calc(var(--space-2) + 0.5px);
+}
+
+.studio-bar .group\/button {
+	height: var(--size-topbar-control);
+	min-width: var(--size-topbar-control);
+	font-size: var(--font-size-sm-md);
+}
+
+html[data-new-desktop-ui] .studio-bar .group\/button {
+	font-size: var(--font-size-md);
+}

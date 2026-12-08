@@ -202,7 +202,7 @@ describe("the Studio window", () => {
 			devTools: false,
 		});
 		expect(studio.removeMenu).not.toHaveBeenCalled();
-		expect(studio.webContents.loadURL).toHaveBeenCalledWith("app://renderer/index.html#/studio/proj-1");
+		expect(studio.webContents.loadURL).toHaveBeenCalledWith("app://renderer/studio.html#/studio/proj-1");
 		// Hidden until the page has painted.
 		expect(studio.visible).toBe(false);
 		studio.emit("ready-to-show");
@@ -221,7 +221,7 @@ describe("the Studio window", () => {
 			expect(studio.options.autoHideMenuBar).toBe(true);
 			expect(studio.removeMenu).toHaveBeenCalledOnce();
 			expect((studio.options.webPreferences as Record<string, unknown>).devTools).toBe(true);
-			expect(studio.webContents.loadURL).toHaveBeenCalledWith("http://localhost:5173/#/studio/my%20project");
+			expect(studio.webContents.loadURL).toHaveBeenCalledWith("http://localhost:5173/studio.html#/studio/my%20project");
 		}
 	});
 
@@ -241,7 +241,7 @@ describe("the Studio window", () => {
 
 		h.call(STUDIO_POP_OUT_CHANNEL, studio.webContents, "proj-2");
 		expect(windows).toHaveLength(1);
-		expect(studio.webContents.loadURL).toHaveBeenLastCalledWith("app://renderer/index.html#/studio/proj-2");
+		expect(studio.webContents.loadURL).toHaveBeenLastCalledWith("app://renderer/studio.html#/studio/proj-2");
 		expect(studio.focus).toHaveBeenCalledTimes(2);
 		expect(h.changes(h.shell).at(-1)).toEqual({ projectId: "proj-2", keepOnTop: false });
 		expect(h.changes(studio.webContents).at(-1)).toEqual({ projectId: "proj-2", keepOnTop: false });
@@ -396,8 +396,11 @@ describe("the Studio window", () => {
 		const rooms = () => h.shell.send.mock.calls.filter(([channel]) => channel === STUDIO_SHOW_ROOM_CHANNEL).map(([, request]) => request);
 		h.call(STUDIO_OPEN_ROOM_CHANNEL, studio.webContents, { projectId: "proj-1", jobId: "job-7", extra: "dropped" });
 		h.call(STUDIO_OPEN_ROOM_CHANNEL, h.shell, { projectId: "proj-2", jobId: undefined });
-		expect(rooms()).toEqual([{ projectId: "proj-1", jobId: "job-7" }, { projectId: "proj-2" }]);
-		expect(h.focusMainWindow).toHaveBeenCalledTimes(2);
+		// The start screen in place of a room: a job given with it is dropped.
+		h.call(STUDIO_OPEN_ROOM_CHANNEL, studio.webContents, { projectId: "proj-1", jobId: "job-7", start: true });
+		h.call(STUDIO_OPEN_ROOM_CHANNEL, studio.webContents, { projectId: "proj-1", start: false });
+		expect(rooms()).toEqual([{ projectId: "proj-1", jobId: "job-7" }, { projectId: "proj-2" }, { projectId: "proj-1", start: true }, { projectId: "proj-1" }]);
+		expect(h.focusMainWindow).toHaveBeenCalledTimes(4);
 		// The Studio window stays as it was.
 		expect(studio.destroyed).toBe(false);
 		expect(h.controller.state()).toEqual({ projectId: "proj-1", keepOnTop: false });
@@ -408,12 +411,15 @@ describe("the Studio window", () => {
 		for (const jobId of ["", 7, null, "j".repeat(257)]) {
 			expect(() => h.call(STUDIO_OPEN_ROOM_CHANNEL, h.shell, { projectId: "proj-1", jobId })).toThrow(/invalid job id/);
 		}
-		expect(rooms()).toHaveLength(2);
+		for (const start of ["yes", 1, null]) {
+			expect(() => h.call(STUDIO_OPEN_ROOM_CHANNEL, h.shell, { projectId: "proj-1", start })).toThrow(/invalid start value/);
+		}
+		expect(rooms()).toHaveLength(4);
 
 		// With the main window gone there is no room to open, and no new window either.
 		h.main.close();
 		h.call(STUDIO_OPEN_ROOM_CHANNEL, h.shell, { projectId: "proj-1" });
-		expect(h.focusMainWindow).toHaveBeenCalledTimes(2);
+		expect(h.focusMainWindow).toHaveBeenCalledTimes(4);
 	});
 
 	it("opens no in-app windows, never leaves the app's page, and cannot be held open by its page", () => {

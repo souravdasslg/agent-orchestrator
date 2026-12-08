@@ -1,0 +1,140 @@
+// Fork addition (Crew). The Studio's chrome: its bar in the main window and in
+// its own window, the footer's room line, composer and Start a job, Escape,
+// and the screen readers' list of who is where.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NO_STUDIO_WINDOW, type AoStudioBridge, type StudioWindowState } from "../../../shared/studio-window";
+import { CrewClientContext } from "../../lib/crew/crew-client";
+import { createCrewFake, type CrewFake } from "../../lib/crew/crew-fake";
+import { TooltipProvider } from "../ui/tooltip";
+import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
+
+vi.mock("../../hooks/useWorkspaceQuery", () => ({
+	useWorkspaceQuery: () => ({ data: [{ id: "notes", name: "Notes" }, { id: "site", name: "Site" }] }),
+}));
+
+const PROJECT = "notes";
+
+function bridgeWith(state: StudioWindowState = NO_STUDIO_WINDOW) {
+	const bridge = {
+		popOut: vi.fn(async () => undefined),
+		dockBack: vi.fn(async () => undefined),
+		focus: vi.fn(async () => undefined),
+		setKeepOnTop: vi.fn(async () => undefined),
+		state: vi.fn(async () => state),
+		onChange: vi.fn(() => () => undefined),
+		onDockedBack: vi.fn(() => () => undefined),
+		openRoom: vi.fn(async () => undefined),
+		onShowRoom: vi.fn(() => () => undefined),
+	} satisfies AoStudioBridge;
+	window.aoStudio = bridge;
+	return bridge;
+}
+
+function renderStudio(fake: CrewFake, props: Partial<StudioScreenProps> = {}) {
+	const handlers = { onExit: vi.fn(), onOpenRoom: vi.fn(), onStartJob: vi.fn(), onSwitchProject: vi.fn() };
+	const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	render(
+		<QueryClientProvider client={queryClient}>
+			<CrewClientContext.Provider value={fake}>
+				<TooltipProvider>
+					<StudioScreen projectId={PROJECT} mode="main" {...handlers} {...props} />
+				</TooltipProvider>
+			</CrewClientContext.Provider>
+		</QueryClientProvider>,
+	);
+	return handlers;
+}
+
+function engine(scenario: "empty" | "awaiting" | "running") {
+	return createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: scenario });
+}
+
+afterEach(() => {
+	delete window.aoStudio;
+});
+
+describe("Studio in the main window", () => {
+	it("names the project and its crew, opens the job's room, and exits", async () => {
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		const { onOpenRoom, onExit } = renderStudio(fake);
+		expect(screen.getByRole("dialog", { name: "Studio" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Switch project, now Notes" })).toBeTruthy();
+		await waitFor(() => expect(screen.getByRole("button", { name: "Open the room" })).toBeTruthy());
+		await waitFor(() => {
+			fireEvent.click(screen.getByRole("button", { name: "Open the room" }));
+			expect(onOpenRoom).toHaveBeenLastCalledWith(job.id);
+		});
+		fireEvent.click(screen.getByRole("button", { name: /Exit studio/ }));
+		expect(onExit).toHaveBeenCalledOnce();
+	});
+
+	it("exits on Escape, but not while typing to the crew", async () => {
+		const { onExit } = renderStudio(engine("running"));
+		const composer = await screen.findByRole("textbox", { name: "Message the crew, @name to ask one member" });
+		fireEvent.keyDown(composer, { key: "Escape" });
+		expect(onExit).not.toHaveBeenCalled();
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onExit).toHaveBeenCalledOnce();
+	});
+
+	it("has no Pop out in the browser preview, which has no second window", () => {
+		renderStudio(engine("running"));
+		expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
+	});
+
+	it("pops out in the desktop app, then leaves the main window to the board", async () => {
+		const bridge = bridgeWith();
+		const { onExit } = renderStudio(engine("running"));
+		fireEvent.click(screen.getByRole("button", { name: "Pop out" }));
+		expect(bridge.popOut).toHaveBeenCalledWith(PROJECT);
+		await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+	});
+
+	it("shows the room's newest line and posts to the room", async () => {
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		const newest = (await fake.getRoom(job.id)).at(-1)!;
+		renderStudio(fake);
+		const feed = await screen.findByTestId("studio-feed");
+		expect(feed.textContent).toContain(newest.text.split("\n")[0]);
+		const composer = screen.getByRole("textbox", { name: "Message the crew, @name to ask one member" });
+		fireEvent.change(composer, { target: { value: "@QA can you check the dark theme too?" } });
+		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		await waitFor(async () => expect((await fake.getRoom(job.id)).at(-1)?.text).toBe("@QA can you check the dark theme too?"));
+		await waitFor(() => expect((composer as HTMLInputElement).value).toBe(""));
+	});
+
+	it("starts a job when none is open", async () => {
+		const { onStartJob } = renderStudio(engine("empty"));
+		fireEvent.click(await screen.findByRole("button", { name: "Start a job" }));
+		expect(onStartJob).toHaveBeenCalledOnce();
+		expect(screen.queryByRole("textbox")).toBeNull();
+	});
+
+	it("tells screen readers who is where", async () => {
+		renderStudio(engine("awaiting"));
+		const list = await screen.findByRole("list", { name: "Who's on the floor" });
+		await waitFor(() => expect(within(list).getAllByRole("listitem").length).toBe(5));
+		expect(list.textContent).toContain("Captain, at your desk with the plan for Dark mode for the editor");
+		expect(list.textContent).toContain("Reviewer, in the lounge");
+	});
+});
+
+describe("Studio in its own window", () => {
+	it("keeps on top and docks back in place of Pop out and Exit", async () => {
+		const bridge = bridgeWith({ projectId: PROJECT, keepOnTop: true });
+		renderStudio(engine("running"), { mode: "window", onExit: undefined });
+		expect(screen.getByRole("main", { name: "Studio" })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();
+		expect(screen.queryByRole("button", { name: /Exit studio/ })).toBeNull();
+		const keepOnTop = screen.getByRole("button", { name: "Keep on top" });
+		await waitFor(() => expect(keepOnTop.getAttribute("aria-pressed")).toBe("true"));
+		fireEvent.click(keepOnTop);
+		expect(bridge.setKeepOnTop).toHaveBeenCalledWith(false);
+		fireEvent.click(screen.getByRole("button", { name: "Dock back" }));
+		expect(bridge.dockBack).toHaveBeenCalledOnce();
+	});
+});

@@ -70,6 +70,7 @@ import {
 	sessionsBoardLabels,
 } from "./SessionsBoardAdapters";
 import { useCrewBoardCards, withCrewCards } from "./crew/CrewBoardCard";
+import { useStudioButton } from "./studio/StudioButton";
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -102,6 +103,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		: projectId ? all.filter((candidate) => candidate.id === projectId) : all;
 	const workspace = projectId ? workspaces[0] : undefined;
 	const crewCards = useCrewBoardCards(projectId, hostId, workspace);
+	const studioButton = useStudioButton(projectId, hostId, workspace);
 	// A Freestyle cloud project's orchestrator starts in place (see
 	// OrchestratorStartingChat); its session does not exist yet, so the
 	// project's provider decides, as the control plane's does.
@@ -341,6 +343,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 			<ProjectTerminationFeedback projectId={projectId} hostId={hostId} />
 			{memoryLight}
 			{search}
+			{studioButton}
 			{guest ? leaveButton : <ProjectBoardActions actions={projectActions} placement="header" quiet={showProjectEmpty} cloud={workspace?.kind === CLOUD_PROJECT_KIND} />}
 		</>
 	) : hostOffline ? (
