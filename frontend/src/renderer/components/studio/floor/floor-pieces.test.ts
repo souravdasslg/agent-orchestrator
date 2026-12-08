@@ -290,7 +290,9 @@ describe("the floor's drawing", () => {
 		const walking: MomentPerson = { ...builder, at: [9.6, 3], pose: "stand", walking: true };
 		const where = new Map([["builder", walking]]);
 		const [fx, fy] = iso(walking.at);
-		const hand = [fx + 14, fy - 46];
+		// Pass the Pen's hand, 14 px right of and 46 px over the carrier's feet.
+		expect(PEN.hand).toEqual([14, -46]);
+		const hand = [fx + PEN.hand[0], fy + PEN.hand[1]];
 		const pen = (x: number, y: number) => `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-pen="builder">${penObject()}</g>`;
 		const carry = { carrier: "builder", to: "qa", up: 0, down: 0 };
 		expect(carriedPen(island, carry, where)).toBe(pen(...deskOf("builder")));

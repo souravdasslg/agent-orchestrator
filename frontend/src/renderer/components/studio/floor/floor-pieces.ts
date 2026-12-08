@@ -282,9 +282,6 @@ function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Reco
 	return Object.fromEntries([...(jumps ?? [])].filter(([memberId]) => seated.includes(memberId)).map(([memberId, { at, order }]) => [memberId, jumpClass(order, startedAt + at)]));
 }
 
-/** Where a carried pen rides, from the carrier's feet, in board px: Pass the Pen's hand. */
-const PEN_IN_HAND = [14, -46] as const;
-
 /**
  * A pen being passed on, where Pass the Pen has it: lifted from the giver's
  * desk into their hand, carried at hand height (the board's pen doesn't bob
@@ -299,7 +296,7 @@ export function carriedPen(island: FloorIsland | undefined, { carrier, to, up, d
 	};
 	const person = where.get(carrier);
 	const feet = person && iso(person.at);
-	const hand: GridPoint | undefined = feet ? [feet[0] + PEN_IN_HAND[0], feet[1] + PEN_IN_HAND[1]] : desk(carrier);
+	const hand: GridPoint | undefined = feet ? [feet[0] + PEN.hand[0], feet[1] + PEN.hand[1]] : desk(carrier);
 	if (!hand) return "";
 	const target = desk(to) ?? hand;
 	const peak: GridPoint = [(hand[0] + target[0]) / 2, Math.min(hand[1], target[1]) - PEN.lift];
