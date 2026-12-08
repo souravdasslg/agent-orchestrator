@@ -56,7 +56,7 @@ const NEXT_PHASE: Record<PreviewPhase, PreviewPhase> = {
 };
 
 // Cohesive dummy window data shared across Sidebar, Board, and Orchestrator.
-const PREVIEW_BRAND = "Orchestrator";
+const PREVIEW_BRAND = "Builder HQ";
 const PREVIEW_PROJECT_NAME = "agent-orchestrator";
 const PREVIEW_SEARCH_SHORTCUT = "⌘ K";
 const PREVIEW_SESSIONS_HEADING = "Sessions";

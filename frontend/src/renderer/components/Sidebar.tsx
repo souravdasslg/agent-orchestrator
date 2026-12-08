@@ -1299,7 +1299,7 @@ export const Sidebar = memo(function Sidebar({
 					<span
 						className="sidebar-expanded-chrome min-w-0 flex-1 truncate text-base font-semibold leading-tight tracking-tight-lg text-foreground group-data-[collapsible=icon]:hidden"
 					>
-						<BuildInfoTooltip>Orchestrator</BuildInfoTooltip>
+						<BuildInfoTooltip>Builder HQ</BuildInfoTooltip>
 					</span>
 				</Pressable>
 				<Tooltip>

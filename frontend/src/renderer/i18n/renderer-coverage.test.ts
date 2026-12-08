@@ -31,15 +31,15 @@ const approvedLiterals: Record<string, readonly string[]> = {
 	"components/DaemonStartupLoader.tsx": ["Orchestrator"],
 	"components/onboarding/FirstRunOnboarding.tsx": ["https://github.com/owner/repo"],
 	// The app name in the preview window's titlebar, as TitlebarNav shows it.
-	"components/onboarding/OnboardingPreviews.tsx": ["Orchestrator"],
+	"components/onboarding/OnboardingPreviews.tsx": ["Builder HQ"],
 	// Technical branch/prefix examples moved with the common settings fields.
 	"components/ProjectSettingsEditor.tsx": ["auto", "ao"],
 	// Key-cap hint beside Cancel.
 	"components/QuitConfirmDialog.tsx": ["Esc"],
 	"components/RemoteDirectoryPicker.tsx": ["/home/you/code"],
 	"components/SessionInspector.tsx": ["PR #"],
-	"components/Sidebar.tsx": ["Orchestrator", "daemon"],
-	"components/TitlebarNav.tsx": ["Orchestrator"],
+	"components/Sidebar.tsx": ["Builder HQ", "daemon"],
+	"components/TitlebarNav.tsx": ["Builder HQ"],
 	"components/WindowTitlebar.tsx": [
 		"Alt+F4",
 		"Ctrl+Z",

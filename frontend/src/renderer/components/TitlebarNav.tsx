@@ -176,7 +176,7 @@ export function TitlebarNav({
                 {/* Optical alignment: the baton pushes Ruto's body below the SVG box centre,
                     and "Orchestrator" has no descenders so its line box sits slightly low. */}
                 <AOMascot className="h-5.5 w-5.5 shrink-0 -translate-y-[1.5px]" />
-                <span className="min-w-0 truncate -translate-y-px" data-brand-label="">Orchestrator</span>
+                <span className="min-w-0 truncate -translate-y-px" data-brand-label="">Builder HQ</span>
               </span>
             </BuildInfoTooltip>
           </span>
