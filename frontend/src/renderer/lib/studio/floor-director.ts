@@ -98,23 +98,49 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 
 	// Everyone whose place changed walks there, or arrives if no board walks that way:
 	// no board walks into the lounge, and only the sofa has a way out of it.
-	const move = (memberId: string, to: FloorPlace) => {
+	const moves = new Map<string, Move>();
+	for (const person of next.people) {
+		const memberId = person.memberId;
 		const start = before.get(memberId);
 		const end = after.get(memberId);
 		const place = previous.people.find((candidate) => candidate.memberId === memberId)?.place;
 		const stays = start && end ? samePoint(start, end) : start === end;
-		if (place && samePlace(place, to) && stays) return;
-		const walks = start && end && to.kind !== "lounge" && (place?.kind !== "lounge" || onSofa(start));
+		if (place && samePlace(place, person.place) && stays) continue;
+		const walks = start && end && person.place.kind !== "lounge" && (place?.kind !== "lounge" || onSofa(start));
 		const path = walks ? route(start, end, obstacles) : undefined;
-		actions.push(path
-			? { kind: "walk", memberId, path, to, actors: [memberId] }
-			: { kind: "arrive", memberId, to, actors: [memberId] });
+		moves.set(memberId, path
+			? { kind: "walk", memberId, path, to: person.place, actors: [memberId] }
+			: { kind: "arrive", memberId, to: person.place, actors: [memberId] });
+	}
+	// A member taking the spot another is leaving waits for them to go, and plays right after them;
+	// not someone leaving an island that goes, which can't wait past the island going for a member who joins one.
+	const goneCrew = new Set(gone.flatMap((island) => island.actors));
+	const waitsFor = new Map<string, string>();
+	for (const memberId of moves.keys()) {
+		const end = after.get(memberId);
+		const leaver = [...moves.keys()].find((other) => {
+			const from = before.get(other);
+			return other !== memberId && from && end && samePoint(from, end);
+		});
+		if (leaver && !(goneCrew.has(memberId) && !joining.has(memberId) && joining.has(leaver))) waitsFor.set(memberId, leaver);
+	}
+	const played = new Set<string>();
+	let islandsPlayed = false;
+	const due = (memberId: string) => !played.has(memberId) && (!waitsFor.has(memberId) || played.has(waitsFor.get(memberId)!));
+	const play = (memberId: string) => {
+		const leaver = waitsFor.get(memberId);
+		const action = moves.get(memberId)!;
+		actions.push(leaver && played.has(leaver) ? { ...action, actors: [memberId, leaver] } : action);
+		played.add(memberId);
+		for (const [waiter, on] of waitsFor) if (on === memberId && due(waiter) && (islandsPlayed || !joining.has(waiter))) play(waiter);
 	};
-	for (const person of next.people) if (!joining.has(person.memberId)) move(person.memberId, person.place);
-
+	for (const memberId of moves.keys()) if (!joining.has(memberId) && due(memberId)) play(memberId);
 	for (const island of gone) actions.push({ kind: "islandGone", jobId: island.jobId, actors: island.actors });
 	for (const island of up) actions.push({ kind: "islandUp", jobId: island.jobId, actors: [...new Set([...island.crew, ...island.after])] });
-	for (const person of next.people) if (joining.has(person.memberId)) move(person.memberId, person.place);
+	islandsPlayed = true;
+	for (const memberId of moves.keys()) if (joining.has(memberId) && due(memberId)) play(memberId);
+	// Two trading places can't wait for each other: the first just goes.
+	for (const memberId of moves.keys()) if (!played.has(memberId)) play(memberId);
 
 	// A plan that just reached your desk: the bell, once the Captain is there.
 	if (next.planJobId && next.planJobId !== previous.planJobId) {
@@ -123,6 +149,8 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 	}
 	return actions;
 }
+
+type Move = Extract<SceneAction, { kind: "walk" | "arrive" }>;
 
 function pointsOf(layout: FloorLayout): Map<string, GridPoint> {
 	return new Map(layout.people.map((person) => [person.memberId, person.at]));

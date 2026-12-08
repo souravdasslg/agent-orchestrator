@@ -8,14 +8,14 @@ import {
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
 import { buildFloor, SCREEN_ROWS, type FloorModel, type FloorPlace } from "./floor-model";
-import { distance, layoutFloor, MIN_APART } from "./floor-layout";
+import { distance, layoutFloor, MIN_APART, type FloorLayout } from "./floor-layout";
 
 const placeOf = (floor: FloorModel, id: string) => floor.people.find((person) => person.memberId === id)?.place;
 const desksOf = (floor: FloorModel, jobId: string) => {
 	const island = floor.islands.find((candidate) => candidate.jobId === jobId);
 	return island && { head: island.head?.occupant, ...Object.fromEntries(island.desks.map((desk) => [desk.memberId, desk.occupant])) };
 };
-const at = (floor: FloorModel, id: string) => layoutFloor(floor).people.find((person) => person.memberId === id)?.at;
+const at = (floor: FloorModel, id: string, shown?: FloorLayout) => layoutFloor(floor, shown).people.find((person) => person.memberId === id)?.at;
 const island = (jobId: string, slot: number, desk: number | "head"): FloorPlace => ({ kind: "island", jobId, slot, desk });
 
 describe("the at-work board (Studio-Main, Floor-Work, Quick Question)", () => {
@@ -291,11 +291,9 @@ describe("a big crew, quiet (Edge-Big-Crew)", () => {
 	it("keeps everyone who stays in the lounge where they stand, and moves the chip's first into a freed spot", () => {
 		const quiet = layoutFloor(buildFloor([], BIG_CREW));
 		const pmAtWork = buildFloor([job("one", "running", 1, { captain: "working", pm: "working" })], BIG_CREW);
-		const layout = layoutFloor(pmAtWork, quiet);
-		const spot = (id: string) => layout.people.find((person) => person.memberId === id)?.at;
-		expect(["writer", "data"].map(spot)).toEqual(boards.lounge.free.slice(1));
-		expect(spot("ops")).toEqual(boards.lounge.free[0]);
-		expect(layout.unplaced).toEqual(["docs"]);
+		expect(["writer", "data"].map((id) => at(pmAtWork, id, quiet))).toEqual(boards.lounge.free.slice(1));
+		expect(at(pmAtWork, "ops", quiet)).toEqual(boards.lounge.free[0]);
+		expect(layoutFloor(pmAtWork, quiet).unplaced).toEqual(["docs"]);
 		// Laid out afresh, the lounge would deal its spots again from the top.
 		expect(at(pmAtWork, "writer")).toEqual(boards.lounge.free[0]);
 	});

@@ -152,7 +152,7 @@ describe("the director where no board draws the moment", () => {
 		const third = floorJob("c", "running", 3, { captain: "working", qa: "idle" });
 		const fromSofa = floorJob("d", "running", 4, { captain: "working", writer: "working" });
 		const actions = play(BUSY_CREW, [first, second, third, fromSofa], [first, { ...second, phase: "done" }, third, fromSofa]);
-		// The Builder leaves for the lounge; the island goes; Search's goes up in its place; then the Captain and the Writer come over.
+		// The Builder leaves for the lounge; b's island goes; d's goes up in its place; then the Captain and the Writer come over.
 		expect(kinds(actions)).toEqual(["shipped", "arrive", "islandGone", "islandUp", "walk", "arrive"]);
 		expect(actions[2]).toMatchObject({ jobId: "b", actors: ["builder"] });
 		expect(actions[3]).toMatchObject({ jobId: "d", actors: ["captain", "writer", "builder"] });
@@ -163,7 +163,32 @@ describe("the director where no board draws the moment", () => {
 
 	it("leaves everyone who stays in the lounge where they stand when someone leaves it", () => {
 		const actions = play(BIG_CREW, [], [floorJob("one", "running", 1, { captain: "working", pm: "working" })]);
-		// Ops steps out of the chip into the spot the PM left; Writer and Data don't move.
-		expect(actions.map((action) => [action.kind, action.actors[0]])).toEqual([["arrive", "ops"], ["islandUp", "captain"], ["arrive", "captain"], ["arrive", "pm"]]);
+		// Writer and Data don't move; Ops steps out of the chip into the PM's spot once the PM has left it.
+		expect(actions.map((action) => [action.kind, action.actors[0]])).toEqual([["islandUp", "captain"], ["arrive", "captain"], ["arrive", "pm"], ["arrive", "ops"]]);
+		expect(actions[3].actors).toEqual(["ops", "pm"]);
+	});
+
+	it("has a member stepping into a spot wait for the one leaving it, right after them", () => {
+		const one = (seats: Record<string, "working">) => floorJob("one", "running", 1, { captain: "working", ...seats });
+		const actions = play(BIG_CREW, [one({})], [one({ pm: "working" })]);
+		expect(actions.map((action) => [action.kind, action.actors])).toEqual([["arrive", ["pm"]], ["arrive", ["ops", "pm"]]]);
+	});
+
+	it("lets a member leaving a shipped island take the sofa seat of one joining a new island without waiting, as its island can't wait for them", () => {
+		const a = floorJob("a", "running", 1, { captain: "working", pm: "idle", designer: "idle" });
+		const b = floorJob("b", "running", 2, { captain: "working", builder: "working" });
+		const c = floorJob("c", "running", 3, { captain: "working", qa: "idle" });
+		const d = floorJob("d", "running", 4, { captain: "working", writer: "working" });
+		const e = floorJob("e", "running", 5, { captain: "working", builder: "working" });
+		const actions = play(BUSY_CREW, [a, b, c, d, e], [a, { ...b, phase: "done" }, c, d, e]);
+		expect(actions.map((action) => [action.kind, action.actors])).toEqual([
+			["shipped", ["builder"]],
+			["arrive", ["builder"]],
+			["islandGone", ["builder"]],
+			["islandUp", ["captain", "writer", "builder"]],
+			["walk", ["captain"]],
+			// The Writer's desk at d is the one the Builder left.
+			["arrive", ["writer", "builder"]],
+		]);
 	});
 });
