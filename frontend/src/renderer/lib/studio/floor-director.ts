@@ -192,3 +192,22 @@ function samePlace(a: FloorPlace, b: FloorPlace): boolean {
 			return b.kind === "lounge" && a.jobId === b.jobId;
 	}
 }
+
+/** A loaded room lacks a message its job reports. */
+export function roomsBehind(jobs: readonly CrewJob[], roomJobs: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>): boolean {
+	return roomJobs.some((jobId, index) => {
+		const room = rooms[index];
+		return !!room && (room.at(-1)?.sequence ?? 0) < (jobs.find((job) => job.id === jobId)?.latestSequence ?? 0);
+	});
+}
+
+/**
+ * The rooms' messages after the newest one read in each, oldest first. Only
+ * what was posted since the floor came on screen counts: what came before it
+ * never flies.
+ */
+export function unread(read: ReadonlyMap<string, number>, jobIds: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>, since: string): CrewRoomMessage[] {
+	return jobIds
+		.flatMap((jobId, index) => (rooms[index] ?? []).filter((message) => message.sequence > (read.get(jobId) ?? 0) && message.createdAt >= since))
+		.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}

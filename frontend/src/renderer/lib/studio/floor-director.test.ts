@@ -7,7 +7,7 @@ import {
 	BIG_CREW, BOARD_CREW, BUSY_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob,
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
-import { direct, MAX_PLANES, type SceneAction } from "./floor-director";
+import { direct, MAX_PLANES, roomsBehind, type SceneAction, unread } from "./floor-director";
 import { buildFloor } from "./floor-model";
 import { corners } from "./floor-paths";
 
@@ -190,5 +190,24 @@ describe("the director where no board draws the moment", () => {
 			// The Writer's desk at d is the one the Builder left.
 			["arrive", ["writer", "builder"]],
 		]);
+	});
+});
+
+describe("the rooms the floor reads", () => {
+	const at = (minute: number, jobId: string, sequence: number): CrewRoomMessage => ({ ...message(jobId, "qa", "post"), sequence, createdAt: `2026-12-08T10:0${minute}:00.000Z` });
+
+	it("gives what each room posted after the newest read and since the floor came on screen, oldest first", () => {
+		const since = "2026-12-08T10:02:00.000Z";
+		const csv = [at(1, "csv", 1), at(3, "csv", 2), at(6, "csv", 3)];
+		const dark = [at(4, "dark", 1)];
+		expect(unread(new Map(), ["csv", "dark"], [csv, dark], since)).toEqual([csv[1], dark[0], csv[2]]);
+		expect(unread(new Map([["csv", 2]]), ["csv", "dark"], [csv, undefined], since)).toEqual([csv[2]]);
+	});
+
+	it("is behind while a loaded room lacks a message its job reports, and not while it is still loading", () => {
+		const job = floorJob("csv", "running", 2, { captain: "working" }, { latestSequence: 2 });
+		expect(roomsBehind([job], ["csv"], [[at(1, "csv", 1)]])).toBe(true);
+		expect(roomsBehind([job], ["csv"], [[at(1, "csv", 1), at(2, "csv", 2)]])).toBe(false);
+		expect(roomsBehind([job], ["csv"], [undefined])).toBe(false);
 	});
 });

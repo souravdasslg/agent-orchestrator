@@ -9,22 +9,11 @@ import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
 import boards from "../../../lib/studio/floor-boards.json";
 import { seatGx } from "../../../lib/studio/floor-draw";
-import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, type Pose } from "../../../lib/studio/floor-layout";
+import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson } from "../../../lib/studio/floor-model";
+import { headTop } from "./floor-pieces";
 
 const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z";
-/** How high a sofa seat is, in board px: the boards seat sofa members on it. */
-export const SOFA_SEAT_Z = 15;
-
-/** The bottom middle of a member's name tag, in board px: over their head, and on the sofa a little higher, as the boards place it. */
-export function headTop(at: GridPoint, pose: Pose): GridPoint {
-	if (pose === "sit" && onSofa(at)) {
-		const [x, y] = iso(at, SOFA_SEAT_Z);
-		return [x, y - 80];
-	}
-	const [x, y] = iso(at);
-	return [x, y - (pose === "stand" ? 18 : 0) - 54 - 13];
-}
 
 /** Where a job's label stands, in board px: over the task wall for the first row, on the floor in front of a second-row island. */
 export function labelAt(island: FloorIsland): GridPoint {

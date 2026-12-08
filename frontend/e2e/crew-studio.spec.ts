@@ -1,12 +1,18 @@
 // Fork addition (Crew): Studio on the preview's fake crew engine, from the
-// board's button to the floor's screen and back. The floor's drawing comes
-// later; this follows the crew through the screen-reader list and the footer.
+// board's button to the floor's screen and back. It follows the crew through
+// the screen-reader list and the footer, and sees the floor draw them: tags,
+// the room's label, a paper plane for an @mention.
 import { expect, test, type Page } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 const projectId = "notes-app";
 
-type FakeEngine = { step(count?: number): void; setScenario(scenario: "empty" | "awaiting" | "running" | "done"): void };
+type FakeEngine = {
+	step(count?: number): void;
+	setScenario(scenario: "empty" | "awaiting" | "running" | "done"): void;
+	listJobs(projectId: string): Promise<Array<{ id: string }>>;
+	getRoom(jobId: string): Promise<Array<{ author: { kind: string }; mentions: string[] }>>;
+};
 
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
@@ -22,8 +28,8 @@ async function setup(page: Page) {
 	}));
 }
 
-/** Runs a call on the fake engine once the page has loaded it. */
-async function fake(page: Page, call: (engine: FakeEngine) => void): Promise<void> {
+/** Runs a call on the fake engine once the page has loaded it; the call runs in the page, so it reads nothing from the spec's scope. */
+async function fake(page: Page, call: (engine: FakeEngine) => void | Promise<void>): Promise<void> {
 	await page.waitForFunction(() => "__aoCrewFake" in window);
 	await page.evaluate(`(${call.toString()})(window.__aoCrewFake)`);
 }
@@ -75,6 +81,16 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await page.goto(`/#/projects/${projectId}/studio`);
 	await fake(page, (engine) => engine.setScenario("running"));
 	await expect(people).toContainText("at their desk for");
+	// A member's @mention flies as a paper plane.
+	await fake(page, async (engine) => {
+		const [job] = await engine.listJobs("notes-app");
+		for (let beat = 0; beat < 15; beat++) {
+			const newest = (await engine.getRoom(job.id)).at(-1);
+			if (newest?.author.kind === "member" && newest.mentions.length > 0) return;
+			engine.step();
+		}
+	});
+	await stage.locator("[data-floor-plane]").waitFor({ state: "attached", timeout: 15_000 });
 	await page.locator("body").press("Escape");
 	await expect(studio).toBeHidden();
 	await expect(page).toHaveURL(/#\/projects\/notes-app$/);

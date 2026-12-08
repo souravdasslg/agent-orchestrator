@@ -3,13 +3,13 @@
 // table, everyone else as a card where they stand, and the big screen's two
 // sizes.
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { dash, floorMember, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
-import { ISLAND_SLOTS, layoutFloor } from "../../../lib/studio/floor-layout";
+import { dash, fixed, floorMember, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
 import type { MomentPerson } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob } from "../../../test/studio-fixtures";
-import { drawFloor, islandsShown } from "./floor-pieces";
+import { drawFloor, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -103,5 +103,25 @@ describe("the floor's drawing", () => {
 		// An upright plane along gx stands at its gy, which is its offset.
 		expect(sitter?.at?.[1]).toBeGreaterThan(far?.plane.offset ?? Infinity);
 		expect(sitter?.at?.[1]).toBeLessThan(table?.plane.offset ?? -Infinity);
+	});
+
+	it("flies a plane along the boards' arc, nose along its path, its trail drawn up to it", () => {
+		// The boards' arc: 70 px over the higher end; halfway along it the plane points 11° down.
+		const plane = paperPlane([100, 200], [300, 240], 0.5);
+		expect(plane).toContain('d="M100.0 200.0 Q200.0 130.0 300.0 240.0"');
+		expect(plane).toContain('stroke-dashoffset="50.0"');
+		expect(plane).toContain('transform="translate(200.0 175.0) rotate(11)"');
+	});
+
+	it("draws planes over the name tags, a call to the sofa landing on its sitter as the boards aim it", () => {
+		const jobs = [darkModeJob()];
+		const floor = buildFloor(jobs, BOARD_CREW);
+		const people = still(floor);
+		const drawing = drawFloor({ floor, people, jobs, planes: [{ from: "captain", to: "reviewer", progress: 0.5 }] }, BOARD_CREW);
+		const sofa = people.find((person) => person.memberId === "reviewer")!.at;
+		const [x, y] = iso(sofa, SOFA_SEAT_Z);
+		expect(drawing.top).toContain(` ${fixed(x + 2, 1)} ${fixed(y - 40, 1)}"`);
+		expect(drawing.top).toContain('data-floor-plane="0.50"');
+		expect(drawing.front).not.toContain("data-floor-plane");
 	});
 });

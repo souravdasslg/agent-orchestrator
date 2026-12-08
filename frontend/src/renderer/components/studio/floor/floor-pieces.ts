@@ -1,25 +1,40 @@
 // Fork addition (Crew). What the Studio floor draws at one moment, in the
 // boards' painter's order: the SVG behind everyone, the pieces among the crew
-// (each in the plane it stands in), and the SVG in front of everyone. The
+// (each in the plane it stands in), the SVG in front of everyone, and the
+// paper planes in flight over it all, name tags included. The
 // fixed art is the boards' own (floor-art.json, written by the boards'
 // generator); people and islands are drawn by floor-draw.ts, a port of the
 // boards' drawing.
 import art from "../../../lib/studio/floor-art.json";
 import {
-	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, wallBoard, type WallSticky,
+	BOOK, CLIPBOARD, dash, fixed, type FloorMember, floorMember, PAPER, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
+import { deskSeat, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, type Pose, ROOM, samePoint } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, StickyColumn } from "../../../lib/studio/floor-model";
-import type { MomentPerson } from "../../../lib/studio/floor-player";
+import type { Moment, MomentPerson } from "../../../lib/studio/floor-player";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
-import { SOFA_SEAT_Z } from "./FloorOverlay";
 import { alongGx, alongGy, card } from "./floor-stage";
 
 export interface FloorDrawing {
 	back: string;
 	pieces: FloorPiece[];
 	front: string;
+	/** Over the name tags: the paper planes in flight. */
+	top: string;
+}
+
+/** How high a sofa seat is, in board px: the boards seat sofa members on it. */
+export const SOFA_SEAT_Z = 15;
+
+/** The bottom middle of a member's name tag, in board px: over their head, and on the sofa a little higher, as the boards place it. */
+export function headTop(at: GridPoint, pose: Pose): GridPoint {
+	if (pose === "sit" && onSofa(at)) {
+		const [x, y] = iso(at, SOFA_SEAT_Z);
+		return [x, y - 80];
+	}
+	const [x, y] = iso(at);
+	return [x, y - (pose === "stand" ? 18 : 0) - 54 - 13];
 }
 
 /** The floor at one moment: the floor it moves to, the one it leaves while the move plays, and where everyone is. */
@@ -35,6 +50,8 @@ export interface FloorView {
 	kickoff?: string;
 	/** The project's jobs, for their titles and plans. */
 	jobs: readonly CrewJob[];
+	/** Paper planes in the air. */
+	planes?: Moment["planes"];
 }
 
 /** How far behind a row of chairs its plane stands: a chair's back is behind the one sitting in it. */
@@ -70,6 +87,14 @@ const FITS = {
 	roomStep: { width: 42, px: 9, weight: 600 },
 } as const;
 const FONT = '-apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
+/**
+ * How high a paper plane arcs over the line between two heads, in board px.
+ * The boards arc theirs 60 to 95 px for their few throws; the floor uses one
+ * height for every throw.
+ */
+const PLANE_LIFT = 70;
+/** The boards' paper plane, nose along +x. */
+const PLANE = `<path d="M-10 -6 L11 0 L-10 6 L-6 0 Z" fill="${PAPER}"></path><path d="M-6 0 L11 0 L-10 6 Z" fill="#d9d3c4"></path>`;
 let measurer: CanvasRenderingContext2D | null | undefined;
 
 /** A title cut with an ellipsis to fit its frame, measured in the drawing's own type. */
@@ -156,7 +181,44 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			front.yourChair,
 			front.plant,
 		].join(""),
+		top: (view.planes ?? []).map(({ from, to, progress }) => {
+			const thrower = where.get(from);
+			const catcher = where.get(to);
+			return thrower && catcher ? paperPlane(throwsFrom(thrower), landsOn(catcher), progress) : "";
+		}).join(""),
 	};
+}
+
+/** Where a thrown plane starts, in board px: just under the thrower's tag, as the boards throw one. */
+function throwsFrom({ at, pose }: MomentPerson): GridPoint {
+	const [x, y] = headTop(at, pose);
+	return [x + 12, y + 30];
+}
+
+/** Where a plane lands on its catcher, in board px: on the head, or on someone on the sofa a little lower, as the boards aim one. */
+function landsOn({ at, pose }: MomentPerson): GridPoint {
+	if (pose === "sit" && onSofa(at)) {
+		const [x, y] = iso(at, SOFA_SEAT_Z);
+		return [x + 2, y - 40];
+	}
+	const [x, y] = headTop(at, pose);
+	return [x + 2, y + 34];
+}
+
+/**
+ * A paper plane `progress` of the way (0 to 1) along its arc between two
+ * board points, nose along its path, its trail drawn up to it: the boards'
+ * flight.
+ */
+export function paperPlane(start: GridPoint, end: GridPoint, progress: number): string {
+	const control: GridPoint = [(start[0] + end[0]) / 2, Math.min(start[1], end[1]) - PLANE_LIFT];
+	const t = Math.min(1, Math.max(0, progress));
+	const along = (axis: 0 | 1) => (1 - t) ** 2 * start[axis] + 2 * (1 - t) * t * control[axis] + t * t * end[axis];
+	const slope = (axis: 0 | 1) => 2 * (1 - t) * (control[axis] - start[axis]) + 2 * t * (end[axis] - control[axis]);
+	const angle = (Math.atan2(slope(1), slope(0)) * 180) / Math.PI;
+	const at = (point: GridPoint) => `${fixed(point[0], 1)} ${fixed(point[1], 1)}`;
+	return `<path d="M${at(start)} Q${at(control)} ${at(end)}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${fixed(100 * (1 - t), 1)}" fill="none" stroke="${PAPER}" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"></path>`
+		+ `<g transform="translate(${at([along(0), along(1)])}) rotate(${fixed(angle, 0)})" data-floor-plane="${fixed(t, 2)}">${PLANE}</g>`;
 }
 
 /** The task wall: the first island's tasks as stickies in their owners' colours, under to do, doing and done. */

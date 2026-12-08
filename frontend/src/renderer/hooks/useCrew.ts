@@ -1,9 +1,9 @@
 // Fork addition (Crew). Queries and actions for the Crew screens. They poll
 // until the daemon has a live crew event to invalidate them with.
-import { type QueryClient, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type QueryObserverResult, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
-import type { CrewMember } from "../types/crew";
+import type { CrewMember, CrewRoomMessage } from "../types/crew";
 import type { WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, useCrewClient } from "../lib/crew/crew-client";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
@@ -60,15 +60,22 @@ export function useCrewJobs(projectId: string, enabled = true) {
 	});
 }
 
+function roomQuery(jobs: CrewJobsClient | undefined, jobId: string) {
+	return queryOptions({ queryKey: crewKey("room", jobId), queryFn: jobs ? () => jobs.getRoom(jobId) : skipToken, ...polled(1_500) });
+}
+
 /** The room keeps polling after the job is done: replies to the user's @mentions still arrive. */
 export function useCrewRoom(jobId: string) {
-	const jobs = useJobsClient(true);
-	return useQuery({
-		queryKey: crewKey("room", jobId),
-		queryFn: jobs ? () => jobs.getRoom(jobId) : skipToken,
-		...polled(1_500),
-	});
+	return useQuery(roomQuery(useJobsClient(true), jobId));
 }
+
+/** Several jobs' rooms, in the order asked: each one's messages, or undefined until it has loaded. */
+export function useCrewRooms(jobIds: readonly string[]): ReadonlyArray<CrewRoomMessage[] | undefined> {
+	const jobs = useJobsClient(true);
+	return useQueries({ queries: jobIds.map((jobId) => roomQuery(jobs, jobId)), combine: roomMessages });
+}
+
+const roomMessages = (results: ReadonlyArray<QueryObserverResult<CrewRoomMessage[]>>) => results.map((result) => result.data);
 
 /** The helpers in the project's .claude/agents, read when the import list opens. */
 export function useCrewAgentFiles(projectId: string, enabled: boolean) {

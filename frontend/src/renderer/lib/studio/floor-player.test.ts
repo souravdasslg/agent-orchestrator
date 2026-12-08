@@ -1,19 +1,19 @@
 // Fork addition (Crew). The director's queue played over time: walks at the
 // boards' pace, one action per member at a time, islands up and gone in order.
 import { describe, expect, it } from "vitest";
-import type { CrewJob } from "../../types/crew";
-import { BOARD_CREW, darkModeJob, floorJob } from "../../test/studio-fixtures";
+import type { CrewJob, CrewRoomMessage } from "../../types/crew";
+import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, floorJob } from "../../test/studio-fixtures";
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
 import { along, BOB, MOMENT_S, momentAt, play, STEP_S } from "./floor-player";
 
-/** The playback between a crew's jobs before and after. */
-function playback(before: CrewJob[], after: CrewJob[]) {
+/** The playback between a crew's jobs before and after, with the room messages posted in between. */
+function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage[] = []) {
 	const previous = buildFloor(before, BOARD_CREW);
 	const next = buildFloor(after, BOARD_CREW, previous);
 	const shown = layoutFloor(previous);
-	const actions = direct({ previous, next, shown, jobs: after, messages: [], still: false });
+	const actions = direct({ previous, next, shown, jobs: after, messages, still: false });
 	return play(actions, shown, layoutFloor(next, shown));
 }
 
@@ -86,5 +86,18 @@ describe("the floor's player", () => {
 		expect(along(route, 1)).toEqual([1, 0]);
 		expect(along(route, 3.5)).toEqual([2, 1.5]);
 		expect(along(route, 9)).toEqual([2, 3]);
+	});
+
+	it("flies the Captain's call to the sofa, and walks the Reviewer only once it has landed (called last)", () => {
+		const call: CrewRoomMessage = {
+			id: "call", jobId: "dark-mode", sequence: 1, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId: "captain" }, kind: "post", text: "Reviewer, you're up.", mentions: ["reviewer"],
+		};
+		const played = playback([darkModeBeforeCall], [darkModeCalled], [call]);
+		const reviewer = (t: number) => momentAt(played, t).people.get("reviewer");
+		const sofa = reviewer(0)?.at;
+		expect(momentAt(played, MOMENT_S.plane / 2).planes).toEqual([{ from: "captain", to: "reviewer", progress: 0.5 }]);
+		expect(reviewer(MOMENT_S.plane / 2)).toMatchObject({ at: sofa, walking: false });
+		expect(momentAt(played, MOMENT_S.plane + 0.3).planes).toEqual([]);
+		expect(reviewer(MOMENT_S.plane + 0.3)?.walking).toBe(true);
 	});
 });
