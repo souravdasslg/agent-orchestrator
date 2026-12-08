@@ -228,6 +228,25 @@ describe("the floor's drawing", () => {
 		expect(drawing.pieces.find((piece) => piece.key === "island-dark-mode")?.opacity).toBe(0.4);
 	});
 
+	it("puts a kicked-off plan up row by row and holds back the pen, the typing and the first step until work starts", () => {
+		const plan = { summary: "Dark mode", steps: ["Tokens", "Switch", "Tests"] };
+		const job = darkModeJob({}, { plan });
+		const floor = buildFloor([job], BOARD_CREW);
+		const view = { floor, previous: floor, people: still(floor), jobs: [job], kickoff: "dark-mode", rows: [1, 0.5, 0] };
+		const waiting = drawFloor({ ...view, waiting: new Set(["dark-mode"]) }, BOARD_CREW);
+		expect(waiting.back).toContain('class="sf-row0">');
+		expect(waiting.back).toContain('class="sf-row1" opacity="0.500">');
+		expect(waiting.back).not.toContain("sf-row2");
+		expect(waiting.back).not.toContain("sf-now");
+		const island = (drawing: typeof waiting) => drawing.pieces.find((piece) => piece.key === "island-dark-mode")!.svg;
+		expect(island(waiting)).not.toContain(penObject());
+		expect(island(waiting)).not.toContain("fl-type");
+		const working = drawFloor(view, BOARD_CREW);
+		expect(working.back).toContain("sf-now");
+		expect(island(working)).toContain(penObject());
+		expect(island(working)).toContain("fl-type");
+	});
+
 	it("celebrates a ship as Floor-Shipped does: the island's crew jump on the floor's clock, and its row on the held big screen reads Shipped a moment later", () => {
 		const before = buildFloor([exportCsvRunning], BOARD_CREW);
 		const after = buildFloor([exportCsvShipped], BOARD_CREW, before);

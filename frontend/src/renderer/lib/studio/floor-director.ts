@@ -8,10 +8,10 @@
 // table from the islands then standing (foosballOut). A hidden window or
 // reduced motion plays nothing: the floor simply shows the new moment.
 import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
+import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, ROOM, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
 import type { FloorIsland, FloorModel, FloorPlace } from "./floor-model";
 import { obstaclesFor, route, type Rect } from "./floor-paths";
-import { BACK } from "./floor-player";
+import { BACK, KICKOFF_ROW2, kickoffTiming } from "./floor-player";
 
 export type SceneAction =
 	/**
@@ -25,8 +25,14 @@ export type SceneAction =
 	| { kind: "islandGone"; jobId: string; actors: string[] }
 	/** A running job's island goes up with no kickoff (where one has just gone, after it), before its crew walks over. */
 	| { kind: "islandUp"; jobId: string; actors: string[] }
-	/** The user said yes: the job's island goes up and the plan goes up on the room's screen before the crew walks out. */
-	| { kind: "kickoff"; jobId: string; actors: string[] }
+	/**
+	 * The user said yes: the plan goes up on the room's screen row by row,
+	 * then the room walks out one by one, whoever presents first, the table in
+	 * seat order. slot: where the island goes up; rows: the plan's steps;
+	 * table: who walks out from the table; holder: who will hold the pen (work
+	 * starts once they sit).
+	 */
+	| { kind: "kickoff"; jobId: string; slot: number; rows: number; table: string[]; holder?: string; actors: string[] }
 	/** A member walks to their new place along the route; with a wait, they stay put that many seconds first, to set off one after another as the boards stagger them. */
 	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[]; wait?: number }
 	/** A member is at their new place with no walk: no board walks between those places. */
@@ -93,10 +99,34 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 		actions.push({ kind: "shipped", jobId: island.jobId, slot: island.slot, seats, actors: island.actors });
 	}
 
-	// The room's job now has an island: the island and the plan go up, then the room walks out.
+	// The room's job now has an island: it goes up at the yes, and the plan goes up on the room's screen.
 	const room = previous.room;
-	const kickedOff = room && next.islands.some((island) => island.jobId === room.jobId) ? room.jobId : undefined;
-	if (room && kickedOff) actions.push({ kind: "kickoff", jobId: kickedOff, actors: [...(room.presenter ? [room.presenter] : []), ...room.table] });
+	const kickedIsland = room ? next.islands.find((island) => island.jobId === room.jobId) : undefined;
+	const kickedOff = kickedIsland?.jobId;
+	// In the first row, as on Floor-Kickoff, the Captain files in from your desk to present the plan before anyone
+	// walks out; further back, as on Edge-Kickoff-Row2, it walks over from your desk a moment after the yes.
+	const captainId = kickedIsland?.head?.memberId;
+	const captainFrom = captainId ? before.get(captainId) : undefined;
+	const filesIn = !!kickedIsland && kickedIsland.slot === 0 && !!captainId && !room?.presenter
+		&& previous.people.some((person) => person.memberId === captainId && person.place.kind === "yourDesk");
+	const presentAt: GridPoint = [ROOM.present[0], ROOM.present[1]];
+	// In along Your Yes's route, backwards (the route out of the room, as that board walks it).
+	const fileIn = filesIn && captainFrom ? route(presentAt, captainFrom, obstacles)?.reverse() : undefined;
+	const presenter = fileIn ? captainId : room?.presenter;
+	if (room && kickedIsland) {
+		actions.push({ kind: "islandUp", jobId: kickedIsland.jobId, actors: [] });
+		if (fileIn && captainId) actions.push({ kind: "walk", memberId: captainId, path: fileIn, to: { kind: "room", jobId: room.jobId, at: "screen" }, actors: [captainId] });
+		const job = jobs.find((candidate) => candidate.id === kickedIsland.jobId);
+		actions.push({
+			kind: "kickoff",
+			jobId: kickedIsland.jobId,
+			slot: kickedIsland.slot,
+			rows: job?.plan?.steps.length ?? 0,
+			table: room.table,
+			...(kickedIsland.pen ? { holder: kickedIsland.pen } : {}),
+			actors: [...(presenter ? [presenter] : []), ...room.table],
+		});
+	}
 
 	// Islands that came up without a kickoff wait for any island that stood in their place to go; their crews move after them.
 	const up = next.islands.filter((island) => !stands(previous, island) && island.jobId !== kickedOff).map((island) => ({
@@ -121,6 +151,23 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 		moves.set(memberId, path
 			? { kind: "walk", memberId, path, to: person.place, actors: [memberId] }
 			: { kind: "arrive", memberId, to: person.place, actors: [memberId] });
+	}
+	// A kickoff's room walks out one after another: whoever presents first (from the room's screen), then the table
+	// in the island's seat order. A Captain still at your desk sets off a moment after the yes.
+	if (kickedIsland) {
+		const { outGap } = kickoffTiming(kickedIsland.slot);
+		const seatOrder = [kickedIsland.head?.memberId, ...kickedIsland.desks.map((desk) => desk.memberId)];
+		const table = [...(room?.table ?? [])].sort((a, b) => seatOrder.indexOf(a) - seatOrder.indexOf(b));
+		const out = [...(presenter ? [presenter] : []), ...table].filter((memberId) => moves.get(memberId)?.kind === "walk");
+		out.forEach((memberId, index) => {
+			const move = moves.get(memberId);
+			const end = after.get(memberId);
+			if (move?.kind !== "walk") return;
+			const path = memberId === presenter && fileIn && end ? (route(presentAt, end, obstacles) ?? move.path) : move.path;
+			moves.set(memberId, { ...move, path, ...(index > 0 ? { wait: index * outGap } : {}) });
+		});
+		const captainMove = captainId ? moves.get(captainId) : undefined;
+		if (captainId && captainMove?.kind === "walk" && !out.includes(captainId)) moves.set(captainId, { ...captainMove, wait: KICKOFF_ROW2.captainAfterYes });
 	}
 	// A shipped island's crew walk back to their other jobs one after another, in seat order, as on Edge-Back.
 	for (const island of gone) {

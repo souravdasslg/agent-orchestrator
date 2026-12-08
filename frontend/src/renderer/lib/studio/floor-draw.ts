@@ -739,18 +739,22 @@ export interface PlanStep {
  * The approved plan on the meeting room's screen, a row per step with its
  * owner's face, and the first step's bar pulsing: underway. Its groups carry
  * the classes <a>-row0.. and <a>-now that the kickoff board fades in; with no
- * styles for them, every row shows. Four steps fill the screen.
+ * styles for them, every row shows. Four steps fill the screen. rows: how
+ * much each row shows (0 to 1) while they go up; underway: whether the first
+ * step's bar shows yet.
  */
-export function roomSteps(a: string, title: string, steps: readonly PlanStep[], { captain = BOARD_CAPTAIN }: { captain?: FloorMember } = {}): string {
+export function roomSteps(a: string, title: string, steps: readonly PlanStep[], { captain = BOARD_CAPTAIN, rows, underway = true }: { captain?: FloorMember; rows?: readonly number[]; underway?: boolean } = {}): string {
 	const bx = 72;
 	const bw = ROOM_SCREEN_WIDTH - bx - 12;
 	const out = [`<g transform="translate(12 10)">${head(captain, 4, 4, 0.62)}</g><text x="24" y="18" font-size="10" font-weight="700" fill="${FG}">${escapeXml(title)}</text>`];
 	steps.forEach(({ member, title: word }, i) => {
 		const y = 32 + i * 13;
-		out.push(`<g class="${a}-row${i}">${head(member, 15, y - 3.5, 0.6)}<text x="26" y="${y}" font-size="9" font-weight="600" fill="${FG}">${escapeXml(word)}</text>`
+		const shows = rows?.[i] ?? 1;
+		if (shows <= 0) return;
+		out.push(`<g class="${a}-row${i}"${shows < 1 ? ` opacity="${fixed(shows, 3)}"` : ""}>${head(member, 15, y - 3.5, 0.6)}<text x="26" y="${y}" font-size="9" font-weight="600" fill="${FG}">${escapeXml(word)}</text>`
 			+ `<rect x="${bx}" y="${y - 6}" width="${f1(bw)}" height="5" rx="2" fill="${SEG.todo}"></rect></g>`);
 	});
-	out.push(`<g class="${a}-now"><rect class="${a}-segnow" x="${bx}" y="26" width="${f1(bw)}" height="5" rx="2" fill="${BLUE}"></rect></g>`);
+	if (underway) out.push(`<g class="${a}-now"><rect class="${a}-segnow" x="${bx}" y="26" width="${f1(bw)}" height="5" rx="2" fill="${BLUE}"></rect></g>`);
 	return out.join("");
 }
 

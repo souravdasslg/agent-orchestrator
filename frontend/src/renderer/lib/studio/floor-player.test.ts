@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
-import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob } from "../../test/studio-fixtures";
+import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob } from "../../test/studio-fixtures";
+import boards from "./floor-boards.json";
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
@@ -20,6 +21,7 @@ function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage
 	return play(actions, shown, layoutFloor(next, shown));
 }
 
+const path = (points: ReadonlyArray<readonly number[]>): GridPoint[] => points.map(([x, y]) => [x, y]);
 const cells = (path: readonly GridPoint[]) => path.slice(1).reduce((sum, point, i) => sum + distance(path[i], point), 0);
 
 describe("the floor's player", () => {
@@ -60,18 +62,89 @@ describe("the floor's player", () => {
 		}
 	});
 
-	it("puts the island up at the yes and walks the crew out together once the plan is up (kickoff)", () => {
-		const before = [floorJob("dark-mode", "planning", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle" })];
-		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" })];
+	it("puts the plan up row by row, then walks the room out one by one, the presenter first, and starts work a while after the pen's holder sits (Floor-Kickoff)", () => {
+		const plan = { summary: "Dark mode", steps: ["Tokens", "Switch", "Tests", "Review"] };
+		const before = [floorJob("dark-mode", "planning", 1, { captain: "working", pm: "working", designer: "idle", builder: "idle", qa: "idle" }, { plan })];
+		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", plan })];
 		const played = playback(before, after);
-		const [kickoff, ...walks] = played.timeline;
-		expect(kickoff).toMatchObject({ action: { kind: "kickoff" }, start: 0, end: MOMENT_S.kickoff });
-		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
-		expect(walks).toHaveLength(5);
-		for (const walk of walks) expect(walk.start).toBe(MOMENT_S.kickoff);
-		// Before the walks start, everyone is still in the room.
-		const inRoom = momentAt(played, MOMENT_S.kickoff / 2);
+		const [up, kickoff, ...walks] = played.timeline;
+		// The island fades up at the yes, as on Edge-Kickoff-Row2 (Floor-Kickoff's stands from the start).
+		expect(up).toMatchObject({ action: { kind: "islandUp" }, start: 0 });
+		expect(up.end).toBeCloseTo(0.6, 6);
+		expect(momentAt(played, 0.4).fade.get("dark-mode")).toBeCloseTo(0.5, 6);
+		// Floor-Kickoff: rows 0.88 s apart from 0.9306 s, each fading in over 0.22 s; the first one out 1.76 s after the last row.
+		expect(art.moments.kickoff).toMatchObject({ rowsAfterIn: 0.9306, rowGap: 0.88, rowFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354 });
+		expect(kickoff).toMatchObject({ action: { kind: "kickoff", rows: 4 }, start: 0 });
+		expect(kickoff.end).toBeCloseTo(0.9306 + 3 * 0.88 + 1.76, 6);
+		expect(momentAt(played, 0.9).rows).toEqual([0, 0, 0, 0]);
+		expect(momentAt(played, 0.9306 + 0.88 + 0.11).rows).toEqual([1, expect.closeTo(0.5, 6), 0, 0]);
+		// Out one by one, 0.99 s apart: the Captain from the room's screen, then the table in seat order.
+		expect(walks.map(({ action }) => action.kind === "walk" && action.memberId)).toEqual(["captain", "pm", "designer", "builder", "qa"]);
+		walks.forEach((walk, index) => expect(walk.start).toBeCloseTo(kickoff.end + index * 0.99, 6));
+		// Tags hide while the table walks; the Captain's rides along.
+		const walking = momentAt(played, walks[2].start + 0.1);
+		expect([...walking.untagged].sort()).toEqual(["designer", "pm"]);
+		// Before anyone walks out, everyone is still in the room.
+		const inRoom = momentAt(played, kickoff.end - 0.01);
 		for (const person of played.before.people) expect(inRoom.people.get(person.memberId)?.at).toEqual(person.at);
+		// Work (the pen, typing, the first step underway) starts 2.4354 s after the Designer sits.
+		const designer = walks[2];
+		expect(momentAt(played, designer.end + 2.43).waiting.has("dark-mode")).toBe(true);
+		expect(momentAt(played, designer.end + 2.44).waiting.has("dark-mode")).toBe(false);
+		expect(played.length).toBeGreaterThanOrEqual(designer.end + 2.4354);
+		// The room's screen clears 0.4 s after the last one sits.
+		const last = Math.max(...walks.map(({ end }) => end));
+		expect(momentAt(played, last + 0.39).kickoff).toBe("dark-mode");
+		expect(momentAt(played, last + 0.41).kickoff).toBeUndefined();
+	});
+
+	it("files the Captain in from your desk to present the plan before the room walks out, in the first row (Floor-Kickoff)", () => {
+		const plan = { summary: "Dark mode", steps: ["Tokens", "Switch"] };
+		const before = [floorJob("dark-mode", "awaiting_approval", 1, { captain: "waiting", pm: "idle", designer: "idle", builder: "idle", qa: "idle" }, { plan })];
+		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", plan })];
+		const played = playback(before, after);
+		const walks = played.timeline.filter(({ action }) => action.kind === "walk" && action.memberId === "captain");
+		const kickoff = played.timeline.find(({ action }) => action.kind === "kickoff")!;
+		expect(walks).toHaveLength(2);
+		const [fileIn, out] = walks;
+		const present: [number, number] = [boards.room.present[0], boards.room.present[1]];
+		// In along Your Yes's route, backwards; the rows go up once it is in; out first, from the room's screen.
+		if (fileIn.action.kind !== "walk" || out.action.kind !== "walk") throw new Error("expected two walks");
+		const yourYes = [...path(boards.routes.yourYes)].reverse();
+		expect([fileIn.action.path[0], fileIn.action.path.at(-1)]).toEqual([yourYes[0], yourYes.at(-1)]);
+		expect(cells(fileIn.action.path)).toBeCloseTo(cells(yourYes), 6);
+		expect(fileIn.start).toBe(0);
+		expect(kickoff.start).toBeCloseTo(fileIn.end, 6);
+		expect(out.start).toBeCloseTo(kickoff.end, 6);
+		expect(out.action.path[0]).toEqual(present);
+		// Between the two walks it stands at the room's screen.
+		expect(momentAt(played, (fileIn.end + out.start) / 2).people.get("captain")).toMatchObject({ at: present, pose: "stand", walking: false });
+		expect(momentAt(played, 0.01).people.get("captain")?.walking).toBe(true);
+	});
+
+	it("walks the Captain over from your desk a moment after the yes and the room out once the plan is up, then starts work a moment after the pen's holder sits (Edge-Kickoff-Row2)", () => {
+		const plan = { summary: "Export CSV", steps: ["Columns", "Export", "Tests"] };
+		const played = playback([{ ...exportCsvWaiting, plan }, darkModeJob()], [{ ...exportCsvKicked, plan }, darkModeJob()], [], DEFAULT_CREW);
+		const kickoff = played.timeline.find(({ action }) => action.kind === "kickoff")!;
+		const walk = (memberId: string) => played.timeline.find(({ action }) => action.kind === "walk" && action.memberId === memberId)!;
+		expect(art.moments.kickoffRow2).toMatchObject({ islandAfterYes: 0.2, islandFade: 0.4, rowsAfterYes: 0.2, rowGap: 0.5, captainAfterYes: 1, outAfterRows: 1.2, outGap: 1.1, workAfterHolder: 0.3, screenAfterLast: 0.4 });
+		// Edge-Kickoff-Row2: the Captain at 1.0 s, the Designer at 2.4 s, QA at 3.5 s.
+		expect(walk("captain").start).toBeCloseTo(1.0, 6);
+		expect(kickoff.end).toBeCloseTo(2.4, 6);
+		expect(walk("designer").start).toBeCloseTo(2.4, 6);
+		expect(walk("qa").start).toBeCloseTo(3.5, 6);
+		// Rows at 0.2, 0.7 and 1.2 s, each over 0.2 s.
+		expect(momentAt(played, 0.8).rows).toEqual([1, expect.closeTo(0.5, 6), 0]);
+		// The island and the foosball table fade 0.2 to 0.6 s after the yes.
+		expect(momentAt(played, 0.1).fade.get("export-csv")).toBe(0);
+		expect(momentAt(played, 0.4).fade.get("export-csv")).toBeCloseTo(0.5, 6);
+		expect(momentAt(played, 0.61).fade.has("export-csv")).toBe(false);
+		// The walkers' tags hide from standing up until they sit; the Captain's rides along.
+		expect(momentAt(played, walk("designer").start + 0.1).untagged).toEqual(new Set(["designer"]));
+		expect(momentAt(played, walk("designer").end).untagged.has("designer")).toBe(false);
+		// The Designer's pen: 0.3 s after it sits.
+		expect(momentAt(played, walk("designer").end + 0.29).waiting.has("export-csv")).toBe(true);
+		expect(momentAt(played, walk("designer").end + 0.31).waiting.has("export-csv")).toBe(false);
 	});
 
 	it("carries the pen as Pass the Pen does: there, a hold, the pen set down, a wait, and back the same way (passing the pen)", () => {

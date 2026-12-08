@@ -55,6 +55,10 @@ export interface FloorView {
 	shipped?: Moment["shipped"];
 	/** Shipped jobs whose island is still up, with the seconds since they shipped. */
 	shipping?: Moment["shipping"];
+	/** How much each row of the kicked-off plan shows on the room's screen. */
+	rows?: Moment["rows"];
+	/** Kicked-off jobs whose work hasn't started. */
+	waiting?: Moment["waiting"];
 	/** Members jumping at a shipped island: when it shipped, in seconds into the playback, and their place in its seat order. */
 	jumps?: Moment["jumps"];
 	/** When the playback started, in seconds on the floor's clock: a jump runs on that clock. */
@@ -141,7 +145,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
 	const screen = shipFloor
 		? bigScreen(shipFloor, byId, shipped)
-		: handover === undefined ? bigScreen(floor, byId) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
+		: handover === undefined ? bigScreen(floor, byId, new Set(), view.waiting) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
 	const islands: FloorPiece[] = shown.map((island) => {
 		const { corner, edge } = ISLAND_SLOTS[island.slot];
 		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
@@ -150,12 +154,13 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 		for (const memberId of here) seated.add(memberId);
 		if (headHere && island.head) seated.add(island.head.memberId);
 		const passing = view.pens?.get(island.jobId);
+		const waits = view.waiting?.has(island.jobId) ?? false;
 		const svg = seatIsland(ART, [corner, edge], island.desks.flatMap((desk) => byId.get(desk.memberId) ?? []), {
 			here,
-			typing: here.filter((memberId) => places.get(memberId)?.state === "working"),
+			typing: waits ? [] : here.filter((memberId) => places.get(memberId)?.state === "working"),
 			head: island.head ? (headHere ? "here" : "away") : null,
 			empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
-			pen: passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null),
+			pen: waits ? null : passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null),
 			pool: island.slot === 0,
 			...(captain ? { captain } : {}),
 			moves: jumpsAt(island, view),
@@ -391,9 +396,11 @@ function crossfade(from: string, to: string, k: number): string {
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */
-function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, shipped: ReadonlySet<string> = new Set()): string {
+function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, shipped: ReadonlySet<string> = new Set(), waiting?: ReadonlySet<string>): string {
 	if (floor.screen.length === 0) return art.back.quietScreen;
 	const facesOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+	// A kicked-off job whose work hasn't started has every step still to do.
+	floor = waiting?.size ? { ...floor, screen: floor.screen.map((row) => (waiting.has(row.jobId) ? { ...row, steps: row.steps.map(() => "todo" as const) } : row)) } : floor;
 	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
 		return dash(ART, floor.screen.map((row): ScreenRow => ({
 			faces: facesOf(row.faces),
@@ -407,7 +414,7 @@ function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, sh
 }
 
 /** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */
-function roomScreen({ floor, kickoff, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
+function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
 	const heads = captain ? { captain } : {};
 	const kicked = kickoff ? jobs.find((job) => job.id === kickoff) : undefined;
 	if (kicked) {
@@ -417,7 +424,7 @@ function roomScreen({ floor, kickoff, jobs }: FloorView, byId: ReadonlyMap<strin
 			const member = (owner ? byId.get(owner) : undefined) ?? captain;
 			return member ? [{ member, title: fit(title, FITS.roomStep) }] : [];
 		});
-		return roomSteps(ART, fit(kicked.title, FITS.roomTitle), steps, heads);
+		return roomSteps(ART, fit(kicked.title, FITS.roomTitle), steps, { ...heads, ...(rows ? { rows } : {}), underway: !waiting?.has(kicked.id) });
 	}
 	if (!floor.room) return "";
 	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);

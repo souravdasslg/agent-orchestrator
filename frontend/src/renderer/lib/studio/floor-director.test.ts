@@ -48,8 +48,9 @@ describe("the director", () => {
 		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer" })];
 		// The approval message may come with a later read of the room: the floors alone are enough.
 		const actions = play(BOARD_CREW, before, after);
-		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk", "walk", "walk"]);
-		expect(actions[0].actors).toEqual(["captain", "pm", "designer", "builder", "qa"]);
+		// The island goes up at the yes; the plan goes up with the room still in it.
+		expect(kinds(actions)).toEqual(["islandUp", "kickoff", "walk", "walk", "walk", "walk", "walk"]);
+		expect(actions[1].actors).toEqual(["captain", "pm", "designer", "builder", "qa"]);
 		const walks = walksOf(actions);
 		expect(walks.captain).toEqual(path(boards.routes.kickoff.captain));
 		for (const role of ["pm", "designer", "builder", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.kickoff[role]));
@@ -108,8 +109,8 @@ describe("the director on the edge boards", () => {
 
 	it("puts the island up at the yes and walks the room and the Captain to the second row, past the Builder holding Dark mode's pen (kickoff to the second row)", () => {
 		const actions = play(DEFAULT_CREW, [exportCsvWaiting, darkModeJob()], [exportCsvKicked, darkModeJob()]);
-		expect(kinds(actions)).toEqual(["kickoff", "walk", "walk", "walk"]);
-		expect(actions[0]).toMatchObject({ jobId: "export-csv", actors: ["designer", "qa"] });
+		expect(kinds(actions)).toEqual(["islandUp", "kickoff", "walk", "walk", "walk"]);
+		expect(actions[1]).toMatchObject({ jobId: "export-csv", slot: 3, table: ["designer", "qa"], holder: "designer", actors: ["designer", "qa"] });
 		const walks = walksOf(actions);
 		for (const role of ["captain", "designer", "qa"] as const) expect(walks[role]).toEqual(path(boards.routes.kickoffRow2[role]));
 		expect(walks.builder).toBeUndefined();
