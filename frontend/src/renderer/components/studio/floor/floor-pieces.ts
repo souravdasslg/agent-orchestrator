@@ -22,6 +22,7 @@ import { confettiFor, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt,
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
+import type { PlayedRule } from "./FloorArtLayer";
 import { byKey, lastOf } from "./floor-memo";
 import { jumpClass } from "./floor-layers";
 import { alongGx, alongGy, CARD } from "./floor-stage";
@@ -34,6 +35,16 @@ export interface FloorDrawing {
 	front: string;
 	/** Over the name tags: the paper planes in flight. */
 	top: string;
+	/** Over the planes: the confetti over each island just shipped. */
+	confetti: ConfettiBurst[];
+}
+
+/** Confetti over a shipped island: its pieces, drawn once, and the board's tracks that fly them, `at` of the way through the burst. */
+export interface ConfettiBurst {
+	jobId: string;
+	svg: string;
+	rules: readonly PlayedRule[];
+	at: number;
 }
 
 export { headTop, SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
@@ -250,13 +261,13 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 					const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
 					return paperPlane(start, end, progress, flight(start, end).lift);
 				}),
-				...[...(view.shipped ?? [])].map(([jobId, seconds]) => {
-					const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
-					return island ? confetti(island, seconds) : "";
-				}),
 			].join(""),
+			confetti: [...(view.shipped ?? [])].flatMap(([jobId, seconds]) => {
+				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
+				return island ? [confetti(island, seconds)] : [];
+			}),
 		};
-		return drawingNow([drawing.back, drawing.pieces, drawing.carried, drawing.front, drawing.top], () => drawing);
+		return drawingNow([drawing.back, drawing.pieces, drawing.carried, drawing.front, drawing.top, drawing.confetti.length > 0 ? drawing.confetti : undefined], () => drawing);
 	};
 }
 
@@ -329,23 +340,24 @@ export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefi
 	};
 }
 
+/** The board's tracks for a burst's pieces, one rule per piece (its class c<n> in the burst). */
+const burstRules = new Map<object, readonly PlayedRule[]>();
+
 /**
- * The confetti `seconds` after the ship, over the middle of the island, at
- * its front: in the first row Floor-Shipped's, centred between its first and
- * last desks as that board centres it; further back Edge-Back's, centred
- * between its corner and its last desk, as that one does.
+ * The confetti `seconds` after the ship: in the first row Floor-Shipped's,
+ * further back Edge-Back's, each from the origin its board bursts from
+ * (between the island's corner or first desk and its last desk, in front of
+ * its back edge).
  */
-export function confetti(island: FloorIsland, seconds: number): string {
+export function confetti(island: FloorIsland, seconds: number): ConfettiBurst {
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
-	const last = seatGx(corner, island.desks.length - 1);
-	const [x, y] = iso([((isFirstRow(island.slot) ? seatGx(corner, 0) : corner) + last) / 2, edge + ISLAND_FRONT], 30);
 	const burst = confettiFor(island.slot);
-	const p = seconds / burst.seconds;
-	const pieces = burst.pieces.map(({ shape, track }) => {
-		const opacity = valueAt(track, "opacity", p);
-		return opacity > 0 ? `<g style="transform: ${transformCss(valueAt(track, "transform", p))}; opacity: ${fixed(opacity, 3)}">${shape}</g>` : "";
-	});
-	return `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces.join("")}</g>`;
+	const { from, dy, z } = burst.origin;
+	const [x, y] = iso([((from === "corner" ? corner : seatGx(corner, 0)) + seatGx(corner, island.desks.length - 1)) / 2, edge + dy], z);
+	let rules = burstRules.get(burst);
+	if (!rules) burstRules.set(burst, (rules = burst.pieces.map(({ track }, index) => ({ selector: `.c${index}`, track }))));
+	const pieces = burst.pieces.map(({ shape }, index) => `<g class="c${index}">${shape}</g>`).join("");
+	return { jobId: island.jobId, svg: `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces}</g>`, rules, at: seconds / burst.seconds };
 }
 
 /**

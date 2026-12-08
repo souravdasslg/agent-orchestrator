@@ -5,10 +5,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
 import { dash, floorMember, penObject, penSpot, person, PLAN_HELD, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import { valueAt } from "../../../lib/studio/floor-keyframes";
 import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
-import { atRest, CONFETTI_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
+import { atRest, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
@@ -262,13 +263,21 @@ describe("the floor's drawing", () => {
 			const [x, y] = iso([(from + seatGx(corner, island.desks.length - 1)) / 2, edge + 0.55], 30);
 			return `translate(${fixed(x, 1)} ${fixed(y, 1)})`;
 		};
-		expect(confetti(first, 1)).toContain(middle(first, seatGx(ISLAND_SLOTS[0].corner, 0)));
-		expect(confetti(second, 1)).toContain(middle(second, ISLAND_SLOTS[second.slot].corner));
-		expect(confetti(first, 1).match(/<g style=/g)?.length).toBe(art.moments.confettiFirstRow.pieces.length);
-		expect(confetti(second, 1).match(/<g style=/g)?.length).toBe(art.moments.confetti.pieces.length);
+		expect(confetti(first, 1).svg).toContain(middle(first, seatGx(ISLAND_SLOTS[0].corner, 0)));
+		expect(confetti(second, 1).svg).toContain(middle(second, ISLAND_SLOTS[second.slot].corner));
+		// Each piece drawn once, with the board's own track to fly it by.
+		for (const [island, burst] of [[first, art.moments.confettiFirstRow], [second, art.moments.confetti]] as const) {
+			const { svg, rules } = confetti(island, 1);
+			expect(svg.match(/<g class="c\d+">/g)?.length).toBe(burst.pieces.length);
+			expect(rules.map((rule) => rule.track)).toEqual(burst.pieces.map((piece) => piece.track));
+			expect(rules.every((rule) => svg.includes(`<g class="${rule.selector.slice(1)}">`))).toBe(true);
+			// The same markup all through the burst: only how far through it is changes.
+			expect(confetti(island, 2).svg).toBe(svg);
+			expect(confetti(island, burst.seconds / 2).at).toBeCloseTo(0.5, 9);
+			// Landed: every piece has faded.
+			expect(rules.map((rule) => valueAt(rule.track, "opacity", 1))).toEqual(rules.map(() => 0));
+		}
 		expect([art.moments.confettiFirstRow.seconds, art.moments.confetti.seconds]).toEqual([3.1446, 5.5746]);
-		expect(confetti(first, art.moments.confettiFirstRow.seconds)).not.toContain("<g style=");
-		expect(confetti(second, CONFETTI_S)).not.toContain("<g style=");
 	});
 
 	it("carries a pen being passed on as Pass the Pen does: off the desks, from the giver's desk into their hand, then arcing onto the receiver's", () => {

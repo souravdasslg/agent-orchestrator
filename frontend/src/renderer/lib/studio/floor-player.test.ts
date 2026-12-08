@@ -9,7 +9,7 @@ import {
 } from "../../test/studio-fixtures";
 import type { GridPoint } from "./floor-layout";
 import art from "./floor-art.json";
-import { along, BOB, CONFETTI_S, length, MOMENT_S, momentAt, PEN, STEP_S } from "./floor-player";
+import { along, BOB, confettiFor, length, MOMENT_S, momentAt, PEN, STEP_S } from "./floor-player";
 import { flight } from "./floor-throws";
 
 /** The playback between jobs before and after (the boards' crew unless given), with the room messages posted in between. */
@@ -169,8 +169,11 @@ describe("the floor's player", () => {
 		const ship = played.timeline.find((timed) => timed.action.kind === "shipped")!;
 		expect(ship.end - ship.start).toBe(MOMENT_S.shipped);
 		expect(momentAt(played, ship.end + 1).shipped.get("export-csv")).toBeCloseTo(MOMENT_S.shipped + 1, 6);
-		expect(played.length).toBeGreaterThanOrEqual(ship.start + CONFETTI_S);
-		expect(momentAt(played, ship.start + CONFETTI_S).shipped.has("export-csv")).toBe(false);
+		// The confetti flies as long as its row's burst: it goes on falling while the crew leaves.
+		const flies = ship.action.kind === "shipped" ? confettiFor(ship.action.slot).seconds : Number.NaN;
+		expect(flies).toBeGreaterThan(MOMENT_S.shipped);
+		expect(played.length).toBeGreaterThanOrEqual(ship.start + flies);
+		expect(momentAt(played, ship.start + flies).shipped.has("export-csv")).toBe(false);
 	});
 
 	it("holds after the ship, walks the crew back one after another, then fades the island out once the last one sits (Edge-Back)", () => {

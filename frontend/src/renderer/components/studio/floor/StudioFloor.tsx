@@ -133,6 +133,9 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
 				<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
 			</div>
 			<ArtLayer inner={drawing.top} clock={clock} loops={false} />
+			{drawing.confetti.map(({ jobId, svg, rules, at }) => (
+				<ArtLayer key={jobId} inner={svg} clock={clock} loops={false} moment={{ rules, at }} />
+			))}
 			{planJob && card.opacity > 0 ? (
 				<div className="pointer-events-none" style={boardFrame(fit)}>
 					<PlanCard key={planJob.id} job={planJob} members={members} box={art.yes.card} style={card} onChange={() => onOpenRoom(planJob.id)} />

@@ -67,8 +67,6 @@ export const MOMENT_S = {
 	arrive: 0,
 	bell: art.yes.seconds,
 } as const;
-/** How long the confetti flies from the ship: it goes on falling while the crew leaves. Edge-Back's, for an island past the first row. */
-export const CONFETTI_S = art.moments.confetti.seconds;
 /**
  * Floor-Shipped, in seconds from the ship: everyone at the island jumps
  * twice (the head first, each desk's peaks a stagger after the one before),
