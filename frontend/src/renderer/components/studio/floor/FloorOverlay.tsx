@@ -2,12 +2,14 @@
 // as the floor boards draw it: a name tag over each member's head (status,
 // name, the pen while editing, "Called last" on standby), a member's face
 // faded over their chair at a job they are away from, each job's title over
-// its island or the room, and You at your desk.
+// its island or the room, You at your desk, and the crew's speech bubbles
+// over their tags (or beside them, where tags stack).
 // Placed in board px inside the floor's stage, which scales with the window.
 import { useTranslation } from "react-i18next";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
 import boards from "../../../lib/studio/floor-boards.json";
+import { type BubbleMoment, type BubbleNow, bubbleSpot, fitBubble, postStyle } from "../../../lib/studio/floor-bubbles";
 import { seatGx } from "../../../lib/studio/floor-draw";
 import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson } from "../../../lib/studio/floor-model";
@@ -36,9 +38,14 @@ interface FloorOverlayProps {
 	layout: FloorLayout;
 	jobs: readonly CrewJob[];
 	members: readonly CrewMember[];
+	/** The speech bubbles up now. */
+	bubbles?: readonly BubbleNow[];
 }
 
-export function FloorOverlay({ floor, layout, jobs, members }: FloorOverlayProps) {
+/** The moments' fixed words, by moment. */
+const MOMENT_WORDS = { bell: "studio.say.planReady", kickoff: "studio.say.kickoff", shipped: "studio.say.shipped" } as const satisfies Record<BubbleMoment, string>;
+
+export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: FloorOverlayProps) {
 	const { t } = useTranslation();
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const jobOf = (jobId: string) => jobs.find((job) => job.id === jobId);
@@ -74,6 +81,21 @@ export function FloorOverlay({ floor, layout, jobs, members }: FloorOverlayProps
 						)}
 						{person.standby && <span className="studio-tag-sub">{t("studio.calledLast")}</span>}
 						{person.next && <span className="studio-tag-sub">{t("studio.next")}</span>}
+					</div>
+				);
+			})}
+			{bubbles.map(({ memberId, says, opacity, scale }) => {
+				const member = byId.get(memberId);
+				const person = people.get(memberId);
+				const spot = layout.people.find((candidate) => candidate.memberId === memberId);
+				if (!member || !spot) return null;
+				const style = "post" in says ? postStyle(person?.place, spot.at, spot.pose) : "above";
+				const sub = person?.standby ? t("studio.calledLast") : person?.next ? t("studio.next") : undefined;
+				const { left, top, lead } = bubbleSpot(style, says, headTop(spot.at, spot.pose), { name: member.name, pen: !!person?.holdsPen, sub });
+				const words = "post" in says ? says.post : t(MOMENT_WORDS[says.moment]);
+				return (
+					<div key={`says-${memberId}`} className={style === "side" ? "studio-say" : "studio-bub"} style={{ left, top, opacity, transform: `${lead} ${scale}` }} data-floor-bubble={memberId}>
+						{fitBubble(words, style)}
 					</div>
 				);
 			})}

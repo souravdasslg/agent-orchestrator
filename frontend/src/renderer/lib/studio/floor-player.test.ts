@@ -23,7 +23,7 @@ describe("the floor's player", () => {
 	const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
 	const waiting = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
 
-	it("walks at the boards' pace, then rings the bell once the Captain is at your desk (your yes)", () => {
+	it("walks at the boards' pace, then rings the bell once the Captain is at your desk (your yes), counting from the arrival", () => {
 		const played = playback(planning, waiting);
 		const [walk, bell] = played.timeline;
 		if (walk.action.kind !== "walk") throw new Error("expected a walk first");
@@ -31,7 +31,9 @@ describe("the floor's player", () => {
 		expect(walk.end).toBeCloseTo(cells(walk.action.path) * STEP_S);
 		expect(bell).toMatchObject({ start: walk.end, end: walk.end + MOMENT_S.bell });
 		expect(played.length).toBe(bell.end);
-		expect(momentAt(played, walk.end - 0.01).bell).toBeUndefined();
+		// On the way over the moment counts up to the arrival, so the desk can wait for the Captain.
+		expect(momentAt(played, 0).bell).toBeCloseTo(-walk.end, 6);
+		expect(momentAt(played, walk.end - 0.01).bell).toBeCloseTo(-0.01, 6);
 		expect(momentAt(played, walk.end + 0.01).bell).toBeCloseTo(0.01, 6);
 		expect(momentAt(played, walk.end + MOMENT_S.bell + 0.01).bell).toBeUndefined();
 	});

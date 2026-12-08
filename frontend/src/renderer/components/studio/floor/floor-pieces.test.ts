@@ -4,13 +4,13 @@
 // sizes.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
-import { dash, fixed, floorMember, penObject, penSpot, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import { dash, fixed, floorMember, penObject, penSpot, person, PLAN_HELD, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
 import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvRunning, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bellStyle, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, SOFA_SEAT_Z } from "./floor-pieces";
+import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
+import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -126,10 +126,59 @@ describe("the floor's drawing", () => {
 		expect(drawing.front).not.toContain("data-floor-plane");
 	});
 
-	it("rings the bell by Your Yes's keyframes, and leaves it still with its waves hidden at rest", () => {
+	it("rings the bell by Your Yes's keyframes, and at rest leaves the desk as the board's still frame (studio.css)", () => {
 		expect(bellStyle(undefined)).toEqual({});
 		const swing = art.moments.bell.bell.keyframes.find((frame) => frame.transform === "rotate(16deg)")!;
-		expect(bellStyle(swing.offset * MOMENT_S.bell)).toEqual({ "--floor-bell": "rotate(16deg)", "--floor-waves": "0.85" });
+		expect(bellStyle(swing.offset * MOMENT_S.bell)).toMatchObject({ "--floor-bell": "rotate(16deg)", "--floor-waves": "0.85" });
+		// The bell's moment and Your Yes's desk count the same seconds from the Captain's arrival.
+		expect(art.yes.seconds).toBe(MOMENT_S.bell);
+	});
+
+	it("wakes your desk as Your Yes does: dark on the way over, then the dim, the lamp flickering on and the monitor's question mark", () => {
+		// On the way over: the lamp off, the monitor on its resting screen, no dim, the bell still.
+		expect(bellStyle(-2)).toEqual({ "--floor-bell": "rotate(0deg)", "--floor-waves": "0", "--floor-lamp": "0", "--floor-mon2": "0", "--floor-dim": "0" });
+		// Your Yes, from the arrival in % of its 11-s loop: the dim over 3%; the lamp 0.7 at 2%, 0.2 at 3%, on at 5%; the "?" at 2% over 0.5%.
+		const at = (pct: number, name: string) => Number(bellStyle((pct / 100) * 11)[name]);
+		expect(at(1.5, "--floor-dim")).toBeCloseTo(0.5, 1);
+		expect(at(3.01, "--floor-dim")).toBeCloseTo(1, 2);
+		expect(at(2, "--floor-lamp")).toBeCloseTo(0.7, 2);
+		expect(at(3, "--floor-lamp")).toBeCloseTo(0.2, 2);
+		expect(at(5.01, "--floor-lamp")).toBeCloseTo(1, 2);
+		expect(at(1.99, "--floor-mon2")).toBe(0);
+		expect(at(2.51, "--floor-mon2")).toBeCloseTo(1, 2);
+	});
+
+	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
+		expect(art.yes.card).toEqual({ left: 280, top: 438, width: 336 });
+		expect(planCardAt(undefined)).toEqual({ opacity: 1, transform: "none" });
+		expect(planCardAt(-1).opacity).toBe(0);
+		// From 5% after the arrival to 9% of the 11-s loop: up 16 px, and from 96%.
+		expect(planCardAt(0.0499 * 11)).toEqual({ opacity: 0, transform: "translateY(16px) scale(0.96, 0.96)" });
+		expect(planCardAt(0.0901 * 11)).toEqual({ opacity: 1, transform: "translateY(0px) scale(1, 1)" });
+	});
+
+	it("draws your desk while a plan waits as Your Yes does, the dim last over everything in front", () => {
+		const waiting = draw([exportCsvWaiting, darkModeJob()]).drawing.front;
+		expect(waiting).toContain(art.yes.desk + art.yes.monitor);
+		expect(waiting.endsWith(art.yes.dim)).toBe(true);
+		const idle = draw([darkModeJob()]).drawing.front;
+		expect(idle).toContain(art.front.yourDesk.idle);
+		expect(idle).not.toContain("sf-dim");
+	});
+
+	it("has the Captain carry the plan the whole way to your desk, its tag still working until it arrives", () => {
+		const jobs = [exportCsvWaiting, darkModeJob()];
+		const walking = (floor: FloorModel): MomentPerson[] => still(floor).map((one) => (one.memberId === "captain" ? { ...one, at: [9.6, 4.4], pose: "stand", walking: true } : one));
+		const { drawing } = draw(jobs, walking);
+		const [x, y] = iso([0, 0]);
+		expect(drawing.pieces.find((piece) => piece.key === "person-captain")?.svg).toBe(person(floorMember(BOARD_CREW[0]), x, y, "stand", { holding: PLAN_HELD }));
+		const before = buildFloor([floorJob("export-csv", "planning", 2, { captain: "working" }), darkModeJob()], BOARD_CREW);
+		const after = buildFloor(jobs, BOARD_CREW, before);
+		const captain = (floor: FloorModel) => floor.people.find((candidate) => candidate.memberId === "captain")!;
+		expect(captain(after).state).toBe("waiting");
+		expect(captain(bringingThePlan(after, before, -1)).state).toBe("working");
+		expect(bringingThePlan(after, before, 0)).toBe(after);
+		expect(bringingThePlan(after, before, undefined)).toBe(after);
 	});
 
 	it("throws Edge-Back's confetti over the middle of the shipped island, and nothing once it has landed", () => {

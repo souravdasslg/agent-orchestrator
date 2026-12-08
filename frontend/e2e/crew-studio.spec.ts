@@ -97,6 +97,24 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	await expect(page.getByTestId("studio-button")).toBeVisible();
 });
 
+test("the plan card at your desk opens the room on Change plan and starts the job on Approve plan @T0", async ({ page }) => {
+	await setup(page);
+	await page.goto(`/#/projects/${projectId}/studio`);
+	const studio = page.getByRole("dialog", { name: "Studio" });
+	const card = studio.getByRole("region", { name: "Plan for Dark mode for the editor" });
+	await expect(card).toBeVisible();
+
+	// Both are real buttons, reached from the keyboard.
+	await card.getByRole("button", { name: "Change plan" }).focus();
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=/);
+
+	await page.goto(`/#/projects/${projectId}/studio`);
+	await card.getByRole("button", { name: "Approve plan" }).click();
+	await expect(card).toBeHidden();
+	await expect(studio.getByRole("list", { name: "Who's on the floor" })).not.toContainText("at your desk with the plan");
+});
+
 test("a quiet floor offers to start a job, which opens the start screen with Crew on @T0", async ({ page }) => {
 	await setup(page);
 	await page.goto(`/#/projects/${projectId}/studio`);

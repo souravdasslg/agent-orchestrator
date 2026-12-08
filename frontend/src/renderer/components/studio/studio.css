@@ -151,7 +151,11 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-/* The bell on your desk: at rest, its waves hidden, as Your Yes rests between rings; the floor rings it by these variables. */
+/* Your desk while a plan waits, as Your Yes draws it: the floor plays its
+ * moment by these variables (floor-pieces.ts, bellStyle). At rest the lamp,
+ * the monitor's "?" and the dim are on and the bell still; its waves show only
+ * while it rings, as the board's loop has them, and under reduced motion as
+ * the board's still frame draws them. */
 .studio-floor-art .sf-bell {
 	transform-box: fill-box;
 	transform-origin: 50% 100%;
@@ -161,4 +165,189 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 .studio-floor-art .sf-wave0,
 .studio-floor-art .sf-wave1 {
 	opacity: var(--floor-waves, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-floor-art .sf-wave0,
+	.studio-floor-art .sf-wave1 {
+		opacity: var(--floor-waves, 1);
+	}
+}
+
+.studio-floor-art .sf-lamp {
+	opacity: var(--floor-lamp, 1);
+}
+
+.studio-floor-art .sf-mon2 {
+	opacity: var(--floor-mon2, 1);
+}
+
+.studio-floor-art .sf-dim {
+	opacity: var(--floor-dim, 1);
+}
+
+/* Speech bubbles over the crew's heads, as the floor boards draw them (.fl-bub
+ * over a tag, .fl-say beside one); the floor sets each one's place, pop and
+ * fade (floor-bubbles.ts). */
+.studio-bub,
+.studio-say {
+	position: absolute;
+	background: #f2eee4;
+	color: #2b2a33;
+	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.2;
+	padding: 7px 10px;
+	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);
+	white-space: nowrap;
+	-webkit-font-smoothing: antialiased;
+}
+
+.studio-bub {
+	transform-origin: 14px 100%;
+	border-radius: 12px 12px 12px 3px;
+}
+
+.studio-say {
+	transform-origin: 0 50%;
+	border-radius: 12px;
+}
+
+.studio-say::before {
+	content: "";
+	position: absolute;
+	left: -5px;
+	top: 50%;
+	margin-top: -5px;
+	border-style: solid;
+	border-width: 5px 5px 5px 0;
+	border-color: transparent #f2eee4 transparent transparent;
+}
+
+/* The plan card on the floor, as Your Yes lays it out: the plan on paper with
+ * Change plan and Approve plan. */
+.studio-plan {
+	position: absolute;
+	box-sizing: border-box;
+	padding: 16px 18px 14px;
+	border-radius: 14px;
+	background: #f2eee4;
+	color: #2b2a33;
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25);
+	pointer-events: auto;
+	font-family: -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+
+.studio-plan-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.studio-plan-heading {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.studio-plan-title {
+	overflow: hidden;
+	font-size: 15px;
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.studio-plan-sub,
+.studio-plan-label,
+.studio-plan-owner {
+	color: #6f6962;
+}
+
+.studio-plan-sub {
+	font-size: 12px;
+}
+
+.studio-plan-label {
+	margin: 12px 0 4px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.studio-plan-step {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 32px;
+	border-top: 1px solid #ddd6c6;
+}
+
+.studio-plan-step-title {
+	min-width: 0;
+	overflow: hidden;
+	font-size: 13px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.studio-plan-owner {
+	margin-left: auto;
+	flex-shrink: 0;
+	font-size: 12px;
+}
+
+.studio-plan-face {
+	display: inline-flex;
+	flex-shrink: 0;
+	overflow: hidden;
+}
+
+.studio-plan-face > svg {
+	width: 100%;
+	height: 100%;
+}
+
+.studio-plan-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.studio-plan-actions button {
+	flex: 1;
+	height: 36px;
+	border-radius: 10px;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.studio-plan-actions button:focus-visible {
+	outline: 2px solid #60a5fa;
+	outline-offset: 2px;
+}
+
+.studio-plan-actions button:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.studio-plan-change {
+	border: 1px solid #cfc6b4;
+	background: transparent;
+	color: #2b2a33;
+}
+
+.studio-plan-approve {
+	border: 0;
+	background: #2b2a33;
+	color: #f2eee4;
 }

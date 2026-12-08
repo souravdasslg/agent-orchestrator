@@ -83,7 +83,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 		>
 			{/* The floor lies under the bar and the footer, as the boards draw it: its frame is the whole window's. */}
 			<Suspense fallback={null}>
-				<StudioFloor floor={floor} jobs={jobs} members={members} />
+				<StudioFloor floor={floor} jobs={jobs} members={members} onOpenRoom={onOpenRoom} />
 			</Suspense>
 			<header className={cn("studio-bar relative flex min-h-9 shrink-0 items-center gap-1 border-b border-border bg-background px-2", isMacPlatform() && MAC_HEADER_CLASS)} style={dragStyle}>
 				<div className="pointer-events-none absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center">
@@ -97,7 +97,8 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} /> : <StudioWindowActions />}
 				</div>
 			</header>
-			<div className="relative min-h-0 flex-1" data-testid="studio-floor">
+			{/* Only a list for screen readers: clicks go through to the floor's plan card. */}
+			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor">
 				<FloorPeopleList floor={floor} jobs={jobs} members={members} />
 			</div>
 			<footer className="relative flex h-16 shrink-0 items-center gap-4 border-t border-border bg-background px-4">

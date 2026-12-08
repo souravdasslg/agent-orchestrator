@@ -6,7 +6,10 @@
 // everyone as SVG, the name tags as HTML, and paper planes over them all.
 // When the floor changes or a member @mentions another in an open job's room,
 // the director's moments play on it (walks, the island going up, planes); a
-// hidden window or reduced motion shows the new floor at once. The boards'
+// hidden window or reduced motion shows the new floor at once. A member's room
+// posts and the moments' fixed words pop up as speech bubbles over their
+// heads. While a plan waits for your yes, its card lies on the floor by your
+// desk with Change plan and Approve plan. The boards'
 // free-running loops (steam, the neon, the screens' pulses, blinks on the
 // sofa) run as the boards' own CSS on one clock for the whole floor. The
 // floor's look is an illustration, an exception to DESIGN.md.
@@ -15,6 +18,7 @@ import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { blinkCss } from "../../../lib/studio/floor-blinks";
+import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
 import { direct, roomsBehind, unread } from "../../../lib/studio/floor-director";
 import { type FloorLayout, layoutFloor } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
@@ -22,17 +26,20 @@ import { type Moment, momentAt, play, type Playback } from "../../../lib/studio/
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import { ArtLayer } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
-import { bellStyle, drawFloor, handingOver } from "./floor-pieces";
+import { bellStyle, bringingThePlan, drawFloor, handingOver, planCardAt } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
+import { PlanCard } from "./PlanCard";
 
 interface StudioFloorProps {
 	floor: FloorModel;
 	jobs: readonly CrewJob[];
 	members: readonly CrewMember[];
+	/** Change plan: the room, at the job. */
+	onOpenRoom: (jobId: string) => void;
 }
 
-export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) {
+export default function StudioFloor({ floor, jobs, members, onOpenRoom }: StudioFloorProps) {
 	const [box, setBox] = useState<HTMLDivElement | null>(null);
 	const size = useSize(box);
 	const roomJobs = useMemo(() => jobs.filter(isOpenJob).map((job) => job.id), [jobs]);
@@ -45,7 +52,12 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		() => (moment ? [...moment.people.values()] : scene.layout.people.map((person) => ({ ...person, lift: 0, walking: false }))),
 		[moment, scene.layout],
 	);
-	const shownFloor = useMemo(() => handingOver(scene.floor, scene.previous, moment?.pens), [scene, moment?.pens]);
+	const bubbles = useBubbles(scene, roomJobs, rooms, members);
+	const shownFloor = useMemo(() => bringingThePlan(handingOver(scene.floor, scene.previous, moment?.pens), scene.previous, moment?.bell), [scene, moment?.pens, moment?.bell]);
+	const planJob = jobs.find((job) => job.id === shownFloor.planJobId && job.phase === "awaiting_approval");
+	const carrier = planJob && reducedMotion() ? shownFloor.people.find((person) => person.place.kind === "yourDesk")?.memberId : undefined;
+	const shownBubbles = useMemo(() => planWaitingBubble(bubbles, carrier), [bubbles, carrier]);
+	const card = planCardAt(moment?.bell);
 	const drawing = useMemo(
 		() => drawFloor({ floor: shownFloor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, pens: moment?.pens, jobs }, members),
 		[shownFloor, scene.previous, moment, people, jobs, members],
@@ -74,9 +86,14 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 					<ArtLayer inner={drawing.carried} clock={clock} />
 					<ArtLayer inner={drawing.front} clock={clock} defs={art.defs} style={bellStyle(moment?.bell)} />
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
-						<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} />
+						<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
 					</div>
 					<ArtLayer inner={drawing.top} clock={clock} />
+					{planJob && card.opacity > 0 ? (
+						<div className="pointer-events-none" style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
+							<PlanCard key={planJob.id} job={planJob} members={members} box={art.yes.card} style={card} onChange={() => onOpenRoom(planJob.id)} />
+						</div>
+					) : null}
 				</div>
 			)}
 		</div>
@@ -135,9 +152,57 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], roomJobs:
 	return { scene, moment: playing && scene.playback ? momentAt(scene.playback, seconds) : undefined };
 }
 
+/**
+ * The speech bubbles up now: each member's room posts since the floor came on
+ * screen, and the fixed words of the moments that play. The floor's clock
+ * ticks while any bubble is up or due.
+ */
+function useBubbles(scene: Scene, roomJobs: readonly string[], rooms: ReadonlyArray<readonly CrewRoomMessage[] | undefined>, members: readonly CrewMember[]) {
+	const [bubbles, setBubbles] = useState<Bubble[]>([]);
+	const [now, setNow] = useState(() => performance.now());
+	const read = useRef(new Map<string, number>());
+	const [since] = useState(() => new Date().toISOString());
+	const captainId = members.find((member) => member.role === "captain")?.id;
+
+	useEffect(() => {
+		const messages = unread(read.current, roomJobs, rooms, since);
+		if (messages.length === 0) return;
+		for (const message of messages) read.current.set(message.jobId, Math.max(read.current.get(message.jobId) ?? 0, message.sequence));
+		const fresh = postBubbles(messages, performance.now());
+		if (fresh.length > 0) setBubbles((current) => [...current, ...fresh]);
+	}, [roomJobs, rooms, since]);
+
+	const said = useRef<Scene | undefined>(undefined);
+	useEffect(() => {
+		if (!scene.playback || said.current === scene) return;
+		said.current = scene;
+		const fresh = momentBubbles(scene.playback, scene.started, captainId);
+		if (fresh.length > 0) setBubbles((current) => [...current, ...fresh]);
+	}, [scene, captainId]);
+
+	useEffect(() => {
+		if (bubbles.length === 0) return;
+		let frame = 0;
+		const tick = () => {
+			const at = performance.now();
+			setNow(at);
+			if (bubbles.some((bubble) => goneAt(bubble) > at)) frame = requestAnimationFrame(tick);
+			else setBubbles((current) => current.filter((bubble) => goneAt(bubble) > at));
+		};
+		frame = requestAnimationFrame(tick);
+		return () => cancelAnimationFrame(frame);
+	}, [bubbles]);
+
+	return useMemo(() => bubblesNow(bubbles, now, reducedMotion()), [bubbles, now]);
+}
+
+function reducedMotion(): boolean {
+	return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /** Nothing plays in a hidden window or with reduced motion. */
 function still(): boolean {
-	return document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	return document.hidden || reducedMotion();
 }
 
 function useSize(element: HTMLElement | null): { width: number; height: number } | undefined {

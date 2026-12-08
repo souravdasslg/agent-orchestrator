@@ -60,7 +60,7 @@ export interface Moment {
 	planes: { from: string; to: string; progress: number }[];
 	/** Jobs whose confetti is in the air, with the seconds since they shipped. */
 	shipped: Map<string, number>;
-	/** Seconds since the bell at your desk began to ring, while it rings. */
+	/** Seconds since the Captain reached your desk with a plan, until the bell has rung; below 0 while they are on their way. */
 	bell?: number;
 	/** Where a pen being passed on is, by job. Without an entry it is on the holder's desk. */
 	pens: Map<string, PenAt>;
@@ -144,7 +144,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				if (started && t - start < CONFETTI_S) moment.shipped.set(action.jobId, t - start);
 				break;
 			case "bell":
-				if (running) moment.bell = t - start;
+				if (t < end) moment.bell = t - start;
 				break;
 			case "arrive":
 				break;

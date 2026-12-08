@@ -198,9 +198,12 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			front.lamps,
 			front.meetingFront,
 			floor.foosball ? (player ? front.foosballPlay + player : front.foosball) : "",
-			floor.planJobId ? front.yourDesk.waiting : front.yourDesk.idle,
+			// A plan waiting for your yes: Your Yes's desk, the monitor's "?" over its resting screen, and after the
+			// chair and the plant, the dim over everything but your desk.
+			...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
 			front.yourChair,
 			front.plant,
+			floor.planJobId ? art.yes.dim : "",
 		].join(""),
 		top: [
 			...(view.planes ?? []).map(({ from, to, progress }) => {
@@ -249,12 +252,51 @@ function glide(points: readonly GridPoint[], k: number): GridPoint {
 	return [x, y];
 }
 
-/** The CSS variables that ring the bell on your desk (the art's sf-bell and its waves), `seconds` into Your Yes's rings; at rest without. */
+/**
+ * The CSS variables that play Your Yes on your desk, `seconds` from the
+ * Captain's arrival (below 0 on the way over): the bell and its waves (the
+ * art's sf-bell, sf-wave0 and sf-wave1), the lamp coming on (sf-lamp), the
+ * monitor's "?" (sf-mon2) and the dim (sf-dim). At rest, without: all on,
+ * the bell still (studio.css).
+ */
 export function bellStyle(seconds: number | undefined): Record<string, string> {
 	const { bell, waves } = art.moments.bell;
 	if (seconds === undefined) return {};
 	const p = seconds / MOMENT_S.bell;
-	return { "--floor-bell": transformCss(valueAt(bell, "transform", p)), "--floor-waves": String(valueAt(waves, "opacity", p)) };
+	const { lamp, monitor, dim } = art.yes.tracks;
+	const at = (track: Track) => String(valueAt(track, "opacity", seconds / art.yes.seconds));
+	return {
+		"--floor-bell": transformCss(valueAt(bell, "transform", p)),
+		"--floor-waves": String(valueAt(waves, "opacity", p)),
+		"--floor-lamp": at(lamp),
+		"--floor-mon2": at(monitor),
+		"--floor-dim": at(dim),
+	};
+}
+
+/** The plan card's look `seconds` from the Captain's arrival (below 0 on the way over), as Your Yes brings it up; at rest, there. */
+export function planCardAt(seconds: number | undefined): { opacity: number; transform: string } {
+	if (seconds === undefined) return { opacity: 1, transform: "none" };
+	const p = seconds / art.yes.seconds;
+	const { card } = art.yes.tracks;
+	return { opacity: valueAt(card, "opacity", p), transform: transformCss(valueAt(card, "transform", p)) };
+}
+
+/**
+ * The floor while a plan is on its way to your desk: as Your Yes walks it
+ * over, whoever carries it keeps the floor before's state (the Captain's
+ * working glyph) until they arrive.
+ */
+export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefined, bell: number | undefined): FloorModel {
+	if (!previous || bell === undefined || bell >= 0) return floor;
+	const was = new Map(previous.people.map((person) => [person.memberId, person]));
+	return {
+		...floor,
+		people: floor.people.map((person) => {
+			const before = person.place.kind === "yourDesk" ? was.get(person.memberId) : undefined;
+			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
+		}),
+	};
 }
 
 /**
@@ -388,10 +430,10 @@ const LOUNGE_HELD: ReadonlyArray<readonly [GridPoint, string]> = [
 	[LOUNGE.own.qa, MUG], [LOUNGE.own.captain, MUG], [LOUNGE.free[0], MUG], [LOUNGE.free[1], art.held.openBook], [LOUNGE.free[2], MUG],
 ].map(([spot, item]) => [spot as unknown as GridPoint, item as string]);
 
-/** What a member holds where they are, as the boards draw them: the plan at your desk, a clipboard at the room's screen, a mug or a book in the lounge. */
+/** What a member holds where they are, as the boards draw them: the plan at your desk (and all the way there), a clipboard at the room's screen, a mug or a book in the lounge. */
 function held(person: FloorPerson | undefined, walking: boolean, at: GridPoint): string {
+	if (person?.place.kind === "yourDesk") return PLAN_HELD;
 	if (!person || walking) return "";
-	if (person.place.kind === "yourDesk") return PLAN_HELD;
 	if (person.place.kind === "room" && person.place.at === "screen") return CLIPBOARD;
 	if (person.place.kind === "lounge") return LOUNGE_HELD.find(([spot]) => samePoint(spot, at))?.[1] ?? "";
 	return "";
