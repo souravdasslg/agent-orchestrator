@@ -464,6 +464,8 @@ export interface SeatIslandOptions {
 	pool?: boolean;
 	/** The member at the head desk: the boards' Captain unless the crew's Captain looks different. */
 	captain?: FloorMember;
+	/** A class on each sitter that moves them as a whole, by id: a jump when the job ships. */
+	moves?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -472,19 +474,20 @@ export interface SeatIslandOptions {
  * open. a: the class prefix for the glow and the bug's crawl.
  */
 export function seatIsland(a: string, row: IslandRow, members: readonly FloorMember[], options: SeatIslandOptions = {}): string {
-	const { here = [], typing = [], head: headDesk = "here", empty = [], pen = null, pool = false, captain = BOARD_CAPTAIN } = options;
+	const { here = [], typing = [], head: headDesk = "here", empty = [], pen = null, pool = false, captain = BOARD_CAPTAIN, moves = {} } = options;
+	const cls = (memberId: string) => (moves[memberId] ? { cls: moves[memberId] } : {});
 	const [corner, edge] = row;
 	const seats = members.map((member, index) => ({ member, gx: seatGx(corner, index) }));
 	const out: string[] = [];
 	if (headDesk) {
 		const [hx, hy] = headChair(row);
 		const [lx, ly] = headLaptop(row);
-		const sitter = headDesk === "here" ? person(captain, ...at(hx, hy), "sit") : "";
+		const sitter = headDesk === "here" ? person(captain, ...at(hx, hy), "sit", cls(captain.id)) : "";
 		const under = headDesk === "here" ? handsAt(lx, ly, captain, "", "gx") : "";
 		out.push(chair(hx, hy, "gx") + sitter + desk(corner, pyRound(edge + 0.1, 2), 0.78, 1.1, true) + laptop(lx, ly, { facing: "gx", under }) + mugAt(corner, edge, captain.body.hue));
 	}
 	out.push(...seats.map(({ gx }) => chair(...chairOf(gx, edge))));
-	out.push(...seats.filter(({ member }) => here.includes(member.id)).map(({ member, gx }) => person(member, ...at(...chairOf(gx, edge)), "sit")));
+	out.push(...seats.filter(({ member }) => here.includes(member.id)).map(({ member, gx }) => person(member, ...at(...chairOf(gx, edge)), "sit", cls(member.id))));
 	out.push(...seats.map(({ gx }) => desk(pyRound(gx - DESK_W / 2, 2), edge, DESK_W, DESK_D)));
 	if (pool) {
 		const [x, y] = at(seatGx(corner, 2), edge + DESK_D / 2, 22);

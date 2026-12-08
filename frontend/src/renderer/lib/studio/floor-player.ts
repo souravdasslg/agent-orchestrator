@@ -40,8 +40,24 @@ export const MOMENT_S = {
 	arrive: 0,
 	bell: art.moments.bell.seconds,
 } as const;
-/** How long the confetti flies from the ship: it goes on falling while the crew leaves. */
+/** How long the confetti flies from the ship: it goes on falling while the crew leaves. Edge-Back's, for an island past the first row. */
 export const CONFETTI_S = art.moments.confetti.seconds;
+/**
+ * Floor-Shipped, in seconds from the ship: everyone at the island jumps
+ * twice (the head first, each desk's peaks a stagger after the one before),
+ * and the big screen's row turns to Shipped a moment later.
+ */
+export const SHIPPED = art.moments.shipped;
+
+/** The confetti for an island in this slot: Floor-Shipped's over the first row, Edge-Back's over the second. */
+export function confettiFor(slot: number) {
+	return slot === 0 ? art.moments.confettiFirstRow : art.moments.confetti;
+}
+
+/** When a shipped island's row on the big screen reads Shipped, from the ship: as Floor-Shipped has it in the first row, as Edge-Back has it in the second. */
+export function shippedScreenAfter(slot: number): number {
+	return slot === 0 ? SHIPPED.screenAfterShip : BACK.screenAfterShip;
+}
 /** Pass the Pen's timings, in seconds: the lift into the hand, the hold at the receiver, the set-down, the wait before walking back. */
 export const PEN = art.moments.pen;
 /**
@@ -89,6 +105,14 @@ export interface Moment {
 	planes: { from: string; to: string; progress: number }[];
 	/** Jobs whose confetti is in the air, with the seconds since they shipped. */
 	shipped: Map<string, number>;
+	/** Shipped jobs whose island is still up, with the seconds since they shipped: their row on the big screen reads Shipped. */
+	shipping: Map<string, number>;
+	/**
+	 * Members jumping at a shipped island, from the ship until they set off:
+	 * when it shipped (seconds into the playback) and their place in the
+	 * island's seat order (the head 0, each desk one more), which staggers it.
+	 */
+	jumps: Map<string, { at: number; order: number }>;
 	/** Seconds since the Captain reached your desk with a plan, until the bell has rung; below 0 while they are on their way. */
 	bell?: number;
 	/** Where a pen being passed on is, by job. Without an entry it is on the holder's desk. */
@@ -124,7 +148,7 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 		}
 		return { action, start, end };
 	});
-	const lasts = timeline.map(({ action, start, end }) => (action.kind === "shipped" ? Math.max(end, start + CONFETTI_S) : end));
+	const lasts = timeline.map(({ action, start, end }) => (action.kind === "shipped" ? Math.max(end, start + confettiFor(action.slot).seconds) : end));
 	return { timeline, before, after, length: Math.max(0, ...lasts) };
 }
 
@@ -133,7 +157,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 	const was = new Map(before.people.map((person) => [person.memberId, person]));
 	const people = new Map<string, MomentPerson>();
 	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
-	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), pens: new Map(), handover: new Map() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), jumps: new Map(), pens: new Map(), handover: new Map() };
 	// Members who move are where the floor before had them until their move starts.
 	for (const { action, start } of timeline) {
 		if ((action.kind === "walk" || action.kind === "arrive") && t < start) {
@@ -187,7 +211,9 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				if (running) moment.planes.push({ from: action.from, to: action.to, progress: (t - start) / (end - start) });
 				break;
 			case "shipped":
-				if (started && t - start < CONFETTI_S) moment.shipped.set(action.jobId, t - start);
+				if (started && t - start < confettiFor(action.slot).seconds) moment.shipped.set(action.jobId, t - start);
+				if (running) action.seats.forEach((memberId, order) => memberId && moment.jumps.set(memberId, { at: start, order }));
+				if (started) moment.shipping.set(action.jobId, t - start);
 				break;
 			case "bell":
 				if (t < end) moment.bell = t - start;
@@ -196,6 +222,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 				break;
 		}
 	}
+	for (const jobId of moment.gone) moment.shipping.delete(jobId);
 	return moment;
 }
 

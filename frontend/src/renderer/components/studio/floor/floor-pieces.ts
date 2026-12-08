@@ -14,11 +14,12 @@ import {
 } from "../../../lib/studio/floor-draw";
 import { easing, type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
 import { deskSeat, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint } from "../../../lib/studio/floor-layout";
-import type { FloorIsland, FloorModel, FloorPerson, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
-import { CONFETTI_S, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt } from "../../../lib/studio/floor-player";
+import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
+import { confettiFor, type Moment, MOMENT_S, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
 import { flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
+import { jumpClass } from "./floor-layers";
 import { alongGx, alongGy, card } from "./floor-stage";
 
 export interface FloorDrawing {
@@ -52,6 +53,12 @@ export interface FloorView {
 	planes?: Moment["planes"];
 	/** Confetti in the air, by job, with the seconds since it shipped. */
 	shipped?: Moment["shipped"];
+	/** Shipped jobs whose island is still up, with the seconds since they shipped. */
+	shipping?: Moment["shipping"];
+	/** Members jumping at a shipped island: when it shipped, in seconds into the playback, and their place in its seat order. */
+	jumps?: Moment["jumps"];
+	/** When the playback started, in seconds on the floor's clock: a jump runs on that clock. */
+	startedAt?: number;
 	/** Pens being passed on. */
 	pens?: Moment["pens"];
 	/** Seconds since each pen being passed on landed, by job: the wall and the big screen move on around it. */
@@ -125,8 +132,16 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	const shown = islandsShown(view);
 	// A pen being passed on: the floor before's wall and big screen until it lands.
 	const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
+	// A job shipped: the floor before's wall and big screen while its island is up, its row turning to Shipped.
+	const shipFloor = view.previous && view.shipping?.size ? view.previous : undefined;
+	const shipped = new Set([...(view.shipping ?? [])].filter(([jobId, seconds]) => {
+		const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
+		return seconds >= shippedScreenAfter(island?.slot ?? 0);
+	}).map(([jobId]) => jobId));
 	const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
-	const screen = handover === undefined ? bigScreen(floor, byId) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
+	const screen = shipFloor
+		? bigScreen(shipFloor, byId, shipped)
+		: handover === undefined ? bigScreen(floor, byId) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade);
 	const islands: FloorPiece[] = shown.map((island) => {
 		const { corner, edge } = ISLAND_SLOTS[island.slot];
 		const here = island.desks.filter((desk, index) => seatedAt(desk.memberId, deskSeat(island.slot, index))).map((desk) => desk.memberId);
@@ -143,6 +158,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			pen: passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null),
 			pool: island.slot === 0,
 			...(captain ? { captain } : {}),
+			moves: jumpsAt(island, view),
 		});
 		const opacity = view.fade?.get(island.jobId);
 		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) };
@@ -169,7 +185,7 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 	return {
 		back: [
 			back.room,
-			taskWall(floor, byId, wallBefore),
+			shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore),
 			back.meetingBack.replace("@@SCREEN@@", roomScreen(view, byId, captain)),
 			back.loungeBack,
 			...sofa,
@@ -212,6 +228,12 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			}),
 		].join(""),
 	};
+}
+
+/** The jump class of each member jumping at this island, by id. */
+function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Record<string, string> {
+	const seated = [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
+	return Object.fromEntries([...(jumps ?? [])].filter(([memberId]) => seated.includes(memberId)).map(([memberId, { at, order }]) => [memberId, jumpClass(order, startedAt + at)]));
 }
 
 /** Where a carried pen rides, from the carrier's feet, in board px: Pass the Pen's hand. */
@@ -295,15 +317,18 @@ export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefi
 }
 
 /**
- * Edge-Back's confetti `seconds` after the ship, over the middle of the
- * island: between its corner and its last desk, at its front, as the board
- * centres it.
+ * The confetti `seconds` after the ship, over the middle of the island, at
+ * its front: in the first row Floor-Shipped's, centred between its first and
+ * last desks as that board centres it; further back Edge-Back's, centred
+ * between its corner and its last desk, as that one does.
  */
 export function confetti(island: FloorIsland, seconds: number): string {
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
-	const [x, y] = iso([(corner + seatGx(corner, island.desks.length - 1)) / 2, edge + ISLAND_FRONT], 30);
-	const p = seconds / CONFETTI_S;
-	const pieces = art.moments.confetti.pieces.map(({ shape, track }) => {
+	const last = seatGx(corner, island.desks.length - 1);
+	const [x, y] = iso([((island.slot === 0 ? seatGx(corner, 0) : corner) + last) / 2, edge + ISLAND_FRONT], 30);
+	const burst = confettiFor(island.slot);
+	const p = seconds / burst.seconds;
+	const pieces = burst.pieces.map(({ shape, track }) => {
 		const opacity = valueAt(track, "opacity", p);
 		return opacity > 0 ? `<g style="transform: ${transformCss(valueAt(track, "transform", p))}; opacity: ${fixed(opacity, 3)}">${shape}</g>` : "";
 	});
@@ -366,17 +391,19 @@ function crossfade(from: string, to: string, k: number): string {
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */
-function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>): string {
+function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, shipped: ReadonlySet<string> = new Set()): string {
 	if (floor.screen.length === 0) return art.back.quietScreen;
 	const facesOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
 	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
 		return dash(ART, floor.screen.map((row): ScreenRow => ({
 			faces: facesOf(row.faces),
 			title: fit(row.title, FITS.roomyRow),
-			steps: row.status === "running" ? row.steps : row.status === "awaiting_approval" ? "yes" : null,
+			steps: shipped.has(row.jobId) ? "shipped" : row.status === "running" ? row.steps : row.status === "awaiting_approval" ? "yes" : null,
 		})));
 	}
-	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fit(row.title, FITS.tightRow), steps: row.status === "running" ? row.steps : null, placed: !row.faded })), floor.screenMore);
+	// The tight rows have no Shipped mark: a shipped job's steps all read done.
+	const steps = (row: FloorScreenRow) => (shipped.has(row.jobId) ? row.steps.map(() => "done" as const) : row.status === "running" ? row.steps : null);
+	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fit(row.title, FITS.tightRow), steps: steps(row), placed: !row.faded })), floor.screenMore);
 }
 
 /** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */

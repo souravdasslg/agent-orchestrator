@@ -6,10 +6,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
 import { dash, fixed, floorMember, penObject, penSpot, person, PLAN_HELD, seatGx, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
 import { ISLAND_SLOTS, iso, layoutFloor } from "../../../lib/studio/floor-layout";
-import { buildFloor, type FloorModel } from "../../../lib/studio/floor-model";
+import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
 import { CONFETTI_S, MOMENT_S, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
+import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { bellStyle, bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z } from "./floor-pieces";
 import { alongGx, card } from "./floor-stage";
 
@@ -228,14 +228,39 @@ describe("the floor's drawing", () => {
 		expect(drawing.pieces.find((piece) => piece.key === "island-dark-mode")?.opacity).toBe(0.4);
 	});
 
-	it("throws Edge-Back's confetti over the middle of the shipped island, and nothing once it has landed", () => {
-		const [island] = buildFloor([exportCsvRunning], BOARD_CREW).islands;
-		const { corner, edge } = ISLAND_SLOTS[island.slot];
-		const [x, y] = iso([(corner + seatGx(corner, island.desks.length - 1)) / 2, edge + 0.55], 30);
-		const flying = confetti(island, 1);
-		expect(flying).toContain(`translate(${fixed(x, 1)} ${fixed(y, 1)})`);
-		expect(flying.match(/<g style=/g)?.length).toBe(art.moments.confetti.pieces.length);
-		expect(confetti(island, CONFETTI_S)).not.toContain("<g style=");
+	it("celebrates a ship as Floor-Shipped does: the island's crew jump on the floor's clock, and its row on the held big screen reads Shipped a moment later", () => {
+		const before = buildFloor([exportCsvRunning], BOARD_CREW);
+		const after = buildFloor([exportCsvShipped], BOARD_CREW, before);
+		const jumps = new Map([["captain", { at: 2, order: 0 }], ["designer", { at: 2, order: 1 }]]);
+		const at = (seconds: number) => drawFloor({ floor: after, previous: before, people: still(before), jobs: [exportCsvShipped], shipping: new Map([["export-csv", seconds]]), jumps, startedAt: 10 }, BOARD_CREW);
+		const island = at(0).pieces.find((piece) => piece.key === "island-export-csv")!;
+		// Each jumper's class carries their place in the seat order and when it shipped on the floor's clock (10 s + 2 s).
+		expect(island.svg).toContain('class="fl-jump-0-12000"');
+		expect(island.svg).toContain('class="fl-jump-1-12000"');
+		expect(island.svg).not.toContain("fl-jump-2-");
+		// The first row's Shipped comes 0.36 s after the ship; the wall stays the job's until its island goes.
+		expect(art.moments.shipped.screenAfterShip).toBe(0.36);
+		expect(at(0.35).back).not.toContain(">Shipped</text>");
+		expect(at(0.36).back).toContain(">Shipped</text>");
+		expect(at(0.36).back).toContain(">Columns</text>");
+	});
+
+	it("throws Floor-Shipped's confetti over a first-row island and Edge-Back's over a second-row one, each centred as its board centres it, and nothing once it has landed", () => {
+		const [first, second] = buildFloor([darkModeJob(), exportCsvRunning], BOARD_CREW).islands;
+		expect([first.slot === 0, second.slot === 0]).toEqual([true, false]);
+		// Floor-Shipped centres its burst between the first and last desks; Edge-Back between the corner and the last desk.
+		const middle = (island: FloorIsland, from: number) => {
+			const { corner, edge } = ISLAND_SLOTS[island.slot];
+			const [x, y] = iso([(from + seatGx(corner, island.desks.length - 1)) / 2, edge + 0.55], 30);
+			return `translate(${fixed(x, 1)} ${fixed(y, 1)})`;
+		};
+		expect(confetti(first, 1)).toContain(middle(first, seatGx(ISLAND_SLOTS[0].corner, 0)));
+		expect(confetti(second, 1)).toContain(middle(second, ISLAND_SLOTS[second.slot].corner));
+		expect(confetti(first, 1).match(/<g style=/g)?.length).toBe(art.moments.confettiFirstRow.pieces.length);
+		expect(confetti(second, 1).match(/<g style=/g)?.length).toBe(art.moments.confetti.pieces.length);
+		expect([art.moments.confettiFirstRow.seconds, art.moments.confetti.seconds]).toEqual([3.1446, 5.5746]);
+		expect(confetti(first, art.moments.confettiFirstRow.seconds)).not.toContain("<g style=");
+		expect(confetti(second, CONFETTI_S)).not.toContain("<g style=");
 	});
 
 	it("carries a pen being passed on as Pass the Pen does: off the desks, from the giver's desk into their hand, then arcing onto the receiver's", () => {

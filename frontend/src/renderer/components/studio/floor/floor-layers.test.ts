@@ -5,7 +5,8 @@ import art from "../../../lib/studio/floor-art.json";
 import { floorMember, person, seatIsland } from "../../../lib/studio/floor-draw";
 import { blinkLoop } from "../../../lib/studio/floor-blinks";
 import { BOARD_CREW } from "../../../test/studio-fixtures";
-import { cutRuns } from "./floor-layers";
+import { loopAt } from "../../../lib/studio/floor-keyframes";
+import { cutRuns, jumpClass, jumpLoop } from "./floor-layers";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -21,6 +22,25 @@ function paints(svg: string): string[] {
 }
 
 describe("cutting a piece into runs", () => {
+	it("jumps someone at a shipped island once, as Floor-Shipped does: their peaks a stagger later for each seat along", () => {
+		const svg = person(floorMember(BOARD_CREW[2]), 40, 60, "sit", { cls: jumpClass(2, 5) });
+		const [run] = cutRuns(parsed(svg)).filter((candidate) => candidate.moves);
+		expect(run.moves?.element.getAttribute("class")).toBe("fl-jump-2-5000");
+		const loop = run.moves!.loop;
+		const y = (t: number) => loopAt(loop, "transform", t)[0]?.[1][0] ?? 0;
+		// Frames at 0, 0.18 (12 px up), 0.45, 0.63 (7 px up) and 0.9 s, each after the first 2 × 0.054 s later here.
+		expect(art.moments.shipped.jump.stagger).toBe(0.054);
+		expect(y(4.9)).toBe(0);
+		expect(y(5)).toBe(0);
+		expect(y(5 + 0.18 + 0.108)).toBeCloseTo(-12, 6);
+		expect(y(5 + 0.45 + 0.108)).toBeCloseTo(0, 6);
+		expect(y(5 + 0.63 + 0.108)).toBeCloseTo(-7, 6);
+		expect(y(5 + 0.9 + 0.108)).toBeCloseTo(0, 6);
+		expect(y(5 + 3)).toBe(0);
+		const head = jumpLoop(0, 5);
+		expect(head.track.keyframes.map((frame) => frame.offset * head.period)).toEqual(art.moments.shipped.jump.frames.map((frame) => expect.closeTo(frame.at, 9)));
+	});
+
 	it("keeps a piece with nothing moving whole", () => {
 		const svg = '<g transform="translate(5 5)"><circle r="2"></circle></g><rect width="3" height="3"></rect>';
 		expect(cutRuns(parsed(svg))).toEqual([{ svg }]);

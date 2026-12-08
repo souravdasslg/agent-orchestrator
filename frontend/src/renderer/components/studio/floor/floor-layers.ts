@@ -8,6 +8,7 @@
 import art from "../../../lib/studio/floor-art.json";
 import { blinkLoop } from "../../../lib/studio/floor-blinks";
 import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
+import { SHIPPED } from "../../../lib/studio/floor-player";
 
 const LOOPS: ReadonlyArray<readonly [selector: string, loop: Loop]> = Object.entries(art.loops.rules);
 
@@ -31,6 +32,11 @@ export function cutRuns(root: Element): Run[] {
 	for (const [selector, loop] of LOOPS) for (const element of root.querySelectorAll(selector)) loops.set(element, loop);
 	// Added members' eyes blink too, on one of the boards' rhythms.
 	for (const element of root.querySelectorAll('[class^="fl-blink-"]')) if (!loops.has(element)) loops.set(element, blinkLoop(element.getAttribute("class")!.slice("fl-blink-".length)));
+	// Someone jumping at a shipped island.
+	for (const element of root.querySelectorAll('[class^="fl-jump-"]')) {
+		const [order, ms] = element.getAttribute("class")!.slice("fl-jump-".length).split("-").map(Number);
+		loops.set(element, jumpLoop(order, ms / 1000));
+	}
 	// Every element in paint order, and where its own elements end.
 	const order: Element[] = [];
 	const ends = new Map<Element, number>();
@@ -76,6 +82,25 @@ export function cutRuns(root: Element): Run[] {
 	}
 	take(from, order.length);
 	return runs;
+}
+
+/** Long enough that a jump never comes round again while it is drawn. */
+const JUMP_PERIOD = 60;
+
+/** The class that makes someone at a shipped island jump: their place in its seat order, and when it shipped on the floor's clock. */
+export function jumpClass(order: number, seconds: number): string {
+	return `fl-jump-${order}-${Math.round(seconds * 1000)}`;
+}
+
+/**
+ * Floor-Shipped's jump, once, from `delay` seconds on the floor's clock: the
+ * head's keyframes, each after the first a stagger later for each seat along
+ * the island (`order`, the head 0).
+ */
+export function jumpLoop(order: number, delay: number): Loop {
+	const { frames, easing, stagger } = SHIPPED.jump;
+	const keyframes = frames.map(({ at, transform }, index) => ({ offset: (at + (index > 0 ? order * stagger : 0)) / JUMP_PERIOD, easing, transform }));
+	return { period: JUMP_PERIOD, delay, track: { base: { transform: "translateY(0)", opacity: "1" }, keyframes } };
 }
 
 /** A moving element where it stands on the board, ready to be moved by its loop. */

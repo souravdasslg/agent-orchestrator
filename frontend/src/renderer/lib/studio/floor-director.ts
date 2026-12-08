@@ -14,8 +14,13 @@ import { obstaclesFor, route, type Rect } from "./floor-paths";
 import { BACK } from "./floor-player";
 
 export type SceneAction =
-	/** A Crew job ended with a PR: confetti over its island before anyone leaves it, and its row on the big screen reads Shipped. */
-	| { kind: "shipped"; jobId: string; actors: string[] }
+	/**
+	 * A Crew job ended with a PR: everyone at its island jumps, confetti over
+	 * it before anyone leaves, and its row on the big screen reads Shipped.
+	 * slot: where the island stands; seats: who sits where at it, the head
+	 * first (none without a Captain), then each desk.
+	 */
+	| { kind: "shipped"; jobId: string; slot: number; seats: Array<string | undefined>; actors: string[] }
 	/** An island goes once everyone at it has left (a shipped one after its confetti), and its row leaves the big screen. */
 	| { kind: "islandGone"; jobId: string; actors: string[] }
 	/** A running job's island goes up with no kickoff (where one has just gone, after it), before its crew walks over. */
@@ -82,7 +87,11 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 
 	// Islands that went, with the crew that was at them; a shipped one celebrates before anyone leaves.
 	const gone = previous.islands.filter((island) => !stands(next, island)).map((island) => ({ ...island, actors: atIsland(previous, island.jobId) }));
-	for (const island of gone) if (jobs.find((job) => job.id === island.jobId)?.phase === "done") actions.push({ kind: "shipped", jobId: island.jobId, actors: island.actors });
+	for (const island of gone) {
+		if (jobs.find((job) => job.id === island.jobId)?.phase !== "done") continue;
+		const seats = [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
+		actions.push({ kind: "shipped", jobId: island.jobId, slot: island.slot, seats, actors: island.actors });
+	}
 
 	// The room's job now has an island: the island and the plan go up, then the room walks out.
 	const room = previous.room;

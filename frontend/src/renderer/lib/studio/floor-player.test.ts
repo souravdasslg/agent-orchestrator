@@ -136,6 +136,22 @@ describe("the floor's player", () => {
 		expect(momentAt(played, last + 0.3).fade.has("export-csv")).toBe(false);
 		expect(momentAt(played, gone.end - 0.27 / 2).fade.get("export-csv")).toBeCloseTo(0.5, 6);
 		expect(momentAt(played, gone.end).gone.has("export-csv")).toBe(true);
+		// Everyone at the island jumps from the ship until the hold ends, in seat order; its row reads Shipped until it goes.
+		expect([...momentAt(played, ship.start + 0.5).jumps]).toEqual([["captain", { at: ship.start, order: 0 }], ["designer", { at: ship.start, order: 1 }], ["builder", { at: ship.start, order: 2 }], ["qa", { at: ship.start, order: 3 }]]);
+		expect(momentAt(played, ship.end).jumps.size).toBe(0);
+		expect(momentAt(played, last).shipping.get("export-csv")).toBeCloseTo(last - ship.start, 6);
+		expect(momentAt(played, gone.end).shipping.size).toBe(0);
+		// Its confetti is Edge-Back's, for the second row.
+		expect(momentAt(played, ship.start + 5.5).shipped.has("export-csv")).toBe(true);
+		expect(momentAt(played, ship.start + 5.6).shipped.has("export-csv")).toBe(false);
+	});
+
+	it("throws Floor-Shipped's confetti for a first-row island, for as long as that board throws it", () => {
+		const played = playback([exportCsvRunning], [exportCsvShipped], [], DEFAULT_CREW);
+		const ship = played.timeline.find((timed) => timed.action.kind === "shipped")!;
+		expect(art.moments.confettiFirstRow.seconds).toBe(3.1446);
+		expect(momentAt(played, ship.start + 3.14).shipped.has("export-csv")).toBe(true);
+		expect(momentAt(played, ship.start + 3.15).shipped.has("export-csv")).toBe(false);
 	});
 
 	it("finds the point a distance along a route", () => {

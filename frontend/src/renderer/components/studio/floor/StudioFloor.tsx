@@ -59,8 +59,8 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	const shownBubbles = useMemo(() => planWaitingBubble(bubbles, carrier), [bubbles, carrier]);
 	const card = planCardAt(moment?.bell);
 	const drawing = useMemo(
-		() => drawFloor({ floor: shownFloor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, fade: moment?.fade, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, pens: moment?.pens, handover: moment?.handover, jobs }, members),
-		[shownFloor, scene.previous, moment, people, jobs, members],
+		() => drawFloor({ floor: shownFloor, previous: moment && scene.previous, people, gone: moment?.gone, up: moment?.up, fade: moment?.fade, kickoff: moment?.kickoff, planes: moment?.planes, shipped: moment?.shipped, shipping: moment?.shipping, jumps: moment?.jumps, startedAt: (scene.started - clock) / 1000, pens: moment?.pens, handover: moment?.handover, jobs }, members),
+		[shownFloor, scene.previous, scene.started, clock, moment, people, jobs, members],
 	);
 	const shownLayout: FloorLayout = useMemo(() => ({ people, unplaced: scene.layout.unplaced }), [people, scene.layout]);
 	const loopsCss = useMemo(() => `${art.loops.css}\n${blinkCss(members.map((member) => member.id))}`, [members]);
