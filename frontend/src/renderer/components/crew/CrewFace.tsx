@@ -50,7 +50,7 @@ export function CrewFace({ member, size = "sm" }: {
 			<circle cx="18.7" cy="16.4" r="1" style={paint("var(--crew-ink)")} />
 			<path d="M14 19.4q2 1.4 4 0" style={{ fill: "none", stroke: "var(--crew-ink)", strokeWidth: 0.9, strokeLinecap: "round" }} />
 			{HATS[look.hat].map(({ tag: Tag, attrs, paint: role }, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a hat's parts are fixed and never reorder.
+				// A hat's parts are fixed and never reorder: their index is their key.
 				<Tag key={index} {...Object.fromEntries(attrs)} style={hatPaint(role, shade)} />
 			))}
 		</svg>

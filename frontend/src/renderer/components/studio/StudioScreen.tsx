@@ -81,6 +81,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 			aria-label={t("studio.title")}
 			data-testid="studio"
 			data-studio-mode={mode}
+			style={FLOOR_CSS_VARS}
 		>
 			{/* The floor lies under the bar and the footer, as the boards draw it: its frame is the whole window's. */}
 			<Suspense fallback={null}>
@@ -99,7 +100,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 				</div>
 			</header>
 			{/* Only a list for screen readers: clicks go through to the floor's plan card. */}
-			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor" style={FLOOR_CSS_VARS}>
+			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor">
 				<FloorPeopleList floor={floor} jobs={jobs} members={members} />
 			</div>
 			<footer className="relative flex h-16 shrink-0 items-center gap-4 border-t border-border bg-background px-4">

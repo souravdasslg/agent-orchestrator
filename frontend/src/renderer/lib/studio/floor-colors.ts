@@ -1,6 +1,6 @@
 // Fork addition (Crew). The floor boards' type and colours, shared by the
 // drawing (floor-draw.ts) and the HTML over it (studio.css reads them as the
-// --studio-floor-* variables the Studio sets from FLOOR_CSS_VARS).
+// --studio-floor-* variables the Studio's root sets from FLOOR_CSS_VARS).
 
 import type { CSSProperties } from "react";
 
@@ -16,7 +16,7 @@ export const GREEN = "#4ade80";
 export const PAPER = "#f2eee4";
 export const PAPER_INK = "#2b2a33";
 
-/** The type and colours as the CSS variables studio.css reads, for the element around the floor. */
+/** The type and colours as the CSS variables studio.css reads, set on the Studio's root. */
 export const FLOOR_CSS_VARS = {
 	"--studio-floor-font": BOARD_FONT,
 	"--studio-floor-fg": FG,
