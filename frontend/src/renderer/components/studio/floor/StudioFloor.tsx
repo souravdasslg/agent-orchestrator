@@ -55,8 +55,8 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 		width: FRAME.width * fit,
 		height: FRAME.height * fit,
 	} : undefined;
-	const svgLayer = (inner: string, style?: CSSProperties) => (
-		<svg className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true" style={style} dangerouslySetInnerHTML={{ __html: art.defs + inner }} />
+	const svgLayer = (inner: string, style?: CSSProperties, defs = art.defs) => (
+		<svg className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true" style={style} dangerouslySetInnerHTML={{ __html: defs + inner }} />
 	);
 
 	return (
@@ -65,6 +65,8 @@ export default function StudioFloor({ floor, jobs, members }: StudioFloorProps) 
 				<div style={stage}>
 					{svgLayer(drawing.back)}
 					<FloorScene pieces={drawing.pieces} scale={scale} />
+					{/* The pen uses none of the art's gradients, so its layer, redrawn every frame of a carry, skips them. */}
+					{svgLayer(drawing.carried, undefined, "")}
 					{svgLayer(drawing.front, bellStyle(moment?.bell))}
 					<div style={{ position: "absolute", left: 0, top: 0, width: FRAME.width, height: FRAME.height, transform: `scale(${fit})`, transformOrigin: "0 0" }}>
 						<FloorOverlay floor={scene.floor} layout={shownLayout} jobs={jobs} members={members} />

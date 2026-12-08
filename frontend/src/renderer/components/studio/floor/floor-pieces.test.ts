@@ -163,7 +163,7 @@ describe("the floor's drawing", () => {
 		expect(carriedPen(island, { ...carry, up: 1, down: 1 }, where)).toBe(pen(qx, qy));
 		const people = [...still(floor).filter((person) => person.memberId !== "builder"), walking];
 		const carried = drawFloor({ floor, people, jobs, pens: new Map([[island.jobId, { ...carry, up: 1 }]]) }, BOARD_CREW);
-		expect(carried.front.startsWith(pen(hand[0], hand[1]))).toBe(true);
+		expect(carried.carried).toBe(pen(hand[0], hand[1]));
 		expect(carried.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg).not.toContain(penObject());
 		const before = drawFloor({ floor, people: still(floor), jobs, pens: new Map([[island.jobId, { desk: "qa" }]]) }, BOARD_CREW);
 		const onDesk = drawFloor({ floor: buildFloor([darkModeJob({}, { pen: "qa" })], BOARD_CREW), people: still(floor), jobs }, BOARD_CREW);

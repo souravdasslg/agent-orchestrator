@@ -1,7 +1,7 @@
 // Fork addition (Crew). What the Studio floor draws at one moment, in the
 // boards' painter's order: the SVG behind everyone, the pieces among the crew
-// (each in the plane it stands in), the SVG in front of everyone (a pen being
-// passed on included), and the paper planes and confetti in flight over it
+// (each in the plane it stands in), a pen being passed on over them, the SVG
+// in front of everyone, and the paper planes and confetti in flight over it
 // all, name tags included. The
 // fixed art is the boards' own (floor-art.json, written by the boards'
 // generator); people and islands are drawn by floor-draw.ts, a port of the
@@ -22,6 +22,8 @@ import { alongGx, alongGy, card } from "./floor-stage";
 export interface FloorDrawing {
 	back: string;
 	pieces: FloorPiece[];
+	/** A pen being passed on: over the crew and under the lamps, as Pass the Pen draws it. It moves every frame of a carry, so it has a layer of its own. */
+	carried: string;
 	front: string;
 	/** Over the name tags: the paper planes in flight. */
 	top: string;
@@ -182,9 +184,8 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 			...islands,
 			...cards,
 		],
+		carried: [...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")).join(""),
 		front: [
-			// Drawn over the crew and under the lamps, as Pass the Pen draws it.
-			...[...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")),
 			front.lamps,
 			front.meetingFront,
 			floor.foosball ? front.foosball : "",
