@@ -30,6 +30,10 @@ describe("the at-work board (Studio-Main, Floor-Work, Quick Question)", () => {
 		expect(floor.people.find((person) => person.memberId === "builder")?.holdsPen).toBe(true);
 	});
 
+	it("marks QA Next, the pen's next stop, as the board's tag does", () => {
+		expect(floor.people.filter((person) => person.next).map((person) => person.memberId)).toEqual(["qa"]);
+	});
+
 	it("fades the Captain's head desk and leaves the lounging Reviewer's desk empty", () => {
 		expect(desksOf(floor, "dark-mode")).toEqual({ head: "away", pm: "here", designer: "here", builder: "here", qa: "here", reviewer: "empty" });
 	});
@@ -212,6 +216,8 @@ describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
 		expect(floor.foosball).toBe(false);
 		expect(desksOf(floor, "export-csv")).toEqual({ head: "here", designer: "here", builder: "away", qa: "here" });
 		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
+		// The Builder edits Dark mode, so the pen goes on to QA, as the board's tag says.
+		expect(floor.people.filter((person) => person.next).map((person) => person.memberId)).toEqual(["qa"]);
 	});
 });
 

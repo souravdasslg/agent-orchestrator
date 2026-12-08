@@ -71,6 +71,7 @@ export function FloorOverlay({ floor, layout, jobs, members }: FloorOverlayProps
 							</span>
 						)}
 						{person.standby && <span className="studio-tag-sub">{t("studio.calledLast")}</span>}
+						{person.next && <span className="studio-tag-sub">{t("studio.next")}</span>}
 					</div>
 				);
 			})}

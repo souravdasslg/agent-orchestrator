@@ -342,7 +342,7 @@ function roomScreen({ floor, kickoff, jobs }: FloorView, byId: ReadonlyMap<strin
 
 /**
  * The floor while pens are being passed on: as Pass the Pen swaps them when the pen lands, the giver and the
- * receiver keep the floor before's state (their tags, typing and laptop glow) until then.
+ * receiver keep the floor before's state (their tags, "Next" included, typing and laptop glow) until then.
  */
 export function handingOver(floor: FloorModel, previous: FloorModel | undefined, pens: Moment["pens"] | undefined): FloorModel {
 	if (!previous || !pens?.size) return floor;
@@ -354,7 +354,7 @@ export function handingOver(floor: FloorModel, previous: FloorModel | undefined,
 		...floor,
 		people: floor.people.map((person) => {
 			const before = passing.has(person.memberId) ? was.get(person.memberId) : undefined;
-			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen } : person;
+			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
 		}),
 	};
 }

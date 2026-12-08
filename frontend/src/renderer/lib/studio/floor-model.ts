@@ -27,6 +27,8 @@ export interface FloorPerson {
 	/** Named in a plan but called in later. */
 	standby: boolean;
 	holdsPen: boolean;
+	/** At their island desk, and the one the pen goes to next. */
+	next: boolean;
 }
 
 /** Whether a desk's owner sits at it, is somewhere else on the floor (their face shows faded), or is in the lounge (it waits empty). */
@@ -233,7 +235,7 @@ function liveSeat(job: CrewJob, memberId: string): CrewSeat | undefined {
  */
 function placePerson(member: CrewMember, captainId: string | undefined, floor: FloorJobs): FloorPerson {
 	const seated = (job: CrewJob, seat: CrewSeat, place: FloorPlace): FloorPerson =>
-		({ memberId: member.id, place, state: seat.state, doing: seat.doing, standby: false, holdsPen: place.kind !== "yourDesk" && job.pen === member.id });
+		({ memberId: member.id, place, state: seat.state, doing: seat.doing, standby: false, holdsPen: place.kind !== "yourDesk" && job.pen === member.id, next: place.kind === "island" && nextWriter(job, floor.running) === member.id });
 	/** The first job, by the first test it passes (then a working seat, then any), where the member has a live seat and a place. */
 	const pick = (jobs: CrewJob[], place: (job: CrewJob) => FloorPlace | undefined, first: (job: CrewJob) => boolean) => {
 		const live = jobs.flatMap((job) => {
@@ -257,7 +259,21 @@ function placePerson(member: CrewMember, captainId: string | undefined, floor: F
 		?? pick(floor.running, (job) => ({ kind: "lounge", jobId: job.id }), holdsPen);
 	if (placed) return placed;
 	const standby = [...floor.placed, ...floor.running].map((job) => job.seats.find((seat) => seat.memberId === member.id && seat.standby)).find(Boolean);
-	return { memberId: member.id, place: { kind: "lounge" }, state: standby?.state ?? "free", doing: standby?.doing, standby: Boolean(standby), holdsPen: false };
+	return { memberId: member.id, place: { kind: "lounge" }, state: standby?.state ?? "free", doing: standby?.doing, standby: Boolean(standby), holdsPen: false, next: false };
+}
+
+/**
+ * Whom the pen goes to next on a job someone holds it on: the member of its first pending task who is idle on it and
+ * not holding another job's pen (Edge-Kickoff-Row2's QA, while the Builder edits Dark mode).
+ */
+function nextWriter(job: CrewJob, running: readonly CrewJob[]): string | undefined {
+	if (!job.pen) return undefined;
+	const busy = new Set(running.flatMap((other) => other.pen ?? []));
+	for (const task of job.tasks) {
+		const seat = task.state === "pending" && task.assigneeId && !busy.has(task.assigneeId) ? liveSeat(job, task.assigneeId) : undefined;
+		if (seat?.state === "idle") return seat.memberId;
+	}
+	return undefined;
 }
 
 /** The member's place in a job on the floor: its island's head or one of its desks, or the glass room. Undefined past the island's desks. */
