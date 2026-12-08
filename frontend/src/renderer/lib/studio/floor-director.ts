@@ -8,7 +8,7 @@
 // table from the islands then standing (foosballOut). A hidden window or
 // reduced motion plays nothing: the floor simply shows the new moment.
 import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, ROOM, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
+import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
 import type { FloorIsland, FloorModel, FloorPlace } from "./floor-model";
 import { obstaclesFor, route, type Rect } from "./floor-paths";
 import { BACK, KICKOFF_ROW2, kickoffTiming } from "./floor-player";
@@ -29,10 +29,10 @@ export type SceneAction =
 	 * The user said yes: the plan goes up on the room's screen row by row,
 	 * then the room walks out one by one, whoever presents first, the table in
 	 * seat order. slot: where the island goes up; rows: the plan's steps;
-	 * table: who walks out from the table; holder: who will hold the pen (work
-	 * starts once they sit).
+	 * table: who walks out from the table; presenter: who stands at the room's
+	 * screen, if anyone; holder: who will hold the pen (work starts once they sit).
 	 */
-	| { kind: "kickoff"; jobId: string; slot: number; rows: number; table: string[]; holder?: string; actors: string[] }
+	| { kind: "kickoff"; jobId: string; slot: number; rows: number; table: string[]; presenter?: string; holder?: string; actors: string[] }
 	/** A member walks to their new place along the route; with a wait, they stay put that many seconds first, to set off one after another as the boards stagger them. */
 	| { kind: "walk"; memberId: string; path: GridPoint[]; to: FloorPlace; actors: string[]; wait?: number }
 	/** A member is at their new place with no walk: no board walks between those places. */
@@ -103,19 +103,12 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 	const room = previous.room;
 	const kickedIsland = room ? next.islands.find((island) => island.jobId === room.jobId) : undefined;
 	const kickedOff = kickedIsland?.jobId;
-	// In the first row, as on Floor-Kickoff, the Captain files in from your desk to present the plan before anyone
-	// walks out; further back, as on Edge-Kickoff-Row2, it walks over from your desk a moment after the yes.
+	// Whoever presents in the room walks out first, as on Floor-Kickoff. A plan approved at your desk has no
+	// presenter: the plan goes up with no one at the screen and the Captain walks over from your desk, as on Edge-Kickoff-Row2.
 	const captainId = kickedIsland?.head?.memberId;
-	const captainFrom = captainId ? before.get(captainId) : undefined;
-	const filesIn = !!kickedIsland && kickedIsland.slot === 0 && !!captainId && !room?.presenter
-		&& previous.people.some((person) => person.memberId === captainId && person.place.kind === "yourDesk");
-	const presentAt: GridPoint = [ROOM.present[0], ROOM.present[1]];
-	// In along Your Yes's route, backwards (the route out of the room, as that board walks it).
-	const fileIn = filesIn && captainFrom ? route(presentAt, captainFrom, obstacles)?.reverse() : undefined;
-	const presenter = fileIn ? captainId : room?.presenter;
+	const presenter = room?.presenter;
 	if (room && kickedIsland) {
 		actions.push({ kind: "islandUp", jobId: kickedIsland.jobId, slot: kickedIsland.slot, actors: [] });
-		if (fileIn && captainId) actions.push({ kind: "walk", memberId: captainId, path: fileIn, to: { kind: "room", jobId: room.jobId, at: "screen" }, actors: [captainId] });
 		const job = jobs.find((candidate) => candidate.id === kickedIsland.jobId);
 		actions.push({
 			kind: "kickoff",
@@ -123,6 +116,7 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 			slot: kickedIsland.slot,
 			rows: job?.plan?.steps.length ?? 0,
 			table: room.table,
+			...(presenter ? { presenter } : {}),
 			...(kickedIsland.pen ? { holder: kickedIsland.pen } : {}),
 			actors: [...(presenter ? [presenter] : []), ...room.table],
 		});
@@ -156,16 +150,13 @@ export function direct({ previous, next, shown, jobs, messages, still }: Directo
 	// A kickoff's room walks out one after another: whoever presents first (from the room's screen), then the table
 	// in the island's seat order. A Captain still at your desk sets off a moment after the yes.
 	if (kickedIsland) {
-		const { outGap } = kickoffTiming(kickedIsland.slot);
+		const { outGap } = kickoffTiming(!!presenter);
 		const seatOrder = [kickedIsland.head?.memberId, ...kickedIsland.desks.map((desk) => desk.memberId)];
 		const table = [...(room?.table ?? [])].sort((a, b) => seatOrder.indexOf(a) - seatOrder.indexOf(b));
 		const out = [...(presenter ? [presenter] : []), ...table].filter((memberId) => moves.get(memberId)?.kind === "walk");
 		out.forEach((memberId, index) => {
 			const move = moves.get(memberId);
-			const end = after.get(memberId);
-			if (move?.kind !== "walk") return;
-			const path = memberId === presenter && fileIn && end ? (route(presentAt, end, obstacles) ?? move.path) : move.path;
-			moves.set(memberId, { ...move, path, ...(index > 0 ? { wait: index * outGap } : {}) });
+			if (move?.kind === "walk" && index > 0) moves.set(memberId, { ...move, wait: index * outGap });
 		});
 		const captainMove = captainId ? moves.get(captainId) : undefined;
 		if (captainId && captainMove?.kind === "walk" && !out.includes(captainId)) moves.set(captainId, { ...captainMove, wait: KICKOFF_ROW2.captainAfterYes });

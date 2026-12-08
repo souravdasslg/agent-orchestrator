@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import { DEFAULT_CREW } from "../crew/crew-fixtures";
 import { BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob } from "../../test/studio-fixtures";
-import boards from "./floor-boards.json";
 import { direct } from "./floor-director";
 import { distance, type GridPoint, layoutFloor } from "./floor-layout";
 import { buildFloor } from "./floor-model";
@@ -21,7 +20,6 @@ function playback(before: CrewJob[], after: CrewJob[], messages: CrewRoomMessage
 	return play(actions, shown, layoutFloor(next, shown));
 }
 
-const path = (points: ReadonlyArray<readonly number[]>): GridPoint[] => points.map(([x, y]) => [x, y]);
 const cells = (path: readonly GridPoint[]) => path.slice(1).reduce((sum, point, i) => sum + distance(path[i], point), 0);
 
 describe("the floor's player", () => {
@@ -98,28 +96,23 @@ describe("the floor's player", () => {
 		expect(momentAt(played, last + 0.41).kickoff).toBeUndefined();
 	});
 
-	it("files the Captain in from your desk to present the plan before the room walks out, in the first row (Floor-Kickoff)", () => {
+	it("walks the Captain straight from your desk to the head of a first-row island, as Edge-Kickoff-Row2 does further back", () => {
 		const plan = { summary: "Dark mode", steps: ["Tokens", "Switch"] };
 		const before = [floorJob("dark-mode", "awaiting_approval", 1, { captain: "waiting", pm: "idle", designer: "idle", builder: "idle", qa: "idle" }, { plan })];
 		const after = [floorJob("dark-mode", "running", 1, { captain: "working", pm: "idle", designer: "working", builder: "idle", qa: "idle" }, { pen: "designer", plan })];
 		const played = playback(before, after);
 		const walks = played.timeline.filter(({ action }) => action.kind === "walk" && action.memberId === "captain");
 		const kickoff = played.timeline.find(({ action }) => action.kind === "kickoff")!;
-		expect(walks).toHaveLength(2);
-		const [fileIn, out] = walks;
-		const present: [number, number] = [boards.room.present[0], boards.room.present[1]];
-		// In along Your Yes's route, backwards; the rows go up once it is in; out first, from the room's screen.
-		if (fileIn.action.kind !== "walk" || out.action.kind !== "walk") throw new Error("expected two walks");
-		const yourYes = [...path(boards.routes.yourYes)].reverse();
-		expect([fileIn.action.path[0], fileIn.action.path.at(-1)]).toEqual([yourYes[0], yourYes.at(-1)]);
-		expect(cells(fileIn.action.path)).toBeCloseTo(cells(yourYes), 6);
-		expect(fileIn.start).toBe(0);
-		expect(kickoff.start).toBeCloseTo(fileIn.end, 6);
-		expect(out.start).toBeCloseTo(kickoff.end, 6);
-		expect(out.action.path[0]).toEqual(present);
-		// Between the two walks it stands at the room's screen.
-		expect(momentAt(played, (fileIn.end + out.start) / 2).people.get("captain")).toMatchObject({ at: present, pose: "stand", walking: false });
-		expect(momentAt(played, 0.01).people.get("captain")?.walking).toBe(true);
+		// One walk, from your desk to the island's head, setting off 1.0 s after the yes; no one presents.
+		expect(walks).toHaveLength(1);
+		const [walk] = walks;
+		if (walk.action.kind !== "walk" || kickoff.action.kind !== "kickoff") throw new Error("expected a walk and a kickoff");
+		expect(walk.action.path[0]).toEqual(played.before.people.find((person) => person.memberId === "captain")?.at);
+		expect(walk.start).toBeCloseTo(kickoff.start + art.moments.kickoffRow2.captainAfterYes, 6);
+		expect(kickoff.action.presenter).toBeUndefined();
+		// The rows go up on Edge-Kickoff-Row2's beat: the first at 0.2 s.
+		expect(momentAt(played, kickoff.start + 0.1).rows).toEqual([0, 0]);
+		expect(momentAt(played, kickoff.start + 0.3).rows).toEqual([expect.closeTo(0.5, 6), 0]);
 	});
 
 	it("walks the Captain over from your desk a moment after the yes and the room out once the plan is up, then starts work a moment after the pen's holder sits (Edge-Kickoff-Row2)", () => {

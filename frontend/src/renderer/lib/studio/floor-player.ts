@@ -29,28 +29,27 @@ export const KICKOFF_ROW2 = art.moments.kickoffRow2;
 export const KICKOFF = art.moments.kickoff;
 
 /**
- * A kickoff's timings, in seconds, for an island in this slot: Floor-Kickoff's
- * in the first row, Edge-Kickoff-Row2's further back. rowsAfter counts from
- * the kickoff (the yes, or the last of the crew filing into the room), the
- * walk out from the last row, work from the pen's holder sitting. Only
- * Edge-Kickoff-Row2 shows the room's screen clearing, so both rows take its.
+ * A kickoff's timings, in seconds: Floor-Kickoff's when someone presents at
+ * the room's screen, Edge-Kickoff-Row2's when the plan was approved at your
+ * desk with no one there. rowsAfter counts from the kickoff, the walk out
+ * from the last row, work from the pen's holder sitting. Only
+ * Edge-Kickoff-Row2 shows the room's screen clearing, so both take its.
  */
-export function kickoffTiming(slot: number) {
-	const first = slot === 0;
+export function kickoffTiming(presented: boolean) {
 	return {
-		rowsAfter: first ? KICKOFF.rowsAfterIn : KICKOFF_ROW2.rowsAfterYes,
-		rowGap: first ? KICKOFF.rowGap : KICKOFF_ROW2.rowGap,
-		rowFade: first ? KICKOFF.rowFade : KICKOFF_ROW2.rowFade,
-		outAfterRows: first ? KICKOFF.outAfterRows : KICKOFF_ROW2.outAfterRows,
-		outGap: first ? KICKOFF.outGap : KICKOFF_ROW2.outGap,
-		workAfterHolder: first ? KICKOFF.workAfterHolder : KICKOFF_ROW2.workAfterHolder,
+		rowsAfter: presented ? KICKOFF.rowsAfterIn : KICKOFF_ROW2.rowsAfterYes,
+		rowGap: presented ? KICKOFF.rowGap : KICKOFF_ROW2.rowGap,
+		rowFade: presented ? KICKOFF.rowFade : KICKOFF_ROW2.rowFade,
+		outAfterRows: presented ? KICKOFF.outAfterRows : KICKOFF_ROW2.outAfterRows,
+		outGap: presented ? KICKOFF.outGap : KICKOFF_ROW2.outGap,
+		workAfterHolder: presented ? KICKOFF.workAfterHolder : KICKOFF_ROW2.workAfterHolder,
 		screenAfterLast: KICKOFF_ROW2.screenAfterLast,
 	};
 }
 
 /** How long a kickoff holds the room before the first one walks out: the plan's rows going up, then a moment. */
-export function kickoffSeconds(slot: number, rows: number): number {
-	const { rowsAfter, rowGap, outAfterRows } = kickoffTiming(slot);
+export function kickoffSeconds(presented: boolean, rows: number): number {
+	const { rowsAfter, rowGap, outAfterRows } = kickoffTiming(presented);
 	return rowsAfter + Math.max(0, rows - 1) * rowGap + outAfterRows;
 }
 
@@ -196,7 +195,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 	for (const person of after.people) people.set(person.memberId, { ...person, lift: 0, walking: false });
 	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), waiting: new Set(), untagged: new Set() };
 	// Members who move are where the floor before had them until their first move starts, and between two moves
-	// where the first one left them (the Captain filing into the room before walking out of it).
+	// where the first one left them.
 	const moves = new Map<string, Timed[]>();
 	for (const timed of timeline) if (timed.action.kind === "walk" || timed.action.kind === "arrive") moves.set(timed.action.memberId, [...(moves.get(timed.action.memberId) ?? []), timed]);
 	for (const [memberId, list] of moves) {
@@ -247,7 +246,7 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 			case "kickoff": {
 				if (started && t < roomClears(timeline, action)) {
 					moment.kickoff = action.jobId;
-					const { rowsAfter, rowGap, rowFade } = kickoffTiming(action.slot);
+					const { rowsAfter, rowGap, rowFade } = kickoffTiming(!!action.presenter);
 					moment.rows = Array.from({ length: action.rows }, (_, row) => Math.min(1, Math.max(0, (t - start - rowsAfter - row * rowGap) / rowFade)));
 				}
 				if (t < workStarts(timeline, action, end)) moment.waiting.add(action.jobId);
@@ -284,13 +283,13 @@ export function momentAt({ timeline, before, after }: Playback, t: number): Mome
 function roomClears(timeline: readonly Timed[], kickoff: Extract<SceneAction, { kind: "kickoff" }>): number {
 	const sat = timeline.filter(({ action }) => action.kind === "walk" && kickoff.actors.includes(action.memberId)).map(({ end }) => end);
 	const entry = timeline.find(({ action }) => action === kickoff);
-	return Math.max(entry?.end ?? 0, ...sat) + kickoffTiming(kickoff.slot).screenAfterLast;
+	return Math.max(entry?.end ?? 0, ...sat) + kickoffTiming(!!kickoff.presenter).screenAfterLast;
 }
 
 /** When a kicked-off job's work starts: a while after the pen's holder sits (at once if they don't walk). */
 function workStarts(timeline: readonly Timed[], kickoff: Extract<SceneAction, { kind: "kickoff" }>, end: number): number {
 	const sits = timeline.filter(({ action }) => action.kind === "walk" && action.memberId === kickoff.holder).map((timed) => timed.end);
-	return sits.length > 0 ? Math.max(...sits) + kickoffTiming(kickoff.slot).workAfterHolder : end;
+	return sits.length > 0 ? Math.max(...sits) + kickoffTiming(!!kickoff.presenter).workAfterHolder : end;
 }
 
 function duration(action: SceneAction, spots: ReadonlyMap<string, Spot>): number {
@@ -300,7 +299,7 @@ function duration(action: SceneAction, spots: ReadonlyMap<string, Spot>): number
 		case "pen":
 			return (action.path ? PEN.lead + 2 * length(action.path) * STEP_S + PEN.wait : 0) + PEN.hold + PEN.setDown;
 		case "kickoff":
-			return kickoffSeconds(action.slot, action.rows);
+			return kickoffSeconds(!!action.presenter, action.rows);
 		case "plane": {
 			const [from, to] = [spots.get(action.from), spots.get(action.to)];
 			return from && to ? flight(throwsFrom(from), landsOn(to)).seconds : 0;

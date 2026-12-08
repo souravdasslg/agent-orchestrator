@@ -53,8 +53,9 @@ describe("the floor over a sample job", () => {
 		const kickoff = await beat();
 		expect(kickoff.job.phase).toBe("running");
 		expect(kickoff.next.islands).toHaveLength(1);
-		// The island goes up at the yes; the Captain files in from your desk to present the plan.
-		expect(kickoff.actions.slice(0, 3)).toMatchObject([{ kind: "islandUp", jobId: job.id }, { kind: "walk", memberId: "captain", to: { kind: "room" } }, { kind: "kickoff", jobId: job.id }]);
+		// The island goes up at the yes and the plan on the room's screen with no presenter; the Captain walks from your desk to the island's head.
+		expect(kickoff.actions.slice(0, 2)).toMatchObject([{ kind: "islandUp", jobId: job.id }, { kind: "kickoff", jobId: job.id }]);
+		expect(kickoff.actions).toContainEqual(expect.objectContaining({ kind: "walk", memberId: "captain", to: expect.objectContaining({ kind: "island", jobId: job.id }) }));
 		for (const memberId of ["captain", "designer", "builder", "qa"]) {
 			expect(kickoff.actions).toContainEqual(expect.objectContaining({ kind: "walk", memberId }));
 		}
