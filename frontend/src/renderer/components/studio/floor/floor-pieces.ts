@@ -151,6 +151,8 @@ export function drawFloor(view: FloorView, members: readonly CrewMember[]): Floo
 		});
 		return { key: `island-${island.jobId}`, svg, plane: alongGx(edge + ISLAND_FRONT) };
 	});
+	// With no job at the first row, its desks stay as the quiet boards draw them: chairs tucked in, laptops shut.
+	if (!shown.some((island) => island.slot === 0)) islands.push({ key: "island-quiet", svg: middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + ISLAND_FRONT) });
 	const sofa: string[] = [];
 	const cards: FloorPiece[] = [];
 	for (const { memberId, at, pose, lift, walking } of view.people) {

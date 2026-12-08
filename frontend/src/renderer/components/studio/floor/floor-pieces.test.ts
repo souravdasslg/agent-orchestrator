@@ -185,4 +185,10 @@ describe("the floor's drawing", () => {
 		// Once it lands the playback has no pen for the job: the floor after, as it is.
 		expect(handingOver(after, before, new Map())).toBe(after);
 	});
+
+	it("keeps the first row's desks on a quiet floor as the quiet boards draw them, and gives them up to a job's island", () => {
+		const quiet = draw([]).drawing.pieces.find((piece) => piece.key === "island-quiet");
+		expect(quiet).toEqual({ key: "island-quiet", svg: art.middle.quietIsland, plane: alongGx(ISLAND_SLOTS[0].edge + 0.55) });
+		expect(draw([darkModeJob()]).drawing.pieces.some((piece) => piece.key === "island-quiet")).toBe(false);
+	});
 });
