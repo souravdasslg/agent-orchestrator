@@ -11,6 +11,7 @@
 // the boards' generator). With reduced motion a bubble shows without its pop.
 import type { CrewRoomMessage } from "../../types/crew";
 import art from "./floor-art.json";
+import { fitText, textWidth } from "./floor-fit";
 import { clamp01, type Track, transformCss, valueAt } from "./floor-keyframes";
 import { deskSeat, type GridPoint, onSofa, type Pose, samePoint } from "./floor-layout";
 import type { FloorPlace } from "./floor-model";
@@ -37,8 +38,9 @@ export interface BubbleNow {
 	scale: string;
 }
 
-/** The boards' bubble type, to measure words in. */
-const FONT = '600 12px -apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
+/** A bubble's type, as studio.css sets .studio-say: to measure words in. */
+const BUBBLE_TYPE = { px: 12, weight: 600 };
+
 /** A room post's words in a room: plain posts and handoffs. The plan has its own moment, the walk to your desk. */
 const SAID = new Set<CrewRoomMessage["kind"]>(["post", "handoff"]);
 
@@ -164,26 +166,10 @@ function whole(value: number): number {
 	return rest > 0.5 || (rest === 0.5 && floor % 2 !== 0) ? floor + 1 : floor;
 }
 
-let measurer: CanvasRenderingContext2D | null | undefined;
 const widest = new Map<BubbleStyle, number>();
-
-function measure(text: string): number | undefined {
-	measurer ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
-	if (!measurer) return undefined;
-	measurer.font = FONT;
-	return measurer.measureText(text).width;
-}
 
 /** Words cut with an ellipsis to the widest bubble the boards draw in that style. */
 export function fitBubble(text: string, style: BubbleStyle): string {
-	if (!widest.has(style)) {
-		const sizes = art.bubbles.words[style].map((words) => measure(words) ?? Infinity);
-		widest.set(style, Math.max(...sizes));
-	}
-	const room = widest.get(style)!;
-	const fits = (candidate: string) => (measure(candidate) ?? 0) <= room;
-	if (fits(text)) return text;
-	let end = text.length;
-	while (end > 1 && !fits(`${text.slice(0, end).trimEnd()}…`)) end--;
-	return `${text.slice(0, end).trimEnd()}…`;
+	if (!widest.has(style)) widest.set(style, Math.max(...art.bubbles.words[style].map((words) => textWidth(words, BUBBLE_TYPE) ?? Infinity)));
+	return fitText(text, { ...BUBBLE_TYPE, width: widest.get(style) ?? Infinity });
 }

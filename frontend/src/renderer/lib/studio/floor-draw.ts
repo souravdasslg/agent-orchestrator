@@ -12,10 +12,30 @@ import { type CrewLook, crewLook, type HatPart, HATS, type HatPaint, type SkinTo
 import boards from "./floor-boards.json";
 import { chairOf, type GridPoint, headChair, type IslandRow, iso, type Pose, seatGx } from "./floor-layout";
 import { AMBER, BLUE, FG, GREEN, INK, MUTED, PAPER, PAPER_INK } from "./floor-colors";
+import type { TextFrame } from "./floor-fit";
 import { fixed, pyFloat, pyRound } from "./py-number";
 
 const f0 = (value: number) => fixed(value, 0);
 const f1 = (value: number) => fixed(value, 1);
+
+// ---------------------------------------------------------------- titles
+
+/**
+ * The frames the drawing sets a title in: a sticky, a roomy and a tight
+ * big-screen row, the room's plan and its steps' title, and a step. The boards'
+ * titles are a word or two; a longer one is cut to fit (fitText).
+ */
+export const TEXT_FRAMES = {
+	sticky: { width: 52, px: 10, weight: 600 },
+	roomyRow: { width: 95, px: 10, weight: 700 },
+	tightRow: { width: 56, px: 8, weight: 700 },
+	planTitle: { width: 102, px: 9.5, weight: 700 },
+	stepsTitle: { width: 102, px: 10, weight: 700 },
+	roomStep: { width: 42, px: 9, weight: 600 },
+} as const satisfies Record<string, TextFrame>;
+
+/** A frame's type as SVG text attributes. */
+const typeOf = ({ px, weight }: TextFrame) => `font-size="${px}" font-weight="${weight}"`;
 
 // ---------------------------------------------------------------- colours
 
@@ -522,7 +542,7 @@ export function wallBoard(stickies: readonly WallSticky[], { step = 30, top = 22
 		const c = opacity < 1 ? ` opacity="${fixed(opacity, 3)}"` : "";
 		const { hue } = member.body;
 		out.push(`<g${c}><g><g transform="translate(${f1(x)} ${f1(y)})"><rect x="0" y="0" width="56" height="${height}" rx="2" fill="${pastel(hue)}"></rect>`
-			+ `<rect x="0" y="0" width="56" height="${textY < 17 ? 3 : 4}" rx="1" fill="${mid(hue)}"></rect><text x="28" y="${textY}" text-anchor="middle" font-size="10" font-weight="600" fill="${PAPER_INK}">${escapeHtml(title)}</text></g></g></g>`);
+			+ `<rect x="0" y="0" width="56" height="${textY < 17 ? 3 : 4}" rx="1" fill="${mid(hue)}"></rect><text x="28" y="${textY}" text-anchor="middle" ${typeOf(TEXT_FRAMES.sticky)} fill="${PAPER_INK}">${escapeHtml(title)}</text></g></g></g>`);
 	}
 	out.push("</g>");
 	return out.join("");
@@ -571,7 +591,7 @@ export function dash(a: string, rows: readonly ScreenRow[]): string {
 	rows.forEach(({ faces, title, steps }, i) => {
 		const y = 20 + i * 38;
 		out.push(headsRow(faces, 13, y));
-		out.push(`<text x="46" y="${y - 1}" font-size="10" font-weight="700" fill="${FG}">${escapeHtml(title)}</text>`);
+		out.push(`<text x="46" y="${y - 1}" ${typeOf(TEXT_FRAMES.roomyRow)} fill="${FG}">${escapeHtml(title)}</text>`);
 		if (steps === "yes") {
 			out.push(`<g class="${a}-scramber"><rect x="46" y="${y + 5}" width="62" height="14" rx="7" fill="${AMBER}" opacity="0.2"></rect><text x="52" y="${y + 15.5}" font-size="9" font-weight="800" fill="${AMBER}">?</text><text x="60" y="${y + 15.5}" font-size="8.5" font-weight="700" fill="${AMBER}">Your yes</text></g>`);
 		} else if (steps === "shipped") {
@@ -608,7 +628,7 @@ export function tallDash(a: string, rows: readonly TallScreenRow[], more: number
 		const y = 11 + i * 14;
 		const heads = headsRow(faces, 12, y + 1, 0.42, 6);
 		out.push(placed ? heads : `<g opacity="0.38">${heads}</g>`);
-		out.push(`<text x="38" y="${y + 4}" font-size="8" font-weight="700" fill="${FG}">${escapeHtml(title)}</text>`);
+		out.push(`<text x="38" y="${y + 4}" ${typeOf(TEXT_FRAMES.tightRow)} fill="${FG}">${escapeHtml(title)}</text>`);
 		if (steps?.length) out.push(segments(a, 98, y - 1, SCREEN_WIDTH - 108, steps));
 		else out.push(`<text x="98" y="${y + 4}" font-size="7.5" font-weight="600" fill="${MUTED}">Planning</text>`);
 	});
@@ -630,7 +650,7 @@ const ROOM_SCREEN_WIDTH = 2.8 * U;
  * classes <a>-line0..3 that write them out.
  */
 export function roomPlan(a: string, title: string, { drafting = true, captain = BOARD_CAPTAIN }: { drafting?: boolean; captain?: FloorMember } = {}): string {
-	const out = [`<g transform="translate(10 8)">${head(captain, 4, 4, 0.62)}</g><text x="22" y="16" font-size="9.5" font-weight="700" fill="${FG}">${escapeHtml(title)}</text>`];
+	const out = [`<g transform="translate(10 8)">${head(captain, 4, 4, 0.62)}</g><text x="22" y="16" ${typeOf(TEXT_FRAMES.planTitle)} fill="${FG}">${escapeHtml(title)}</text>`];
 	[62, 80, 52, 72].forEach((length, i) => {
 		const cls = drafting ? ` class="${a}-line${i}"` : "";
 		const y = 28 + i * 11;
@@ -656,12 +676,12 @@ export interface PlanStep {
 export function roomSteps(a: string, title: string, steps: readonly PlanStep[], { captain = BOARD_CAPTAIN, rows, underway = true }: { captain?: FloorMember; rows?: readonly number[]; underway?: boolean } = {}): string {
 	const bx = 72;
 	const bw = ROOM_SCREEN_WIDTH - bx - 12;
-	const out = [`<g transform="translate(12 10)">${head(captain, 4, 4, 0.62)}</g><text x="24" y="18" font-size="10" font-weight="700" fill="${FG}">${escapeHtml(title)}</text>`];
+	const out = [`<g transform="translate(12 10)">${head(captain, 4, 4, 0.62)}</g><text x="24" y="18" ${typeOf(TEXT_FRAMES.stepsTitle)} fill="${FG}">${escapeHtml(title)}</text>`];
 	steps.forEach(({ member, title: word }, i) => {
 		const y = 32 + i * 13;
 		const shows = rows?.[i] ?? 1;
 		if (shows <= 0) return;
-		out.push(`<g class="${a}-row${i}"${shows < 1 ? ` opacity="${fixed(shows, 3)}"` : ""}>${head(member, 15, y - 3.5, 0.6)}<text x="26" y="${y}" font-size="9" font-weight="600" fill="${FG}">${escapeHtml(word)}</text>`
+		out.push(`<g class="${a}-row${i}"${shows < 1 ? ` opacity="${fixed(shows, 3)}"` : ""}>${head(member, 15, y - 3.5, 0.6)}<text x="26" y="${y}" ${typeOf(TEXT_FRAMES.roomStep)} fill="${FG}">${escapeHtml(word)}</text>`
 			+ `<rect x="${bx}" y="${y - 6}" width="${f1(bw)}" height="5" rx="2" fill="${SEG.todo}"></rect></g>`);
 	});
 	if (underway) out.push(`<g class="${a}-now"><rect class="${a}-segnow" x="${bx}" y="26" width="${f1(bw)}" height="5" rx="2" fill="${BLUE}"></rect></g>`);
