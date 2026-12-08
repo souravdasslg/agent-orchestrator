@@ -401,9 +401,8 @@ function bugJar(a: string, gx: number, edge: number): string {
 }
 
 /** The pen: whoever holds it may change the job's files. */
-export function penObject(cls = ""): string {
-	const c = cls ? ` class="${cls}"` : "";
-	return `<g${c}><circle cx="0" cy="0" r="13" fill="#fffaf0" opacity="0.14"></circle><circle cx="0" cy="0" r="7" fill="#fffaf0" opacity="0.18"></circle>`
+export function penObject(): string {
+	return '<g><circle cx="0" cy="0" r="13" fill="#fffaf0" opacity="0.14"></circle><circle cx="0" cy="0" r="7" fill="#fffaf0" opacity="0.18"></circle>'
 		+ '<g transform="rotate(-40)"><rect x="-9" y="-2.2" width="15" height="4.4" rx="1.2" fill="#fbf8f1"></rect><path d="M6 -2.2 L11 0 L6 2.2 Z" fill="#d9cfbd"></path><rect x="-9" y="-2.2" width="3" height="4.4" rx="1" fill="#c9c2d6"></rect></g></g>';
 }
 
