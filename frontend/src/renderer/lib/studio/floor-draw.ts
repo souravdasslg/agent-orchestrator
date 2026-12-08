@@ -39,6 +39,7 @@ export function pyFloat(value: number): string {
 	return Number.isInteger(value) ? `${value}.0` : String(value);
 }
 
+const f0 = (value: number) => fixed(value, 0);
 const f1 = (value: number) => fixed(value, 1);
 
 /** Text from live data (titles, names, ids) made safe inside SVG markup and attribute values. */
@@ -502,6 +503,198 @@ export function seatIsland(a: string, row: IslandRow, members: readonly FloorMem
 	}
 	const holder = pen ? seats.find(({ member }) => member.id === pen) : undefined;
 	if (holder) out.push(penAt(holder.gx, edge));
+	return out.join("");
+}
+
+// ---------------------------------------------------------------- the task wall
+
+/** A sticky on the task wall: its owner's colours, its title, its column (0 to do, 1 doing, 2 done) and its row in that column. */
+export interface WallSticky {
+	member: FloorMember;
+	title: string;
+	column: 0 | 1 | 2;
+	row: number;
+	/** Classes on its outer and inner groups, for whatever moves it. */
+	cls?: string | readonly [outer: string, inner: string];
+}
+
+/** The stickies' spacing: the boards' roomy default, or a tighter one (step 22, top 20, textY 12, height 18) for four in a column. */
+export interface WallOptions {
+	step?: number;
+	top?: number;
+	textY?: number;
+	height?: number;
+}
+
+/** A frame on the right-hand back wall (gy 0): local x runs along the wall (48 per grid unit), y down. */
+function onRightWall(gx: number, z: number): string {
+	const [x, y] = at(gx, 0, z);
+	return `matrix(1 0.5 0 1 ${f1(x)} ${f1(y)})`;
+}
+
+/** The task wall on the back wall: three columns under their state glyphs, each job's stickies in their owners' colours. */
+export function wallBoard(stickies: readonly WallSticky[], { step = 30, top = 22, textY = 17, height = 24 }: WallOptions = {}): string {
+	const w = (8.3 - 3.7) * U;
+	const column = w / 3;
+	const out = [`<g transform="${onRightWall(3.7, 134)}">`, `<rect x="0" y="0" width="${f0(w)}" height="88" rx="4" fill="#4b3f36"></rect><rect x="3" y="3" width="${f0(w - 6)}" height="82" rx="3" fill="#a88a68"></rect>`];
+	const glyphs = [
+		'<circle cx="0" cy="0" r="4" fill="none" stroke="#5b544c" stroke-width="1.6"></circle>',
+		'<circle cx="0" cy="0" r="4.6" fill="none" stroke="#2f6fd0" stroke-width="1.8" stroke-dasharray="2.4 2.1"></circle>',
+		'<polyline points="-4,0 -1.5,3 4,-3" fill="none" stroke="#5b544c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></polyline>',
+	];
+	glyphs.forEach((glyph, i) => {
+		out.push(`<g transform="translate(${f1(column * i + column / 2)} 12)">${glyph}</g>`);
+		if (i) out.push(`<path d="M${f1(column * i)} 6 V82" stroke="#8f7456" stroke-width="1"></path>`);
+	});
+	for (const { member, title, column: col, row, cls = "" } of stickies) {
+		const x = column * col + column / 2 - 28;
+		const y = top + row * step;
+		const [outer, inner] = typeof cls === "string" ? [cls, ""] : cls;
+		const c = outer ? ` class="${outer}"` : "";
+		const ic = inner ? ` class="${inner}"` : "";
+		const { hue } = member.body;
+		out.push(`<g${c}><g${ic}><g transform="translate(${f1(x)} ${f1(y)})"><rect x="0" y="0" width="56" height="${height}" rx="2" fill="${pastel(hue)}"></rect>`
+			+ `<rect x="0" y="0" width="56" height="${textY < 17 ? 3 : 4}" rx="1" fill="${mid(hue)}"></rect><text x="28" y="${textY}" text-anchor="middle" font-size="10" font-weight="600" fill="${PAPER_INK}">${escapeXml(title)}</text></g></g></g>`);
+	}
+	out.push("</g>");
+	return out.join("");
+}
+
+// ---------------------------------------------------------------- the big screen
+
+/** The big screen's width, in its own frame's pixels. */
+export const SCREEN_WIDTH = 3.2 * U;
+
+/** A step on a job's bar: done, now (pulsing blue), to do, or new (popping in). */
+export type StepState = "done" | "now" | "todo" | "new";
+
+const SEG: Readonly<Record<"done" | "todo", string>> = { done: "#d6d3d1", todo: "#34333f" };
+
+/** A job's steps as a bar of w pixels from (x, y). a: the class prefix for the pulse; newCls: the class a new step pops in with. */
+export function segments(a: string, x: number, y: number, w: number, states: readonly StepState[], newCls = ""): string {
+	const n = states.length;
+	const sw = (w - 3 * (n - 1)) / n;
+	return states.map((state, i) => {
+		const sx = x + i * (sw + 3);
+		if (state === "now") return `<rect class="${a}-segnow" x="${f1(sx)}" y="${y}" width="${f1(sw)}" height="5" rx="2" fill="${BLUE}"></rect>`;
+		if (state === "new") return `<rect class="${newCls}" x="${f1(sx)}" y="${y}" width="${f1(sw)}" height="5" rx="2" fill="${SEG.todo}" stroke="${FG}" stroke-width="0.8"></rect>`;
+		return `<rect x="${f1(sx)}" y="${y}" width="${f1(sw)}" height="5" rx="2" fill="${SEG[state]}"></rect>`;
+	}).join("");
+}
+
+/** Members' heads in a row from (x, y), step pixels apart. */
+export function headsRow(members: readonly FloorMember[], x: number, y: number, s = 0.62, step = 8): string {
+	return members.map((member, i) => head(member, x + i * step, y, s)).join("");
+}
+
+/** A row of the big screen: who is on the job, its title, and its steps; "yes" waits for your yes, "shipped" has shipped, none is planning. */
+export interface ScreenRow {
+	faces: readonly FloorMember[];
+	title: string;
+	steps: readonly StepState[] | "yes" | "shipped" | null;
+}
+
+/**
+ * The big screen, one roomy row per open job: faces, title, then its steps
+ * (or Planning, Your yes, Shipped). Two rows fill it; past two the boards
+ * draw tallDash. a: the class prefix for the pulses.
+ */
+export function dash(a: string, rows: readonly ScreenRow[]): string {
+	const out: string[] = [];
+	rows.forEach(({ faces, title, steps }, i) => {
+		const y = 20 + i * 38;
+		out.push(headsRow(faces, 13, y));
+		out.push(`<text x="46" y="${y - 1}" font-size="10" font-weight="700" fill="${FG}">${escapeXml(title)}</text>`);
+		if (steps === "yes") {
+			out.push(`<g class="${a}-scramber"><rect x="46" y="${y + 5}" width="62" height="14" rx="7" fill="${AMBER}" opacity="0.2"></rect><text x="52" y="${y + 15.5}" font-size="9" font-weight="800" fill="${AMBER}">?</text><text x="60" y="${y + 15.5}" font-size="8.5" font-weight="700" fill="${AMBER}">Your yes</text></g>`);
+		} else if (steps === "shipped") {
+			out.push(`<g transform="translate(46 ${y + 5})"><rect x="0" y="0" width="66" height="14" rx="7" fill="${GREEN}" opacity="0.18"></rect><polyline points="7,7 10,10 15,4" fill="none" stroke="${GREEN}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></polyline><text x="20" y="10.5" font-size="8.5" font-weight="700" fill="${GREEN}">Shipped</text></g>`);
+		} else if (steps?.length) {
+			out.push(segments(a, 46, y + 5, SCREEN_WIDTH - 58, steps));
+		} else {
+			out.push(`<g transform="translate(46 ${y + 5})"><rect x="0" y="0" width="9" height="11" rx="1.5" fill="none" stroke="${MUTED}" stroke-width="1"></rect><path d="M2.5 3.5h4M2.5 6h4M2.5 8.5h2.5" stroke="${MUTED}" stroke-width="0.9"></path><text x="14" y="9" font-size="8.5" font-weight="600" fill="${MUTED}">Planning</text></g>`);
+		}
+	});
+	return out.join("");
+}
+
+/** A row of the tall screen: its faces fade when its job has no island on the floor. */
+export interface TallScreenRow {
+	faces: readonly FloorMember[];
+	title: string;
+	steps: readonly StepState[] | null;
+	placed: boolean;
+}
+
+/** How many rows the tall screen lists before "+N more". */
+export const TALL_SCREEN_ROWS = 5;
+
+/**
+ * The big screen with more jobs than dash holds: up to five tight rows, then
+ * "+N more" for the rest (the busy and full-house boards). A row with no
+ * steps is planning.
+ */
+export function tallDash(a: string, rows: readonly TallScreenRow[]): string {
+	const shown = rows.slice(0, TALL_SCREEN_ROWS);
+	const more = rows.length - shown.length;
+	const out: string[] = [];
+	shown.forEach(({ faces, title, steps, placed }, i) => {
+		const y = 11 + i * 14;
+		const heads = headsRow(faces, 12, y + 1, 0.42, 6);
+		out.push(placed ? heads : `<g opacity="0.38">${heads}</g>`);
+		out.push(`<text x="38" y="${y + 4}" font-size="8" font-weight="700" fill="${FG}">${escapeXml(title)}</text>`);
+		if (steps?.length) out.push(segments(a, 98, y - 1, SCREEN_WIDTH - 108, steps));
+		else out.push(`<text x="98" y="${y + 4}" font-size="7.5" font-weight="600" fill="${MUTED}">Planning</text>`);
+	});
+	if (more) {
+		const y = 11 + shown.length * 14;
+		out.push(`<rect x="12" y="${y - 6}" width="44" height="12" rx="6" fill="${FG}" opacity="0.14"></rect><text x="34" y="${y + 3}" text-anchor="middle" font-size="7.5" font-weight="800" fill="${FG}">+${more} more</text>`);
+	}
+	return out.join("");
+}
+
+// ---------------------------------------------------------------- the meeting room's screen
+
+/** The meeting room's screen's width, in its own frame's pixels. */
+export const ROOM_SCREEN_WIDTH = 2.8 * U;
+
+/**
+ * The plan being drafted on the meeting room's screen: the Captain's head,
+ * the job's title and four checklist lines. drafting: the lines carry the
+ * classes <a>-line0..3 that write them out.
+ */
+export function roomPlan(a: string, title: string, { drafting = true, captain = BOARD_CAPTAIN }: { drafting?: boolean; captain?: FloorMember } = {}): string {
+	const out = [`<g transform="translate(10 8)">${head(captain, 4, 4, 0.62)}</g><text x="22" y="16" font-size="9.5" font-weight="700" fill="${FG}">${escapeXml(title)}</text>`];
+	[62, 80, 52, 72].forEach((length, i) => {
+		const cls = drafting ? ` class="${a}-line${i}"` : "";
+		const y = 28 + i * 11;
+		out.push(`<rect x="12" y="${y}" width="6.5" height="6.5" rx="2" fill="none" stroke="#6d6a80" stroke-width="1.2"></rect><rect${cls} x="23" y="${y + 1.4}" width="${length}" height="3.8" rx="1.9" fill="#77748d"></rect>`);
+	});
+	return out.join("");
+}
+
+/** A step of an approved plan: who owns it and what it is called. */
+export interface PlanStep {
+	member: FloorMember;
+	title: string;
+}
+
+/**
+ * The approved plan on the meeting room's screen, a row per step with its
+ * owner's face, and the first step's bar pulsing: underway. Its groups carry
+ * the classes <a>-row0.. and <a>-now that the kickoff board fades in; with no
+ * styles for them, every row shows. Four steps fill the screen.
+ */
+export function roomSteps(a: string, title: string, steps: readonly PlanStep[], { captain = BOARD_CAPTAIN }: { captain?: FloorMember } = {}): string {
+	const bx = 72;
+	const bw = ROOM_SCREEN_WIDTH - bx - 12;
+	const out = [`<g transform="translate(12 10)">${head(captain, 4, 4, 0.62)}</g><text x="24" y="18" font-size="10" font-weight="700" fill="${FG}">${escapeXml(title)}</text>`];
+	steps.forEach(({ member, title: word }, i) => {
+		const y = 32 + i * 13;
+		out.push(`<g class="${a}-row${i}">${head(member, 15, y - 3.5, 0.6)}<text x="26" y="${y}" font-size="9" font-weight="600" fill="${FG}">${escapeXml(word)}</text>`
+			+ `<rect x="${bx}" y="${y - 6}" width="${f1(bw)}" height="5" rx="2" fill="${SEG.todo}"></rect></g>`);
+	});
+	out.push(`<g class="${a}-now"><rect class="${a}-segnow" x="${bx}" y="26" width="${f1(bw)}" height="5" rx="2" fill="${BLUE}"></rect></g>`);
 	return out.join("");
 }
 
