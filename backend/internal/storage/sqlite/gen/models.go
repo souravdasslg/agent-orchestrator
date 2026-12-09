@@ -500,6 +500,17 @@ type ConversationTurn struct {
 	ReleasedRank          sql.NullInt64
 }
 
+type CrewContext struct {
+	ProjectID string
+	ItemID    string
+	Position  int64
+	Kind      string
+	Title     string
+	Target    string
+	Note      string
+	LinkKind  string
+}
+
 type CrewJob struct {
 	ID             string
 	ProjectID      string
@@ -556,6 +567,20 @@ type CrewMember struct {
 	Instructions string
 }
 
+type CrewMemory struct {
+	ProjectID      string
+	NoteID         string
+	Number         int64
+	Text           string
+	Source         string
+	SourceRecordID sql.NullString
+	JobID          sql.NullString
+	Pinned         int64
+	Archived       int64
+	CreatedAt      string
+	UpdatedAt      string
+}
+
 type CrewMessage struct {
 	ID            string
 	JobID         string
@@ -568,6 +593,12 @@ type CrewMessage struct {
 	HandoffToID   string
 	HandoffTaskID string
 	CreatedAt     string
+}
+
+type CrewProfile struct {
+	ProjectID    string
+	Instructions string
+	UpdatedAt    string
 }
 
 type CrewRecord struct {
