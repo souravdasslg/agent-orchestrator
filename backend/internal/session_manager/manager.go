@@ -7421,8 +7421,12 @@ const attachmentsDir = attachmentstore.WorkspaceDir
 // attachment-1<ext>, attachment-2<ext>, ... and returns the worktree-relative
 // paths in order. The projections are excluded from git via info/exclude.
 func (m *Manager) writeSpawnAttachments(ctx context.Context, id domain.SessionID, workspacePath string, attachments []ports.SpawnAttachment) ([]string, error) {
-	rec, _, _ := m.store.GetSession(ctx, id)
-	shared := m.isSharedWorkspaceSession(ctx, rec)
+	shared := false
+	if m.store != nil {
+		if rec, ok, err := m.store.GetSession(ctx, id); err == nil && ok {
+			shared = m.isSharedWorkspaceSession(ctx, rec)
+		}
+	}
 	dir := attachmentstore.WorkspaceDirFor(id, shared)
 	refs := make([]string, len(attachments))
 	for i, a := range attachments {

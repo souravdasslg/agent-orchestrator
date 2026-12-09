@@ -87,7 +87,7 @@ func (m *Manager) crewAttach(ctx context.Context, project domain.ProjectRecord, 
 // isSharedWorkspaceSession reports whether another live session in the same
 // project currently shares rec's workspace path.
 func (m *Manager) isSharedWorkspaceSession(ctx context.Context, rec domain.SessionRecord) bool {
-	if rec.ProjectID == "" || strings.TrimSpace(rec.Metadata.WorkspacePath) == "" {
+	if m.store == nil || rec.ProjectID == "" || strings.TrimSpace(rec.Metadata.WorkspacePath) == "" {
 		return false
 	}
 	inUse, err := m.isWorkspaceInUse(ctx, rec.ProjectID, filepath.Clean(rec.Metadata.WorkspacePath), rec.ID)
