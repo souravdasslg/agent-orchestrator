@@ -12,7 +12,18 @@ import (
 )
 
 // neverSavedCrew is a project store whose projects have not saved a crew.
-type neverSavedCrew struct{ *fakeStore }
+type neverSavedCrew struct {
+	crew.Store
+	*fakeStore
+}
+
+func (n neverSavedCrew) GetProject(ctx context.Context, id string) (domain.ProjectRecord, bool, error) {
+	return n.fakeStore.GetProject(ctx, id)
+}
+
+func (n neverSavedCrew) GetSession(ctx context.Context, id domain.SessionID) (domain.SessionRecord, bool, error) {
+	return n.fakeStore.GetSession(ctx, id)
+}
 
 func (neverSavedCrew) CrewMembers(context.Context, domain.ProjectID) ([]domain.CrewMember, error) {
 	return nil, nil
@@ -28,7 +39,7 @@ func TestCrewStartReachesTheManagerWithItsSeat(t *testing.T) {
 	fc := &fakeCommander{}
 	svc := NewWithDeps(Deps{Manager: fc, Store: st})
 
-	if _, _, err := crew.New(neverSavedCrew{st}, svc).Start(context.Background(), "mer", "designer", "Match the Figma frame"); err != nil {
+	if _, _, err := crew.New(neverSavedCrew{fakeStore: st}, svc).Start(context.Background(), "mer", "designer", "Match the Figma frame"); err != nil {
 		t.Fatal(err)
 	}
 	if !fc.spawned {

@@ -1,0 +1,63 @@
+// Fork addition (Crew). Per-launch desktop approval secret passed from Electron
+// main over the inherited stdin pipe (never an env var or file), kept in memory
+// only and never passed to any child session.
+package daemon
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
+)
+
+// crewApprovalSecretStdinEnv is a boolean marker ("1") telling the daemon that
+// Electron main wrote a per-launch approval secret on stdin. The secret itself
+// never enters the environment, and this marker is scrubbed right after read.
+const crewApprovalSecretStdinEnv = "AO_CREW_APPROVAL_SECRET_STDIN"
+
+// readDaemonStdin reads the private stdin handoff once when Electron main
+// signals either the browser runtime token or the crew approval secret.
+// Reading once avoids browserruntime.ReadRuntimeToken's internal bufio.Reader
+// buffering and discarding the second line.
+func readDaemonStdin(r io.Reader) (browserStdin io.Reader, crewSecret string, err error) {
+	wantBrowser := os.Getenv(browserruntime.RuntimeTokenStdinEnv) == "1"
+	wantCrew := os.Getenv(crewApprovalSecretStdinEnv) == "1"
+	if wantCrew {
+		_ = os.Unsetenv(crewApprovalSecretStdinEnv)
+	}
+	if !wantBrowser && !wantCrew {
+		return r, "", nil
+	}
+	const maxStdinBytes = 1024
+	raw, readErr := io.ReadAll(io.LimitReader(r, maxStdinBytes+1))
+	if readErr != nil {
+		return nil, "", fmt.Errorf("read daemon stdin handoff: %w", readErr)
+	}
+	if len(raw) > maxStdinBytes {
+		return nil, "", fmt.Errorf("daemon stdin handoff exceeded %d bytes", maxStdinBytes)
+	}
+	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	idx := 0
+	if wantBrowser {
+		line := ""
+		if idx < len(lines) {
+			line = lines[idx]
+			idx++
+		}
+		browserStdin = bytes.NewReader([]byte(line + "\n"))
+	} else {
+		browserStdin = bytes.NewReader(nil)
+	}
+	if wantCrew {
+		if idx < len(lines) {
+			crewSecret = strings.TrimSpace(lines[idx])
+		}
+		if crewSecret == "" || len(crewSecret) > 256 {
+			return nil, "", fmt.Errorf("crew approval secret handoff was missing or invalid")
+		}
+	}
+	return browserStdin, crewSecret, nil
+}

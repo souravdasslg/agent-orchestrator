@@ -1,0 +1,87 @@
+// Fork addition (Crew). Read-time derivation of per-seat live state from real
+// session records, job phase, and tasks. Derived state is never stored.
+package crew
+
+import (
+	"context"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+)
+
+func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJob) {
+	inProgressTaskByMember := make(map[string]string, len(job.Tasks))
+	for _, task := range job.Tasks {
+		if task.State == domain.CrewTaskInProgress && task.AssigneeID != "" {
+			if _, exists := inProgressTaskByMember[task.AssigneeID]; !exists {
+				inProgressTaskByMember[task.AssigneeID] = task.Title
+			}
+		}
+	}
+	for i := range job.Seats {
+		seat := &job.Seats[i]
+		var rec domain.SessionRecord
+		var hasSession bool
+		if seat.SessionID != "" {
+			if loaded, ok, err := s.store.GetSession(ctx, seat.SessionID); err == nil && ok {
+				rec = loaded
+				hasSession = true
+			}
+		}
+		seat.State, seat.Waiting = deriveSeatState(*job, *seat, rec, hasSession)
+		seat.Doing = inProgressTaskByMember[seat.MemberID]
+	}
+}
+
+// deriveSeatState computes a seat's state and structured waiting reason purely
+// from durable facts (job phase, seat fields, live session activity).
+func deriveSeatState(job domain.CrewJob, seat domain.CrewJobSeat, rec domain.SessionRecord, hasSession bool) (domain.CrewSeatState, *domain.CrewSeatWait) {
+	if job.Phase == domain.CrewJobPhaseDone || seat.CompletedAt != nil {
+		return domain.CrewSeatDone, nil
+	}
+	if job.Phase == domain.CrewJobPhaseCancelled {
+		return domain.CrewSeatIdle, nil
+	}
+
+	// Captain awaiting explicit desktop approval needs the user.
+	if job.Phase == domain.CrewJobPhaseAwaitingApproval && seat.MemberID == domain.CrewCaptainID {
+		return domain.CrewSeatNeedsYou, &domain.CrewSeatWait{Kind: domain.CrewWaitApproval}
+	}
+
+	// Standby seats stay waiting until called.
+	if seat.Standby && !hasSession {
+		return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStandby}
+	}
+
+	// Non-standby seats queued for kickoff after approval.
+	if !hasSession {
+		if job.Phase == domain.CrewJobPhaseAwaitingApproval || job.Phase == domain.CrewJobPhasePlanning {
+			return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStart}
+		}
+		return domain.CrewSeatIdle, nil
+	}
+
+	// Derive from real session record.
+	if rec.ProvisionState == domain.SessionProvisionFailed {
+		return domain.CrewSeatFailed, nil
+	}
+	if rec.ProvisionState.IsProvisioning() {
+		return domain.CrewSeatWorking, nil
+	}
+	if rec.IsTerminated {
+		if seat.CompletedAt != nil {
+			return domain.CrewSeatDone, nil
+		}
+		return domain.CrewSeatFailed, nil
+	}
+	if rec.Activity.State.NeedsInput() {
+		return domain.CrewSeatNeedsYou, &domain.CrewSeatWait{Kind: domain.CrewWaitInput}
+	}
+	switch rec.Activity.State {
+	case domain.ActivityActive:
+		return domain.CrewSeatWorking, nil
+	case domain.ActivityExited:
+		return domain.CrewSeatFailed, nil
+	default:
+		return domain.CrewSeatIdle, nil
+	}
+}

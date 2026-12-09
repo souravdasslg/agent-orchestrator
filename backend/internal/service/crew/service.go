@@ -5,10 +5,15 @@ package crew
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -21,8 +26,27 @@ import (
 // Store is the crew's persistence boundary.
 type Store interface {
 	GetProject(ctx context.Context, id string) (domain.ProjectRecord, bool, error)
+	GetSession(ctx context.Context, id domain.SessionID) (domain.SessionRecord, bool, error)
 	CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error)
 	ReplaceCrewMembers(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) error
+	CrewSeatDetails(ctx context.Context, sessionID domain.SessionID) (memberID, jobID string, found bool, err error)
+	CreateCrewJob(ctx context.Context, job domain.CrewJob) error
+	GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, bool, error)
+	ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error)
+	UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error
+	ApproveCrewJob(ctx context.Context, jobID string, approvedAt time.Time) error
+	UpdateCrewJobPhase(ctx context.Context, jobID string, phase domain.CrewJobPhase, now time.Time) error
+	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error
+	CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error)
+	AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error)
+	GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomMessage, bool, error)
+	ListCrewMessagesAfter(ctx context.Context, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error)
+	ListRecentCrewMessagesByAuthor(ctx context.Context, jobID string, authorKind domain.CrewAuthorKind, authorID string, since time.Time) ([]domain.CrewRoomMessage, error)
+	UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domain.CrewTask, error)
+	CreateCrewRecord(ctx context.Context, rec domain.CrewRecord) (domain.CrewRecord, error)
+	GetCrewRecord(ctx context.Context, id string) (domain.CrewRecord, bool, error)
+	ListCrewRecords(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind, status string) ([]domain.CrewRecord, error)
+	UpdateCrewRecord(ctx context.Context, rec domain.CrewRecord) error
 }
 
 // Sessions starts a member's session.
@@ -30,15 +54,105 @@ type Sessions interface {
 	Spawn(ctx context.Context, cfg ports.SpawnConfig) (domain.Session, int, int, error)
 }
 
-// Service reads, saves and starts a project's crew.
+type sessionKiller interface {
+	Kill(ctx context.Context, id domain.SessionID) (bool, error)
+}
+
+// Relay delivers a room message to a member's live or hibernated chat session.
+type Relay interface {
+	RelaySessionChatTurn(ctx context.Context, id domain.SessionID, text, clientMessageID string, options ports.MessageDeliveryOptions) (string, error)
+}
+
+// Option configures optional crew service dependencies.
+type Option func(*Service)
+
+// WithRelay wires live chat-turn delivery for room @mentions.
+func WithRelay(relay Relay) Option {
+	return func(s *Service) { s.relay = relay }
+}
+
+// WithApprovalSecret stores the per-launch desktop approval secret in memory only.
+func WithApprovalSecret(secret string) Option {
+	return func(s *Service) { s.approvalSecret = secret }
+}
+
+// WithClock overrides the service clock (used in tests).
+func WithClock(clock func() time.Time) Option {
+	return func(s *Service) {
+		if clock != nil {
+			s.now = clock
+		}
+	}
+}
+
+type rateBucket struct {
+	tokens float64
+	last   time.Time
+}
+
+// Service reads, saves, starts, and runs a project's crew, jobs, room, and PM records.
 type Service struct {
-	store    Store
-	sessions Sessions
+	store          Store
+	sessions       Sessions
+	relay          Relay
+	approvalSecret string
+	now            func() time.Time
+	newID          func(prefix string) string
+
+	mu          sync.Mutex
+	rateBuckets map[string]*rateBucket
+	spawnLocks  map[string]*sync.Mutex
 }
 
 // New returns a crew service.
-func New(store Store, sessions Sessions) *Service {
-	return &Service{store: store, sessions: sessions}
+func New(store Store, sessions Sessions, opts ...Option) *Service {
+	s := &Service{
+		store:       store,
+		sessions:    sessions,
+		now:         func() time.Time { return time.Now().UTC() },
+		newID:       randomCrewID,
+		rateBuckets: make(map[string]*rateBucket),
+		spawnLocks:  make(map[string]*sync.Mutex),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
+}
+
+func randomCrewID(prefix string) string {
+	var raw [8]byte
+	_, _ = rand.Read(raw[:])
+	return prefix + "-" + hex.EncodeToString(raw[:])
+}
+
+// VerifyApprovalSecret checks candidate against the daemon's in-memory per-launch
+// desktop approval secret in constant time. Always returns false when the daemon
+// was started without a secret (e.g., headless CLI or adopted daemon).
+func (s *Service) VerifyApprovalSecret(candidate string) bool {
+	if s.approvalSecret == "" || candidate == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(candidate)) == 1
+}
+
+// HasApprovalSecret reports whether this daemon received a desktop approval secret.
+func (s *Service) HasApprovalSecret() bool {
+	return s.approvalSecret != ""
+}
+
+func (s *Service) seatSpawnLock(jobID, memberID string) *sync.Mutex {
+	key := jobID + "\x00" + memberID
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lk, ok := s.spawnLocks[key]
+	if !ok {
+		lk = &sync.Mutex{}
+		s.spawnLocks[key] = lk
+	}
+	return lk
 }
 
 // List returns a project's crew: what it saved, or the defaults. The project
