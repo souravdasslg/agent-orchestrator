@@ -17,6 +17,7 @@ import (
 // The daemon hands the manager the SQLite store itself; if it ever stops
 // having the crew methods, members would silently lose their crew.
 var _ crewStore = (*sqlite.Store)(nil)
+var _ crewManageStore = (*sqlite.Store)(nil)
 
 func TestCrewPromptReadsTheSeatFromTheDatabase(t *testing.T) {
 	ctx := context.Background()
@@ -281,5 +282,163 @@ func TestCrewJobPromptIncludesRoomRulesRecordsAndSupersedesReport(t *testing.T) 
 				t.Errorf("member %s prompt missing %q:\n%s", tc.memberID, want, got)
 			}
 		}
+	}
+}
+
+func TestCrewPromptIncludesRulesContextMemoryOrderCapAndRebuildsOnEdit(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	if err := st.UpsertProject(ctx, domain.ProjectRecord{ID: "proj", Path: t.TempDir(), RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PutCrewProfile(ctx, "proj", domain.CrewProfile{
+		Instructions: "Answer in British English. Never edit README.md.",
+		Context: []domain.CrewContextItem{
+			{ID: "arch", Kind: domain.CrewContextFile, Title: "Architecture", Target: "docs/architecture.md", Note: "start here"},
+			{ID: "figma", Kind: domain.CrewContextLink, Title: "Editor", Target: "https://figma.com/design/1/editor", LinkKind: domain.CrewLinkFigma},
+		},
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := st.CreateCrewRecord(ctx, domain.CrewRecord{
+		ID: "rec-d3", ProjectID: "proj", Kind: domain.CrewRecordDecision,
+		Title: "Dark setting", Status: "decided", DecidedBy: domain.CrewDecidedByUser,
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed pinned note, PM note with record, archived note, and enough notes to exercise the 6,000-char cap.
+	if _, err := st.CreateCrewMemory(ctx, domain.CrewMemoryNote{
+		ID: "m-archived", ProjectID: "proj", Text: "ARCHIVED SECRET DO NOT SHOW",
+		Source: domain.CrewMemorySourceUser, Archived: true, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCrewMemory(ctx, domain.CrewMemoryNote{
+		ID: "m-pinned", ProjectID: "proj", Text: "Pinned first rule note",
+		Source: domain.CrewMemorySourceUser, Pinned: true, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 35; i++ {
+		if _, err := st.CreateCrewMemory(ctx, domain.CrewMemoryNote{
+			ID:        "m-bulk-" + string(rune('a'+i%26)) + string(rune('0'+i/26)),
+			ProjectID: "proj",
+			Text:      strings.Repeat("x", 300),
+			Source:    domain.CrewMemorySourceUser,
+			CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.CreateCrewMemory(ctx, domain.CrewMemoryNote{
+		ID: "m-pm", ProjectID: "proj", Text: "PM learned note",
+		Source: domain.CrewMemorySourcePM, SourceRecordID: rec.ID, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := st.CreateCrewJob(ctx, domain.CrewJob{
+		ID: "job-1", ProjectID: "proj", Title: "Dark mode", InputText: "Dark mode",
+		Phase: domain.CrewJobPhaseRunning, Branch: "crew/dark", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := &Manager{store: st, logger: slog.Default()}
+	jobSess, err := st.CreateSession(ctx, domain.SessionRecord{
+		ProjectID: "proj", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode,
+		Mode: domain.SessionModeChat, Activity: domain.Activity{State: domain.ActivityIdle, LastActivityAt: now},
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: "pm", CrewJobID: "job-1"}, jobSess.ID); err != nil {
+		t.Fatal(err)
+	}
+	soloSess, err := st.CreateSession(ctx, domain.SessionRecord{
+		ProjectID: "proj", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode,
+		Mode: domain.SessionModeChat, Activity: domain.Activity{State: domain.ActivityIdle, LastActivityAt: now},
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: "designer"}, soloSess.ID); err != nil {
+		t.Fatal(err)
+	}
+	unseatedSess, err := st.CreateSession(ctx, domain.SessionRecord{
+		ProjectID: "proj", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode,
+		Mode: domain.SessionModeChat, Activity: domain.Activity{State: domain.ActivityIdle, LastActivityAt: now},
+		CreatedAt: now, UpdatedAt: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Unseated member gets nothing.
+	if got := m.crewPrompt(ctx, "proj", unseatedSess.ID); got != "" {
+		t.Fatalf("unseated session got prompt:\n%s", got)
+	}
+
+	// Both job and no-job variants include rules -> own instructions -> pinned context -> crew memory.
+	for _, tc := range []struct {
+		name   string
+		sessID domain.SessionID
+		isPM   bool
+	}{
+		{"job-variant", jobSess.ID, true},
+		{"solo-variant", soloSess.ID, false},
+	} {
+		got := m.crewPrompt(ctx, "proj", tc.sessID)
+		iRules := strings.Index(got, "### This Project's Crew Rules")
+		iOwn := strings.Index(got, "Your instructions on this project:")
+		iCtx := strings.Index(got, "### Pinned Context")
+		iMem := strings.Index(got, "### Crew Memory")
+		if iRules < 0 || iOwn < 0 || iCtx < 0 || iMem < 0 {
+			t.Fatalf("%s missing section: rules=%d own=%d ctx=%d mem=%d\n%s", tc.name, iRules, iOwn, iCtx, iMem, got)
+		}
+		if !(iRules < iOwn && iOwn < iCtx && iCtx < iMem) {
+			t.Fatalf("%s wrong section order: rules=%d own=%d ctx=%d mem=%d", tc.name, iRules, iOwn, iCtx, iMem)
+		}
+		if strings.Contains(got, "ARCHIVED SECRET DO NOT SHOW") {
+			t.Fatalf("%s leaked archived memory note", tc.name)
+		}
+		for _, want := range []string{
+			"Answer in British English.",
+			"Architecture — docs/architecture.md — start here",
+			"Read what's relevant before you start.",
+			"Your crew rules above come first",
+			"Pinned first rule note",
+			"PM · D-1",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s missing %q", tc.name, want)
+			}
+		}
+		if tc.isPM && !strings.Contains(got, "ao crew remember") {
+			t.Errorf("%s PM prompt missing ao crew remember instruction", tc.name)
+		}
+		// Memory notes section must respect the 6,000-character cap (35 * 300 = 10,500 chars without cap).
+		memSection := got[iMem:]
+		if len(memSection) > 7500 {
+			t.Errorf("%s memory section too large (%d bytes); cap did not hold", tc.name, len(memSection))
+		}
+	}
+
+	// Rebuilt on restore after editing crew rules.
+	if _, err := st.PutCrewProfile(ctx, "proj", domain.CrewProfile{
+		Instructions: "UPDATED RULE: Use tabs.",
+		UpdatedAt:    now.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rebuilt := m.crewPrompt(ctx, "proj", soloSess.ID)
+	if !strings.Contains(rebuilt, "UPDATED RULE: Use tabs.") || strings.Contains(rebuilt, "Answer in British English.") {
+		t.Fatalf("prompt did not rebuild after profile edit:\n%s", rebuilt)
 	}
 }

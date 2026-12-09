@@ -28,6 +28,23 @@ type crewJobStore interface {
 	ListCrewRecords(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind, status string) ([]domain.CrewRecord, error)
 }
 
+// crewManageStore loads per-project crew rules, pinned context, and active memory notes.
+type crewManageStore interface {
+	GetCrewProfile(ctx context.Context, projectID domain.ProjectID) (domain.CrewProfile, error)
+	ListCrewMemory(ctx context.Context, projectID domain.ProjectID, includeArchived bool) ([]domain.CrewMemoryNote, error)
+}
+
+type crewPromptContext struct {
+	profile     domain.CrewProfile
+	notes       []domain.CrewMemoryNote
+	recordCodes map[string]string
+}
+
+const (
+	maxPromptMemoryNotes = 30
+	maxPromptMemoryChars = 6000
+)
+
 // recordCrewSeat records which crew member (and optional crew job) a spawn is
 // for, so every prompt build finds it. A fork of a crew member is the same
 // member. A session moved in from another machine arrives without a seat: its
@@ -134,19 +151,95 @@ func (m *Manager) crewPrompt(ctx context.Context, projectID domain.ProjectID, se
 		return ""
 	}
 	crew := domain.CrewOrDefaults(saved)
-	if jobID != "" {
-		if jstore, ok := m.store.(crewJobStore); ok {
+	var extra crewPromptContext
+	if mstore, ok := m.store.(crewManageStore); ok {
+		if prof, pErr := mstore.GetCrewProfile(ctx, projectID); pErr == nil {
+			extra.profile = prof
+		}
+		if notes, nErr := mstore.ListCrewMemory(ctx, projectID, false); nErr == nil {
+			extra.notes = notes
+		}
+	}
+	var decisions, features []domain.CrewRecord
+	if jstore, ok := m.store.(crewJobStore); ok {
+		if allRecs, rErr := jstore.ListCrewRecords(ctx, projectID, "", ""); rErr == nil && len(allRecs) > 0 {
+			extra.recordCodes = make(map[string]string, len(allRecs))
+			for _, rec := range allRecs {
+				extra.recordCodes[rec.ID] = domain.CrewRecordCode(rec.Kind, rec.Number)
+				switch rec.Kind {
+				case domain.CrewRecordDecision:
+					decisions = append(decisions, rec)
+				case domain.CrewRecordFeature:
+					features = append(features, rec)
+				}
+			}
+		}
+		if jobID != "" {
 			if job, jobFound, jobErr := jstore.GetCrewJob(ctx, jobID); jobErr == nil && jobFound {
-				decisions, _ := jstore.ListCrewRecords(ctx, projectID, domain.CrewRecordDecision, "")
-				features, _ := jstore.ListCrewRecords(ctx, projectID, domain.CrewRecordFeature, "")
-				return crewJobPromptText(crew, memberID, job, decisions, features)
+				return crewJobPromptText(crew, memberID, job, decisions, features, extra)
 			}
 		}
 	}
-	return crewPromptText(crew, memberID)
+	return crewPromptText(crew, memberID, extra)
 }
 
-func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.CrewJob, decisions, features []domain.CrewRecord) string {
+func writeCrewRulesAndOwn(b *strings.Builder, profile domain.CrewProfile, ownInstructions string) {
+	if profile.Instructions != "" {
+		b.WriteString("\n\n### This Project's Crew Rules\n\n")
+		b.WriteString(profile.Instructions)
+	}
+	if ownInstructions != "" {
+		fmt.Fprintf(b, "\n\nYour instructions on this project:\n\n%s", ownInstructions)
+	}
+	if len(profile.Context) > 0 {
+		b.WriteString("\n\n### Pinned Context\n")
+		for _, item := range profile.Context {
+			if item.Note != "" {
+				fmt.Fprintf(b, "\n- %s — %s — %s", item.Title, item.Target, item.Note)
+			} else {
+				fmt.Fprintf(b, "\n- %s — %s", item.Title, item.Target)
+			}
+		}
+		b.WriteString("\n\nRead what's relevant before you start. Paths are in your checkout; links can be fetched or opened with your tools.")
+	}
+}
+
+func writeCrewMemoryNotes(b *strings.Builder, notes []domain.CrewMemoryNote, recordCodes map[string]string) bool {
+	if len(notes) == 0 {
+		return false
+	}
+	b.WriteString("\nNotes the crew kept from earlier jobs, with their source. Your crew rules above come first; if a note disagrees with them, follow the rules and say so in the room.\n")
+	usedChars := 0
+	count := 0
+	for _, note := range notes {
+		if note.Archived {
+			continue
+		}
+		if count >= maxPromptMemoryNotes {
+			break
+		}
+		sourceLabel := string(note.Source)
+		if note.Source == domain.CrewMemorySourcePM {
+			sourceLabel = "PM"
+			if code := recordCodes[note.SourceRecordID]; code != "" {
+				sourceLabel = "PM · " + code
+			}
+		}
+		if note.Pinned {
+			sourceLabel += ", pinned"
+		}
+		line := fmt.Sprintf("- %s [%s]: %s\n", note.Code(), sourceLabel, note.Text)
+		if usedChars+len([]rune(line)) > maxPromptMemoryChars {
+			break
+		}
+		b.WriteString(line)
+		usedChars += len([]rune(line))
+		count++
+	}
+	return count > 0
+}
+
+func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.CrewJob, decisions, features []domain.CrewRecord, extra crewPromptContext) string {
 	self, ok := domain.CrewMemberByID(crew, memberID)
 	if !ok {
 		return ""
@@ -165,9 +258,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 	} else {
 		b.WriteString(" Access: writer.")
 	}
-	if self.Instructions != "" {
-		fmt.Fprintf(&b, "\n\nYour own instructions:\n\n%s", self.Instructions)
-	}
+	writeCrewRulesAndOwn(&b, extra.profile, self.Instructions)
 
 	b.WriteString("\n\n### Crew Room Rules (supersedes generic Worker Reports, Orchestrator Coordination, and PR sections above)\n")
 	b.WriteString("\n- This session belongs to a crew job. Do NOT run `ao report` or `ao send` to a project orchestrator.")
@@ -211,6 +302,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 		b.WriteString("\n- Record a decision: `ao crew decide --title \"<what>\" --why \"<rationale>\" --by user|crew --source-msg <messageId> [--rejected \"<alt>\"] [--feature F-n]`. A decision marked `--by user` requires a message posted by the user (or an approval message); the daemon rejects agent messages as user sources.")
 		b.WriteString("\n- Record a change: `ao crew change --title \"<what changed>\" --kind added|changed|fixed|removed [--feature F-n]`.")
 		b.WriteString("\n- Create or update a feature: `ao crew feature --title \"<name>\" --status idea|planned|building|shipped|changed|retired [--id F-n] [--done-when \"<check>\"]`.")
+		b.WriteString("\n- When the crew learns something future jobs need, save it with `ao crew remember \"<text>\" [--from D-n]`.")
 		b.WriteString("\n- Never write documentation files into the repo directly; the user exports records to `docs/` on request.")
 	}
 
@@ -233,15 +325,16 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 		}
 	}
 
-	b.WriteString("\n\n### Project Memory (from PM records)\n")
+	b.WriteString("\n\n### Crew Memory\n")
+	wroteNotes := writeCrewMemoryNotes(&b, extra.notes, extra.recordCodes)
 	var doneWhen []string
 	for _, f := range features {
 		if f.Status == "planned" || f.Status == "building" {
 			doneWhen = append(doneWhen, f.DoneWhen...)
 		}
 	}
-	if len(doneWhen) == 0 && len(decisions) == 0 {
-		b.WriteString("\nNo recorded decisions or features yet.")
+	if !wroteNotes && len(doneWhen) == 0 && len(decisions) == 0 {
+		b.WriteString("\nNo recorded notes, decisions, or features yet.")
 	} else {
 		if len(doneWhen) > 0 {
 			b.WriteString("\nDone-when checks:\n")
@@ -268,7 +361,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 	return b.String()
 }
 
-func crewPromptText(crew []domain.CrewMember, memberID string) string {
+func crewPromptText(crew []domain.CrewMember, memberID string, extra crewPromptContext) string {
 	self, ok := domain.CrewMemberByID(crew, memberID)
 	if !ok {
 		return ""
@@ -287,9 +380,7 @@ func crewPromptText(crew []domain.CrewMember, memberID string) string {
 	} else {
 		b.WriteString(" You may change files and run tests.")
 	}
-	if self.Instructions != "" {
-		fmt.Fprintf(&b, "\n\nYour own instructions:\n\n%s", self.Instructions)
-	}
+	writeCrewRulesAndOwn(&b, extra.profile, self.Instructions)
 	b.WriteString("\n\nThe crew, in order:\n")
 	for _, member := range crew {
 		fmt.Fprintf(&b, "\n- %s", member.Name)
@@ -307,6 +398,10 @@ func crewPromptText(crew []domain.CrewMember, memberID string) string {
 		if len(member.CallWhen) > 0 {
 			fmt.Fprintf(&b, ". Call on them for: %s", strings.Join(member.CallWhen, ", "))
 		}
+	}
+	if len(extra.notes) > 0 {
+		b.WriteString("\n\n### Crew Memory\n")
+		writeCrewMemoryNotes(&b, extra.notes, extra.recordCodes)
 	}
 	b.WriteString("\n\nThe crew's shared room, where members post, ask each other and hand work on, isn't running yet. Until it is, work as an ordinary session: the user talks to you here. When a part of the work belongs to another member, say which member and why, so the user can hand it to them.")
 	return b.String()
