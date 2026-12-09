@@ -13,6 +13,8 @@ import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
 import { useTerminateSession } from "../../hooks/useTerminateSession";
+import { useUpdateStatus } from "../../hooks/useUpdateStatus";
+import { aoBridge } from "../../lib/bridge";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { buildNeedsYouList, sidebarNeedsYouCount } from "../../lib/shell/rollups";
@@ -27,6 +29,7 @@ import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } fr
 import { ResizeHandle } from "../ResizeHandle";
 import { useSettingsPage } from "../SettingsDialog";
 import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SettingsSidebarNav } from "../Sidebar";
+import { SidebarUpdateRow } from "../SidebarUpdate";
 import { Pressable } from "../ui/pressable";
 import {
 	Sidebar as SidebarRoot,
@@ -108,11 +111,13 @@ export function ShellSidebar({
 	const pinSession = usePinSession();
 	const unpinSession = useUnpinSession();
 	const terminateSession = useTerminateSession();
+	const updateStatus = useUpdateStatus();
 	const userOverrides = useKeybindingsStore((s) => s.overrides);
 	const { artifacts: cloudArtifacts } = useCloudOffering();
 	const keptArtifacts = useKeptArtifacts().data;
 	const unreadThreads = useUnreadCommentThreads();
 	const createProjectNonce = useUiStore((s) => s.createProjectNonce);
+	const openCreateProjectRef = useRef<(() => void) | null>(null);
 	const createCloudProjectNonce = useUiStore((s) => s.createCloudProjectNonce);
 	const folderDropRequest = useUiStore((s) => s.folderDropRequest);
 	const cloudSourceSignal = useMemo(
@@ -324,7 +329,7 @@ export function ShellSidebar({
 								remoteWorkspaces={remoteWorkspaces}
 								remoteFailedHostIds={remoteFailedHostIds}
 								onRetryRemoteHosts={onRetryRemoteHosts}
-								onAddProject={requestCreateProject}
+								onAddProject={() => (openCreateProjectRef.current ? openCreateProjectRef.current() : requestCreateProject())}
 								onOpenBoard={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
 								onOpenOrchestrator={handleOpenOrchestrator}
 								onOpenSession={(projectId, sessionId) =>
@@ -350,17 +355,27 @@ export function ShellSidebar({
 					</SidebarContent>
 				)}
 
-				{!settingsPage && !isCollapsed ? (
-					<SidebarFooterSlot className="gap-0 border-t border-border p-0 py-[6px]">
-						{footerSlot ?? (
-							<SidebarFooter
-								daemonState={shell?.daemonStatus.state}
-								onOpenSettings={() => openGlobalSettings()}
-								onOpenUsage={() => void navigate({ to: "/usage" })}
-								onOpenConnectMobile={() => openGlobalSettings("mobile", { startPairing: true })}
+				{!isCollapsed ? (
+					settingsPage ? (
+						<SidebarFooterSlot className="gap-0 p-0 px-2 py-[6px]">
+							<SidebarUpdateRow
+								status={updateStatus}
+								onRequestInstall={() => void aoBridge.updates.install()}
+								tabIndex={0}
 							/>
-						)}
-					</SidebarFooterSlot>
+						</SidebarFooterSlot>
+					) : (
+						<SidebarFooterSlot className="gap-0 border-t border-border p-0 py-[6px]">
+							{footerSlot ?? (
+								<SidebarFooter
+									daemonState={shell?.daemonStatus.state}
+									onOpenSettings={() => openGlobalSettings()}
+									onOpenUsage={() => void navigate({ to: "/usage" })}
+									onOpenConnectMobile={() => openGlobalSettings("mobile", { startPairing: true })}
+								/>
+							)}
+						</SidebarFooterSlot>
+					)
 				) : null}
 
 				<ResizeHandle
@@ -375,11 +390,13 @@ export function ShellSidebar({
 
 			{/* Always mounted so createProjectNonce, cloud nonce, and folder drops keep working. */}
 			<CreateProjectFlow
+				mode="choose"
 				droppedPath={folderDropRequest}
 				existingProjectPaths={existingProjectPaths}
 				remoteHosts={remoteHosts}
 				hostId={createHostId}
 				onSelectHost={setCreateHostId}
+				onDismiss={() => setCreateHostId(undefined)}
 				onCloneProject={onCloneProject}
 				onCreateProject={createHostId ? (input) => onCreateRemoteProject(createHostId, input) : onCreateProject}
 				onInitializeProject={createHostId ? (path) => onInitializeRemoteProject(createHostId, path) : onInitializeProject}
@@ -389,7 +406,12 @@ export function ShellSidebar({
 				}}
 				openSignal={createProjectNonce}
 				sourceSignal={cloudSourceSignal}
-			/>
+			>
+				{({ choosePath }) => {
+					openCreateProjectRef.current = choosePath;
+					return null;
+				}}
+			</CreateProjectFlow>
 		</>
 	);
 }

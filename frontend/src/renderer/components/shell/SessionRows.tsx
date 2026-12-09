@@ -2,8 +2,11 @@
 // Sessions section) reusing upstream status markers, unread tracking, hover
 // previews, inline rename, pin/archive actions, and session context menu.
 
-import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { conversationQueryKey, conversationQueryOptions, refreshLocalConversationOnce, refreshRemoteConversationOnce } from "../../hooks/useConversation";
+import { hasTrustedApiBaseUrl } from "../../lib/api-client";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
 import { isArchivedSession } from "../../lib/standalone-archive";
@@ -23,6 +26,7 @@ import { ShellIcons } from "./shell-icons";
 import "./shell.css";
 
 const STANDALONE_DEFAULT_CAP = 5;
+const CHAT_PREFETCH_REST_MS = 100;
 
 export interface SessionRowItemProps {
 	session: WorkspaceSession;
@@ -100,11 +104,33 @@ function SessionRowGlyph({ session, active }: { session: WorkspaceSession; activ
 
 export function SessionRowItem({ session, active, standalone = false, onSelect, onPinToggle, onArchive }: SessionRowItemProps) {
 	const { t } = useTranslation();
+	const queryClient = useQueryClient();
 	const markRead = useSessionReadStore((s) => s.markRead);
 	const indicator = getSessionRowIndicator(session);
 	const isUrgent = active || indicator === "working" || indicator === "input" || indicator === "attention";
 	const timestamp = session.lastInteractionAt ?? session.lastUserMessageAt ?? session.updatedAt ?? session.createdAt;
 	const age = timestamp ? formatTimeTerse(timestamp) : "";
+	const hoverTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const canPrefetchChat = session.mode === "chat" && !session.cloud && !active;
+
+	useEffect(() => () => clearTimeout(hoverTimerRef.current), []);
+
+	const prefetchConversation = () => {
+		if (!canPrefetchChat || (!session.hostId && !hasTrustedApiBaseUrl())) return;
+		const cached = queryClient.getQueryState(conversationQueryKey(session.id, session.hostId));
+		if (cached?.data !== undefined) {
+			if (session.hostId) refreshRemoteConversationOnce(queryClient, session.id, session.hostId);
+			else if (cached.isInvalidated) refreshLocalConversationOnce(queryClient, session.id);
+			return;
+		}
+		void queryClient.prefetchInfiniteQuery(conversationQueryOptions(session.id, session.hostId));
+	};
+
+	const prefetchWhenResting = () => {
+		if (!canPrefetchChat) return;
+		clearTimeout(hoverTimerRef.current);
+		hoverTimerRef.current = setTimeout(prefetchConversation, CHAT_PREFETCH_REST_MS);
+	};
 
 	useEffect(() => {
 		if (!active) return;
@@ -122,8 +148,13 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 		>
 			<button
 				type="button"
+				aria-label={t("shell.openSession", { title: session.title || session.id })}
 				data-active={active ? "true" : undefined}
 				aria-current={active ? "page" : undefined}
+				onMouseEnter={prefetchWhenResting}
+				onMouseMove={canPrefetchChat ? prefetchWhenResting : undefined}
+				onMouseLeave={() => clearTimeout(hoverTimerRef.current)}
+				onFocus={prefetchConversation}
 				onClick={onSelect}
 				className={cn(
 					NAV_ROW_HIGHLIGHT_HOST_CLASS,

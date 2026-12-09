@@ -26,6 +26,13 @@ import { ProjectIcon } from "../ProjectIcon";
 import { RemoteHostsSection } from "../RemoteHostsSection";
 import { useCopyToClipboard } from "../SessionContextMenuItems";
 import {
+	ContextMenu,
+	ContextMenuContent,
+	ContextMenuItem,
+	ContextMenuSeparator,
+	ContextMenuTrigger,
+} from "../ui/context-menu";
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -174,7 +181,7 @@ export function ProjectRows({
 							type="button"
 							data-ao-target="add-project"
 							data-telemetry-id="sidebar.new_project"
-							aria-label={t("shell.projects.add", "Add a project")}
+							aria-label={t("shell.newProject")}
 							onClick={onAddProject}
 							className="grid size-5 place-items-center rounded-[5px] text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
 						>
@@ -340,6 +347,8 @@ function ProjectRowItem({
 			onDrop={onDrop}
 			data-project-row={workspace.id}
 		>
+			<ContextMenu>
+				<ContextMenuTrigger asChild>
 			<div
 				className={cn(
 					"group/proj relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-[7px]",
@@ -348,6 +357,7 @@ function ProjectRowItem({
 			>
 				<button
 					type="button"
+					data-sidebar="menu-button"
 					onClick={() => {
 						onToggle();
 						onOpenBoard();
@@ -422,7 +432,7 @@ function ProjectRowItem({
 							<button
 								type="button"
 								data-telemetry-id="sidebar.project_menu"
-								aria-label={t("shell.projectMenu.more", "More actions")}
+								aria-label={t("shell.projectActions", { name: workspace.name })}
 								onClick={(e) => e.stopPropagation()}
 								className="grid size-6 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
@@ -510,6 +520,27 @@ function ProjectRowItem({
 					</DropdownMenu>
 				</div>
 			</div>
+				</ContextMenuTrigger>
+				<ContextMenuContent className="w-[228px]">
+					<ContextMenuItem onSelect={() => requestNewTask(workspace.id)} className="flex items-center gap-2.5">
+						<ShellIcons.SquarePen size={14} className="text-muted-foreground" />
+						<span className="flex-1">{t("shell.projectMenu.newTask", "New task")}</span>
+					</ContextMenuItem>
+					<ContextMenuItem onSelect={onOpenOrchestrator} className="flex items-center gap-2.5">
+						<ShellIcons.Bot size={14} className="text-muted-foreground" />
+						<span className="flex-1">{t("shell.projectMenu.openOrchestrator", "Open orchestrator")}</span>
+					</ContextMenuItem>
+					<ContextMenuItem onSelect={onOpenBoard} className="flex items-center gap-2.5">
+						<ShellIcons.SquareKanban size={14} className="text-muted-foreground" />
+						<span className="flex-1">{t("shell.projectMenu.openBoard", "Open board")}</span>
+					</ContextMenuItem>
+					<ContextMenuSeparator />
+					<ContextMenuItem onSelect={() => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId })} className="flex items-center gap-2.5">
+						<ShellIcons.Settings size={14} className="text-muted-foreground" />
+						<span className="flex-1">{t("shell.projectMenu.settings", "Project settings")}</span>
+					</ContextMenuItem>
+				</ContextMenuContent>
+			</ContextMenu>
 
 			{expanded ? (
 				<div className="mb-1 mt-px">

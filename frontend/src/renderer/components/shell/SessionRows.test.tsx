@@ -1,10 +1,20 @@
 // Fork addition (Shell): unit tests for SessionRows status glyphs, age, and standalone section.
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkspaceSession } from "../../types/workspace";
 import { TooltipProvider } from "../ui/tooltip";
 import { SessionRowItem } from "./SessionRows";
+
+function renderWithQuery(ui: React.ReactElement) {
+	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	return render(
+		<QueryClientProvider client={qc}>
+			<TooltipProvider>{ui}</TooltipProvider>
+		</QueryClientProvider>,
+	);
+}
 
 function makeSession(overrides: Partial<WorkspaceSession> & { id: string }): WorkspaceSession {
 	return {
@@ -22,14 +32,12 @@ function makeSession(overrides: Partial<WorkspaceSession> & { id: string }): Wor
 describe("SessionRowItem", () => {
 	it("renders title, active highlight, and question mark glyph for input-waiting session", () => {
 		const onSelect = vi.fn();
-		render(
-			<TooltipProvider>
-				<SessionRowItem
-					session={makeSession({ id: "s1", title: "Fix flaky checkout test", status: "needs_input", displayStatus: "Needs input" })}
-					active
-					onSelect={onSelect}
-				/>
-			</TooltipProvider>,
+		renderWithQuery(
+			<SessionRowItem
+				session={makeSession({ id: "s1", title: "Fix flaky checkout test", status: "needs_input", displayStatus: "Needs input" })}
+				active
+				onSelect={onSelect}
+			/>,
 		);
 
 		const row = screen.getByRole("button", { name: /Fix flaky checkout test/ });
@@ -40,14 +48,12 @@ describe("SessionRowItem", () => {
 	});
 
 	it("renders working spinner glyph when agent is active", () => {
-		render(
-			<TooltipProvider>
-				<SessionRowItem
-					session={makeSession({ id: "s2", title: "Dark mode toggle", activity: { state: "active" } as WorkspaceSession["activity"] })}
-					active={false}
-					onSelect={vi.fn()}
-				/>
-			</TooltipProvider>,
+		renderWithQuery(
+			<SessionRowItem
+				session={makeSession({ id: "s2", title: "Dark mode toggle", activity: { state: "active" } as WorkspaceSession["activity"] })}
+				active={false}
+				onSelect={vi.fn()}
+			/>,
 		);
 
 		const row = screen.getByRole("button", { name: /Dark mode toggle/ });
