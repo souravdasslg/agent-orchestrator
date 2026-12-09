@@ -352,7 +352,7 @@ export function desk(a: number, b: number, w: number, d: number, sideways = fals
 	return out.join("");
 }
 
-/** The apple mark at (x, y), at scale s. */
+/** The apple mark at (x, y). */
 export function apple(x: number, y: number): string {
 	return `<g transform="translate(${f1(x)} ${f1(y)}) scale(1.0)" fill="#fbfaff" stroke="#fbfaff" opacity="1.0">${APPLE}</g>`;
 }
@@ -466,9 +466,10 @@ export interface SeatIslandOptions {
 /**
  * One job's island: the Captain's head desk, then a desk per member in
  * roster order. Members not here are at another job: their laptops wait
- * open. a: the class prefix for the glow and the bug's crawl.
+ * open. `a` is the class prefix for the glow and the bug's crawl; `members`
+ * is in desk order (undefined keeps an empty desk while others keep their
+ * places).
  */
-/** `members` by desk, in desk order: a desk whose member is gone (undefined) stays empty, the others keep their places. */
 export function seatIsland(a: string, row: IslandRow, members: readonly (FloorMember | undefined)[], options: SeatIslandOptions = {}): string {
 	const { here = [], typing = [], head: headDesk = "here", empty = [], pen = null, pool = false, captain = BOARD_CAPTAIN, moves = {} } = options;
 	const cls = (memberId: string) => (moves[memberId] ? { cls: moves[memberId] } : {});
@@ -509,8 +510,6 @@ export function seatIsland(a: string, row: IslandRow, members: readonly (FloorMe
 	if (holder) out.push(penAt(penSpot(holder.gx, edge)));
 	return out.join("");
 }
-
-// ---------------------------------------------------------------- pendant lamps
 
 // ---------------------------------------------------------------- the task wall
 

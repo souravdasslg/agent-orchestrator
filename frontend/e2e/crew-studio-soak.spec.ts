@@ -108,7 +108,6 @@ type Sample = {
 	canvases: number;
 };
 
-/** What the page keeps for the soak: watchers set up before the app loads, so no app code changes. */
 /** What three's WebGLRenderer offers that the soak reads. */
 interface Renderer {
 	info: { memory: { geometries: number; textures: number }; programs?: unknown[] };
@@ -116,6 +115,7 @@ interface Renderer {
 	getContext(): WebGLRenderingContext;
 }
 
+/** What the page keeps for the soak: watchers set up before the app loads, so no app code changes. */
 interface SoakPage {
 	renderers: Array<WeakRef<Renderer>>;
 	contexts: Array<WeakRef<WebGLRenderingContext>>;
@@ -421,7 +421,7 @@ test.describe("Studio floor soak", () => {
 			note(`step ${count}`);
 		}
 
-		/** Waits for the floor to stop changing, then checks it shows what the engine holds. Returns how long it took after the engine went quiet. */
+		/** Waits for the floor to stop changing, then checks it shows what the engine holds. */
 		async function settle(why: string): Promise<void> {
 			counters.settleChecks += 1;
 			const quiet = await pageNow();

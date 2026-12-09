@@ -3,7 +3,7 @@
  * (styles.css, .center-panel-shell--floating-topbar), which the Studio, laid
  * over the whole window, sits outside of. */
 
-/* The floor's type and colours come from lib/studio/floor-colors.ts as --studio-floor-* variables on the floor's wrapper. */
+/* The floor's type and colours come from lib/studio/floor-colors.ts as --studio-floor-* variables on the Studio's root. */
 
 html[data-new-desktop-ui] .studio-bar {
 	--floating-topbar-height: calc(var(--size-topbar-primary) + 2 * (var(--size-center-panel-inset-mac) + 1px));
