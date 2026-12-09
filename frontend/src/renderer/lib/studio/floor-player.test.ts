@@ -203,6 +203,13 @@ describe("the floor's player", () => {
 		// Its confetti is Edge-Back's, for the second row.
 		expect(momentAt(played, ship.start + 5.5).shipped.has("export-csv")).toBe(true);
 		expect(momentAt(played, ship.start + 5.6).shipped.has("export-csv")).toBe(false);
+		// Second row shipped tags: every crew member at the island shows done from the ship until they sit at Dark mode.
+		expect([...momentAt(played, ship.start + 0.5).doneTags]).toEqual([["captain", "done"], ["designer", "done"], ["qa", "done"]]);
+		const capWalk = walks[0];
+		expect(momentAt(played, capWalk.end - 0.01).doneTags.get("captain")).toBe("done");
+		expect(momentAt(played, capWalk.end).doneTags.has("captain")).toBe(false);
+		expect(momentAt(played, capWalk.end).doneTags.get("qa")).toBe("done");
+		expect(momentAt(played, walks[2].end).doneTags.size).toBe(0);
 	});
 
 	it("throws Floor-Shipped's confetti for a first-row island, for as long as that board throws it", () => {
@@ -211,6 +218,10 @@ describe("the floor's player", () => {
 		expect(art.moments.confettiFirstRow.seconds).toBe(3.1446);
 		expect(momentAt(played, ship.start + 3.14).shipped.has("export-csv")).toBe(true);
 		expect(momentAt(played, ship.start + 3.15).shipped.has("export-csv")).toBe(false);
+		// First row shipped tags: Captain is ready (green tick) and desks are done during the hold, cleared after.
+		expect(art.moments.shipped.tags).toEqual({ head: "ready", desks: "done" });
+		expect([...momentAt(played, ship.start + 0.5).doneTags]).toEqual([["captain", "ready"], ["designer", "done"], ["builder", "done"], ["qa", "done"]]);
+		expect(momentAt(played, ship.end).doneTags.size).toBe(0);
 	});
 
 	it("finds the point a distance along a route", () => {

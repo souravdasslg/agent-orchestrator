@@ -1508,7 +1508,8 @@
    "gap": 0.54,
    "goneAfterLast": 0.36,
    "goneFade": 0.27,
-   "screenAfterShip": 0
+   "screenAfterShip": 0,
+   "doneTags": "done"
   },
   "shipped": {
    "jump": {
@@ -1537,7 +1538,11 @@
     "easing": "ease-in-out",
     "stagger": 0.054
    },
-   "screenAfterShip": 0.36
+   "screenAfterShip": 0.36,
+   "tags": {
+    "head": "ready",
+    "desks": "done"
+   }
   },
   "confettiFirstRow": {
    "seconds": 3.1446,

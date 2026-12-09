@@ -3,6 +3,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import boards from "../../../lib/studio/floor-boards.json";
+import { GREEN, MUTED } from "../../../lib/studio/floor-colors";
 import { type GridPoint, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor } from "../../../lib/studio/floor-model";
 import { BIG_CREW, BOARD_CREW, darkModeJob } from "../../../test/studio-fixtures";
@@ -30,5 +31,20 @@ describe("the floor's tags", () => {
 		expect(chip?.style.top).toBe(`${Math.round(y + 17)}px`);
 		expect(chip?.querySelectorAll("[data-crew-face]")).toHaveLength(layout.unplaced.length);
 		expect(chip?.textContent).toBe(`+${layout.unplaced.length}`);
+	});
+
+	it("marks each tag with its state and draws ready with Floor-Shipped's green tick", () => {
+		const jobs = [darkModeJob()];
+		const base = buildFloor(jobs, BOARD_CREW);
+		const floor = {
+			...base,
+			people: base.people.map((person) => (person.memberId === "captain" ? { ...person, state: "ready" as const } : person)),
+		};
+		const { container } = render(<FloorOverlay floor={floor} layout={layoutFloor(floor)} jobs={jobs} members={BOARD_CREW} />);
+		const tag = (id: string) => container.querySelector(`[data-floor-tag="${id}"]`);
+		expect(tag("captain")?.getAttribute("data-floor-state")).toBe("ready");
+		expect(tag("captain")?.querySelector("polyline")?.getAttribute("stroke")).toBe(GREEN);
+		expect(tag("designer")?.getAttribute("data-floor-state")).toBe("done");
+		expect(tag("designer")?.querySelector("polyline")?.getAttribute("stroke")).toBe(MUTED);
 	});
 });

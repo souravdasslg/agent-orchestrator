@@ -11,7 +11,7 @@ import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
 import boards from "../../../lib/studio/floor-boards.json";
 import { type BubbleMoment, type BubbleNow, bubbleSpot, fitBubble, postStyle } from "../../../lib/studio/floor-bubbles";
-import { AMBER, BLUE, MUTED } from "../../../lib/studio/floor-colors";
+import { AMBER, BLUE, GREEN, MUTED } from "../../../lib/studio/floor-colors";
 import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson } from "../../../lib/studio/floor-model";
 import { headTop } from "../../../lib/studio/floor-throws";
@@ -107,7 +107,7 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 				if (!member || !person) return null;
 				const [x, y] = headTop(at, pose);
 				return (
-					<div key={memberId} className="studio-tag" style={{ left: Math.round(x), top: Math.round(y) }} data-floor-tag={memberId}>
+					<div key={memberId} className="studio-tag" style={{ left: Math.round(x), top: Math.round(y) }} data-floor-tag={memberId} data-floor-state={person.state}>
 						<StateGlyph state={person.state} />
 						<span>{member.name}</span>
 						{person.holdsPen && (
@@ -169,6 +169,12 @@ function StateGlyph({ state }: { state: FloorPerson["state"] }) {
 			return (
 				<svg width="11" height="11" viewBox="0 0 16 16">
 					<polyline points="3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke={MUTED} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+				</svg>
+			);
+		case "ready":
+			return (
+				<svg width="11" height="11" viewBox="0 0 16 16">
+					<polyline points="3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke={GREEN} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
 				</svg>
 			);
 		default:

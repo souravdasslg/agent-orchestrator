@@ -64,10 +64,27 @@ export const MOMENT_S = {
  */
 export const SHIPPED = art.moments.shipped;
 
+/** A shipped island's tag state: green tick ("ready") or muted tick ("done"). */
+export type ShipTag = "done" | "ready";
+
 /** Per-row rules for an island slot: first row (Floor-Shipped, pendant pool, standing quiet desks) vs back rows (Edge-Back, fading islands). */
 const ROWS = {
-	first: { confetti: art.moments.confettiFirstRow, screenAfterShip: SHIPPED.screenAfterShip, fades: false, pool: true, quiet: true },
-	back: { confetti: art.moments.confetti, screenAfterShip: BACK.screenAfterShip, fades: true, pool: false, quiet: false },
+	first: {
+		confetti: art.moments.confettiFirstRow,
+		screenAfterShip: SHIPPED.screenAfterShip,
+		shipTags: { head: SHIPPED.tags.head as ShipTag, desks: SHIPPED.tags.desks as ShipTag },
+		fades: false,
+		pool: true,
+		quiet: true,
+	},
+	back: {
+		confetti: art.moments.confetti,
+		screenAfterShip: BACK.screenAfterShip,
+		shipTags: { head: BACK.doneTags as ShipTag, desks: BACK.doneTags as ShipTag },
+		fades: true,
+		pool: false,
+		quiet: false,
+	},
 } as const;
 
 /** The row rules for an island in this slot. */
@@ -94,6 +111,8 @@ export interface Timed {
 	clears?: number;
 	/** For a kickoff: when work starts on the island (a while after the pen's holder sits). */
 	works?: number;
+	/** For a ship: when each leaving member sits (or the hold ends if they don't walk), until which their shipped tag stays. */
+	doneUntil?: Map<string, number>;
 }
 
 export interface Playback {
@@ -142,6 +161,8 @@ export interface Moment {
 	shipped: Map<string, number>;
 	/** Shipped jobs whose island is still up, with the seconds since they shipped: their row on the big screen reads Shipped. */
 	shipping: Map<string, number>;
+	/** Members at or walking back from a shipped island: their tag state (ready/done on first row, done on back rows) until they sit. */
+	doneTags: Map<string, ShipTag>;
 	/**
 	 * Members jumping at a shipped island, from the ship until they set off:
 	 * when it shipped (seconds into the playback) and their place in the
@@ -186,7 +207,13 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 	// What outlasts its members needs the whole timeline: the walks a kickoff starts come after it.
 	for (const timed of timeline) {
 		const { action, start, end } = timed;
-		if (action.kind === "shipped") timed.shows = Math.max(end, start + rowOf(action.slot).confetti.seconds);
+		if (action.kind === "shipped") {
+			timed.shows = Math.max(end, start + rowOf(action.slot).confetti.seconds);
+			timed.doneUntil = new Map(action.actors.map((memberId) => {
+				const walks = timeline.filter((other) => other.action.kind === "walk" && other.action.memberId === memberId && other.start >= end);
+				return [memberId, Math.max(end, ...walks.map((walk) => walk.end))];
+			}));
+		}
 		if (action.kind === "kickoff") {
 			timed.works = workStarts(timeline, action, end);
 			timed.clears = roomClears(timeline, action, end);
@@ -210,7 +237,7 @@ function standingStill(layout: FloorLayout): Map<string, MomentPerson> {
 /** The floor at time t, in seconds from the start of the playback. */
 export function momentAt({ timeline, was, settled, moves }: Playback, t: number): Moment {
 	const people = new Map(settled);
-	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), waiting: new Set(), untagged: new Set() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), doneTags: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), waiting: new Set(), untagged: new Set() };
 	// Members who move are where the floor before had them until their first move starts, and between two moves
 	// where the first one left them.
 	for (const [memberId, list] of moves) {
@@ -223,7 +250,7 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 			people.set(memberId, atRest({ memberId, at: last.action.path[last.action.path.length - 1], pose: "stand" }));
 		}
 	}
-	for (const { action, start, end, shows, clears, works } of timeline) {
+	for (const { action, start, end, shows, clears, works, doneUntil } of timeline) {
 		const started = t >= start;
 		const running = started && t < end;
 		switch (action.kind) {
@@ -283,6 +310,11 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 					if (t < shows) moment.shipped.set(action.jobId, t - start);
 					if (running) action.seats.forEach((memberId, order) => memberId && moment.jumps.set(memberId, { at: start, order }));
 					moment.shipping.set(action.jobId, t - start);
+					const tags = rowOf(action.slot).shipTags;
+					action.seats.forEach((memberId, order) => {
+						if (!memberId || !action.actors.includes(memberId)) return;
+						if (t < (doneUntil?.get(memberId) ?? end)) moment.doneTags.set(memberId, order === 0 ? tags.head : tags.desks);
+					});
 				}
 				break;
 			case "bell":

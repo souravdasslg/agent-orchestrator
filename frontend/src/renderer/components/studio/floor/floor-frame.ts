@@ -15,17 +15,17 @@ export interface Frame {
 	drawing: FloorDrawing;
 }
 
-/** How a member's tag is held back to the floor before: whole (state, doing, pen, next) or without the pen (a kickoff's holder until work starts). */
-type TagHold = "keep" | "noPen";
+/** How a member's tag is overridden at a moment: kept from the floor before (whole or without the pen), or set to a shipped state (ready/done). */
+type TagHold = "keep" | "noPen" | "done" | "ready";
 
-/** What a moment holds back on the floor: each member whose tag stays as before, and the kicked-off jobs waiting for work. */
+/** What a moment holds back on the floor: each member whose tag is held or overridden, and the kicked-off jobs waiting for work. */
 interface HeldBack {
 	tags: ReadonlyArray<readonly [string, TagHold]>;
 	waiting: readonly string[];
 }
 
-/** What `shownFloorAt` holds back at a moment of the scene: pens being passed on, kickoffs waiting for work, and a plan on its way to your desk. */
-function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell">> | undefined): HeldBack {
+/** What `shownFloorAt` holds back at a moment of the scene: pens being passed on, kickoffs waiting for work, a plan on its way, and shipped islands' tags. */
+function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell" | "doneTags">> | undefined): HeldBack {
 	const { floor, previous } = scene;
 	const waiting = [...(moment?.waiting ?? [])].sort();
 	const tags = new Map<string, TagHold>();
@@ -50,18 +50,22 @@ function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pi
 			for (const person of floor.people) if (person.place.kind === "yourDesk") tags.set(person.memberId, "keep");
 		}
 	}
+	// Shipped islands: members keep their shipped tag (ready/done on first row, done on back rows) until they leave or sit.
+	for (const [memberId, state] of moment?.doneTags ?? []) tags.set(memberId, state);
 	return { tags: [...tags].sort(([a], [b]) => a.localeCompare(b)), waiting };
 }
 
-/** Applies a moment's holds to the scene's floor: tags restored from the floor before, waiting jobs' pens hidden and screen steps still to do. */
+/** Applies a moment's holds to the scene's floor: tags restored or set for a ship, waiting jobs' pens hidden and screen steps still to do. */
 function applyHeldBack({ floor, previous }: Pick<Scene, "floor" | "previous">, { tags, waiting }: HeldBack): FloorModel {
 	if (tags.length === 0 && waiting.length === 0) return floor;
 	const was = previous && tags.length > 0 ? new Map(previous.people.map((person) => [person.memberId, person])) : undefined;
 	const holds = new Map(tags);
-	const people = was
+	const people = tags.length > 0
 		? floor.people.map((person) => {
 			const mode = holds.get(person.memberId);
-			const before = mode ? was.get(person.memberId) : undefined;
+			if (!mode) return person;
+			if (mode === "done" || mode === "ready") return { ...person, state: mode, doing: undefined, holdsPen: false, next: false };
+			const before = was?.get(person.memberId);
 			if (!before) return person;
 			return mode === "noPen"
 				? { ...person, state: before.state, doing: before.doing, holdsPen: false }
@@ -79,7 +83,7 @@ function applyHeldBack({ floor, previous }: Pick<Scene, "floor" | "previous">, {
 }
 
 /** The floor a moment of the scene shows. */
-export function shownFloorAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell">> | undefined): FloorModel {
+export function shownFloorAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell" | "doneTags">> | undefined): FloorModel {
 	return applyHeldBack(scene, heldBackAt(scene, moment));
 }
 

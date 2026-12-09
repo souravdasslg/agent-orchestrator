@@ -21,8 +21,8 @@ export type FloorPlace =
 export interface FloorPerson {
 	memberId: string;
 	place: FloorPlace;
-	/** The state of the seat at their place; a member in the lounge with no seat anywhere is free. */
-	state: CrewSeatState | "free";
+	/** The state of the seat at their place; a member in the lounge with no seat anywhere is free; a head celebrating a first-row ship is ready. */
+	state: CrewSeatState | "free" | "ready";
 	doing?: string;
 	/** Named in a plan but called in later. */
 	standby: boolean;

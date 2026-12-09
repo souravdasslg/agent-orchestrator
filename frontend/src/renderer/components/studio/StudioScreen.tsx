@@ -273,7 +273,7 @@ function FloorPeopleList({ floor, jobs, members }: { floor: FloorModel; jobs: re
 	const titleOf = (jobId: string) => jobs.find((job) => job.id === jobId)?.title ?? "";
 	const line = (person: FloorPerson) => {
 		const name = members.find((member) => member.id === person.memberId)?.name ?? person.memberId;
-		const state = person.state === "free" ? "" : t(`crew.state.${person.state}`);
+		const state = person.state === "free" ? "" : person.state === "ready" ? t("studio.approved") : t(`crew.state.${person.state}`);
 		switch (person.place.kind) {
 			case "island":
 				return t("studio.where.island", { name, state, job: titleOf(person.place.jobId) });

@@ -258,6 +258,11 @@ describe("the floor's drawing", () => {
 		expect(at(0.35).back.join("")).not.toContain(">Shipped</text>");
 		expect(at(0.36).back.join("")).toContain(">Shipped</text>");
 		expect(at(0.36).back.join("")).toContain(">Columns</text>");
+		// Shipped tags override the settled floor's states and clear pen/next until members sit.
+		const shown = shownFloorAt({ floor: after, previous: before }, { doneTags: new Map([["captain", "ready"], ["qa", "done"]]) });
+		expect(shown.people.find((person) => person.memberId === "captain")).toMatchObject({ state: "ready", holdsPen: false, next: false });
+		expect(shown.people.find((person) => person.memberId === "qa")).toMatchObject({ state: "done", holdsPen: false, next: false });
+		expect(shownFloorAt({ floor: after, previous: before }, { doneTags: new Map() })).toBe(after);
 	});
 
 	it("throws Floor-Shipped's confetti over a first-row island and Edge-Back's over a second-row one, each centred as its board centres it, and nothing once it has landed", () => {
