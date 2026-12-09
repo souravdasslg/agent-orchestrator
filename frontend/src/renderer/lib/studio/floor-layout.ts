@@ -151,10 +151,12 @@ export function layoutFloor(model: FloorModel, shown?: FloorLayout): FloorLayout
 	for (const memberId of sofaWorkers) put(memberId, SOFA_SEATS, sit);
 	const wasAt = new Map(shown?.people.map((person) => [person.memberId, person.at]));
 	const rest: string[] = [];
+	const guests = loungers.filter((id) => !OWN_SPOTS[id]).length;
 	for (const memberId of loungers) {
 		const was = wasAt.get(memberId);
 		const own = OWN_SPOTS[memberId];
-		const kept = was && LOUNGE_SPOTS.some((spot) => samePoint(spot, was)) && free(was) && (!own || samePoint(was, own) || !free(own));
+		const yieldFree = !!own && !samePoint(was ?? [0, 0], own) && guests >= FREE_SPOTS.length && free(own);
+		const kept = was && LOUNGE_SPOTS.some((spot) => samePoint(spot, was)) && free(was) && !yieldFree;
 		if (kept) people.push({ memberId, at: was, pose: loungePose(was) });
 		else rest.push(memberId);
 	}
