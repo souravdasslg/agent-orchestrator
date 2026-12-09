@@ -5,10 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
@@ -71,7 +70,7 @@ func (s *Store) GetCrewRecord(ctx context.Context, id string) (domain.CrewRecord
 		return domain.CrewRecord{}, false, nil
 	}
 	if err != nil {
-		return domain.CrewRecord{}, false, fmt.Errorf("get crew record %s: %w", id, err)
+		return domain.CrewRecord{}, false, errors.Errorf("get crew record %s: %w", id, err)
 	}
 	return crewRecordFromGen(row), true, nil
 }
@@ -86,7 +85,7 @@ func (s *Store) ListCrewRecords(ctx context.Context, projectID domain.ProjectID,
 		Status:    status,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list crew records for %s: %w", projectID, err)
+		return nil, errors.Errorf("list crew records for %s: %w", projectID, err)
 	}
 	out := make([]domain.CrewRecord, 0, len(rows))
 	for _, row := range rows {

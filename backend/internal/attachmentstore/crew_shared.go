@@ -6,8 +6,6 @@ package attachmentstore
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -15,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 // WorkspaceDirFor returns the worktree-relative attachment directory for id:
@@ -60,23 +59,23 @@ func (s *Store) PutSourceScoped(ctx context.Context, id domain.SessionID, worksp
 	}
 	sessionRoot, err := s.openCanonicalSession(ctx, id, false)
 	if err != nil {
-		return fmt.Errorf("open canonical attachment directory: %w", err)
+		return errors.Errorf("open canonical attachment directory: %w", err)
 	}
 	defer func() { _ = sessionRoot.Close() }()
 	rollback := func(cause error) error {
 		if removeErr := sessionRoot.Remove(name); removeErr != nil && !errors.Is(removeErr, fs.ErrNotExist) {
-			return errors.Join(cause, fmt.Errorf("rollback canonical attachment: %w", removeErr))
+			return errors.Join(cause, errors.Errorf("rollback canonical attachment: %w", removeErr))
 		}
 		return cause
 	}
 	canonical, _, err := openRegularFile(ctx, sessionRoot, name, noLimit)
 	if err != nil {
-		return rollback(fmt.Errorf("open canonical attachment: %w", err))
+		return rollback(errors.Errorf("open canonical attachment: %w", err))
 	}
 	defer func() { _ = canonical.Close() }()
 	relDir := filepath.FromSlash(WorkspaceDirFor(id, true))
 	if err := writeReaderAtomicUnder(ctx, workspacePath, relDir, name, canonical, false, noLimit); err != nil {
-		return rollback(fmt.Errorf("write shared workspace attachment: %w", err))
+		return rollback(errors.Errorf("write shared workspace attachment: %w", err))
 	}
 	return nil
 }
@@ -101,7 +100,7 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open workspace root: %w", err)
+		return errors.Errorf("open workspace root: %w", err)
 	}
 	defer func() { _ = workspaceRoot.Close() }()
 	aoRoot, err := openChildDir(ctx, workspaceRoot, ".ao", false, 0)
@@ -109,7 +108,7 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open workspace .ao directory: %w", err)
+		return errors.Errorf("open workspace .ao directory: %w", err)
 	}
 	defer func() { _ = aoRoot.Close() }()
 	attRoot, err := openChildDir(ctx, aoRoot, "attachments", false, 0)
@@ -117,7 +116,7 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open workspace attachments: %w", err)
+		return errors.Errorf("open workspace attachments: %w", err)
 	}
 	defer func() { _ = attRoot.Close() }()
 	sourceRoot, err := openChildDir(ctx, attRoot, string(id), false, 0)
@@ -125,12 +124,12 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open session workspace attachments: %w", err)
+		return errors.Errorf("open session workspace attachments: %w", err)
 	}
 	defer func() { _ = sourceRoot.Close() }()
 	entries, err := fs.ReadDir(sourceRoot.FS(), ".")
 	if err != nil {
-		return fmt.Errorf("list session workspace attachments: %w", err)
+		return errors.Errorf("list session workspace attachments: %w", err)
 	}
 	var sessionRoot *os.Root
 	defer func() {
@@ -154,7 +153,7 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 			sessionRoot, err = s.openCanonicalSession(ctx, id, true)
 			if err != nil {
 				_ = file.Close()
-				return fmt.Errorf("open canonical attachment directory: %w", err)
+				return errors.Errorf("open canonical attachment directory: %w", err)
 			}
 		}
 		if _, statErr := sessionRoot.Lstat(name); errors.Is(statErr, fs.ErrNotExist) {

@@ -120,6 +120,7 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 
 /** The floor for the jobs and crew, keeping each job's island from the floor before. */
 function useFloor(jobs: readonly CrewJob[], members: readonly CrewMember[]): FloorModel {
+	"use no memo";
 	const previous = useRef<FloorModel | undefined>(undefined);
 	return useMemo(() => {
 		const next = buildFloor(jobs, members, previous.current);

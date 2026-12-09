@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 type crewSplitConflictDTO struct {
@@ -49,7 +51,7 @@ func newCrewMergeSplitsCommand(ctx *commandContext) *cobra.Command {
 				for _, cf := range res.Conflicts {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "conflict on %s (%s): %s\n", cf.Branch, cf.MemberID, strings.Join(cf.Files, ", "))
 				}
-				return fmt.Errorf("%d split branch(es) had merge conflicts", len(res.Conflicts))
+				return errors.Errorf("%d split branch(es) had merge conflicts", len(res.Conflicts))
 			}
 			if len(res.Merged) == 0 {
 				_, _ = fmt.Fprintln(cmd.OutOrStdout(), "no unmerged split branches")

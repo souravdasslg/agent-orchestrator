@@ -12,6 +12,8 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 type crewJobDTO struct {
@@ -66,7 +68,7 @@ func (c *commandContext) resolveCrewJob(ctx context.Context, explicitProject, ex
 			return seat.ProjectID, seat.JobID, nil
 		}
 	}
-	return "", "", usageError{fmt.Errorf("pass --job <job-id> or run inside a crew job session")}
+	return "", "", usageError{errors.New("pass --job <job-id> or run inside a crew job session")}
 }
 
 func newCrewJobCommand(ctx *commandContext) *cobra.Command {
@@ -196,7 +198,7 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 			for _, raw := range splitFlags {
 				member, suffix, ok := strings.Cut(raw, ":")
 				if !ok || strings.TrimSpace(member) == "" || strings.TrimSpace(suffix) == "" {
-					return usageError{fmt.Errorf("invalid --split %q: expected <memberId>:<branchSuffix>", raw)}
+					return usageError{errors.Errorf("invalid --split %q: expected <memberId>:<branchSuffix>", raw)}
 				}
 				splits = append(splits, map[string]string{
 					"memberId":     strings.TrimSpace(member),

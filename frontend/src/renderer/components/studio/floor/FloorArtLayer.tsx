@@ -36,7 +36,9 @@ export const ArtLayer = memo(function ArtLayer({ inner, clock, loops = true, rul
 	const parts = useMemo(() => (typeof inner === "string" ? [inner] : inner), [inner]);
 	const played = useRef<ReadonlyArray<{ rule: PlayedRule; elements: SVGElement[]; transform: boolean; opacity: boolean }>>([]);
 	const latest = useRef({ at });
-	latest.current = { at };
+	useLayoutEffect(() => {
+		latest.current = { at };
+	});
 
 	const play = () => {
 		const progress = latest.current.at ?? (reducedMotion() ? undefined : 1);

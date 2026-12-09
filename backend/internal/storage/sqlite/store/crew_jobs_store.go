@@ -5,11 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
@@ -81,7 +80,7 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 				pos = i
 			}
 			if err := q.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(job.ID, seat, pos)); err != nil {
-				return fmt.Errorf("seat %s: %w", seat.MemberID, err)
+				return errors.Errorf("seat %s: %w", seat.MemberID, err)
 			}
 		}
 		return nil
@@ -95,7 +94,7 @@ func (s *Store) GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, b
 		return domain.CrewJob{}, false, nil
 	}
 	if err != nil {
-		return domain.CrewJob{}, false, fmt.Errorf("get crew job %s: %w", jobID, err)
+		return domain.CrewJob{}, false, errors.Errorf("get crew job %s: %w", jobID, err)
 	}
 	job, err := s.hydrateCrewJob(ctx, row)
 	if err != nil {
@@ -108,7 +107,7 @@ func (s *Store) GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, b
 func (s *Store) ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error) {
 	rows, err := s.qr.ListCrewJobsByProject(ctx, string(projectID))
 	if err != nil {
-		return nil, fmt.Errorf("list crew jobs for %s: %w", projectID, err)
+		return nil, errors.Errorf("list crew jobs for %s: %w", projectID, err)
 	}
 	out := make([]domain.CrewJob, 0, len(rows))
 	for _, row := range rows {
@@ -124,11 +123,11 @@ func (s *Store) ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([
 func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.CrewJob, error) {
 	seats, err := s.qr.ListCrewJobSeats(ctx, row.ID)
 	if err != nil {
-		return domain.CrewJob{}, fmt.Errorf("list seats for job %s: %w", row.ID, err)
+		return domain.CrewJob{}, errors.Errorf("list seats for job %s: %w", row.ID, err)
 	}
 	tasks, err := s.qr.ListCrewTasks(ctx, row.ID)
 	if err != nil {
-		return domain.CrewJob{}, fmt.Errorf("list tasks for job %s: %w", row.ID, err)
+		return domain.CrewJob{}, errors.Errorf("list tasks for job %s: %w", row.ID, err)
 	}
 	var links []domain.CrewLink
 	if json.Unmarshal([]byte(row.InputLinksJson), &links) != nil {
@@ -217,7 +216,7 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 				pos = i
 			}
 			if err := q.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(jobID, seat, pos)); err != nil {
-				return fmt.Errorf("seat %s: %w", seat.MemberID, err)
+				return errors.Errorf("seat %s: %w", seat.MemberID, err)
 			}
 		}
 		for i, task := range tasks {
@@ -234,7 +233,7 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 				State:      string(task.State),
 				UpdatedAt:  stamp,
 			}); err != nil {
-				return fmt.Errorf("task %s: %w", task.ID, err)
+				return errors.Errorf("task %s: %w", task.ID, err)
 			}
 		}
 		return nil
@@ -319,7 +318,7 @@ func (s *Store) CrewJobSeatBySession(ctx context.Context, sessionID domain.Sessi
 		return domain.CrewJobSeat{}, false, nil
 	}
 	if err != nil {
-		return domain.CrewJobSeat{}, false, fmt.Errorf("get crew job seat by session %s: %w", sessionID, err)
+		return domain.CrewJobSeat{}, false, errors.Errorf("get crew job seat by session %s: %w", sessionID, err)
 	}
 	return crewJobSeatFromGen(row), true, nil
 }
@@ -384,7 +383,7 @@ func (s *Store) GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomM
 		return domain.CrewRoomMessage{}, false, nil
 	}
 	if err != nil {
-		return domain.CrewRoomMessage{}, false, fmt.Errorf("get crew message %s: %w", id, err)
+		return domain.CrewRoomMessage{}, false, errors.Errorf("get crew message %s: %w", id, err)
 	}
 	return crewMessageFromGen(row), true, nil
 }
@@ -396,7 +395,7 @@ func (s *Store) ListCrewMessagesAfter(ctx context.Context, jobID string, afterSe
 		Sequence: afterSequence,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list crew messages for %s: %w", jobID, err)
+		return nil, errors.Errorf("list crew messages for %s: %w", jobID, err)
 	}
 	out := make([]domain.CrewRoomMessage, 0, len(rows))
 	for _, row := range rows {
@@ -414,7 +413,7 @@ func (s *Store) ListRecentCrewMessagesByAuthor(ctx context.Context, jobID string
 		CreatedAt:  formatCrewTime(since),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list recent crew messages for %s: %w", jobID, err)
+		return nil, errors.Errorf("list recent crew messages for %s: %w", jobID, err)
 	}
 	out := make([]domain.CrewRoomMessage, 0, len(rows))
 	for _, row := range rows {
