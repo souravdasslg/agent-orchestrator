@@ -27,7 +27,7 @@ export const BACK = art.moments.back;
  */
 export const KICKOFF_ROW2 = art.moments.kickoffRow2;
 /** Floor-Kickoff, in seconds: the plan's rows going up once the last of the crew is in the room, the walk out, work starting once the pen's holder sits. */
-const KICKOFF = art.moments.kickoff;
+export const KICKOFF = art.moments.kickoff;
 
 /**
  * A kickoff's timings, in seconds: Floor-Kickoff's when someone presents at
@@ -151,6 +151,8 @@ export interface Moment {
 	kickoff?: string;
 	/** How much each row of that plan shows, 0 to 1, as the rows go up one by one. */
 	rows?: number[];
+	/** For a kicked-off job whose stickies are still fading in on the task wall, how much each sticky shows (0 to 1) by row index. */
+	stickies: Map<string, number[]>;
 	/** Kicked-off jobs whose work hasn't started: no pen on the holder's desk yet, no typing, every step to do. */
 	waiting: Set<string>;
 	/** Members walking out of a kickoff's room to their desks: their tags hide until they sit. */
@@ -237,7 +239,7 @@ function standingStill(layout: FloorLayout): Map<string, MomentPerson> {
 /** The floor at time t, in seconds from the start of the playback. */
 export function momentAt({ timeline, was, settled, moves }: Playback, t: number): Moment {
 	const people = new Map(settled);
-	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), doneTags: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), waiting: new Set(), untagged: new Set() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), doneTags: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), stickies: new Map(), waiting: new Set(), untagged: new Set() };
 	// Members who move are where the floor before had them until their first move starts, and between two moves
 	// where the first one left them.
 	for (const [memberId, list] of moves) {
@@ -284,10 +286,15 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 				else if (t >= end - BACK.goneFade && rowOf(action.slot).fades) moment.fade.set(action.jobId, (end - t) / BACK.goneFade);
 				break;
 			case "kickoff": {
+				const { rowsAfter, rowGap, rowFade } = kickoffTiming(!!action.presenter);
 				if (started && t < (clears ?? end)) {
 					moment.kickoff = action.jobId;
-					const { rowsAfter, rowGap, rowFade } = kickoffTiming(!!action.presenter);
 					moment.rows = Array.from({ length: action.rows }, (_, row) => clamp01((t - start - rowsAfter - row * rowGap) / rowFade));
+				}
+				if (action.rows > 0 && t < (clears ?? end)) {
+					const fade = action.presenter ? KICKOFF.stickyFade : rowFade;
+					const opacities = Array.from({ length: action.rows }, (_, row) => clamp01((t - start - rowsAfter - KICKOFF.stickyAfterRow - row * rowGap) / fade));
+					if (opacities.some((value) => value < 1)) moment.stickies.set(action.jobId, opacities);
 				}
 				if (t < (works ?? end)) moment.waiting.add(action.jobId);
 				for (const timed of timeline) {

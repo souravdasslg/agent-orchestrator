@@ -230,6 +230,20 @@ describe("the floor's drawing", () => {
 		expect(working.back.join("")).toContain("sf-segnow");
 		expect(island(working)).toContain(penObject());
 		expect(island(working)).toContain("fl-type");
+		// Stickies fade in with the plan's rows; extra tasks beyond the plan's steps take the last row's opacity.
+		const fading = drawFloor({ ...view, stickies: new Map([["dark-mode", [1, 0.5, 0]]]) }, BOARD_CREW).back[1];
+		expect(fading).toContain(">Tokens</text>");
+		expect(fading).toContain('<g opacity="0.500"><g><g transform=');
+		expect(fading).toContain(">Switch</text>");
+		expect(fading).not.toContain(">Tests</text>");
+		expect(fading).not.toContain(">Review</text>");
+		// Fewer tasks than plan steps still use their own row index.
+		const fewer = darkModeJob({}, { plan, tasks: floorTasks("dark-mode", [["Tokens", "designer", "pending"], ["Switch", "builder", "pending"]]) });
+		const fewerFloor = buildFloor([fewer], BOARD_CREW);
+		const fewerWall = drawFloor({ floor: fewerFloor, people: still(fewerFloor), jobs: [fewer], stickies: new Map([["dark-mode", [1, 0.25, 0]]]) }, BOARD_CREW).back[1];
+		expect(fewerWall).toContain(">Tokens</text>");
+		expect(fewerWall).toContain('<g opacity="0.250">');
+		expect(fewerWall).toContain(">Switch</text>");
 	});
 
 	it("keeps the pen's holder's tag as it was until work starts, as the kickoff boards switch it with the pen", () => {

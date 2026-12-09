@@ -1486,6 +1486,8 @@
    "rowsAfter": 0.9306,
    "rowGap": 0.88,
    "rowFade": 0.22,
+   "stickyAfterRow": 0.0,
+   "stickyFade": 0.22,
    "outAfterRows": 1.76,
    "outGap": 0.99,
    "workAfterHolder": 2.4354,

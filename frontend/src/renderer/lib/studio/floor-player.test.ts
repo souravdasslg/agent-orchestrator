@@ -61,11 +61,14 @@ describe("the floor's player", () => {
 		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
 		expect(momentAt(played, 0.4).fade.has("dark-mode")).toBe(false);
 		// Floor-Kickoff: rows 0.88 s apart from 0.9306 s, each fading in over 0.22 s; the first one out 1.76 s after the last row.
-		expect(kickoffTiming(true)).toMatchObject({ rowsAfter: 0.9306, rowGap: 0.88, rowFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354, screenAfterLast: 0.4 });
+		expect(kickoffTiming(true)).toMatchObject({ rowsAfter: 0.9306, rowGap: 0.88, rowFade: 0.22, stickyAfterRow: 0, stickyFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354, screenAfterLast: 0.4 });
 		expect(kickoff).toMatchObject({ action: { kind: "kickoff", rows: 4 }, start: 0 });
 		expect(kickoff.end).toBeCloseTo(0.9306 + 3 * 0.88 + 1.76, 6);
 		expect(momentAt(played, 0.9).rows).toEqual([0, 0, 0, 0]);
+		expect(momentAt(played, 0.9).stickies.get("dark-mode")).toEqual([0, 0, 0, 0]);
 		expect(momentAt(played, 0.9306 + 0.88 + 0.11).rows).toEqual([1, expect.closeTo(0.5, 6), 0, 0]);
+		expect(momentAt(played, 0.9306 + 0.88 + 0.11).stickies.get("dark-mode")).toEqual([1, expect.closeTo(0.5, 6), 0, 0]);
+		expect(momentAt(played, 0.9306 + 3 * 0.88 + 0.22).stickies.has("dark-mode")).toBe(false);
 		// Out one by one, 0.99 s apart: the Captain from the room's screen, then the table in seat order.
 		expect(walks.map(({ action }) => action.kind === "walk" && action.memberId)).toEqual(["captain", "pm", "designer", "builder", "qa"]);
 		walks.forEach((walk, index) => expect(walk.start).toBeCloseTo(kickoff.end + index * 0.99, 6));
@@ -100,9 +103,12 @@ describe("the floor's player", () => {
 		expect(walk.action.path[0]).toEqual(played.before.people.find((person) => person.memberId === "captain")?.at);
 		expect(walk.start).toBeCloseTo(kickoff.start + art.moments.kickoffRow2.captainAfterYes, 6);
 		expect(kickoff.action.presenter).toBeUndefined();
-		// The rows go up on Edge-Kickoff-Row2's beat: the first at 0.2 s.
+		// The rows go up on Edge-Kickoff-Row2's beat: the first at 0.2 s, and the wall's stickies go up with them.
 		expect(momentAt(played, kickoff.start + 0.1).rows).toEqual([0, 0]);
+		expect(momentAt(played, kickoff.start + 0.1).stickies.get("dark-mode")).toEqual([0, 0]);
 		expect(momentAt(played, kickoff.start + 0.3).rows).toEqual([expect.closeTo(0.5, 6), 0]);
+		expect(momentAt(played, kickoff.start + 0.3).stickies.get("dark-mode")).toEqual([expect.closeTo(0.5, 6), 0]);
+		expect(momentAt(played, kickoff.start + 0.91).stickies.has("dark-mode")).toBe(false);
 	});
 
 	it("walks the Captain over from your desk a moment after the yes and the room out once the plan is up, then starts work a moment after the pen's holder sits (Edge-Kickoff-Row2)", () => {

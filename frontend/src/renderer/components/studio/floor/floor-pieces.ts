@@ -157,9 +157,11 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
 			return seconds >= rowOf(island?.slot ?? 0).screenAfterShip;
 		}).map(([jobId]) => jobId));
-		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing], () => {
+		const wallJobId = floor.islands[0]?.jobId;
+		const wallOpacities = wallJobId ? view.stickies?.get(wallJobId) : undefined;
+		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing, wallOpacities?.join()], () => {
 			const wallBefore = slid && { stickies: view.previous!.stickies, ...slid };
-			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore);
+			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore, wallOpacities);
 		});
 		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), swapped], () => (shipFloor
 			? bigScreen(shipFloor, byId, shipped)
@@ -357,19 +359,20 @@ export function paperPlane(start: GridPoint, end: GridPoint, progress: number, l
  * as Pass the Pen slides them: one going to done arrives as the pen lands,
  * one going anywhere else sets off then.
  */
-function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; done: number; doing: number }): string {
+function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; done: number; doing: number }, opacities?: readonly number[]): string {
 	const was = before && wallPlaces(before.stickies);
 	const ease = easing(PEN_WALL.easing);
 	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
 	const stickies: WallSticky[] = [];
-	for (const sticky of floor.stickies) {
+	for (const [index, sticky] of floor.stickies.entries()) {
 		const member = sticky.assigneeId ? byId.get(sticky.assigneeId) : undefined;
 		const row = rows[sticky.column]++;
 		if (!member || row >= TIGHT_STICKIES) continue;
 		const from = was?.get(sticky.taskId);
 		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
 		const k = moves ? ease(sticky.column === "done" ? before.done : before.doing) : 1;
-		stickies.push({ member, title: sticky.title, column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined });
+		const opacity = opacities && opacities.length > 0 ? opacities[Math.min(index, opacities.length - 1)] : 1;
+		stickies.push({ member, title: sticky.title, column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined, opacity });
 	}
 	const most = Math.max(...Object.values(rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
