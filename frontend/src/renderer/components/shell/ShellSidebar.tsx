@@ -41,6 +41,7 @@ import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
+import { ShellSidebarRail } from "./SidebarRail";
 import "./shell.css";
 
 export interface ShellSidebarProps {
@@ -278,8 +279,22 @@ export function ShellSidebar({
 
 				{settingsPage ? (
 					<SettingsSidebarNav layer={settingsPage} />
-				) : isCollapsed && railSlot ? (
-					railSlot
+				) : isCollapsed ? (
+					railSlot ?? (
+						<ShellSidebarRail
+							activeItem={activeMenuItem}
+							activeProjectId={params.projectId}
+							needsYouCount={needsYouCount}
+							workspaces={workspaces}
+							onHome={goHome}
+							onSearch={openSearch}
+							onNeedsYou={goNeedsYou}
+							onAutomations={() => void navigate({ to: "/automations" })}
+							onArtifacts={() => void navigate({ to: "/artifacts" })}
+							onSelectProject={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
+							onOpenSettings={() => openGlobalSettings()}
+						/>
+					)
 				) : (
 					<SidebarContent className="gap-0 overflow-y-auto px-0 pb-2 pt-1">
 						<SidebarMenu
@@ -332,7 +347,7 @@ export function ShellSidebar({
 					</SidebarContent>
 				)}
 
-				{!settingsPage ? (
+				{!settingsPage && !isCollapsed ? (
 					<SidebarFooterSlot className="gap-0 border-t border-border p-0 py-[6px]">
 						{footerSlot ?? (
 							<SidebarFooter
