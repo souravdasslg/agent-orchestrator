@@ -6,10 +6,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
-	"fmt"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
@@ -18,7 +17,7 @@ import (
 func (s *Store) CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error) {
 	rows, err := s.qr.ListCrewMembers(ctx, string(projectID))
 	if err != nil {
-		return nil, fmt.Errorf("read crew of project %s: %w", projectID, err)
+		return nil, errors.Errorf("read crew of project %s: %w", projectID, err)
 	}
 	crew := make([]domain.CrewMember, 0, len(rows))
 	for _, row := range rows {
@@ -70,7 +69,7 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 				Model:        member.Model,
 				ImportedFrom: member.ImportedFrom,
 			}); err != nil {
-				return fmt.Errorf("member %s: %w", member.ID, err)
+				return errors.Errorf("member %s: %w", member.ID, err)
 			}
 		}
 		return nil
@@ -83,7 +82,7 @@ func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, 
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if err := s.qw.UpsertCrewSeat(ctx, gen.UpsertCrewSeatParams{SessionID: string(sessionID), MemberID: memberID}); err != nil {
-		return fmt.Errorf("record crew seat of session %s: %w", sessionID, err)
+		return errors.Errorf("record crew seat of session %s: %w", sessionID, err)
 	}
 	return nil
 }
@@ -96,7 +95,7 @@ func (s *Store) CrewSeat(ctx context.Context, sessionID domain.SessionID) (membe
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read crew seat of session %s: %w", sessionID, err)
+		return "", false, errors.Errorf("read crew seat of session %s: %w", sessionID, err)
 	}
 	return memberID, true, nil
 }
