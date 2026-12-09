@@ -49,6 +49,8 @@ import { LeaveShareDialog } from "../components/LeaveShareDialog";
 import { useFinishUnfinishedMoves } from "../lib/move-finish";
 import { useStudioWindowRequests } from "../lib/studio/studio-routes";
 import { Sidebar } from "../components/Sidebar";
+import { ShellSidebar } from "../components/shell/ShellSidebar"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import type { CreateProjectInput } from "../components/CreateProjectFlow";
 import { useRemoteHosts } from "../hooks/useRemoteHosts";
 import { useHostUpdatePolling } from "../hooks/useHostUpdates";
@@ -1822,27 +1824,51 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 					sidebarDragStripRef={sidebarDragStripRef}
 					onOpenChange={handleSidebarOpenChange}
 					sidebar={
-						<Sidebar
-							underTopbar={isMac || isWindows || isLinux}
-							topbarOffset={isWindows ? "titlebar" : trafficLightBand ? "trafficLights" : "toolbar"}
-							onCloneProject={cloneProject}
-							onCreateProject={createProject}
-							onInitializeProject={initializeProjectRepository}
-							onRemoveProject={removeProject}
-							resizeAuxiliaryTargetRef={sidebarDragStripRef}
-							workspaceError={workspaceQuery.isError ? errorMessage(workspaceQuery.error) : undefined}
-							workspaces={workspaces}
-							remoteHosts={remoteHosts}
-							onCreateRemoteProject={createRemoteProject}
-							onInitializeRemoteProject={initializeRemoteProject}
-							onOpenRemoteProject={openRemoteProjectFromSidebar}
-							onOpenRemoteOrchestrator={openRemoteOrchestratorFromSidebar}
-							onConfigureRemoteProject={configureRemoteProjectFromSidebar}
-							onRemoveRemoteProject={removeRemoteProjectFromSidebar}
-							onRetryRemoteHosts={retryRemoteHosts}
-							remoteWorkspaces={remoteWorkspaces}
-							remoteFailedHostIds={remoteFailedHostIds}
-						/>
+						shellEnabled() ? (
+							<ShellSidebar
+								underTopbar={isMac || isWindows || isLinux}
+								topbarOffset={isWindows ? "titlebar" : trafficLightBand ? "trafficLights" : "toolbar"}
+								onCloneProject={cloneProject}
+								onCreateProject={createProject}
+								onInitializeProject={initializeProjectRepository}
+								onRemoveProject={removeProject}
+								resizeAuxiliaryTargetRef={sidebarDragStripRef}
+								workspaceError={workspaceQuery.isError ? errorMessage(workspaceQuery.error) : undefined}
+								workspaces={workspaces}
+								remoteHosts={remoteHosts}
+								onCreateRemoteProject={createRemoteProject}
+								onInitializeRemoteProject={initializeRemoteProject}
+								onOpenRemoteProject={openRemoteProjectFromSidebar}
+								onOpenRemoteOrchestrator={openRemoteOrchestratorFromSidebar}
+								onConfigureRemoteProject={configureRemoteProjectFromSidebar}
+								onRemoveRemoteProject={removeRemoteProjectFromSidebar}
+								onRetryRemoteHosts={retryRemoteHosts}
+								remoteWorkspaces={remoteWorkspaces}
+								remoteFailedHostIds={remoteFailedHostIds}
+							/>
+						) : (
+							<Sidebar
+								underTopbar={isMac || isWindows || isLinux}
+								topbarOffset={isWindows ? "titlebar" : trafficLightBand ? "trafficLights" : "toolbar"}
+								onCloneProject={cloneProject}
+								onCreateProject={createProject}
+								onInitializeProject={initializeProjectRepository}
+								onRemoveProject={removeProject}
+								resizeAuxiliaryTargetRef={sidebarDragStripRef}
+								workspaceError={workspaceQuery.isError ? errorMessage(workspaceQuery.error) : undefined}
+								workspaces={workspaces}
+								remoteHosts={remoteHosts}
+								onCreateRemoteProject={createRemoteProject}
+								onInitializeRemoteProject={initializeRemoteProject}
+								onOpenRemoteProject={openRemoteProjectFromSidebar}
+								onOpenRemoteOrchestrator={openRemoteOrchestratorFromSidebar}
+								onConfigureRemoteProject={configureRemoteProjectFromSidebar}
+								onRemoveRemoteProject={removeRemoteProjectFromSidebar}
+								onRetryRemoteHosts={retryRemoteHosts}
+								remoteWorkspaces={remoteWorkspaces}
+								remoteFailedHostIds={remoteFailedHostIds}
+							/>
+						)
 					}
 					center={
 						<div className="relative min-h-0 flex-1 overflow-x-hidden" ref={centerPaneRef}>
