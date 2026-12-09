@@ -18,6 +18,7 @@ import type { CrewJobsClient, CrewMembersClient } from "./crew-client";
 import {
 	type CrewScriptBeat,
 	DEFAULT_CREW,
+	MEMBERS_KEY,
 	PLAN_ADDS,
 	SAMPLE_AGENT_FILES,
 	SAMPLE_FIRST_WRITER,
@@ -73,8 +74,6 @@ interface JobState {
 	/** Writers waiting for the pen, oldest first, with what they will do once they hold it. */
 	waitingForPen: Array<{ memberId: string; doing?: string }>;
 }
-
-export const MEMBERS_KEY = (projectId: string) => `ao.crew.members.${projectId}`;
 
 /** A job the clock moves: planning, at work, or owing the user a reply. A plan waiting for a yes stays put. */
 function moving(state: JobState): boolean {

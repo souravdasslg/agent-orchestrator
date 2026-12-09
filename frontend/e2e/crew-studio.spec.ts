@@ -3,8 +3,7 @@
 // the screen-reader list and the footer, and sees the floor draw them: tags,
 // the room's label, a paper plane for an @mention.
 import { expect, test } from "@playwright/test";
-import { MEMBERS_KEY } from "../src/renderer/lib/crew/crew-fake";
-import { DEFAULT_CREW } from "../src/renderer/lib/crew/crew-fixtures";
+import { DEFAULT_CREW, MEMBERS_KEY } from "../src/renderer/lib/crew/crew-fixtures";
 import { fakeCrew as fake, setupCrewStudio } from "./support/crew-studio";
 
 const projectId = "notes-app";

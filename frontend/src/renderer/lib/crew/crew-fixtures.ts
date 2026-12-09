@@ -12,6 +12,9 @@ import type { CrewAgentFile, CrewMember, CrewMessageKind, CrewSeatState, CrewTas
  */
 export const DEFAULT_CREW = daemonDefaults as readonly CrewMember[];
 
+/** Local storage key for a project's saved crew members in the fake engine. */
+export const MEMBERS_KEY = (projectId: string) => `ao.crew.members.${projectId}`;
+
 /** Members a plan adds when the request names no one: the writers who build and test. */
 export const PLAN_ADDS: readonly string[] = ["builder", "qa"];
 
