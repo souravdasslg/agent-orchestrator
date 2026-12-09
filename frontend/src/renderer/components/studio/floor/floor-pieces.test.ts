@@ -9,7 +9,7 @@ import { valueAt } from "../../../lib/studio/floor-keyframes";
 import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
-import { atRest, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
+import { atRest, KICKOFF, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import { SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks, stubTextWidth } from "../../../test/studio-fixtures";
@@ -212,11 +212,11 @@ describe("the floor's drawing", () => {
 		const job = darkModeJob({}, { plan });
 		const floor = buildFloor([job], BOARD_CREW);
 		const view = { floor, previous: floor, people: still(floor), jobs: [job], kickoff: "dark-mode", rows: [1, 0.5, 0] };
-		const waitingSet = new Set(["dark-mode"]);
-		const waitingFloor = shownFloorAt({ floor, previous: floor }, { waiting: waitingSet });
+		const waitingWork = new Map([["dark-mode", -1]]);
+		const waitingFloor = shownFloorAt({ floor, previous: floor }, { work: waitingWork });
 		expect(waitingFloor.screen[0].steps).toEqual(["todo", "todo", "todo", "todo"]);
 		expect(waitingFloor.islands[0].pen).toBeUndefined();
-		const waiting = drawFloor({ ...view, floor: waitingFloor, waiting: waitingSet }, BOARD_CREW);
+		const waiting = drawFloor({ ...view, floor: waitingFloor, work: waitingWork }, BOARD_CREW);
 		expect(waiting.back.join("")).toContain('class="sf-row0">');
 		expect(waiting.back.join("")).toContain('class="sf-row1" opacity="0.500">');
 		expect(waiting.back.join("")).not.toContain("sf-row2");
@@ -246,13 +246,57 @@ describe("the floor's drawing", () => {
 		expect(fewerWall).toContain(">Switch</text>");
 	});
 
+	it("slides the holder's sticky into doing when work starts and smoothly glides the remaining stickies up to close the gap", () => {
+		const kicked = darkModeJob({ designer: "working", builder: "idle" }, {
+			pen: "designer",
+			tasks: floorTasks("dark-mode", [["Tokens", "designer", "in_progress"], ["Switch", "builder", "pending"], ["Tests", "qa", "pending"], ["Review", "reviewer", "pending"]]),
+		});
+		const floor = buildFloor([kicked], BOARD_CREW);
+		const wallAt = (seconds?: number) => drawFloor({ floor, previous: floor, people: still(floor), jobs: [kicked], work: seconds === undefined ? undefined : new Map([["dark-mode", seconds]]) }, BOARD_CREW).back[1];
+		const sticky = (svg: string, title: string) => {
+			const found = new RegExp(`translate\\(([-\\d.]+) ([-\\d.]+)\\)"><rect[^<]*></rect><rect[^<]*></rect><text[^>]*>${title}</text>`).exec(svg);
+			return found && [Number(found[1]), Number(found[2])];
+		};
+		const px = (value: number) => Math.round(value * 10) / 10;
+		const colX = (column: number) => px(73.6 * column + 36.8 - 28);
+		const tightestY = (row: number) => px(19 + 17 * row);
+		const slide = KICKOFF.stickySlide;
+		expect(slide).toBe(0.66);
+		// Before work: all four in to do with Floor-Kickoff's tightest spacing (height 16, step 17, top 19).
+		const before = wallAt(-0.5);
+		expect(before).toContain('width="56" height="16"');
+		expect(sticky(before, "Tokens")).toEqual([colX(0), tightestY(0)]);
+		expect(sticky(before, "Switch")).toEqual([colX(0), tightestY(1)]);
+		expect(sticky(before, "Review")).toEqual([colX(0), tightestY(3)]);
+		// Halfway through the slide: Tokens halfway into doing, others still at rows 1–3.
+		const midSlide = wallAt(slide / 2);
+		expect(sticky(midSlide, "Tokens")).toEqual([px((colX(0) + colX(1)) / 2), tightestY(0)]);
+		expect(sticky(midSlide, "Switch")).toEqual([colX(0), tightestY(1)]);
+		// After the slide: Tokens in doing, others still at rows 1–3 before closing the gap.
+		const afterSlide = wallAt(slide);
+		expect(sticky(afterSlide, "Tokens")).toEqual([colX(1), tightestY(0)]);
+		expect(sticky(afterSlide, "Switch")).toEqual([colX(0), tightestY(1)]);
+		// Halfway through the gap-close glide: Switch/Tests/Review halfway up one row each, still tightest spacing.
+		const midGlide = wallAt(slide * 1.5);
+		expect(midGlide).toContain('width="56" height="16"');
+		expect(sticky(midGlide, "Tokens")).toEqual([colX(1), tightestY(0)]);
+		expect(sticky(midGlide, "Switch")).toEqual([colX(0), px((tightestY(1) + tightestY(0)) / 2)]);
+		expect(sticky(midGlide, "Review")).toEqual([colX(0), px((tightestY(3) + tightestY(2)) / 2)]);
+		// After the glide: settled packed spacing (3 in to do -> Edge-Called's tight spacing, height 18, step 22, top 20).
+		const afterGlide = wallAt(slide * 2);
+		expect(afterGlide).toContain('width="56" height="18"');
+		expect(sticky(afterGlide, "Tokens")).toEqual([colX(1), 20]);
+		expect(sticky(afterGlide, "Switch")).toEqual([colX(0), 20]);
+		expect(sticky(afterGlide, "Review")).toEqual([colX(0), 64]);
+	});
+
 	it("keeps the pen's holder's tag as it was until work starts, as the kickoff boards switch it with the pen", () => {
 		const before = buildFloor([exportCsvWaiting], BOARD_CREW);
 		const after = buildFloor([exportCsvKicked], BOARD_CREW, before);
 		const designer = (floor: FloorModel) => floor.people.find((person) => person.memberId === "designer");
-		const waiting = shownFloorAt({ floor: after, previous: before }, { waiting: new Set(["export-csv"]) });
+		const waiting = shownFloorAt({ floor: after, previous: before }, { work: new Map([["export-csv", -1]]) });
 		expect(designer(waiting)).toMatchObject({ state: designer(before)?.state, holdsPen: false, place: designer(after)?.place });
-		expect(shownFloorAt({ floor: after, previous: before }, { waiting: new Set() })).toBe(after);
+		expect(shownFloorAt({ floor: after, previous: before }, { work: new Map([["export-csv", 0]]) })).toBe(after);
 		expect(designer(after)).toMatchObject({ state: "working", holdsPen: true });
 	});
 

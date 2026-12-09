@@ -18,7 +18,7 @@ import {
 import { clamp01, easing, type Loop } from "../../../lib/studio/floor-keyframes";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import { type FloorIsland, type FloorModel, type FloorPerson, type FloorScreenRow, type FloorSticky, seatOrder, type StickyColumn } from "../../../lib/studio/floor-model";
-import { type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, rowOf } from "../../../lib/studio/floor-player";
+import { KICKOFF, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, rowOf } from "../../../lib/studio/floor-player";
 import { arcTop, flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
@@ -146,7 +146,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		};
 		const seated = new Set<string>();
 		const shown = shownNow([floor, view.previous, idsOf(view.gone), idsOf(view.up)], () => islandsShown(view));
-		const waiting = idsOf(view.waiting);
+		const waiting = idsOf([...(view.work ?? [])].filter(([, seconds]) => seconds < 0).map(([jobId]) => jobId));
 		// A pen being passed on: the floor before's wall and big screen until it lands, each drawn from how far along it shows.
 		const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
 		const slid = handover === undefined ? undefined : { done: clamp01((handover - PEN_WALL.toDone) / PEN_WALL.slide), doing: clamp01((handover - PEN_WALL.toDoing) / PEN_WALL.slide) };
@@ -159,9 +159,13 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		}).map(([jobId]) => jobId));
 		const wallJobId = floor.islands[0]?.jobId;
 		const wallOpacities = wallJobId ? view.stickies?.get(wallJobId) : undefined;
-		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing, wallOpacities?.join()], () => {
+		const wallWork = wallJobId ? view.work?.get(wallJobId) : undefined;
+		const kickWall = wallWork === undefined || wallWork >= 2 * KICKOFF.stickySlide
+			? undefined
+			: { slide: clamp01(wallWork / KICKOFF.stickySlide), glide: clamp01((wallWork - KICKOFF.stickySlide) / KICKOFF.stickySlide) };
+		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing, wallOpacities?.join(), kickWall?.slide, kickWall?.glide], () => {
 			const wallBefore = slid && { stickies: view.previous!.stickies, ...slid };
-			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore, wallOpacities);
+			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore, wallOpacities, kickWall);
 		});
 		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), swapped], () => (shipFloor
 			? bigScreen(shipFloor, byId, shipped)
@@ -177,7 +181,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			for (const memberId of here) seated.add(memberId);
 			if (headHere && island.head) seated.add(island.head.memberId);
 			const passing = view.pens?.get(island.jobId);
-			const typing = view.waiting?.has(island.jobId) ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
+			const typing = (view.work?.get(island.jobId) ?? 0) < 0 ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
 			const pen = passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
 			const { moves, loops, key: jumpKey } = jumpsAt(island, view);
 			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.map((desk) => byId.get(desk.memberId)), {
@@ -359,22 +363,44 @@ export function paperPlane(start: GridPoint, end: GridPoint, progress: number, l
  * as Pass the Pen slides them: one going to done arrives as the pen lands,
  * one going anywhere else sets off then.
  */
-function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; done: number; doing: number }, opacities?: readonly number[]): string {
+function taskWall(
+	floor: FloorModel,
+	byId: ReadonlyMap<string, FloorMember>,
+	before?: { stickies: readonly FloorSticky[]; done: number; doing: number },
+	opacities?: readonly number[],
+	kick?: { slide: number; glide: number },
+): string {
 	const was = before && wallPlaces(before.stickies);
-	const ease = easing(PEN_WALL.easing);
+	const penEase = easing(PEN_WALL.easing);
+	const kickEase = easing(KICKOFF.stickyEasing);
 	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
+	const preRows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
 	const stickies: WallSticky[] = [];
 	for (const [index, sticky] of floor.stickies.entries()) {
 		const member = sticky.assigneeId ? byId.get(sticky.assigneeId) : undefined;
 		const row = rows[sticky.column]++;
-		if (!member || row >= TIGHT_STICKIES) continue;
-		const from = was?.get(sticky.taskId);
-		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
-		const k = moves ? ease(sticky.column === "done" ? before.done : before.doing) : 1;
+		const preColumn: StickyColumn = sticky.column === "doing" ? "todo" : sticky.column;
+		const preRow = preRows[preColumn]++;
+		if (!member || (kick ? Math.max(row, preRow) : row) >= TIGHT_STICKIES) continue;
+		let from: WallSticky["from"];
+		if (kick) {
+			if (sticky.column === "doing") {
+				const k = kickEase(kick.slide);
+				if (k < 1) from = { column: COLUMN.todo, row: preRow, k };
+			} else if (sticky.column === "todo" && preRow !== row) {
+				const k = kickEase(kick.glide);
+				if (k < 1) from = { column: COLUMN.todo, row: preRow, k };
+			}
+		} else {
+			const prev = was?.get(sticky.taskId);
+			const moves = before && prev && (prev.column !== COLUMN[sticky.column] || prev.row !== row);
+			const k = moves ? penEase(sticky.column === "done" ? before.done : before.doing) : 1;
+			if (moves && k < 1) from = { ...prev, k };
+		}
 		const opacity = opacities && opacities.length > 0 ? opacities[Math.min(index, opacities.length - 1)] : 1;
-		stickies.push({ member, title: sticky.title, column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined, opacity });
+		stickies.push({ member, title: sticky.title, column: COLUMN[sticky.column], row, from, opacity });
 	}
-	const most = Math.max(...Object.values(rows));
+	const most = Math.max(...Object.values(kick ? preRows : rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
 }
 
@@ -407,7 +433,7 @@ function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, sh
 }
 
 /** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */
-function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
+function roomScreen({ floor, kickoff, rows, work, jobs }: FloorView, byId: ReadonlyMap<string, FloorMember>, captain: FloorMember | undefined): string {
 	const kicked = kickoff ? jobs.find((job) => job.id === kickoff) : undefined;
 	if (kicked) {
 		// Each step with the face of whoever has its task; the Captain's where no task matches it.
@@ -416,7 +442,7 @@ function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: Re
 			const member = (owner ? byId.get(owner) : undefined) ?? captain;
 			return member ? [{ member, title }] : [];
 		});
-		return roomSteps(ART, kicked.title, steps, { captain, rows, underway: !waiting?.has(kicked.id) });
+		return roomSteps(ART, kicked.title, steps, { captain, rows, underway: (work?.get(kicked.id) ?? 0) >= 0 });
 	}
 	if (!floor.room) return "";
 	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);

@@ -9,7 +9,7 @@ import {
 } from "../../test/studio-fixtures";
 import type { GridPoint } from "./floor-layout";
 import art from "./floor-art.json";
-import { along, BOB, kickoffTiming, length, MOMENT_S, momentAt, PEN, rowOf, STEP_S } from "./floor-player";
+import { along, BOB, KICKOFF, kickoffTiming, length, MOMENT_S, momentAt, PEN, rowOf, STEP_S } from "./floor-player";
 import { flight } from "./floor-throws";
 
 /** The playback between jobs before and after (the boards' crew unless given), with the room messages posted in between. */
@@ -61,7 +61,7 @@ describe("the floor's player", () => {
 		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
 		expect(momentAt(played, 0.4).fade.has("dark-mode")).toBe(false);
 		// Floor-Kickoff: rows 0.88 s apart from 0.9306 s, each fading in over 0.22 s; the first one out 1.76 s after the last row.
-		expect(kickoffTiming(true)).toMatchObject({ rowsAfter: 0.9306, rowGap: 0.88, rowFade: 0.22, stickyAfterRow: 0, stickyFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354, screenAfterLast: 0.4 });
+		expect(kickoffTiming(true)).toMatchObject({ rowsAfter: 0.9306, rowGap: 0.88, rowFade: 0.22, stickyAfterRow: 0, stickyFade: 0.22, stickySlide: 0.66, stickyEasing: "ease-in-out", outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354, screenAfterLast: 0.4 });
 		expect(kickoff).toMatchObject({ action: { kind: "kickoff", rows: 4 }, start: 0 });
 		expect(kickoff.end).toBeCloseTo(0.9306 + 3 * 0.88 + 1.76, 6);
 		expect(momentAt(played, 0.9).rows).toEqual([0, 0, 0, 0]);
@@ -78,11 +78,14 @@ describe("the floor's player", () => {
 		// Before anyone walks out, everyone is still in the room.
 		const inRoom = momentAt(played, kickoff.end - 0.01);
 		for (const person of played.before.people) expect(inRoom.people.get(person.memberId)?.at).toEqual(person.at);
-		// Work (the pen, typing, the first step underway) starts 2.4354 s after the Designer sits.
+		// Work (the pen, typing, the first step underway, and the holder's sticky sliding + gap glide) starts 2.4354 s after the Designer sits.
 		const designer = walks[2];
-		expect(momentAt(played, designer.end + 2.43).waiting.has("dark-mode")).toBe(true);
-		expect(momentAt(played, designer.end + 2.44).waiting.has("dark-mode")).toBe(false);
-		expect(played.length).toBeGreaterThanOrEqual(designer.end + 2.4354);
+		const workAt = designer.end + 2.4354;
+		expect(momentAt(played, designer.end + 2.43).work.get("dark-mode")).toBeLessThan(0);
+		expect(momentAt(played, designer.end + 2.44).work.get("dark-mode")).toBeGreaterThan(0);
+		expect(momentAt(played, workAt + KICKOFF.stickySlide).work.get("dark-mode")).toBeCloseTo(0.66, 6);
+		expect(momentAt(played, workAt + 2 * KICKOFF.stickySlide + 0.01).work.has("dark-mode")).toBe(false);
+		expect(played.length).toBeGreaterThanOrEqual(workAt + 2 * KICKOFF.stickySlide);
 		// The room's screen clears 0.4 s after the last one sits.
 		const last = Math.max(...walks.map(({ end }) => end));
 		expect(momentAt(played, last + 0.39).kickoff).toBe("dark-mode");
@@ -132,8 +135,8 @@ describe("the floor's player", () => {
 		expect(momentAt(played, walk("designer").start + 0.1).untagged).toEqual(new Set(["designer"]));
 		expect(momentAt(played, walk("designer").end).untagged.has("designer")).toBe(false);
 		// The Designer's pen: 0.3 s after it sits.
-		expect(momentAt(played, walk("designer").end + 0.29).waiting.has("export-csv")).toBe(true);
-		expect(momentAt(played, walk("designer").end + 0.31).waiting.has("export-csv")).toBe(false);
+		expect(momentAt(played, walk("designer").end + 0.29).work.get("export-csv")).toBeLessThan(0);
+		expect(momentAt(played, walk("designer").end + 0.31).work.get("export-csv")).toBeGreaterThan(0);
 	});
 
 	it("carries the pen as Pass the Pen does: there, a hold, the pen set down, a wait, and back the same way (passing the pen)", () => {

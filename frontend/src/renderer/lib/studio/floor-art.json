@@ -1488,6 +1488,8 @@
    "rowFade": 0.22,
    "stickyAfterRow": 0.0,
    "stickyFade": 0.22,
+   "stickySlide": 0.66,
+   "stickyEasing": "ease-in-out",
    "outAfterRows": 1.76,
    "outGap": 0.99,
    "workAfterHolder": 2.4354,

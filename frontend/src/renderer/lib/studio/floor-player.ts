@@ -153,8 +153,8 @@ export interface Moment {
 	rows?: number[];
 	/** For a kicked-off job whose stickies are still fading in on the task wall, how much each sticky shows (0 to 1) by row index. */
 	stickies: Map<string, number[]>;
-	/** Kicked-off jobs whose work hasn't started: no pen on the holder's desk yet, no typing, every step to do. */
-	waiting: Set<string>;
+	/** For each kicked-off job, seconds since work started: negative while waiting (no pen, no typing, steps to do, holder's sticky in to do), then 0..2*stickySlide while the holder's sticky slides to doing and the gap closes. */
+	work: Map<string, number>;
 	/** Members walking out of a kickoff's room to their desks: their tags hide until they sit. */
 	untagged: Set<string>;
 	/** Paper planes in the air: how far along each is, 0 to 1. */
@@ -219,7 +219,7 @@ export function play(actions: readonly SceneAction[], before: FloorLayout, after
 		if (action.kind === "kickoff") {
 			timed.works = workStarts(timeline, action, end);
 			timed.clears = roomClears(timeline, action, end);
-			timed.shows = Math.max(end, timed.works, timed.clears);
+			timed.shows = Math.max(end, timed.works + 2 * KICKOFF.stickySlide, timed.clears);
 		}
 	}
 	const moves = new Map<string, Timed[]>();
@@ -239,7 +239,7 @@ function standingStill(layout: FloorLayout): Map<string, MomentPerson> {
 /** The floor at time t, in seconds from the start of the playback. */
 export function momentAt({ timeline, was, settled, moves }: Playback, t: number): Moment {
 	const people = new Map(settled);
-	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), doneTags: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), stickies: new Map(), waiting: new Set(), untagged: new Set() };
+	const moment: Moment = { people, gone: new Set(), up: new Set(), fade: new Map(), planes: [], shipped: new Map(), shipping: new Map(), doneTags: new Map(), jumps: new Map(), pens: new Map(), handover: new Map(), stickies: new Map(), work: new Map(), untagged: new Set() };
 	// Members who move are where the floor before had them until their first move starts, and between two moves
 	// where the first one left them.
 	for (const [memberId, list] of moves) {
@@ -296,7 +296,8 @@ export function momentAt({ timeline, was, settled, moves }: Playback, t: number)
 					const opacities = Array.from({ length: action.rows }, (_, row) => clamp01((t - start - rowsAfter - KICKOFF.stickyAfterRow - row * rowGap) / fade));
 					if (opacities.some((value) => value < 1)) moment.stickies.set(action.jobId, opacities);
 				}
-				if (t < (works ?? end)) moment.waiting.add(action.jobId);
+				const workAt = works ?? end;
+				if (t < workAt + 2 * KICKOFF.stickySlide) moment.work.set(action.jobId, t - workAt);
 				for (const timed of timeline) {
 					const walk = timed.action;
 					if (walk.kind === "walk" && t >= timed.start && t < timed.end && timed.start >= end && action.table.includes(walk.memberId)) {

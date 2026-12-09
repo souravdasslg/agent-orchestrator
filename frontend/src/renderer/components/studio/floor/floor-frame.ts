@@ -25,9 +25,9 @@ interface HeldBack {
 }
 
 /** What `shownFloorAt` holds back at a moment of the scene: pens being passed on, kickoffs waiting for work, a plan on its way, and shipped islands' tags. */
-function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell" | "doneTags">> | undefined): HeldBack {
+function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "work" | "bell" | "doneTags">> | undefined): HeldBack {
 	const { floor, previous } = scene;
-	const waiting = [...(moment?.waiting ?? [])].sort();
+	const waiting = [...(moment?.work ?? [])].filter(([, seconds]) => seconds < 0).map(([jobId]) => jobId).sort();
 	const tags = new Map<string, TagHold>();
 	if (previous) {
 		// Pens being passed on: the giver and the receiver keep the floor before's tag until the pen lands.
@@ -43,7 +43,8 @@ function heldBackAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pi
 		}
 		// Kicked-off jobs waiting for work: the pen's holder keeps the floor before's state, without the pen.
 		if (waiting.length > 0) {
-			for (const island of floor.islands) if (moment?.waiting?.has(island.jobId) && island.pen) tags.set(island.pen, "noPen");
+			const waitSet = new Set(waiting);
+			for (const island of floor.islands) if (waitSet.has(island.jobId) && island.pen) tags.set(island.pen, "noPen");
 		}
 		// A plan on its way to your desk: whoever carries it keeps the floor before's tag until they arrive.
 		if (moment?.bell !== undefined && moment.bell < 0) {
@@ -83,7 +84,7 @@ function applyHeldBack({ floor, previous }: Pick<Scene, "floor" | "previous">, {
 }
 
 /** The floor a moment of the scene shows. */
-export function shownFloorAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "waiting" | "bell" | "doneTags">> | undefined): FloorModel {
+export function shownFloorAt(scene: Pick<Scene, "floor" | "previous">, moment: Partial<Pick<Moment, "pens" | "work" | "bell" | "doneTags">> | undefined): FloorModel {
 	return applyHeldBack(scene, heldBackAt(scene, moment));
 }
 
