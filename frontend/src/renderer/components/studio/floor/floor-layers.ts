@@ -5,6 +5,7 @@
 // paint order, and a moving one is drawn through its loop every frame, as
 // Chrome draws an animated element on a board: rastered once, then moved.
 // The floor's look is an illustration, an exception to DESIGN.md.
+import { AoError } from "../../../../../../packages/shared/telemetry/ao-error";
 import art from "../../../lib/studio/floor-art.json";
 import { type Loop, loopAt, type Matrix, matrixOf, multiply } from "../../../lib/studio/floor-keyframes";
 import { SHIPPED } from "../../../lib/studio/floor-player";
@@ -48,7 +49,7 @@ export function cutRuns(root: Element, extra?: Readonly<Record<string, Loop>>): 
 		if (end <= from || start >= to) return null;
 		if (start >= from && end <= to) return element.cloneNode(true) as Element;
 		const opened = WHOLE.find((name) => element.hasAttribute(name));
-		if (element.localName !== "g" || opened) throw new Error(`floor art: an animated element sits in a <${element.localName}${opened ? ` ${opened}` : ""}> that can't be cut`);
+		if (element.localName !== "g" || opened) throw new AoError("STUDIO_FLOOR_ART_UNCUTTABLE", `floor art: an animated element sits in a <${element.localName}${opened ? ` ${opened}` : ""}> that can't be cut`);
 		const part = element.cloneNode(false) as Element;
 		for (const child of element.children) {
 			const inner = cut(child, from, to);
@@ -68,7 +69,7 @@ export function cutRuns(root: Element, extra?: Readonly<Record<string, Loop>>): 
 		const loop = loops.get(element);
 		if (!loop || index < from) continue;
 		// Its loop sets its transform and opacity, which would stand in for its own.
-		if (element.hasAttribute("transform") || element.hasAttribute("opacity")) throw new Error(`floor art: an animated element with its own transform or opacity: ${element.outerHTML.slice(0, 80)}`);
+		if (element.hasAttribute("transform") || element.hasAttribute("opacity")) throw new AoError("STUDIO_FLOOR_ART_OWN_STYLE", `floor art: an animated element with its own transform or opacity: ${element.outerHTML.slice(0, 80)}`);
 		take(from, index);
 		take(index, ends.get(element)!, { element, loop });
 		from = ends.get(element)!;
@@ -106,10 +107,10 @@ export interface Mover {
  */
 export function moverOf(element: Element, loop: Loop): Mover {
 	const ctm = (element as SVGGraphicsElement).getCTM();
-	if (!ctm) throw new Error("floor art: a moving element that isn't laid out");
+	if (!ctm) throw new AoError("STUDIO_FLOOR_ART_UNLAID", "floor art: a moving element that isn't laid out");
 	let origin: readonly [number, number] = [0, 0];
 	if (loop.origin) {
-		if (loop.box !== "fill-box") throw new Error(`floor art: a transform-origin the floor doesn't place: ${loop.box ?? "view-box"} ${loop.origin}`);
+		if (loop.box !== "fill-box") throw new AoError("STUDIO_FLOOR_ART_ORIGIN", `floor art: a transform-origin the floor doesn't place: ${loop.box ?? "view-box"} ${loop.origin}`);
 		const box = (element as SVGGraphicsElement).getBBox();
 		const [x, y = "50%"] = loop.origin.split(/\s+/);
 		const at = (token: string, start: number, size: number) => start + (token.endsWith("%") ? (Number.parseFloat(token) / 100) * size : Number.parseFloat(token));

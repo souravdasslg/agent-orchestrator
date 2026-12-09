@@ -7,6 +7,7 @@
 // to open a crew room or the start screen, and come forward.
 
 import { BrowserWindow, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import {
 	NO_STUDIO_WINDOW,
 	STUDIO_CHANGED_CHANNEL,
@@ -70,25 +71,25 @@ export type StudioWindowController = {
 
 function projectIdArgument(value: unknown): string {
 	if (typeof value !== "string" || value.length === 0 || value.length > MAX_PROJECT_ID_LENGTH) {
-		throw new Error("Studio window: invalid project id");
+		throw new AoError("STUDIO_WINDOW_INVALID_PROJECT", "Studio window: invalid project id");
 	}
 	return value;
 }
 
 /** A room request rebuilt from its checked fields only. */
 function roomRequestArgument(value: unknown): StudioRoomRequest {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Studio window: invalid room request");
+	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new AoError("STUDIO_WINDOW_INVALID_ROOM", "Studio window: invalid room request");
 	const { projectId, jobId, start } = value as Record<string, unknown>;
 	const request: StudioRoomRequest = { projectId: projectIdArgument(projectId) };
-	if (start !== undefined && typeof start !== "boolean") throw new Error("Studio window: invalid start value");
+	if (start !== undefined && typeof start !== "boolean") throw new AoError("STUDIO_WINDOW_INVALID_START", "Studio window: invalid start value");
 	if (start) return { ...request, start: true };
 	if (jobId === undefined) return request;
-	if (typeof jobId !== "string" || jobId.length === 0 || jobId.length > MAX_JOB_ID_LENGTH) throw new Error("Studio window: invalid job id");
+	if (typeof jobId !== "string" || jobId.length === 0 || jobId.length > MAX_JOB_ID_LENGTH) throw new AoError("STUDIO_WINDOW_INVALID_JOB", "Studio window: invalid job id");
 	return { ...request, jobId };
 }
 
 function booleanArgument(value: unknown): boolean {
-	if (typeof value !== "boolean") throw new Error("Studio window: invalid keep on top value");
+	if (typeof value !== "boolean") throw new AoError("STUDIO_WINDOW_INVALID_KEEP_ON_TOP", "Studio window: invalid keep on top value");
 	return value;
 }
 
@@ -124,7 +125,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 
 	function open(projectId: string): void {
 		const main = deps.mainWindow();
-		if (!main || main.isDestroyed()) throw new Error("Studio window: the main window is not open");
+		if (!main || main.isDestroyed()) throw new AoError("STUDIO_WINDOW_MAIN_CLOSED", "Studio window: the main window is not open");
 		const restored = resolveRestoredWindowState(readWindowState(deps.stateDir), deps.displays(), MIN_SIZE);
 		const opened = new BrowserWindow({
 			title: "Studio",
@@ -263,7 +264,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		const sender = event.sender;
 		if (deps.isTrustedShell(sender)) return;
 		if (window && !window.isDestroyed() && window.webContents === sender) return;
-		throw new Error("Studio window: untrusted sender");
+		throw new AoError("STUDIO_WINDOW_UNTRUSTED_SENDER", "Studio window: untrusted sender");
 	}
 
 	deps.ipcMain.handle(STUDIO_POP_OUT_CHANNEL, (event, projectId: unknown) => {

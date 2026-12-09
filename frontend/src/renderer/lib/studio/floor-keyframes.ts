@@ -6,6 +6,7 @@
 // after its delay, its element at its own value until then (fill none). The
 // tracks come from the boards' own generated keyframes and rules
 // (floor-art.json's moments and loops), never retyped.
+import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 
 /** One keyframe: when (0 to 1 of the track; the boards' resting frames may fall outside), its easing and what it sets. */
 interface Keyframe {
@@ -157,7 +158,7 @@ function matrixOfFunction(name: string, args: readonly number[]): Matrix {
 		const r = (x * Math.PI) / 180;
 		return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0];
 	}
-	throw new Error(`a transform the floor doesn't play: ${name}`);
+	throw new AoError("STUDIO_KEYFRAME_TRANSFORM", `a transform the floor doesn't play: ${name}`);
 }
 
 const IDENTITY: Readonly<Record<string, number>> = { translate: 0, translateX: 0, translateY: 0, rotate: 0, scale: 1, scaleX: 1, scaleY: 1 };
@@ -180,7 +181,7 @@ function mix(a: TransformList, b: TransformList, k: number): TransformList {
 	return longer.map((_, index) => {
 		const [name, from] = a[index] ?? identity(index);
 		const [other, to] = b[index] ?? identity(index);
-		if (name !== other) throw new Error(`transforms that need a matrix to mix: ${name} and ${other}`);
+		if (name !== other) throw new AoError("STUDIO_KEYFRAME_MIX", `transforms that need a matrix to mix: ${name} and ${other}`);
 		const x = full(name, from);
 		const y = full(name, to);
 		return [name, x.map((value, j) => value + (y[j] - value) * k)] as const;
@@ -244,7 +245,7 @@ export function easing(name: string): (x: number) => number {
 		const jump = steps[2] === "start" || steps[2] === "jump-start" ? 1 : 0;
 		made = (x) => Math.min(1, Math.floor(x * count + jump) / count);
 	} else {
-		throw new Error(`a timing function the floor doesn't play: ${name}`);
+		throw new AoError("STUDIO_KEYFRAME_EASING", `a timing function the floor doesn't play: ${name}`);
 	}
 	EASINGS.set(name, made);
 	return made;
