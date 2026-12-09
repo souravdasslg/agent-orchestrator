@@ -224,4 +224,18 @@ describe("crew fake engine", () => {
 		const otherNotes = await engine.memory!.listMemory("other", true);
 		expect(otherNotes.some((n) => n.id === created.id)).toBe(false);
 	});
+
+	it("assigns seat sessionIds and supports callMember and handoff", async () => {
+		const engine = fake("running");
+		const [job] = await engine.listJobs(PROJECT);
+		expect(job.seats.find((s) => s.memberId === "builder")?.sessionId).toBe(`${PROJECT}-seat-builder`);
+
+		const afterHandoff = await engine.handoff!(job.id, "qa", "Ready for tests");
+		expect(afterHandoff.pen).toBe("qa");
+
+		const afterCall = await engine.callMember!(job.id, "reviewer", "Check the diff");
+		const reviewerSeat = afterCall.seats.find((s) => s.memberId === "reviewer");
+		expect(reviewerSeat?.standby).toBe(false);
+		expect(reviewerSeat?.state).toBe("working");
+	});
 });

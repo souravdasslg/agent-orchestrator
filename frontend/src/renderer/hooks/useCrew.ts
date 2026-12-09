@@ -3,8 +3,8 @@
 import { type QueryClient, type QueryObserverResult, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
-import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage } from "../types/crew";
-import type { WorkspaceSummary } from "../types/workspace";
+import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../types/crew";
+import type { WorkspaceSession, WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, type CrewMemoryClient, type CrewProfileClient, useCrewClient } from "../lib/crew/crew-client";
 import { type CrewRooms, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
@@ -190,6 +190,46 @@ export function useCancelCrewJob() {
 		if (!jobs.cancel) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not cancel jobs");
 		return jobs.cancel(input.jobId, input.reason);
 	}, ["jobs", "room", "status"]);
+}
+
+export function useCallCrewMember() {
+	return useCrewAction((client, input: { jobId: string; memberId: string; reason?: string }) => {
+		const jobs = jobsOf(client);
+		if (!jobs.callMember) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not call members");
+		return jobs.callMember(input.jobId, input.memberId, input.reason);
+	}, ["jobs", "room", "status"]);
+}
+
+export function useCrewHandoff() {
+	return useCrewAction((client, input: { jobId: string; toMemberId: string; note?: string }) => {
+		const jobs = jobsOf(client);
+		if (!jobs.handoff) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not hand off the pen");
+		return jobs.handoff(input.jobId, input.toMemberId, input.note);
+	}, ["jobs", "room", "status"]);
+}
+
+/** Resolves the live WorkspaceSession for a crew seat when its sessionId is present in workspace data. */
+export function useSeatSession(
+	seat: Pick<CrewSeat, "sessionId"> | undefined,
+	projectId?: string,
+): WorkspaceSession | undefined {
+	const sessionId = seat?.sessionId;
+	const select = useCallback(
+		(workspaces: WorkspaceSummary[]) => {
+			if (!sessionId) return undefined;
+			if (projectId) {
+				const found = workspaces.find((w) => w.id === projectId)?.sessions.find((s) => s.id === sessionId);
+				if (found) return found;
+			}
+			for (const ws of workspaces) {
+				const found = ws.sessions.find((s) => s.id === sessionId);
+				if (found) return found;
+			}
+			return undefined;
+		},
+		[sessionId, projectId],
+	);
+	return useQuery({ ...workspaceQueryOptions, enabled: Boolean(sessionId), select }).data;
 }
 
 export function useCrewRecords(projectId: string, filter?: { kind?: "decision" | "change" | "feature"; status?: string }, enabled = true) {

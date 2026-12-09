@@ -3,7 +3,7 @@
 // which job is in the glass room, where each member stands, and what the
 // big screen and the wall list. Places are logical here; floor-layout.ts
 // turns them into grid points. The rules follow the approved floor boards.
-import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask } from "../../types/crew";
+import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewSeatWaiting, CrewTask } from "../../types/crew";
 import { captainOf, isOpenJob } from "../crew/crew-jobs";
 import { foosballOut, ISLAND_SLOTS } from "./floor-layout";
 
@@ -20,10 +20,12 @@ export type FloorPlace =
 
 export interface FloorPerson {
 	memberId: string;
+	sessionId?: string;
 	place: FloorPlace;
 	/** The state of the seat at their place; a member in the lounge with no seat anywhere is free; a head celebrating a first-row ship is ready. */
 	state: CrewSeatState | "free" | "ready";
 	doing?: string;
+	waiting?: CrewSeatWaiting;
 	/** Named in a plan but called in later. */
 	standby: boolean;
 	holdsPen: boolean;
@@ -239,8 +241,17 @@ function liveSeat(job: CrewJob, memberId: string): CrewSeat | undefined {
  * lounge.
  */
 function placePerson(member: CrewMember, captainId: string | undefined, floor: FloorJobs): FloorPerson {
-	const seated = (job: CrewJob, seat: CrewSeat, place: FloorPlace): FloorPerson =>
-		({ memberId: member.id, place, state: seat.state, doing: seat.doing, standby: false, holdsPen: place.kind !== "yourDesk" && job.pen === member.id, next: place.kind === "island" && nextWriter(job, floor.running) === member.id });
+	const seated = (job: CrewJob, seat: CrewSeat, place: FloorPlace): FloorPerson => ({
+		memberId: member.id,
+		...(seat.sessionId ? { sessionId: seat.sessionId } : {}),
+		place,
+		state: seat.state,
+		doing: seat.doing,
+		...(seat.waiting ? { waiting: seat.waiting } : {}),
+		standby: false,
+		holdsPen: place.kind !== "yourDesk" && job.pen === member.id,
+		next: place.kind === "island" && nextWriter(job, floor.running) === member.id,
+	});
 	/** The first job, by the first test it passes (then a working seat, then any), where the member has a live seat and a place. */
 	const pick = (jobs: CrewJob[], place: (job: CrewJob) => FloorPlace | undefined, first: (job: CrewJob) => boolean) => {
 		const live = jobs.flatMap((job) => {

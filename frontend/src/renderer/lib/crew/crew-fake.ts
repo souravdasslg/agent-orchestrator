@@ -160,9 +160,10 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		let seat = state.job.seats.find((item) => item.memberId === memberId);
 		if (seat) Object.assign(seat, change);
 		else {
-			seat = { memberId, state: "idle", ...change };
+			seat = { memberId, sessionId: `${state.job.projectId}-seat-${memberId}`, state: "idle", ...change };
 			state.job.seats.push(seat);
 		}
+		if (!seat.sessionId) seat.sessionId = `${state.job.projectId}-seat-${memberId}`;
 		if (change.state && change.state !== "working" && change.doing === undefined) delete seat.doing;
 		if (change.waiting === undefined && (change.state === "working" || change.state === "done" || change.state === "failed")) delete seat.waiting;
 	}
@@ -670,6 +671,39 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			for (const memberId of mentions) state.replies.push({ memberId, text: "Got it, on it." });
 			wake();
 			return structuredClone(message);
+		},
+		async cancel(jobId) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			fake.cancelJob(jobId);
+			return structuredClone(state.job);
+		},
+		async callMember(jobId, memberId, reason) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			const member = memberOf(state, memberId);
+			if (!member) throw new AoError("CREW_MEMBER_NOT_FOUND", `Unknown crew member "${memberId}"`);
+			setSeat(state, memberId, { standby: false, state: "working", doing: reason || "Joining the job" });
+			post(state, { kind: "system" }, "post", `Called ${member.name} onto the job.`);
+			return structuredClone(state.job);
+		},
+		async handoff(jobId, toMemberId, note) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			const to = memberOf(state, toMemberId);
+			if (!to) throw new AoError("CREW_MEMBER_NOT_FOUND", `Unknown crew member "${toMemberId}"`);
+			const prevPen = state.job.pen;
+			if (prevPen && prevPen !== toMemberId) {
+				setSeat(state, prevPen, { state: "idle", doing: "Handed off" });
+			}
+			passPen(state, toMemberId);
+			if (state.job.pen === toMemberId) {
+				setSeat(state, toMemberId, { standby: false, state: "working", doing: note || "Editing" });
+			}
+			post(state, { kind: "system" }, "handoff", note || `Handed the pen to ${to.name}.`, {
+				handoff: { toId: toMemberId },
+			});
+			return structuredClone(state.job);
 		},
 		step(count = 1) {
 			for (let index = 0; index < count; index += 1) {

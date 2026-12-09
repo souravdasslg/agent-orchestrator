@@ -206,6 +206,24 @@ const daemonJobsClient: CrewJobsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);
 	},
+	async callMember(jobId, memberId, reason) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/call", {
+			params: { path: { id: projectId, jobId } },
+			body: { memberId, ...(reason ? { reason } : {}) },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async handoff(jobId, toMemberId, note) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/handoff", {
+			params: { path: { id: projectId, jobId } },
+			body: { toMemberId, ...(note ? { note } : {}) },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
 	async getSessionSeat(sessionId) {
 		const { data, response } = await apiClient.GET("/api/v1/sessions/{sessionId}/crew-seat", {
 			params: { path: { sessionId } },

@@ -47,6 +47,10 @@ export interface CrewJobsClient {
 	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
 	/** Cancels an open job. */
 	cancel?(jobId: string, reason?: string): Promise<CrewJob>;
+	/** Activates a standby member or adds a roster member onto an open job. */
+	callMember?(jobId: string, memberId: string, reason?: string): Promise<CrewJob>;
+	/** Passes the shared-checkout pen to another writer on the job. */
+	handoff?(jobId: string, toMemberId: string, note?: string): Promise<CrewJob>;
 	/** Resolves which crew job a member session belongs to, or null when not a crew job session. */
 	getSessionSeat?(sessionId: string): Promise<CrewSessionSeat | null>;
 }
@@ -121,6 +125,9 @@ export const previewCrewClient: CrewClient = {
 		createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
 		approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
 		post: async (...args) => (await loadPreviewFake()).post(...args),
+		cancel: async (...args) => (await loadPreviewFake()).cancel!(...args),
+		callMember: async (...args) => (await loadPreviewFake()).callMember!(...args),
+		handoff: async (...args) => (await loadPreviewFake()).handoff!(...args),
 	},
 	records: {
 		listRecords: async (...args) => (await loadPreviewFake()).records!.listRecords(...args),

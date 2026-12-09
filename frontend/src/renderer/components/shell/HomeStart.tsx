@@ -129,14 +129,14 @@ function HomeStartContent() {
 		queries: crewProjectIds.map((projectId) => ({
 			queryKey: ["crew", "jobs", projectId] as const,
 			queryFn: () => crewClient.jobs!.listJobs(projectId),
-			staleTime: 10_000,
+			staleTime: 0,
 		})),
 	});
 	const crewMembersQueries = useQueries({
 		queries: crewProjectIds.map((projectId) => ({
 			queryKey: ["crew", "members", projectId] as const,
 			queryFn: () => crewClient.listMembers(projectId),
-			staleTime: 30_000,
+			staleTime: 0,
 		})),
 	});
 

@@ -296,7 +296,7 @@ const NO_SKILLS: ChatSkill[] = [];
  * A request with no turn id belongs to the session rather than a turn, so a
  * turn-scoped one always wins; between equals the later sequence is the live one.
  */
-function latestPendingInteraction(
+export function latestPendingInteraction(
 	items: ConversationItem[],
 	activityKind: "approval" | "user_input",
 	turn: ConversationTurn | undefined,
