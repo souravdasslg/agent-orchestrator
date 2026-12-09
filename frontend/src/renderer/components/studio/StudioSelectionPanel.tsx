@@ -157,7 +157,7 @@ export function StudioSelectionPanel({
 			data-testid="studio-member-panel"
 			data-studio-selected-member={member.id}
 			className={cn(
-				"flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))]",
+				"flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))] [contain:layout_paint_style]",
 				overlay && "absolute bottom-0 right-0 top-0 z-20 shadow-2xl",
 			)}
 		>

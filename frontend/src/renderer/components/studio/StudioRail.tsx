@@ -2,6 +2,7 @@
 // to a 48px icon strip below 1280px): Needs you, Conversations (each open job's
 // room + members with state marks), Idle, and hover-to-locate on the floor.
 
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
@@ -34,7 +35,7 @@ export interface StudioRailProps {
 	onLocate: (memberId: string | null) => void;
 }
 
-export function StudioRail({
+export const StudioRail = memo(function StudioRail({
 	jobs,
 	members,
 	needsYou,
@@ -60,7 +61,7 @@ export function StudioRail({
 			<aside
 				aria-label={t("studio.rail.aria", "Studio conversations")}
 				data-testid="studio-narrow-strip"
-				className="flex w-[48px] shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-2.5"
+				className="flex w-[48px] shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-2.5 [contain:layout_paint_style]"
 			>
 				{primaryJob ? (
 					<Tooltip>
@@ -122,7 +123,7 @@ export function StudioRail({
 			aria-label={t("studio.rail.aria", "Studio conversations")}
 			data-testid="studio-rail"
 			style={{ width }}
-			className="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar py-2.5"
+			className="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar py-2.5 [contain:layout_paint_style]"
 		>
 			{needsYou.length > 0 ? (
 				<div className="mb-3" data-testid="studio-rail-needs-you">
@@ -221,7 +222,7 @@ export function StudioRail({
 										) : holdsPen ? (
 											<ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" />
 										) : seat.state === "working" ? (
-											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 will-change-transform animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 										) : seat.state === "done" ? (
 											<span className="text-[11.5px] text-[var(--shell-faint)]">{t("crew.panel.tasksDone", "Done")}</span>
 										) : null}
@@ -267,4 +268,4 @@ export function StudioRail({
 			) : null}
 		</aside>
 	);
-}
+});

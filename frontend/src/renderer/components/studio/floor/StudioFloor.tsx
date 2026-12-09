@@ -49,6 +49,8 @@ interface StudioFloorProps {
 	onSelectMember?: (memberId: string, jobId?: string) => void;
 	onSelectJob?: (jobId: string) => void;
 	onPenDrop?: (toMemberId: string) => void;
+	/** Optional pre-fetched rooms map from StudioScreen to avoid duplicate polling. */
+	rooms?: CrewRooms;
 	/** Optional popover element positioned in board coords over the floor. */
 	overlaySlot?: (ctx: { layout: FloorLayout; fit: number }) => React.ReactNode;
 }
@@ -69,12 +71,14 @@ export default function StudioFloor({
 	onSelectMember,
 	onSelectJob,
 	onPenDrop,
+	rooms: providedRooms,
 	overlaySlot,
 }: StudioFloorProps) {
 	const [box, setBox] = useState<HTMLDivElement | null>(null);
 	const size = useSize(box);
-	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
-	const rooms = useCrewRooms(openJobs);
+	const openJobs = useMemo(() => (providedRooms ? [] : jobs.filter(isOpenJob)), [jobs, providedRooms]);
+	const fetchedRooms = useCrewRooms(openJobs);
+	const rooms = providedRooms ?? fetchedRooms;
 	// When the floor came on screen: its clock for loops, and the wall-clock cutoff so older room messages never fly.
 	const [born] = useState(() => ({ clock: performance.now(), since: new Date().toISOString() }));
 	const { scene, playing, onPlayed } = useFloorPlayback(floor, jobs, rooms, born.since);

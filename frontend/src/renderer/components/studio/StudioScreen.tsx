@@ -364,7 +364,7 @@ export function StudioScreen({
 
 	const screen = (
 		<div
-			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "relative flex h-screen flex-col bg-background"}
+			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none [contain:strict]" : "relative flex h-screen flex-col bg-background [contain:strict]"}
 			role={mode === "main" ? "dialog" : "main"}
 			aria-modal={mode === "main" ? true : undefined}
 			aria-label={t("studio.title")}
@@ -429,12 +429,13 @@ export function StudioScreen({
 				) : null}
 
 				<div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-					<div className="relative min-h-0 flex-1 overflow-hidden" data-testid="studio-floor">
+					<div className="relative min-h-0 flex-1 overflow-hidden [contain:strict]" data-testid="studio-floor">
 						<Suspense fallback={null}>
 							<StudioFloor
 								floor={floor}
 								jobs={jobs}
 								members={members}
+								rooms={rooms}
 								onOpenRoom={onOpenRoom}
 								selectedMemberId={selection?.kind === "member" ? selection.memberId : null}
 								selectedJobId={selection?.kind === "job" ? selection.jobId : null}
@@ -443,36 +444,40 @@ export function StudioScreen({
 								onSelectMember={handleSelectMemberFromFloor}
 								onSelectJob={(jobId) => select({ kind: "job", jobId })}
 								onPenDrop={handlePenDrop}
-								overlaySlot={({ layout, fit }) => {
-									if (renderFloorOverlay) {
-										return renderFloorOverlay({
-											layout,
-											fit,
-											popoverMemberId,
-											closePopover: closePopoverFn,
-										});
-									}
-									if (!popoverMemberId) return null;
-									const pMember = members.find((m) => m.id === popoverMemberId);
-									const pJob =
-										openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? job;
-									if (!pMember || !pJob) return null;
-									const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
-									return (
-										<LiveStudioAnswerPopover
-											projectId={projectId}
-											member={pMember}
-											job={pJob}
-											seat={pSeat}
-											layout={layout}
-											onAnswerInChat={() => {
-												openPopover(null);
-												select({ kind: "member", memberId: pMember.id, jobId: pJob.id });
-											}}
-											onClose={closePopoverFn}
-										/>
-									);
-								}}
+								overlaySlot={
+									renderFloorOverlay || popoverMemberId
+										? ({ layout, fit }) => {
+												if (renderFloorOverlay) {
+													return renderFloorOverlay({
+														layout,
+														fit,
+														popoverMemberId,
+														closePopover: closePopoverFn,
+													});
+												}
+												if (!popoverMemberId) return null;
+												const pMember = members.find((m) => m.id === popoverMemberId);
+												const pJob =
+													openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? job;
+												if (!pMember || !pJob) return null;
+												const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
+												return (
+													<LiveStudioAnswerPopover
+														projectId={projectId}
+														member={pMember}
+														job={pJob}
+														seat={pSeat}
+														layout={layout}
+														onAnswerInChat={() => {
+															openPopover(null);
+															select({ kind: "member", memberId: pMember.id, jobId: pJob.id });
+														}}
+														onClose={closePopoverFn}
+													/>
+												);
+											}
+										: undefined
+								}
 							/>
 						</Suspense>
 						<FloorPeopleList floor={floor} jobs={jobs} members={members} />
