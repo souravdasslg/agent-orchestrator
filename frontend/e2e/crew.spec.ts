@@ -99,11 +99,11 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await expect(page.getByTestId("crew-room")).toBeVisible();
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew/);
 
-	// The project's settings list the five members.
+	// The project's settings list the six default members.
 	await page.locator('[data-telemetry-id="sidebar.project_menu"]').first().click();
 	await page.getByRole("menuitem", { name: "Project settings" }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Crew" }).click();
-	await expect(page.locator("[data-crew-member]")).toHaveCount(5);
+	await expect(page.locator("[data-crew-member]")).toHaveCount(6);
 	await expect(page.locator('[data-crew-member="captain"]')).toContainText("Called for Every job");
 });
 

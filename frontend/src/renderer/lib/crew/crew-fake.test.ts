@@ -21,7 +21,7 @@ describe("crew fake engine", () => {
 		vi.useRealTimers();
 	});
 
-	it("seeds the five default members, with writers and readers", async () => {
+	it("seeds the six default members, with writers and readers", async () => {
 		const members = await fake().listMembers(PROJECT);
 		expect(members.map((member) => `${member.name}:${member.access}`)).toEqual([
 			"Captain:reads",
@@ -29,6 +29,7 @@ describe("crew fake engine", () => {
 			"Builder:writes",
 			"QA:writes",
 			"Reviewer:reads",
+			"PM:reads",
 		]);
 	});
 

@@ -109,8 +109,8 @@ describe("floorBody", () => {
 		for (const [id, body] of Object.entries(FLOOR_BODIES)) expect(fromGenerator.get(id)).toEqual(body);
 	});
 
-	it("gives the five default looks the boards' Captain, Designer, Builder, QA and Reviewer", () => {
-		expect(DEFAULT_CREW.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer"]);
+	it("gives the six default looks the boards' Captain, Designer, Builder, QA, Reviewer and PM", () => {
+		expect(DEFAULT_CREW.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer", "pm"]);
 		for (const member of DEFAULT_CREW) expect(floorBody(member.look)).toEqual(fromGenerator.get(member.id));
 	});
 

@@ -133,7 +133,7 @@ describe("Studio in the main window", () => {
 	it("tells screen readers who is where", async () => {
 		renderStudio(engine("awaiting"));
 		const list = await screen.findByRole("list", { name: "Who's on the floor" });
-		await waitFor(() => expect(within(list).getAllByRole("listitem").length).toBe(5));
+		await waitFor(() => expect(within(list).getAllByRole("listitem").length).toBe(6));
 		expect(list.textContent).toContain("Captain, at your desk with the plan for Dark mode for the editor");
 		expect(list.textContent).toContain("Reviewer, in the lounge");
 	});

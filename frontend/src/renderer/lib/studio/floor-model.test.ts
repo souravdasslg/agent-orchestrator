@@ -176,8 +176,10 @@ describe("members who were removed or added later", () => {
 	});
 });
 
+const FIVE_NO_PM = DEFAULT_CREW.filter((member) => member.id !== "pm");
+
 describe("two jobs, one crew (Edge-Two-Jobs)", () => {
-	const floor = buildFloor([exportCsvRunning, darkMode()], DEFAULT_CREW);
+	const floor = buildFloor([exportCsvRunning, darkMode()], FIVE_NO_PM);
 
 	it("keeps Dark mode in the first row and gives Export CSV's three desks the whole second row", () => {
 		expect(floor.islands.map((row) => [row.jobId, row.slot, row.desks.length])).toEqual([["dark-mode", 0, 4], ["export-csv", 3, 3]]);
@@ -200,7 +202,7 @@ describe("two jobs, one crew (Edge-Two-Jobs)", () => {
 
 describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
 	it("seats the Designer and QA at the room's table while the Builder keeps Dark mode's pen, with the foosball table out", () => {
-		const floor = buildFloor([exportCsvWaiting, darkMode()], DEFAULT_CREW);
+		const floor = buildFloor([exportCsvWaiting, darkMode()], FIVE_NO_PM);
 		expect(placeOf(floor, "captain")).toEqual({ kind: "yourDesk", jobId: "export-csv" });
 		expect(floor.room).toMatchObject({ jobId: "export-csv", presenter: undefined, table: ["designer", "qa"] });
 		expect(placeOf(floor, "builder")).toEqual(island("dark-mode", 0, 1));
@@ -211,7 +213,7 @@ describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
 	});
 
 	it("puts Export CSV's island across the second row at the yes, with the Designer holding its pen, and packs the foosball table away", () => {
-		const floor = buildFloor([exportCsvKicked, darkMode()], DEFAULT_CREW);
+		const floor = buildFloor([exportCsvKicked, darkMode()], FIVE_NO_PM);
 		expect(floor.islands.map((row) => [row.jobId, row.slot, row.pen])).toEqual([["dark-mode", 0, "builder"], ["export-csv", 3, "designer"]]);
 		expect(floor.foosball).toBe(false);
 		expect(desksOf(floor, "export-csv")).toEqual({ head: "here", designer: "here", builder: "away", qa: "here" });
@@ -223,7 +225,7 @@ describe("kickoff to the second row (Edge-Kickoff-Row2)", () => {
 
 describe("back to the other job, then called last (Edge-Back, Edge-Called)", () => {
 	it("brings Export CSV's crew back to their Dark mode desks once it ships, with the Reviewer still on the sofa", () => {
-		const floor = buildFloor([exportCsvShipped, darkMode()], DEFAULT_CREW);
+		const floor = buildFloor([exportCsvShipped, darkMode()], FIVE_NO_PM);
 		expect(floor.islands.map((row) => row.jobId)).toEqual(["dark-mode"]);
 		expect(desksOf(floor, "dark-mode")).toEqual({ head: "here", designer: "here", builder: "here", qa: "here", reviewer: "empty" });
 		expect(floor.people.find((person) => person.memberId === "reviewer")).toMatchObject({ place: { kind: "lounge" }, standby: true });
@@ -231,7 +233,7 @@ describe("back to the other job, then called last (Edge-Back, Edge-Called)", () 
 	});
 
 	it("seats the Reviewer at its own desk once called", () => {
-		const floor = buildFloor([exportCsvShipped, darkModeCalled], DEFAULT_CREW);
+		const floor = buildFloor([exportCsvShipped, darkModeCalled], FIVE_NO_PM);
 		expect(placeOf(floor, "reviewer")).toEqual(island("dark-mode", 0, 3));
 		expect(at(floor, "reviewer")).toEqual(boards.boardSeats.firstRowNoPm.reviewer);
 		expect(floor.screen[0].steps).toEqual(["done", "done", "done", "now"]);

@@ -4,7 +4,7 @@
 // status here, the state glyph beside a face does.
 import type { CSSProperties } from "react";
 import { botColorVar, parseBotLook } from "../../lib/bot-palette";
-import { crewLook, HATS, type HatPaint } from "../../lib/crew/crew-looks";
+import { crewLook, HATS, PM_PARTS, type CrewExtraPaint } from "../../lib/crew/crew-looks";
 import { cn } from "../../lib/utils";
 import type { CrewMember } from "../../types/crew";
 import "./crew.css";
@@ -15,7 +15,7 @@ export type CrewFaceSize = "xs" | "sm" | "md";
 const SIZE_CLASS: Record<CrewFaceSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
 
 /** A hat part's paint, from crew.css's tokens and the member's shade. */
-function hatPaint(paint: HatPaint, shade: string): CSSProperties {
+function hatPaint(paint: CrewExtraPaint, shade: string): CSSProperties {
 	switch (paint) {
 		case "shade":
 			return { fill: shade };
@@ -25,6 +25,12 @@ function hatPaint(paint: HatPaint, shade: string): CSSProperties {
 			return { fill: "var(--crew-spark)" };
 		case "glass":
 			return { fill: "var(--crew-glass)", stroke: "var(--crew-ink)", strokeWidth: 1.2 };
+		case "frame":
+			return { fill: "none", stroke: "var(--crew-ink)", strokeWidth: 0.9 };
+		case "pencil":
+			return { fill: "var(--crew-pencil)" };
+		case "eraser":
+			return { fill: "var(--crew-eraser)" };
 	}
 }
 
@@ -36,11 +42,13 @@ export function CrewFace({ member, size = "sm" }: {
 	member: Pick<CrewMember, "look">;
 	size?: CrewFaceSize;
 }) {
-	const { character } = parseBotLook(member.look);
+	const { color, character } = parseBotLook(member.look);
+	const pm = character === "pianist";
 	const look = crewLook(character);
-	const base = botColorVar(member.look);
+	const base = color === "gold" ? "var(--crew-gold)" : botColorVar(member.look);
 	const shade = `color-mix(in oklch, ${base} 55%, black)`;
-	const skin = `var(--crew-skin-${look.skin})`;
+	const skin = pm ? "var(--crew-skin-pm)" : `var(--crew-skin-${look.skin})`;
+	const parts = pm ? PM_PARTS : HATS[look.hat];
 	return (
 		<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={cn("inline-block shrink-0", SIZE_CLASS[size])} data-crew-face={character}>
 			<rect width="32" height="32" rx="9" style={paint(base)} />
@@ -49,7 +57,7 @@ export function CrewFace({ member, size = "sm" }: {
 			<circle cx="13.3" cy="16.4" r="1" style={paint("var(--crew-ink)")} />
 			<circle cx="18.7" cy="16.4" r="1" style={paint("var(--crew-ink)")} />
 			<path d="M14 19.4q2 1.4 4 0" style={{ fill: "none", stroke: "var(--crew-ink)", strokeWidth: 0.9, strokeLinecap: "round" }} />
-			{HATS[look.hat].map(({ tag: Tag, attrs, paint: role }, index) => (
+			{parts.map(({ tag: Tag, attrs, paint: role }, index) => (
 				// A hat's parts are fixed and never reorder: their index is their key.
 				<Tag key={index} {...Object.fromEntries(attrs)} style={hatPaint(role, shade)} />
 			))}

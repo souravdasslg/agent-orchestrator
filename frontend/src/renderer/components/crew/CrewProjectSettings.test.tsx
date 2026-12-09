@@ -32,12 +32,13 @@ async function names(fake: ReturnType<typeof createCrewFake>) {
 }
 
 describe("the Crew page in project settings", () => {
-	it("lists the five members with what calls each in", async () => {
+	it("lists the six default members with what calls each in", async () => {
 		renderSettings();
 		await screen.findByText("Designer");
-		expect(document.querySelectorAll("[data-crew-member]")).toHaveLength(5);
+		expect(document.querySelectorAll("[data-crew-member]")).toHaveLength(6);
 		expect(row("captain").textContent).toContain("Called for Every job");
 		expect(row("designer").textContent).toContain("figma.com, design, screen");
+		expect(row("pm").textContent).toContain("feature, scope, decision, release notes");
 	});
 
 	it("edits a member and saves the change", async () => {
@@ -63,7 +64,7 @@ describe("the Crew page in project settings", () => {
 		await screen.findByText("Reviewer");
 		fireEvent.click(within(row("reviewer")).getByRole("button", { name: "Edit" }));
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
-		await waitFor(async () => expect(await names(fake)).toEqual(["Captain", "Designer", "Builder", "QA"]));
+		await waitFor(async () => expect(await names(fake)).toEqual(["Captain", "Designer", "Builder", "QA", "PM"]));
 	});
 
 	it("adds a new member with a face of its own", async () => {

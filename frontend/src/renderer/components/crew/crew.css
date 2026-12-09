@@ -6,6 +6,10 @@
 	--crew-skin-1: oklch(0.84 0.06 60);
 	--crew-skin-2: oklch(0.7 0.08 55);
 	--crew-skin-3: oklch(0.52 0.07 45);
+	--crew-skin-pm: oklch(0.6 0.075 50);
+	--crew-gold: oklch(0.76 0.12 95);
+	--crew-pencil: oklch(0.95 0.015 90);
+	--crew-eraser: oklch(0.75 0.13 350);
 	--crew-ink: oklch(0.24 0.02 280);
 	--crew-glass: oklch(0.86 0.07 220);
 	--crew-spark: oklch(0.9 0.14 95);

@@ -91,10 +91,10 @@ func TestCrewMemberSpawnKnowsItselfAndTheDefaultCrew(t *testing.T) {
 		t.Fatalf("seat = %v", seat)
 	}
 	prompt := launcher.started[0].SystemPrompt
-	// The project never saved a crew, so the roster is the five defaults.
+	// The project never saved a crew, so the roster is the six defaults.
 	for _, want := range []string{
 		"## Your Crew", "You are Designer", "Designer (you) [writes]", "Open every design link you are given",
-		"Captain [Captain, reads]", "- Builder [writes]", "- QA [writes]", "- Reviewer [reads]",
+		"Captain [Captain, reads]", "- Builder [writes]", "- QA [writes]", "- Reviewer [reads]", "- PM [reads]",
 		"Call on them for: figma.com, design, screen", "isn't running yet",
 	} {
 		if !strings.Contains(prompt, want) {

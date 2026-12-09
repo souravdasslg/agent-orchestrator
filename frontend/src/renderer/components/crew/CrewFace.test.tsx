@@ -2,8 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { BOT_CHARACTERS, BOT_COLORS, botLookToken, isBotCharacter, isBotColor } from "../../lib/bot-palette";
+import { BOT_CHARACTERS, BOT_COLORS, botLookToken, isBotCharacter } from "../../lib/bot-palette";
 import { DEFAULT_CREW } from "../../lib/crew/crew-fixtures";
+import { isCrewColor } from "../../lib/crew/crew-looks";
 import { CrewFace, CrewFaceStack, type CrewFaceSize } from "./CrewFace";
 
 const SIZES: Record<CrewFaceSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
@@ -27,18 +28,22 @@ describe("crew faces", () => {
 
 	// The defaults are the daemon's file, which checks only a look's shape: the palette is the app's.
 	it("draws every default member's look", () => {
+		expect(DEFAULT_CREW.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer", "pm"]);
 		for (const member of DEFAULT_CREW) {
 			const [color, character] = member.look.split(".");
-			expect(isBotColor(color ?? ""), member.look).toBe(true);
+			expect(isCrewColor(color ?? ""), member.look).toBe(true);
 			expect(isBotCharacter(character ?? ""), member.look).toBe(true);
 		}
 	});
 
 	it("paints from the palette and crew tokens only", () => {
-		const { container } = render(<CrewFace member={{ look: "pink.arranger" }} size="md" />);
-		const paints = [...container.querySelectorAll<SVGElement>("svg *")].flatMap((node) => [node.style.fill, node.style.stroke]).filter((paint) => paint && paint !== "none");
-		expect(paints.length).toBeGreaterThan(0);
-		for (const paint of paints) expect(paint).toMatch(/var\(--/);
+		for (const look of ["pink.arranger", "gold.pianist"]) {
+			const { container, unmount } = render(<CrewFace member={{ look }} size="md" />);
+			const paints = [...container.querySelectorAll<SVGElement>("svg *")].flatMap((node) => [node.style.fill, node.style.stroke]).filter((paint) => paint && paint !== "none");
+			expect(paints.length).toBeGreaterThan(0);
+			for (const paint of paints) expect(paint).toMatch(/var\(--/);
+			unmount();
+		}
 	});
 
 	it("stacks at most the faces asked for", () => {

@@ -15,7 +15,7 @@ func TestDefaultCrewIsValidAndLedByTheCaptain(t *testing.T) {
 	for _, member := range crew {
 		ids = append(ids, member.ID)
 	}
-	if got := strings.Join(ids, ","); got != "captain,designer,builder,qa,reviewer" {
+	if got := strings.Join(ids, ","); got != "captain,designer,builder,qa,reviewer,pm" {
 		t.Fatalf("default ids = %s", got)
 	}
 	if crew[0].Role != CrewRoleCaptain {
@@ -39,8 +39,8 @@ func TestDefaultCrewIsAFreshCopyEachTime(t *testing.T) {
 }
 
 func TestCrewOrDefaultsUsesTheSavedCrewOnceThereIsOne(t *testing.T) {
-	if got := CrewOrDefaults(nil); len(got) != 5 {
-		t.Fatalf("never saved: %d members, want the 5 defaults", len(got))
+	if got := CrewOrDefaults(nil); len(got) != 6 {
+		t.Fatalf("never saved: %d members, want the 6 defaults", len(got))
 	}
 	saved := []CrewMember{DefaultCrew()[0]}
 	if got := CrewOrDefaults(saved); len(got) != 1 || got[0].ID != "captain" {
@@ -135,18 +135,18 @@ func TestNormalizeCrewTrimsAndNamesNewMembers(t *testing.T) {
 		CrewMember{Name: "  Docs writer!  ", Description: " Writes docs. ", CallWhen: []string{" docs/ ", " "}, Model: " opus "},
 		CrewMember{Name: "設計"}, CrewMember{Name: "Docs"})
 	got := NormalizeCrew(crew)
-	added := got[6]
+	added := got[7]
 	if added.ID != "docs-writer-2" || added.Name != "Docs writer!" || added.Description != "Writes docs." || added.Model != "opus" || strings.Join(added.CallWhen, "|") != "docs/" {
 		t.Fatalf("new member = %+v", added)
 	}
-	if got[7].ID != "member" {
-		t.Fatalf("a name with no letters a to z got id %q", got[7].ID)
+	if got[8].ID != "member" {
+		t.Fatalf("a name with no letters a to z got id %q", got[8].ID)
 	}
 	// A member's own name doesn't make its id taken.
-	if got[8].ID != "docs" {
-		t.Fatalf("Docs got id %q", got[8].ID)
+	if got[9].ID != "docs" {
+		t.Fatalf("Docs got id %q", got[9].ID)
 	}
-	if got[1].ID != "designer" || crew[6].ID != "" {
+	if got[1].ID != "designer" || crew[7].ID != "" {
 		t.Fatal("NormalizeCrew changed a kept id or its input")
 	}
 }

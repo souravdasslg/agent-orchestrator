@@ -45,7 +45,7 @@ func TestCrewListPrintsTheDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("crew ls: %v\n%s", err, out)
 	}
-	for _, want := range []string{"crew of mer", "captain", "Captain (Captain)", "designer", "figma.com, design, screen", "qa", "reviewer", "reads", "writes"} {
+	for _, want := range []string{"crew of mer", "captain", "Captain (Captain)", "designer", "figma.com, design, screen", "qa", "reviewer", "pm", "PM", "reads", "writes"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("crew ls lacks %q:\n%s", want, out)
 		}

@@ -42,7 +42,7 @@ func TestListGivesTheDefaultsUntilTheFirstSave(t *testing.T) {
 	svc, _, store, _ := newTestServiceWithStore(t)
 	ctx := context.Background()
 	crew, err := svc.List(ctx, project)
-	if err != nil || len(crew) != 5 || crew[0].ID != "captain" {
+	if err != nil || len(crew) != 6 || crew[0].ID != "captain" || crew[5].ID != "pm" {
 		t.Fatalf("defaults: %+v, %v", crew, err)
 	}
 	if _, err := svc.List(ctx, "missing"); errorCode(err) != "PROJECT_NOT_FOUND" {
@@ -76,17 +76,17 @@ func TestReplaceSavesTheCrewInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := svc.List(ctx, project)
-	if err != nil || len(saved) != 6 {
+	if err != nil || len(saved) != 7 {
 		t.Fatalf("read back: %+v, %v", saved, err)
 	}
 	if saved[1].Name != "Pixel" {
 		t.Fatalf("edited default: %+v", saved[1])
 	}
-	if saved[5].ID != "docs" || saved[5].Name != "Docs" || saved[5].ImportedFrom != ".claude/agents/docs.md" {
-		t.Fatalf("added member: %+v", saved[5])
+	if saved[6].ID != "docs" || saved[6].Name != "Docs" || saved[6].ImportedFrom != ".claude/agents/docs.md" {
+		t.Fatalf("added member: %+v", saved[6])
 	}
-	if returned[5].ID != "docs" {
-		t.Fatalf("the save answered with %+v, not what it saved", returned[5])
+	if returned[6].ID != "docs" {
+		t.Fatalf("the save answered with %+v, not what it saved", returned[6])
 	}
 }
 
@@ -161,10 +161,10 @@ func TestImportableReadsTheProjectsAgentFiles(t *testing.T) {
 		}
 	}
 	crew, _ := svc.List(ctx, project)
-	if len(crew) != 7 {
+	if len(crew) != 8 {
 		t.Fatalf("crew after the imports: %+v", crew)
 	}
-	qa := crew[5]
+	qa := crew[6]
 	if qa.ID != "qa-checker" || qa.Name != "qa-checker" || qa.Role != domain.CrewRoleMember || qa.Access != domain.CrewAccessReads ||
 		qa.Look != "blue.tuner" || qa.Description != "Runs the tests" || qa.Instructions != "Run every test.\n\nReport failures." || qa.ImportedFrom != ".claude/agents/qa.md" {
 		t.Fatalf("imported member: %+v", qa)

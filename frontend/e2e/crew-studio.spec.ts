@@ -33,7 +33,7 @@ test("Studio opens from the board, follows the crew, and exits back to it @T0", 
 	// The floor itself draws: the office, the scene's canvas, a tag over each member, the room's job label.
 	const stage = studio.getByTestId("studio-floor-stage");
 	await expect(stage.locator("canvas")).toHaveCount(1);
-	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer"]) await expect(stage.locator(`[data-floor-tag="${memberId}"]`)).toBeVisible();
+	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer", "pm"]) await expect(stage.locator(`[data-floor-tag="${memberId}"]`)).toBeVisible();
 	await expect(stage.getByText("Plan ready")).toBeVisible();
 	// The plan was posted before the floor came on screen: no bubble says it.
 	await expect(stage.locator("[data-floor-bubble]")).toHaveCount(0);
@@ -150,7 +150,7 @@ test("a quiet floor offers to start a job, which opens the start screen with Cre
 
 test("members past the lounge's spots show as faces in its chip, with no tag @T0", async ({ page }) => {
 	await setup(page);
-	// The default five and four more, saved in Settings before the app loads: the lounge's free spots hold three of them.
+	// The default six and four more, saved in Settings before the app loads: PM takes the first free lounge spot, leaving two for extras.
 	const extra = (id: string, name: string, look: string) => ({ id, role: "member" as const, name, look, description: "", instructions: "", callWhen: [], access: "writes" as const });
 	const saved = [
 		...DEFAULT_CREW,
@@ -164,10 +164,11 @@ test("members past the lounge's spots show as faces in its chip, with no tag @T0
 	const studio = page.getByRole("dialog", { name: "Studio" });
 	await expect(studio.getByRole("list", { name: "Who's on the floor" })).toContainText("Extra 4, in the lounge");
 	const stage = page.getByTestId("studio-floor-stage");
-	await expect(stage.locator('[data-floor-tag="extra-3"]')).toHaveCount(1);
+	await expect(stage.locator('[data-floor-tag="extra-2"]')).toHaveCount(1);
+	await expect(stage.locator('[data-floor-tag="extra-3"]')).toHaveCount(0);
 	await expect(stage.locator('[data-floor-tag="extra-4"]')).toHaveCount(0);
-	await expect(stage.locator(".studio-chip")).toHaveText("+1");
-	await expect(stage.locator(".studio-chip [data-crew-face]")).toHaveCount(1);
+	await expect(stage.locator(".studio-chip")).toHaveText("+2");
+	await expect(stage.locator(".studio-chip [data-crew-face]")).toHaveCount(2);
 });
 
 test("Studio is not there for a project that can't have a crew @T0", async ({ page }) => {

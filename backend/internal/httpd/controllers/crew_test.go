@@ -45,7 +45,7 @@ func TestCrewAPI_ListsTheDefaultsOnAFreshProject(t *testing.T) {
 	}
 	var got controllers.CrewResponse
 	mustJSON(t, body, &got)
-	if len(got.Members) != 5 || got.Members[0].ID != "captain" || got.Members[0].Role != domain.CrewRoleCaptain {
+	if len(got.Members) != 6 || got.Members[0].ID != "captain" || got.Members[0].Role != domain.CrewRoleCaptain || got.Members[5].ID != "pm" {
 		t.Fatalf("defaults = %+v", got.Members)
 	}
 	if got.Members[1].CallWhen == nil || got.Members[4].Access != domain.CrewAccessReads {
@@ -74,11 +74,11 @@ func TestCrewAPI_SavesAndReadsBack(t *testing.T) {
 	body, _, _ = doRequest(t, srv, http.MethodGet, crewPath, "")
 	var saved controllers.CrewResponse
 	mustJSON(t, body, &saved)
-	if len(saved.Members) != 6 || saved.Members[1].Name != "Pixel" {
+	if len(saved.Members) != 7 || saved.Members[1].Name != "Pixel" {
 		t.Fatalf("read back = %+v", saved.Members)
 	}
 	// A member sent without an id gets one from the daemon.
-	if docs := saved.Members[5]; docs.ID != "docs" || docs.Harness != domain.HarnessCodex || docs.Model != "gpt-5.6-sol" {
+	if docs := saved.Members[6]; docs.ID != "docs" || docs.Harness != domain.HarnessCodex || docs.Model != "gpt-5.6-sol" {
 		t.Fatalf("new member = %+v", docs)
 	}
 }
@@ -161,7 +161,7 @@ func TestCrewAPI_RefusesWhatCantBeSaved(t *testing.T) {
 	body, _, _ := doRequest(t, srv, http.MethodGet, crewPath, "")
 	var crew controllers.CrewResponse
 	mustJSON(t, body, &crew)
-	if len(crew.Members) != 5 {
+	if len(crew.Members) != 6 {
 		t.Fatalf("a refused save changed the crew: %+v", crew.Members)
 	}
 }

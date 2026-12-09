@@ -151,8 +151,8 @@ const DEFAULT_FOR_CHARACTER: ReadonlyMap<string, HairShape> = new Map(
  * character picks the hair and skin of the default member who has it, as the
  * crew's faces do; a character no default member has wears the Captain's. The
  * colour picks the hue from the account palette; a colour the palette lacks
- * keeps that default member's own hue. So the five defaults' looks give the
- * boards' five bodies exactly. No look gives the PM's body: the app has no PM.
+ * keeps that default member's own hue. So the six defaults' looks give the
+ * boards' six bodies (including the PM) exactly.
  */
 export function floorBody(look: string): FloorBody {
 	const { color, character } = parseBotLook(look);

@@ -31,7 +31,7 @@ func TestE2E_CrewListOnAFreshProject(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("crew ls: exit %d\n%s", code, out)
 	}
-	for _, want := range []string{"crew of crewdemo", "Captain (Captain)", "Designer", "Builder", "QA", "Reviewer", "figma.com"} {
+	for _, want := range []string{"crew of crewdemo", "Captain (Captain)", "Designer", "Builder", "QA", "Reviewer", "PM", "figma.com"} {
 		mustContain(t, out, want)
 	}
 }

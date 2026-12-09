@@ -29,7 +29,7 @@ describe("crew hooks", () => {
 	it("reads the project's crew", async () => {
 		const { wrapper } = setup();
 		const { result } = renderHook(() => useCrewMembers(PROJECT), { wrapper });
-		await waitFor(() => expect(result.current.data?.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer"]));
+		await waitFor(() => expect(result.current.data?.map((member) => member.id)).toEqual(["captain", "designer", "builder", "qa", "reviewer", "pm"]));
 	});
 
 	it("refreshes the job list and the sidebar status once a job starts", async () => {
