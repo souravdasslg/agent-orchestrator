@@ -25,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Input } from "../ui/input";
 import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { LiveStudioAnswerPopover } from "./StudioAnswerPopover";
 import { StudioFeed } from "./StudioFeed";
 import { StudioRail, type StudioNeedsYouItem } from "./StudioRail";
 import { StudioSelectionPanel } from "./StudioSelectionPanel";
@@ -406,17 +407,36 @@ export function StudioScreen({
 								onSelectMember={handleSelectMemberFromFloor}
 								onSelectJob={(jobId) => select({ kind: "job", jobId })}
 								onPenDrop={handlePenDrop}
-								overlaySlot={
-									renderFloorOverlay
-										? ({ layout, fit }) =>
-												renderFloorOverlay({
-													layout,
-													fit,
-													popoverMemberId,
-													closePopover: closePopoverFn,
-												})
-										: undefined
-								}
+								overlaySlot={({ layout, fit }) => {
+									if (renderFloorOverlay) {
+										return renderFloorOverlay({
+											layout,
+											fit,
+											popoverMemberId,
+											closePopover: closePopoverFn,
+										});
+									}
+									if (!popoverMemberId) return null;
+									const pMember = members.find((m) => m.id === popoverMemberId);
+									const pJob =
+										openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? job;
+									if (!pMember || !pJob) return null;
+									const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
+									return (
+										<LiveStudioAnswerPopover
+											projectId={projectId}
+											member={pMember}
+											job={pJob}
+											seat={pSeat}
+											layout={layout}
+											onAnswerInChat={() => {
+												openPopover(null);
+												select({ kind: "member", memberId: pMember.id, jobId: pJob.id });
+											}}
+											onClose={closePopoverFn}
+										/>
+									);
+								}}
 							/>
 						</Suspense>
 						<FloorPeopleList floor={floor} jobs={jobs} members={members} />
