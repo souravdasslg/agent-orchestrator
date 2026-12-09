@@ -153,7 +153,8 @@ export function layoutFloor(model: FloorModel, shown?: FloorLayout): FloorLayout
 	const rest: string[] = [];
 	for (const memberId of loungers) {
 		const was = wasAt.get(memberId);
-		const kept = was && LOUNGE_SPOTS.some((spot) => samePoint(spot, was)) && free(was);
+		const own = OWN_SPOTS[memberId];
+		const kept = was && LOUNGE_SPOTS.some((spot) => samePoint(spot, was)) && free(was) && (!own || samePoint(was, own) || !free(own));
 		if (kept) people.push({ memberId, at: was, pose: loungePose(was) });
 		else rest.push(memberId);
 	}

@@ -327,6 +327,11 @@ describe("nobody stands in anyone else", () => {
 		expect(floor.people.filter((person) => person.place.kind === "lounge" && person.place.jobId).map((person) => person.memberId)).toEqual(["ops"]);
 		expect(at(floor, "reviewer")).not.toEqual(boards.lounge.own.reviewer);
 		apart(floor);
+		// Once the sofa clears, the Reviewer returns to its own spot instead of holding a free spot and pushing a guest into the chip.
+		const quiet = buildFloor([], BUSY_CREW);
+		const after = layoutFloor(quiet, layoutFloor(floor));
+		expect(after.people.find((person) => person.memberId === "reviewer")?.at).toEqual(boards.lounge.own.reviewer);
+		expect(after.unplaced).toEqual([]);
 	});
 });
 
