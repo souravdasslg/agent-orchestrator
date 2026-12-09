@@ -29,6 +29,10 @@ func TestAgentsMayReadTheCrewOnly(t *testing.T) {
 		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/approve"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/records/export"},
+		{http.MethodPut, "/api/v1/projects/{id}/crew/profile"},
+		{http.MethodPatch, "/api/v1/projects/{id}/crew/memory/{noteId}"},
+		{http.MethodDelete, "/api/v1/projects/{id}/crew/memory/{noteId}"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/copy"},
 	} {
 		if action, ok := ActionForRoute(route[0], route[1]); ok {
 			t.Errorf("%s %s is open to agents as %s", route[0], route[1], action.ID)
@@ -47,6 +51,9 @@ func TestAgentsMayReadTheCrewOnly(t *testing.T) {
 		{http.MethodPost, "/api/v1/projects/{id}/crew/records", "crew.record.create", LevelOperate},
 		{http.MethodPatch, "/api/v1/projects/{id}/crew/records/{recordId}", "crew.record.update", LevelOperate},
 		{http.MethodGet, "/api/v1/sessions/{sessionId}/crew-seat", "crew.seat.get", LevelRead},
+		{http.MethodGet, "/api/v1/projects/{id}/crew/profile", "crew.profile.get", LevelRead},
+		{http.MethodGet, "/api/v1/projects/{id}/crew/memory", "crew.memory.list", LevelRead},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/memory", "crew.memory.create", LevelOperate},
 	} {
 		got, ok := ActionForRoute(want.method, want.path)
 		if !ok || got.ID != want.id || got.Level != want.level {

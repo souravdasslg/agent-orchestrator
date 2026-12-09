@@ -9115,6 +9115,76 @@ paths:
         who it is and the rest of the crew
       tags:
       - projects
+  /api/v1/projects/{id}/crew/copy:
+    post:
+      operationId: copyCrew
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCopyCrewRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCopyCrewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Copy members, rules, or context from another project (user only; memory
+        never copies)
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/import:
     post:
       operationId: importCrewMember
@@ -10148,6 +10218,349 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
       summary: Create or update a task on a crew job's shared task list
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/memory:
+    get:
+      operationId: listCrewMemory
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Set to 1 or true to include archived notes.
+        in: query
+        name: archived
+        schema:
+          description: Set to 1 or true to include archived notes.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewMemoryResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: List a project's crew memory notes (pinned first, newest first)
+      tags:
+      - projects
+    post:
+      operationId: createCrewMemory
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCreateCrewMemoryRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewMemoryNoteView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Add a crew memory note (user or PM seat only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/memory/{noteId}:
+    delete:
+      operationId: deleteCrewMemory
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: A crew memory note id.
+        in: path
+        name: noteId
+        required: true
+        schema:
+          description: A crew memory note id.
+          type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Delete a crew memory note permanently (user only)
+      tags:
+      - projects
+    patch:
+      operationId: updateCrewMemory
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: A crew memory note id.
+        in: path
+        name: noteId
+        required: true
+        schema:
+          description: A crew memory note id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersUpdateCrewMemoryRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewMemoryNoteView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Edit, pin, or archive a crew memory note (user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/profile:
+    get:
+      operationId: getCrewProfile
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewProfileResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read a project's crew rules and pinned context items
+      tags:
+      - projects
+    put:
+      operationId: putCrewProfile
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersPutCrewProfileRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewProfileResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Replace a project's crew rules and pinned context items (user only)
       tags:
       - projects
   /api/v1/projects/{id}/crew/records:
@@ -28596,10 +29009,50 @@ components:
       required:
       - files
       type: object
+    ControllersCopyCrewRequest:
+      properties:
+        fromProjectId:
+          type: string
+        parts:
+          description: Subset of members, rules, context. Memory is never copied.
+          items:
+            type: string
+          type: array
+      required:
+      - fromProjectId
+      - parts
+      type: object
+    ControllersCopyCrewResponse:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/ControllersCrewMember'
+          type: array
+        profile:
+          $ref: '#/components/schemas/ControllersCrewProfileResponse'
+      required:
+      - members
+      - profile
+      type: object
     ControllersCreateCrewJobRequest:
       properties:
         text:
           maxLength: 10000
+          type: string
+      required:
+      - text
+      type: object
+    ControllersCreateCrewMemoryRequest:
+      properties:
+        jobId:
+          type: string
+        pinned:
+          type: boolean
+        sourceRecordId:
+          description: Optional PM record id or code (e.g. D-3).
+          type: string
+        text:
+          maxLength: 1000
           type: string
       required:
       - text
@@ -28682,6 +29135,61 @@ components:
           type: string
       required:
       - kind
+      type: object
+    ControllersCrewContextItemInput:
+      properties:
+        id:
+          maxLength: 64
+          type: string
+        kind:
+          enum:
+          - file
+          - link
+          type: string
+        note:
+          maxLength: 300
+          type: string
+        target:
+          maxLength: 500
+          type: string
+        title:
+          maxLength: 80
+          type: string
+      required:
+      - kind
+      - title
+      - target
+      type: object
+    ControllersCrewContextItemView:
+      properties:
+        id:
+          maxLength: 64
+          type: string
+        kind:
+          enum:
+          - file
+          - link
+          type: string
+        linkKind:
+          enum:
+          - figma
+          - github
+          - other
+          type: string
+        note:
+          maxLength: 300
+          type: string
+        target:
+          maxLength: 500
+          type: string
+        title:
+          maxLength: 80
+          type: string
+      required:
+      - id
+      - kind
+      - title
+      - target
       type: object
     ControllersCrewHandoffView:
       properties:
@@ -28854,6 +29362,59 @@ components:
       - callWhen
       - access
       type: object
+    ControllersCrewMemoryNoteView:
+      properties:
+        archived:
+          type: boolean
+        code:
+          type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        jobId:
+          type: string
+        number:
+          type: integer
+        pinned:
+          type: boolean
+        projectId:
+          type: string
+        source:
+          enum:
+          - user
+          - pm
+          type: string
+        sourceRecordCode:
+          type: string
+        sourceRecordId:
+          type: string
+        text:
+          maxLength: 1000
+          type: string
+        updatedAt:
+          type: string
+      required:
+      - id
+      - projectId
+      - number
+      - code
+      - text
+      - source
+      - pinned
+      - archived
+      - createdAt
+      - updatedAt
+      type: object
+    ControllersCrewMemoryResponse:
+      properties:
+        notes:
+          items:
+            $ref: '#/components/schemas/ControllersCrewMemoryNoteView'
+          type: array
+      required:
+      - notes
+      type: object
     ControllersCrewPlanView:
       properties:
         approvedAt:
@@ -28869,6 +29430,22 @@ components:
       required:
       - summary
       - steps
+      type: object
+    ControllersCrewProfileResponse:
+      properties:
+        context:
+          items:
+            $ref: '#/components/schemas/ControllersCrewContextItemView'
+          maxItems: 24
+          type: array
+        instructions:
+          maxLength: 20000
+          type: string
+        updatedAt:
+          type: string
+      required:
+      - instructions
+      - context
       type: object
     ControllersCrewProjectStatusView:
       properties:
@@ -29693,6 +30270,20 @@ components:
       required:
       - text
       type: object
+    ControllersPutCrewProfileRequest:
+      properties:
+        context:
+          items:
+            $ref: '#/components/schemas/ControllersCrewContextItemInput'
+          maxItems: 24
+          type: array
+        instructions:
+          maxLength: 20000
+          type: string
+      required:
+      - instructions
+      - context
+      type: object
     ControllersRemoteHostAccountTokenResponse:
       properties:
         hostId:
@@ -30311,6 +30902,22 @@ components:
           type: string
       required:
       - title
+      type: object
+    ControllersUpdateCrewMemoryRequest:
+      properties:
+        archived:
+          type:
+          - "null"
+          - boolean
+        pinned:
+          type:
+          - "null"
+          - boolean
+        text:
+          maxLength: 1000
+          type:
+          - "null"
+          - string
       type: object
     ControllersUpdateCrewRecordRequest:
       properties:

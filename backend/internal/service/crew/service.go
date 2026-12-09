@@ -50,6 +50,14 @@ type Store interface {
 	GetCrewRecord(ctx context.Context, id string) (domain.CrewRecord, bool, error)
 	ListCrewRecords(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind, status string) ([]domain.CrewRecord, error)
 	UpdateCrewRecord(ctx context.Context, rec domain.CrewRecord) error
+	GetCrewProfile(ctx context.Context, projectID domain.ProjectID) (domain.CrewProfile, error)
+	PutCrewProfile(ctx context.Context, projectID domain.ProjectID, profile domain.CrewProfile) (domain.CrewProfile, error)
+	CountCrewMemory(ctx context.Context, projectID domain.ProjectID) (int, error)
+	CreateCrewMemory(ctx context.Context, note domain.CrewMemoryNote) (domain.CrewMemoryNote, error)
+	GetCrewMemory(ctx context.Context, projectID domain.ProjectID, noteID string) (domain.CrewMemoryNote, bool, error)
+	ListCrewMemory(ctx context.Context, projectID domain.ProjectID, includeArchived bool) ([]domain.CrewMemoryNote, error)
+	UpdateCrewMemory(ctx context.Context, note domain.CrewMemoryNote) (bool, error)
+	DeleteCrewMemory(ctx context.Context, projectID domain.ProjectID, noteID string) (bool, error)
 }
 
 // Sessions starts a member's session.

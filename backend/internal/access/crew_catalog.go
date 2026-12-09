@@ -25,5 +25,8 @@ func init() {
 		onProject("crew.record.create", LevelOperate, http.MethodPost, "/crew/records"),
 		onProject("crew.record.update", LevelOperate, http.MethodPatch, "/crew/records/{recordId}"),
 		onSession("crew.seat.get", LevelRead, http.MethodGet, "/crew-seat"),
+		onProject("crew.profile.get", LevelRead, http.MethodGet, "/crew/profile"),
+		onProject("crew.memory.list", LevelRead, http.MethodGet, "/crew/memory"),
+		onProject("crew.memory.create", LevelOperate, http.MethodPost, "/crew/memory"),
 	)
 }

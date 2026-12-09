@@ -52,6 +52,13 @@ type CrewService interface {
 	CreateRecord(ctx context.Context, projectID domain.ProjectID, input crewsvc.CreateRecordInput) (domain.CrewRecord, error)
 	UpdateRecord(ctx context.Context, projectID domain.ProjectID, recordID string, input crewsvc.UpdateRecordInput) (domain.CrewRecord, error)
 	ExportRecords(ctx context.Context, projectID domain.ProjectID) ([]string, error)
+	GetProfile(ctx context.Context, projectID domain.ProjectID) (domain.CrewProfile, error)
+	PutProfile(ctx context.Context, projectID domain.ProjectID, input domain.CrewProfile) (domain.CrewProfile, error)
+	ListMemory(ctx context.Context, projectID domain.ProjectID, includeArchived bool) ([]domain.CrewMemoryNote, error)
+	CreateMemory(ctx context.Context, projectID domain.ProjectID, input crewsvc.CreateMemoryInput) (domain.CrewMemoryNote, error)
+	UpdateMemory(ctx context.Context, projectID domain.ProjectID, noteID string, input crewsvc.UpdateMemoryInput) (domain.CrewMemoryNote, error)
+	DeleteMemory(ctx context.Context, projectID domain.ProjectID, noteID string) error
+	CopyCrew(ctx context.Context, dstProjectID domain.ProjectID, input crewsvc.CopyCrewInput) (crewsvc.CopyCrewResult, error)
 }
 
 // CrewController owns the /projects/{id}/crew and /crew/status routes.
@@ -85,6 +92,13 @@ func (c *CrewController) Register(r chi.Router) {
 	r.Post("/projects/{id}/crew/records", c.createRecord)
 	r.Patch("/projects/{id}/crew/records/{recordId}", c.updateRecord)
 	r.Post("/projects/{id}/crew/records/export", c.exportRecords)
+	r.Get("/projects/{id}/crew/profile", c.getProfile)
+	r.Put("/projects/{id}/crew/profile", c.putProfile)
+	r.Get("/projects/{id}/crew/memory", c.listMemory)
+	r.Post("/projects/{id}/crew/memory", c.createMemory)
+	r.Patch("/projects/{id}/crew/memory/{noteId}", c.updateMemory)
+	r.Delete("/projects/{id}/crew/memory/{noteId}", c.deleteMemory)
+	r.Post("/projects/{id}/crew/copy", c.copyCrew)
 	r.Get("/sessions/{sessionId}/crew-seat", c.sessionSeat)
 }
 
