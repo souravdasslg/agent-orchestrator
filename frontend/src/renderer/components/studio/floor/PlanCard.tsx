@@ -5,7 +5,7 @@
 // where you tell the Captain what to change. Placed in board px inside the
 // floor's stage; the floor's look is an illustration, an exception to
 // DESIGN.md.
-import { type CSSProperties, memo } from "react";
+import { type CSSProperties, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApproveCrewPlan } from "../../../hooks/useCrew";
 import { captainOf, stepAssignee } from "../../../lib/crew/crew-jobs";
@@ -34,6 +34,13 @@ export const PlanCard = memo(function PlanCard({ job, members, style, onChange }
 	const captain = captainOf(members);
 	const steps = job.plan?.steps ?? [];
 	const ownerOf = (step: string) => members.find((member) => member.id === stepAssignee(job, step));
+	const approveError = useMemo(() => {
+		if (!approve.error) return undefined;
+		const code = (approve.error as { code?: string }).code;
+		if (code === "CREW_APPROVAL_USER_ONLY") return t("crew.plan.restartDaemon");
+		const message = approve.error instanceof Error ? approve.error.message : String(approve.error);
+		return t("crew.plan.approveError", { message });
+	}, [approve.error, t]);
 	return (
 		<section className="studio-plan" style={style} aria-label={t("studio.plan.aria", { title: job.title })} data-testid="studio-plan-card">
 			<div className="studio-plan-head">
@@ -60,6 +67,11 @@ export const PlanCard = memo(function PlanCard({ job, members, style, onChange }
 					);
 				})}
 			</ol>
+			{approveError ? (
+				<p role="alert" className="studio-plan-error">
+					{approveError}
+				</p>
+			) : null}
 			<div className="studio-plan-actions">
 				<button type="button" className="studio-plan-change" onClick={onChange}>{t("studio.plan.change")}</button>
 				<button type="button" className="studio-plan-approve" disabled={approve.isPending} onClick={() => approve.mutate(job.id)}>{t("studio.plan.approve")}</button>

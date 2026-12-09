@@ -50,9 +50,25 @@ export interface StudioScreenProps {
 	/** The start screen with Crew on. */
 	onStartJob: () => void;
 	onSwitchProject: (projectId: string) => void;
+	/** Popover / selection escape hooks (wired internally as workspace panels arrive). */
+	hasPopover?: boolean;
+	onClosePopover?: () => void;
+	hasSelection?: boolean;
+	onClearSelection?: () => void;
 }
 
-export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, onSwitchProject }: StudioScreenProps) {
+export function StudioScreen({
+	projectId,
+	mode,
+	onExit,
+	onOpenRoom,
+	onStartJob,
+	onSwitchProject,
+	hasPopover = false,
+	onClosePopover,
+	hasSelection = false,
+	onClearSelection,
+}: StudioScreenProps) {
 	const { t } = useTranslation();
 	const jobs = useCrewJobs(projectId).data ?? [];
 	const members = useCrewMembers(projectId).data ?? [];
@@ -61,17 +77,28 @@ export function StudioScreen({ projectId, mode, onExit, onOpenRoom, onStartJob, 
 	const job = jobToOpen(jobs);
 	const openJob = job && isOpenJob(job) ? job : undefined;
 
-	// Escape leaves the main window's Studio, unless a field, menu or dialog has it.
+	// Escape closes the popover first, then clears selection, then exits the main-window Studio.
 	useEffect(() => {
-		if (mode !== "main" || !onExit) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== "Escape" || event.defaultPrevented || isTyping(event.target)) return;
-			event.preventDefault();
-			onExit();
+			if (hasPopover && onClosePopover) {
+				event.preventDefault();
+				onClosePopover();
+				return;
+			}
+			if (hasSelection && onClearSelection) {
+				event.preventDefault();
+				onClearSelection();
+				return;
+			}
+			if (mode === "main" && onExit) {
+				event.preventDefault();
+				onExit();
+			}
 		};
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [mode, onExit]);
+	}, [mode, onExit, hasPopover, onClosePopover, hasSelection, onClearSelection]);
 
 	const screen = (
 		<div

@@ -15,6 +15,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
 import { refreshDaemonStatus } from "./lib/daemon-status";
 import { readStoredNewDesktopUi } from "./lib/new-desktop-ui";
+import { connectStudioEvents } from "./lib/studio/studio-events";
 import { studioBridge } from "./lib/studio/studio-window";
 import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
 import { useLocaleStore } from "./stores/locale-store";
@@ -40,6 +41,8 @@ void refreshDaemonStatus().catch(() => undefined);
 window.setInterval(() => void refreshDaemonStatus().catch(() => undefined), DAEMON_STATUS_POLL_MS);
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
+const stopStudioEvents = connectStudioEvents(queryClient);
+window.addEventListener("beforeunload", stopStudioEvents);
 
 function subscribeHash(listener: () => void) {
 	window.addEventListener("hashchange", listener);

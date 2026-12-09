@@ -50,6 +50,25 @@ describe("the plan card on the floor", () => {
 		await waitFor(() => expect(approve).toHaveBeenCalledWith(job.id));
 	});
 
+	it("shows approval errors instead of swallowing them", async () => {
+		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "awaiting" });
+		const [job] = await fake.listJobs(PROJECT);
+		const members = await fake.listMembers(PROJECT);
+		const err = Object.assign(new Error("forbidden"), { code: "CREW_APPROVAL_USER_ONLY" });
+		vi.spyOn(fake, "approvePlan").mockRejectedValueOnce(err);
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		render(
+			<QueryClientProvider client={queryClient}>
+				<CrewClientContext.Provider value={fake}>
+					<PlanCard job={job} members={members} style={{ left: 280, top: 438, width: 336 }} onChange={vi.fn()} />
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+		const alert = await screen.findByRole("alert");
+		expect(alert.textContent).toMatch(/restart/i);
+	});
+
 	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
 		expect(art.yes.card).toMatchObject({ left: 280, top: 438, width: 336 });
 		expect(planCardAt(undefined)).toEqual({ opacity: 1, transform: "none" });

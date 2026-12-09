@@ -84,6 +84,88 @@ describe("Studio in the main window", () => {
 		expect(onExit).toHaveBeenCalledOnce();
 	});
 
+	it("closes popover first, then selection, then exits Studio on Escape", () => {
+		const onClosePopover = vi.fn();
+		const onClearSelection = vi.fn();
+		const onExit = vi.fn();
+		const fake = engine("running");
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { rerender } = render(
+			<QueryClientProvider client={queryClient}>
+				<CrewClientContext.Provider value={fake}>
+					<TooltipProvider>
+						<StudioScreen
+							projectId={PROJECT}
+							mode="main"
+							onExit={onExit}
+							onOpenRoom={vi.fn()}
+							onStartJob={vi.fn()}
+							onSwitchProject={vi.fn()}
+							hasPopover
+							onClosePopover={onClosePopover}
+							hasSelection
+							onClearSelection={onClearSelection}
+						/>
+					</TooltipProvider>
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onClosePopover).toHaveBeenCalledOnce();
+		expect(onClearSelection).not.toHaveBeenCalled();
+		expect(onExit).not.toHaveBeenCalled();
+
+		rerender(
+			<QueryClientProvider client={queryClient}>
+				<CrewClientContext.Provider value={fake}>
+					<TooltipProvider>
+						<StudioScreen
+							projectId={PROJECT}
+							mode="main"
+							onExit={onExit}
+							onOpenRoom={vi.fn()}
+							onStartJob={vi.fn()}
+							onSwitchProject={vi.fn()}
+							hasPopover={false}
+							onClosePopover={onClosePopover}
+							hasSelection
+							onClearSelection={onClearSelection}
+						/>
+					</TooltipProvider>
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onClearSelection).toHaveBeenCalledOnce();
+		expect(onExit).not.toHaveBeenCalled();
+
+		rerender(
+			<QueryClientProvider client={queryClient}>
+				<CrewClientContext.Provider value={fake}>
+					<TooltipProvider>
+						<StudioScreen
+							projectId={PROJECT}
+							mode="main"
+							onExit={onExit}
+							onOpenRoom={vi.fn()}
+							onStartJob={vi.fn()}
+							onSwitchProject={vi.fn()}
+							hasPopover={false}
+							onClosePopover={onClosePopover}
+							hasSelection={false}
+							onClearSelection={onClearSelection}
+						/>
+					</TooltipProvider>
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onExit).toHaveBeenCalledOnce();
+	});
+
 	it("has no Pop out in the browser preview, which has no second window", () => {
 		renderStudio(engine("running"));
 		expect(screen.queryByRole("button", { name: "Pop out" })).toBeNull();

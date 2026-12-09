@@ -286,6 +286,17 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	height: 100%;
 }
 
+.studio-plan-error {
+	margin: 10px 0 0;
+	padding: 8px 10px;
+	border-radius: 8px;
+	border: 1px solid rgba(185, 28, 28, 0.35);
+	background: rgba(185, 28, 28, 0.1);
+	color: #991b1b;
+	font-size: 12px;
+	line-height: 1.35;
+}
+
 .studio-plan-actions {
 	display: flex;
 	gap: 8px;
