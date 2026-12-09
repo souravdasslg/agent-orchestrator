@@ -16,6 +16,7 @@ func init() {
 		onProject("crew.job.handoff", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/handoff"),
 		onProject("crew.job.call", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/call"),
 		onProject("crew.job.pr", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/pr"),
+		onProject("crew.job.merge-splits", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/merge-splits"),
 		onProject("crew.job.done", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/done"),
 		onProject("crew.room.list", LevelRead, http.MethodGet, "/crew/jobs/{jobId}/room"),
 		onProject("crew.room.post", LevelOperate, http.MethodPost, "/crew/jobs/{jobId}/room"),

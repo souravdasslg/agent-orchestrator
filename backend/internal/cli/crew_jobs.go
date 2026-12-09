@@ -181,7 +181,7 @@ func newCrewJobCancelCommand(ctx *commandContext) *cobra.Command {
 
 func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 	var project, jobFlag, summary, pmBrief string
-	var steps, seats, standby []string
+	var steps, seats, standby, splitFlags []string
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "plan",
@@ -192,6 +192,17 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var splits []map[string]string
+			for _, raw := range splitFlags {
+				member, suffix, ok := strings.Cut(raw, ":")
+				if !ok || strings.TrimSpace(member) == "" || strings.TrimSpace(suffix) == "" {
+					return usageError{fmt.Errorf("invalid --split %q: expected <memberId>:<branchSuffix>", raw)}
+				}
+				splits = append(splits, map[string]string{
+					"memberId":     strings.TrimSpace(member),
+					"branchSuffix": strings.TrimSpace(suffix),
+				})
+			}
 			var job crewJobDTO
 			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/plan"
 			body := map[string]any{
@@ -200,6 +211,7 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 				"pmBrief": pmBrief,
 				"seats":   seats,
 				"standby": standby,
+				"splits":  splits,
 			}
 			if err := ctx.postJSON(cmd.Context(), path, body, &job); err != nil {
 				return err
@@ -218,6 +230,7 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&pmBrief, "pm-brief", "", "PM brief summary")
 	cmd.Flags().StringArrayVar(&seats, "seat", nil, "Active member id or name to start at kickoff (repeatable)")
 	cmd.Flags().StringArrayVar(&standby, "standby", nil, "Standby member id or name called later (repeatable)")
+	cmd.Flags().StringArrayVar(&splitFlags, "split", nil, "Opt-in parallel split worktree as <memberId>:<branchSuffix> (repeatable)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
 }

@@ -9647,6 +9647,71 @@ paths:
         its queued room turns
       tags:
       - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/merge-splits:
+    post:
+      operationId: mergeCrewSplits
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersMergeCrewSplitsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Merge approved parallel split branches back into the job branch before
+        opening the PR
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/plan:
     post:
       operationId: submitCrewPlan
@@ -28928,6 +28993,21 @@ components:
       - jobId
       - memberId
       type: object
+    ControllersCrewSplitConflictView:
+      properties:
+        branch:
+          type: string
+        files:
+          items:
+            type: string
+          type: array
+        memberId:
+          type: string
+      required:
+      - memberId
+      - branch
+      - files
+      type: object
     ControllersCrewSplitView:
       properties:
         branch:
@@ -29124,6 +29204,19 @@ components:
           type: array
       required:
       - sets
+      type: object
+    ControllersMergeCrewSplitsResponse:
+      properties:
+        conflicts:
+          items:
+            $ref: '#/components/schemas/ControllersCrewSplitConflictView'
+          type: array
+        merged:
+          items:
+            type: string
+          type: array
+      required:
+      - merged
       type: object
     ControllersMoveImportTranscript:
       properties:
@@ -30081,6 +30174,11 @@ components:
             type: string
           maxItems: 24
           type: array
+        splits:
+          items:
+            $ref: '#/components/schemas/ControllersSubmitCrewPlanSplitRequest'
+          maxItems: 12
+          type: array
         standby:
           items:
             type: string
@@ -30102,6 +30200,18 @@ components:
       required:
       - summary
       - steps
+      type: object
+    ControllersSubmitCrewPlanSplitRequest:
+      properties:
+        branchSuffix:
+          maxLength: 64
+          type: string
+        memberId:
+          maxLength: 64
+          type: string
+      required:
+      - memberId
+      - branchSuffix
       type: object
     ControllersSubmitCrewPlanTaskRequest:
       properties:

@@ -124,6 +124,12 @@ func crewOperations() []operation {
 			resps:           crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
 		},
 		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/merge-splits", id: "mergeCrewSplits", tag: "projects",
+			summary:    "Merge approved parallel split branches back into the job branch before opening the PR",
+			pathParams: job,
+			resps:      crewResps(http.StatusOK, controllers.MergeCrewSplitsResponse{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/done", id: "finishCrewJob", tag: "projects",
 			summary:         "Mark a member's seat done, or close the whole job when called by the Captain or user",
 			pathParams:      job,

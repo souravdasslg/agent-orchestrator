@@ -115,12 +115,20 @@ func (c *CrewController) submitPlan(w http.ResponseWriter, r *http.Request) {
 	for _, t := range req.Tasks {
 		tasks = append(tasks, crewsvc.PlanTaskInput{Title: t.Title, AssigneeID: t.AssigneeID})
 	}
+	splits := make([]domain.CrewPlanSplit, 0, len(req.Splits))
+	for _, sp := range req.Splits {
+		splits = append(splits, domain.CrewPlanSplit{
+			MemberID:     strings.TrimSpace(sp.MemberID),
+			BranchSuffix: strings.TrimSpace(sp.BranchSuffix),
+		})
+	}
 	job, err := c.Svc.SubmitPlan(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.PlanInput{
 		Summary:       req.Summary,
 		Steps:         req.Steps,
 		PMBrief:       req.PMBrief,
 		Seats:         req.Seats,
 		Standby:       req.Standby,
+		Splits:        splits,
 		Tasks:         tasks,
 		CallerSession: domain.SessionID(caller.From(r.Context())),
 	})
@@ -308,6 +316,30 @@ func (c *CrewController) openJobPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
+func (c *CrewController) mergeSplits(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/merge-splits")
+		return
+	}
+	res, err := c.Svc.MergeSplits(r.Context(), projectID(r), chi.URLParam(r, "jobId"), domain.SessionID(caller.From(r.Context())))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	conflicts := make([]CrewSplitConflictView, 0, len(res.Conflicts))
+	for _, cf := range res.Conflicts {
+		conflicts = append(conflicts, CrewSplitConflictView{
+			MemberID: cf.MemberID,
+			Branch:   cf.Branch,
+			Files:    nonNil(cf.Files),
+		})
+	}
+	envelope.WriteJSON(w, http.StatusOK, MergeCrewSplitsResponse{
+		Merged:    nonNil(res.Merged),
+		Conflicts: conflicts,
+	})
 }
 
 func (c *CrewController) upsertTask(w http.ResponseWriter, r *http.Request) {

@@ -365,13 +365,21 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	}
 
 	// Post the complete numbered plan message into the room (room draws messages only).
+	planText := domain.FormatCrewPlanMessage(plan)
+	if len(input.Splits) > 0 {
+		var splitLines []string
+		for _, sp := range input.Splits {
+			splitLines = append(splitLines, fmt.Sprintf("- %s on `%s-%s`", sp.MemberID, job.Branch, sp.BranchSuffix))
+		}
+		planText += "\n\nParallel splits (covered by your Approve click):\n" + strings.Join(splitLines, "\n")
+	}
 	if _, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
 		ID:         s.newID("msg"),
 		JobID:      job.ID,
 		AuthorKind: domain.CrewAuthorMember,
 		AuthorID:   domain.CrewCaptainID,
 		Kind:       domain.CrewMessagePlan,
-		Text:       domain.FormatCrewPlanMessage(plan),
+		Text:       planText,
 		CreatedAt:  now,
 	}, 0, 0); err != nil {
 		return domain.CrewJob{}, err

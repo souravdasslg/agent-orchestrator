@@ -3404,6 +3404,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/crew/jobs/{jobId}/merge-splits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge approved parallel split branches back into the job branch before opening the PR */
+        post: operations["mergeCrewSplits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/crew/jobs/{jobId}/plan": {
         parameters: {
             query?: never;
@@ -9763,6 +9780,11 @@ export interface components {
             memberId: string;
             projectId: string;
         };
+        ControllersCrewSplitConflictView: {
+            branch: string;
+            files: string[];
+            memberId: string;
+        };
         ControllersCrewSplitView: {
             branch: string;
             memberId: string;
@@ -9843,6 +9865,10 @@ export interface components {
         };
         ControllersListKeptArtifactsResponse: {
             sets: components["schemas"]["ControllersKeptArtifactsView"][];
+        };
+        ControllersMergeCrewSplitsResponse: {
+            conflicts?: components["schemas"]["ControllersCrewSplitConflictView"][];
+            merged: string[];
         };
         ControllersMoveImportTranscript: {
             agentSessionId: string;
@@ -10235,10 +10261,15 @@ export interface components {
         ControllersSubmitCrewPlanRequest: {
             pmBrief?: string;
             seats?: string[];
+            splits?: components["schemas"]["ControllersSubmitCrewPlanSplitRequest"][];
             standby?: string[];
             steps: string[];
             summary: string;
             tasks?: components["schemas"]["ControllersSubmitCrewPlanTaskRequest"][];
+        };
+        ControllersSubmitCrewPlanSplitRequest: {
+            branchSuffix: string;
+            memberId: string;
         };
         ControllersSubmitCrewPlanTaskRequest: {
             assigneeId?: string;
@@ -26674,6 +26705,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControllersCrewJobView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    mergeCrewSplits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersMergeCrewSplitsResponse"];
                 };
             };
             /** @description Bad Request */

@@ -129,14 +129,34 @@ type SubmitCrewPlanTaskRequest struct {
 	AssigneeID string `json:"assigneeId,omitempty" maxLength:"64"`
 }
 
+// SubmitCrewPlanSplitRequest proposes an opt-in parallel worktree for one member.
+type SubmitCrewPlanSplitRequest struct {
+	MemberID     string `json:"memberId" maxLength:"64"`
+	BranchSuffix string `json:"branchSuffix" maxLength:"64"`
+}
+
 // SubmitCrewPlanRequest submits the Captain's plan and moves the job to awaiting_approval.
 type SubmitCrewPlanRequest struct {
-	Summary string                      `json:"summary" maxLength:"2000"`
-	Steps   []string                    `json:"steps" maxItems:"24"`
-	PMBrief string                      `json:"pmBrief,omitempty" maxLength:"10000"`
-	Seats   []string                    `json:"seats,omitempty" maxItems:"24"`
-	Standby []string                    `json:"standby,omitempty" maxItems:"24"`
-	Tasks   []SubmitCrewPlanTaskRequest `json:"tasks,omitempty" maxItems:"24"`
+	Summary string                       `json:"summary" maxLength:"2000"`
+	Steps   []string                     `json:"steps" maxItems:"24"`
+	PMBrief string                       `json:"pmBrief,omitempty" maxLength:"10000"`
+	Seats   []string                     `json:"seats,omitempty" maxItems:"24"`
+	Standby []string                     `json:"standby,omitempty" maxItems:"24"`
+	Splits  []SubmitCrewPlanSplitRequest `json:"splits,omitempty" maxItems:"12"`
+	Tasks   []SubmitCrewPlanTaskRequest  `json:"tasks,omitempty" maxItems:"24"`
+}
+
+// CrewSplitConflictView reports one split branch that conflicted on merge-back.
+type CrewSplitConflictView struct {
+	MemberID string   `json:"memberId"`
+	Branch   string   `json:"branch"`
+	Files    []string `json:"files"`
+}
+
+// MergeCrewSplitsResponse reports merged split branches and any conflicts.
+type MergeCrewSplitsResponse struct {
+	Merged    []string                `json:"merged"`
+	Conflicts []CrewSplitConflictView `json:"conflicts,omitempty"`
 }
 
 // HandoffCrewPenRequest passes the shared-checkout pen to another writer.
