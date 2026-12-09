@@ -15,17 +15,30 @@ import { workspaceQueryOptions } from "./useWorkspaceQuery";
 export const crewQueryRoot = ["crew"] as const;
 
 /** What each crew query reads; an action names the ones it changes. */
-type CrewRead = "members" | "status" | "jobs" | "room" | "agent-files";
+type CrewRead = "members" | "status" | "jobs" | "room" | "agent-files" | "records";
 
 const crewKey = (read: CrewRead, id: string) => [...crewQueryRoot, read, id] as const;
 
+/** Safety-net refresh interval when live SSE invalidation (`crew_updated`) is active. */
+const LIVE_SAFETY_POLL_MS = 30_000;
+
 /**
- * A polled read. The poll keeps it fresh, so it arms no stale timer between
- * polls (as the workspace query does); a screen that mounts later still
- * fetches data older than one poll.
+ * A polled read in preview/sample mode, or SSE-driven with a slow safety-net
+ * poll when backed by the daemon's `crew_updated` event stream.
  */
-function polled(intervalMs: number) {
-	return { refetchInterval: intervalMs, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: refetchWhenOlderThan(intervalMs) };
+function polled(intervalMs: number, liveEvents?: boolean) {
+	const effectiveMs = liveEvents ? LIVE_SAFETY_POLL_MS : intervalMs;
+	return { refetchInterval: effectiveMs, staleTime: Number.POSITIVE_INFINITY, refetchOnMount: refetchWhenOlderThan(effectiveMs) };
+}
+
+/** Merges incremental messages (`afterSequence`) onto cached room messages without duplicates. */
+function mergeRoomMessages(existing: readonly CrewRoomMessage[] | undefined, incoming: readonly CrewRoomMessage[]): CrewRoomMessage[] {
+	if (!existing || existing.length === 0) return [...incoming];
+	if (incoming.length === 0) return [...existing];
+	const bySeq = new Map<number, CrewRoomMessage>();
+	for (const msg of existing) bySeq.set(msg.sequence, msg);
+	for (const msg of incoming) bySeq.set(msg.sequence, msg);
+	return [...bySeq.values()].sort((a, b) => a.sequence - b.sequence);
 }
 
 export function useCrewMembers(projectId: string, enabled = true) {
@@ -45,40 +58,57 @@ function useJobsClient(enabled: boolean): CrewJobsClient | undefined {
 
 /** The sidebar line's status for one project. */
 export function useCrewStatus(projectId: string, enabled = true) {
+	const client = useCrewClient();
 	const jobs = useJobsClient(enabled);
 	return useQuery({
 		queryKey: crewKey("status", projectId),
 		queryFn: jobs ? async () => (await jobs.status([projectId]))[0] : skipToken,
-		...polled(2_500),
+		...polled(2_500, client.liveEvents),
 	});
 }
 
 export function useCrewJobs(projectId: string, enabled = true) {
+	const client = useCrewClient();
 	const jobs = useJobsClient(enabled);
 	return useQuery({
 		queryKey: crewKey("jobs", projectId),
 		queryFn: jobs ? () => jobs.listJobs(projectId) : skipToken,
-		...polled(1_500),
+		...polled(1_500, client.liveEvents),
 	});
 }
 
 const ROOM_POLL_MS = 1_500;
 
-function roomRead(jobs: CrewJobsClient | undefined, jobId: string) {
-	return queryOptions({ queryKey: crewKey("room", jobId), queryFn: jobs ? () => jobs.getRoom(jobId) : skipToken });
+function roomRead(jobs: CrewJobsClient | undefined, jobId: string, queryClient: QueryClient) {
+	return queryOptions({
+		queryKey: crewKey("room", jobId),
+		queryFn: jobs
+			? async () => {
+					const cached = queryClient.getQueryData<CrewRoomMessage[]>(crewKey("room", jobId));
+					const after = cached?.at(-1)?.sequence;
+					if (after && after > 0) {
+						const delta = await jobs.getRoom(jobId, after);
+						return mergeRoomMessages(cached, delta);
+					}
+					return jobs.getRoom(jobId);
+				}
+			: skipToken,
+	});
 }
 
-function roomQuery(jobs: CrewJobsClient | undefined, jobId: string) {
-	return queryOptions({ ...roomRead(jobs, jobId), ...polled(ROOM_POLL_MS) });
+function roomQuery(jobs: CrewJobsClient | undefined, jobId: string, queryClient: QueryClient, liveEvents?: boolean) {
+	return queryOptions({ ...roomRead(jobs, jobId, queryClient), ...polled(ROOM_POLL_MS, liveEvents) });
 }
 
-/** The room keeps polling after the job is done: replies to the user's @mentions still arrive. */
+/** The room stays live after the job is done: replies to the user's @mentions still arrive. */
 export function useCrewRoom(jobId: string) {
-	return useQuery(roomQuery(useJobsClient(true), jobId));
+	const client = useCrewClient();
+	const queryClient = useQueryClient();
+	return useQuery(roomQuery(useJobsClient(true), jobId, queryClient, client.liveEvents));
 }
 
 /**
- * Several jobs' rooms, for a screen that polls the jobs list: a room is read
+ * Several jobs' rooms, for a screen that reads the jobs list: a room is read
  * again only when its job reports a message the room lacks (latestSequence),
  * at once, then every poll until it has it (a read that started before the
  * post may come back without it). Rooms open elsewhere (CrewRoom, the feed
@@ -91,7 +121,7 @@ export function useCrewRooms(jobs: ReadonlyArray<Pick<CrewJob, "id" | "latestSeq
 	const combine = useCallback((results: ReadonlyArray<QueryObserverResult<CrewRoomMessage[]>>) => jobs.map((job, index) => [job.id, results[index]?.data] as const), [jobs]);
 	const entries = useQueries({
 		queries: jobs.map(({ id, latestSequence }) => queryOptions({
-			...roomRead(client, id),
+			...roomRead(client, id, queryClient),
 			staleTime: Number.POSITIVE_INFINITY,
 			// Polled while it lags its job, or has not loaded: a failed first read is tried again on the poll's beat.
 			refetchInterval: (query) => (!query.state.data || roomLags(query.state.data, latestSequence) ? ROOM_POLL_MS : false),
@@ -152,6 +182,23 @@ export function useApproveCrewPlan() {
 
 export function usePostToCrewRoom(jobId: string) {
 	return useCrewAction((client, post: { text: string; mentions?: readonly string[] }) => jobsOf(client).post(jobId, post.text, post.mentions), ["jobs", "room"]);
+}
+
+export function useCancelCrewJob() {
+	return useCrewAction((client, input: { jobId: string; reason?: string }) => {
+		const jobs = jobsOf(client);
+		if (!jobs.cancel) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not cancel jobs");
+		return jobs.cancel(input.jobId, input.reason);
+	}, ["jobs", "room", "status"]);
+}
+
+export function useCrewRecords(projectId: string, filter?: { kind?: "decision" | "change" | "feature"; status?: string }, enabled = true) {
+	const client = useCrewClient();
+	const records = enabled ? client.records : undefined;
+	return useQuery({
+		queryKey: [...crewKey("records", projectId), filter?.kind ?? "all", filter?.status ?? "all"] as const,
+		queryFn: records ? () => records.listRecords(projectId, filter) : skipToken,
+	});
 }
 
 /** A change to the crew answers with the crew as stored, so only the project's status is read again. */

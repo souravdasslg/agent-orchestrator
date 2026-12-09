@@ -2,6 +2,7 @@ import { desktopPostHogEnabled } from "./main/posthog-policy";
 import { parseSharedArtifactLink } from "../../packages/shared/artifacts/shared-artifact-link";
 import { openSharedArtifact, SHARED_ARTIFACT_VIEWER_ORIGINS } from "./main/shared-artifact-window";
 import { registerStudioWindow } from "./main/studio-window"; // Fork addition (Crew)
+import { crewApprovalDaemonEnv, formatDaemonStdin, registerCrewApproval } from "./main/crew-approval"; // Fork addition (Crew)
 import { installDevRendererFraming } from "./main/dev-frame-ancestors";
 import type { SideCloseRequest, SideCloseState } from "./shared/side-close";
 import { SideCloseRecovery, type SideSnapshotCoverage } from "./main/side-close";
@@ -2099,6 +2100,7 @@ function daemonEnv(forceKeep = keepDaemonAlive(process.env)): NodeJS.ProcessEnv 
 		// can still authenticate a kept-alive daemon it adopts.
 		AO_BROWSER_RUNTIME_TOKEN: "",
 		AO_BROWSER_RUNTIME_TOKEN_STDIN: "1",
+		...crewApprovalDaemonEnv(), // Fork addition (Crew)
 		// Under AppImage, APPIMAGE is the stable outer .AppImage file path (the
 		// FUSE mount in executablePath is random per launch). The daemon echoes
 		// it as appImagePath in /healthz|/readyz so the identity check can
@@ -3007,7 +3009,7 @@ async function startDaemonInner(startEpoch: number, autoRestartIntent: DaemonAut
 	// worker processes when it spawns them.
 	if (child.stdin) {
 		child.stdin.on("error", () => undefined);
-		child.stdin.end(`${browserRuntimeToken}\n`);
+		child.stdin.end(formatDaemonStdin(browserRuntimeToken, crewApproval.onDaemonSpawned()));
 	} else {
 		console.warn("AO: browser runtime token handoff pipe was unavailable");
 	}
@@ -4540,7 +4542,8 @@ registerAgentLoginIpc({
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
-registerStudioWindow({ ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
+const studioWindow = registerStudioWindow({ ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
+const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
 // is unavailable to the sandboxed renderer on macOS — see webUtils.getPathForFile

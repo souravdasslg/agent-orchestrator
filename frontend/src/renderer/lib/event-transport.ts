@@ -21,6 +21,7 @@ import { probeRemoteSse } from "./remote-sse-probe";
 import { persistLocalChats } from "./local-chat-cache";
 import { persistRemoteCache } from "./remote-chat-cache";
 import { idOnlySessionUpdate as isIdOnlySessionUpdate, sessionUpdateRefreshesChat } from "../../../../packages/shared/chat/conversation-refresh";
+import { CREW_EVENT_TYPE, handleCrewEvent, invalidateAllCrewCaches } from "./crew/crew-events"; // Fork addition (Crew)
 
 export type EventTransport = {
 	connect: () => () => void;
@@ -613,6 +614,7 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 						setEventsConnectionState("connected");
 						// Events emitted during the gap were lost; refetch once on (re)open.
 						refreshWorkspaces();
+						invalidateAllCrewCaches(queryClient); // Fork addition (Crew)
 					};
 					source.onerror = () => {
 						if (disposed || source !== connectedSource) return;
@@ -646,6 +648,7 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 					for (const type of CDC_EVENT_TYPES) {
 						source.addEventListener(type, delivered);
 					}
+					source.addEventListener(CREW_EVENT_TYPE, (event) => { sawFrame(); handleCrewEvent(queryClient, event); }); // Fork addition (Crew)
 					source.addEventListener("cursor", sawFrame);
 					source.addEventListener("heartbeat", () => {
 						if (source !== connectedSource) return;

@@ -18,12 +18,20 @@ export type CrewAgentFile = components["schemas"]["ControllersCrewAgentFileView"
 /** Where a member stands in one job. Derived from its session, never stored. */
 export type CrewSeatState = "idle" | "working" | "waiting" | "done" | "failed";
 
+/** Structured wait reason from the daemon/fake; the UI words it through i18n. */
+export interface CrewSeatWaiting {
+	kind: "approval" | "input" | "pen" | "standby" | "start";
+	afterMemberId?: string;
+}
+
 export interface CrewSeat {
 	memberId: string;
 	sessionId?: string;
 	state: CrewSeatState;
 	/** What the member is doing now, in a few words. */
 	doing?: string;
+	/** Structured wait reason, rendered by the UI via i18n. */
+	waiting?: CrewSeatWaiting;
 	/** Named in the plan but called in later; not on the job yet. */
 	standby?: boolean;
 }
@@ -50,6 +58,7 @@ export type CrewJobPhase = "planning" | "awaiting_approval" | "running" | "done"
 export interface CrewPlan {
 	summary: string;
 	steps: string[];
+	pmBrief?: string;
 	approvedAt?: string;
 }
 
@@ -89,7 +98,12 @@ export interface CrewRoomMessage {
 	/** Member ids this message names. A mention wakes only those members. */
 	mentions: string[];
 	handoff?: { toId: string; taskId?: string };
+	/** True when the daemon suppressed a duplicate/repeat post within 60s. */
+	suppressed?: boolean;
 }
+
+/** A PM project record: decision (D-n), change (C-n), or feature (F-n). */
+export type CrewRecord = components["schemas"]["ControllersCrewRecordView"];
 
 /** What the sidebar line needs for one project, read for all projects in one call. */
 export interface CrewProjectStatus {

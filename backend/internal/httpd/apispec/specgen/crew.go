@@ -128,7 +128,10 @@ func crewOperations() []operation {
 			summary:    "Post a message to a crew job's room and wake mentioned members",
 			pathParams: job,
 			reqBody:    controllers.PostCrewRoomRequest{},
-			resps:      crewResps(http.StatusCreated, controllers.CrewRoomMessageView{}, http.StatusOK, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests, http.StatusRequestEntityTooLarge),
+			resps: append(
+				[]respUnit{{http.StatusOK, controllers.CrewRoomMessageView{}}},
+				crewResps(http.StatusCreated, controllers.CrewRoomMessageView{}, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests, http.StatusRequestEntityTooLarge)...,
+			),
 		},
 		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks", id: "upsertCrewTask", tag: "projects",

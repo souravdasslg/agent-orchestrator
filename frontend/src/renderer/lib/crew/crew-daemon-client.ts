@@ -1,11 +1,205 @@
-// Fork addition (Crew). The crew client of the desktop app: a project's crew
-// and its agent files come from the daemon. It runs no jobs yet, so the
-// screens for jobs and the room don't show.
+// Fork addition (Crew). The crew client of the desktop app: members, agent
+// files, jobs, room, desktop-only plan approval (with per-launch stdin secret),
+// and PM records come from the local daemon.
+import type { components } from "../../../api/schema";
+import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
+import type { CrewAuthor, CrewJob, CrewProjectStatus, CrewRoomMessage, CrewSeat, CrewSeatState } from "../../types/crew";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
-import type { CrewClient } from "./crew-client";
+import type { CrewClient, CrewJobsClient, CrewRecordsClient } from "./crew-client";
+
+type ApiJob = components["schemas"]["ControllersCrewJobView"];
+type ApiSeat = components["schemas"]["ControllersCrewSeatView"];
+type ApiMessage = components["schemas"]["ControllersCrewRoomMessageView"];
+
+/** Maps jobId -> projectId so job-scoped calls (getRoom/approvePlan/post/cancel) can address the daemon's project-scoped routes. */
+const jobProjectCache = new Map<string, string>();
+
+function mapSeat(seat: ApiSeat): CrewSeat {
+	const state: CrewSeatState = seat.state === "needs_you" ? "waiting" : seat.state;
+	const waiting = seat.waiting ?? (seat.state === "needs_you" ? { kind: "input" as const } : undefined);
+	return {
+		memberId: seat.memberId,
+		...(seat.sessionId ? { sessionId: seat.sessionId } : {}),
+		state,
+		...(seat.doing ? { doing: seat.doing } : {}),
+		...(waiting ? { waiting } : {}),
+		...(seat.standby ? { standby: true } : {}),
+	};
+}
+
+function mapJob(job: ApiJob): CrewJob {
+	jobProjectCache.set(job.id, job.projectId);
+	return {
+		id: job.id,
+		projectId: job.projectId,
+		title: job.title,
+		input: {
+			text: job.input.text,
+			links: job.input.links.map((link) => ({
+				url: link.url,
+				kind: link.kind === "figma" || link.kind === "github" ? link.kind : "other",
+			})),
+		},
+		phase: job.phase,
+		...(job.plan ? { plan: { summary: job.plan.summary, steps: job.plan.steps, ...(job.plan.pmBrief ? { pmBrief: job.plan.pmBrief } : {}), ...(job.plan.approvedAt ? { approvedAt: job.plan.approvedAt } : {}) } } : {}),
+		seats: job.seats.map(mapSeat),
+		tasks: job.tasks.map((task) => ({
+			id: task.id,
+			jobId: task.jobId,
+			title: task.title,
+			...(task.assigneeId ? { assigneeId: task.assigneeId } : {}),
+			state: task.state,
+			updatedAt: task.updatedAt,
+		})),
+		branch: job.branch,
+		...(job.pen ? { pen: job.pen } : {}),
+		latestSequence: job.latestSequence,
+		createdAt: job.createdAt,
+		updatedAt: job.updatedAt,
+	};
+}
+
+function mapAuthor(author: ApiMessage["author"]): CrewAuthor {
+	if (author.kind === "member" && author.memberId) return { kind: "member", memberId: author.memberId };
+	if (author.kind === "user") return { kind: "user" };
+	return { kind: "system" };
+}
+
+function mapMessage(msg: ApiMessage): CrewRoomMessage {
+	return {
+		id: msg.id,
+		jobId: msg.jobId,
+		sequence: msg.sequence,
+		createdAt: msg.createdAt,
+		author: mapAuthor(msg.author),
+		kind: msg.kind,
+		text: msg.text,
+		mentions: msg.mentions ?? [],
+		...(msg.handoff ? { handoff: { toId: msg.handoff.toId, ...(msg.handoff.taskId ? { taskId: msg.handoff.taskId } : {}) } } : {}),
+		...(msg.suppressed ? { suppressed: true } : {}),
+	};
+}
+
+async function resolveProjectId(jobId: string): Promise<string> {
+	const cached = jobProjectCache.get(jobId);
+	if (cached) return cached;
+	const { data, error } = await apiClient.GET("/api/v1/projects");
+	if (error || !data) throw apiErrorException(error);
+	for (const project of data.projects ?? []) {
+		const res = await apiClient.GET("/api/v1/projects/{id}/crew/jobs", { params: { path: { id: project.id } } });
+		for (const job of res.data?.jobs ?? []) {
+			jobProjectCache.set(job.id, job.projectId);
+			if (job.id === jobId) return job.projectId;
+		}
+	}
+	throw new Error(`Unknown crew job "${jobId}"`);
+}
+
+async function readApprovalSecret(): Promise<string | null> {
+	if (typeof window === "undefined" || !window.aoCrewApproval) return null;
+	try {
+		return await window.aoCrewApproval.getSecret();
+	} catch {
+		return null;
+	}
+}
+
+const daemonJobsClient: CrewJobsClient = {
+	async status(projectIds) {
+		const { data, error } = await apiClient.GET("/api/v1/crew/status", {
+			params: { query: projectIds.length > 0 ? { projectIds: projectIds.join(",") } : {} },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.statuses.map((p): CrewProjectStatus => ({
+			projectId: p.projectId,
+			working: p.working,
+			waitingForYou: p.waitingForYou,
+			openJobs: p.openJobs,
+			members: p.members.map((m) => ({ memberId: m.memberId, look: m.look, name: m.name })),
+		}));
+	},
+	async listJobs(projectId) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew/jobs", {
+			params: { path: { id: projectId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.jobs.map(mapJob);
+	},
+	async getRoom(jobId, afterSequence) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew/jobs/{jobId}/room", {
+			params: {
+				path: { id: projectId, jobId },
+				...(afterSequence && afterSequence > 0 ? { query: { after: afterSequence } } : {}),
+			},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.messages.map(mapMessage);
+	},
+	async createJob(projectId, text) {
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs", {
+			params: { path: { id: projectId } },
+			body: { text },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async approvePlan(jobId) {
+		const projectId = await resolveProjectId(jobId);
+		const secret = await readApprovalSecret();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/approve", {
+			params: { path: { id: projectId, jobId } },
+			headers: secret ? { [CREW_APPROVAL_HEADER]: secret } : undefined,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async post(jobId, text, mentions) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/room", {
+			params: { path: { id: projectId, jobId } },
+			body: { text, ...(mentions && mentions.length > 0 ? { mentions: [...mentions] } : {}) },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapMessage(data);
+	},
+	async cancel(jobId, reason) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/cancel", {
+			params: { path: { id: projectId, jobId } },
+			body: reason ? { reason } : {},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+};
+
+const daemonRecordsClient: CrewRecordsClient = {
+	async listRecords(projectId, filter) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew/records", {
+			params: {
+				path: { id: projectId },
+				query: {
+					...(filter?.kind ? { kind: filter.kind } : {}),
+					...(filter?.status ? { status: filter.status } : {}),
+				},
+			},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.records;
+	},
+	async exportRecords(projectId) {
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/records/export", {
+			params: { path: { id: projectId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.files;
+	},
+};
 
 export const daemonCrewClient: CrewClient = {
+	liveEvents: true,
 	async listMembers(projectId) {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew", { params: { path: { id: projectId } } });
 		if (error || !data) throw apiErrorException(error);
@@ -26,4 +220,6 @@ export const daemonCrewClient: CrewClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data.members;
 	},
+	jobs: daemonJobsClient,
+	records: daemonRecordsClient,
 };

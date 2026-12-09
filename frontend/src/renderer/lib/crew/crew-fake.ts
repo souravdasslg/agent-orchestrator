@@ -155,6 +155,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			state.job.seats.push(seat);
 		}
 		if (change.state && change.state !== "working" && change.doing === undefined) delete seat.doing;
+		if (change.waiting === undefined && (change.state === "working" || change.state === "done" || change.state === "failed")) delete seat.waiting;
 	}
 
 	function isWriter(state: JobState, memberId: string): boolean {
@@ -167,7 +168,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			const holder = state.job.pen;
 			if (holder && holder !== memberId) {
 				if (!state.waitingForPen.some((item) => item.memberId === memberId)) state.waitingForPen.push({ memberId, doing: change.doing });
-				setSeat(state, memberId, { state: "idle", doing: `Next, after ${memberOf(state, holder)?.name ?? holder}` });
+				setSeat(state, memberId, { state: "idle", doing: `Next, after ${memberOf(state, holder)?.name ?? holder}`, waiting: { kind: "pen", afterMemberId: holder } });
 				return;
 			}
 			state.job.pen = memberId;
@@ -240,12 +241,12 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 				mentions: [...byLink, ...added].map((member) => member.id),
 			});
 		}
-		for (const member of [...byLink, ...added]) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES });
+		for (const member of [...byLink, ...added]) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES, waiting: { kind: "start" } });
 		// Only the members the plan calls get a seat, as on the floor boards. The Reviewer is called at the end, on one job
 		// at a time: a second job while it waits on another goes without it (the boards' Export CSV).
 		const reviewer = crew.find((member) => member.id === CALLED_LAST);
 		const waiting = [...jobs.values()].some((other) => other !== state && isOpenJob(other.job) && other.job.seats.some((seat) => seat.memberId === CALLED_LAST && seat.standby));
-		if (reviewer && !waiting && !state.job.seats.some((seat) => seat.memberId === reviewer.id)) setSeat(state, reviewer.id, { state: "idle", doing: "Called at the end", standby: true });
+		if (reviewer && !waiting && !state.job.seats.some((seat) => seat.memberId === reviewer.id)) setSeat(state, reviewer.id, { state: "idle", doing: "Called at the end", standby: true, waiting: { kind: "standby" } });
 		return state;
 	}
 
@@ -255,7 +256,7 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		state.job.plan = { ...SAMPLE_PLAN, steps: [...SAMPLE_PLAN.steps] };
 		state.job.phase = "awaiting_approval";
 		if (captain) {
-			setSeat(state, captain.id, { state: "waiting", doing: "Waiting for your yes" });
+			setSeat(state, captain.id, { state: "waiting", doing: "Waiting for your yes", waiting: { kind: "approval" } });
 			post(state, { kind: "member", memberId: captain.id }, "plan", planText(SAMPLE_PLAN.summary, SAMPLE_PLAN.steps));
 		}
 	}
@@ -274,7 +275,10 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			state: "pending",
 			updatedAt: stamp(),
 		}));
-		for (const seat of state.job.seats) if (seat.doing === STARTS_AFTER_YES) delete seat.doing;
+		for (const seat of state.job.seats) {
+			if (seat.doing === STARTS_AFTER_YES) delete seat.doing;
+			if (seat.waiting?.kind === "start" || seat.waiting?.kind === "approval") delete seat.waiting;
+		}
 		const captain = captainOf(crew);
 		if (captain) setSeat(state, captain.id, { state: "working", doing: "Watching the room" });
 		if (isWriter(state, SAMPLE_FIRST_WRITER)) state.job.pen = SAMPLE_FIRST_WRITER;

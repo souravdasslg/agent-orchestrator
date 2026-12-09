@@ -66,6 +66,8 @@ export type StudioWindowController = {
 	setKeepOnTop(on: boolean): void;
 	openRoom(request: StudioRoomRequest): void;
 	state(): StudioWindowState;
+	/** True when sender is the live Studio window's WebContents. */
+	isStudioWebContents(sender: WebContents): boolean;
 };
 
 function projectIdArgument(value: unknown): string {
@@ -291,5 +293,13 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		return current;
 	});
 
-	return { popOut, dockBack, focus, setKeepOnTop, openRoom, state: () => current };
+	return {
+		popOut,
+		dockBack,
+		focus,
+		setKeepOnTop,
+		openRoom,
+		state: () => current,
+		isStudioWebContents: (sender) => window !== null && !window.isDestroyed() && window.webContents === sender,
+	};
 }

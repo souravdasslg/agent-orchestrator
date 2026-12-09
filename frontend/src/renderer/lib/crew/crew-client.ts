@@ -2,7 +2,7 @@
 // engine: the fake engine in the browser preview, the daemon in the desktop
 // app (crew-daemon-client.ts; it serves a project's members so far).
 import { createContext, useContext } from "react";
-import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRoomMessage } from "../../types/crew";
+import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRecord, CrewRoomMessage } from "../../types/crew";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { daemonCrewClient } from "./crew-daemon-client";
 import type { CrewFake } from "./crew-fake";
@@ -32,11 +32,23 @@ export interface CrewJobsClient {
 	approvePlan(jobId: string): Promise<CrewJob>;
 	/** The user's post; mentions are the member ids its @ chips name (typed @names count too). */
 	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
+	/** Cancels an open job. */
+	cancel?(jobId: string, reason?: string): Promise<CrewJob>;
+}
+
+/** A project's PM records (decisions, changes, features). */
+export interface CrewRecordsClient {
+	listRecords(projectId: string, filter?: { kind?: "decision" | "change" | "feature"; status?: string }): Promise<CrewRecord[]>;
+	exportRecords(projectId: string): Promise<string[]>;
 }
 
 export interface CrewClient extends CrewMembersClient {
-	/** Jobs and the room, from an engine that runs them; the daemon doesn't yet, so its screens don't show. */
+	/** Jobs and the room. */
 	readonly jobs?: CrewJobsClient;
+	/** PM project records (decisions, changes, features). */
+	readonly records?: CrewRecordsClient;
+	/** True when backed by live daemon SSE events instead of the preview fake. */
+	readonly liveEvents?: boolean;
 }
 
 declare global {
