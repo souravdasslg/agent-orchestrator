@@ -3,6 +3,7 @@ package sessionmanager
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -209,5 +210,76 @@ func TestASessionWithoutAProjectIsNeverOnACrew(t *testing.T) {
 	crew.seats["solo-1"] = "designer"
 	if got := m.crewPrompt(context.Background(), "", "solo-1"); got != "" {
 		t.Fatalf("a session with no project got a crew section:\n%s", got)
+	}
+}
+
+func TestCrewJobPromptIncludesRoomRulesRecordsAndSupersedesReport(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	if err := st.UpsertProject(ctx, domain.ProjectRecord{ID: "proj", Path: t.TempDir(), RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateCrewJob(ctx, domain.CrewJob{
+		ID: "job-42", ProjectID: "proj", Title: "Dark mode", InputText: "Add dark mode",
+		Phase: domain.CrewJobPhasePlanning, Branch: "crew/dark-mode",
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCrewRecord(ctx, domain.CrewRecord{
+		ID: "rec-d1", ProjectID: "proj", Kind: domain.CrewRecordDecision,
+		Title: "Keep one theme menu", Status: "decided", Rationale: "Simpler UI",
+		DecidedBy: domain.CrewDecidedByCrew, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCrewRecord(ctx, domain.CrewRecord{
+		ID: "rec-f1", ProjectID: "proj", Kind: domain.CrewRecordFeature,
+		Title: "Dark mode", Status: "building", DoneWhen: []string{"Contrast AA passes"},
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	m := &Manager{store: st, logger: slog.Default()}
+	for _, tc := range []struct {
+		sessID   domain.SessionID
+		memberID string
+		wants    []string
+	}{
+		{
+			sessID: "proj-1", memberID: "captain",
+			wants: []string{
+				"Dark mode", "job-42", "crew/dark-mode",
+				"Do NOT run `ao report`", "ao crew say", "ao crew plan",
+				"D-1 (decided, by crew): Keep one theme menu", "Contrast AA passes",
+			},
+		},
+		{
+			sessID: "proj-2", memberID: "pm",
+			wants: []string{
+				"You are PM", "### PM Record Commands", "ao crew decide", "ao crew change", "ao crew feature",
+				"Do NOT run `ao report`", "D-1 (decided, by crew)",
+			},
+		},
+	} {
+		created, err := st.CreateSession(ctx, domain.SessionRecord{
+			ID: tc.sessID, ProjectID: "proj", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode,
+			Mode: domain.SessionModeChat, Activity: domain.Activity{State: domain.ActivityIdle, LastActivityAt: now},
+			CreatedAt: now, UpdatedAt: now,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.recordCrewSeat(ctx, ports.SpawnConfig{ProjectID: "proj", CrewMemberID: tc.memberID, CrewJobID: "job-42"}, created.ID); err != nil {
+			t.Fatal(err)
+		}
+		got := m.crewPrompt(ctx, "proj", created.ID)
+		for _, want := range tc.wants {
+			if !strings.Contains(got, want) {
+				t.Errorf("member %s prompt missing %q:\n%s", tc.memberID, want, got)
+			}
+		}
 	}
 }

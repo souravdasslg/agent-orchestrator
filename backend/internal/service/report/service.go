@@ -120,6 +120,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (domain.ReportR
 	if session.ProjectID == "" && session.BotID != "" {
 		return domain.ReportRecord{}, apierr.Invalid("REPORT_BOT_WORKER_UNSUPPORTED", "Bot workers can't send reports yet", nil)
 	}
+	if err := checkCrewJobReportRefusal(ctx, s.store, session.ID); err != nil { // Fork addition (Crew).
+		return domain.ReportRecord{}, err
+	}
 
 	now := s.now().UTC()
 	var availableAt time.Time
