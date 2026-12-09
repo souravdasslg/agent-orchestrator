@@ -109,6 +109,13 @@ func crewOperations() []operation {
 			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
 		},
 		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/call", id: "callCrewMember", tag: "projects",
+			summary:    "Activate a standby member or add a roster member onto an open crew job",
+			pathParams: job,
+			reqBody:    controllers.CallCrewMemberRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/done", id: "finishCrewJob", tag: "projects",
 			summary:         "Mark a member's seat done, or close the whole job when called by the Captain or user",
 			pathParams:      job,

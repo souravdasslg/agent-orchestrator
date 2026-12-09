@@ -117,7 +117,7 @@ func TestCrewJobLifecycleApprovalAndCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateJob: %v", err)
 	}
-	if job.Phase != domain.CrewJobPhasePlanning || len(job.Seats) != 2 {
+	if job.Phase != domain.CrewJobPhasePlanning || len(job.Seats) != 3 || job.Seats[2].MemberID != "designer" {
 		t.Fatalf("created job = %+v", job)
 	}
 	if len(spawns.spawned) != 2 || spawns.spawned[0].CrewMemberID != "captain" || spawns.spawned[1].CrewMemberID != "pm" {

@@ -146,6 +146,13 @@ type HandoffCrewPenRequest struct {
 	Note       string `json:"note,omitempty" maxLength:"4000"`
 }
 
+// CallCrewMemberRequest brings a standby or new roster member onto a job.
+type CallCrewMemberRequest struct {
+	MemberID string `json:"memberId" maxLength:"64"`
+	Note     string `json:"note,omitempty" maxLength:"4000"`
+	Standby  bool   `json:"standby,omitempty"`
+}
+
 // FinishCrewJobRequest marks a member's seat or the whole job finished.
 type FinishCrewJobRequest struct {
 	Note string `json:"note,omitempty" maxLength:"4000"`

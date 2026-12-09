@@ -9360,6 +9360,77 @@ paths:
         stdin secret
       tags:
       - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/call:
+    post:
+      operationId: callCrewMember
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCallCrewMemberRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Activate a standby member or add a roster member onto an open crew
+        job
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/cancel:
     post:
       operationId: cancelCrewJob
@@ -28260,6 +28331,19 @@ components:
       - extensionBundled
       - hostPath
       - channels
+      type: object
+    ControllersCallCrewMemberRequest:
+      properties:
+        memberId:
+          maxLength: 64
+          type: string
+        note:
+          maxLength: 4000
+          type: string
+        standby:
+          type: boolean
+      required:
+      - memberId
       type: object
     ControllersCancelCrewJobRequest:
       properties:

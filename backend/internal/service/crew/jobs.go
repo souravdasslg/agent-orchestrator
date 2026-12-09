@@ -76,14 +76,36 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 	branch := domain.CrewJobBranchFromTitle(title)
 	links := domain.ExtractCrewLinks(text)
 
-	// Seat Captain first, plus PM if PM is on the project's crew (settled decision).
+	// Seat Captain first, plus PM if PM is on the project's crew (settled decision),
+	// followed by any roster members pre-selected by `callWhen` links/words.
 	seats := []domain.CrewJobSeat{
 		{MemberID: domain.CrewCaptainID, Position: 0, CreatedAt: now},
 	}
+	seated := map[string]bool{domain.CrewCaptainID: true}
 	hasPM := false
 	if _, ok := domain.CrewMemberByID(crew, "pm"); ok {
 		hasPM = true
-		seats = append(seats, domain.CrewJobSeat{MemberID: "pm", Position: 1, CreatedAt: now})
+		seated["pm"] = true
+		seats = append(seats, domain.CrewJobSeat{MemberID: "pm", Position: len(seats), CreatedAt: now})
+	}
+	calls := domain.CrewCallsFor(text, crew)
+	var preselectedNames []string
+	for _, call := range calls {
+		if seated[call.Member.ID] {
+			continue
+		}
+		seated[call.Member.ID] = true
+		reason := call.Hint
+		if call.Link != nil {
+			reason = string(call.Link.Kind) + ": " + call.Hint
+		}
+		seats = append(seats, domain.CrewJobSeat{
+			MemberID:     call.Member.ID,
+			Position:     len(seats),
+			CalledReason: reason,
+			CreatedAt:    now,
+		})
+		preselectedNames = append(preselectedNames, fmt.Sprintf("%s (%s)", call.Member.Name, reason))
 	}
 
 	job := domain.CrewJob{
@@ -116,7 +138,11 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 	}
 
 	// Spawn Captain and PM (when present on the crew).
-	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text)
+	preselectedNote := ""
+	if len(preselectedNames) > 0 {
+		preselectedNote = "\n\nPre-selected from the request's links/keywords: " + strings.Join(preselectedNames, ", ") + "."
+	}
+	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, preselectedNote)
 	if _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
 		return domain.CrewJob{}, err
 	}
@@ -262,23 +288,26 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	}
 
 	now := s.now()
-	existingPos := make(map[string]int, len(job.Seats))
-	nextPos := len(job.Seats)
+	// Captain is position 0; PM (if seated) is position 1; plan-listed seats
+	// follow in the Captain's exact plan order so kickoff gives the pen to the
+	// first writer in the plan even if another writer was pre-selected earlier.
+	nextPos := 1
 	for _, seat := range job.Seats {
-		existingPos[seat.MemberID] = seat.Position
+		if seat.MemberID == "pm" {
+			nextPos = 2
+			break
+		}
 	}
 	var seats []domain.CrewJobSeat
+	seenInPlan := map[string]bool{domain.CrewCaptainID: true, "pm": true}
 	addSeat := func(ref string, standby bool) {
 		m, ok := domain.FindCrewMember(crew, ref)
-		if !ok || m.ID == domain.CrewCaptainID {
+		if !ok || seenInPlan[m.ID] {
 			return
 		}
-		pos, existed := existingPos[m.ID]
-		if !existed {
-			pos = nextPos
-			existingPos[m.ID] = pos
-			nextPos++
-		}
+		seenInPlan[m.ID] = true
+		pos := nextPos
+		nextPos++
 		seats = append(seats, domain.CrewJobSeat{
 			JobID:     job.ID,
 			MemberID:  m.ID,

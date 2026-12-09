@@ -265,6 +265,28 @@ func (c *CrewController) handoffPen(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
 }
 
+func (c *CrewController) callMember(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/call")
+		return
+	}
+	var req CallCrewMemberRequest
+	if !decodeCrewBody(w, r, &req, false) {
+		return
+	}
+	job, err := c.Svc.CallMember(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.CallMemberInput{
+		MemberID:      req.MemberID,
+		Note:          req.Note,
+		Standby:       req.Standby,
+		CallerSession: domain.SessionID(caller.From(r.Context())),
+	})
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
 func (c *CrewController) upsertTask(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks")
