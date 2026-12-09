@@ -108,12 +108,16 @@ function CrewSendToChip({ members, sendTo, onChoose }: { members: readonly CrewM
 		<OptionMenu>
 			<OptionMenuTrigger
 				aria-label={t("crew.start.sendTo")}
-				className={cn(TRIGGER_CLASS, "gap-1.5 px-2", crew && "text-foreground")}
+				className={cn(
+					TRIGGER_CLASS,
+					"h-[26px] gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium",
+					crew ? "bg-[var(--shell-surface-raised,var(--accent))] text-foreground shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted-foreground",
+				)}
 				data-crew-send-to={sendTo}
 				data-testid="crew-start-chip"
 				variant="ghost"
 			>
-				{crew ? <CrewFaceStack members={members} ringClassName="ring-surface" /> : null}
+				{crew ? <CrewFaceStack members={members} ringClassName="ring-surface" /> : <Bot className="size-3.5 text-muted-foreground" aria-hidden="true" />}
 				<span>{crew ? t("crew.room.chip") : t("crew.start.oneAgent")}</span>
 			</OptionMenuTrigger>
 			<OptionMenuContent align="start" className={cn(CHAT_MENU_CLASS, "w-80")}>
@@ -132,7 +136,7 @@ function CrewSendToChip({ members, sendTo, onChoose }: { members: readonly CrewM
 	);
 }
 
-/** "Joining" with the Captain's and the called members' faces, then why each was called. */
+/** Read-only "Joining" pill bar: Captain always first, then each routed member and why. */
 function CrewJoining({ members, typed }: { members: readonly CrewMember[]; typed: TypedText }) {
 	const { t } = useTranslation();
 	const text = useSyncExternalStore(typed.subscribe, typed.read);
@@ -143,10 +147,14 @@ function CrewJoining({ members, typed }: { members: readonly CrewMember[]; typed
 	const reasons = calls.map(({ member, hint, link }) =>
 		link?.kind === "figma" ? t("crew.start.forFigma", { name: member.name }) : t("crew.start.forHint", { name: member.name, hint }));
 	return (
-		<p className="ml-3 flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="crew-start-joining">
-			<span className="text-passive">{t("crew.start.joining")}</span>
+		<div
+			className="ml-3 inline-flex min-w-0 items-center gap-2 rounded-full bg-[var(--shell-card,var(--card))] py-0.5 pl-2.5 pr-3 text-xs text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]"
+			data-testid="crew-start-joining"
+			data-crew-readonly="true"
+		>
+			<span className="shrink-0 font-medium text-[var(--shell-faint,var(--color-text-passive))]">{t("crew.start.joining")}</span>
 			<CrewFaceStack members={captain ? [captain, ...called] : called} max={4} />
-			<span className="min-w-0 truncate">{reasons.length > 0 ? reasons.join(", ") : t("crew.start.captainPicks")}</span>
-		</p>
+			<span className="min-w-0 truncate text-[var(--shell-row-text,var(--foreground))]">{reasons.length > 0 ? reasons.join(", ") : t("crew.start.captainPicks")}</span>
+		</div>
 	);
 }

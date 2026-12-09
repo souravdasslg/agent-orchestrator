@@ -63,6 +63,8 @@ describe("the start screen's Crew chip", () => {
 		type(start, FIGMA);
 		const joining = screen.getByTestId("crew-start-joining");
 		expect(joining.textContent).toBe("JoiningDesigner, for the Figma link");
+		expect(joining.dataset.crewReadonly).toBe("true");
+		expect(joining.querySelectorAll("button")).toHaveLength(0);
 		expect(joining.querySelectorAll("[data-crew-face]")).toHaveLength(2);
 		type(start, "Rename the setting");
 		expect(screen.getByTestId("crew-start-joining").textContent).toBe("JoiningCaptain, who picks the rest");
