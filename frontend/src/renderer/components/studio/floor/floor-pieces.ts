@@ -6,6 +6,7 @@
 // fixed art is the boards' own (floor-art.json, written by the boards'
 // generator); people and islands are drawn by floor-draw.ts, a port of the
 // boards' drawing.
+import { captainOf, stepAssignee } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { PAPER } from "../../../lib/studio/floor-colors";
 import { fixed } from "../../../lib/studio/py-number";
@@ -17,7 +18,7 @@ import {
 import { clamp01, easing } from "../../../lib/studio/floor-keyframes";
 import { fitText } from "../../../lib/studio/floor-fit";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
-import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
+import { type FloorIsland, type FloorModel, type FloorPerson, type FloorScreenRow, type FloorSticky, seatOrder, type StickyColumn } from "../../../lib/studio/floor-model";
 import { confettiFor, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
 import { arcTop, flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
@@ -134,7 +135,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const { floor } = view;
 		const { byId, captain } = crewNow([members], () => {
 			const byId = new Map<string, FloorMember>(members.map((member) => [member.id, floorMember(member)]));
-			const captainId = members.find((member) => member.role === "captain")?.id;
+			const captainId = captainOf(members)?.id;
 			return { byId, captain: captainId ? byId.get(captainId) : undefined };
 		});
 		const places = new Map(floor.people.map((person) => [person.memberId, person]));
@@ -265,7 +266,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 
 /** The jump class of each member jumping at this island, by id. */
 function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Record<string, string> {
-	const seated = [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
+	const seated = seatOrder(island);
 	return Object.fromEntries([...(jumps ?? [])].filter(([memberId]) => seated.includes(memberId)).map(([memberId, { at, order }]) => [memberId, jumpClass(order, startedAt + at)]));
 }
 
@@ -397,7 +398,7 @@ function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: Re
 	if (kicked) {
 		// Each step with the face of whoever has its task; the Captain's where no task matches it.
 		const steps = (kicked.plan?.steps ?? []).flatMap((title) => {
-			const owner = kicked.tasks.find((task) => task.title === title)?.assigneeId;
+			const owner = stepAssignee(kicked, title);
 			const member = (owner ? byId.get(owner) : undefined) ?? captain;
 			return member ? [{ member, title: fitText(title, TEXT_FRAMES.roomStep) }] : [];
 		});

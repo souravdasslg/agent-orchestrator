@@ -8,7 +8,7 @@ import {
 	planningBesideDarkMode as planning, waitingBesideDarkMode as waiting,
 } from "../../test/studio-fixtures";
 import boards from "./floor-boards.json";
-import { direct, MAX_PLANES, type Move, playOrder, roomsBehind, type SceneAction, takeUnread, unread } from "./floor-director";
+import { direct, MAX_PLANES, type Move, playOrder, roomsBehind, type SceneAction, takeUnread } from "./floor-director";
 import type { GridPoint } from "./floor-layout";
 import { buildFloor } from "./floor-model";
 import { corners } from "./floor-paths";
@@ -226,8 +226,8 @@ describe("the rooms the floor reads", () => {
 		const since = "2026-12-08T10:02:00.000Z";
 		const csv = [at(1, "csv", 1), at(3, "csv", 2), at(6, "csv", 3)];
 		const dark = [at(4, "dark", 1)];
-		expect(unread(new Map(), new Map([["csv", csv], ["dark", dark]]), since)).toEqual([csv[1], dark[0], csv[2]]);
-		expect(unread(new Map([["csv", 2]]), new Map([["csv", csv], ["dark", undefined]]), since)).toEqual([csv[2]]);
+		expect(takeUnread(new Map(), new Map([["csv", csv], ["dark", dark]]), since)).toEqual([csv[1], dark[0], csv[2]]);
+		expect(takeUnread(new Map([["csv", 2]]), new Map([["csv", csv], ["dark", undefined]]), since)).toEqual([csv[2]]);
 	});
 
 	it("marks what it takes as read in each room, so it is taken once", () => {

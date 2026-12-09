@@ -6,7 +6,9 @@ import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../types/crew";
 import type { WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, useCrewClient } from "../lib/crew/crew-client";
+import { type CrewRooms, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
+export type { CrewRooms };
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
 import { workspaceQueryOptions } from "./useWorkspaceQuery";
 
@@ -62,20 +64,18 @@ export function useCrewJobs(projectId: string, enabled = true) {
 
 const ROOM_POLL_MS = 1_500;
 
+function roomRead(jobs: CrewJobsClient | undefined, jobId: string) {
+	return queryOptions({ queryKey: crewKey("room", jobId), queryFn: jobs ? () => jobs.getRoom(jobId) : skipToken });
+}
+
 function roomQuery(jobs: CrewJobsClient | undefined, jobId: string) {
-	return queryOptions({ queryKey: crewKey("room", jobId), queryFn: jobs ? () => jobs.getRoom(jobId) : skipToken, ...polled(ROOM_POLL_MS) });
+	return queryOptions({ ...roomRead(jobs, jobId), ...polled(ROOM_POLL_MS) });
 }
 
 /** The room keeps polling after the job is done: replies to the user's @mentions still arrive. */
 export function useCrewRoom(jobId: string) {
 	return useQuery(roomQuery(useJobsClient(true), jobId));
 }
-
-/** Loaded rooms by job id, in the order asked: each one's messages, oldest first, or undefined until it has loaded. */
-export type CrewRooms = ReadonlyMap<string, CrewRoomMessage[] | undefined>;
-
-/** The sequence of a room's newest message: 0 for an empty room. */
-const newestIn = (room: readonly CrewRoomMessage[] | undefined) => room?.at(-1)?.sequence ?? 0;
 
 /**
  * Several jobs' rooms, for a screen that polls the jobs list: a room is read
@@ -91,11 +91,10 @@ export function useCrewRooms(jobs: ReadonlyArray<Pick<CrewJob, "id" | "latestSeq
 	const combine = useCallback((results: ReadonlyArray<QueryObserverResult<CrewRoomMessage[]>>) => jobs.map((job, index) => [job.id, results[index]?.data] as const), [jobs]);
 	const entries = useQueries({
 		queries: jobs.map(({ id, latestSequence }) => queryOptions({
-			queryKey: crewKey("room", id),
-			queryFn: client ? () => client.getRoom(id) : skipToken,
+			...roomRead(client, id),
 			staleTime: Number.POSITIVE_INFINITY,
 			// Polled while it lags its job, or has not loaded: a failed first read is tried again on the poll's beat.
-			refetchInterval: (query) => (!query.state.data || newestIn(query.state.data) < latestSequence ? ROOM_POLL_MS : false),
+			refetchInterval: (query) => (!query.state.data || roomLags(query.state.data, latestSequence) ? ROOM_POLL_MS : false),
 		})),
 		combine,
 	});
@@ -104,7 +103,7 @@ export function useCrewRooms(jobs: ReadonlyArray<Pick<CrewJob, "id" | "latestSeq
 	useEffect(() => {
 		for (const { id, latestSequence } of jobs) {
 			const room = rooms.get(id);
-			if (!room || newestIn(room) >= latestSequence || askedFor.current.get(id) === latestSequence) continue;
+			if (!roomLags(room, latestSequence) || askedFor.current.get(id) === latestSequence) continue;
 			askedFor.current.set(id, latestSequence);
 			// A read already under way is kept: the poll catches whatever it missed.
 			void queryClient.invalidateQueries({ queryKey: crewKey("room", id), exact: true }, { cancelRefetch: false });

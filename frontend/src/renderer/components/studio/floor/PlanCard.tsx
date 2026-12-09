@@ -8,6 +8,7 @@
 import { type CSSProperties, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApproveCrewPlan } from "../../../hooks/useCrew";
+import { captainOf, stepAssignee } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { PAPER } from "../../../lib/studio/floor-colors";
 import type { CrewJob, CrewMember } from "../../../types/crew";
@@ -30,9 +31,9 @@ export function planCardAt(at: number | undefined): { opacity: number; transform
 export const PlanCard = memo(function PlanCard({ job, members, style, onChange }: PlanCardProps) {
 	const { t } = useTranslation();
 	const approve = useApproveCrewPlan();
-	const captain = members.find((member) => member.role === "captain");
+	const captain = captainOf(members);
 	const steps = job.plan?.steps ?? [];
-	const ownerOf = (step: string) => members.find((member) => member.id === job.tasks.find((task) => task.title === step)?.assigneeId);
+	const ownerOf = (step: string) => members.find((member) => member.id === stepAssignee(job, step));
 	return (
 		<section className="studio-plan" style={style} aria-label={t("studio.plan.aria", { title: job.title })} data-testid="studio-plan-card">
 			<div className="studio-plan-head">

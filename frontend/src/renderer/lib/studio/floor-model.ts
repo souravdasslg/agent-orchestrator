@@ -4,7 +4,7 @@
 // big screen and the wall list. Places are logical here; floor-layout.ts
 // turns them into grid points. The rules follow the approved floor boards.
 import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask } from "../../types/crew";
-import { isOpenJob } from "../crew/crew-jobs";
+import { captainOf, isOpenJob } from "../crew/crew-jobs";
 import { foosballOut, ISLAND_SLOTS } from "./floor-layout";
 
 /**
@@ -108,13 +108,18 @@ export const SCREEN_ROWS = 5;
 const byNewest = (a: CrewJob, b: CrewJob) => b.createdAt.localeCompare(a.createdAt);
 const byOldest = (a: CrewJob, b: CrewJob) => a.createdAt.localeCompare(b.createdAt);
 
+/** The members in an island's seat order: the head slot (index 0, undefined if absent), then each desk in order. */
+export function seatOrder(island: Pick<FloorIsland, "head" | "desks">): Array<string | undefined> {
+	return [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
+}
+
 /**
  * The floor for a project's jobs and crew. Pass the last floor so a running
  * job keeps its island while it runs; without one, islands go oldest first.
  */
 export function buildFloor(jobs: readonly CrewJob[], members: readonly CrewMember[], previous?: FloorModel): FloorModel {
 	const open = jobs.filter(isOpenJob);
-	const captainId = members.find((member) => member.role === "captain")?.id;
+	const captainId = captainOf(members)?.id;
 	const oldestRunning = open.filter((job) => job.phase === "running").sort(byOldest);
 	const slotOf = assignSlots(oldestRunning, members, captainId, previous);
 	const roomJob = open.filter((job) => job.phase === "planning" || job.phase === "awaiting_approval").sort(byNewest)[0];

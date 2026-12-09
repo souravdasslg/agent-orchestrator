@@ -15,10 +15,10 @@
 // floor's look is an illustration, an exception to DESIGN.md.
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useCrewRooms } from "../../../hooks/useCrew";
-import { isOpenJob } from "../../../lib/crew/crew-jobs";
+import { captainOf, type CrewRooms, isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
 import { type Bubble, bubblesNow, bubbleWakeAt, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
-import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
+import { roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
 import { floorStill, reducedMotion } from "../../../lib/studio/floor-motion";
@@ -153,7 +153,7 @@ function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPla
 /** Tracks which messages a consumer has read in each room since `since`. */
 function useUnread(since: string) {
 	const read = useRef(new Map<string, number>());
-	return useCallback((rooms: Rooms) => takeUnread(read.current, rooms, since), [since]);
+	return useCallback((rooms: CrewRooms) => takeUnread(read.current, rooms, since), [since]);
 }
 
 /**
@@ -162,7 +162,7 @@ function useUnread(since: string) {
  * floor waits for its rooms to catch up, so a call and the walk it starts
  * play in order.
  */
-function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms, since: string): { scene: Scene; playing: boolean; onPlayed: (scene: Scene) => void } {
+function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: CrewRooms, since: string): { scene: Scene; playing: boolean; onPlayed: (scene: Scene) => void } {
 	const [scene, setScene] = useState<Scene>(() => firstScene(floor));
 	const [played, setPlayed] = useState<Scene>();
 	const take = useUnread(since);
@@ -182,10 +182,10 @@ function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Ro
  * screen, and the fixed words of the moments that play. They go once none is
  * up or due.
  */
-function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[], since: string): { bubbles: Bubble[]; onGone: (at: number) => void } {
+function useBubbles(scene: Scene, rooms: CrewRooms, members: readonly CrewMember[], since: string): { bubbles: Bubble[]; onGone: (at: number) => void } {
 	const [bubbles, setBubbles] = useState<Bubble[]>([]);
 	const take = useUnread(since);
-	const captainId = members.find((member) => member.role === "captain")?.id;
+	const captainId = captainOf(members)?.id;
 
 	useEffect(() => {
 		const messages = take(rooms);

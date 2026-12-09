@@ -8,8 +8,9 @@
 // table from the islands then standing (foosballOut). A hidden window or
 // reduced motion plays nothing: the floor simply shows the new moment.
 import type { CrewJob, CrewRoomMessage } from "../../types/crew";
+import { type CrewRooms, roomLags } from "../crew/crew-jobs";
 import { CORRIDOR, ISLAND_SLOTS, layoutFloor, onSofa, samePoint, type FloorLayout, type GridPoint } from "./floor-layout";
-import type { FloorIsland, FloorModel, FloorPlace } from "./floor-model";
+import { type FloorIsland, type FloorModel, type FloorPlace, seatOrder } from "./floor-model";
 import { obstaclesFor, route, type Rect } from "./floor-paths";
 import { BACK, KICKOFF_ROW2, kickoffTiming } from "./floor-player";
 
@@ -95,10 +96,9 @@ export function direct({ previous, next, shown, layout, jobs, messages, still }:
 
 	// Islands that went, with the crew that was at them; a shipped one celebrates before anyone leaves.
 	const gone = previous.islands.filter((island) => !stands(next, island)).map((island) => ({ ...island, actors: atIsland(previous, island.jobId) }));
-	for (const island of gone) {
-		if (jobs.find((job) => job.id === island.jobId)?.phase !== "done") continue;
-		const seats = [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
-		actions.push({ kind: "shipped", jobId: island.jobId, slot: island.slot, seats, actors: island.actors });
+	const shipped = gone.filter((island) => jobs.find((job) => job.id === island.jobId)?.phase === "done");
+	for (const island of shipped) {
+		actions.push({ kind: "shipped", jobId: island.jobId, slot: island.slot, seats: seatOrder(island), actors: island.actors });
 	}
 
 	// The room's job now has an island: it goes up at the yes, and the plan goes up on the room's screen.
@@ -154,20 +154,21 @@ export function direct({ previous, next, shown, layout, jobs, messages, still }:
 	// in the island's seat order. A Captain still at your desk sets off a moment after the yes.
 	if (kickedIsland) {
 		const { outGap } = kickoffTiming(!!presenter);
-		const seatOrder = [kickedIsland.head?.memberId, ...kickedIsland.desks.map((desk) => desk.memberId)];
-		const table = [...(room?.table ?? [])].sort((a, b) => seatOrder.indexOf(a) - seatOrder.indexOf(b));
+		const order = seatOrder(kickedIsland);
+		const table = [...(room?.table ?? [])].sort((a, b) => order.indexOf(a) - order.indexOf(b));
 		const out = [...(presenter ? [presenter] : []), ...table].filter((memberId) => moves.get(memberId)?.kind === "walk");
 		out.forEach((memberId, index) => {
 			const move = moves.get(memberId);
 			if (move?.kind === "walk" && index > 0) moves.set(memberId, { ...move, wait: index * outGap });
 		});
-		const captainMove = captainId ? moves.get(captainId) : undefined;
-		if (captainId && captainMove?.kind === "walk" && !out.includes(captainId)) moves.set(captainId, { ...captainMove, wait: KICKOFF_ROW2.captainAfterYes });
+		if (captainId && !out.includes(captainId)) {
+			const captainMove = moves.get(captainId);
+			if (captainMove?.kind === "walk") moves.set(captainId, { ...captainMove, wait: KICKOFF_ROW2.captainAfterYes });
+		}
 	}
 	// A shipped island's crew walk back to their other jobs one after another, in seat order, as on Edge-Back.
-	for (const island of gone) {
-		if (jobs.find((job) => job.id === island.jobId)?.phase !== "done") continue;
-		const walkers = [...(island.head ? [island.head.memberId] : []), ...island.desks.map((desk) => desk.memberId)].filter((memberId) => island.actors.includes(memberId) && moves.get(memberId)?.kind === "walk");
+	for (const island of shipped) {
+		const walkers = seatOrder(island).filter((memberId): memberId is string => !!memberId && island.actors.includes(memberId) && moves.get(memberId)?.kind === "walk");
 		walkers.forEach((memberId, index) => {
 			const move = moves.get(memberId);
 			if (index > 0 && move?.kind === "walk") moves.set(memberId, { ...move, wait: index * BACK.gap });
@@ -309,43 +310,27 @@ function samePlace(a: FloorPlace, b: FloorPlace): boolean {
 	}
 }
 
-/** Loaded rooms by job id, each oldest first; a room still loading is undefined. */
-export type Rooms = ReadonlyMap<string, readonly CrewRoomMessage[] | undefined>;
-
 /** A loaded room lacks a message its job reports. */
-export function roomsBehind(jobs: readonly CrewJob[], rooms: Rooms): boolean {
+export function roomsBehind(jobs: readonly CrewJob[], rooms: CrewRooms): boolean {
 	const latest = new Map(jobs.map((job) => [job.id, job.latestSequence]));
-	return [...rooms].some(([jobId, room]) => !!room && (room.at(-1)?.sequence ?? 0) < (latest.get(jobId) ?? 0));
+	return [...rooms].some(([jobId, room]) => roomLags(room, latest.get(jobId) ?? 0));
 }
 
 /**
- * The rooms' messages after the newest one read in each, oldest first. Only
- * what was posted since the floor came on screen counts: what came before it
- * never flies.
+ * The rooms' messages after the newest one read in each and since the floor
+ * came on screen, oldest first; each room's taken messages are marked read in
+ * `read` under its job.
  */
-export function unread(read: ReadonlyMap<string, number>, rooms: Rooms, since: string): CrewRoomMessage[] {
-	return oldestFirst([...unreadByRoom(read, rooms, since).values()].flat());
-}
-
-/** The unread messages, as unread() gives them, each room's marked read in `read` under its job. */
-export function takeUnread(read: Map<string, number>, rooms: Rooms, since: string): CrewRoomMessage[] {
-	const byRoom = unreadByRoom(read, rooms, since);
-	for (const [jobId, messages] of byRoom) if (messages.length > 0) read.set(jobId, Math.max(read.get(jobId) ?? 0, ...messages.map((message) => message.sequence)));
-	return oldestFirst([...byRoom.values()].flat());
-}
-
-/** Each room's messages after the newest read there and since the floor came on screen, walked back from the newest: a room is oldest first. */
-function unreadByRoom(read: ReadonlyMap<string, number>, rooms: Rooms, since: string): Map<string, CrewRoomMessage[]> {
-	const byRoom = new Map<string, CrewRoomMessage[]>();
+export function takeUnread(read: Map<string, number>, rooms: CrewRooms, since: string): CrewRoomMessage[] {
+	const taken: CrewRoomMessage[] = [];
 	for (const [jobId, room = []] of rooms) {
 		const after = read.get(jobId) ?? 0;
 		let first = room.length;
 		while (first > 0 && room[first - 1].sequence > after) first--;
-		byRoom.set(jobId, room.slice(first).filter((message) => message.createdAt >= since));
+		const fresh = room.slice(first).filter((message) => message.createdAt >= since);
+		if (fresh.length === 0) continue;
+		read.set(jobId, Math.max(after, ...fresh.map((message) => message.sequence)));
+		taken.push(...fresh);
 	}
-	return byRoom;
-}
-
-function oldestFirst(messages: CrewRoomMessage[]): CrewRoomMessage[] {
-	return messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+	return taken.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
