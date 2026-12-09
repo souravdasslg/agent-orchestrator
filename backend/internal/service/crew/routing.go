@@ -35,14 +35,8 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	if !domain.IsOpenCrewJob(job.Phase) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed", nil)
 	}
-	if input.CallerSession != "" {
-		memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, input.CallerSession)
-		if err != nil {
-			return domain.CrewJob{}, err
-		}
-		if !found || seatJobID != job.ID || memberID != domain.CrewCaptainID {
-			return domain.CrewJob{}, apierr.Forbidden("CREW_CAPTAIN_ONLY", "Only the Captain or user can call members onto a job")
-		}
+	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can call members onto a job"); err != nil {
+		return domain.CrewJob{}, err
 	}
 
 	target, ok := domain.FindCrewMember(crew, input.MemberID)
@@ -50,13 +44,10 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewJob{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", input.MemberID))
 	}
 
+	existingSeat, hasExisting := job.SeatFor(target.ID)
 	var existing *domain.CrewJobSeat
-	for i := range job.Seats {
-		if job.Seats[i].MemberID == target.ID {
-			seatCopy := job.Seats[i]
-			existing = &seatCopy
-			break
-		}
+	if hasExisting {
+		existing = &existingSeat
 	}
 
 	now := s.now()

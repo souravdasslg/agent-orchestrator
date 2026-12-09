@@ -214,6 +214,16 @@ func IsOpenCrewJob(phase CrewJobPhase) bool {
 	return phase == CrewJobPhasePlanning || phase == CrewJobPhaseAwaitingApproval || phase == CrewJobPhaseRunning
 }
 
+// SeatFor returns the seat for memberID on j, if present.
+func (j CrewJob) SeatFor(memberID string) (CrewJobSeat, bool) {
+	for _, seat := range j.Seats {
+		if seat.MemberID == memberID {
+			return seat, true
+		}
+	}
+	return CrewJobSeat{}, false
+}
+
 // CanTransitionCrewJob reports whether moving from -> to is permitted.
 // A job cannot skip approval (planning -> running) or reopen once done/cancelled.
 func CanTransitionCrewJob(from, to CrewJobPhase) bool {

@@ -42,14 +42,8 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	if job.Phase != domain.CrewJobPhaseRunning {
 		return MergeSplitsResult{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot merge splits while job is %s", job.Phase), nil)
 	}
-	if callerSession != "" {
-		memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, callerSession)
-		if err != nil {
-			return MergeSplitsResult{}, err
-		}
-		if !found || seatJobID != job.ID || memberID != domain.CrewCaptainID {
-			return MergeSplitsResult{}, apierr.Forbidden("CREW_CAPTAIN_ONLY", "Only the Captain or user can merge split branches")
-		}
+	if err := s.requireCaptainOrUser(ctx, job.ID, callerSession, "Only the Captain or user can merge split branches"); err != nil {
+		return MergeSplitsResult{}, err
 	}
 
 	worktreePath := s.jobWorktreePath(ctx, job)

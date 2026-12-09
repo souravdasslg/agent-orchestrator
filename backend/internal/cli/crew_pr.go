@@ -5,7 +5,6 @@ package cli
 
 import (
 	"fmt"
-	"net/url"
 
 	"github.com/spf13/cobra"
 )
@@ -17,7 +16,6 @@ type crewJobPRDTO struct {
 	PRNumber int    `json:"prNumber,omitempty"`
 }
 
-//nolint:dupl // distinct Cobra command structure mirroring crew task
 func newCrewPRCommand(ctx *commandContext) *cobra.Command {
 	var project, jobFlag, title, bodyText, prURL string
 	var draft, jsonOutput bool
@@ -26,25 +24,15 @@ func newCrewPRCommand(ctx *commandContext) *cobra.Command {
 		Short: "Push the job branch and open the crew job's single pull request (Captain only)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			var job crewJobPRDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/pr"
-			req := map[string]any{
-				"title": title,
-				"body":  bodyText,
-				"draft": draft,
-				"prUrl": prURL,
-			}
-			if err := ctx.postJSON(cmd.Context(), path, req, &job); err != nil {
+			req := map[string]any{"title": title, "body": bodyText, "draft": draft, "prUrl": prURL}
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "pr", req, &job); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), job)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "PR %s recorded for job %s (%s)\n", job.PRURL, job.ID, job.Branch)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "PR %s recorded for job %s (%s)\n", job.PRURL, job.ID, job.Branch)
 			return err
 		},
 	}

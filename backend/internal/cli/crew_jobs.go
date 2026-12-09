@@ -71,6 +71,17 @@ func (c *commandContext) resolveCrewJob(ctx context.Context, explicitProject, ex
 	return "", "", usageError{errors.New("pass --job <job-id> or run inside a crew job session")}
 }
 
+// postCrewJob resolves (projectID, jobID) and POSTs body to
+// /projects/{project}/crew/jobs/{job}/{action}, decoding into dst.
+func (c *commandContext) postCrewJob(ctx context.Context, explicitProject, explicitJob, action string, body, dst any) error {
+	projectID, jobID, err := c.resolveCrewJob(ctx, explicitProject, explicitJob)
+	if err != nil {
+		return err
+	}
+	path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/" + action
+	return c.postJSON(ctx, path, body, dst)
+}
+
 func newCrewJobCommand(ctx *commandContext) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "job",
@@ -311,7 +322,6 @@ func newCrewAskCommand(ctx *commandContext) *cobra.Command {
 	return cmd
 }
 
-//nolint:dupl // distinct Cobra command structure mirroring crew pr
 func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 	var project, jobFlag, id, title, assignee, state string
 	var jsonOutput bool
@@ -320,25 +330,15 @@ func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 		Short: "Create or update a task on the job's shared task list",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			var task crewTaskDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/tasks"
-			body := map[string]any{
-				"id":         id,
-				"title":      title,
-				"assigneeId": assignee,
-				"state":      state,
-			}
-			if err := ctx.postJSON(cmd.Context(), path, body, &task); err != nil {
+			body := map[string]any{"id": id, "title": title, "assigneeId": assignee, "state": state}
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "tasks", body, &task); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), task)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "task %s [%s]: %s\n", task.ID, task.State, task.Title)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "task %s [%s]: %s\n", task.ID, task.State, task.Title)
 			return err
 		},
 	}
@@ -360,19 +360,14 @@ func newCrewDoneCommand(ctx *commandContext) *cobra.Command {
 		Short: "Mark your seat done (or close the job when run by the Captain)",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			var job crewJobDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/done"
-			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"note": note}, &job); err != nil {
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "done", map[string]any{"note": note}, &job); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), job)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "job %s phase: %s\n", job.ID, job.Phase)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "job %s phase: %s\n", job.ID, job.Phase)
 			return err
 		},
 	}

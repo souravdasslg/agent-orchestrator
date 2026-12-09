@@ -208,10 +208,7 @@ func (s *Service) releasePenAndDrain(ctx context.Context, projectID domain.Proje
 	_ = s.store.UpdateCrewJobPen(ctx, job.ID, nextID, remaining, s.now())
 
 	combined := strings.Join(toDeliver, "\n\n---\n\n")
-	for _, seat := range job.Seats {
-		if seat.MemberID != nextID {
-			continue
-		}
+	if seat, ok := job.SeatFor(nextID); ok {
 		if seat.SessionID == "" {
 			_ = s.spawnJobMember(ctx, projectID, job.ID, crew, nextID, seat.Position, combined)
 		} else if s.relay != nil {
@@ -219,26 +216,23 @@ func (s *Service) releasePenAndDrain(ctx context.Context, projectID domain.Proje
 				SenderName: "Crew",
 			})
 		}
-		break
 	}
 }
 
 func (s *Service) penHolderAlive(ctx context.Context, job domain.CrewJob, holderID string) bool {
-	for _, seat := range job.Seats {
-		if seat.MemberID != holderID {
-			continue
-		}
-		if seat.CompletedAt != nil {
-			return false
-		}
-		if seat.SessionID == "" {
-			return true
-		}
-		rec, ok, err := s.store.GetSession(ctx, seat.SessionID)
-		if err != nil || !ok {
-			return false
-		}
-		return !rec.IsTerminated && rec.ProvisionState != domain.SessionProvisionFailed && rec.Activity.State != domain.ActivityExited
+	seat, ok := job.SeatFor(holderID)
+	if !ok {
+		return false
 	}
-	return false
+	if seat.CompletedAt != nil {
+		return false
+	}
+	if seat.SessionID == "" {
+		return true
+	}
+	rec, found, err := s.store.GetSession(ctx, seat.SessionID)
+	if err != nil || !found {
+		return false
+	}
+	return !rec.IsTerminated && rec.ProvisionState != domain.SessionProvisionFailed && rec.Activity.State != domain.ActivityExited
 }

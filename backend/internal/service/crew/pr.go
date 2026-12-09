@@ -90,14 +90,8 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 	if job.Phase != domain.CrewJobPhaseRunning && job.Phase != domain.CrewJobPhaseDone {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot open a PR while job is %s", job.Phase), nil)
 	}
-	if input.CallerSession != "" {
-		memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, input.CallerSession)
-		if err != nil {
-			return domain.CrewJob{}, err
-		}
-		if !found || seatJobID != job.ID || memberID != domain.CrewCaptainID {
-			return domain.CrewJob{}, apierr.Forbidden("CREW_CAPTAIN_ONLY", "Only the Captain or user can open the job's pull request")
-		}
+	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can open the job's pull request"); err != nil {
+		return domain.CrewJob{}, err
 	}
 
 	// Refuse if any approved parallel split branch has not yet been merged back.

@@ -5,7 +5,6 @@ package cli
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,24 +18,16 @@ func newCrewHandoffCommand(ctx *commandContext) *cobra.Command {
 		Short: "Pass the shared-checkout pen to another writer",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
+			target := strings.TrimSpace(args[0])
 			var job crewJobDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/handoff"
-			body := map[string]any{
-				"toMemberId": strings.TrimSpace(args[0]),
-				"taskId":     strings.TrimSpace(taskID),
-				"note":       note,
-			}
-			if err := ctx.postJSON(cmd.Context(), path, body, &job); err != nil {
+			body := map[string]any{"toMemberId": target, "taskId": strings.TrimSpace(taskID), "note": note}
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "handoff", body, &job); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), job)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "handed pen to %s on job %s\n", strings.TrimSpace(args[0]), job.ID)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "handed pen to %s on job %s\n", target, job.ID)
 			return err
 		},
 	}

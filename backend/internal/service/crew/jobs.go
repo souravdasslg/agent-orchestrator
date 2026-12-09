@@ -254,6 +254,22 @@ func (s *Service) ProjectStatuses(ctx context.Context, projectIDs []domain.Proje
 
 // SubmitPlan stores the Captain's plan, creates its tasks and planned seats,
 // posts the self-contained numbered plan message, and moves the job to awaiting_approval.
+// requireCaptainOrUser enforces that a session-authenticated caller holds the
+// Captain seat on jobID; user callers (empty callerSession) are always allowed.
+func (s *Service) requireCaptainOrUser(ctx context.Context, jobID string, callerSession domain.SessionID, msg string) error {
+	if callerSession == "" {
+		return nil
+	}
+	memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, callerSession)
+	if err != nil {
+		return err
+	}
+	if !found || seatJobID != jobID || memberID != domain.CrewCaptainID {
+		return apierr.Forbidden("CREW_CAPTAIN_ONLY", msg)
+	}
+	return nil
+}
+
 func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input PlanInput) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
@@ -266,15 +282,8 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	if !domain.CanTransitionCrewJob(job.Phase, domain.CrewJobPhaseAwaitingApproval) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot submit a plan while job is %s", job.Phase), nil)
 	}
-	// If called from a session, only the Captain seat may submit plans.
-	if input.CallerSession != "" {
-		memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, input.CallerSession)
-		if err != nil {
-			return domain.CrewJob{}, err
-		}
-		if !found || seatJobID != job.ID || memberID != domain.CrewCaptainID {
-			return domain.CrewJob{}, apierr.Forbidden("CREW_CAPTAIN_ONLY", "Only the Captain can submit a crew plan")
-		}
+	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain can submit a crew plan"); err != nil {
+		return domain.CrewJob{}, err
 	}
 
 	plan := domain.CrewPlan{
@@ -292,11 +301,8 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	// follow in the Captain's exact plan order so kickoff gives the pen to the
 	// first writer in the plan even if another writer was pre-selected earlier.
 	nextPos := 1
-	for _, seat := range job.Seats {
-		if seat.MemberID == "pm" {
-			nextPos = 2
-			break
-		}
+	if _, hasPM := job.SeatFor("pm"); hasPM {
+		nextPos = 2
 	}
 	var seats []domain.CrewJobSeat
 	seenInPlan := map[string]bool{domain.CrewCaptainID: true, "pm": true}
@@ -529,14 +535,11 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 			return domain.CrewJob{}, err
 		}
 		if found && seatJobID == job.ID && memberID != domain.CrewCaptainID {
-			for _, seat := range job.Seats {
-				if seat.MemberID == memberID {
-					seat.CompletedAt = &now
-					seat.DoneNote = note
-					if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
-						return domain.CrewJob{}, err
-					}
-					break
+			if seat, ok := job.SeatFor(memberID); ok {
+				seat.CompletedAt = &now
+				seat.DoneNote = note
+				if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
+					return domain.CrewJob{}, err
 				}
 			}
 			if note != "" {
@@ -634,10 +637,8 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 	var job domain.CrewJob
 	if loaded, found, err := s.store.GetCrewJob(ctx, jobID); err == nil && found {
 		job = loaded
-		for _, seat := range job.Seats {
-			if seat.MemberID == memberID && seat.SessionID != "" {
-				return nil
-			}
+		if seat, ok := job.SeatFor(memberID); ok && seat.SessionID != "" {
+			return nil
 		}
 	}
 

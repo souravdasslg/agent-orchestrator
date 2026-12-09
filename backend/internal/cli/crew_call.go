@@ -5,7 +5,6 @@ package cli
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -19,24 +18,16 @@ func newCrewCallCommand(ctx *commandContext) *cobra.Command {
 		Short: "Call a standby or roster member onto the current crew job",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
+			target := strings.TrimSpace(args[0])
 			var job crewJobDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/call"
-			body := map[string]any{
-				"memberId": strings.TrimSpace(args[0]),
-				"note":     note,
-				"standby":  standby,
-			}
-			if err := ctx.postJSON(cmd.Context(), path, body, &job); err != nil {
+			body := map[string]any{"memberId": target, "note": note, "standby": standby}
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "call", body, &job); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), job)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "called %s onto job %s\n", strings.TrimSpace(args[0]), job.ID)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "called %s onto job %s\n", target, job.ID)
 			return err
 		},
 	}

@@ -5,7 +5,6 @@ package cli
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -32,13 +31,8 @@ func newCrewMergeSplitsCommand(ctx *commandContext) *cobra.Command {
 		Short: "Merge approved parallel split branches back into the job branch",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			var res crewMergeSplitsDTO
-			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/merge-splits"
-			if err := ctx.postJSON(cmd.Context(), path, map[string]any{}, &res); err != nil {
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "merge-splits", map[string]any{}, &res); err != nil {
 				return err
 			}
 			if jsonOutput {
