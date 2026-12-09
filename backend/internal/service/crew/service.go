@@ -98,6 +98,8 @@ type Service struct {
 	store          Store
 	sessions       Sessions
 	relay          Relay
+	prRunner       PRRunner
+	prClaimer      PRClaimer
 	approvalSecret string
 	now            func() time.Time
 	newID          func(prefix string) string

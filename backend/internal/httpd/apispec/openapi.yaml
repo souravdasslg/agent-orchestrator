@@ -9723,6 +9723,76 @@ paths:
       summary: Submit the Captain's plan and move the job to awaiting_approval
       tags:
       - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/pr:
+    post:
+      operationId: openCrewJobPR
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersOpenCrewJobPRRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Push the job branch and open (or record) the job's single pull request
+        (Captain or user only)
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/room:
     get:
       operationId: listCrewRoom
@@ -29169,6 +29239,20 @@ components:
       required:
       - agentSessionId
       - transcriptGzip
+      type: object
+    ControllersOpenCrewJobPRRequest:
+      properties:
+        body:
+          maxLength: 65536
+          type: string
+        draft:
+          type: boolean
+        prUrl:
+          maxLength: 2048
+          type: string
+        title:
+          maxLength: 300
+          type: string
       type: object
     ControllersPairDeviceRequest:
       properties:

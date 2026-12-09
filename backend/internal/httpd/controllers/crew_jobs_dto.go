@@ -153,6 +153,14 @@ type CallCrewMemberRequest struct {
 	Standby  bool   `json:"standby,omitempty"`
 }
 
+// OpenCrewJobPRRequest opens or records the job's single pull request from the job branch.
+type OpenCrewJobPRRequest struct {
+	Title string `json:"title,omitempty" maxLength:"300"`
+	Body  string `json:"body,omitempty" maxLength:"65536"`
+	Draft bool   `json:"draft,omitempty"`
+	PRURL string `json:"prUrl,omitempty" maxLength:"2048"`
+}
+
 // FinishCrewJobRequest marks a member's seat or the whole job finished.
 type FinishCrewJobRequest struct {
 	Note string `json:"note,omitempty" maxLength:"4000"`

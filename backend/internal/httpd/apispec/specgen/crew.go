@@ -116,6 +116,14 @@ func crewOperations() []operation {
 			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
 		},
 		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/pr", id: "openCrewJobPR", tag: "projects",
+			summary:         "Push the job branch and open (or record) the job's single pull request (Captain or user only)",
+			pathParams:      job,
+			reqBody:         controllers.OpenCrewJobPRRequest{},
+			optionalReqBody: true,
+			resps:           crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/done", id: "finishCrewJob", tag: "projects",
 			summary:         "Mark a member's seat done, or close the whole job when called by the Captain or user",
 			pathParams:      job,

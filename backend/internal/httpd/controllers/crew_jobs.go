@@ -287,6 +287,29 @@ func (c *CrewController) callMember(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
 }
 
+func (c *CrewController) openJobPR(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/pr")
+		return
+	}
+	var req OpenCrewJobPRRequest
+	if !decodeCrewBody(w, r, &req, true) {
+		return
+	}
+	job, err := c.Svc.OpenJobPR(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.OpenJobPRInput{
+		Title:         req.Title,
+		Body:          req.Body,
+		Draft:         req.Draft,
+		PRURL:         req.PRURL,
+		CallerSession: domain.SessionID(caller.From(r.Context())),
+	})
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
 func (c *CrewController) upsertTask(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks")
