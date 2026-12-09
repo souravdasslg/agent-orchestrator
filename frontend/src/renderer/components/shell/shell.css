@@ -1,0 +1,59 @@
+/* Fork addition (Shell). Tokens and small utilities for the sharp-list sidebar,
+ * Home, Crew page, and Studio workspace that existing tokens cannot express.
+ * Fork exceptions to DESIGN.md: plain numeric counts in sidebar rows, live
+ * operational sections on Home, and the tile wordmark in the header.
+ */
+
+:root {
+	--shell-card: color-mix(in oklch, var(--foreground) 5%, var(--background));
+	--shell-row-text: color-mix(in oklch, var(--foreground) 86%, var(--background));
+	--shell-faint: color-mix(in oklch, var(--muted-foreground) 68%, var(--background));
+	--shell-action-accent: #3b82f6;
+	--shell-action-accent-fg: #ffffff;
+	--shell-surface-raised: color-mix(in oklch, var(--foreground) 8%, var(--background));
+	--shell-btn-bg: color-mix(in oklch, var(--foreground) 10%, var(--background));
+	--shell-btn-inset: inset 0 1px 0 oklch(1 0 0 / 6%);
+	--shell-accent-inset: inset 0 1px 0 oklch(1 0 0 / 18%);
+	--shell-meter-track: color-mix(in oklch, var(--foreground) 12%, var(--sidebar));
+}
+
+html[data-theme="light"] {
+	--shell-card: var(--card);
+	--shell-row-text: color-mix(in oklch, var(--foreground) 88%, var(--background));
+	--shell-faint: var(--color-text-passive);
+	--shell-action-accent: #2563eb;
+	--shell-action-accent-fg: #ffffff;
+	--shell-surface-raised: var(--popover);
+	--shell-btn-bg: color-mix(in oklch, var(--foreground) 7%, var(--background));
+	--shell-btn-inset: inset 0 1px 0 oklch(1 0 0 / 60%);
+	--shell-accent-inset: inset 0 1px 0 oklch(1 0 0 / 22%);
+	--shell-meter-track: color-mix(in oklch, var(--foreground) 10%, var(--sidebar));
+}
+
+.shell-tabular {
+	font-variant-numeric: tabular-nums;
+}
+
+.shell-btn-secondary {
+	background: var(--shell-btn-bg);
+	color: var(--foreground);
+	box-shadow: var(--shell-btn-inset);
+}
+
+.shell-btn-secondary:hover {
+	background: var(--accent);
+}
+
+.shell-btn-accent {
+	background: var(--shell-action-accent);
+	color: var(--shell-action-accent-fg);
+	box-shadow: var(--shell-accent-inset);
+}
+
+.shell-btn-accent:hover {
+	filter: brightness(1.06);
+}
+
+.shell-card {
+	background: var(--shell-card);
+}

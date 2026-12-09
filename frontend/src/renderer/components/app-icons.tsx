@@ -582,3 +582,5 @@ export function SpinningIcon({ icon: Icon, className, iconProps, ...rest }: {
 		</span>
 	);
 }
+
+export * from "./shell/shell-icons"; // Fork addition (Shell)
