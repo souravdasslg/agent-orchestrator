@@ -26,6 +26,7 @@ import { Route as ShellProjectsProjectIdStudioRouteImport } from './routes/_shel
 import { Route as ShellProjectsProjectIdSettingsRouteImport } from './routes/_shell.projects.$projectId_.settings'
 import { Route as ShellProjectsProjectIdCrewRouteImport } from './routes/_shell.projects.$projectId_.crew'
 import { Route as ShellProjectsProjectIdSessionsSessionIdRouteImport } from './routes/_shell.projects.$projectId_.sessions.$sessionId'
+import { Route as ShellProjectsProjectIdCrewManageRouteImport } from './routes/_shell.projects.$projectId_.crew_.manage'
 import { Route as ShellHostHostIdSessionSessionIdRouteImport } from './routes/_shell.host.$hostId.session.$sessionId'
 import { Route as ShellHostHostIdProjectProjectIdRouteImport } from './routes/_shell.host.$hostId.project.$projectId'
 import { Route as ShellHostHostIdProjectProjectIdSessionSessionIdRouteImport } from './routes/_shell.host.$hostId.project.$projectId_.session.$sessionId'
@@ -118,6 +119,12 @@ const ShellProjectsProjectIdSessionsSessionIdRoute =
     path: '/projects/$projectId/sessions/$sessionId',
     getParentRoute: () => ShellRoute,
   } as any)
+const ShellProjectsProjectIdCrewManageRoute =
+  ShellProjectsProjectIdCrewManageRouteImport.update({
+    id: '/projects/$projectId_/crew_/manage',
+    path: '/projects/$projectId/crew/manage',
+    getParentRoute: () => ShellRoute,
+  } as any)
 const ShellHostHostIdSessionSessionIdRoute =
   ShellHostHostIdSessionSessionIdRouteImport.update({
     id: '/host/$hostId/session/$sessionId',
@@ -155,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/studio': typeof ShellProjectsProjectIdStudioRoute
   '/host/$hostId/project/$projectId': typeof ShellHostHostIdProjectProjectIdRoute
   '/host/$hostId/session/$sessionId': typeof ShellHostHostIdSessionSessionIdRoute
+  '/projects/$projectId/crew/manage': typeof ShellProjectsProjectIdCrewManageRoute
   '/projects/$projectId/sessions/$sessionId': typeof ShellProjectsProjectIdSessionsSessionIdRoute
   '/host/$hostId/project/$projectId/session/$sessionId': typeof ShellHostHostIdProjectProjectIdSessionSessionIdRoute
 }
@@ -175,6 +183,7 @@ export interface FileRoutesByTo {
   '/projects/$projectId/studio': typeof ShellProjectsProjectIdStudioRoute
   '/host/$hostId/project/$projectId': typeof ShellHostHostIdProjectProjectIdRoute
   '/host/$hostId/session/$sessionId': typeof ShellHostHostIdSessionSessionIdRoute
+  '/projects/$projectId/crew/manage': typeof ShellProjectsProjectIdCrewManageRoute
   '/projects/$projectId/sessions/$sessionId': typeof ShellProjectsProjectIdSessionsSessionIdRoute
   '/host/$hostId/project/$projectId/session/$sessionId': typeof ShellHostHostIdProjectProjectIdSessionSessionIdRoute
 }
@@ -198,6 +207,7 @@ export interface FileRoutesById {
   '/_shell/projects/$projectId_/studio': typeof ShellProjectsProjectIdStudioRoute
   '/_shell/host/$hostId/project/$projectId': typeof ShellHostHostIdProjectProjectIdRoute
   '/_shell/host/$hostId/session/$sessionId': typeof ShellHostHostIdSessionSessionIdRoute
+  '/_shell/projects/$projectId_/crew_/manage': typeof ShellProjectsProjectIdCrewManageRoute
   '/_shell/projects/$projectId_/sessions/$sessionId': typeof ShellProjectsProjectIdSessionsSessionIdRoute
   '/_shell/host/$hostId/project/$projectId_/session/$sessionId': typeof ShellHostHostIdProjectProjectIdSessionSessionIdRoute
 }
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/studio'
     | '/host/$hostId/project/$projectId'
     | '/host/$hostId/session/$sessionId'
+    | '/projects/$projectId/crew/manage'
     | '/projects/$projectId/sessions/$sessionId'
     | '/host/$hostId/project/$projectId/session/$sessionId'
   fileRoutesByTo: FileRoutesByTo
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId/studio'
     | '/host/$hostId/project/$projectId'
     | '/host/$hostId/session/$sessionId'
+    | '/projects/$projectId/crew/manage'
     | '/projects/$projectId/sessions/$sessionId'
     | '/host/$hostId/project/$projectId/session/$sessionId'
   id:
@@ -263,6 +275,7 @@ export interface FileRouteTypes {
     | '/_shell/projects/$projectId_/studio'
     | '/_shell/host/$hostId/project/$projectId'
     | '/_shell/host/$hostId/session/$sessionId'
+    | '/_shell/projects/$projectId_/crew_/manage'
     | '/_shell/projects/$projectId_/sessions/$sessionId'
     | '/_shell/host/$hostId/project/$projectId_/session/$sessionId'
   fileRoutesById: FileRoutesById
@@ -392,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellProjectsProjectIdSessionsSessionIdRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/projects/$projectId_/crew_/manage': {
+      id: '/_shell/projects/$projectId_/crew_/manage'
+      path: '/projects/$projectId/crew/manage'
+      fullPath: '/projects/$projectId/crew/manage'
+      preLoaderRoute: typeof ShellProjectsProjectIdCrewManageRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/host/$hostId/session/$sessionId': {
       id: '/_shell/host/$hostId/session/$sessionId'
       path: '/host/$hostId/session/$sessionId'
@@ -446,6 +466,7 @@ interface ShellRouteChildren {
   ShellProjectsProjectIdStudioRoute: typeof ShellProjectsProjectIdStudioRoute
   ShellHostHostIdProjectProjectIdRoute: typeof ShellHostHostIdProjectProjectIdRoute
   ShellHostHostIdSessionSessionIdRoute: typeof ShellHostHostIdSessionSessionIdRoute
+  ShellProjectsProjectIdCrewManageRoute: typeof ShellProjectsProjectIdCrewManageRoute
   ShellProjectsProjectIdSessionsSessionIdRoute: typeof ShellProjectsProjectIdSessionsSessionIdRoute
   ShellHostHostIdProjectProjectIdSessionSessionIdRoute: typeof ShellHostHostIdProjectProjectIdSessionSessionIdRoute
 }
@@ -466,6 +487,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellProjectsProjectIdStudioRoute: ShellProjectsProjectIdStudioRoute,
   ShellHostHostIdProjectProjectIdRoute: ShellHostHostIdProjectProjectIdRoute,
   ShellHostHostIdSessionSessionIdRoute: ShellHostHostIdSessionSessionIdRoute,
+  ShellProjectsProjectIdCrewManageRoute: ShellProjectsProjectIdCrewManageRoute,
   ShellProjectsProjectIdSessionsSessionIdRoute:
     ShellProjectsProjectIdSessionsSessionIdRoute,
   ShellHostHostIdProjectProjectIdSessionSessionIdRoute:

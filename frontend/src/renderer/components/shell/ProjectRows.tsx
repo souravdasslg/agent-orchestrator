@@ -449,7 +449,7 @@ function ProjectRowItem({
 							</DropdownMenuItem>
 							{canCrew ? (
 								<DropdownMenuItem
-									onSelect={() => void navigate({ to: "/projects/$projectId/crew", params: { projectId: workspace.id } })}
+									onSelect={() => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } })}
 									className="flex items-center gap-2.5"
 								>
 									<ShellIcons.Users size={14} className="text-muted-foreground" />

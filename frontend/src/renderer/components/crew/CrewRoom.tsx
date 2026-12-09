@@ -2,6 +2,7 @@
 // screen: the session tab strip with the job as its tab, the real chat
 // (ChatWorkspace) fed the room as a conversation, and the side panel rail with
 // a Crew tab beside the usual four. Browser preview only for now.
+import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SessionInspectorShellView, inspectorEmptyClass, type InspectorTab, type InspectorView } from "@aoagents/product-ui";
@@ -39,6 +40,7 @@ const ROOM_SIZING = inspectorSizing("summary");
 
 export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: string }) {
 	const { t } = useTranslation();
+	const navigate = useNavigate();
 	const members = useCrewMembers(job.projectId);
 	const room = useCrewRoom(job.id);
 	const approve = useApproveCrewPlan();
@@ -84,7 +86,13 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 		{ id: "browser", icon: <BrowserIcon aria-hidden="true" />, label: t("inspector.browser") },
 	], [t]);
 	const notYet = <p className={cn(inspectorEmptyClass, "px-4 py-3")}>{t("crew.panel.notYet")}</p>;
-	const crewPanel = <CrewPanel job={job} members={crew} />;
+	const crewPanel = (
+		<CrewPanel
+			job={job}
+			members={crew}
+			onOpenCrewPage={() => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } })}
+		/>
+	);
 
 	const approveError = useMemo(() => {
 		if (!approve.error) return undefined;
