@@ -27,11 +27,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CDPSession, expect, test } from "@playwright/test";
-import type { CrewFake } from "../src/renderer/lib/crew/crew-fake";
 import { BOT_CHARACTERS, botLookToken, nextBotColor, parseBotLook } from "../src/renderer/lib/bot-palette";
-import type { CrewMember } from "../src/renderer/types/crew";
+import { isOpenJob } from "../src/renderer/lib/crew/crew-jobs";
+import type { CrewJob, CrewMember } from "../src/renderer/types/crew";
 import boards from "../src/renderer/lib/studio/floor-boards.json";
-import { installFakeAgent } from "./support/fake-bridge";
+import { setupCrewStudio } from "./support/crew-studio";
 
 /** Members with a lounge spot of their own; everyone else idle in the lounge shares its free spots. */
 const OWN_LOUNGE_SPOT = new Set(Object.keys(boards.lounge.own));
@@ -88,7 +88,7 @@ const KNOWN: Array<{ name: string; type: "error" | "warning"; text: RegExp; url?
 ];
 
 type Failure = { atS: number; round: number; action: number; kind: string; detail: string };
-type JobView = { id: string; title: string; phase: string; pen?: string; createdAt: string };
+type JobView = { id: string; title: string; phase: CrewJob["phase"]; pen?: string; createdAt: string };
 type Snapshot = { jobs: JobView[]; members: Array<{ id: string; name: string; role: string }> };
 type GlCount = { textures: number; buffers: number; vertexArrays: number; programs: number; framebuffers: number };
 type Sample = {
@@ -121,7 +121,6 @@ interface SoakPage {
 	contexts: Array<WeakRef<WebGLRenderingContext>>;
 	counts: WeakMap<object, GlCount>;
 	lostOnScreen: number;
-	lostOffScreen: number;
 	frames: Float32Array;
 	moving: Uint8Array;
 	frameCount: number;
@@ -160,14 +159,11 @@ function random(start: number) {
 
 /** Installed before the app loads: the renderer through three's devtools hook, WebGL objects per context, frame times, and when the floor's DOM last changed. */
 function watchPage() {
-	localStorage.setItem("ao.crew", "1");
-	localStorage.setItem("ao.crew.autoplay", "0");
 	const soak: SoakPage = {
 		renderers: [],
 		contexts: [],
 		counts: new WeakMap(),
 		lostOnScreen: 0,
-		lostOffScreen: 0,
 		frames: new Float32Array(1 << 16),
 		moving: new Uint8Array(1 << 16),
 		frameCount: 0,
@@ -242,7 +238,6 @@ function watchPage() {
 	}
 	window.addEventListener("webglcontextlost", (event) => {
 		if ((event.target as HTMLCanvasElement).isConnected) soak.lostOnScreen += 1;
-		else soak.lostOffScreen += 1;
 	}, true);
 
 	// When the floor's DOM last changed, and when each name tag last moved. Its loops are CSS and WebGL, which change no DOM.
@@ -357,11 +352,8 @@ test.describe("Studio floor soak", () => {
 		page.on("pageerror", (error) => fail("page error", `${error.name}: ${error.message}`));
 		page.on("crash", () => fail("page crash", "the renderer process crashed"));
 
+		await setupCrewStudio(page, projectId);
 		await page.addInitScript(watchPage);
-		await installFakeAgent(page, { projectId, projectName: projectId, expandProject: true, workers: [] });
-		await page.route(`**/api/v1/projects/${projectId}`, (route) => route.fulfill({
-			json: { project: { id: projectId, name: projectId, path: "/Users/me/code/notes-app", kind: "single_repo", folderMissing: false, defaultBranch: "main", config: {} } },
-		}));
 		const cdp: CDPSession = await page.context().newCDPSession(page);
 		await page.goto(`/#/projects/${projectId}/studio`);
 		const devServer = await page.evaluate(() => "__registerBeforePerformReactRefresh" in window);
@@ -371,10 +363,9 @@ test.describe("Studio floor soak", () => {
 		await page.waitForFunction(() => "__aoCrewFake" in window);
 
 		// The engine, through the same fake the Settings screen's client forwards to.
-		type Fake = CrewFake;
 		const engine = {
 			snapshot: () => page.evaluate(async (id): Promise<Snapshot> => {
-				const fake = (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake;
+				const fake = window.__aoCrewFake!;
 				const jobs = await fake.listJobs(id);
 				const members = await fake.listMembers(id);
 				return {
@@ -382,15 +373,15 @@ test.describe("Studio floor soak", () => {
 					members: members.map((member) => ({ id: member.id, name: member.name, role: member.role })),
 				};
 			}, projectId),
-			create: (text: string) => page.evaluate(async ([id, request]) => (await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.createJob(id, request)).id, [projectId, text] as const),
-			approve: (jobId: string) => page.evaluate(async (job) => { await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.approvePlan(job); }, jobId),
-			step: (count: number) => page.evaluate((n) => (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.step(n), count),
-			post: (jobId: string, text: string, mentions: string[]) => page.evaluate(async ([job, body, ids]) => { await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.post(job, body, ids); }, [jobId, text, mentions] as const),
-			cancel: (jobId: string) => page.evaluate((job) => (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.cancelJob(job), jobId),
-			clear: () => page.evaluate(() => (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.setScenario("empty")),
-			members: () => page.evaluate((id) => (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.listMembers(id), projectId),
-			saveMembers: (members: CrewMember[]) => page.evaluate(async ([id, next]) => { await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.saveMembers(id, next); }, [projectId, members] as const),
-			importMember: (path: string, look: string) => page.evaluate(async ([id, file, chosen]) => { await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.importMember(id, file, chosen); }, [projectId, path, look] as const),
+			create: (text: string) => page.evaluate(async ([id, request]) => (await window.__aoCrewFake!.createJob(id, request)).id, [projectId, text] as const),
+			approve: (jobId: string) => page.evaluate(async (job) => { await window.__aoCrewFake!.approvePlan(job); }, jobId),
+			step: (count: number) => page.evaluate((n) => window.__aoCrewFake!.step(n), count),
+			post: (jobId: string, text: string, mentions: string[]) => page.evaluate(async ([job, body, ids]) => { await window.__aoCrewFake!.post(job, body, ids); }, [jobId, text, mentions] as const),
+			cancel: (jobId: string) => page.evaluate((job) => window.__aoCrewFake!.cancelJob(job), jobId),
+			clear: () => page.evaluate(() => window.__aoCrewFake!.setScenario("empty")),
+			members: () => page.evaluate((id) => window.__aoCrewFake!.listMembers(id), projectId),
+			saveMembers: (members: CrewMember[]) => page.evaluate(async ([id, next]) => { await window.__aoCrewFake!.saveMembers(id, next); }, [projectId, members] as const),
+			importMember: (path: string, look: string) => page.evaluate(async ([id, file, chosen]) => { await window.__aoCrewFake!.importMember(id, file, chosen); }, [projectId, path, look] as const),
 		};
 		const defaults = await engine.members();
 		let customs = 0;
@@ -399,7 +390,7 @@ test.describe("Studio floor soak", () => {
 		const pause = (ms: number) => page.waitForTimeout(ms);
 		/** A gap between steps: most shorter than a poll and a playback, so changes land mid-move. */
 		const gap = () => pause(rng.chance(0.55) ? rng.int(100, 1_500) : rng.chance(0.75) ? rng.int(1_500, 5_000) : rng.int(5_000, 12_000));
-		const open = (snapshot: Snapshot) => snapshot.jobs.filter((job) => ["planning", "awaiting_approval", "running"].includes(job.phase));
+		const open = (snapshot: Snapshot) => snapshot.jobs.filter(isOpenJob);
 
 		/** Leaves Studio for the board and comes back, by default once the members query would read again; the engine keeps moving meanwhile unless `still`. */
 		async function remount(why: string, whileAway?: () => Promise<void>, { awayMs = MEMBERS_STALE_MS, still = false } = {}) {
@@ -645,14 +636,9 @@ test.describe("Studio floor soak", () => {
 				await engine.importMember(path, botLookToken(nextBotColor(looks), rng.pick(BOT_CHARACTERS)));
 				counters.memberImports += 1;
 				note(`crew: import ${path}`);
-			} else if (choice < 0.85 && custom.length > 0) {
-				const gone = rng.pick(custom);
-				await engine.saveMembers(crew.filter((member) => member.id !== gone.id));
-				counters.memberRemovals += 1;
-				note(`crew: remove ${gone.id}`);
 			} else {
-				// A default member goes too, on a job or not; the round's end brings the crew back.
-				const gone = rng.pick(removable);
+				// Mostly custom members, sometimes a default member too; the round's end brings the crew back.
+				const gone = rng.pick(choice < 0.85 && custom.length > 0 ? custom : removable);
 				await engine.saveMembers(crew.filter((member) => member.id !== gone.id));
 				counters.memberRemovals += 1;
 				note(`crew: remove ${gone.id}`);
@@ -666,7 +652,7 @@ test.describe("Studio floor soak", () => {
 			if (running.length === 0) return;
 			const job = rng.pick(running);
 			const crew = await page.evaluate(async ([jobId, id]) => {
-				const jobs = await (window as unknown as { __aoCrewFake: Fake }).__aoCrewFake.listJobs(id);
+				const jobs = await window.__aoCrewFake!.listJobs(id);
 				return jobs.find((item) => item.id === jobId)?.seats.filter((seat) => !seat.standby).map((seat) => seat.memberId) ?? [];
 			}, [job.id, projectId] as const);
 			const since = await pageNow();

@@ -2,36 +2,24 @@
 // words for as long as Floor-Work shows its Builder's post, the moments'
 // fixed words when their boards say them, one bubble per member, over a tag
 // or beside it as the boards set them, cut to the boards' widest bubble.
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import en from "../../i18n/en.json";
-import type { CrewJob, CrewRoomMessage } from "../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob } from "../../test/studio-fixtures";
+import type { CrewRoomMessage } from "../../types/crew";
+import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob, message, playbackOf, stubTextWidth } from "../../test/studio-fixtures";
 import art from "./floor-art.json";
 import {
 	type Bubble, bubbleAt, bubbleSpot, bubblesNow, bubbleWakeAt, fitBubble, goneAt, momentBubbles, planWaitingBubble, popsAt, postBubbles, postStyle, tagWidth,
 } from "./floor-bubbles";
-import { direct } from "./floor-director";
 import boards from "./floor-boards.json";
-import { deskSeat, layoutFloor } from "./floor-layout";
-import { buildFloor } from "./floor-model";
-import { play } from "./floor-player";
+import { deskSeat } from "./floor-layout";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
 const CHAR_PX = 5;
 beforeAll(() => {
-	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * CHAR_PX }) } as unknown as CanvasRenderingContext2D);
+	stubTextWidth(CHAR_PX);
 });
 
-const message = (memberId: string, text: string, kind: CrewRoomMessage["kind"] = "post", sequence = 1): CrewRoomMessage => ({
-	id: `m${sequence}`, jobId: "dark-mode", sequence, createdAt: "2026-12-08T10:00:00.000Z", author: { kind: "member", memberId }, kind, text, mentions: [],
-});
-
-function playback(before: CrewJob[], after: CrewJob[]) {
-	const previous = buildFloor(before, BOARD_CREW);
-	const next = buildFloor(after, BOARD_CREW, previous);
-	const shown = layoutFloor(previous);
-	return play(direct({ previous, next, shown, jobs: after, messages: [], still: false }), shown, layoutFloor(next, shown));
-}
+const post = (memberId: string, text: string, kind: CrewRoomMessage["kind"] = "post") => message("dark-mode", memberId, kind, { text });
 
 describe("the floor's speech bubbles", () => {
 	it("pops a room post as Floor-Work pops its Builder's: at once, full size in 3% of its 8-s loop, gone 44% after", () => {
@@ -90,10 +78,10 @@ describe("the floor's speech bubbles", () => {
 
 	it("takes a member's posts and handoffs, their first line; not the plan, nor anyone else's", () => {
 		const messages = [
-			message("builder", "Theme switch is in.\nQA, you're next."),
-			message("qa", "On it", "handoff", 2),
-			message("captain", "Here's the plan:\n\n1. One", "plan", 3),
-			{ ...message("x", "You approved the plan", "approval", 4), author: { kind: "user" } } as CrewRoomMessage,
+			post("builder", "Theme switch is in.\nQA, you're next."),
+			post("qa", "On it", "handoff"),
+			post("captain", "Here's the plan:\n\n1. One", "plan"),
+			{ ...post("x", "You approved the plan", "approval"), author: { kind: "user" } } as CrewRoomMessage,
 		];
 		expect(postBubbles(messages, 5)).toEqual([
 			{ memberId: "builder", says: { post: "Theme switch is in." }, at: 5 },
@@ -104,10 +92,10 @@ describe("the floor's speech bubbles", () => {
 	it("has the plan's carrier say it's ready as the bell's moment starts, and the Captain at your yes and the ship", () => {
 		const planning = [floorJob("export-csv", "planning", 2, { captain: "working", pm: "working" }), darkModeJob()];
 		const waiting = [floorJob("export-csv", "awaiting_approval", 2, { captain: "waiting", pm: "done" }, { plan: { summary: "", steps: ["One"] } }), darkModeJob()];
-		const yes = playback(planning, waiting);
+		const yes = playbackOf(BOARD_CREW, planning, waiting);
 		const bell = yes.timeline.find(({ action }) => action.kind === "bell")!;
 		expect(momentBubbles(yes, 100, "captain")).toEqual([{ memberId: "captain", says: { moment: "bell" }, at: 100 + bell.start * 1000 }]);
-		const shipped = playback([darkModeJob(), exportCsvRunning], [darkModeJob(), exportCsvShipped]);
+		const shipped = playbackOf(BOARD_CREW, [darkModeJob(), exportCsvRunning], [darkModeJob(), exportCsvShipped]);
 		expect(momentBubbles(shipped, 0, "captain")).toContainEqual({ memberId: "captain", says: { moment: "shipped" }, at: 0 });
 	});
 

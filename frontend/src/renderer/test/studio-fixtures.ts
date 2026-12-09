@@ -1,5 +1,6 @@
 // Fork addition (Crew). Jobs and crews for the Studio floor's tests, in the
 // shapes the approved floor boards show.
+import { vi } from "vitest";
 import type { CrewJob, CrewMember, CrewRoomMessage, CrewSeat, CrewSeatState, CrewTask } from "../types/crew";
 import { DEFAULT_CREW } from "../lib/crew/crew-fixtures";
 import { direct } from "../lib/studio/floor-director";
@@ -88,6 +89,11 @@ export function floorChange(crew: readonly CrewMember[], before: CrewJob[], afte
 	const shown = layoutFloor(previous);
 	const layout = layoutFloor(next, shown);
 	return { previous, next, shown, layout, actions: direct({ previous, next, shown, layout, jobs: after, messages, still: false }) };
+}
+
+/** Stubs canvas measureText at a fixed width per character, so text truncation is deterministic in tests. */
+export function stubTextWidth(charPx = 5) {
+	return vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * charPx }) } as unknown as CanvasRenderingContext2D);
 }
 
 /** The playback of that change. */

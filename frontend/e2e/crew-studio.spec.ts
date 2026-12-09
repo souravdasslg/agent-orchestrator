@@ -2,31 +2,16 @@
 // board's button to the floor's screen and back. It follows the crew through
 // the screen-reader list and the footer, and sees the floor draw them: tags,
 // the room's label, a paper plane for an @mention.
-import { expect, test, type Page } from "@playwright/test";
-import type { CrewFake } from "../src/renderer/lib/crew/crew-fake";
-import { installFakeAgent } from "./support/fake-bridge";
+import { expect, test } from "@playwright/test";
+import { MEMBERS_KEY } from "../src/renderer/lib/crew/crew-fake";
+import { DEFAULT_CREW } from "../src/renderer/lib/crew/crew-fixtures";
+import { fakeCrew as fake, setupCrewStudio } from "./support/crew-studio";
 
 const projectId = "notes-app";
 
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
-async function setup(page: Page) {
-	// Crews on, and the fake engine's clock stopped so the spec plays each beat.
-	await page.addInitScript(() => {
-		localStorage.setItem("ao.crew", "1");
-		localStorage.setItem("ao.crew.autoplay", "0");
-	});
-	await installFakeAgent(page, { projectId, projectName: projectId, expandProject: true, workers: [] });
-	await page.route(`**/api/v1/projects/${projectId}`, (route) => route.fulfill({
-		json: { project: { id: projectId, name: projectId, path: "/Users/me/code/notes-app", kind: "single_repo", folderMissing: false, defaultBranch: "main", config: {} } },
-	}));
-}
-
-/** Runs a call on the fake engine once the page has loaded it; the call runs in the page, so it reads nothing from the spec's scope. */
-async function fake(page: Page, call: (engine: CrewFake) => void | Promise<void>): Promise<void> {
-	await page.waitForFunction(() => "__aoCrewFake" in window);
-	await page.evaluate(`(${call.toString()})(window.__aoCrewFake)`);
-}
+const setup = (page: Parameters<typeof setupCrewStudio>[0]) => setupCrewStudio(page, projectId);
 
 test("Studio opens from the board, follows the crew, and exits back to it @T0", async ({ page }) => {
 	await setup(page);
@@ -167,14 +152,14 @@ test("a quiet floor offers to start a job, which opens the start screen with Cre
 test("members past the lounge's spots show as faces in its chip, with no tag @T0", async ({ page }) => {
 	await setup(page);
 	// The default five and four more, saved in Settings before the app loads: the lounge's free spots hold three of them.
-	await page.addInitScript(() => {
-		const member = (id: string, name: string, look: string, role = "member") => ({ id, role, name, look, description: "", instructions: "", callWhen: [], access: "writes" });
-		localStorage.setItem("ao.crew.members.notes-app", JSON.stringify([
-			member("captain", "Captain", "violet.conductor", "captain"), member("designer", "Designer", "pink.arranger"), member("builder", "Builder", "orange.drummer"),
-			member("qa", "QA", "teal.listener"), member("reviewer", "Reviewer", "green.tuner"),
-			member("extra-1", "Extra 1", "red.pianist"), member("extra-2", "Extra 2", "amber.singer"), member("extra-3", "Extra 3", "blue.guitarist"), member("extra-4", "Extra 4", "teal.crash"),
-		]));
-	});
+	const extra = (id: string, name: string, look: string) => ({ id, role: "member" as const, name, look, description: "", instructions: "", callWhen: [], access: "writes" as const });
+	const saved = [
+		...DEFAULT_CREW,
+		extra("extra-1", "Extra 1", "red.pianist"), extra("extra-2", "Extra 2", "amber.singer"), extra("extra-3", "Extra 3", "blue.guitarist"), extra("extra-4", "Extra 4", "teal.crash"),
+	];
+	await page.addInitScript(({ key, members }) => {
+		localStorage.setItem(key, JSON.stringify(members));
+	}, { key: MEMBERS_KEY(projectId), members: saved });
 	await page.goto(`/#/projects/${projectId}/studio`);
 	await fake(page, (engine) => engine.setScenario("empty"));
 	const studio = page.getByRole("dialog", { name: "Studio" });

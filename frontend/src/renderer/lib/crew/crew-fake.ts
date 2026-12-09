@@ -74,7 +74,7 @@ interface JobState {
 	waitingForPen: Array<{ memberId: string; doing?: string }>;
 }
 
-const MEMBERS_KEY = (projectId: string) => `ao.crew.members.${projectId}`;
+export const MEMBERS_KEY = (projectId: string) => `ao.crew.members.${projectId}`;
 
 /** A job the clock moves: planning, at work, or owing the user a reply. A plan waiting for a yes stays put. */
 function moving(state: JobState): boolean {

@@ -2,9 +2,9 @@
 // one picture each with whoever sits at them, the sofa behind the lounge
 // table, everyone else as a card where they stand, and the big screen's two
 // sizes.
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import art from "../../../lib/studio/floor-art.json";
-import { dash, floorMember, penObject, penSpot, person, PLAN_HELD, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
+import { dash, floorMember, penAt, penObject, penSpotOf, person, PLAN_HELD, seatIsland, tallDash } from "../../../lib/studio/floor-draw";
 import { valueAt } from "../../../lib/studio/floor-keyframes";
 import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
@@ -12,16 +12,15 @@ import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/stud
 import { atRest, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import { SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 import type { CrewJob } from "../../../types/crew";
-import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
+import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks, stubTextWidth } from "../../../test/studio-fixtures";
 import { shownFloorAt } from "./floor-frame";
 import { jumpLoop } from "./floor-layers";
 import { carriedPen, confetti, drawFloor, floorDrawer, foosballAt, islandsShown, paperPlane } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
-const CHAR_PX = 5;
 beforeAll(() => {
-	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * CHAR_PX }) } as unknown as CanvasRenderingContext2D);
+	stubTextWidth(5);
 });
 
 const still = (floor: FloorModel): MomentPerson[] => layoutFloor(floor).people.map(atRest);
@@ -300,26 +299,24 @@ describe("the floor's drawing", () => {
 		const jobs = [darkModeJob()];
 		const floor = buildFloor(jobs, BOARD_CREW);
 		const [island] = floor.islands;
-		const { corner, edge } = ISLAND_SLOTS[island.slot];
-		const deskOf = (memberId: string) => penSpot(seatGx(corner, island.desks.findIndex((desk) => desk.memberId === memberId)), edge);
 		const builder = still(floor).find((person) => person.memberId === "builder")!;
 		const walking: MomentPerson = { ...builder, at: [9.6, 3], pose: "stand", walking: true };
 		const where = new Map([["builder", walking]]);
 		const [fx, fy] = iso(walking.at);
 		// Pass the Pen's hand, 14 px right of and 46 px over the carrier's feet.
 		expect(PEN.hand).toEqual([14, -46]);
-		const hand = [fx + PEN.hand[0], fy + PEN.hand[1]];
-		const pen = (x: number, y: number) => `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-pen="builder">${penObject()}</g>`;
+		const hand = [fx + PEN.hand[0], fy + PEN.hand[1]] as const;
+		const pen = (point: readonly [number, number]) => penAt(point, ' data-floor-pen="builder"');
 		const carry = { carrier: "builder", to: "qa", up: 0, down: 0 };
-		expect(carriedPen(island, carry, where)).toBe(pen(...deskOf("builder")));
-		expect(carriedPen(island, { ...carry, up: 1 }, where)).toBe(pen(hand[0], hand[1]));
-		const [qx, qy] = deskOf("qa");
+		expect(carriedPen(island, carry, where)).toBe(pen(penSpotOf(island, "builder")!));
+		expect(carriedPen(island, { ...carry, up: 1 }, where)).toBe(pen(hand));
+		const [qx, qy] = penSpotOf(island, "qa")!;
 		// Halfway down, at the top of the arc: the board's lift over the higher end.
-		expect(carriedPen(island, { ...carry, up: 1, down: 0.5 }, where)).toBe(pen((hand[0] + qx) / 2, Math.min(hand[1], qy) - PEN.lift));
-		expect(carriedPen(island, { ...carry, up: 1, down: 1 }, where)).toBe(pen(qx, qy));
+		expect(carriedPen(island, { ...carry, up: 1, down: 0.5 }, where)).toBe(pen([(hand[0] + qx) / 2, Math.min(hand[1], qy) - PEN.lift]));
+		expect(carriedPen(island, { ...carry, up: 1, down: 1 }, where)).toBe(pen([qx, qy]));
 		const people = [...still(floor).filter((person) => person.memberId !== "builder"), walking];
 		const carried = drawFloor({ floor, people, jobs, pens: new Map([[island.jobId, { ...carry, up: 1 }]]) }, BOARD_CREW);
-		expect(carried.carried).toBe(pen(hand[0], hand[1]));
+		expect(carried.carried).toBe(pen(hand));
 		expect(carried.pieces.find((piece) => piece.key === `island-${island.jobId}`)?.svg).not.toContain(penObject());
 		const before = drawFloor({ floor, people: still(floor), jobs, pens: new Map([[island.jobId, { desk: "qa" }]]) }, BOARD_CREW);
 		const onDesk = drawFloor({ floor: buildFloor([darkModeJob({}, { pen: "qa" })], BOARD_CREW), people: still(floor), jobs }, BOARD_CREW);

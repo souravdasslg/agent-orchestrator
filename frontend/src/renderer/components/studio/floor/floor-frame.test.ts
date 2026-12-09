@@ -1,20 +1,20 @@
 // Fork addition (Crew). The floor's frames, made one after another and kept
 // where nothing changed, against each frame drawn afresh.
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { buildFloor } from "../../../lib/studio/floor-model";
 import { momentAt } from "../../../lib/studio/floor-player";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../../types/crew";
 import {
 	BIG_CREW, BOARD_CREW, darkModeBeforeCall, darkModeCalled, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, floorJob, floorTasks, message,
-	planningBesideDarkMode, waitingBesideDarkMode,
+	planningBesideDarkMode, stubTextWidth, waitingBesideDarkMode,
 } from "../../../test/studio-fixtures";
 import { frameMaker, peopleAt, shownFloorAt, viewAt } from "./floor-frame";
 import { drawFloor } from "./floor-pieces";
 
 /** Type measured at 5 board px a character, so titles are cut as in the app. */
 beforeAll(() => {
-	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ font: "", measureText: (text: string) => ({ width: text.length * 5 }) } as unknown as CanvasRenderingContext2D);
+	stubTextWidth(5);
 });
 
 const FRAME_S = 1 / 60;
