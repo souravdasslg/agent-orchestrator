@@ -100,6 +100,7 @@ import { SessionFilesPopOut } from "./SessionFilesPopOut";
 import { sessionBrowserUnavailable } from "../lib/artifact-preview";
 import { SessionBrowserPopOut } from "./SessionBrowserPopOut";
 import { InspectorPanelVisibleContext, SessionInspector } from "./SessionInspector";
+import { useSessionCrewView } from "./crew/CrewSessionTab"; // Fork addition (Crew)
 import {
 	QUICK_DETAILS_DOCK_MIN_WIDTH_PX,
 	QUICK_DETAILS_INSET_PX,
@@ -1927,6 +1928,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	}, [cloudReviewIsRunning, cloudReviewerHandleId, cloudReviewerHarness, cloudReviewerTrigger, session?.cloud, sessionId]);
 	const isOrchestrator = session ? isOrchestratorSession(session) : false;
 	const hasInspector = Boolean(session);
+	const sessionCrewView = useSessionCrewView(hostId ? undefined : session?.id); // Fork addition (Crew)
 	const sizing = useMemo(() => inspectorSizing(inspectorView), [inspectorView]);
 	const browserEntryWidthFloorRef = useRef<number | null>(null);
 
@@ -4010,6 +4012,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 						<SessionInspector
 							// Keyed per session: a kept, hidden chat still portals into the container it
 							// last had, so each chat needs its own or its panel shows over the next chat's.
+							crewView={sessionCrewView}
 							sideChatView={showSideChatTab ? <div key={uiSessionId} ref={setSideChatContainer} className="h-full min-h-0 flex-1" /> : undefined}
 							subagentsView={subagentsAvailable ? <div key={uiSessionId} ref={setSubagentContainer} className="h-full min-h-0 flex-1" /> : undefined}
 							hostId={hostId}

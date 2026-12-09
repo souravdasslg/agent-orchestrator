@@ -34,6 +34,20 @@ export interface CrewSeat {
 	waiting?: CrewSeatWaiting;
 	/** Named in the plan but called in later; not on the job yet. */
 	standby?: boolean;
+	/** Parallel split branch when the approved plan gave this member its own worktree. */
+	splitBranch?: string;
+}
+
+export interface CrewSplit {
+	memberId: string;
+	branch: string;
+	merged: boolean;
+}
+
+export interface CrewSessionSeat {
+	projectId: string;
+	jobId: string;
+	memberId: string;
 }
 
 export type CrewTaskState = "pending" | "in_progress" | "done";
@@ -73,8 +87,14 @@ export interface CrewJob {
 	tasks: CrewTask[];
 	/** The job's one branch, in the one checkout the whole crew shares. */
 	branch: string;
+	/** The session owning the job's shared checkout (Captain). */
+	ownerSessionId?: string;
 	/** The writer editing now. A writer's turn waits while another holds it; a handoff passes it on. */
 	pen?: string;
+	/** The job's single pull request URL, once opened by the Captain. */
+	prUrl?: string;
+	prNumber?: number;
+	splits?: CrewSplit[];
 	/** The sequence of the newest room message, so a reader can ask for what follows. */
 	latestSequence: number;
 	createdAt: string;

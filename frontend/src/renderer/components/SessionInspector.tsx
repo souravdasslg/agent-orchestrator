@@ -6,7 +6,7 @@ import { GitHubIcon } from "./GitHubIcon";
 import { artifactFileIcon } from "./artifact-file-icon";
 import { ArtifactShareMark } from "./ArtifactShareMark";
 import { useReconciledShareLinks, type ShareAccessByUrl } from "./ShareArtifactPopover";
-import { Chat, CheckWaves, Folder, Frame, List, MousePointerClick, Package, Smartphone, SquareTerminal } from "@/components/app-icons";
+import { Chat, CheckWaves, Folder, Frame, List, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
 import { SessionCanvasView } from "./SessionCanvasView";
 import { useCanvasEnabled, useSessionCanvas } from "../hooks/useSessionCanvas";
 import { ComputerUsePanel } from "./ComputerUsePanel";
@@ -165,6 +165,7 @@ const INSPECTOR_SURFACES: Record<InspectorPanel, UiSurface> = {
 	task: "inspector_background_tasks",
 	computerUse: "inspector_computer_use",
 	pr: "pr_tab",
+	crew: "inspector_subagents", // Fork addition (Crew)
 };
 
 type ProjectConfig = components["schemas"]["ProjectConfig"];
@@ -174,13 +175,14 @@ type ReviewerSurface = components["schemas"]["DomainReviewerSurface"];
 export type { InspectorView } from "@aoagents/product-ui";
 
 // Computer use is listed only once the session has made a call (availableViewDefs).
-const LAUNCHER_ORDER: readonly InspectorPanel[] = ["summary", "browser", "files", "reviews", "pr", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
+const LAUNCHER_ORDER: readonly InspectorPanel[] = ["crew", "summary", "browser", "files", "reviews", "pr", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
 
 const VIEW_DEFS: {
 	id: InspectorPanel;
-	labelKey: "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest";
+	labelKey: "crew.panel.title" | "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest";
 	icon: ReactNode;
 }[] = [
+	{ id: "crew", labelKey: "crew.panel.title", icon: <Users aria-hidden="true" /> },
 	{ id: "summary", labelKey: "inspector.summary", icon: <List /> },
 	{ id: "files", labelKey: "inspector.files", icon: <Folder data-testid="files-viewer-icon" /> },
 	{ id: "reviews", labelKey: "inspector.reviewTab", icon: <CheckWaves /> },
@@ -233,6 +235,7 @@ export const SessionInspector = memo(function SessionInspector({
 	browserView,
 	sideChatView,
 	subagentsView,
+	crewView,
 	view: viewProp,
 	onViewChange,
 	onLauncherOpenChange,
@@ -266,6 +269,8 @@ export const SessionInspector = memo(function SessionInspector({
 	sideChatView?: ReactNode;
 	/** The chat's Subagents panel; the tab shows only while the chat has subagents to list. */
 	subagentsView?: ReactNode;
+	/** Fork addition (Crew): the job's Crew tab inside a room or crew member session. */
+	crewView?: ReactNode;
 	/** Controlled active tab. Omit to let the inspector own its own selection. */
 	view?: InspectorView;
 	onViewChange?: (view: InspectorView) => void;
@@ -537,6 +542,7 @@ export const SessionInspector = memo(function SessionInspector({
 			// The host passes a side chat view only where side chats can run.
 			&& (entry.id !== "sideChat" || sideChatView !== undefined)
 			&& (entry.id !== "subagents" || subagentsView !== undefined)
+			&& (entry.id !== "crew" || crewView !== undefined)
 			&& (entry.id !== "device" || deviceAvailable)
 			&& (entry.id !== "computerUse" || hasComputerUse)
 			&& (entry.id !== "pr" || sidebarPRs.length > 0)
@@ -806,6 +812,7 @@ export const SessionInspector = memo(function SessionInspector({
 			{/* The launcher replaces the panel body, so panels read as hidden while it is open. */}
 			<InspectorPanelVisibleContext.Provider value={isInspectorVisible && !activeLauncherOpen}>
 			<SessionInspectorShellView
+				crewView={crewView}
 				sideChatView={sideChatView ?? <p className="p-4 text-xs text-muted-foreground">{t("sideChat.unavailable")}</p>}
 				subagentsView={subagentsView}
 				activeView={view}

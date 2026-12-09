@@ -2,7 +2,7 @@
 // engine: the fake engine in the browser preview, the daemon in the desktop
 // app (crew-daemon-client.ts; it serves a project's members so far).
 import { createContext, useContext } from "react";
-import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRecord, CrewRoomMessage } from "../../types/crew";
+import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRecord, CrewRoomMessage, CrewSessionSeat } from "../../types/crew";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { daemonCrewClient } from "./crew-daemon-client";
 import type { CrewFake } from "./crew-fake";
@@ -34,6 +34,8 @@ export interface CrewJobsClient {
 	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
 	/** Cancels an open job. */
 	cancel?(jobId: string, reason?: string): Promise<CrewJob>;
+	/** Resolves which crew job a member session belongs to, or null when not a crew job session. */
+	getSessionSeat?(sessionId: string): Promise<CrewSessionSeat | null>;
 }
 
 /** A project's PM records (decisions, changes, features). */

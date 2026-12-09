@@ -91,6 +91,7 @@ export function CrewBoardCard({ job, members }: { job: CrewJob; members: readonl
 				renderAvatar={() => <CrewFaceStack members={membersOnJob(job, members)} ringClassName="ring-transparent" />}
 				session={{
 					...cardFields(job),
+					...(job.prUrl ? { prs: [{ number: job.prNumber ?? 0, state: "open" as const, title: job.title, url: job.prUrl }] } : {}),
 					// The card's own status words, in the slot that replaces the board's
 					// phrase; a custom presentation would turn the needs-you tint off.
 					prMix: { lead: statusWords(job, penHolder?.name, t), detail: "" },

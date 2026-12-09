@@ -26,6 +26,7 @@ function mapSeat(seat: ApiSeat): CrewSeat {
 		...(seat.doing ? { doing: seat.doing } : {}),
 		...(waiting ? { waiting } : {}),
 		...(seat.standby ? { standby: true } : {}),
+		...(seat.splitBranch ? { splitBranch: seat.splitBranch } : {}),
 	};
 }
 
@@ -54,7 +55,11 @@ function mapJob(job: ApiJob): CrewJob {
 			updatedAt: task.updatedAt,
 		})),
 		branch: job.branch,
+		...(job.ownerSessionId ? { ownerSessionId: job.ownerSessionId } : {}),
 		...(job.pen ? { pen: job.pen } : {}),
+		...(job.prUrl ? { prUrl: job.prUrl } : {}),
+		...(job.prNumber ? { prNumber: job.prNumber } : {}),
+		...(job.splits && job.splits.length > 0 ? { splits: job.splits.map((sp) => ({ memberId: sp.memberId, branch: sp.branch, merged: sp.merged })) } : {}),
 		latestSequence: job.latestSequence,
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
@@ -173,6 +178,13 @@ const daemonJobsClient: CrewJobsClient = {
 		});
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);
+	},
+	async getSessionSeat(sessionId) {
+		const { data, response } = await apiClient.GET("/api/v1/sessions/{sessionId}/crew-seat", {
+			params: { path: { sessionId } },
+		});
+		if (response.status === 404 || !data) return null;
+		return { projectId: data.projectId, jobId: data.jobId, memberId: data.memberId };
 	},
 };
 

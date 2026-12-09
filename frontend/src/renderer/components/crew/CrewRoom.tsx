@@ -8,6 +8,7 @@ import { SessionInspectorShellView, inspectorEmptyClass, type InspectorTab, type
 import { ArrowRight, Check, CheckWaves, Folder, List, Users } from "@/components/app-icons";
 import { useApproveCrewPlan, useCrewMembers, useCrewRoom, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeometry";
+import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
 import { captainOf, membersOnJob } from "../../lib/crew/crew-jobs";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
@@ -23,6 +24,8 @@ import type { ComposerMentionSource } from "../chat/ChatComposer";
 import { TRIGGER_CLASS } from "../chat/TurnSettingsBar";
 import { BrowserIcon } from "../icons";
 import { SessionTabsTopbar } from "../PageTopbar";
+import { SessionFileExplorer } from "../SessionFileExplorer";
+import { SessionInspector } from "../SessionInspector";
 import { SessionInspectorRail, inspectorSizing } from "../SessionInspectorRail";
 import { CrewFace, CrewFaceStack } from "./CrewFace";
 import { type CrewMessageDecorator, CrewMessageSlot } from "./CrewMessageSlot";
@@ -41,7 +44,17 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	const approve = useApproveCrewPlan();
 	const post = usePostToCrewRoom(job.id);
 	const splitRef = useRef<HTMLDivElement>(null);
-	const [view, setView] = useState<InspectorView>("subagents");
+	const [view, setView] = useState<InspectorView>("crew");
+	const [filesSplit, setFilesSplit] = useState(false);
+	const workspaces = useWorkspaceQuery();
+	const ownerSession = useMemo(() => {
+		if (!job.ownerSessionId) return undefined;
+		for (const ws of workspaces.data ?? []) {
+			const match = ws.sessions.find((s) => s.id === job.ownerSessionId);
+			if (match) return match;
+		}
+		return undefined;
+	}, [job.ownerSessionId, workspaces.data]);
 	const isSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(isMac);
 
@@ -64,13 +77,14 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	}), [crew, projectName]);
 
 	const tabs = useMemo<InspectorTab[]>(() => [
-		{ id: "subagents", icon: <Users aria-hidden="true" />, label: t("crew.panel.title") },
+		{ id: "crew", icon: <Users aria-hidden="true" />, label: t("crew.panel.title") },
 		{ id: "summary", icon: <List aria-hidden="true" />, label: t("inspector.summary") },
 		{ id: "files", icon: <Folder aria-hidden="true" />, label: t("inspector.files") },
 		{ id: "reviews", icon: <CheckWaves aria-hidden="true" />, label: t("inspector.reviewTab") },
 		{ id: "browser", icon: <BrowserIcon aria-hidden="true" />, label: t("inspector.browser") },
 	], [t]);
 	const notYet = <p className={cn(inspectorEmptyClass, "px-4 py-3")}>{t("crew.panel.notYet")}</p>;
+	const crewPanel = <CrewPanel job={job} members={crew} />;
 
 	const approveError = useMemo(() => {
 		if (!approve.error) return undefined;
@@ -150,20 +164,40 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 					</div>
 				</div>
 				<SessionInspectorRail isOpen sessionKey={crewRoomId(job.id)} settledClosed={false} sizing={ROOM_SIZING} splitRef={splitRef}>
-					<div className="session-inspector contents">
-						<SessionInspectorShellView
-							activeView={view}
-							ariaLabel={t("inspector.aria")}
-							browserPoppedOut={false}
-							browserView={notYet}
-							filesView={notYet}
+					{ownerSession ? (
+						<SessionInspector
+							crewView={crewPanel}
+							filesView={
+								view === "files" ? (
+									<SessionFileExplorer
+										checkedOutBranch={ownerSession.branch}
+										onSplitChange={setFilesSplit}
+										session={ownerSession}
+										sessionId={ownerSession.id}
+										split={filesSplit}
+									/>
+								) : null
+							}
 							onViewChange={setView}
-							reviewsView={notYet}
-							subagentsView={<CrewPanel job={job} members={crew} />}
-							summaryView={notYet}
-							tabs={tabs}
+							session={ownerSession}
+							view={view}
 						/>
-					</div>
+					) : (
+						<div className="session-inspector contents">
+							<SessionInspectorShellView
+								activeView={view}
+								ariaLabel={t("inspector.aria")}
+								browserPoppedOut={false}
+								browserView={notYet}
+								crewView={crewPanel}
+								filesView={notYet}
+								onViewChange={setView}
+								reviewsView={notYet}
+								summaryView={notYet}
+								tabs={tabs}
+							/>
+						</div>
+					)}
 				</SessionInspectorRail>
 			</div>
 		</div>

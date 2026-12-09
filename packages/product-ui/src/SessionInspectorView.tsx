@@ -54,10 +54,11 @@ const INSPECTOR_TELEMETRY_NAMES: Record<InspectorPanel, string> = {
 	task: "background_tasks",
 	computerUse: "computer_use",
 	pr: "pr",
+	crew: "crew",
 };
 
 /** The kinds of panel the inspector can show. */
-export type InspectorPanel = "summary" | "reviews" | "browser" | "device" | "sideChat" | "subagents" | "files" | "artifacts" | "canvas" | "task" | "computerUse" | "pr";
+export type InspectorPanel = "summary" | "reviews" | "browser" | "device" | "sideChat" | "subagents" | "files" | "artifacts" | "canvas" | "task" | "computerUse" | "pr" | "crew";
 /** A tab's id: a panel, or one pull request's own tab (`pr:<url>`), so several can be open at once. */
 export type InspectorView = InspectorPanel | `pr:${string}`;
 
@@ -205,6 +206,7 @@ export function SessionInspectorShellView({
 	canvasView,
 	deviceView,
 	computerUseView,
+	crewView,
 	sideChatView,
 	subagentsView,
 	filesView,
@@ -241,6 +243,7 @@ export function SessionInspectorShellView({
 	canvasView?: ReactNode;
 	deviceView?: ReactNode;
 	computerUseView?: ReactNode;
+	crewView?: ReactNode;
 	sideChatView?: ReactNode;
 	subagentsView?: ReactNode;
 	filesView?: ReactNode;
@@ -763,6 +766,7 @@ export function SessionInspectorShellView({
 						{activeView === "canvas" ? canvasView : null}
 						{activeView === "task" ? taskView : null}
 						{activeView === "computerUse" ? computerUseView : null}
+						{activeView === "crew" ? crewView : null}
 						{activeKind === "pr" ? prView : null}
 					</>
 				)}
