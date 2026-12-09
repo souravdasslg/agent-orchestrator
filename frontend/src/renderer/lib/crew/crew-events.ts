@@ -48,6 +48,10 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "records", projectId] });
 			} else if (kind === "members") {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "members", projectId] });
+			} else if (kind === "profile" || kind === "context") {
+				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "profile", projectId] });
+			} else if (kind === "memory") {
+				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "memory", projectId] });
 			} else {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });
 			}

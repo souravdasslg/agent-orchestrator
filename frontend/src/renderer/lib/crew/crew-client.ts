@@ -2,7 +2,20 @@
 // engine: the fake engine in the browser preview, the daemon in the desktop
 // app (crew-daemon-client.ts; it serves a project's members so far).
 import { createContext, useContext } from "react";
-import type { CrewAgentFile, CrewJob, CrewMember, CrewProjectStatus, CrewRecord, CrewRoomMessage, CrewSessionSeat } from "../../types/crew";
+import type {
+	CrewAgentFile,
+	CrewContextItemInput,
+	CrewCopyPart,
+	CrewCopyResult,
+	CrewJob,
+	CrewMember,
+	CrewMemoryNote,
+	CrewProfile,
+	CrewProjectStatus,
+	CrewRecord,
+	CrewRoomMessage,
+	CrewSessionSeat,
+} from "../../types/crew";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { daemonCrewClient } from "./crew-daemon-client";
 import type { CrewFake } from "./crew-fake";
@@ -44,11 +57,30 @@ export interface CrewRecordsClient {
 	exportRecords(projectId: string): Promise<string[]>;
 }
 
+/** Per-project crew rules, pinned context, and cross-project copy. */
+export interface CrewProfileClient {
+	getProfile(projectId: string): Promise<CrewProfile>;
+	saveProfile(projectId: string, input: { instructions: string; context: CrewContextItemInput[] }): Promise<CrewProfile>;
+	copyCrew(projectId: string, input: { fromProjectId: string; parts: CrewCopyPart[] }): Promise<CrewCopyResult>;
+}
+
+/** Per-project crew memory notes (M-n). */
+export interface CrewMemoryClient {
+	listMemory(projectId: string, includeArchived?: boolean): Promise<CrewMemoryNote[]>;
+	createMemory(projectId: string, input: { text: string; sourceRecordId?: string; jobId?: string; pinned?: boolean }): Promise<CrewMemoryNote>;
+	updateMemory(projectId: string, noteId: string, input: { text?: string; pinned?: boolean; archived?: boolean }): Promise<CrewMemoryNote>;
+	deleteMemory(projectId: string, noteId: string): Promise<void>;
+}
+
 export interface CrewClient extends CrewMembersClient {
 	/** Jobs and the room. */
 	readonly jobs?: CrewJobsClient;
 	/** PM project records (decisions, changes, features). */
 	readonly records?: CrewRecordsClient;
+	/** Per-project crew rules, pinned context, and copy. */
+	readonly profile?: CrewProfileClient;
+	/** Per-project crew memory notes. */
+	readonly memory?: CrewMemoryClient;
 	/** True when backed by live daemon SSE events instead of the preview fake. */
 	readonly liveEvents?: boolean;
 }
@@ -89,6 +121,21 @@ export const previewCrewClient: CrewClient = {
 		createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
 		approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
 		post: async (...args) => (await loadPreviewFake()).post(...args),
+	},
+	records: {
+		listRecords: async (...args) => (await loadPreviewFake()).records!.listRecords(...args),
+		exportRecords: async (...args) => (await loadPreviewFake()).records!.exportRecords(...args),
+	},
+	profile: {
+		getProfile: async (...args) => (await loadPreviewFake()).profile!.getProfile(...args),
+		saveProfile: async (...args) => (await loadPreviewFake()).profile!.saveProfile(...args),
+		copyCrew: async (...args) => (await loadPreviewFake()).profile!.copyCrew(...args),
+	},
+	memory: {
+		listMemory: async (...args) => (await loadPreviewFake()).memory!.listMemory(...args),
+		createMemory: async (...args) => (await loadPreviewFake()).memory!.createMemory(...args),
+		updateMemory: async (...args) => (await loadPreviewFake()).memory!.updateMemory(...args),
+		deleteMemory: async (...args) => (await loadPreviewFake()).memory!.deleteMemory(...args),
 	},
 };
 

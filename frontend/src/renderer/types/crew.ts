@@ -125,6 +125,21 @@ export interface CrewRoomMessage {
 /** A PM project record: decision (D-n), change (C-n), or feature (F-n). */
 export type CrewRecord = components["schemas"]["ControllersCrewRecordView"];
 
+/** One file or link pinned for every crew job on a project. */
+export type CrewContextItem = components["schemas"]["ControllersCrewContextItemView"];
+
+export type CrewContextItemInput = components["schemas"]["ControllersCrewContextItemInput"];
+
+/** Per-project crew rules and pinned context. */
+export type CrewProfile = components["schemas"]["ControllersCrewProfileResponse"];
+
+/** One numbered (M-n) note the crew keeps between jobs. */
+export type CrewMemoryNote = components["schemas"]["ControllersCrewMemoryNoteView"];
+
+export type CrewCopyPart = "members" | "rules" | "context";
+
+export type CrewCopyResult = components["schemas"]["ControllersCopyCrewResponse"];
+
 /** What the sidebar line needs for one project, read for all projects in one call. */
 export interface CrewProjectStatus {
 	projectId: string;

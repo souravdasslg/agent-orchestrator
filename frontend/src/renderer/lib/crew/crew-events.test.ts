@@ -49,6 +49,20 @@ describe("crew-events", () => {
 		expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });
 	});
 
+	it("invalidates profile key for profile/context events and memory key for memory events", () => {
+		const { client, invalidateQueries } = mockQueryClient();
+		handleCrewEvent(client, sseFrame("mer", { kind: "profile" }, 13));
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
+		invalidateQueries.mockClear();
+
+		handleCrewEvent(client, sseFrame("mer", { kind: "context" }, 14));
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
+		invalidateQueries.mockClear();
+
+		handleCrewEvent(client, sseFrame("mer", { kind: "memory", noteId: "mem-1" }, 15));
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "memory", "mer"] });
+	});
+
 	it("falls back to invalidating all crew caches on malformed payload or reconnect", () => {
 		const { client, invalidateQueries } = mockQueryClient();
 		handleCrewEvent(client, { data: "{not json" } as unknown as Event);

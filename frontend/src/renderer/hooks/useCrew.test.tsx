@@ -5,7 +5,24 @@ import { describe, expect, it, vi } from "vitest";
 import { CrewClientContext } from "../lib/crew/crew-client";
 import { createCrewFake } from "../lib/crew/crew-fake";
 import {
-	useApproveCrewPlan, useCreateCrewJob, useCrewAgentFiles, useCrewAvailable, useCrewJobs, useCrewJobsAvailable, useCrewMembers, useCrewRoom, useCrewRooms, useCrewStatus, usePostToCrewRoom,
+	useApproveCrewPlan,
+	useCopyCrew,
+	useCreateCrewJob,
+	useCreateCrewMemory,
+	useCrewAgentFiles,
+	useCrewAvailable,
+	useCrewJobs,
+	useCrewJobsAvailable,
+	useCrewMembers,
+	useCrewMemory,
+	useCrewProfile,
+	useCrewRoom,
+	useCrewRooms,
+	useCrewStatus,
+	useDeleteCrewMemory,
+	usePostToCrewRoom,
+	useSaveCrewProfile,
+	useUpdateCrewMemory,
 } from "./useCrew";
 
 vi.mock("../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
@@ -104,5 +121,48 @@ describe("crew hooks", () => {
 		expect(read).not.toHaveBeenCalled();
 		rerender({ open: true });
 		await waitFor(() => expect(result.current.data?.map((file) => file.name)).toEqual(["Accessibility", "API designer", "Release notes"]));
+	});
+
+	it("reads and mutates crew profile, memory, and copy hooks", async () => {
+		const { wrapper } = setup();
+		const { result } = renderHook(
+			() => ({
+				profile: useCrewProfile(PROJECT),
+				saveProfile: useSaveCrewProfile(PROJECT),
+				memory: useCrewMemory(PROJECT, true),
+				createMem: useCreateCrewMemory(PROJECT),
+				updateMem: useUpdateCrewMemory(PROJECT),
+				deleteMem: useDeleteCrewMemory(PROJECT),
+				copy: useCopyCrew("other"),
+			}),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.profile.data).toBeDefined());
+		await act(async () => {
+			await result.current.saveProfile.mutateAsync({ instructions: "Use pnpm", context: [] });
+		});
+		await waitFor(() => expect(result.current.profile.data?.instructions).toBe("Use pnpm"));
+
+		let noteId = "";
+		await act(async () => {
+			const created = await result.current.createMem.mutateAsync({ text: "Keep tests fast", pinned: true });
+			noteId = created.id;
+		});
+		await waitFor(() => expect(result.current.memory.data?.some((n) => n.id === noteId)).toBe(true));
+
+		await act(async () => {
+			await result.current.updateMem.mutateAsync({ noteId, pinned: false });
+		});
+		await waitFor(() => expect(result.current.memory.data?.find((n) => n.id === noteId)?.pinned).toBe(false));
+
+		await act(async () => {
+			await result.current.deleteMem.mutateAsync(noteId);
+		});
+		await waitFor(() => expect(result.current.memory.data?.some((n) => n.id === noteId)).toBe(false));
+
+		await act(async () => {
+			const res = await result.current.copy.mutateAsync({ fromProjectId: PROJECT, parts: ["rules"] });
+			expect(res.profile.instructions).toBe("Use pnpm");
+		});
 	});
 });

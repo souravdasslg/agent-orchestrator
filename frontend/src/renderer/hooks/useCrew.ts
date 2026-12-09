@@ -3,9 +3,9 @@
 import { type QueryClient, type QueryObserverResult, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
-import type { CrewJob, CrewMember, CrewRoomMessage } from "../types/crew";
+import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage } from "../types/crew";
 import type { WorkspaceSummary } from "../types/workspace";
-import { type CrewClient, type CrewJobsClient, useCrewClient } from "../lib/crew/crew-client";
+import { type CrewClient, type CrewJobsClient, type CrewMemoryClient, type CrewProfileClient, useCrewClient } from "../lib/crew/crew-client";
 import { type CrewRooms, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
 export type { CrewRooms };
@@ -15,7 +15,7 @@ import { workspaceQueryOptions } from "./useWorkspaceQuery";
 export const crewQueryRoot = ["crew"] as const;
 
 /** What each crew query reads; an action names the ones it changes. */
-type CrewRead = "members" | "status" | "jobs" | "room" | "agent-files" | "records";
+type CrewRead = "members" | "status" | "jobs" | "room" | "agent-files" | "records" | "profile" | "memory";
 
 const crewKey = (read: CrewRead, id: string) => [...crewQueryRoot, read, id] as const;
 
@@ -199,6 +199,85 @@ export function useCrewRecords(projectId: string, filter?: { kind?: "decision" |
 		queryKey: [...crewKey("records", projectId), filter?.kind ?? "all", filter?.status ?? "all"] as const,
 		queryFn: records ? () => records.listRecords(projectId, filter) : skipToken,
 	});
+}
+
+export function useExportCrewRecords(projectId: string) {
+	return useCrewAction((client) => {
+		if (!client.records) throw new AoError("CREW_RECORDS_NOT_SERVED", "This crew engine does not export records");
+		return client.records.exportRecords(projectId);
+	}, []);
+}
+
+function profileOf(client: CrewClient): CrewProfileClient {
+	if (!client.profile) throw new AoError("CREW_PROFILE_NOT_SERVED", "This crew engine does not serve crew profiles");
+	return client.profile;
+}
+
+function memoryOf(client: CrewClient): CrewMemoryClient {
+	if (!client.memory) throw new AoError("CREW_MEMORY_NOT_SERVED", "This crew engine does not serve crew memory");
+	return client.memory;
+}
+
+export function useCrewProfile(projectId: string, enabled = true) {
+	const client = useCrewClient();
+	const profile = enabled ? client.profile : undefined;
+	return useQuery({
+		queryKey: crewKey("profile", projectId),
+		queryFn: profile ? () => profile.getProfile(projectId) : skipToken,
+	});
+}
+
+export function useSaveCrewProfile(projectId: string) {
+	return useCrewAction(
+		(client, input: { instructions: string; context: CrewContextItemInput[] }) => profileOf(client).saveProfile(projectId, input),
+		[],
+		async (queryClient, saved) => {
+			queryClient.setQueryData(crewKey("profile", projectId), saved);
+		},
+	);
+}
+
+export function useCopyCrew(projectId: string) {
+	return useCrewAction(
+		(client, input: { fromProjectId: string; parts: CrewCopyPart[] }) => profileOf(client).copyCrew(projectId, input),
+		["members", "profile", "status"],
+		async (queryClient, result) => {
+			queryClient.setQueryData(crewKey("members", projectId), result.members);
+			queryClient.setQueryData(crewKey("profile", projectId), result.profile);
+		},
+	);
+}
+
+export function useCrewMemory(projectId: string, includeArchived = false, enabled = true) {
+	const client = useCrewClient();
+	const memory = enabled ? client.memory : undefined;
+	return useQuery({
+		queryKey: [...crewKey("memory", projectId), includeArchived ? "all" : "active"] as const,
+		queryFn: memory ? () => memory.listMemory(projectId, includeArchived) : skipToken,
+	});
+}
+
+export function useCreateCrewMemory(projectId: string) {
+	return useCrewAction(
+		(client, input: { text: string; sourceRecordId?: string; jobId?: string; pinned?: boolean }) => memoryOf(client).createMemory(projectId, input),
+		["memory"],
+	);
+}
+
+export function useUpdateCrewMemory(projectId: string) {
+	return useCrewAction(
+		(client, input: { noteId: string; text?: string; pinned?: boolean; archived?: boolean }) =>
+			memoryOf(client).updateMemory(projectId, input.noteId, {
+				...(input.text !== undefined ? { text: input.text } : {}),
+				...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+				...(input.archived !== undefined ? { archived: input.archived } : {}),
+			}),
+		["memory"],
+	);
+}
+
+export function useDeleteCrewMemory(projectId: string) {
+	return useCrewAction((client, noteId: string) => memoryOf(client).deleteMemory(projectId, noteId), ["memory"]);
 }
 
 /** A change to the crew answers with the crew as stored, so only the project's status is read again. */

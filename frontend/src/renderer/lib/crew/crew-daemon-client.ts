@@ -7,7 +7,7 @@ import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
 import type { CrewAuthor, CrewJob, CrewProjectStatus, CrewRoomMessage, CrewSeat, CrewSeatState } from "../../types/crew";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
-import type { CrewClient, CrewJobsClient, CrewRecordsClient } from "./crew-client";
+import type { CrewClient, CrewJobsClient, CrewMemoryClient, CrewProfileClient, CrewRecordsClient } from "./crew-client";
 
 type ApiJob = components["schemas"]["ControllersCrewJobView"];
 type ApiSeat = components["schemas"]["ControllersCrewSeatView"];
@@ -239,6 +239,67 @@ const daemonRecordsClient: CrewRecordsClient = {
 	},
 };
 
+const daemonProfileClient: CrewProfileClient = {
+	async getProfile(projectId) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew/profile", {
+			params: { path: { id: projectId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async saveProfile(projectId, input) {
+		const { data, error } = await apiClient.PUT("/api/v1/projects/{id}/crew/profile", {
+			params: { path: { id: projectId } },
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async copyCrew(projectId, input) {
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/copy", {
+			params: { path: { id: projectId } },
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+};
+
+const daemonMemoryClient: CrewMemoryClient = {
+	async listMemory(projectId, includeArchived) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/crew/memory", {
+			params: {
+				path: { id: projectId },
+				...(includeArchived ? { query: { archived: "1" } } : {}),
+			},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.notes;
+	},
+	async createMemory(projectId, input) {
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/memory", {
+			params: { path: { id: projectId } },
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async updateMemory(projectId, noteId, input) {
+		const { data, error } = await apiClient.PATCH("/api/v1/projects/{id}/crew/memory/{noteId}", {
+			params: { path: { id: projectId, noteId } },
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async deleteMemory(projectId, noteId) {
+		const { error } = await apiClient.DELETE("/api/v1/projects/{id}/crew/memory/{noteId}", {
+			params: { path: { id: projectId, noteId } },
+		});
+		if (error) throw apiErrorException(error);
+	},
+};
+
 export const daemonCrewClient: CrewClient = {
 	liveEvents: true,
 	async listMembers(projectId) {
@@ -263,4 +324,6 @@ export const daemonCrewClient: CrewClient = {
 	},
 	jobs: daemonJobsClient,
 	records: daemonRecordsClient,
+	profile: daemonProfileClient,
+	memory: daemonMemoryClient,
 };

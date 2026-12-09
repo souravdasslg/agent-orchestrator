@@ -5,16 +5,22 @@
 // which the daemon doesn't yet. Nothing here reaches the daemon.
 import type {
 	CrewAuthor,
+	CrewContextItem,
+	CrewContextItemInput,
+	CrewCopyPart,
 	CrewJob,
 	CrewMember,
+	CrewMemoryNote,
 	CrewMessageKind,
+	CrewProfile,
 	CrewProjectStatus,
+	CrewRecord,
 	CrewRoomMessage,
 	CrewSeat,
 	CrewTask,
 } from "../../types/crew";
 import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
-import type { CrewJobsClient, CrewMembersClient } from "./crew-client";
+import type { CrewJobsClient, CrewMembersClient, CrewMemoryClient, CrewProfileClient, CrewRecordsClient } from "./crew-client";
 import {
 	type CrewScriptBeat,
 	DEFAULT_CREW,
@@ -44,6 +50,9 @@ export type CrewFakeScenario = "empty" | "awaiting" | "running" | "done";
 export interface CrewFake extends CrewMembersClient, CrewJobsClient {
 	/** The fake runs jobs itself, so as a CrewClient its jobs client is itself. */
 	readonly jobs: CrewJobsClient;
+	readonly records: CrewRecordsClient;
+	readonly profile: CrewProfileClient;
+	readonly memory: CrewMemoryClient;
 	/** Plays the next beat of every job that is moving. */
 	step(count?: number): void;
 	/** Replaces every known project's jobs with one sample job in this state. */
@@ -379,10 +388,233 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		return structuredClone(named);
 	}
 
+	const profiles = new Map<string, CrewProfile>();
+	const memories = new Map<string, CrewMemoryNote[]>();
+	const memorySeq = new Map<string, number>();
+	const recordsMap = new Map<string, CrewRecord[]>();
+
+	function classifyLink(raw: string): "figma" | "github" | "other" {
+		try {
+			const host = new URL(raw).hostname.toLowerCase();
+			if (host === "figma.com" || host.endsWith(".figma.com")) return "figma";
+			if (host === "github.com" || host.endsWith(".github.com")) return "github";
+		} catch {
+			// fall through
+		}
+		return "other";
+	}
+
+	function profileFor(projectId: string): CrewProfile {
+		const existing = profiles.get(projectId);
+		if (existing) return existing;
+		const seededProfile: CrewProfile = {
+			instructions:
+				"Answer in British English.\nNever edit README.md or anything under legal/.\nUse pnpm, not npm.\nEvery UI change needs a screenshot in the room before the hand-off.",
+			context: [
+				{ id: "arch-notes", kind: "file", title: "Architecture notes", target: "docs/architecture.md", note: "start here" },
+				{ id: "editor-designs", kind: "link", title: "Editor designs", target: "https://figma.com/design/EXAMPLE/editor", note: "the source of truth for colours", linkKind: "figma" },
+				{ id: "open-bugs", kind: "link", title: "Open bugs", target: "https://github.com/acme/ao-demo/issues?label=bug", linkKind: "github" },
+				{ id: "api-types", kind: "file", title: "API types", target: "src/api/schema.ts", note: "generated; never edit by hand" },
+			],
+			updatedAt: stamp(),
+		};
+		profiles.set(projectId, seededProfile);
+		return seededProfile;
+	}
+
+	function recordsFor(projectId: string): CrewRecord[] {
+		const existing = recordsMap.get(projectId);
+		if (existing) return existing;
+		const ts = stamp();
+		const seededRecords: CrewRecord[] = [
+			{
+				id: `${projectId}-rec-d7`, projectId, kind: "decision", number: 7, code: "D-7",
+				title: "Dark theme is a setting, not system-only", status: "decided", decidedBy: "user",
+				rejected: [], doneWhen: [], featureRefs: [], createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-rec-d6`, projectId, kind: "decision", number: 6, code: "D-6",
+				title: "Exports page at 10k rows", status: "decided", decidedBy: "crew",
+				rejected: [], doneWhen: [], featureRefs: [], createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-rec-c14`, projectId, kind: "change", number: 14, code: "C-14",
+				title: "Page CSV exports above 10k rows", status: "changed",
+				rejected: [], doneWhen: [], featureRefs: [], createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-rec-f5`, projectId, kind: "feature", number: 5, code: "F-5",
+				title: "Dark mode for the editor", status: "building",
+				rejected: [], doneWhen: ["Contrast ratio >= 4.5:1", "Theme persists on reload"], featureRefs: [], createdAt: ts, updatedAt: ts,
+			},
+		];
+		recordsMap.set(projectId, seededRecords);
+		return seededRecords;
+	}
+
+	function memoryFor(projectId: string): CrewMemoryNote[] {
+		const existing = memories.get(projectId);
+		if (existing) return existing;
+		const ts = stamp();
+		const seededNotes: CrewMemoryNote[] = [
+			{
+				id: `${projectId}-m-4`, projectId, number: 4, code: "M-4",
+				text: "Checkout tests are flaky on CI only; run them with --runInBand",
+				source: "user", pinned: true, archived: false, createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-m-3`, projectId, number: 3, code: "M-3",
+				text: "Dark theme tokens live in docs/design/dark.md",
+				source: "pm", sourceRecordId: `${projectId}-rec-d7`, sourceRecordCode: "D-7",
+				pinned: true, archived: false, createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-m-2`, projectId, number: 2, code: "M-2",
+				text: "The Reviewer wants screenshots for every UI change",
+				source: "pm", pinned: false, archived: false, createdAt: ts, updatedAt: ts,
+			},
+			{
+				id: `${projectId}-m-1`, projectId, number: 1, code: "M-1",
+				text: "Older export note kept in archive",
+				source: "user", pinned: false, archived: true, createdAt: ts, updatedAt: ts,
+			},
+		];
+		memories.set(projectId, seededNotes);
+		memorySeq.set(projectId, 4);
+		return seededNotes;
+	}
+
+	function normalizeContextInputs(items: CrewContextItemInput[]): CrewContextItem[] {
+		const used = new Set<string>();
+		return items.map((item, idx) => {
+			const base = item.id?.trim() || idFrom(item.title || `item-${idx + 1}`);
+			let id = base;
+			for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+			used.add(id);
+			const out: CrewContextItem = {
+				id,
+				kind: item.kind,
+				title: item.title.trim(),
+				target: item.target.trim(),
+				...(item.note?.trim() ? { note: item.note.trim() } : {}),
+				...(item.kind === "link" ? { linkKind: classifyLink(item.target.trim()) } : {}),
+			};
+			return out;
+		});
+	}
+
+	const fakeRecords: CrewRecordsClient = {
+		async listRecords(projectId, filter) {
+			const list = recordsFor(projectId).filter((r) => {
+				if (filter?.kind && r.kind !== filter.kind) return false;
+				if (filter?.status && r.status !== filter.status) return false;
+				return true;
+			});
+			return structuredClone(list);
+		},
+		async exportRecords() {
+			return ["docs/crew/decisions.md", "docs/crew/changes.md", "docs/crew/features.md"];
+		},
+	};
+
+	const fakeProfile: CrewProfileClient = {
+		async getProfile(projectId) {
+			return structuredClone(profileFor(projectId));
+		},
+		async saveProfile(projectId, input) {
+			const saved: CrewProfile = {
+				instructions: input.instructions.trim(),
+				context: normalizeContextInputs(input.context),
+				updatedAt: stamp(),
+			};
+			profiles.set(projectId, saved);
+			return structuredClone(saved);
+		},
+		async copyCrew(dstProjectId, input) {
+			const parts = new Set<CrewCopyPart>(input.parts);
+			if (parts.has("members")) {
+				const open = jobsFor(dstProjectId).some((st) => isOpenJob(st.job));
+				if (open) {
+					throw new AoError("CREW_JOB_OPEN", "Finish or cancel open crew jobs in the destination project before replacing its members");
+				}
+				save(dstProjectId, crewFor(input.fromProjectId));
+			}
+			if (parts.has("rules") || parts.has("context")) {
+				const src = profileFor(input.fromProjectId);
+				const dst = profileFor(dstProjectId);
+				const next: CrewProfile = {
+					instructions: parts.has("rules") ? src.instructions : dst.instructions,
+					context: parts.has("context") ? structuredClone(src.context) : dst.context,
+					updatedAt: stamp(),
+				};
+				profiles.set(dstProjectId, next);
+			}
+			return structuredClone({
+				members: crewFor(dstProjectId),
+				profile: profileFor(dstProjectId),
+			});
+		},
+	};
+
+	const fakeMemory: CrewMemoryClient = {
+		async listMemory(projectId, includeArchived = false) {
+			const list = memoryFor(projectId)
+				.filter((n) => includeArchived || !n.archived)
+				.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.number - a.number);
+			return structuredClone(list);
+		},
+		async createMemory(projectId, input) {
+			const text = input.text.trim();
+			if (!text) throw new AoError("CREW_INVALID", "memory note text cannot be empty");
+			const list = memoryFor(projectId);
+			const nextNum = (memorySeq.get(projectId) ?? list.length) + 1;
+			memorySeq.set(projectId, nextNum);
+			const ts = stamp();
+			const rec = input.sourceRecordId
+				? recordsFor(projectId).find((r) => r.id === input.sourceRecordId || r.code.toLowerCase() === input.sourceRecordId!.toLowerCase())
+				: undefined;
+			const note: CrewMemoryNote = {
+				id: `${projectId}-m-${nextNum}`,
+				projectId,
+				number: nextNum,
+				code: `M-${nextNum}`,
+				text,
+				source: "user",
+				...(rec ? { sourceRecordId: rec.id, sourceRecordCode: rec.code } : {}),
+				...(input.jobId ? { jobId: input.jobId } : {}),
+				pinned: Boolean(input.pinned),
+				archived: false,
+				createdAt: ts,
+				updatedAt: ts,
+			};
+			list.unshift(note);
+			return structuredClone(note);
+		},
+		async updateMemory(projectId, noteId, input) {
+			const list = memoryFor(projectId);
+			const note = list.find((n) => n.id === noteId);
+			if (!note) throw new AoError("CREW_MEMORY_NOT_FOUND", "crew memory note was not found");
+			if (input.text !== undefined) note.text = input.text.trim();
+			if (input.pinned !== undefined) note.pinned = input.pinned;
+			if (input.archived !== undefined) note.archived = input.archived;
+			note.updatedAt = stamp();
+			return structuredClone(note);
+		},
+		async deleteMemory(projectId, noteId) {
+			const list = memoryFor(projectId);
+			const idx = list.findIndex((n) => n.id === noteId);
+			if (idx < 0) throw new AoError("CREW_MEMORY_NOT_FOUND", "crew memory note was not found");
+			list.splice(idx, 1);
+		},
+	};
+
 	const fake: CrewFake = {
 		get jobs() {
 			return fake;
 		},
+		records: fakeRecords,
+		profile: fakeProfile,
+		memory: fakeMemory,
 		async listMembers(projectId) {
 			return structuredClone(crewFor(projectId));
 		},

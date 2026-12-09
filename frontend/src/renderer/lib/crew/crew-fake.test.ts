@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { components } from "../../../api/schema";
 import { createCrewFake } from "./crew-fake";
 
 const PROJECT = "notes";
@@ -183,5 +184,44 @@ describe("crew fake engine", () => {
 		expect((await onlyJob(engine)).latestSequence).toBe(cancelled.latestSequence);
 		const [status] = await engine.status([PROJECT]);
 		expect(status.openJobs).toBe(0);
+	});
+
+	it("matches schema.ts contract for profile, context, memory, and copy", async () => {
+		const engine = fake("empty");
+		const savedProfile: components["schemas"]["ControllersCrewProfileResponse"] = await engine.profile!.saveProfile(PROJECT, {
+			instructions: "Answer in British English.",
+			context: [
+				{ kind: "file", title: "Architecture", target: "docs/architecture.md", note: "start here" },
+				{ kind: "link", title: "Designs", target: "https://figma.com/design/1/editor" },
+			],
+		});
+		expect(savedProfile.instructions).toBe("Answer in British English.");
+		expect(savedProfile.context).toHaveLength(2);
+		expect(savedProfile.context[1].linkKind).toBe("figma");
+
+		const created: components["schemas"]["ControllersCrewMemoryNoteView"] = await engine.memory!.createMemory(PROJECT, {
+			text: "Run checkout tests with --runInBand",
+			pinned: true,
+		});
+		expect(created.code).toMatch(/^M-\d+$/);
+		expect(created.pinned).toBe(true);
+		expect(created.source).toBe("user");
+
+		const updated = await engine.memory!.updateMemory(PROJECT, created.id, { archived: true });
+		expect(updated.archived).toBe(true);
+		const active = await engine.memory!.listMemory(PROJECT, false);
+		expect(active.some((n) => n.id === created.id)).toBe(false);
+		const all = await engine.memory!.listMemory(PROJECT, true);
+		expect(all.some((n) => n.id === created.id)).toBe(true);
+
+		const copied: components["schemas"]["ControllersCopyCrewResponse"] = await engine.profile!.copyCrew("other", {
+			fromProjectId: PROJECT,
+			parts: ["members", "rules", "context"],
+		});
+		expect(copied.profile.instructions).toBe("Answer in British English.");
+		expect(copied.profile.context).toHaveLength(2);
+		// Memory never copies.
+		const otherNotes = await engine.memory!.listMemory("other", true);
+		expect(otherNotes.some((n) => n.id === created.id)).toBe(false);
 	});
 });
