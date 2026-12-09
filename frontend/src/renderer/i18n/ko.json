@@ -2693,7 +2693,7 @@
 	"shell.orchestratorWithActivity": "오케스트레이터, {{activity}}",
 	"shell.pinned": "고정됨",
 	"shell.projects": "프로젝트",
-	"shell.showMore": "{{count}}개 더 보기",
+	"shell.showMore": "더 보기",
 	"shell.showLess": "간략히 보기",
 	"shell.showLessProjects": "프로젝트 간략히 보기",
 	"shell.showLessAgents": "에이전트 간략히 보기",
@@ -7295,5 +7295,6 @@
 	"studio.job.pen": "펜",
 	"studio.job.nextWriter": "다음 {{name}}",
 	"studio.job.cancelConfirmTitle": "{{title}}을(를) 취소할까요?",
-	"studio.job.cancelConfirmBody": "이 작업의 크루를 중지하고 펜을 해제합니다."
+	"studio.job.cancelConfirmBody": "이 작업의 크루를 중지하고 펜을 해제합니다.",
+	"shell.showMoreCount": "{{count}}개 더 보기"
 }

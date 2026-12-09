@@ -2693,7 +2693,7 @@
 	"shell.orchestratorWithActivity": "オーケストレーター、{{activity}}",
 	"shell.pinned": "ピン留め",
 	"shell.projects": "プロジェクト",
-	"shell.showMore": "さらに {{count}} 件表示",
+	"shell.showMore": "さらに表示",
 	"shell.showLess": "表示を減らす",
 	"shell.showLessProjects": "プロジェクトを少なく表示",
 	"shell.showLessAgents": "エージェントを少なく表示",
@@ -7295,5 +7295,6 @@
 	"studio.job.pen": "ペン",
 	"studio.job.nextWriter": "次は{{name}}",
 	"studio.job.cancelConfirmTitle": "{{title}}をキャンセルしますか？",
-	"studio.job.cancelConfirmBody": "このジョブのクルーを停止し、ペンを解放します。"
+	"studio.job.cancelConfirmBody": "このジョブのクルーを停止し、ペンを解放します。",
+	"shell.showMoreCount": "さらに {{count}} 件表示"
 }

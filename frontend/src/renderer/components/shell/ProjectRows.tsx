@@ -236,7 +236,7 @@ export function ProjectRows({
 							onClick={() => setShowAllProjects(true)}
 							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[36px] text-left text-[12.5px] text-[var(--shell-faint)] hover:text-muted-foreground"
 						>
-							{t("shell.showMore", { count: hiddenProjects, defaultValue: "Show {{count}} more" })}
+							{t("shell.showMoreCount", { count: hiddenProjects, defaultValue: "Show {{count}} more" })}
 						</button>
 					) : null}
 				</>
@@ -561,7 +561,7 @@ function ProjectRowItem({
 							onClick={() => setShowAllSessions(true)}
 							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[50px] text-left text-[12.5px] font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
 						>
-							{t("shell.showMore", { count: hiddenSessions, defaultValue: "Show {{count}} more" })}
+							{t("shell.showMoreCount", { count: hiddenSessions, defaultValue: "Show {{count}} more" })}
 						</button>
 					) : null}
 				</div>

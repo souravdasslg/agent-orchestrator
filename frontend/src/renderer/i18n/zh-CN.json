@@ -2681,7 +2681,7 @@
 	"shell.pinProject": "Pin to top",
 	"shell.unpinProject": "Unpin",
 	"shell.projects": "项目",
-	"shell.showMore": "显示其余 {{count}} 项",
+	"shell.showMore": "显示更多",
 	"shell.showLess": "显示更少",
 	"shell.showLessProjects": "收起项目",
 	"shell.showLessAgents": "收起代理",
@@ -7277,5 +7277,6 @@
 	"studio.job.pen": "画笔",
 	"studio.job.nextWriter": "下一位 {{name}}",
 	"studio.job.cancelConfirmTitle": "取消 {{title}}？",
-	"studio.job.cancelConfirmBody": "停止该任务上的团队并释放画笔。"
+	"studio.job.cancelConfirmBody": "停止该任务上的团队并释放画笔。",
+	"shell.showMoreCount": "显示其余 {{count}} 项"
 }

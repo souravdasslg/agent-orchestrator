@@ -2693,7 +2693,7 @@
 	"shell.orchestratorWithActivity": "Orchestrator, {{activity}}",
 	"shell.pinned": "Angeheftet",
 	"shell.projects": "Projekte",
-	"shell.showMore": "{{count}} weitere anzeigen",
+	"shell.showMore": "Mehr anzeigen",
 	"shell.showLess": "Weniger anzeigen",
 	"shell.showLessProjects": "Weniger Projekte anzeigen",
 	"shell.showLessAgents": "Weniger Agents anzeigen",
@@ -7295,5 +7295,6 @@
 	"studio.job.pen": "Stift",
 	"studio.job.nextWriter": "{{name}} als Nächstes",
 	"studio.job.cancelConfirmTitle": "{{title}} abbrechen?",
-	"studio.job.cancelConfirmBody": "Stoppt die Crew für diesen Job und gibt den Stift frei."
+	"studio.job.cancelConfirmBody": "Stoppt die Crew für diesen Job und gibt den Stift frei.",
+	"shell.showMoreCount": "{{count}} weitere anzeigen"
 }

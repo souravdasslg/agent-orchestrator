@@ -2742,7 +2742,7 @@
 	"shell.orchestratorWithActivity": "Orquestrador, {{activity}}",
 	"shell.pinned": "Fixado",
 	"shell.projects": "Projetos",
-	"shell.showMore": "Mostrar mais {{count}}",
+	"shell.showMore": "Mostrar mais",
 	"shell.showLess": "Mostrar menos",
 	"shell.showLessProjects": "Mostrar menos projetos",
 	"shell.showLessAgents": "Mostrar menos agentes",
@@ -7523,5 +7523,6 @@
 	"studio.job.pen": "Caneta",
 	"studio.job.nextWriter": "{{name}} em seguida",
 	"studio.job.cancelConfirmTitle": "Cancelar {{title}}?",
-	"studio.job.cancelConfirmBody": "Interrompe a equipe neste trabalho e libera a caneta."
+	"studio.job.cancelConfirmBody": "Interrompe a equipe neste trabalho e libera a caneta.",
+	"shell.showMoreCount": "Mostrar mais {{count}}"
 }

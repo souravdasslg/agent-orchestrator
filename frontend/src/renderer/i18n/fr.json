@@ -2742,7 +2742,7 @@
 	"shell.orchestratorWithActivity": "Orchestrateur, {{activity}}",
 	"shell.pinned": "Épinglés",
 	"shell.projects": "Projets",
-	"shell.showMore": "Afficher {{count}} de plus",
+	"shell.showMore": "Afficher plus",
 	"shell.showLess": "Afficher moins",
 	"shell.showLessProjects": "Afficher moins de projets",
 	"shell.showLessAgents": "Afficher moins d’agents",
@@ -7523,5 +7523,6 @@
 	"studio.job.pen": "Plume",
 	"studio.job.nextWriter": "{{name}} ensuite",
 	"studio.job.cancelConfirmTitle": "Annuler {{title}} ?",
-	"studio.job.cancelConfirmBody": "Arrête l’équipe sur cette tâche et libère la plume."
+	"studio.job.cancelConfirmBody": "Arrête l’équipe sur cette tâche et libère la plume.",
+	"shell.showMoreCount": "Afficher {{count}} de plus"
 }

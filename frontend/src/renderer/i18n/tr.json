@@ -3154,7 +3154,7 @@
 	"shell.pinProject": "Üste sabitle",
 	"shell.unpinProject": "Sabitlemeyi kaldır",
 	"shell.projects": "Projeler",
-	"shell.showMore": "{{count}} tane daha göster",
+	"shell.showMore": "Daha fazla göster",
 	"shell.showLess": "Daha az göster",
 	"shell.showLessProjects": "Daha az proje göster",
 	"shell.showLessAgents": "Daha az aracı göster",
@@ -7275,5 +7275,6 @@
 	"studio.job.pen": "Kalem",
 	"studio.job.nextWriter": "Sıradaki {{name}}",
 	"studio.job.cancelConfirmTitle": "{{title}} iptal edilsin mi?",
-	"studio.job.cancelConfirmBody": "Bu işteki ekibi durdurur ve kalemi serbest bırakır."
+	"studio.job.cancelConfirmBody": "Bu işteki ekibi durdurur ve kalemi serbest bırakır.",
+	"shell.showMoreCount": "{{count}} tane daha göster"
 }

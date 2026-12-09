@@ -3193,7 +3193,7 @@
 	"shell.pinProject": "Закрепить проект",
 	"shell.unpinProject": "Открепить проект",
 	"shell.projects": "Проекты",
-	"shell.showMore": "Показать ещё {{count}}",
+	"shell.showMore": "Показать ещё",
 	"shell.showLess": "Показать меньше",
 	"shell.showLessProjects": "Показать меньше проектов",
 	"shell.showLessAgents": "Показать меньше агентов",
@@ -7743,5 +7743,6 @@
 	"studio.job.pen": "Перо",
 	"studio.job.nextWriter": "Далее {{name}}",
 	"studio.job.cancelConfirmTitle": "Отменить {{title}}?",
-	"studio.job.cancelConfirmBody": "Останавливает команду по этой задаче и освобождает перо."
+	"studio.job.cancelConfirmBody": "Останавливает команду по этой задаче и освобождает перо.",
+	"shell.showMoreCount": "Показать ещё {{count}}"
 }

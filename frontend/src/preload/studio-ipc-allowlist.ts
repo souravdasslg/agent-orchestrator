@@ -4,6 +4,7 @@
 // mutate or trigger main-window-only runtime state.
 
 import type { IpcRendererEvent } from "electron";
+import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import type { DaemonStatus } from "../shared/daemon-status";
 import type { UiSettings } from "../main/ui-settings";
 import { CREW_APPROVAL_SECRET_CHANNEL } from "../shared/crew-approval";
@@ -99,19 +100,19 @@ export function createStudioIpcGuard(ipc: StudioBridgeIpc): StudioBridgeIpc {
 	return {
 		invoke(channel: string, ...args: unknown[]) {
 			if (!ALLOWED_INVOKE_SET.has(channel)) {
-				return Promise.reject(new Error(`Studio pop-out IPC invoke channel not allowed: ${channel}`));
+				return Promise.reject(new AoError("STUDIO_POPOUT_IPC_DENIED", `Studio pop-out IPC invoke channel not allowed: ${channel}`));
 			}
 			return ipc.invoke(channel, ...args);
 		},
 		on(channel: string, listener: (event: IpcRendererEvent, ...args: unknown[]) => void) {
 			if (!ALLOWED_LISTEN_SET.has(channel)) {
-				throw new Error(`Studio pop-out IPC listen channel not allowed: ${channel}`);
+				throw new AoError("STUDIO_POPOUT_IPC_DENIED", `Studio pop-out IPC listen channel not allowed: ${channel}`);
 			}
 			ipc.on(channel, listener);
 		},
 		off(channel: string, listener: (event: IpcRendererEvent, ...args: unknown[]) => void) {
 			if (!ALLOWED_LISTEN_SET.has(channel)) {
-				throw new Error(`Studio pop-out IPC listen channel not allowed: ${channel}`);
+				throw new AoError("STUDIO_POPOUT_IPC_DENIED", `Studio pop-out IPC listen channel not allowed: ${channel}`);
 			}
 			ipc.off(channel, listener);
 		},
@@ -120,7 +121,7 @@ export function createStudioIpcGuard(ipc: StudioBridgeIpc): StudioBridgeIpc {
 
 const noop = () => undefined;
 const noopUnsub = () => () => undefined;
-const blocked = (name: string) => () => Promise.reject(new Error(`Studio pop-out blocked main-window-only IPC: ${name}`));
+const blocked = (name: string) => () => Promise.reject(new AoError("STUDIO_POPOUT_IPC_BLOCKED", `Studio pop-out blocked main-window-only IPC: ${name}`));
 
 /**
  * Scoped window.ao bridge exposed inside the popped-out Studio window.

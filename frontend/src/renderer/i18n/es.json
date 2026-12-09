@@ -2742,7 +2742,7 @@
 	"shell.orchestratorWithActivity": "Orquestador, {{activity}}",
 	"shell.pinned": "Fijados",
 	"shell.projects": "Proyectos",
-	"shell.showMore": "Mostrar {{count}} más",
+	"shell.showMore": "Mostrar más",
 	"shell.showLess": "Mostrar menos",
 	"shell.showLessProjects": "Mostrar menos proyectos",
 	"shell.showLessAgents": "Mostrar menos agentes",
@@ -7523,5 +7523,6 @@
 	"studio.job.pen": "Turno",
 	"studio.job.nextWriter": "{{name}} siguiente",
 	"studio.job.cancelConfirmTitle": "¿Cancelar {{title}}?",
-	"studio.job.cancelConfirmBody": "Detiene al equipo en este trabajo y libera el turno."
+	"studio.job.cancelConfirmBody": "Detiene al equipo en este trabajo y libera el turno.",
+	"shell.showMoreCount": "Mostrar {{count}} más"
 }
