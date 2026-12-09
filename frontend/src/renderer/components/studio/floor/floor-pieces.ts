@@ -12,11 +12,10 @@ import { PAPER } from "../../../lib/studio/floor-colors";
 import { fixed } from "../../../lib/studio/py-number";
 import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, faded, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
+	BOOK, CLIPBOARD, dash, faded, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { clamp01, easing } from "../../../lib/studio/floor-keyframes";
-import { fitText } from "../../../lib/studio/floor-fit";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import { type FloorIsland, type FloorModel, type FloorPerson, type FloorScreenRow, type FloorSticky, seatOrder, type StickyColumn } from "../../../lib/studio/floor-model";
 import { type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, rowOf } from "../../../lib/studio/floor-player";
@@ -358,7 +357,7 @@ function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, bef
 		const from = was?.get(sticky.taskId);
 		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
 		const k = moves ? ease(sticky.column === "done" ? before.done : before.doing) : 1;
-		stickies.push({ member, title: fitText(sticky.title, TEXT_FRAMES.sticky), column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined });
+		stickies.push({ member, title: sticky.title, column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined });
 	}
 	const most = Math.max(...Object.values(rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
@@ -383,13 +382,13 @@ function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, sh
 	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
 		return dash(ART, floor.screen.map((row): ScreenRow => ({
 			faces: facesOf(row.faces),
-			title: fitText(row.title, TEXT_FRAMES.roomyRow),
+			title: row.title,
 			steps: shipped.has(row.jobId) ? "shipped" : row.status === "running" ? row.steps : row.status === "awaiting_approval" ? "yes" : null,
 		})));
 	}
 	// The tight rows have no Shipped mark: a shipped job's steps all read done.
 	const steps = (row: FloorScreenRow) => (shipped.has(row.jobId) ? row.steps.map(() => "done" as const) : row.status === "running" ? row.steps : null);
-	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: fitText(row.title, TEXT_FRAMES.tightRow), steps: steps(row), placed: !row.faded })), floor.screenMore);
+	return tallDash(ART, floor.screen.map((row) => ({ faces: facesOf(row.faces), title: row.title, steps: steps(row), placed: !row.faded })), floor.screenMore);
 }
 
 /** The room's screen: the plan being drafted or waiting for your yes, and the approved plan while its crew walks out. */
@@ -400,13 +399,13 @@ function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: Re
 		const steps = (kicked.plan?.steps ?? []).flatMap((title) => {
 			const owner = stepAssignee(kicked, title);
 			const member = (owner ? byId.get(owner) : undefined) ?? captain;
-			return member ? [{ member, title: fitText(title, TEXT_FRAMES.roomStep) }] : [];
+			return member ? [{ member, title }] : [];
 		});
-		return roomSteps(ART, fitText(kicked.title, TEXT_FRAMES.stepsTitle), steps, { captain, rows, underway: !waiting?.has(kicked.id) });
+		return roomSteps(ART, kicked.title, steps, { captain, rows, underway: !waiting?.has(kicked.id) });
 	}
 	if (!floor.room) return "";
 	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);
-	return roomPlan(ART, fitText(job?.title ?? "", TEXT_FRAMES.planTitle), { drafting: floor.room.phase === "planning", captain });
+	return roomPlan(ART, job?.title ?? "", { drafting: floor.room.phase === "planning", captain });
 }
 
 /**

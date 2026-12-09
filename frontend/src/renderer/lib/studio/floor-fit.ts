@@ -21,7 +21,10 @@ export function textWidth(text: string, { px, weight }: Pick<TextFrame, "px" | "
 	const key = `${font}\n${text}`;
 	const known = widths.get(key);
 	if (known !== undefined) return known;
-	measurer ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+	if (measurer === undefined) {
+		const context = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+		measurer = typeof context?.measureText === "function" ? context : null;
+	}
 	if (!measurer) return undefined;
 	if (measurerFont !== font) {
 		measurer.font = font;
