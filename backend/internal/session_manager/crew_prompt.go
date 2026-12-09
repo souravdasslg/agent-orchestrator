@@ -33,6 +33,28 @@ type crewJobStore interface {
 // member. A session moved in from another machine arrives without a seat: its
 // crew is in that machine's database. A crew start whose seat can't be written
 // fails, so a member never forgets who it is at its first restore.
+func (m *Manager) isCrewReaderSession(ctx context.Context, rec domain.SessionRecord) bool {
+	if rec.ProjectID == "" {
+		return false
+	}
+	cs, ok := m.store.(crewStore)
+	if !ok {
+		return false
+	}
+	memberID, found, err := cs.CrewSeat(ctx, rec.ID)
+	if err != nil || !found || memberID == "" {
+		return false
+	}
+	saved, err := cs.CrewMembers(ctx, rec.ProjectID)
+	if err != nil {
+		return false
+	}
+	if member, ok := domain.CrewMemberByID(domain.CrewOrDefaults(saved), memberID); ok {
+		return member.Access == domain.CrewAccessReads
+	}
+	return false
+}
+
 func (m *Manager) recordCrewSeat(ctx context.Context, cfg ports.SpawnConfig, sessionID domain.SessionID) error {
 	store, ok := m.store.(crewStore)
 	if !ok || sessionID == "" {

@@ -293,6 +293,9 @@ func (m *Manager) launchChatController(ctx context.Context, in chatSpawn) (domai
 		controllerCommitted bool
 		completionErr       error
 	)
+	if in.cfg.ReadOnly && in.cfg.CrewMemberID != "" { // Fork addition (Crew): crew read-only posture
+		env["AO_CREW_READONLY"] = "1"
+	}
 	_, err = m.chat.StartChat(ctx, ChatStart{
 		SessionID:               id,
 		ProviderConversationID:  providerConversationID,
@@ -305,6 +308,7 @@ func (m *Manager) launchChatController(ctx context.Context, in chatSpawn) (domai
 		Model:                   agentConfig.Model,
 		Effort:                  agentConfig.Effort,
 		Permissions:             agentConfig.Permissions,
+		ReadOnly:                in.cfg.ReadOnly,
 		SystemPrompt:            in.systemPrompt,
 		ForkHandoffNote:         forkHandoffNote,
 		ForkFirstStart:          in.cfg.Fork != nil && in.cfg.Fork.PrepareChat != nil,
@@ -670,6 +674,10 @@ func (m *Manager) resumeChatController(
 	if err := m.versionMoveStage(ctx, rec.ID, domain.VersionMoveStarting); err != nil {
 		return RestoreResult{}, err
 	}
+	readOnly := m.isCrewReaderSession(ctx, rec) // Fork addition (Crew): preserve read-only posture on resume.
+	if readOnly {
+		env["AO_CREW_READONLY"] = "1"
+	}
 	_, err = m.chat.StartChat(ctx, ChatStart{
 		AwakeReconnectTarget:    awakeTarget,
 		ReconnectOnly:           reconnectOnly,
@@ -683,6 +691,7 @@ func (m *Manager) resumeChatController(
 		Model:                   agentConfig.Model,
 		Effort:                  agentConfig.Effort,
 		Permissions:             agentConfig.Permissions,
+		ReadOnly:                readOnly,
 		SystemPrompt:            systemPrompt,
 		AdditionalDirectories:   additionalDirectories,
 		MCPServers:              m.sessionMCPServers(ctx, rec.Harness, rec.ProjectID, launchPath, env),

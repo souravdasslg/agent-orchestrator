@@ -4,20 +4,24 @@
 INSERT INTO crew_jobs (
     id, project_id, title, input_text, input_links_json, phase, branch,
     plan_summary, plan_steps_json, pm_brief, approved_at,
-    agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    agent_msg_count, agent_msg_budget, latest_sequence,
+    owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+    created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
-       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
 FROM crew_jobs
 WHERE id = ?;
 
 -- name: ListCrewJobsByProject :many
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
-       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
 FROM crew_jobs
 WHERE project_id = ?
 ORDER BY created_at DESC, id DESC;
@@ -28,6 +32,27 @@ SET phase = ?,
     plan_summary = ?,
     plan_steps_json = ?,
     pm_brief = ?,
+    plan_splits_json = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobOwner :exec
+UPDATE crew_jobs
+SET owner_session_id = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobPen :exec
+UPDATE crew_jobs
+SET pen_member_id = ?,
+    pen_queue_json = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobPR :exec
+UPDATE crew_jobs
+SET pr_url = ?,
+    pr_number = ?,
     updated_at = ?
 WHERE id = ?;
 
@@ -55,26 +80,33 @@ WHERE id = ?;
 -- name: UpsertCrewJobSeat :exec
 INSERT INTO crew_job_seats (
     job_id, member_id, position, session_id, standby,
-    called_reason, done_note, completed_at, created_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    called_reason, done_note, completed_at,
+    split_branch, split_worktree_path, split_merged,
+    created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job_id, member_id) DO UPDATE SET
     position = excluded.position,
     session_id = COALESCE(excluded.session_id, crew_job_seats.session_id),
     standby = excluded.standby,
     called_reason = CASE WHEN excluded.called_reason <> '' THEN excluded.called_reason ELSE crew_job_seats.called_reason END,
     done_note = CASE WHEN excluded.done_note <> '' THEN excluded.done_note ELSE crew_job_seats.done_note END,
-    completed_at = CASE WHEN excluded.completed_at <> '' THEN excluded.completed_at ELSE crew_job_seats.completed_at END;
+    completed_at = CASE WHEN excluded.completed_at <> '' THEN excluded.completed_at ELSE crew_job_seats.completed_at END,
+    split_branch = CASE WHEN excluded.split_branch <> '' THEN excluded.split_branch ELSE crew_job_seats.split_branch END,
+    split_worktree_path = CASE WHEN excluded.split_worktree_path <> '' THEN excluded.split_worktree_path ELSE crew_job_seats.split_worktree_path END,
+    split_merged = CASE WHEN excluded.split_merged <> 0 THEN excluded.split_merged ELSE crew_job_seats.split_merged END;
 
 -- name: ListCrewJobSeats :many
 SELECT job_id, member_id, position, session_id, standby,
-       called_reason, done_note, completed_at, created_at
+       called_reason, done_note, completed_at, created_at,
+       split_branch, split_worktree_path, split_merged
 FROM crew_job_seats
 WHERE job_id = ?
 ORDER BY position ASC, created_at ASC;
 
 -- name: GetCrewJobSeatBySession :one
 SELECT job_id, member_id, position, session_id, standby,
-       called_reason, done_note, completed_at, created_at
+       called_reason, done_note, completed_at, created_at,
+       split_branch, split_worktree_path, split_merged
 FROM crew_job_seats
 WHERE session_id = ?;
 

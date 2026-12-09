@@ -43,6 +43,12 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 		if budget <= 0 {
 			budget = 120
 		}
+		penQueueJSON, _ := json.Marshal(nonNilPenQueue(job.PenQueue))
+		splitsJSON, _ := json.Marshal(nonNilPlanSplits(job.PlanSplits))
+		var ownerID sql.NullString
+		if job.OwnerSessionID != "" {
+			ownerID = sql.NullString{String: string(job.OwnerSessionID), Valid: true}
+		}
 		if err := q.InsertCrewJob(ctx, gen.InsertCrewJobParams{
 			ID:             job.ID,
 			ProjectID:      string(job.ProjectID),
@@ -58,6 +64,12 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 			AgentMsgCount:  int64(job.AgentMsgCount),
 			AgentMsgBudget: int64(budget),
 			LatestSequence: job.LatestSequence,
+			OwnerSessionID: ownerID,
+			PenMemberID:    job.Pen,
+			PenQueueJson:   string(penQueueJSON),
+			PRURL:          job.PRURL,
+			PRNumber:       int64(job.PRNumber),
+			PlanSplitsJson: string(splitsJSON),
 			CreatedAt:      formatCrewTime(job.CreatedAt),
 			UpdatedAt:      formatCrewTime(job.UpdatedAt),
 		}); err != nil {
@@ -146,6 +158,14 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 	for _, task := range tasks {
 		jobTasks = append(jobTasks, crewTaskFromGen(task))
 	}
+	var penQueue []domain.CrewPenQueueItem
+	if json.Unmarshal([]byte(row.PenQueueJson), &penQueue) != nil {
+		penQueue = nil
+	}
+	var planSplits []domain.CrewPlanSplit
+	if json.Unmarshal([]byte(row.PlanSplitsJson), &planSplits) != nil {
+		planSplits = nil
+	}
 	return domain.CrewJob{
 		ID:             row.ID,
 		ProjectID:      domain.ProjectID(row.ProjectID),
@@ -154,9 +174,15 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 		InputLinks:     nonNilLinks(links),
 		Phase:          domain.CrewJobPhase(row.Phase),
 		Branch:         row.Branch,
+		OwnerSessionID: domain.SessionID(row.OwnerSessionID.String),
 		Plan:           plan,
+		PlanSplits:     nonNilPlanSplits(planSplits),
 		Seats:          jobSeats,
 		Tasks:          jobTasks,
+		Pen:            row.PenMemberID,
+		PenQueue:       nonNilPenQueue(penQueue),
+		PRURL:          row.PRURL,
+		PRNumber:       int(row.PRNumber),
 		AgentMsgCount:  int(row.AgentMsgCount),
 		AgentMsgBudget: int(row.AgentMsgBudget),
 		LatestSequence: row.LatestSequence,
@@ -167,19 +193,21 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 
 // UpdateCrewJobPlan stores a submitted plan, sets phase to awaiting_approval,
 // and upserts any plan seats and tasks atomically.
-func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error {
+func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, splits []domain.CrewPlanSplit, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	return s.inTx(ctx, "update crew job plan "+jobID, func(q *gen.Queries) error {
 		stepsJSON, _ := json.Marshal(nonNilSlice(plan.Steps))
+		splitsJSON, _ := json.Marshal(nonNilPlanSplits(splits))
 		stamp := formatCrewTime(now)
 		if err := q.UpdateCrewJobPlan(ctx, gen.UpdateCrewJobPlanParams{
-			Phase:         string(phase),
-			PlanSummary:   plan.Summary,
-			PlanStepsJson: string(stepsJSON),
-			PmBrief:       plan.PMBrief,
-			UpdatedAt:     stamp,
-			ID:            jobID,
+			Phase:          string(phase),
+			PlanSummary:    plan.Summary,
+			PlanStepsJson:  string(stepsJSON),
+			PmBrief:        plan.PMBrief,
+			PlanSplitsJson: string(splitsJSON),
+			UpdatedAt:      stamp,
+			ID:             jobID,
 		}); err != nil {
 			return err
 		}
@@ -232,6 +260,46 @@ func (s *Store) UpdateCrewJobPhase(ctx context.Context, jobID string, phase doma
 	defer s.writeMu.Unlock()
 	return s.qw.UpdateCrewJobPhase(ctx, gen.UpdateCrewJobPhaseParams{
 		Phase:     string(phase),
+		UpdatedAt: formatCrewTime(now),
+		ID:        jobID,
+	})
+}
+
+// UpdateCrewJobOwner persists the shared-checkout owner session for a crew job.
+func (s *Store) UpdateCrewJobOwner(ctx context.Context, jobID string, owner domain.SessionID, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var ownerID sql.NullString
+	if owner != "" {
+		ownerID = sql.NullString{String: string(owner), Valid: true}
+	}
+	return s.qw.UpdateCrewJobOwner(ctx, gen.UpdateCrewJobOwnerParams{
+		OwnerSessionID: ownerID,
+		UpdatedAt:      formatCrewTime(now),
+		ID:             jobID,
+	})
+}
+
+// UpdateCrewJobPen persists the current pen holder and queued writer deliveries.
+func (s *Store) UpdateCrewJobPen(ctx context.Context, jobID, penMemberID string, queue []domain.CrewPenQueueItem, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	queueJSON, _ := json.Marshal(nonNilPenQueue(queue))
+	return s.qw.UpdateCrewJobPen(ctx, gen.UpdateCrewJobPenParams{
+		PenMemberID:  penMemberID,
+		PenQueueJson: string(queueJSON),
+		UpdatedAt:    formatCrewTime(now),
+		ID:           jobID,
+	})
+}
+
+// UpdateCrewJobPR persists the job's single pull request URL and number.
+func (s *Store) UpdateCrewJobPR(ctx context.Context, jobID, prURL string, prNumber int, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.UpdateCrewJobPR(ctx, gen.UpdateCrewJobPRParams{
+		PRURL:     prURL,
+		PRNumber:  int64(prNumber),
 		UpdatedAt: formatCrewTime(now),
 		ID:        jobID,
 	})
@@ -412,29 +480,39 @@ func toUpsertCrewJobSeatParams(jobID string, seat domain.CrewJobSeat, position i
 	if createdAt.IsZero() {
 		createdAt = time.Now().UTC()
 	}
+	var splitMerged int64
+	if seat.SplitMerged {
+		splitMerged = 1
+	}
 	return gen.UpsertCrewJobSeatParams{
-		JobID:        jobID,
-		MemberID:     seat.MemberID,
-		Position:     int64(position),
-		SessionID:    sessionID,
-		Standby:      standby,
-		CalledReason: seat.CalledReason,
-		DoneNote:     seat.DoneNote,
-		CompletedAt:  completedAt,
-		CreatedAt:    formatCrewTime(createdAt),
+		JobID:             jobID,
+		MemberID:          seat.MemberID,
+		Position:          int64(position),
+		SessionID:         sessionID,
+		Standby:           standby,
+		CalledReason:      seat.CalledReason,
+		DoneNote:          seat.DoneNote,
+		CompletedAt:       completedAt,
+		SplitBranch:       seat.SplitBranch,
+		SplitWorktreePath: seat.SplitWorktreePath,
+		SplitMerged:       splitMerged,
+		CreatedAt:         formatCrewTime(createdAt),
 	}
 }
 
 func crewJobSeatFromGen(row gen.CrewJobSeat) domain.CrewJobSeat {
 	seat := domain.CrewJobSeat{
-		JobID:        row.JobID,
-		MemberID:     row.MemberID,
-		Position:     int(row.Position),
-		SessionID:    domain.SessionID(row.SessionID.String),
-		Standby:      row.Standby != 0,
-		CalledReason: row.CalledReason,
-		DoneNote:     row.DoneNote,
-		CreatedAt:    parseCrewTime(row.CreatedAt),
+		JobID:             row.JobID,
+		MemberID:          row.MemberID,
+		Position:          int(row.Position),
+		SessionID:         domain.SessionID(row.SessionID.String),
+		Standby:           row.Standby != 0,
+		CalledReason:      row.CalledReason,
+		DoneNote:          row.DoneNote,
+		SplitBranch:       row.SplitBranch,
+		SplitWorktreePath: row.SplitWorktreePath,
+		SplitMerged:       row.SplitMerged != 0,
+		CreatedAt:         parseCrewTime(row.CreatedAt),
 	}
 	if t := parseCrewTime(row.CompletedAt); !t.IsZero() {
 		seat.CompletedAt = &t
@@ -483,6 +561,20 @@ func marshalCrewPlan(plan *domain.CrewPlan) (summary, stepsJSON, pmBrief, approv
 		approvedAt = formatCrewTime(*plan.ApprovedAt)
 	}
 	return plan.Summary, string(raw), plan.PMBrief, approvedAt
+}
+
+func nonNilPenQueue(items []domain.CrewPenQueueItem) []domain.CrewPenQueueItem {
+	if items == nil {
+		return []domain.CrewPenQueueItem{}
+	}
+	return items
+}
+
+func nonNilPlanSplits(items []domain.CrewPlanSplit) []domain.CrewPlanSplit {
+	if items == nil {
+		return []domain.CrewPlanSplit{}
+	}
+	return items
 }
 
 func nonNilLinks(in []domain.CrewLink) []domain.CrewLink {

@@ -55,6 +55,7 @@ func TestCrewJobsRoomTasksAndCDC(t *testing.T) {
 	planAt := now.Add(time.Minute)
 	if err := s.UpdateCrewJobPlan(ctx, "job-1", domain.CrewJobPhaseAwaitingApproval,
 		domain.CrewPlan{Summary: "Short plan", Steps: []string{"Palette", "Switch"}, PMBrief: "Keep contrast AA"},
+		nil,
 		[]domain.CrewJobSeat{
 			{MemberID: "designer", Position: 2, CreatedAt: planAt},
 			{MemberID: "reviewer", Position: 3, Standby: true, CreatedAt: planAt},

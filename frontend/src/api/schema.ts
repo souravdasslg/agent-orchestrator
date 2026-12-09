@@ -3370,6 +3370,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/crew/jobs/{jobId}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pass the shared-checkout pen to another writer on the job and drain its queued room turns */
+        post: operations["handoffCrewPen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/crew/jobs/{jobId}/plan": {
         parameters: {
             query?: never;
@@ -9586,12 +9603,16 @@ export interface components {
             input: components["schemas"]["ControllersCrewJobInputView"];
             /** Format: int64 */
             latestSequence: number;
+            ownerSessionId?: string;
             pen?: string;
             /** @enum {string} */
             phase: "planning" | "awaiting_approval" | "running" | "done" | "cancelled";
             plan?: components["schemas"]["ControllersCrewPlanView"];
+            prNumber?: number;
+            prUrl?: string;
             projectId: string;
             seats: components["schemas"]["ControllersCrewSeatView"][];
+            splits?: components["schemas"]["ControllersCrewSplitView"][];
             tasks: components["schemas"]["ControllersCrewTaskView"][];
             title: string;
             updatedAt: string;
@@ -9687,6 +9708,7 @@ export interface components {
             doing?: string;
             memberId: string;
             sessionId?: string;
+            splitBranch?: string;
             standby?: boolean;
             /** @enum {string} */
             state: "idle" | "working" | "waiting" | "needs_you" | "done" | "failed";
@@ -9701,6 +9723,11 @@ export interface components {
             jobId: string;
             memberId: string;
             projectId: string;
+        };
+        ControllersCrewSplitView: {
+            branch: string;
+            memberId: string;
+            merged: boolean;
         };
         ControllersCrewStatusMemberView: {
             look: string;
@@ -9734,6 +9761,11 @@ export interface components {
             sessionId: string;
             /** @description Web address that opens the new session in the Orchestrator app on a computer or phone, or offers to install it. */
             url?: string;
+        };
+        ControllersHandoffCrewPenRequest: {
+            note?: string;
+            taskId?: string;
+            toMemberId: string;
         };
         ControllersImportCrewMemberRequest: {
             /** @description The new member's colour and character; the app owns the palette. */
@@ -26462,6 +26494,89 @@ export interface operations {
             };
             /** @description Request Entity Too Large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    handoffCrewPen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControllersHandoffCrewPenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersCrewJobView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

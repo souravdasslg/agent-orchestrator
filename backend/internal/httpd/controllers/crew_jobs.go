@@ -243,6 +243,28 @@ func (c *CrewController) postRoom(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, status, crewRoomMessageView(res.Message, res.Suppressed))
 }
 
+func (c *CrewController) handoffPen(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/handoff")
+		return
+	}
+	var req HandoffCrewPenRequest
+	if !decodeCrewBody(w, r, &req, false) {
+		return
+	}
+	job, err := c.Svc.Handoff(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.HandoffInput{
+		ToMemberID:    req.ToMemberID,
+		TaskID:        req.TaskID,
+		Note:          req.Note,
+		CallerSession: domain.SessionID(caller.From(r.Context())),
+	})
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
 func (c *CrewController) upsertTask(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks")
@@ -305,13 +327,22 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 		plan = p
 	}
 	seats := make([]CrewSeatView, 0, len(job.Seats))
+	var splits []CrewSplitView
 	for _, seat := range job.Seats {
 		v := CrewSeatView{
-			MemberID:  seat.MemberID,
-			SessionID: string(seat.SessionID),
-			State:     seat.State,
-			Doing:     seat.Doing,
-			Standby:   seat.Standby,
+			MemberID:    seat.MemberID,
+			SessionID:   string(seat.SessionID),
+			State:       seat.State,
+			Doing:       seat.Doing,
+			Standby:     seat.Standby,
+			SplitBranch: seat.SplitBranch,
+		}
+		if seat.SplitBranch != "" {
+			splits = append(splits, CrewSplitView{
+				MemberID: seat.MemberID,
+				Branch:   seat.SplitBranch,
+				Merged:   seat.SplitMerged,
+			})
 		}
 		if seat.Waiting != nil {
 			v.Waiting = &CrewSeatWaitingView{
@@ -335,7 +366,11 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 		Seats:          seats,
 		Tasks:          tasks,
 		Branch:         job.Branch,
+		OwnerSessionID: string(job.OwnerSessionID),
 		Pen:            job.Pen,
+		PRURL:          job.PRURL,
+		PRNumber:       job.PRNumber,
+		Splits:         splits,
 		LatestSequence: job.LatestSequence,
 		CreatedAt:      job.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:      job.UpdatedAt.UTC().Format(time.RFC3339),

@@ -288,6 +288,7 @@ var legacyActorlessUserCLICommands = map[string]struct{}{
 	"ao crew say":        {},
 	"ao crew ask":        {},
 	"ao crew task":       {},
+	"ao crew handoff":    {},
 	"ao crew done":       {},
 	"ao crew decide":     {},
 	"ao crew change":     {},

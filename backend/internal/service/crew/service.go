@@ -33,7 +33,10 @@ type Store interface {
 	CreateCrewJob(ctx context.Context, job domain.CrewJob) error
 	GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, bool, error)
 	ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error)
-	UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error
+	UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, splits []domain.CrewPlanSplit, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error
+	UpdateCrewJobOwner(ctx context.Context, jobID string, owner domain.SessionID, now time.Time) error
+	UpdateCrewJobPen(ctx context.Context, jobID, penMemberID string, queue []domain.CrewPenQueueItem, now time.Time) error
+	UpdateCrewJobPR(ctx context.Context, jobID, prURL string, prNumber int, now time.Time) error
 	ApproveCrewJob(ctx context.Context, jobID string, approvedAt time.Time) error
 	UpdateCrewJobPhase(ctx context.Context, jobID string, phase domain.CrewJobPhase, now time.Time) error
 	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error

@@ -212,23 +212,7 @@ func (s *Service) deliverRoomMessage(
 		if !seated {
 			continue
 		}
-		// Standby member woken on first @mention: activate seat and spawn session.
-		if seat.SessionID == "" {
-			// Do not spawn non-Captain/PM writers before approval; wait for kickoff.
-			if job.Phase != domain.CrewJobPhaseRunning && targetID != domain.CrewCaptainID && targetID != "pm" {
-				continue
-			}
-			sessionID, err := s.spawnJobMember(ctx, projectID, job.ID, crew, targetID, seat.Position, deliveryText)
-			if err != nil || sessionID == "" {
-				continue
-			}
-			// Initial spawn already received deliveryText as its opening prompt.
-			continue
-		}
-		if s.relay == nil {
-			continue
-		}
-		_, _ = s.relay.RelaySessionChatTurn(ctx, seat.SessionID, deliveryText, msg.ID+":"+targetID, ports.MessageDeliveryOptions{
+		s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+targetID, ports.MessageDeliveryOptions{
 			SenderSessionID: string(senderSession),
 			SenderName:      senderName,
 			AuthoredByUser:  authoredByUser,

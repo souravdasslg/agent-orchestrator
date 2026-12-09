@@ -66,16 +66,30 @@ func TestCrewRoomMentionsStandbyWakeThrottleAndClosedJob(t *testing.T) {
 		t.Fatalf("suppressed repeat must not re-wake builder")
 	}
 
-	// @all wakes all active seated members except sender.
+	// @all delivers immediately to the pen holder (builder) and readers (pm), while queueing the second writer (qa) behind the pen.
+	var pmSess domain.SessionID
+	for _, s := range job.Seats {
+		if s.MemberID == "pm" {
+			pmSess = s.SessionID
+		}
+	}
 	beforeBuilder = relay.countFor(builderSess)
+	beforePM := relay.countFor(pmSess)
 	beforeQA = relay.countFor(qaSess)
 	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
 		Text: "@all status check", CallerSession: captainSess,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if relay.countFor(builderSess) != beforeBuilder+1 || relay.countFor(qaSess) != beforeQA+1 {
-		t.Fatalf("@all did not wake active seats: builder=%d qa=%d", relay.countFor(builderSess), relay.countFor(qaSess))
+	if relay.countFor(builderSess) != beforeBuilder+1 || relay.countFor(pmSess) != beforePM+1 || relay.countFor(qaSess) != beforeQA {
+		t.Fatalf("@all delivery mismatch: builder=%d pm=%d qa=%d", relay.countFor(builderSess), relay.countFor(pmSess), relay.countFor(qaSess))
+	}
+	updatedJob, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updatedJob.PenQueue) != 1 || updatedJob.PenQueue[0].MemberID != "qa" {
+		t.Fatalf("expected qa queued behind builder's pen, got %+v", updatedJob.PenQueue)
 	}
 
 	// Mentioning standby Reviewer spawns Reviewer once.

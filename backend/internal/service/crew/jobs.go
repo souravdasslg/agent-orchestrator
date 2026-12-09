@@ -38,6 +38,7 @@ type PlanInput struct {
 	PMBrief       string
 	Seats         []string
 	Standby       []string
+	Splits        []domain.CrewPlanSplit
 	Tasks         []PlanTaskInput
 	CallerSession domain.SessionID
 }
@@ -330,7 +331,7 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 		}
 	}
 
-	if err := s.store.UpdateCrewJobPlan(ctx, job.ID, domain.CrewJobPhaseAwaitingApproval, plan, seats, tasks, now); err != nil {
+	if err := s.store.UpdateCrewJobPlan(ctx, job.ID, domain.CrewJobPhaseAwaitingApproval, plan, input.Splits, seats, tasks, now); err != nil {
 		return domain.CrewJob{}, err
 	}
 
@@ -388,6 +389,24 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 		planBody = domain.FormatCrewPlanMessage(*job.Plan)
 	}
 	kickoffNote := fmt.Sprintf("The user approved the plan for job %q (id: %s).\n\n%s\n\nCoordinate in the crew room with `ao crew say`.", job.Title, job.ID, planBody)
+
+	// Assign the shared-checkout pen to the first active non-split writer in plan order.
+	splitSet := make(map[string]bool, len(job.PlanSplits))
+	for _, sp := range job.PlanSplits {
+		splitSet[sp.MemberID] = true
+	}
+	if job.Pen == "" {
+		for _, seat := range job.Seats {
+			if seat.Standby || splitSet[seat.MemberID] {
+				continue
+			}
+			if m, ok := domain.CrewMemberByID(crew, seat.MemberID); ok && m.Access == domain.CrewAccessWrites {
+				job.Pen = m.ID
+				_ = s.store.UpdateCrewJobPen(ctx, job.ID, m.ID, nil, now)
+				break
+			}
+		}
+	}
 
 	// Spawn active non-standby seated members that don't yet have a session; wake already-live ones.
 	for _, seat := range job.Seats {
@@ -494,6 +513,9 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 					CreatedAt:  now,
 				}, 1, 0)
 			}
+			if crew, listErr := s.List(ctx, projectID); listErr == nil {
+				s.releasePenAndDrain(ctx, projectID, job, crew, memberID)
+			}
 			return s.GetJob(ctx, projectID, job.ID)
 		}
 	}
@@ -572,8 +594,9 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 	lk.Lock()
 	defer lk.Unlock()
 
-	// Re-check under the seat lock so concurrent @mentions never double-spawn.
-	if job, found, err := s.store.GetCrewJob(ctx, jobID); err == nil && found {
+	var job domain.CrewJob
+	if loaded, found, err := s.store.GetCrewJob(ctx, jobID); err == nil && found {
+		job = loaded
 		for _, seat := range job.Seats {
 			if seat.MemberID == memberID && seat.SessionID != "" {
 				return seat.SessionID, nil
@@ -585,7 +608,8 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 	if !ok {
 		return "", apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
 	}
-	sess, _, _, err := s.sessions.Spawn(ctx, ports.SpawnConfig{
+
+	spawnCfg := ports.SpawnConfig{
 		ProjectID:           projectID,
 		Kind:                domain.KindWorker,
 		Harness:             member.Harness,
@@ -596,18 +620,48 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 		DisplayNameExplicit: true,
 		CrewMemberID:        member.ID,
 		CrewJobID:           jobID,
-	})
+		ReadOnly:            member.Access == domain.CrewAccessReads,
+	}
+
+	var splitBranch string
+	for _, sp := range job.PlanSplits {
+		if sp.MemberID == member.ID && strings.TrimSpace(sp.BranchSuffix) != "" {
+			splitBranch = job.Branch + "-" + strings.TrimSpace(sp.BranchSuffix)
+			break
+		}
+	}
+	isOwner := false
+	switch {
+	case member.ID == domain.CrewCaptainID && job.OwnerSessionID == "":
+		isOwner = true
+		spawnCfg.Branch = job.Branch
+	case splitBranch != "":
+		spawnCfg.BaseBranch = job.Branch
+		spawnCfg.Branch = splitBranch
+	case job.OwnerSessionID != "":
+		spawnCfg.JoinSession = job.OwnerSessionID
+	}
+
+	sess, _, _, err := s.sessions.Spawn(ctx, spawnCfg)
 	if err != nil {
 		return "", err
 	}
-	if err := s.store.UpsertCrewJobSeat(ctx, domain.CrewJobSeat{
-		JobID:     jobID,
-		MemberID:  member.ID,
-		Position:  position,
-		SessionID: sess.ID,
-		Standby:   false,
-		CreatedAt: s.now(),
-	}); err != nil {
+	if isOwner {
+		_ = s.store.UpdateCrewJobOwner(ctx, jobID, sess.ID, s.now())
+	}
+	seat := domain.CrewJobSeat{
+		JobID:       jobID,
+		MemberID:    member.ID,
+		Position:    position,
+		SessionID:   sess.ID,
+		Standby:     false,
+		SplitBranch: splitBranch,
+		CreatedAt:   s.now(),
+	}
+	if splitBranch != "" {
+		seat.SplitWorktreePath = sess.Metadata.WorkspacePath
+	}
+	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
 		return "", err
 	}
 	return sess.ID, nil

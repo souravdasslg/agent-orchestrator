@@ -9505,6 +9505,77 @@ paths:
         Captain or user
       tags:
       - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/handoff:
+    post:
+      operationId: handoffCrewPen
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersHandoffCrewPenRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Pass the shared-checkout pen to another writer on the job and drain
+        its queued room turns
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/plan:
     post:
       operationId: submitCrewPlan
@@ -28348,6 +28419,8 @@ components:
         latestSequence:
           format: int64
           type: integer
+        ownerSessionId:
+          type: string
         pen:
           type: string
         phase:
@@ -28360,11 +28433,19 @@ components:
           type: string
         plan:
           $ref: '#/components/schemas/ControllersCrewPlanView'
+        prNumber:
+          type: integer
+        prUrl:
+          type: string
         projectId:
           type: string
         seats:
           items:
             $ref: '#/components/schemas/ControllersCrewSeatView'
+          type: array
+        splits:
+          items:
+            $ref: '#/components/schemas/ControllersCrewSplitView'
           type: array
         tasks:
           items:
@@ -28646,6 +28727,8 @@ components:
           type: string
         sessionId:
           type: string
+        splitBranch:
+          type: string
         standby:
           type: boolean
         state:
@@ -28690,6 +28773,19 @@ components:
       - projectId
       - jobId
       - memberId
+      type: object
+    ControllersCrewSplitView:
+      properties:
+        branch:
+          type: string
+        memberId:
+          type: string
+        merged:
+          type: boolean
+      required:
+      - memberId
+      - branch
+      - merged
       type: object
     ControllersCrewStatusMemberView:
       properties:
@@ -28776,6 +28872,20 @@ components:
       required:
       - sessionId
       - displayName
+      type: object
+    ControllersHandoffCrewPenRequest:
+      properties:
+        note:
+          maxLength: 4000
+          type: string
+        taskId:
+          maxLength: 64
+          type: string
+        toMemberId:
+          maxLength: 64
+          type: string
+      required:
+      - toMemberId
       type: object
     ControllersImportCrewMemberRequest:
       properties:

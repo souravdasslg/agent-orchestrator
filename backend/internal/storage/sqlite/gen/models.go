@@ -517,18 +517,27 @@ type CrewJob struct {
 	LatestSequence int64
 	CreatedAt      string
 	UpdatedAt      string
+	OwnerSessionID sql.NullString
+	PenMemberID    string
+	PenQueueJson   string
+	PRURL          string
+	PRNumber       int64
+	PlanSplitsJson string
 }
 
 type CrewJobSeat struct {
-	JobID        string
-	MemberID     string
-	Position     int64
-	SessionID    sql.NullString
-	Standby      int64
-	CalledReason string
-	DoneNote     string
-	CompletedAt  string
-	CreatedAt    string
+	JobID             string
+	MemberID          string
+	Position          int64
+	SessionID         sql.NullString
+	Standby           int64
+	CalledReason      string
+	DoneNote          string
+	CompletedAt       string
+	CreatedAt         string
+	SplitBranch       string
+	SplitWorktreePath string
+	SplitMerged       int64
 }
 
 type CrewMember struct {

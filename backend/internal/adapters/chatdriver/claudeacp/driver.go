@@ -200,6 +200,9 @@ func New(plugin claudePlugin, log *slog.Logger, onAuthRejected func()) ports.Cha
 // rule names. Not "dontAsk": it would also refuse the review POST, and newer
 // adapters drop it from their mode list.
 func claudeReadOnlySession(cfg acpdriver.LaunchConfig) acpdriver.ReadOnlySession {
+	if cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
+		return crewReadOnlySession()
+	}
 	return acpdriver.ReadOnlySession{
 		Mode:             "default",
 		PermissionPolicy: reviewerPermissionPolicy(strings.TrimSpace(cfg.Env["AO_REVIEW_WORKER_SESSION_ID"])),
@@ -543,10 +546,14 @@ func claudeSessionMeta(cfg acpdriver.LaunchConfig) map[string]any {
 		options["strictMcpConfig"] = true
 		options["disallowedTools"] = []string{"mcp__*"}
 	} else if cfg.ReadOnly {
-		// The adapter passes these to Claude Code as --allowedTools and
-		// --disallowedTools; deny rules hold in every permission mode.
-		options["allowedTools"] = claudecode.ReviewerAllowedTools
-		options["disallowedTools"] = claudecode.ReviewerDisallowedTools
+		if cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
+			applyCrewReadOnlyOptions(options)
+		} else {
+			// The adapter passes these to Claude Code as --allowedTools and
+			// --disallowedTools; deny rules hold in every permission mode.
+			options["allowedTools"] = claudecode.ReviewerAllowedTools
+			options["disallowedTools"] = claudecode.ReviewerDisallowedTools
+		}
 	}
 	if len(options) > 0 {
 		claudeCode["options"] = options

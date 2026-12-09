@@ -94,17 +94,32 @@ type CrewSeatWait struct {
 	AfterMemberID string
 }
 
+// CrewPlanSplit names an opt-in parallel worktree proposed in the Captain's plan.
+type CrewPlanSplit struct {
+	MemberID     string `json:"memberId"`
+	BranchSuffix string `json:"branchSuffix"`
+}
+
+// CrewPenQueueItem is one queued room delivery waiting for the shared-checkout pen.
+type CrewPenQueueItem struct {
+	MemberID string `json:"memberId"`
+	Message  string `json:"message"`
+}
+
 // CrewJobSeat is one member's durable seat on a job.
 type CrewJobSeat struct {
-	JobID        string
-	MemberID     string
-	Position     int
-	SessionID    SessionID
-	Standby      bool
-	CalledReason string
-	DoneNote     string
-	CompletedAt  *time.Time
-	CreatedAt    time.Time
+	JobID             string
+	MemberID          string
+	Position          int
+	SessionID         SessionID
+	Standby           bool
+	CalledReason      string
+	DoneNote          string
+	CompletedAt       *time.Time
+	SplitBranch       string
+	SplitWorktreePath string
+	SplitMerged       bool
+	CreatedAt         time.Time
 	// Derived at read time; never stored in SQLite.
 	State   CrewSeatState
 	Waiting *CrewSeatWait
@@ -178,10 +193,15 @@ type CrewJob struct {
 	InputLinks     []CrewLink
 	Phase          CrewJobPhase
 	Branch         string
+	OwnerSessionID SessionID
 	Plan           *CrewPlan
+	PlanSplits     []CrewPlanSplit
 	Seats          []CrewJobSeat
 	Tasks          []CrewTask
 	Pen            string
+	PenQueue       []CrewPenQueueItem
+	PRURL          string
+	PRNumber       int
 	AgentMsgCount  int
 	AgentMsgBudget int
 	LatestSequence int64

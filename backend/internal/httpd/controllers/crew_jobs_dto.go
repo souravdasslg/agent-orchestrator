@@ -66,12 +66,20 @@ type CrewSeatWaitingView struct {
 
 // CrewSeatView is one member's derived live seat state on a job.
 type CrewSeatView struct {
-	MemberID  string               `json:"memberId"`
-	SessionID string               `json:"sessionId,omitempty"`
-	State     domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
-	Waiting   *CrewSeatWaitingView `json:"waiting,omitempty"`
-	Doing     string               `json:"doing,omitempty"`
-	Standby   bool                 `json:"standby,omitempty"`
+	MemberID    string               `json:"memberId"`
+	SessionID   string               `json:"sessionId,omitempty"`
+	State       domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
+	Waiting     *CrewSeatWaitingView `json:"waiting,omitempty"`
+	Doing       string               `json:"doing,omitempty"`
+	Standby     bool                 `json:"standby,omitempty"`
+	SplitBranch string               `json:"splitBranch,omitempty"`
+}
+
+// CrewSplitView describes one opt-in parallel split worktree on a job.
+type CrewSplitView struct {
+	MemberID string `json:"memberId"`
+	Branch   string `json:"branch"`
+	Merged   bool   `json:"merged"`
 }
 
 // CrewTaskView is one item on a job's shared task list.
@@ -95,7 +103,11 @@ type CrewJobView struct {
 	Seats          []CrewSeatView      `json:"seats"`
 	Tasks          []CrewTaskView      `json:"tasks"`
 	Branch         string              `json:"branch"`
+	OwnerSessionID string              `json:"ownerSessionId,omitempty"`
 	Pen            string              `json:"pen,omitempty"`
+	PRURL          string              `json:"prUrl,omitempty"`
+	PRNumber       int                 `json:"prNumber,omitempty"`
+	Splits         []CrewSplitView     `json:"splits,omitempty"`
 	LatestSequence int64               `json:"latestSequence"`
 	CreatedAt      string              `json:"createdAt"`
 	UpdatedAt      string              `json:"updatedAt"`
@@ -125,6 +137,13 @@ type SubmitCrewPlanRequest struct {
 	Seats   []string                    `json:"seats,omitempty" maxItems:"24"`
 	Standby []string                    `json:"standby,omitempty" maxItems:"24"`
 	Tasks   []SubmitCrewPlanTaskRequest `json:"tasks,omitempty" maxItems:"24"`
+}
+
+// HandoffCrewPenRequest passes the shared-checkout pen to another writer.
+type HandoffCrewPenRequest struct {
+	ToMemberID string `json:"toMemberId" maxLength:"64"`
+	TaskID     string `json:"taskId,omitempty" maxLength:"64"`
+	Note       string `json:"note,omitempty" maxLength:"4000"`
 }
 
 // FinishCrewJobRequest marks a member's seat or the whole job finished.

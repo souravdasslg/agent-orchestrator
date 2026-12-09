@@ -60,6 +60,15 @@ func deriveSeatState(job domain.CrewJob, seat domain.CrewJobSeat, rec domain.Ses
 		return domain.CrewSeatIdle, nil
 	}
 
+	// Writer queued behind the current pen holder waits for the pen.
+	if job.Phase == domain.CrewJobPhaseRunning && job.Pen != "" && job.Pen != seat.MemberID {
+		for _, item := range job.PenQueue {
+			if item.MemberID == seat.MemberID {
+				return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitPen, AfterMemberID: job.Pen}
+			}
+		}
+	}
+
 	// Derive from real session record.
 	if rec.ProvisionState == domain.SessionProvisionFailed {
 		return domain.CrewSeatFailed, nil

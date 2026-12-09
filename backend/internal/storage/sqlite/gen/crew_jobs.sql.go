@@ -13,7 +13,8 @@ import (
 const getCrewJob = `-- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
-       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
 FROM crew_jobs
 WHERE id = ?
 `
@@ -38,13 +39,20 @@ func (q *Queries) GetCrewJob(ctx context.Context, id string) (CrewJob, error) {
 		&i.LatestSequence,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerSessionID,
+		&i.PenMemberID,
+		&i.PenQueueJson,
+		&i.PRURL,
+		&i.PRNumber,
+		&i.PlanSplitsJson,
 	)
 	return i, err
 }
 
 const getCrewJobSeatBySession = `-- name: GetCrewJobSeatBySession :one
 SELECT job_id, member_id, position, session_id, standby,
-       called_reason, done_note, completed_at, created_at
+       called_reason, done_note, completed_at, created_at,
+       split_branch, split_worktree_path, split_merged
 FROM crew_job_seats
 WHERE session_id = ?
 `
@@ -62,6 +70,9 @@ func (q *Queries) GetCrewJobSeatBySession(ctx context.Context, sessionID sql.Nul
 		&i.DoneNote,
 		&i.CompletedAt,
 		&i.CreatedAt,
+		&i.SplitBranch,
+		&i.SplitWorktreePath,
+		&i.SplitMerged,
 	)
 	return i, err
 }
@@ -118,8 +129,10 @@ const insertCrewJob = `-- name: InsertCrewJob :exec
 INSERT INTO crew_jobs (
     id, project_id, title, input_text, input_links_json, phase, branch,
     plan_summary, plan_steps_json, pm_brief, approved_at,
-    agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    agent_msg_count, agent_msg_budget, latest_sequence,
+    owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+    created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCrewJobParams struct {
@@ -137,6 +150,12 @@ type InsertCrewJobParams struct {
 	AgentMsgCount  int64
 	AgentMsgBudget int64
 	LatestSequence int64
+	OwnerSessionID sql.NullString
+	PenMemberID    string
+	PenQueueJson   string
+	PRURL          string
+	PRNumber       int64
+	PlanSplitsJson string
 	CreatedAt      string
 	UpdatedAt      string
 }
@@ -158,6 +177,12 @@ func (q *Queries) InsertCrewJob(ctx context.Context, arg InsertCrewJobParams) er
 		arg.AgentMsgCount,
 		arg.AgentMsgBudget,
 		arg.LatestSequence,
+		arg.OwnerSessionID,
+		arg.PenMemberID,
+		arg.PenQueueJson,
+		arg.PRURL,
+		arg.PRNumber,
+		arg.PlanSplitsJson,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -204,7 +229,8 @@ func (q *Queries) InsertCrewMessage(ctx context.Context, arg InsertCrewMessagePa
 
 const listCrewJobSeats = `-- name: ListCrewJobSeats :many
 SELECT job_id, member_id, position, session_id, standby,
-       called_reason, done_note, completed_at, created_at
+       called_reason, done_note, completed_at, created_at,
+       split_branch, split_worktree_path, split_merged
 FROM crew_job_seats
 WHERE job_id = ?
 ORDER BY position ASC, created_at ASC
@@ -229,6 +255,9 @@ func (q *Queries) ListCrewJobSeats(ctx context.Context, jobID string) ([]CrewJob
 			&i.DoneNote,
 			&i.CompletedAt,
 			&i.CreatedAt,
+			&i.SplitBranch,
+			&i.SplitWorktreePath,
+			&i.SplitMerged,
 		); err != nil {
 			return nil, err
 		}
@@ -246,7 +275,8 @@ func (q *Queries) ListCrewJobSeats(ctx context.Context, jobID string) ([]CrewJob
 const listCrewJobsByProject = `-- name: ListCrewJobsByProject :many
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
-       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
 FROM crew_jobs
 WHERE project_id = ?
 ORDER BY created_at DESC, id DESC
@@ -278,6 +308,12 @@ func (q *Queries) ListCrewJobsByProject(ctx context.Context, projectID string) (
 			&i.LatestSequence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OwnerSessionID,
+			&i.PenMemberID,
+			&i.PenQueueJson,
+			&i.PRURL,
+			&i.PRNumber,
+			&i.PlanSplitsJson,
 		); err != nil {
 			return nil, err
 		}
@@ -512,6 +548,74 @@ func (q *Queries) UpdateCrewJobMessageCounters(ctx context.Context, arg UpdateCr
 	return err
 }
 
+const updateCrewJobOwner = `-- name: UpdateCrewJobOwner :exec
+UPDATE crew_jobs
+SET owner_session_id = ?,
+    updated_at = ?
+WHERE id = ?
+`
+
+type UpdateCrewJobOwnerParams struct {
+	OwnerSessionID sql.NullString
+	UpdatedAt      string
+	ID             string
+}
+
+func (q *Queries) UpdateCrewJobOwner(ctx context.Context, arg UpdateCrewJobOwnerParams) error {
+	_, err := q.db.ExecContext(ctx, updateCrewJobOwner, arg.OwnerSessionID, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const updateCrewJobPR = `-- name: UpdateCrewJobPR :exec
+UPDATE crew_jobs
+SET pr_url = ?,
+    pr_number = ?,
+    updated_at = ?
+WHERE id = ?
+`
+
+type UpdateCrewJobPRParams struct {
+	PRURL     string
+	PRNumber  int64
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) UpdateCrewJobPR(ctx context.Context, arg UpdateCrewJobPRParams) error {
+	_, err := q.db.ExecContext(ctx, updateCrewJobPR,
+		arg.PRURL,
+		arg.PRNumber,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateCrewJobPen = `-- name: UpdateCrewJobPen :exec
+UPDATE crew_jobs
+SET pen_member_id = ?,
+    pen_queue_json = ?,
+    updated_at = ?
+WHERE id = ?
+`
+
+type UpdateCrewJobPenParams struct {
+	PenMemberID  string
+	PenQueueJson string
+	UpdatedAt    string
+	ID           string
+}
+
+func (q *Queries) UpdateCrewJobPen(ctx context.Context, arg UpdateCrewJobPenParams) error {
+	_, err := q.db.ExecContext(ctx, updateCrewJobPen,
+		arg.PenMemberID,
+		arg.PenQueueJson,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const updateCrewJobPhase = `-- name: UpdateCrewJobPhase :exec
 UPDATE crew_jobs
 SET phase = ?,
@@ -536,17 +640,19 @@ SET phase = ?,
     plan_summary = ?,
     plan_steps_json = ?,
     pm_brief = ?,
+    plan_splits_json = ?,
     updated_at = ?
 WHERE id = ?
 `
 
 type UpdateCrewJobPlanParams struct {
-	Phase         string
-	PlanSummary   string
-	PlanStepsJson string
-	PmBrief       string
-	UpdatedAt     string
-	ID            string
+	Phase          string
+	PlanSummary    string
+	PlanStepsJson  string
+	PmBrief        string
+	PlanSplitsJson string
+	UpdatedAt      string
+	ID             string
 }
 
 func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanParams) error {
@@ -555,6 +661,7 @@ func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanPa
 		arg.PlanSummary,
 		arg.PlanStepsJson,
 		arg.PmBrief,
+		arg.PlanSplitsJson,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -564,27 +671,35 @@ func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanPa
 const upsertCrewJobSeat = `-- name: UpsertCrewJobSeat :exec
 INSERT INTO crew_job_seats (
     job_id, member_id, position, session_id, standby,
-    called_reason, done_note, completed_at, created_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    called_reason, done_note, completed_at,
+    split_branch, split_worktree_path, split_merged,
+    created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job_id, member_id) DO UPDATE SET
     position = excluded.position,
     session_id = COALESCE(excluded.session_id, crew_job_seats.session_id),
     standby = excluded.standby,
     called_reason = CASE WHEN excluded.called_reason <> '' THEN excluded.called_reason ELSE crew_job_seats.called_reason END,
     done_note = CASE WHEN excluded.done_note <> '' THEN excluded.done_note ELSE crew_job_seats.done_note END,
-    completed_at = CASE WHEN excluded.completed_at <> '' THEN excluded.completed_at ELSE crew_job_seats.completed_at END
+    completed_at = CASE WHEN excluded.completed_at <> '' THEN excluded.completed_at ELSE crew_job_seats.completed_at END,
+    split_branch = CASE WHEN excluded.split_branch <> '' THEN excluded.split_branch ELSE crew_job_seats.split_branch END,
+    split_worktree_path = CASE WHEN excluded.split_worktree_path <> '' THEN excluded.split_worktree_path ELSE crew_job_seats.split_worktree_path END,
+    split_merged = CASE WHEN excluded.split_merged <> 0 THEN excluded.split_merged ELSE crew_job_seats.split_merged END
 `
 
 type UpsertCrewJobSeatParams struct {
-	JobID        string
-	MemberID     string
-	Position     int64
-	SessionID    sql.NullString
-	Standby      int64
-	CalledReason string
-	DoneNote     string
-	CompletedAt  string
-	CreatedAt    string
+	JobID             string
+	MemberID          string
+	Position          int64
+	SessionID         sql.NullString
+	Standby           int64
+	CalledReason      string
+	DoneNote          string
+	CompletedAt       string
+	SplitBranch       string
+	SplitWorktreePath string
+	SplitMerged       int64
+	CreatedAt         string
 }
 
 func (q *Queries) UpsertCrewJobSeat(ctx context.Context, arg UpsertCrewJobSeatParams) error {
@@ -597,6 +712,9 @@ func (q *Queries) UpsertCrewJobSeat(ctx context.Context, arg UpsertCrewJobSeatPa
 		arg.CalledReason,
 		arg.DoneNote,
 		arg.CompletedAt,
+		arg.SplitBranch,
+		arg.SplitWorktreePath,
+		arg.SplitMerged,
 		arg.CreatedAt,
 	)
 	return err

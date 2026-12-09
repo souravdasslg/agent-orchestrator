@@ -102,6 +102,13 @@ func crewOperations() []operation {
 			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
 		},
 		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/handoff", id: "handoffCrewPen", tag: "projects",
+			summary:    "Pass the shared-checkout pen to another writer on the job and drain its queued room turns",
+			pathParams: job,
+			reqBody:    controllers.HandoffCrewPenRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/done", id: "finishCrewJob", tag: "projects",
 			summary:         "Mark a member's seat done, or close the whole job when called by the Captain or user",
 			pathParams:      job,
