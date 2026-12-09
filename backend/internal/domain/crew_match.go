@@ -13,11 +13,16 @@ var crewWordHintCache sync.Map
 
 func cachedCrewWordPattern(hint string) *regexp.Regexp {
 	if cached, ok := crewWordHintCache.Load(hint); ok {
-		return cached.(*regexp.Regexp)
+		if re, ok := cached.(*regexp.Regexp); ok {
+			return re
+		}
 	}
 	compiled := regexp.MustCompile(`(^|[^a-z0-9])` + regexp.QuoteMeta(hint) + `(s|es|ed|ing)?([^a-z0-9]|$)`)
 	actual, _ := crewWordHintCache.LoadOrStore(hint, compiled)
-	return actual.(*regexp.Regexp)
+	if re, ok := actual.(*regexp.Regexp); ok {
+		return re
+	}
+	return compiled
 }
 
 // CrewCall is one roster member pre-selected by a request's text or links.

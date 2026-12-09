@@ -271,6 +271,8 @@ func (s *Service) requireCaptainOrUser(ctx context.Context, jobID string, caller
 	return nil
 }
 
+// SubmitPlan stores the Captain's plan, creates its tasks and planned seats,
+// posts the self-contained numbered plan message, and moves the job to awaiting_approval.
 func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input PlanInput) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {

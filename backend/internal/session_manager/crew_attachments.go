@@ -19,7 +19,10 @@ func (m *Manager) writeCrewSpawnAttachments(ctx context.Context, id domain.Sessi
 		return nil, false, nil
 	}
 	rec, ok, err := m.store.GetSession(ctx, id)
-	if err != nil || !ok || !m.isSharedWorkspaceSession(ctx, rec) {
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // fall back to default attachment path on lookup error
+	}
+	if !ok || !m.isSharedWorkspaceSession(ctx, rec) {
 		return nil, false, nil
 	}
 	dir := attachmentstore.WorkspaceDirFor(id, true)
