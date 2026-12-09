@@ -213,7 +213,7 @@ func (m *Manager) completeAsyncChatSpawn(ctx context.Context, in asyncChatSpawn)
 	m.logAsyncChatSpawnStage(id, "workspace_create", stageStarted)
 	progress.complete(ctx, domain.SessionProvisionStepWorktree)
 	stageStarted = time.Now()
-	if !reusePublishedWorkspace || slices.Contains(plan, domain.SessionProvisionStepSetup) {
+	if in.cfg.JoinSession == "" && (!reusePublishedWorkspace || slices.Contains(plan, domain.SessionProvisionStepSetup)) { // Fork addition (Crew)
 		provisioned := BeginSpawnStep(ctx, SpawnStepSetup)
 		err := m.provisionSpawnWorkspace(ctx, in.project, id, ws.Path, in.attribution)
 		provisioned(err)
@@ -310,7 +310,9 @@ func (m *Manager) completeAsyncChatSpawn(ctx context.Context, in asyncChatSpawn)
 		return
 	}
 	m.logAsyncChatSpawnStage(id, "queue_drain", stageStarted)
-	taskName, cancelNaming = m.startTaskNaming(in.cfg, in.record, in.project.Config)
+	if in.cfg.JoinSession == "" { // Fork addition (Crew): joined sessions keep the owner's branch name.
+		taskName, cancelNaming = m.startTaskNaming(in.cfg, in.record, in.project.Config)
+	}
 	stageStarted = time.Now()
 	if _, err := m.setProvisionState(ctx, id, domain.SessionProvisionReady, ""); err != nil {
 		m.failAsyncChatSpawn(ctx, id, err)

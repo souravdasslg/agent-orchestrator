@@ -1273,6 +1273,11 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	if cfg.Harness == "" {
 		return domain.SessionRecord{}, 0, 0, errors.Errorf("spawn: %w: configure project %s.agent or pass --harness", ErrMissingHarness, roleConfigName(cfg.Kind))
 	}
+	if cfg.JoinSession != "" { // Fork addition (Crew): validate shared-checkout join before seed row creation.
+		if _, err := m.validateCrewJoin(ctx, project, cfg); err != nil {
+			return domain.SessionRecord{}, 0, 0, err
+		}
+	}
 	releaseHarness, err := m.beginHarnessUse(cfg.Harness)
 	if err != nil {
 		return domain.SessionRecord{}, 0, 0, errors.Errorf("spawn: %w", err)
@@ -1615,7 +1620,9 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		}
 	}()
 	if !asyncChat {
-		taskName, cancelNaming = m.startTaskNaming(cfg, rec, project.Config)
+		if cfg.JoinSession == "" { // Fork addition (Crew): joined sessions keep the owner's branch name.
+			taskName, cancelNaming = m.startTaskNaming(cfg, rec, project.Config)
+		}
 		releaseWorkspaceGate := sync.OnceFunc(m.acquireWorkspaceGate(cfg.ProjectID))
 		ctx = context.WithValue(ctx, spawnWorkspaceGateKey{}, releaseWorkspaceGate)
 		defer releaseWorkspaceGate()
@@ -1699,12 +1706,14 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	// Per-project workspace provisioning: symlink shared files, copy the files
 	// .worktreeinclude names, then run any post-create commands (e.g.
 	// `pnpm install`) before the agent launches.
-	provisioned := BeginSpawnStep(ctx, SpawnStepSetup)
-	err = m.provisionSpawnWorkspace(ctx, project, id, ws.Path, spawnAttr)
-	provisioned(err)
-	if err != nil {
-		m.rollbackSeedSpawnWorkspace(ctx, rec, ws, workspaceProject, false, false)
-		return domain.SessionRecord{}, 0, 0, wrapSpawnStage(id, ErrWorkspaceProvision, err)
+	if cfg.JoinSession == "" { // Fork addition (Crew): joined sessions reuse the already-provisioned worktree.
+		provisioned := BeginSpawnStep(ctx, SpawnStepSetup)
+		err = m.provisionSpawnWorkspace(ctx, project, id, ws.Path, spawnAttr)
+		provisioned(err)
+		if err != nil {
+			m.rollbackSeedSpawnWorkspace(ctx, rec, ws, workspaceProject, false, false)
+			return domain.SessionRecord{}, 0, 0, wrapSpawnStage(id, ErrWorkspaceProvision, err)
+		}
 	}
 
 	// CLI agents receive the prompt as text and cannot consume inline binary
@@ -2697,6 +2706,9 @@ func (m *Manager) createSessionWorkspaceAt(ctx context.Context, project domain.P
 	projectKind := project.Kind.WithDefault()
 	if cfg.ProjectID == "" {
 		projectKind = domain.ProjectKindScratch
+	}
+	if cfg.JoinSession != "" { // Fork addition (Crew): share owner's existing worktree & branch.
+		return m.crewAttach(ctx, project, cfg, id)
 	}
 	if projectKind != domain.ProjectKindWorkspace {
 		baseBranch := project.Config.WorktreeBaseBranch()

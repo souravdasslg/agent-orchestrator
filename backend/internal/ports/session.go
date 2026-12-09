@@ -126,9 +126,10 @@ type SpawnConfig struct {
 	// instead of starting a new conversation.
 	Transfer *SpawnTransfer
 	// Fork addition (Crew): the member of the project's crew this session is,
-	// and the crew job it belongs to when started for a job.
+	// the crew job it belongs to, and optional shared-checkout join target.
 	CrewMemberID string
 	CrewJobID    string
+	JoinSession  domain.SessionID
 	// FastMode and AutoCompactWindow are a Chat session's starting Fast mode
 	// and auto-compaction ("200k", "500k", "1m" or "off"), saved with its new
 	// conversation. They are chat settings, not launch options: a spawn that

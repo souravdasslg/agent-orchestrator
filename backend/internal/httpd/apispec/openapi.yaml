@@ -37633,6 +37633,9 @@ components:
           type: string
         issueId:
           type: string
+        joinSession:
+          maxLength: 128
+          type: string
         kind:
           enum:
           - worker

@@ -743,6 +743,8 @@ type SpawnSessionRequest struct {
 	// BaseBranch starts the session's branch from this branch instead of the
 	// project's default, to stack its work on another pull request.
 	BaseBranch string `json:"baseBranch,omitempty" maxLength:"255"`
+	// JoinSession attaches this session to an existing live session's shared single-repo git worktree (Crew).
+	JoinSession domain.SessionID `json:"joinSession,omitempty" maxLength:"128"`
 	// Mode picks the conversation controller: chat talks to the agent over a
 	// structured connection, tui opens the agent's native terminal interface.
 	// Omitted resolves to the daemon-owned preference, which defaults to Chat for
