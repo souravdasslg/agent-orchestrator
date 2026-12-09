@@ -73,6 +73,11 @@ func newCrewCommand(ctx *commandContext) *cobra.Command {
 		newCrewListRecordsCommand(ctx, "changes", "change", "List project changes (C-n)"),
 		newCrewListRecordsCommand(ctx, "features", "feature", "List project features (F-n)"),
 		newCrewExportCommand(ctx),
+		newCrewRulesCommand(ctx),
+		newCrewContextCommand(ctx),
+		newCrewMemoryCommand(ctx),
+		newCrewRememberCommand(ctx),
+		newCrewCopyCommand(ctx),
 	)
 	return cmd
 }

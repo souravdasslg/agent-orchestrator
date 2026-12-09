@@ -53,4 +53,40 @@ func TestE2E_CrewListOnAFreshProject(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("expected `ao crew job approve` to exit non-zero")
 	}
+
+	// Verify crew rules, remember, memory, and copy on the real daemon binary.
+	out, code = e.run(t, "crew", "rules", "--project", "crewdemo")
+	if code != 0 {
+		t.Fatalf("crew rules: exit %d\n%s", code, out)
+	}
+	out, code = e.run(t, "crew", "remember", "--project", "crewdemo", "--from", "D-1", "Run tests with --runInBand")
+	if code != 0 {
+		t.Fatalf("crew remember: exit %d\n%s", code, out)
+	}
+	mustContain(t, out, "M-1")
+
+	out, code = e.run(t, "crew", "memory", "--project", "crewdemo")
+	if code != 0 {
+		t.Fatalf("crew memory: exit %d\n%s", code, out)
+	}
+	mustContain(t, out, "M-1")
+	mustContain(t, out, "Run tests with --runInBand")
+
+	repo2 := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.name=Dev", "-c", "user.email=dev@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "init"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", repo2}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if out, code := e.run(t, "project", "add", "--path", repo2, "--id", "crewdemo2", "--default-branch", "main"); code != 0 {
+		t.Fatalf("project add crewdemo2: exit %d\n%s", code, out)
+	}
+	out, code = e.run(t, "crew", "copy", "--project", "crewdemo2", "--from", "crewdemo", "--members", "--rules", "--context")
+	if code != 0 {
+		t.Fatalf("crew copy: exit %d\n%s", code, out)
+	}
+	mustContain(t, out, "copied")
 }
