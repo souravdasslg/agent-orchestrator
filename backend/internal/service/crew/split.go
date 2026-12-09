@@ -52,17 +52,12 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 		}
 	}
 
-	worktreePath := ""
-	if job.OwnerSessionID != "" {
-		if rec, ok, err := s.store.GetSession(ctx, job.OwnerSessionID); err == nil && ok {
-			worktreePath = strings.TrimSpace(rec.Metadata.WorkspacePath)
-		}
-	}
+	worktreePath := s.jobWorktreePath(ctx, job)
 	if worktreePath == "" {
 		return MergeSplitsResult{}, apierr.Conflict("CREW_NO_WORKSPACE", "Job has no shared worktree path to merge into", nil)
 	}
 
-	dirty, err := (defaultPRRunner{}).IsWorktreeDirty(ctx, worktreePath)
+	dirty, err := s.isWorktreeDirty(ctx, worktreePath)
 	if err != nil {
 		return MergeSplitsResult{}, errors.Errorf("check worktree before merge-splits: %w", err)
 	}

@@ -5,7 +5,6 @@ package usage
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -28,18 +27,5 @@ func (c *Collector) workspaceHasMultipleLiveSessions(ctx context.Context, sessio
 	if err != nil {
 		return false
 	}
-	want := filepath.Clean(ws)
-	live := 0
-	for _, s := range sessions {
-		if s.IsTerminated || s.Metadata.WorkspacePath == "" {
-			continue
-		}
-		if filepath.Clean(s.Metadata.WorkspacePath) == want {
-			live++
-			if live > 1 {
-				return true
-			}
-		}
-	}
-	return false
+	return domain.WorkspaceSharedByOtherLiveSession(sessions, session.ID, ws)
 }

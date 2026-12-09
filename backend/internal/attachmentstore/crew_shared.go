@@ -80,6 +80,30 @@ func (s *Store) PutSourceScoped(ctx context.Context, id domain.SessionID, worksp
 	return nil
 }
 
+// openScopedAttachmentsRoot traverses workspacePath/.ao/attachments/<id>
+// safely using os.OpenRoot, returning (nil, nil) if any segment does not exist.
+func openScopedAttachmentsRoot(ctx context.Context, workspacePath string, id domain.SessionID) (*os.Root, error) {
+	cur, err := os.OpenRoot(workspacePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errors.Errorf("open workspace root: %w", err)
+	}
+	for _, segment := range []string{".ao", "attachments", string(id)} {
+		next, childErr := openChildDir(ctx, cur, segment, false, 0)
+		_ = cur.Close()
+		if errors.Is(childErr, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if childErr != nil {
+			return nil, errors.Errorf("open workspace %s directory: %w", segment, childErr)
+		}
+		cur = next
+	}
+	return cur, nil
+}
+
 // ImportWorkspaceScoped imports only `.ao/attachments/<id>/` when shared is
 // true, leaving teammates' files untouched.
 func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, workspacePath string, shared bool) error {
@@ -95,36 +119,9 @@ func (s *Store) ImportWorkspaceScoped(ctx context.Context, id domain.SessionID, 
 	if strings.TrimSpace(workspacePath) == "" {
 		return errors.New("attachment workspace path is empty")
 	}
-	workspaceRoot, err := os.OpenRoot(workspacePath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return errors.Errorf("open workspace root: %w", err)
-	}
-	defer func() { _ = workspaceRoot.Close() }()
-	aoRoot, err := openChildDir(ctx, workspaceRoot, ".ao", false, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return errors.Errorf("open workspace .ao directory: %w", err)
-	}
-	defer func() { _ = aoRoot.Close() }()
-	attRoot, err := openChildDir(ctx, aoRoot, "attachments", false, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return errors.Errorf("open workspace attachments: %w", err)
-	}
-	defer func() { _ = attRoot.Close() }()
-	sourceRoot, err := openChildDir(ctx, attRoot, string(id), false, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return errors.Errorf("open session workspace attachments: %w", err)
+	sourceRoot, err := openScopedAttachmentsRoot(ctx, workspacePath, id)
+	if err != nil || sourceRoot == nil {
+		return err
 	}
 	defer func() { _ = sourceRoot.Close() }()
 	entries, err := fs.ReadDir(sourceRoot.FS(), ".")

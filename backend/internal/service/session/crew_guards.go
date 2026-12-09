@@ -5,7 +5,6 @@ package session
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -31,14 +30,8 @@ func (s *Service) refuseSharedMove(ctx context.Context, rec domain.SessionRecord
 	if err != nil {
 		return nil //nolint:nilerr // fail open if peer lookup errors
 	}
-	want := filepath.Clean(ws)
-	for _, peer := range peers {
-		if peer.ID == rec.ID || peer.IsTerminated || peer.Metadata.WorkspacePath == "" {
-			continue
-		}
-		if filepath.Clean(peer.Metadata.WorkspacePath) == want {
-			return apierr.Conflict("MOVE_SHARED_WORKTREE", "This session shares a worktree with another live session and cannot move to the cloud.", nil)
-		}
+	if domain.WorkspaceSharedByOtherLiveSession(peers, rec.ID, ws) {
+		return apierr.Conflict("MOVE_SHARED_WORKTREE", "This session shares a worktree with another live session and cannot move to the cloud.", nil)
 	}
 	return nil
 }

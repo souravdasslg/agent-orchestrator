@@ -6,7 +6,6 @@ package chat
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -40,16 +39,7 @@ func isSharedWorkspaceRecord(ctx context.Context, sessions any, rec domain.Sessi
 	if err != nil {
 		return false
 	}
-	want := filepath.Clean(ws)
-	for _, peer := range peers {
-		if peer.ID == rec.ID || peer.IsTerminated {
-			continue
-		}
-		if peer.Metadata.WorkspacePath != "" && filepath.Clean(peer.Metadata.WorkspacePath) == want {
-			return true
-		}
-	}
-	return false
+	return domain.WorkspaceSharedByOtherLiveSession(peers, rec.ID, ws)
 }
 
 func (s *Service) isSharedWorkspace(ctx context.Context, rec domain.SessionRecord) bool {

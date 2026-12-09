@@ -49,6 +49,28 @@ func WithPRClaimer(claimer PRClaimer) Option {
 
 var prNumberPattern = regexp.MustCompile(`/(?:pull|merge_requests)/(\d+)(?:$|[/?#])`)
 
+func (s *Service) effectivePRRunner() PRRunner {
+	if s.prRunner != nil {
+		return s.prRunner
+	}
+	return defaultPRRunner{}
+}
+
+func (s *Service) jobWorktreePath(ctx context.Context, job domain.CrewJob) string {
+	if job.OwnerSessionID == "" {
+		return ""
+	}
+	rec, ok, err := s.store.GetSession(ctx, job.OwnerSessionID)
+	if err != nil || !ok {
+		return ""
+	}
+	return strings.TrimSpace(rec.Metadata.WorkspacePath)
+}
+
+func (s *Service) isWorktreeDirty(ctx context.Context, worktreePath string) (bool, error) {
+	return s.effectivePRRunner().IsWorktreeDirty(ctx, worktreePath)
+}
+
 func parsePRNumber(prURL string) int {
 	m := prNumberPattern.FindStringSubmatch(prURL)
 	if len(m) < 2 {
@@ -101,20 +123,11 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 		prURL = explicitURL
 		prNum = parsePRNumber(prURL)
 	} else {
-		worktreePath := ""
-		if job.OwnerSessionID != "" {
-			if rec, ok, err := s.store.GetSession(ctx, job.OwnerSessionID); err == nil && ok {
-				worktreePath = strings.TrimSpace(rec.Metadata.WorkspacePath)
-			}
-		}
+		worktreePath := s.jobWorktreePath(ctx, job)
 		if worktreePath == "" {
 			return domain.CrewJob{}, apierr.Conflict("CREW_NO_WORKSPACE", "Job has no shared worktree path to push from", nil)
 		}
-		runner := s.prRunner
-		if runner == nil {
-			runner = defaultPRRunner{}
-		}
-		dirty, err := runner.IsWorktreeDirty(ctx, worktreePath)
+		dirty, err := s.isWorktreeDirty(ctx, worktreePath)
 		if err != nil {
 			return domain.CrewJob{}, errors.Errorf("check crew worktree status: %w", err)
 		}
@@ -125,7 +138,7 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 		if title == "" {
 			title = job.Title
 		}
-		prURL, prNum, err = runner.PushAndCreatePR(ctx, worktreePath, job.Branch, title, strings.TrimSpace(input.Body), input.Draft)
+		prURL, prNum, err = s.effectivePRRunner().PushAndCreatePR(ctx, worktreePath, job.Branch, title, strings.TrimSpace(input.Body), input.Draft)
 		if err != nil {
 			return domain.CrewJob{}, err
 		}
