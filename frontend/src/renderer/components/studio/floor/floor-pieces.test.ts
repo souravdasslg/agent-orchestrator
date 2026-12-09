@@ -10,9 +10,11 @@ import { fixed } from "../../../lib/studio/py-number";
 import { ISLAND_SLOTS, iso, layoutFloor, seatGx } from "../../../lib/studio/floor-layout";
 import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/studio/floor-model";
 import { atRest, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
+import { SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bringingThePlan, carriedPen, confetti, drawFloor, floorDrawer, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
+import { shownFloorAt } from "./floor-frame";
+import { carriedPen, confetti, drawFloor, floorDrawer, foosballAt, islandsShown, paperPlane, planCardAt } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -156,9 +158,9 @@ describe("the floor's drawing", () => {
 		const after = buildFloor(jobs, BOARD_CREW, before);
 		const captain = (floor: FloorModel) => floor.people.find((candidate) => candidate.memberId === "captain")!;
 		expect(captain(after).state).toBe("waiting");
-		expect(captain(bringingThePlan(after, before, -1)).state).toBe("working");
-		expect(bringingThePlan(after, before, 0)).toBe(after);
-		expect(bringingThePlan(after, before, undefined)).toBe(after);
+		expect(captain(shownFloorAt({ floor: after, previous: before }, { bell: -1 })).state).toBe("working");
+		expect(shownFloorAt({ floor: after, previous: before }, { bell: 0 })).toBe(after);
+		expect(shownFloorAt({ floor: after, previous: before }, undefined)).toBe(after);
 	});
 
 	it("slides the stickies and steps the big screen around the pen's landing, as Pass the Pen does", () => {
@@ -219,16 +221,22 @@ describe("the floor's drawing", () => {
 		const job = darkModeJob({}, { plan });
 		const floor = buildFloor([job], BOARD_CREW);
 		const view = { floor, previous: floor, people: still(floor), jobs: [job], kickoff: "dark-mode", rows: [1, 0.5, 0] };
-		const waiting = drawFloor({ ...view, waiting: new Set(["dark-mode"]) }, BOARD_CREW);
+		const waitingSet = new Set(["dark-mode"]);
+		const waitingFloor = shownFloorAt({ floor, previous: floor }, { waiting: waitingSet });
+		expect(waitingFloor.screen[0].steps).toEqual(["todo", "todo", "todo", "todo"]);
+		expect(waitingFloor.islands[0].pen).toBeUndefined();
+		const waiting = drawFloor({ ...view, floor: waitingFloor, waiting: waitingSet }, BOARD_CREW);
 		expect(waiting.back.join("")).toContain('class="sf-row0">');
 		expect(waiting.back.join("")).toContain('class="sf-row1" opacity="0.500">');
 		expect(waiting.back.join("")).not.toContain("sf-row2");
 		expect(waiting.back.join("")).not.toContain("sf-now");
+		expect(waiting.back.join("")).not.toContain("sf-segnow");
 		const island = (drawing: typeof waiting) => drawing.pieces.find((piece) => piece.key === "island-dark-mode")!.svg;
 		expect(island(waiting)).not.toContain(penObject());
 		expect(island(waiting)).not.toContain("fl-type");
 		const working = drawFloor(view, BOARD_CREW);
 		expect(working.back.join("")).toContain("sf-now");
+		expect(working.back.join("")).toContain("sf-segnow");
 		expect(island(working)).toContain(penObject());
 		expect(island(working)).toContain("fl-type");
 	});
@@ -237,9 +245,9 @@ describe("the floor's drawing", () => {
 		const before = buildFloor([exportCsvWaiting], BOARD_CREW);
 		const after = buildFloor([exportCsvKicked], BOARD_CREW, before);
 		const designer = (floor: FloorModel) => floor.people.find((person) => person.memberId === "designer");
-		const waiting = waitingForWork(after, before, new Set(["export-csv"]));
+		const waiting = shownFloorAt({ floor: after, previous: before }, { waiting: new Set(["export-csv"]) });
 		expect(designer(waiting)).toMatchObject({ state: designer(before)?.state, holdsPen: false, place: designer(after)?.place });
-		expect(waitingForWork(after, before, new Set())).toBe(after);
+		expect(shownFloorAt({ floor: after, previous: before }, { waiting: new Set() })).toBe(after);
 		expect(designer(after)).toMatchObject({ state: "working", holdsPen: true });
 	});
 
@@ -333,12 +341,12 @@ describe("the floor's drawing", () => {
 		const was = { builder: pick(person(before, "builder")), qa: pick(person(before, "qa")) };
 		expect(was.builder).toEqual({ state: "working", holdsPen: true });
 		for (const pen of [{ desk: "builder" }, { carrier: "builder", to: "qa", up: 1, down: 0.5 }]) {
-			const shown = handingOver(after, before, new Map([["dark-mode", pen]]));
+			const shown = shownFloorAt({ floor: after, previous: before }, { pens: new Map([["dark-mode", pen]]) });
 			expect({ builder: pick(person(shown, "builder")), qa: pick(person(shown, "qa")) }).toEqual(was);
 			expect(person(shown, "designer")).toBe(person(after, "designer"));
 		}
 		// Once it lands the playback has no pen for the job: the floor after, as it is.
-		expect(handingOver(after, before, new Map())).toBe(after);
+		expect(shownFloorAt({ floor: after, previous: before }, { pens: new Map() })).toBe(after);
 	});
 
 	it("keeps the first row's desks on a quiet floor as the quiet boards draw them, and gives them up to a job's island", () => {

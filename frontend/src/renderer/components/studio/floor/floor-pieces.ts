@@ -23,7 +23,7 @@ import { arcTop, flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/s
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import type { PlayedRule } from "./FloorArtLayer";
-import { byKey, lastOf } from "./floor-memo";
+import { byKey, idsOf, lastOf } from "./floor-memo";
 import { jumpClass } from "./floor-layers";
 import { alongGx, alongGy, CARD } from "./floor-stage";
 
@@ -49,41 +49,15 @@ export interface ConfettiBurst {
 	at: number;
 }
 
-export { headTop, SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
-
 /** The floor at one moment: the floor it moves to, the one it leaves while the move plays, and where everyone is. */
-export interface FloorView {
+export interface FloorView extends Partial<Omit<Moment, "people">> {
 	floor: FloorModel;
 	previous?: FloorModel;
 	people: readonly MomentPerson[];
-	/** Islands of the floor before that have gone. */
-	gone?: ReadonlySet<string>;
-	/** Islands of the floor after that are up. */
-	up?: ReadonlySet<string>;
-	/** Islands fading in or out, by job: how much they show. */
-	fade?: Moment["fade"];
-	/** The job whose approved plan is up on the room's screen. */
-	kickoff?: string;
 	/** The project's jobs, for their titles and plans. */
 	jobs: readonly CrewJob[];
-	/** Paper planes in the air. */
-	planes?: Moment["planes"];
-	/** Confetti in the air, by job, with the seconds since it shipped. */
-	shipped?: Moment["shipped"];
-	/** Shipped jobs whose island is still up, with the seconds since they shipped. */
-	shipping?: Moment["shipping"];
-	/** How much each row of the kicked-off plan shows on the room's screen. */
-	rows?: Moment["rows"];
-	/** Kicked-off jobs whose work hasn't started. */
-	waiting?: Moment["waiting"];
-	/** Members jumping at a shipped island: when it shipped, in seconds into the playback, and their place in its seat order. */
-	jumps?: Moment["jumps"];
 	/** When the playback started, in seconds on the floor's clock: a jump runs on that clock. */
 	startedAt?: number;
-	/** Pens being passed on. */
-	pens?: Moment["pens"];
-	/** Seconds since each pen being passed on landed, by job: the wall and the big screen move on around it. */
-	handover?: Moment["handover"];
 }
 
 /** How far behind a row of chairs its plane stands: a chair's back is behind the one sitting in it. */
@@ -186,10 +160,10 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			const wallBefore = slid && { stickies: view.previous!.stickies, ...slid };
 			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore);
 		});
-		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), swapped, waiting], () => (shipFloor
+		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), swapped], () => (shipFloor
 			? bigScreen(shipFloor, byId, shipped)
 			: swapped === undefined
-				? bigScreen(floor, byId, new Set(), view.waiting)
+				? bigScreen(floor, byId)
 				: crossfade(screenBefore([view.previous, byId], () => bigScreen(view.previous!, byId)), screenAfter([floor, byId], () => bigScreen(floor, byId)), swapped)));
 		const room = roomNow([floor, byId, view.kickoff, view.rows?.join(), waiting, view.jobs], () => roomScreen(view, byId, captain));
 		const islands: FloorPiece[] = shown.map((island) => {
@@ -200,9 +174,8 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			for (const memberId of here) seated.add(memberId);
 			if (headHere && island.head) seated.add(island.head.memberId);
 			const passing = view.pens?.get(island.jobId);
-			const waits = view.waiting?.has(island.jobId) ?? false;
-			const typing = waits ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
-			const pen = waits ? null : passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
+			const typing = view.waiting?.has(island.jobId) ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
+			const pen = passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
 			const moves = jumpsAt(island, view);
 			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.map((desk) => byId.get(desk.memberId)), {
 				here,
@@ -290,11 +263,6 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 	};
 }
 
-/** A set of ids as one value, for a cache to tell whether it changed: an absent set holds none. */
-function idsOf(ids: Iterable<string> | undefined): string {
-	return JSON.stringify([...(ids ?? [])].sort());
-}
-
 /** The jump class of each member jumping at this island, by id. */
 function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Record<string, string> {
 	const seated = [island.head?.memberId, ...island.desks.map((desk) => desk.memberId)];
@@ -334,23 +302,6 @@ export function planCardAt(seconds: number | undefined): { opacity: number; tran
 	const p = seconds / art.yes.seconds;
 	const { track } = art.yes.card;
 	return { opacity: valueAt(track, "opacity", p), transform: transformCss(valueAt(track, "transform", p)) };
-}
-
-/**
- * The floor while a plan is on its way to your desk: as Your Yes walks it
- * over, whoever carries it keeps the floor before's state (the Captain's
- * working glyph) until they arrive.
- */
-export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefined, bell: number | undefined): FloorModel {
-	if (!previous || bell === undefined || bell >= 0) return floor;
-	const was = new Map(previous.people.map((person) => [person.memberId, person]));
-	return {
-		...floor,
-		people: floor.people.map((person) => {
-			const before = person.place.kind === "yourDesk" ? was.get(person.memberId) : undefined;
-			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
-		}),
-	};
 }
 
 /** The board's tracks for a burst's pieces, one rule per piece (its class c<n> in the burst). */
@@ -433,11 +384,9 @@ function crossfade(from: string, to: string, k: number): string {
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */
-function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, shipped: ReadonlySet<string> = new Set(), waiting?: ReadonlySet<string>): string {
+function bigScreen(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, shipped: ReadonlySet<string> = new Set()): string {
 	if (floor.screen.length === 0) return art.back.quietScreen;
 	const facesOf = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? []);
-	// A kicked-off job whose work hasn't started has every step still to do.
-	floor = waiting?.size ? { ...floor, screen: floor.screen.map((row) => (waiting.has(row.jobId) ? { ...row, steps: row.steps.map(() => "todo" as const) } : row)) } : floor;
 	if (floor.screen.length <= ROOMY_ROWS && floor.screenMore === 0) {
 		return dash(ART, floor.screen.map((row): ScreenRow => ({
 			faces: facesOf(row.faces),
@@ -465,43 +414,6 @@ function roomScreen({ floor, kickoff, rows, waiting, jobs }: FloorView, byId: Re
 	if (!floor.room) return "";
 	const job = jobs.find((candidate) => candidate.id === floor.room?.jobId);
 	return roomPlan(ART, fitText(job?.title ?? "", TEXT_FRAMES.planTitle), { drafting: floor.room.phase === "planning", captain });
-}
-
-/**
- * The floor while kicked-off jobs wait for work to start: the pen's holder
- * keeps the floor before's state (its tag, without the pen) until then, as
- * the kickoff boards switch the holder's tag as the pen appears.
- */
-export function waitingForWork(floor: FloorModel, previous: FloorModel | undefined, waiting: ReadonlySet<string> | undefined): FloorModel {
-	if (!previous || !waiting?.size) return floor;
-	const holders = new Set(floor.islands.filter((island) => waiting.has(island.jobId) && island.pen).map((island) => island.pen!));
-	const was = new Map(previous.people.map((person) => [person.memberId, person]));
-	return {
-		...floor,
-		people: floor.people.map((person) => {
-			const before = holders.has(person.memberId) ? was.get(person.memberId) : undefined;
-			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: false } : person;
-		}),
-	};
-}
-
-/**
- * The floor while pens are being passed on: as Pass the Pen swaps them when the pen lands, the giver and the
- * receiver keep the floor before's state (their tags, "Next" included, typing and laptop glow) until then.
- */
-export function handingOver(floor: FloorModel, previous: FloorModel | undefined, pens: Moment["pens"] | undefined): FloorModel {
-	if (!previous || !pens?.size) return floor;
-	const was = new Map(previous.people.map((person) => [person.memberId, person]));
-	const passing = new Set([...pens.values()].flatMap((pen) => ("desk" in pen ? [pen.desk] : [pen.carrier, pen.to])));
-	// A pen still on the giver's desk is waiting to go to whoever holds it after.
-	for (const [jobId, pen] of pens) if ("desk" in pen) for (const island of floor.islands) if (island.jobId === jobId && island.pen) passing.add(island.pen);
-	return {
-		...floor,
-		people: floor.people.map((person) => {
-			const before = passing.has(person.memberId) ? was.get(person.memberId) : undefined;
-			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
-		}),
-	};
 }
 
 /**

@@ -14,7 +14,7 @@ import { type BubbleMoment, type BubbleNow, bubbleSpot, fitBubble, postStyle } f
 import { AMBER, BLUE, MUTED } from "../../../lib/studio/floor-colors";
 import { deskSeat, type FloorLayout, type GridPoint, headSeat, ISLAND_SLOTS, iso } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson } from "../../../lib/studio/floor-model";
-import { headTop } from "./floor-pieces";
+import { headTop } from "../../../lib/studio/floor-throws";
 
 const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z";
 

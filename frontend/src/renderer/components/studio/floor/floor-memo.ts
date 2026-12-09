@@ -35,3 +35,8 @@ export function byKey<T>(): { get: (key: string, inputs: readonly unknown[], mak
 function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolean {
 	return a.length === b.length && a.every((input, index) => Object.is(input, b[index]));
 }
+
+/** A set of ids as one value, for a cache to tell whether it changed: an absent set holds none. */
+export function idsOf(ids: Iterable<string> | undefined): string {
+	return JSON.stringify([...(ids ?? [])].sort());
+}
