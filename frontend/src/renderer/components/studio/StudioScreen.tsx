@@ -259,6 +259,34 @@ export function StudioScreen({
 			if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && composerInputRef.current) {
 				event.preventDefault();
 				composerInputRef.current.focus();
+				return;
+			}
+			// Command-card single-letter hotkeys when a member or job is selected.
+			if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+				const lower = event.key.toLowerCase();
+				if (selectedMember) {
+					if (lower === "m" && composerInputRef.current) {
+						event.preventDefault();
+						composerInputRef.current.focus();
+					} else if (lower === "o") {
+						event.preventDefault();
+						handleOpenInApp(selectedMember, selectedSeat?.sessionId, selectedJob?.id);
+					} else if (lower === "p" && selectedJob && selectedJob.phase === "running" && selectedJob.pen === selectedMember.id) {
+						const nextW = selectedJob.seats
+							.filter((s) => !s.standby && s.memberId !== selectedMember.id)
+							.map((s) => members.find((m) => m.id === s.memberId))
+							.find((m) => m?.access === "writes");
+						if (nextW) {
+							event.preventDefault();
+							handoff.mutate({ jobId: selectedJob.id, toMemberId: nextW.id });
+						}
+					}
+				} else if (selection?.kind === "job" && selectedJob) {
+					if (lower === "r") {
+						event.preventDefault();
+						onOpenRoom(selectedJob.id);
+					}
+				}
 			}
 		};
 		document.addEventListener("keydown", onKeyDown);

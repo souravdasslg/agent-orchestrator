@@ -1,7 +1,7 @@
 // Fork addition (Crew). The floor's HTML over the drawing: name tags with what
 // the boards put on them, and the lounge's chip for members past its spots.
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import boards from "../../../lib/studio/floor-boards.json";
 import { GREEN, MUTED } from "../../../lib/studio/floor-colors";
 import { type GridPoint, iso, layoutFloor } from "../../../lib/studio/floor-layout";
@@ -46,5 +46,36 @@ describe("the floor's tags", () => {
 		expect(tag("captain")?.querySelector("polyline")?.getAttribute("stroke")).toBe(GREEN);
 		expect(tag("designer")?.getAttribute("data-floor-state")).toBe("done");
 		expect(tag("designer")?.querySelector("polyline")?.getAttribute("stroke")).toBe(MUTED);
+	});
+
+	it("allows dragging the pen onto another writer's tag and ignores read-only members", () => {
+		const jobs = [darkModeJob()];
+		const floor = buildFloor(jobs, BOARD_CREW);
+		const onPenDrop = vi.fn();
+		const onPenDragTarget = vi.fn();
+		const { container } = render(
+			<FloorOverlay
+				floor={floor}
+				layout={layoutFloor(floor)}
+				jobs={jobs}
+				members={BOARD_CREW}
+				onPenDrop={onPenDrop}
+				onPenDragTarget={onPenDragTarget}
+			/>,
+		);
+		const pen = container.querySelector('[data-floor-pen="builder"]') as HTMLElement;
+		expect(pen.getAttribute("draggable")).toBe("true");
+
+		const qaTag = container.querySelector('[data-floor-tag="qa"]') as HTMLElement;
+		fireEvent.dragOver(qaTag);
+		expect(onPenDragTarget).toHaveBeenCalledWith("qa");
+		fireEvent.drop(qaTag);
+		expect(onPenDrop).toHaveBeenCalledWith("qa");
+
+		// Reviewer is read-only: drop is ignored.
+		onPenDrop.mockClear();
+		const revTag = container.querySelector('[data-floor-tag="reviewer"]') as HTMLElement;
+		fireEvent.drop(revTag);
+		expect(onPenDrop).not.toHaveBeenCalled();
 	});
 });
