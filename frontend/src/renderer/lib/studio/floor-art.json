@@ -1468,19 +1468,18 @@
    "easing": "ease-in-out"
   },
   "kickoff": {
-   "rowsAfterIn": 0.9306,
+   "rowsAfter": 0.9306,
    "rowGap": 0.88,
    "rowFade": 0.22,
    "outAfterRows": 1.76,
    "outGap": 0.99,
    "workAfterHolder": 2.4354,
-   "stickySlide": 0.66,
-   "stickyEasing": "ease-in-out"
+   "screenAfterLast": 0.4
   },
   "kickoffRow2": {
    "islandAfterYes": 0.2,
    "islandFade": 0.4,
-   "rowsAfterYes": 0.2,
+   "rowsAfter": 0.2,
    "rowGap": 0.5,
    "rowFade": 0.2,
    "captainAfterYes": 1.0,

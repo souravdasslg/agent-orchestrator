@@ -17,9 +17,9 @@ import {
 } from "../../../lib/studio/floor-draw";
 import { clamp01, easing } from "../../../lib/studio/floor-keyframes";
 import { fitText } from "../../../lib/studio/floor-fit";
-import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
+import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import { type FloorIsland, type FloorModel, type FloorPerson, type FloorScreenRow, type FloorSticky, seatOrder, type StickyColumn } from "../../../lib/studio/floor-model";
-import { confettiFor, type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, shippedScreenAfter } from "../../../lib/studio/floor-player";
+import { type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, rowOf } from "../../../lib/studio/floor-player";
 import { arcTop, flight, landsOn, SOFA_SEAT_Z, throwsFrom } from "../../../lib/studio/floor-throws";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
@@ -155,7 +155,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const shipFloor = view.previous && view.shipping?.size ? view.previous : undefined;
 		const shipped = new Set([...(view.shipping ?? [])].filter(([jobId, seconds]) => {
 			const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
-			return seconds >= shippedScreenAfter(island?.slot ?? 0);
+			return seconds >= rowOf(island?.slot ?? 0).screenAfterShip;
 		}).map(([jobId]) => jobId));
 		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing], () => {
 			const wallBefore = slid && { stickies: view.previous!.stickies, ...slid };
@@ -184,7 +184,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 				head: island.head ? (headHere ? "here" : "away") : null,
 				empty: island.desks.filter((desk) => desk.occupant === "empty").map((desk) => desk.memberId),
 				pen,
-				pool: isFirstRow(island.slot),
+				pool: rowOf(island.slot).pool,
 				captain: head,
 				moves,
 			}));
@@ -192,7 +192,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			const key = `island-${island.jobId}`;
 			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), opacity }));
 		});
-		if (!shown.some((island) => isFirstRow(island.slot))) islands.push(quietIsland);
+		if (!shown.some((island) => rowOf(island.slot).quiet)) islands.push(quietIsland);
 		const sofa: string[] = [];
 		const cards: FloorPiece[] = [];
 		let player = "";
@@ -302,7 +302,7 @@ const burstRules = new Map<object, readonly PlayedRule[]>();
 
 function confettiMarkup(island: FloorIsland): { svg: string; rules: readonly PlayedRule[]; seconds: number } {
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
-	const burst = confettiFor(island.slot);
+	const burst = rowOf(island.slot).confetti;
 	const { from, dy, z } = burst.origin;
 	const [x, y] = iso([((from === "corner" ? corner : seatGx(corner, 0)) + seatGx(corner, island.desks.length - 1)) / 2, edge + dy], z);
 	let rules = burstRules.get(burst);

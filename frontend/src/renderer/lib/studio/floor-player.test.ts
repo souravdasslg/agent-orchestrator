@@ -9,7 +9,7 @@ import {
 } from "../../test/studio-fixtures";
 import type { GridPoint } from "./floor-layout";
 import art from "./floor-art.json";
-import { along, BOB, confettiFor, length, MOMENT_S, momentAt, PEN, STEP_S } from "./floor-player";
+import { along, BOB, kickoffTiming, length, MOMENT_S, momentAt, PEN, rowOf, STEP_S } from "./floor-player";
 import { flight } from "./floor-throws";
 
 /** The playback between jobs before and after (the boards' crew unless given), with the room messages posted in between. */
@@ -61,7 +61,7 @@ describe("the floor's player", () => {
 		expect(momentAt(played, 0).up.has("dark-mode")).toBe(true);
 		expect(momentAt(played, 0.4).fade.has("dark-mode")).toBe(false);
 		// Floor-Kickoff: rows 0.88 s apart from 0.9306 s, each fading in over 0.22 s; the first one out 1.76 s after the last row.
-		expect(art.moments.kickoff).toMatchObject({ rowsAfterIn: 0.9306, rowGap: 0.88, rowFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354 });
+		expect(kickoffTiming(true)).toMatchObject({ rowsAfter: 0.9306, rowGap: 0.88, rowFade: 0.22, outAfterRows: 1.76, outGap: 0.99, workAfterHolder: 2.4354, screenAfterLast: 0.4 });
 		expect(kickoff).toMatchObject({ action: { kind: "kickoff", rows: 4 }, start: 0 });
 		expect(kickoff.end).toBeCloseTo(0.9306 + 3 * 0.88 + 1.76, 6);
 		expect(momentAt(played, 0.9).rows).toEqual([0, 0, 0, 0]);
@@ -110,7 +110,7 @@ describe("the floor's player", () => {
 		const played = playback([{ ...exportCsvWaiting, plan }, darkModeJob()], [{ ...exportCsvKicked, plan }, darkModeJob()], [], DEFAULT_CREW);
 		const kickoff = played.timeline.find(({ action }) => action.kind === "kickoff")!;
 		const walk = (memberId: string) => played.timeline.find(({ action }) => action.kind === "walk" && action.memberId === memberId)!;
-		expect(art.moments.kickoffRow2).toMatchObject({ islandAfterYes: 0.2, islandFade: 0.4, rowsAfterYes: 0.2, rowGap: 0.5, captainAfterYes: 1, outAfterRows: 1.2, outGap: 1.1, workAfterHolder: 0.3, screenAfterLast: 0.4 });
+		expect(kickoffTiming(false)).toMatchObject({ islandAfterYes: 0.2, islandFade: 0.4, rowsAfter: 0.2, rowGap: 0.5, captainAfterYes: 1, outAfterRows: 1.2, outGap: 1.1, workAfterHolder: 0.3, screenAfterLast: 0.4 });
 		// Edge-Kickoff-Row2: the Captain at 1.0 s, the Designer at 2.4 s, QA at 3.5 s.
 		expect(walk("captain").start).toBeCloseTo(1.0, 6);
 		expect(kickoff.end).toBeCloseTo(2.4, 6);
@@ -170,7 +170,7 @@ describe("the floor's player", () => {
 		expect(ship.end - ship.start).toBe(MOMENT_S.shipped);
 		expect(momentAt(played, ship.end + 1).shipped.get("export-csv")).toBeCloseTo(MOMENT_S.shipped + 1, 6);
 		// The confetti flies as long as its row's burst: it goes on falling while the crew leaves.
-		const flies = ship.action.kind === "shipped" ? confettiFor(ship.action.slot).seconds : Number.NaN;
+		const flies = ship.action.kind === "shipped" ? rowOf(ship.action.slot).confetti.seconds : Number.NaN;
 		expect(flies).toBeGreaterThan(MOMENT_S.shipped);
 		expect(played.length).toBeGreaterThanOrEqual(ship.start + flies);
 		expect(momentAt(played, ship.start + flies).shipped.has("export-csv")).toBe(false);
