@@ -280,6 +280,9 @@ func (s *Service) moveSource(ctx context.Context, id domain.SessionID, stopped b
 	case rec.Metadata.WorkspacePath == "":
 		return rec, domain.ProjectRecord{}, "", apierr.Conflict("MOVE_NO_WORKSPACE", "The session has no worktree to move.", nil)
 	}
+	if err := s.refuseSharedMove(ctx, rec); err != nil { // Fork addition (Crew)
+		return rec, domain.ProjectRecord{}, "", err
+	}
 	project, found, err := s.store.GetProject(ctx, string(rec.ProjectID))
 	if err != nil {
 		return rec, project, "", err

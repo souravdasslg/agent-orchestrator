@@ -2029,7 +2029,7 @@ func (c *Collector) discoverClaudeContinuations(
 	now time.Time,
 ) error {
 	workspace := strings.TrimSpace(session.Metadata.WorkspacePath)
-	if workspace == "" {
+	if workspace == "" || c.workspaceHasMultipleLiveSessions(ctx, session) { // Fork addition (Crew)
 		return nil
 	}
 	candidates, err := filepath.Glob(filepath.Join(filepath.Dir(mainPath), "*.jsonl"))

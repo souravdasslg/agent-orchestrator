@@ -79,6 +79,9 @@ func (s *Service) RollbackPreview(ctx context.Context, id domain.SessionID, turn
 		return RollbackPreview{}, errors.Errorf("%w: turn %s is not in this session's conversation",
 			domain.ErrNoConversationTurn, turnID)
 	}
+	if s.isSharedWorkspace(ctx, record) { // Fork addition (Crew): no file rollback in a shared checkout.
+		return RollbackPreview{Unavailable: sharedWorkspaceRollbackReason}, nil
+	}
 	restore, unavailable, err := planFileRestore(ctx, record.Metadata.WorkspacePath, id, turnID)
 	if err != nil {
 		return RollbackPreview{}, err
@@ -91,6 +94,9 @@ func (s *Service) RollbackPreview(ctx context.Context, id domain.SessionID, turn
 // confirmed. What it overwrites is saved under a ref first, so it outlives the
 // rollback, and a failed write is undone before this returns.
 func (c *Controller) restoreFiles(ctx context.Context, turnID, planID string) (filesnapshot.Restore, error) {
+	if c.isSharedWorkspace(ctx) { // Fork addition (Crew)
+		return filesnapshot.Restore{}, errors.Errorf("%w: %s", ErrFilesNotRestorable, sharedWorkspaceRollbackReason)
+	}
 	restore, unavailable, err := planFileRestore(ctx, c.workspacePath, c.sessionID, turnID)
 	if err != nil {
 		return filesnapshot.Restore{}, err
@@ -160,7 +166,7 @@ func (c *Controller) snapshotFiles(ctx context.Context, turnIDs []string) {
 		}(ctx, c.sessionID, turnIDs)
 	}
 	defer artifacts.Wait()
-	if (!rollsBack && !forForks) || c.workspacePath == "" || c.reviewID != "" {
+	if (!rollsBack && !forForks) || c.workspacePath == "" || c.reviewID != "" || c.isSharedWorkspace(ctx) { // Fork addition (Crew)
 		return
 	}
 	refs := make([]string, len(turnIDs))

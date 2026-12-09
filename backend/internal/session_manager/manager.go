@@ -7421,11 +7421,16 @@ const attachmentsDir = attachmentstore.WorkspaceDir
 // attachment-1<ext>, attachment-2<ext>, ... and returns the worktree-relative
 // paths in order. The projections are excluded from git via info/exclude.
 func (m *Manager) writeSpawnAttachments(ctx context.Context, id domain.SessionID, workspacePath string, attachments []ports.SpawnAttachment) ([]string, error) {
-	refs := spawnAttachmentRefs(attachments)
+	rec, _, _ := m.store.GetSession(ctx, id)
+	shared := m.isSharedWorkspaceSession(ctx, rec)
+	dir := attachmentstore.WorkspaceDirFor(id, shared)
+	refs := make([]string, len(attachments))
 	for i, a := range attachments {
-		if err := m.attachments.PutSource(ctx, id, workspacePath, spawnAttachmentName(i, a), attachmentSource(a)); err != nil {
+		name := spawnAttachmentName(i, a)
+		if err := m.attachments.PutSourceScoped(ctx, id, workspacePath, name, attachmentSource(a), shared); err != nil {
 			return nil, errors.Errorf("write attachment %d: %w", i+1, err)
 		}
+		refs[i] = dir + "/" + name
 	}
 	return refs, nil
 }
@@ -7454,7 +7459,7 @@ func (m *Manager) importAttachments(ctx context.Context, rec domain.SessionRecor
 	if rec.Metadata.WorkspacePath == "" {
 		return nil
 	}
-	return m.attachments.ImportWorkspace(ctx, rec.ID, rec.Metadata.WorkspacePath)
+	return m.attachments.ImportWorkspaceScoped(ctx, rec.ID, rec.Metadata.WorkspacePath, m.isSharedWorkspaceSession(ctx, rec))
 }
 
 func (m *Manager) restoreAttachments(ctx context.Context, id domain.SessionID, workspace ports.WorkspaceInfo) error {

@@ -367,7 +367,7 @@ func (s *Service) textHandoffForkSource(ctx context.Context, rec domain.SessionR
 
 // attachmentPath matches a message's reference to one of its session's
 // attachments, as the worktree path agents read it from.
-var attachmentPath = regexp.MustCompile(`\.ao/attachments/([A-Za-z0-9][A-Za-z0-9._-]*)`)
+var attachmentPath = regexp.MustCompile(`\.ao/attachments/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)?([A-Za-z0-9][A-Za-z0-9._-]*)`)
 
 // attachmentsUpToTurn names the attachments referenced by messages of turnID
 // and the turns before it, sorted. A rolled-back turn's messages don't count.

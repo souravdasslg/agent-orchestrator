@@ -10,8 +10,8 @@ import (
 )
 
 var findAttachmentSuffix = regexp.MustCompile(`(?:\n\n|^)(?:Attached files \(read these files in the workspace(?: for context)?\)|Attached images \(read these files in the workspace for visual context\)):\n((?:- [^\n]+(?:\n|$))+)$`)
-var findStagedPath = regexp.MustCompile(`^\.ao/attachments/(?:attachment|image)-[A-Za-z0-9][A-Za-z0-9._-]*$`)
-var findInlineImage = regexp.MustCompile(`\.ao/attachments/(?:attachment|image)-[A-Za-z0-9][A-Za-z0-9._-]*\.(?i:png|jpe?g|gif|webp|bmp)`)
+var findStagedPath = regexp.MustCompile(`^\.ao/attachments/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)?(?:attachment|image)-[A-Za-z0-9][A-Za-z0-9._-]*$`)
+var findInlineImage = regexp.MustCompile(`\.ao/attachments/(?:[A-Za-z0-9][A-Za-z0-9._-]*/)?(?:attachment|image)-[A-Za-z0-9][A-Za-z0-9._-]*\.(?i:png|jpe?g|gif|webp|bmp)`)
 
 const maxFindBlockCacheBytes = 16 << 20
 

@@ -73,6 +73,9 @@ func (s *Service) ClaimPR(ctx context.Context, id domain.SessionID, ref string, 
 	if rec.Kind == domain.KindOrchestrator || rec.Kind == domain.KindBot {
 		return ClaimPRResult{}, ErrSessionNotClaimable
 	}
+	if err := s.refuseNonCaptainClaimPR(ctx, rec); err != nil { // Fork addition (Crew)
+		return ClaimPRResult{}, err
+	}
 	if strings.TrimSpace(rec.Metadata.WorkspacePath) == "" {
 		return ClaimPRResult{}, ErrSessionNoWorkspace
 	}
