@@ -309,6 +309,7 @@ func newCrewAskCommand(ctx *commandContext) *cobra.Command {
 	return cmd
 }
 
+//nolint:dupl // distinct Cobra command structure mirroring crew pr
 func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 	var project, jobFlag, id, title, assignee, state string
 	var jsonOutput bool

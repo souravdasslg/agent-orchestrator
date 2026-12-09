@@ -143,12 +143,12 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		preselectedNote = "\n\nPre-selected from the request's links/keywords: " + strings.Join(preselectedNames, ", ") + "."
 	}
 	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, preselectedNote)
-	if _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
+	if err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
 		return domain.CrewJob{}, err
 	}
 	if hasPM {
 		pmPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s\n\nPost a short brief in the crew room (`ao crew say \"@Captain ...\"`) covering the problem, scope, done-when checks, and any clashes with existing decisions.", job.Title, job.ID, text)
-		if _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, "pm", 1, pmPrompt); err != nil {
+		if err := s.spawnJobMember(ctx, projectID, job.ID, crew, "pm", 1, pmPrompt); err != nil {
 			return domain.CrewJob{}, err
 		}
 	}
@@ -451,7 +451,7 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 			continue
 		}
 		if seat.SessionID == "" {
-			if _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, kickoffNote); err != nil {
+			if err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, kickoffNote); err != nil {
 				return domain.CrewJob{}, err
 			}
 		} else if s.relay != nil {
@@ -626,7 +626,7 @@ func (s *Service) ResolveSessionJob(ctx context.Context, sessionID domain.Sessio
 	return job.ProjectID, job.ID, memberID, true, nil
 }
 
-func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, memberID string, position int, prompt string) (domain.SessionID, error) {
+func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, memberID string, position int, prompt string) error {
 	lk := s.seatSpawnLock(jobID, memberID)
 	lk.Lock()
 	defer lk.Unlock()
@@ -636,14 +636,14 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 		job = loaded
 		for _, seat := range job.Seats {
 			if seat.MemberID == memberID && seat.SessionID != "" {
-				return seat.SessionID, nil
+				return nil
 			}
 		}
 	}
 
 	member, ok := domain.CrewMemberByID(crew, memberID)
 	if !ok {
-		return "", apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
+		return apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
 	}
 
 	spawnCfg := ports.SpawnConfig{
@@ -681,7 +681,7 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 
 	sess, _, _, err := s.sessions.Spawn(ctx, spawnCfg)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if isOwner {
 		_ = s.store.UpdateCrewJobOwner(ctx, jobID, sess.ID, s.now())
@@ -698,10 +698,7 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 	if splitBranch != "" {
 		seat.SplitWorktreePath = sess.Metadata.WorkspacePath
 	}
-	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
-		return "", err
-	}
-	return sess.ID, nil
+	return s.store.UpsertCrewJobSeat(ctx, seat)
 }
 
 func (s *Service) terminateJobSessions(ctx context.Context, job domain.CrewJob) {

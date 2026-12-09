@@ -125,11 +125,11 @@ func (s *Service) Handoff(ctx context.Context, projectID domain.ProjectID, jobID
 	}
 
 	// Build delivery text combining any queued messages plus the handoff note.
-	parts := append(toDeliver, fmt.Sprintf("[Crew handoff · job %s · #%d · from %s]\nYou now hold the pen on branch %s.\n%s\n\nCommit your work on %s and pass the pen with `ao crew handoff <next>` when done.", job.ID, msg.Sequence, senderName, job.Branch, note, job.Branch))
-	combined := strings.Join(parts, "\n\n---\n\n")
+	toDeliver = append(toDeliver, fmt.Sprintf("[Crew handoff · job %s · #%d · from %s]\nYou now hold the pen on branch %s.\n%s\n\nCommit your work on %s and pass the pen with `ao crew handoff <next>` when done.", job.ID, msg.Sequence, senderName, job.Branch, note, job.Branch))
+	combined := strings.Join(toDeliver, "\n\n---\n\n")
 
 	if targetSeat.SessionID == "" {
-		_, _ = s.spawnJobMember(ctx, projectID, job.ID, crew, target.ID, targetSeat.Position, combined)
+		_ = s.spawnJobMember(ctx, projectID, job.ID, crew, target.ID, targetSeat.Position, combined)
 	} else if s.relay != nil {
 		_, _ = s.relay.RelaySessionChatTurn(ctx, targetSeat.SessionID, combined, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
 			SenderSessionID: string(input.CallerSession),
@@ -176,7 +176,7 @@ func (s *Service) deliverRoomTurnWithPen(
 		if job.Phase != domain.CrewJobPhaseRunning && seat.MemberID != domain.CrewCaptainID && seat.MemberID != "pm" {
 			return
 		}
-		_, _ = s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, deliveryText)
+		_ = s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, deliveryText)
 		return
 	}
 	if s.relay == nil {
@@ -213,7 +213,7 @@ func (s *Service) releasePenAndDrain(ctx context.Context, projectID domain.Proje
 			continue
 		}
 		if seat.SessionID == "" {
-			_, _ = s.spawnJobMember(ctx, projectID, job.ID, crew, nextID, seat.Position, combined)
+			_ = s.spawnJobMember(ctx, projectID, job.ID, crew, nextID, seat.Position, combined)
 		} else if s.relay != nil {
 			_, _ = s.relay.RelaySessionChatTurn(ctx, seat.SessionID, combined, fmt.Sprintf("pen-drain:%s:%d", nextID, s.now().UnixNano()), ports.MessageDeliveryOptions{
 				SenderName: "Crew",

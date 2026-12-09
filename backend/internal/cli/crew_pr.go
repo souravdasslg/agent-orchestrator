@@ -17,6 +17,7 @@ type crewJobPRDTO struct {
 	PRNumber int    `json:"prNumber,omitempty"`
 }
 
+//nolint:dupl // distinct Cobra command structure mirroring crew task
 func newCrewPRCommand(ctx *commandContext) *cobra.Command {
 	var project, jobFlag, title, bodyText, prURL string
 	var draft, jsonOutput bool
