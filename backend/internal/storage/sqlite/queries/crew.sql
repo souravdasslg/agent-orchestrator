@@ -17,9 +17,11 @@ INSERT INTO crew_members (
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpsertCrewSeat :exec
-INSERT INTO crew_seats (session_id, member_id)
-VALUES (?, ?)
-ON CONFLICT (session_id) DO UPDATE SET member_id = excluded.member_id;
+INSERT INTO crew_seats (session_id, member_id, job_id)
+VALUES (?, ?, ?)
+ON CONFLICT (session_id) DO UPDATE SET
+    member_id = excluded.member_id,
+    job_id = COALESCE(excluded.job_id, crew_seats.job_id);
 
 -- name: GetCrewSeat :one
-SELECT member_id FROM crew_seats WHERE session_id = ?;
+SELECT member_id, job_id FROM crew_seats WHERE session_id = ?;

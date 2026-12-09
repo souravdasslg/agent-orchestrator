@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const deleteCrewMembers = `-- name: DeleteCrewMembers :exec
@@ -19,14 +20,19 @@ func (q *Queries) DeleteCrewMembers(ctx context.Context, projectID string) error
 }
 
 const getCrewSeat = `-- name: GetCrewSeat :one
-SELECT member_id FROM crew_seats WHERE session_id = ?
+SELECT member_id, job_id FROM crew_seats WHERE session_id = ?
 `
 
-func (q *Queries) GetCrewSeat(ctx context.Context, sessionID string) (string, error) {
+type GetCrewSeatRow struct {
+	MemberID string
+	JobID    sql.NullString
+}
+
+func (q *Queries) GetCrewSeat(ctx context.Context, sessionID string) (GetCrewSeatRow, error) {
 	row := q.db.QueryRowContext(ctx, getCrewSeat, sessionID)
-	var member_id string
-	err := row.Scan(&member_id)
-	return member_id, err
+	var i GetCrewSeatRow
+	err := row.Scan(&i.MemberID, &i.JobID)
+	return i, err
 }
 
 const insertCrewMember = `-- name: InsertCrewMember :exec
@@ -131,17 +137,20 @@ func (q *Queries) ListCrewMembers(ctx context.Context, projectID string) ([]List
 }
 
 const upsertCrewSeat = `-- name: UpsertCrewSeat :exec
-INSERT INTO crew_seats (session_id, member_id)
-VALUES (?, ?)
-ON CONFLICT (session_id) DO UPDATE SET member_id = excluded.member_id
+INSERT INTO crew_seats (session_id, member_id, job_id)
+VALUES (?, ?, ?)
+ON CONFLICT (session_id) DO UPDATE SET
+    member_id = excluded.member_id,
+    job_id = COALESCE(excluded.job_id, crew_seats.job_id)
 `
 
 type UpsertCrewSeatParams struct {
 	SessionID string
 	MemberID  string
+	JobID     sql.NullString
 }
 
 func (q *Queries) UpsertCrewSeat(ctx context.Context, arg UpsertCrewSeatParams) error {
-	_, err := q.db.ExecContext(ctx, upsertCrewSeat, arg.SessionID, arg.MemberID)
+	_, err := q.db.ExecContext(ctx, upsertCrewSeat, arg.SessionID, arg.MemberID, arg.JobID)
 	return err
 }

@@ -331,6 +331,7 @@ var shippedMigrations = map[int64]string{
 	20261205130000000: "20261205130000000_usage_browser_tool_switch.sql",
 	20261206130229175: "20261206130229175_sessions_cdc_preserved_updated_at.sql",
 	20261208040937534: "20261208040937534_crew.sql", // Fork addition (Crew).
+	20261209100840264: "20261209100840264_crew_jobs_room_records.sql", // Fork addition (Crew).
 }
 
 // burnedVersion reports version numbers that must never be (re)used: they

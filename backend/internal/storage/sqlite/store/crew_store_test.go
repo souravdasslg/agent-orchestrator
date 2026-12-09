@@ -31,13 +31,13 @@ func TestCrewMembersRoundTripInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A member saved with no hints reads back with an empty list.
-	crew[5].CallWhen = []string{}
+	crew[6].CallWhen = []string{}
 	if !reflect.DeepEqual(got, crew) {
 		t.Fatalf("read back:\n%+v\nwant:\n%+v", got, crew)
 	}
 
 	// Saving again replaces the whole crew and its order.
-	smaller := []domain.CrewMember{crew[5], crew[0]}
+	smaller := []domain.CrewMember{crew[6], crew[0]}
 	if err := s.ReplaceCrewMembers(ctx, "mer", smaller); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestCrewMembersStayPerProjectAndRefuseTwinNames(t *testing.T) {
 	if err := s.ReplaceCrewMembers(ctx, "one", twins); err == nil {
 		t.Fatal("saved two members with the same name")
 	}
-	if got, err := s.CrewMembers(ctx, "one"); err != nil || len(got) != 5 || got[2].Name != "Builder" {
+	if got, err := s.CrewMembers(ctx, "one"); err != nil || len(got) != 6 || got[2].Name != "Builder" {
 		t.Fatalf("a failed save changed the crew: %+v, %v", got, err)
 	}
 	if err := s.ReplaceCrewMembers(ctx, "missing", domain.DefaultCrew()); err == nil {

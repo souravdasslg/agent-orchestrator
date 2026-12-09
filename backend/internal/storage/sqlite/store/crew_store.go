@@ -80,9 +80,22 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 // RecordCrewSeat records which member of its project's crew a session is.
 // Recording the same session again replaces its seat rather than failing.
 func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, memberID string) error {
+	return s.RecordCrewJobSeat(ctx, sessionID, memberID, "")
+}
+
+// RecordCrewJobSeat records a session's crew member and optional job id.
+func (s *Store) RecordCrewJobSeat(ctx context.Context, sessionID domain.SessionID, memberID, jobID string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if err := s.qw.UpsertCrewSeat(ctx, gen.UpsertCrewSeatParams{SessionID: string(sessionID), MemberID: memberID}); err != nil {
+	var nullJob sql.NullString
+	if jobID != "" {
+		nullJob = sql.NullString{String: jobID, Valid: true}
+	}
+	if err := s.qw.UpsertCrewSeat(ctx, gen.UpsertCrewSeatParams{
+		SessionID: string(sessionID),
+		MemberID:  memberID,
+		JobID:     nullJob,
+	}); err != nil {
 		return fmt.Errorf("record crew seat of session %s: %w", sessionID, err)
 	}
 	return nil
@@ -91,12 +104,18 @@ func (s *Store) RecordCrewSeat(ctx context.Context, sessionID domain.SessionID, 
 // CrewSeat returns which member of its project's crew a session is; found is
 // false for a session that isn't on a crew.
 func (s *Store) CrewSeat(ctx context.Context, sessionID domain.SessionID) (memberID string, found bool, err error) {
-	memberID, err = s.qr.GetCrewSeat(ctx, string(sessionID))
+	memberID, _, found, err = s.CrewSeatDetails(ctx, sessionID)
+	return memberID, found, err
+}
+
+// CrewSeatDetails returns a session's crew member id and optional job id.
+func (s *Store) CrewSeatDetails(ctx context.Context, sessionID domain.SessionID) (memberID, jobID string, found bool, err error) {
+	row, err := s.qr.GetCrewSeat(ctx, string(sessionID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
+		return "", "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read crew seat of session %s: %w", sessionID, err)
+		return "", "", false, fmt.Errorf("read crew seat of session %s: %w", sessionID, err)
 	}
-	return memberID, true, nil
+	return row.MemberID, row.JobID.String, true, nil
 }

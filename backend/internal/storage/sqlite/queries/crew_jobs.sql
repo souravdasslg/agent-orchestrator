@@ -1,0 +1,136 @@
+-- Fork addition (Crew). Queries for crew jobs, seats, room messages, and tasks.
+
+-- name: InsertCrewJob :exec
+INSERT INTO crew_jobs (
+    id, project_id, title, input_text, input_links_json, phase, branch,
+    plan_summary, plan_steps_json, pm_brief, approved_at,
+    agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetCrewJob :one
+SELECT id, project_id, title, input_text, input_links_json, phase, branch,
+       plan_summary, plan_steps_json, pm_brief, approved_at,
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+FROM crew_jobs
+WHERE id = ?;
+
+-- name: ListCrewJobsByProject :many
+SELECT id, project_id, title, input_text, input_links_json, phase, branch,
+       plan_summary, plan_steps_json, pm_brief, approved_at,
+       agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at
+FROM crew_jobs
+WHERE project_id = ?
+ORDER BY created_at DESC, id DESC;
+
+-- name: UpdateCrewJobPlan :exec
+UPDATE crew_jobs
+SET phase = ?,
+    plan_summary = ?,
+    plan_steps_json = ?,
+    pm_brief = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobApproval :exec
+UPDATE crew_jobs
+SET phase = ?,
+    approved_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobPhase :exec
+UPDATE crew_jobs
+SET phase = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobMessageCounters :exec
+UPDATE crew_jobs
+SET latest_sequence = ?,
+    agent_msg_count = ?,
+    agent_msg_budget = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpsertCrewJobSeat :exec
+INSERT INTO crew_job_seats (
+    job_id, member_id, position, session_id, standby,
+    called_reason, done_note, completed_at, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (job_id, member_id) DO UPDATE SET
+    position = excluded.position,
+    session_id = COALESCE(excluded.session_id, crew_job_seats.session_id),
+    standby = excluded.standby,
+    called_reason = CASE WHEN excluded.called_reason <> '' THEN excluded.called_reason ELSE crew_job_seats.called_reason END,
+    done_note = CASE WHEN excluded.done_note <> '' THEN excluded.done_note ELSE crew_job_seats.done_note END,
+    completed_at = CASE WHEN excluded.completed_at <> '' THEN excluded.completed_at ELSE crew_job_seats.completed_at END;
+
+-- name: ListCrewJobSeats :many
+SELECT job_id, member_id, position, session_id, standby,
+       called_reason, done_note, completed_at, created_at
+FROM crew_job_seats
+WHERE job_id = ?
+ORDER BY position ASC, created_at ASC;
+
+-- name: GetCrewJobSeatBySession :one
+SELECT job_id, member_id, position, session_id, standby,
+       called_reason, done_note, completed_at, created_at
+FROM crew_job_seats
+WHERE session_id = ?;
+
+-- name: NextCrewMessageSequence :one
+SELECT CAST(COALESCE(MAX(sequence), 0) + 1 AS INTEGER) AS next_seq
+FROM crew_messages
+WHERE job_id = ?;
+
+-- name: InsertCrewMessage :exec
+INSERT INTO crew_messages (
+    id, job_id, sequence, author_kind, author_id, kind, text,
+    mentions_json, handoff_to_id, handoff_task_id, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetCrewMessage :one
+SELECT id, job_id, sequence, author_kind, author_id, kind, text,
+       mentions_json, handoff_to_id, handoff_task_id, created_at
+FROM crew_messages
+WHERE id = ?;
+
+-- name: ListCrewMessagesAfter :many
+SELECT id, job_id, sequence, author_kind, author_id, kind, text,
+       mentions_json, handoff_to_id, handoff_task_id, created_at
+FROM crew_messages
+WHERE job_id = ? AND sequence > ?
+ORDER BY sequence ASC;
+
+-- name: ListRecentCrewMessagesByAuthor :many
+SELECT id, job_id, sequence, author_kind, author_id, kind, text,
+       mentions_json, handoff_to_id, handoff_task_id, created_at
+FROM crew_messages
+WHERE job_id = ? AND author_kind = ? AND author_id = ? AND created_at >= ?
+ORDER BY sequence DESC;
+
+-- name: UpsertCrewTask :exec
+INSERT INTO crew_tasks (
+    id, job_id, position, title, assignee_id, state, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET
+    title = excluded.title,
+    assignee_id = excluded.assignee_id,
+    state = excluded.state,
+    updated_at = excluded.updated_at;
+
+-- name: ListCrewTasks :many
+SELECT id, job_id, position, title, assignee_id, state, updated_at
+FROM crew_tasks
+WHERE job_id = ?
+ORDER BY position ASC, updated_at ASC;
+
+-- name: GetCrewTask :one
+SELECT id, job_id, position, title, assignee_id, state, updated_at
+FROM crew_tasks
+WHERE id = ?;
+
+-- name: NextCrewTaskPosition :one
+SELECT CAST(COALESCE(MAX(position), -1) + 1 AS INTEGER) AS next_pos
+FROM crew_tasks
+WHERE job_id = ?;

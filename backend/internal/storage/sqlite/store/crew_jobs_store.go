@@ -1,0 +1,491 @@
+// Fork addition (Crew). Persistence for crew jobs, seats, room messages, and tasks.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
+)
+
+const crewTimeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func formatCrewTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(crewTimeLayout)
+}
+
+func parseCrewTime(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return t.UTC()
+	}
+	return time.Time{}
+}
+
+// CreateCrewJob inserts a crew job along with its initial seats in one transaction.
+func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.inTx(ctx, "create crew job "+job.ID, func(q *gen.Queries) error {
+		linksJSON, _ := json.Marshal(nonNilLinks(job.InputLinks))
+		planSummary, planSteps, pmBrief, approvedAt := marshalCrewPlan(job.Plan)
+		budget := job.AgentMsgBudget
+		if budget <= 0 {
+			budget = 120
+		}
+		if err := q.InsertCrewJob(ctx, gen.InsertCrewJobParams{
+			ID:             job.ID,
+			ProjectID:      string(job.ProjectID),
+			Title:          job.Title,
+			InputText:      job.InputText,
+			InputLinksJson: string(linksJSON),
+			Phase:          string(job.Phase),
+			Branch:         job.Branch,
+			PlanSummary:    planSummary,
+			PlanStepsJson:  planSteps,
+			PmBrief:        pmBrief,
+			ApprovedAt:     approvedAt,
+			AgentMsgCount:  int64(job.AgentMsgCount),
+			AgentMsgBudget: int64(budget),
+			LatestSequence: job.LatestSequence,
+			CreatedAt:      formatCrewTime(job.CreatedAt),
+			UpdatedAt:      formatCrewTime(job.UpdatedAt),
+		}); err != nil {
+			return err
+		}
+		for i, seat := range job.Seats {
+			pos := seat.Position
+			if pos == 0 && i > 0 {
+				pos = i
+			}
+			if err := q.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(job.ID, seat, pos)); err != nil {
+				return fmt.Errorf("seat %s: %w", seat.MemberID, err)
+			}
+		}
+		return nil
+	})
+}
+
+// GetCrewJob reads one crew job together with its seats and tasks.
+func (s *Store) GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, bool, error) {
+	row, err := s.qr.GetCrewJob(ctx, jobID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.CrewJob{}, false, nil
+	}
+	if err != nil {
+		return domain.CrewJob{}, false, fmt.Errorf("get crew job %s: %w", jobID, err)
+	}
+	job, err := s.hydrateCrewJob(ctx, row)
+	if err != nil {
+		return domain.CrewJob{}, false, err
+	}
+	return job, true, nil
+}
+
+// ListCrewJobs returns a project's crew jobs newest first, hydrated with seats and tasks.
+func (s *Store) ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error) {
+	rows, err := s.qr.ListCrewJobsByProject(ctx, string(projectID))
+	if err != nil {
+		return nil, fmt.Errorf("list crew jobs for %s: %w", projectID, err)
+	}
+	out := make([]domain.CrewJob, 0, len(rows))
+	for _, row := range rows {
+		job, err := s.hydrateCrewJob(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, job)
+	}
+	return out, nil
+}
+
+func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.CrewJob, error) {
+	seats, err := s.qr.ListCrewJobSeats(ctx, row.ID)
+	if err != nil {
+		return domain.CrewJob{}, fmt.Errorf("list seats for job %s: %w", row.ID, err)
+	}
+	tasks, err := s.qr.ListCrewTasks(ctx, row.ID)
+	if err != nil {
+		return domain.CrewJob{}, fmt.Errorf("list tasks for job %s: %w", row.ID, err)
+	}
+	var links []domain.CrewLink
+	if json.Unmarshal([]byte(row.InputLinksJson), &links) != nil {
+		links = nil
+	}
+	var steps []string
+	if json.Unmarshal([]byte(row.PlanStepsJson), &steps) != nil {
+		steps = nil
+	}
+	var plan *domain.CrewPlan
+	if row.PlanSummary != "" || len(steps) > 0 || row.PmBrief != "" || row.ApprovedAt != "" {
+		p := &domain.CrewPlan{
+			Summary: row.PlanSummary,
+			Steps:   nonNilSlice(steps),
+			PMBrief: row.PmBrief,
+		}
+		if t := parseCrewTime(row.ApprovedAt); !t.IsZero() {
+			p.ApprovedAt = &t
+		}
+		plan = p
+	}
+	jobSeats := make([]domain.CrewJobSeat, 0, len(seats))
+	for _, seat := range seats {
+		jobSeats = append(jobSeats, crewJobSeatFromGen(seat))
+	}
+	jobTasks := make([]domain.CrewTask, 0, len(tasks))
+	for _, task := range tasks {
+		jobTasks = append(jobTasks, crewTaskFromGen(task))
+	}
+	return domain.CrewJob{
+		ID:             row.ID,
+		ProjectID:      domain.ProjectID(row.ProjectID),
+		Title:          row.Title,
+		InputText:      row.InputText,
+		InputLinks:     nonNilLinks(links),
+		Phase:          domain.CrewJobPhase(row.Phase),
+		Branch:         row.Branch,
+		Plan:           plan,
+		Seats:          jobSeats,
+		Tasks:          jobTasks,
+		AgentMsgCount:  int(row.AgentMsgCount),
+		AgentMsgBudget: int(row.AgentMsgBudget),
+		LatestSequence: row.LatestSequence,
+		CreatedAt:      parseCrewTime(row.CreatedAt),
+		UpdatedAt:      parseCrewTime(row.UpdatedAt),
+	}, nil
+}
+
+// UpdateCrewJobPlan stores a submitted plan, sets phase to awaiting_approval,
+// and upserts any plan seats and tasks atomically.
+func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.inTx(ctx, "update crew job plan "+jobID, func(q *gen.Queries) error {
+		stepsJSON, _ := json.Marshal(nonNilSlice(plan.Steps))
+		stamp := formatCrewTime(now)
+		if err := q.UpdateCrewJobPlan(ctx, gen.UpdateCrewJobPlanParams{
+			Phase:         string(phase),
+			PlanSummary:   plan.Summary,
+			PlanStepsJson: string(stepsJSON),
+			PmBrief:       plan.PMBrief,
+			UpdatedAt:     stamp,
+			ID:            jobID,
+		}); err != nil {
+			return err
+		}
+		for i, seat := range seats {
+			pos := seat.Position
+			if pos == 0 && i > 0 {
+				pos = i
+			}
+			if err := q.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(jobID, seat, pos)); err != nil {
+				return fmt.Errorf("seat %s: %w", seat.MemberID, err)
+			}
+		}
+		for i, task := range tasks {
+			pos := task.Position
+			if pos == 0 && i > 0 {
+				pos = i
+			}
+			if err := q.UpsertCrewTask(ctx, gen.UpsertCrewTaskParams{
+				ID:         task.ID,
+				JobID:      jobID,
+				Position:   int64(pos),
+				Title:      task.Title,
+				AssigneeID: task.AssigneeID,
+				State:      string(task.State),
+				UpdatedAt:  stamp,
+			}); err != nil {
+				return fmt.Errorf("task %s: %w", task.ID, err)
+			}
+		}
+		return nil
+	})
+}
+
+// ApproveCrewJob transitions a job to running and records its approval timestamp.
+func (s *Store) ApproveCrewJob(ctx context.Context, jobID string, approvedAt time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	stamp := formatCrewTime(approvedAt)
+	return s.qw.UpdateCrewJobApproval(ctx, gen.UpdateCrewJobApprovalParams{
+		Phase:      string(domain.CrewJobPhaseRunning),
+		ApprovedAt: stamp,
+		UpdatedAt:  stamp,
+		ID:         jobID,
+	})
+}
+
+// UpdateCrewJobPhase updates a job's phase and updated_at timestamp.
+func (s *Store) UpdateCrewJobPhase(ctx context.Context, jobID string, phase domain.CrewJobPhase, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.UpdateCrewJobPhase(ctx, gen.UpdateCrewJobPhaseParams{
+		Phase:     string(phase),
+		UpdatedAt: formatCrewTime(now),
+		ID:        jobID,
+	})
+}
+
+// UpsertCrewJobSeat inserts or updates one member seat on a job.
+func (s *Store) UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(seat.JobID, seat, seat.Position))
+}
+
+// CrewJobSeatBySession looks up the job seat bound to a session.
+func (s *Store) CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error) {
+	row, err := s.qr.GetCrewJobSeatBySession(ctx, sql.NullString{String: string(sessionID), Valid: sessionID != ""})
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.CrewJobSeat{}, false, nil
+	}
+	if err != nil {
+		return domain.CrewJobSeat{}, false, fmt.Errorf("get crew job seat by session %s: %w", sessionID, err)
+	}
+	return crewJobSeatFromGen(row), true, nil
+}
+
+// AppendCrewMessage assigns the next monotonic sequence for jobID under writeMu,
+// inserts the message, and updates the job's sequence and agent-budget counters.
+func (s *Store) AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var saved domain.CrewRoomMessage
+	err := s.inTx(ctx, "append crew message "+msg.JobID, func(q *gen.Queries) error {
+		job, err := q.GetCrewJob(ctx, msg.JobID)
+		if err != nil {
+			return err
+		}
+		seq, err := q.NextCrewMessageSequence(ctx, msg.JobID)
+		if err != nil {
+			return err
+		}
+		mentionsJSON, _ := json.Marshal(nonNilSlice(msg.Mentions))
+		createdAt := msg.CreatedAt.UTC()
+		stamp := formatCrewTime(createdAt)
+		if err := q.InsertCrewMessage(ctx, gen.InsertCrewMessageParams{
+			ID:            msg.ID,
+			JobID:         msg.JobID,
+			Sequence:      seq,
+			AuthorKind:    string(msg.AuthorKind),
+			AuthorID:      msg.AuthorID,
+			Kind:          string(msg.Kind),
+			Text:          msg.Text,
+			MentionsJson:  string(mentionsJSON),
+			HandoffToID:   msg.HandoffToID,
+			HandoffTaskID: msg.HandoffTaskID,
+			CreatedAt:     stamp,
+		}); err != nil {
+			return err
+		}
+		nextCount := job.AgentMsgCount + int64(agentMsgDelta)
+		nextBudget := job.AgentMsgBudget + int64(budgetDelta)
+		if err := q.UpdateCrewJobMessageCounters(ctx, gen.UpdateCrewJobMessageCountersParams{
+			LatestSequence: seq,
+			AgentMsgCount:  nextCount,
+			AgentMsgBudget: nextBudget,
+			UpdatedAt:      stamp,
+			ID:             msg.JobID,
+		}); err != nil {
+			return err
+		}
+		saved = msg
+		saved.Sequence = seq
+		saved.Mentions = nonNilSlice(msg.Mentions)
+		saved.CreatedAt = createdAt
+		return nil
+	})
+	return saved, err
+}
+
+// GetCrewMessage reads one room message by ID.
+func (s *Store) GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomMessage, bool, error) {
+	row, err := s.qr.GetCrewMessage(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.CrewRoomMessage{}, false, nil
+	}
+	if err != nil {
+		return domain.CrewRoomMessage{}, false, fmt.Errorf("get crew message %s: %w", id, err)
+	}
+	return crewMessageFromGen(row), true, nil
+}
+
+// ListCrewMessagesAfter returns a job's room messages strictly after sequence, oldest first.
+func (s *Store) ListCrewMessagesAfter(ctx context.Context, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error) {
+	rows, err := s.qr.ListCrewMessagesAfter(ctx, gen.ListCrewMessagesAfterParams{
+		JobID:    jobID,
+		Sequence: afterSequence,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list crew messages for %s: %w", jobID, err)
+	}
+	out := make([]domain.CrewRoomMessage, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, crewMessageFromGen(row))
+	}
+	return out, nil
+}
+
+// ListRecentCrewMessagesByAuthor returns recent messages from one author in a job, newest first.
+func (s *Store) ListRecentCrewMessagesByAuthor(ctx context.Context, jobID string, authorKind domain.CrewAuthorKind, authorID string, since time.Time) ([]domain.CrewRoomMessage, error) {
+	rows, err := s.qr.ListRecentCrewMessagesByAuthor(ctx, gen.ListRecentCrewMessagesByAuthorParams{
+		JobID:      jobID,
+		AuthorKind: string(authorKind),
+		AuthorID:   authorID,
+		CreatedAt:  formatCrewTime(since),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list recent crew messages for %s: %w", jobID, err)
+	}
+	out := make([]domain.CrewRoomMessage, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, crewMessageFromGen(row))
+	}
+	return out, nil
+}
+
+// UpsertCrewTask creates or updates a task on a job.
+func (s *Store) UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domain.CrewTask, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var saved domain.CrewTask
+	err := s.inTx(ctx, "upsert crew task "+task.ID, func(q *gen.Queries) error {
+		pos := int64(task.Position)
+		if existing, err := q.GetCrewTask(ctx, task.ID); err == nil {
+			pos = existing.Position
+		} else if errors.Is(err, sql.ErrNoRows) && pos == 0 {
+			nextPos, posErr := q.NextCrewTaskPosition(ctx, task.JobID)
+			if posErr != nil {
+				return posErr
+			}
+			pos = nextPos
+		} else if err != nil {
+			return err
+		}
+		now := task.UpdatedAt.UTC()
+		if err := q.UpsertCrewTask(ctx, gen.UpsertCrewTaskParams{
+			ID:         task.ID,
+			JobID:      task.JobID,
+			Position:   pos,
+			Title:      task.Title,
+			AssigneeID: task.AssigneeID,
+			State:      string(task.State),
+			UpdatedAt:  formatCrewTime(now),
+		}); err != nil {
+			return err
+		}
+		saved = task
+		saved.Position = int(pos)
+		saved.UpdatedAt = now
+		return nil
+	})
+	return saved, err
+}
+
+func toUpsertCrewJobSeatParams(jobID string, seat domain.CrewJobSeat, position int) gen.UpsertCrewJobSeatParams {
+	var sessionID sql.NullString
+	if seat.SessionID != "" {
+		sessionID = sql.NullString{String: string(seat.SessionID), Valid: true}
+	}
+	var completedAt string
+	if seat.CompletedAt != nil {
+		completedAt = formatCrewTime(*seat.CompletedAt)
+	}
+	var standby int64
+	if seat.Standby {
+		standby = 1
+	}
+	createdAt := seat.CreatedAt.UTC()
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	return gen.UpsertCrewJobSeatParams{
+		JobID:        jobID,
+		MemberID:     seat.MemberID,
+		Position:     int64(position),
+		SessionID:    sessionID,
+		Standby:      standby,
+		CalledReason: seat.CalledReason,
+		DoneNote:     seat.DoneNote,
+		CompletedAt:  completedAt,
+		CreatedAt:    formatCrewTime(createdAt),
+	}
+}
+
+func crewJobSeatFromGen(row gen.CrewJobSeat) domain.CrewJobSeat {
+	seat := domain.CrewJobSeat{
+		JobID:        row.JobID,
+		MemberID:     row.MemberID,
+		Position:     int(row.Position),
+		SessionID:    domain.SessionID(row.SessionID.String),
+		Standby:      row.Standby != 0,
+		CalledReason: row.CalledReason,
+		DoneNote:     row.DoneNote,
+		CreatedAt:    parseCrewTime(row.CreatedAt),
+	}
+	if t := parseCrewTime(row.CompletedAt); !t.IsZero() {
+		seat.CompletedAt = &t
+	}
+	return seat
+}
+
+func crewTaskFromGen(row gen.CrewTask) domain.CrewTask {
+	return domain.CrewTask{
+		ID:         row.ID,
+		JobID:      row.JobID,
+		Position:   int(row.Position),
+		Title:      row.Title,
+		AssigneeID: row.AssigneeID,
+		State:      domain.CrewTaskState(row.State),
+		UpdatedAt:  parseCrewTime(row.UpdatedAt),
+	}
+}
+
+func crewMessageFromGen(row gen.CrewMessage) domain.CrewRoomMessage {
+	var mentions []string
+	if json.Unmarshal([]byte(row.MentionsJson), &mentions) != nil {
+		mentions = nil
+	}
+	return domain.CrewRoomMessage{
+		ID:            row.ID,
+		JobID:         row.JobID,
+		Sequence:      row.Sequence,
+		AuthorKind:    domain.CrewAuthorKind(row.AuthorKind),
+		AuthorID:      row.AuthorID,
+		Kind:          domain.CrewMessageKind(row.Kind),
+		Text:          row.Text,
+		Mentions:      nonNilSlice(mentions),
+		HandoffToID:   row.HandoffToID,
+		HandoffTaskID: row.HandoffTaskID,
+		CreatedAt:     parseCrewTime(row.CreatedAt),
+	}
+}
+
+func marshalCrewPlan(plan *domain.CrewPlan) (summary, stepsJSON, pmBrief, approvedAt string) {
+	if plan == nil {
+		return "", "[]", "", ""
+	}
+	raw, _ := json.Marshal(nonNilSlice(plan.Steps))
+	if plan.ApprovedAt != nil {
+		approvedAt = formatCrewTime(*plan.ApprovedAt)
+	}
+	return plan.Summary, string(raw), plan.PMBrief, approvedAt
+}
+
+func nonNilLinks(in []domain.CrewLink) []domain.CrewLink {
+	if in == nil {
+		return []domain.CrewLink{}
+	}
+	return in
+}

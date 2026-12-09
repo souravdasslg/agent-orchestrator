@@ -34,6 +34,8 @@ const (
 	EventBotCreated EventType = "bot_created"
 	EventBotUpdated EventType = "bot_updated"
 	EventBotDeleted EventType = "bot_deleted"
+	// Fork addition (Crew): emitted by triggers on crew_* tables.
+	EventCrewUpdated EventType = "crew_updated"
 )
 
 // Event is one CDC change read from change_log. Seq is the monotonic ordering +

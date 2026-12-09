@@ -500,6 +500,37 @@ type ConversationTurn struct {
 	ReleasedRank          sql.NullInt64
 }
 
+type CrewJob struct {
+	ID             string
+	ProjectID      string
+	Title          string
+	InputText      string
+	InputLinksJson string
+	Phase          string
+	Branch         string
+	PlanSummary    string
+	PlanStepsJson  string
+	PmBrief        string
+	ApprovedAt     string
+	AgentMsgCount  int64
+	AgentMsgBudget int64
+	LatestSequence int64
+	CreatedAt      string
+	UpdatedAt      string
+}
+
+type CrewJobSeat struct {
+	JobID        string
+	MemberID     string
+	Position     int64
+	SessionID    sql.NullString
+	Standby      int64
+	CalledReason string
+	DoneNote     string
+	CompletedAt  string
+	CreatedAt    string
+}
+
 type CrewMember struct {
 	ProjectID    string
 	MemberID     string
@@ -516,9 +547,55 @@ type CrewMember struct {
 	Instructions string
 }
 
+type CrewMessage struct {
+	ID            string
+	JobID         string
+	Sequence      int64
+	AuthorKind    string
+	AuthorID      string
+	Kind          string
+	Text          string
+	MentionsJson  string
+	HandoffToID   string
+	HandoffTaskID string
+	CreatedAt     string
+}
+
+type CrewRecord struct {
+	ID              string
+	ProjectID       string
+	Kind            string
+	Number          int64
+	Title           string
+	Status          string
+	Body            string
+	Rationale       string
+	RejectedJson    string
+	DoneWhenJson    string
+	DecidedBy       string
+	SourceMessageID sql.NullString
+	JobID           sql.NullString
+	PRURL           string
+	FeatureRefsJson string
+	SupersededBy    string
+	CreatedAt       string
+	UpdatedAt       string
+}
+
 type CrewSeat struct {
 	SessionID string
 	MemberID  string
+	JobID     sql.NullString
+}
+
+type CrewTask struct {
+	ID         string
+	JobID      string
+	Position   int64
+	Title      string
+	AssigneeID string
+	State      string
+	UpdatedAt  string
 }
 
 type DeletedSessionAccountUsage struct {
