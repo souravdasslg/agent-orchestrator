@@ -1,30 +1,33 @@
-// Fork addition (Crew). Studio: a project's crew floor over the whole window,
-// in the main window or in a window of its own. Its bar switches project, opens
-// the room, pops out (or keeps the window on top) and exits (or docks back);
-// its footer shows the room's newest line and posts to it, or starts a job when
-// none is open. The floor's scene is an illustration, an exception to DESIGN.md
-// as the crew's faces are; this chrome uses the app's own tokens and components.
-import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+// Fork addition (Crew). Studio workspace: conversations rail (260px resizable,
+// folding to a 48px strip below 1280px), the refitting floor (art unchanged),
+// the 420px selection panel (Chat / Code / Room + Command card), one-line
+// activity feed, and targeted room composer.
+import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, LogOut, MessageSquare, Minimize2, Pin, Plus, Send, SquareArrowOutUpRight } from "@/components/app-icons";
-import { useCrewJobs, useCrewMembers, useCrewRoom, usePostToCrewRoom } from "../../hooks/useCrew";
+import { ChevronDown, LogOut, MessagesSquare, PanelBottomClose, PictureInPicture2, Pin, Plus, Send } from "@/components/app-icons";
+import { useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
+import { mentionText } from "../../lib/cloud-mentions";
 import { isOpenJob, jobToOpen } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
-import { formatTimeCompact } from "../../lib/format-time";
 import { isMacPlatform } from "../../lib/platform";
+import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import { buildFloor, type FloorModel, type FloorPerson } from "../../lib/studio/floor-model";
+import { type StudioSelection, useStudioSelectionStore } from "../../lib/studio/studio-selection";
 import { studioBridge, useStudioWindow } from "../../lib/studio/studio-window";
 import { cn } from "../../lib/utils";
-import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
-import { CrewFace, CrewFaceStack } from "../crew/CrewFace";
+import type { CrewJob, CrewMember } from "../../types/crew";
+import { CrewFaceStack } from "../crew/CrewFace";
+import "../shell/shell.css";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
 import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
+import { StudioFeed } from "./StudioFeed";
+import { StudioRail, type StudioNeedsYouItem } from "./StudioRail";
+import { StudioSelectionPanel } from "./StudioSelectionPanel";
 import "./studio.css";
 
 /** The floor itself, with Three.js: loaded only when Studio opens. */
@@ -32,11 +35,15 @@ const StudioFloor = lazy(() => import("./floor/StudioFloor"));
 
 type StudioMode = "main" | "window";
 
+const RAIL_DEFAULT_WIDTH = 260;
+const RAIL_MIN_WIDTH = 220;
+const RAIL_MAX_WIDTH = 360;
+const NARROW_BREAKPOINT = 1280;
+const PANEL_WIDTH = 420;
+const MIN_FLOOR_WIDTH = 560;
+
 /** The macOS traffic lights sit over the bar, as over a full-screen artifact (SessionArtifactsView). */
 const MAC_HEADER_CLASS = "min-h-traffic-light-clearance pl-(--size-titlebar-cluster-left) [html[data-native-fullscreen]_&]:min-h-9 [html[data-native-fullscreen]_&]:pl-1";
-// The bar drags the window on macOS, as the app's page top bars do (PageTopbar); its
-// controls punch through (styles.css, .workspace-topbar-actions). The Studio window's
-// page doesn't load the app's top bar module, so the two styles are repeated here.
 const dragStyle = isMacPlatform() ? ({ WebkitAppRegion: "drag" } as CSSProperties) : undefined;
 const noDragStyle = isMacPlatform() ? ({ WebkitAppRegion: "no-drag" } as CSSProperties) : undefined;
 
@@ -47,14 +54,25 @@ export interface StudioScreenProps {
 	onExit?: () => void;
 	/** The crew room, at a job when given; from the Studio window it opens in the main window. */
 	onOpenRoom: (jobId?: string) => void;
+	/** Opens a member's own session in the main window when available. */
+	onOpenSession?: (sessionId: string) => void;
 	/** The start screen with Crew on. */
 	onStartJob: () => void;
 	onSwitchProject: (projectId: string) => void;
-	/** Popover / selection escape hooks (wired internally as workspace panels arrive). */
+	/** Popover / selection escape overrides (used in tests and popover slice). */
 	hasPopover?: boolean;
 	onClosePopover?: () => void;
 	hasSelection?: boolean;
 	onClearSelection?: () => void;
+	/** Optional job panel renderer wired in slice 6. */
+	renderJobPanel?: (ctx: { job: CrewJob; overlay: boolean; onClose: () => void }) => ReactNode;
+	/** Optional floor overlay popover renderer wired in slice 5. */
+	renderFloorOverlay?: (ctx: {
+		layout: import("../../lib/studio/floor-layout").FloorLayout;
+		fit: number;
+		popoverMemberId: string | null;
+		closePopover: () => void;
+	}) => ReactNode;
 }
 
 export function StudioScreen({
@@ -62,43 +80,250 @@ export function StudioScreen({
 	mode,
 	onExit,
 	onOpenRoom,
+	onOpenSession,
 	onStartJob,
 	onSwitchProject,
-	hasPopover = false,
+	hasPopover,
 	onClosePopover,
-	hasSelection = false,
+	hasSelection,
 	onClearSelection,
+	renderJobPanel,
+	renderFloorOverlay,
 }: StudioScreenProps) {
 	const { t } = useTranslation();
 	const jobs = useCrewJobs(projectId).data ?? [];
 	const members = useCrewMembers(projectId).data ?? [];
 	const floor = useFloor(jobs, members);
-	// The footer's line and Open the room follow the newest job, a shipped one too; only an open job takes posts.
-	const job = jobToOpen(jobs);
-	const openJob = job && isOpenJob(job) ? job : undefined;
+	const rooms = useCrewRooms(jobs);
+	const handoff = useCrewHandoff();
 
-	// Escape closes the popover first, then clears selection, then exits the main-window Studio.
+	const selection = useStudioSelectionStore((s) => s.selection);
+	const locatedMemberId = useStudioSelectionStore((s) => s.locatedMemberId);
+	const popoverMemberId = useStudioSelectionStore((s) => s.popoverMemberId);
+	const select = useStudioSelectionStore((s) => s.select);
+	const clearSelection = useStudioSelectionStore((s) => s.clearSelection);
+	const setLocated = useStudioSelectionStore((s) => s.setLocated);
+	const openPopover = useStudioSelectionStore((s) => s.openPopover);
+	const resetSelection = useStudioSelectionStore((s) => s.reset);
+
+	// Reset selection when switching projects or unmounting.
+	useEffect(() => {
+		resetSelection();
+		return () => resetSelection();
+	}, [projectId, resetSelection]);
+
+	const [windowWidth, setWindowWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
+	const [railWidth, setRailWidth] = useState(RAIL_DEFAULT_WIDTH);
+	const composerInputRef = useRef<HTMLInputElement | null>(null);
+	const [needsCycleIdx, setNeedsCycleIdx] = useState(0);
+
+	useEffect(() => {
+		const onResize = () => setWindowWidth(window.innerWidth);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, []);
+
+	const narrow = windowWidth < NARROW_BREAKPOINT;
+	const effectiveRailWidth = narrow ? 48 : railWidth;
+	const panelOverlay = windowWidth - effectiveRailWidth - PANEL_WIDTH < MIN_FLOOR_WIDTH;
+
+	const job = jobToOpen(jobs);
+	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
+
+	const needsYouItems = useMemo<StudioNeedsYouItem[]>(() => {
+		const byId = new Map(members.map((m) => [m.id, m]));
+		const items: StudioNeedsYouItem[] = [];
+		for (const j of openJobs) {
+			if (j.phase === "awaiting_approval") {
+				items.push({
+					id: `plan:${j.id}`,
+					kind: "plan",
+					jobId: j.id,
+					memberId: "captain",
+					title: t("studio.needs.plan", { title: j.title, defaultValue: "Plan: {{title}}" }),
+					timestamp: j.updatedAt,
+				});
+			}
+			for (const seat of j.seats) {
+				if (!seat.standby && (seat.waiting?.kind === "input" || (seat.state === "waiting" && j.phase === "running"))) {
+					const m = byId.get(seat.memberId);
+					items.push({
+						id: `q:${j.id}:${seat.memberId}`,
+						kind: "question",
+						jobId: j.id,
+						memberId: seat.memberId,
+						title: t("studio.needs.asks", { name: m?.name ?? seat.memberId, defaultValue: "{{name}} asks" }),
+						timestamp: j.updatedAt,
+					});
+				}
+			}
+		}
+		return items;
+	}, [openJobs, members, t]);
+
+	const waitingMemberIds = useMemo(
+		() => new Set(needsYouItems.filter((i) => i.kind === "question").map((i) => i.memberId)),
+		[needsYouItems],
+	);
+
+	const selectedMember = useMemo(
+		() => (selection?.kind === "member" ? members.find((m) => m.id === selection.memberId) : undefined),
+		[selection, members],
+	);
+	const selectedJob = useMemo(() => {
+		if (selection?.kind === "job") return jobs.find((j) => j.id === selection.jobId);
+		if (selection?.kind === "member") {
+			if (selection.jobId) return jobs.find((j) => j.id === selection.jobId);
+			return openJobs.find((j) => j.seats.some((s) => s.memberId === selection.memberId)) ?? job;
+		}
+		return undefined;
+	}, [selection, jobs, openJobs, job]);
+
+	const selectedSeat = useMemo(
+		() => (selectedMember && selectedJob ? selectedJob.seats.find((s) => s.memberId === selectedMember.id) : undefined),
+		[selectedMember, selectedJob],
+	);
+
+	const composerJob = (selectedJob && isOpenJob(selectedJob) ? selectedJob : undefined) ?? (job && isOpenJob(job) ? job : undefined);
+
+	const effectiveHasPopover = hasPopover ?? Boolean(popoverMemberId);
+	const effectiveHasSelection = hasSelection ?? Boolean(selection);
+	const closePopoverFn = useCallback(() => {
+		if (onClosePopover) onClosePopover();
+		else openPopover(null);
+	}, [onClosePopover, openPopover]);
+	const clearSelectionFn = useCallback(() => {
+		if (onClearSelection) onClearSelection();
+		else clearSelection();
+	}, [onClearSelection, clearSelection]);
+
+	const handleSelectNeedsYou = useCallback(
+		(item: StudioNeedsYouItem) => {
+			if (item.kind === "question") {
+				select({ kind: "member", memberId: item.memberId, jobId: item.jobId });
+				openPopover(item.memberId);
+			} else {
+				select({ kind: "job", jobId: item.jobId });
+			}
+		},
+		[select, openPopover],
+	);
+
+	const cycleNeedsYou = useCallback(() => {
+		if (needsYouItems.length === 0) return;
+		const idx = needsCycleIdx % needsYouItems.length;
+		handleSelectNeedsYou(needsYouItems[idx]);
+		setNeedsCycleIdx(idx + 1);
+	}, [needsYouItems, needsCycleIdx, handleSelectNeedsYou]);
+
+	// Keyboard shortcuts when focus is not in a text field.
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.defaultPrevented || isTyping(event.target)) return;
-			if (hasPopover && onClosePopover) {
-				event.preventDefault();
-				onClosePopover();
+			if (event.defaultPrevented || isTyping(event.target)) return;
+			if (event.key === "Escape") {
+				if (effectiveHasPopover) {
+					event.preventDefault();
+					closePopoverFn();
+					return;
+				}
+				if (effectiveHasSelection) {
+					event.preventDefault();
+					clearSelectionFn();
+					return;
+				}
+				if (mode === "main" && onExit) {
+					event.preventDefault();
+					onExit();
+				}
 				return;
 			}
-			if (hasSelection && onClearSelection) {
+			if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey && needsYouItems.length > 0) {
 				event.preventDefault();
-				onClearSelection();
+				cycleNeedsYou();
 				return;
 			}
-			if (mode === "main" && onExit) {
+			if ((event.key === "[" || event.key === "]") && members.length > 0) {
 				event.preventDefault();
-				onExit();
+				const curIdx = selectedMember ? members.findIndex((m) => m.id === selectedMember.id) : -1;
+				const nextIdx =
+					event.key === "]"
+						? (curIdx + 1) % members.length
+						: (curIdx - 1 + members.length) % members.length;
+				const target = members[nextIdx];
+				const targetJob = openJobs.find((j) => j.seats.some((s) => s.memberId === target.id));
+				select({ kind: "member", memberId: target.id, jobId: targetJob?.id });
+				return;
+			}
+			if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && composerInputRef.current) {
+				event.preventDefault();
+				composerInputRef.current.focus();
 			}
 		};
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [mode, onExit, hasPopover, onClosePopover, hasSelection, onClearSelection]);
+	}, [
+		mode,
+		onExit,
+		effectiveHasPopover,
+		effectiveHasSelection,
+		closePopoverFn,
+		clearSelectionFn,
+		needsYouItems.length,
+		cycleNeedsYou,
+		members,
+		selectedMember,
+		openJobs,
+		select,
+	]);
+
+	const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
+		event.preventDefault();
+		const startX = event.clientX;
+		const startW = railWidth;
+		const onMove = (ev: PointerEvent) => {
+			const next = Math.max(RAIL_MIN_WIDTH, Math.min(RAIL_MAX_WIDTH, startW + (ev.clientX - startX)));
+			setRailWidth(next);
+		};
+		const onUp = () => {
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+	};
+
+	const handleSelectMemberFromFloor = useCallback(
+		(memberId: string, jobId?: string) => {
+			if (waitingMemberIds.has(memberId)) {
+				select({ kind: "member", memberId, jobId });
+				openPopover(memberId);
+				return;
+			}
+			select({ kind: "member", memberId, jobId });
+		},
+		[select, openPopover, waitingMemberIds],
+	);
+
+	const handlePenDrop = useCallback(
+		(toMemberId: string) => {
+			const running = openJobs.find((j) => j.phase === "running" && j.pen && j.pen !== toMemberId);
+			if (running) {
+				handoff.mutate({ jobId: running.id, toMemberId });
+			}
+		},
+		[openJobs, handoff],
+	);
+
+	const handleOpenInApp = useCallback(
+		(_member: CrewMember, sessionId?: string, jobId?: string) => {
+			if (sessionId && onOpenSession) {
+				onOpenSession(sessionId);
+				return;
+			}
+			onOpenRoom(jobId ?? job?.id);
+		},
+		[onOpenSession, onOpenRoom, job?.id],
+	);
 
 	const screen = (
 		<div
@@ -110,38 +335,135 @@ export function StudioScreen({
 			data-studio-mode={mode}
 			style={FLOOR_CSS_VARS}
 		>
-			{/* The floor lies under the bar and the footer, as the boards draw it: its frame is the whole window's. */}
-			<Suspense fallback={null}>
-				<StudioFloor floor={floor} jobs={jobs} members={members} onOpenRoom={onOpenRoom} />
-			</Suspense>
-			<header className={cn("studio-bar relative flex min-h-9 shrink-0 items-center gap-1 border-b border-border bg-background px-2", isMacPlatform() && MAC_HEADER_CLASS)} style={dragStyle}>
-				<div className="pointer-events-none absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center">
-					<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
-				</div>
+			<header
+				className={cn(
+					"studio-bar relative z-10 flex h-[48px] shrink-0 items-center gap-2.5 border-b border-border bg-sidebar px-3.5",
+					isMacPlatform() && MAC_HEADER_CLASS,
+				)}
+				style={dragStyle}
+			>
+				<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
+
+				{needsYouItems.length > 0 ? (
+					<button
+						type="button"
+						style={noDragStyle}
+						data-testid="studio-needs-you-pill"
+						onClick={cycleNeedsYou}
+						className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[rgba(245,158,11,0.12)] px-2.5 text-[13px] font-medium text-[var(--color-status-in-review)] hover:bg-[rgba(245,158,11,0.2)]"
+					>
+						<span className="font-bold">?</span>
+						<span>{t("studio.needsYouPill", { count: needsYouItems.length, defaultValue: "Needs you {{count}}" })}</span>
+						<ShortcutCaps keys={["Tab"]} />
+					</button>
+				) : null}
+
 				<div className="flex-1" />
-				<div className="workspace-topbar-actions flex shrink-0 items-center gap-1">
-					<IconAction label={t("studio.openRoom")} onClick={() => onOpenRoom(job?.id)}>
-						<MessageSquare className="size-icon-md" aria-hidden="true" />
-					</IconAction>
+
+				<div className="workspace-topbar-actions flex shrink-0 items-center gap-1.5" style={noDragStyle}>
+					<Button type="button" size="sm" variant="quiet" onClick={() => onOpenRoom(selectedJob?.id ?? job?.id)}>
+						<MessagesSquare className="size-3.5 text-muted-foreground" aria-hidden="true" />
+						<span>{t("studio.openRoom")}</span>
+					</Button>
 					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} /> : <StudioWindowActions />}
 				</div>
 			</header>
-			{/* Only a list for screen readers: clicks go through to the floor's plan card. */}
-			<div className="pointer-events-none relative min-h-0 flex-1" data-testid="studio-floor">
-				<FloorPeopleList floor={floor} jobs={jobs} members={members} />
+
+			<div className="relative flex min-h-0 flex-1 overflow-hidden">
+				<StudioRail
+					jobs={jobs}
+					members={members}
+					needsYou={needsYouItems}
+					selection={selection}
+					narrow={narrow}
+					width={railWidth}
+					onSelect={(next) => select(next)}
+					onSelectNeedsYou={handleSelectNeedsYou}
+					onLocate={setLocated}
+				/>
+				{!narrow ? (
+					<div
+						role="separator"
+						aria-orientation="vertical"
+						onPointerDown={startRailResize}
+						onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
+						className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-border"
+					/>
+				) : null}
+
+				<div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+					<div className="relative min-h-0 flex-1 overflow-hidden" data-testid="studio-floor">
+						<Suspense fallback={null}>
+							<StudioFloor
+								floor={floor}
+								jobs={jobs}
+								members={members}
+								onOpenRoom={onOpenRoom}
+								selectedMemberId={selection?.kind === "member" ? selection.memberId : null}
+								selectedJobId={selection?.kind === "job" ? selection.jobId : null}
+								locatedMemberId={locatedMemberId}
+								waitingMemberIds={waitingMemberIds}
+								onSelectMember={handleSelectMemberFromFloor}
+								onSelectJob={(jobId) => select({ kind: "job", jobId })}
+								onPenDrop={handlePenDrop}
+								overlaySlot={
+									renderFloorOverlay
+										? ({ layout, fit }) =>
+												renderFloorOverlay({
+													layout,
+													fit,
+													popoverMemberId,
+													closePopover: closePopoverFn,
+												})
+										: undefined
+								}
+							/>
+						</Suspense>
+						<FloorPeopleList floor={floor} jobs={jobs} members={members} />
+					</div>
+
+					<StudioFeed jobs={jobs} rooms={rooms} members={members} onSelect={(next: StudioSelection) => select(next)} />
+
+					<footer className="relative flex h-[56px] shrink-0 items-center gap-3 border-t border-border bg-background px-3.5">
+						{composerJob ? (
+							<RoomComposer
+								key={composerJob.id}
+								job={composerJob}
+								targetMember={selectedMember}
+								inputRef={composerInputRef}
+							/>
+						) : (
+							<>
+								<div className="flex-1" />
+								<Button type="button" variant="primary" onClick={onStartJob}>
+									<Plus className="size-icon-md" aria-hidden="true" />
+									<span>{t("studio.startJob")}</span>
+								</Button>
+							</>
+						)}
+					</footer>
+				</div>
+
+				{selectedMember ? (
+					<StudioSelectionPanel
+						projectId={projectId}
+						member={selectedMember}
+						members={members}
+						job={selectedJob}
+						seat={selectedSeat}
+						mode={mode}
+						overlay={panelOverlay}
+						onClose={clearSelectionFn}
+						onMessageMember={() => composerInputRef.current?.focus()}
+						onOpenInApp={handleOpenInApp}
+						onOpenRoom={onOpenRoom}
+					/>
+				) : selection?.kind === "job" && selectedJob && renderJobPanel ? (
+					renderJobPanel({ job: selectedJob, overlay: panelOverlay, onClose: clearSelectionFn })
+				) : null}
 			</div>
-			<footer className="relative flex h-16 shrink-0 items-center gap-4 border-t border-border bg-background px-4">
-				{job ? <RoomLine job={job} members={members} /> : <div className="flex-1" />}
-				{openJob ? <RoomComposer key={openJob.id} job={openJob} /> : (
-					<Button type="button" variant="primary" onClick={onStartJob}>
-						<Plus className="size-icon-md" aria-hidden="true" />
-						<span>{t("studio.startJob")}</span>
-					</Button>
-				)}
-			</footer>
 		</div>
 	);
-	// Over the main window it covers the whole window, sidebar included, as a full-screen artifact does.
 	return mode === "main" ? createPortal(screen, document.body) : screen;
 }
 
@@ -173,7 +495,7 @@ function IconAction({ label, pressed, onClick, children }: { label: string; pres
 	);
 }
 
-/** The main window's bar: Pop out (desktop app only), then Exit studio. Popping out leaves the board behind. */
+/** The main window's bar: Pop out (desktop app only), then Exit studio. */
 function MainWindowActions({ projectId, onExit }: { projectId: string; onExit?: () => void }) {
 	const { t } = useTranslation();
 	const bridge = studioBridge();
@@ -186,7 +508,7 @@ function MainWindowActions({ projectId, onExit }: { projectId: string; onExit?: 
 						void bridge.popOut(projectId).then(() => onExit?.(), () => undefined);
 					}}
 				>
-					<SquareArrowOutUpRight className="size-icon-md" aria-hidden="true" />
+					<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
 				</IconAction>
 			) : null}
 			<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
@@ -212,14 +534,14 @@ function StudioWindowActions() {
 			</IconAction>
 			<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
 			<Button type="button" size="sm" variant="quiet" onClick={() => void bridge.dockBack()}>
-				<Minimize2 className="size-icon-md" aria-hidden="true" />
+				<PanelBottomClose className="size-icon-md" aria-hidden="true" />
 				<span>{t("studio.dockBack")}</span>
 			</Button>
 		</>
 	);
 }
 
-/** The project's crew and name, centred in the bar; a menu of the projects that can have a crew. */
+/** The project's crew and name pill in the top bar. */
 function ProjectSwitcher({ projectId, members, onSwitch }: { projectId: string; members: readonly CrewMember[]; onSwitch: (projectId: string) => void }) {
 	const { t } = useTranslation();
 	const projects = (useWorkspaceQuery().data ?? []).filter(crewAvailable);
@@ -227,13 +549,13 @@ function ProjectSwitcher({ projectId, members, onSwitch }: { projectId: string; 
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button type="button" size="sm" variant="secondary" className="pointer-events-auto gap-2" style={noDragStyle} aria-label={t("studio.switchProject", { name })}>
-					<CrewFaceStack members={members} />
-					<span className="max-w-64 truncate font-semibold">{name}</span>
-					<ChevronDown className="size-icon-sm text-muted-foreground" aria-hidden="true" />
+				<Button type="button" size="sm" variant="secondary" className="pointer-events-auto h-[30px] gap-2 rounded-[8px]" style={noDragStyle} aria-label={t("studio.switchProject", { name })}>
+					<CrewFaceStack members={members} max={3} />
+					<span className="max-w-64 truncate font-medium">{name}</span>
+					<ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
 				</Button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="center">
+			<DropdownMenuContent align="start">
 				<DropdownMenuRadioGroup value={projectId} onValueChange={(id) => id !== projectId && onSwitch(id)}>
 					{projects.map((project) => (
 						<DropdownMenuRadioItem key={project.id} value={project.id}>{project.name}</DropdownMenuRadioItem>
@@ -244,48 +566,42 @@ function ProjectSwitcher({ projectId, members, onSwitch }: { projectId: string; 
 	);
 }
 
-/** The newest line in the job's room: who, what, when. */
-function RoomLine({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
-	const { t } = useTranslation();
-	const newest = useCrewRoom(job.id).data?.at(-1);
-	if (!newest) return <div className="flex-1" />;
-	const author = authorOf(newest, members);
-	return (
-		<p className="flex min-w-0 flex-1 items-center gap-2 text-sm" aria-live="polite" data-testid="studio-feed">
-			{author.member ? <CrewFace member={author.member} size="sm" /> : null}
-			{author.name ? <span className="shrink-0 font-semibold text-foreground">{author.name === "you" ? t("studio.you") : author.name}</span> : null}
-			<span className="min-w-0 truncate text-muted-foreground">{newest.text.split("\n")[0]}</span>
-			<span className="shrink-0 text-passive">{formatTimeCompact(newest.createdAt)}</span>
-		</p>
-	);
-}
-
-function authorOf(message: CrewRoomMessage, members: readonly CrewMember[]): { member?: CrewMember; name?: string } {
-	if (message.author.kind === "user") return { name: "you" };
-	if (message.author.kind !== "member") return {};
-	const memberId = message.author.memberId;
-	const member = members.find((item) => item.id === memberId);
-	return member ? { member, name: member.name } : {};
-}
-
-/** Posts to the job's room; typed @names reach those members. */
-function RoomComposer({ job }: { job: CrewJob }) {
+/** Posts to the selected job's room; when a member is selected, adds their @mention automatically. */
+function RoomComposer({
+	job,
+	targetMember,
+	inputRef,
+}: {
+	job: CrewJob;
+	targetMember?: CrewMember;
+	inputRef: React.RefObject<HTMLInputElement | null>;
+}) {
 	const { t } = useTranslation();
 	const post = usePostToCrewRoom(job.id);
 	const [text, setText] = useState("");
+	const placeholder = targetMember
+		? t("studio.composer.messageMember", { name: targetMember.name, defaultValue: "Message {{name}}" })
+		: t("crew.room.placeholder");
+
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
 		const body = text.trim();
 		if (!body || post.isPending) return;
-		post.mutate({ text: body }, { onSuccess: () => setText("") });
+		const finalBody =
+			targetMember && !body.toLowerCase().includes(`@${targetMember.name.toLowerCase()}`)
+				? `${mentionText(targetMember)} ${body}`
+				: body;
+		const mentions = targetMember ? [targetMember.id] : undefined;
+		post.mutate({ text: finalBody, mentions }, { onSuccess: () => setText("") });
 	};
 	return (
-		<form className="flex w-full max-w-130 items-center gap-2" onSubmit={submit}>
+		<form className="flex w-full items-center gap-2" onSubmit={submit}>
 			<Input
-				aria-label={t("crew.room.placeholder")}
-				className="flex-1"
+				ref={inputRef}
+				aria-label={placeholder}
+				className="h-[34px] flex-1 rounded-[9px]"
 				onChange={(event) => setText(event.target.value)}
-				placeholder={t("crew.room.placeholder")}
+				placeholder={placeholder}
 				value={text}
 			/>
 			<Button type="submit" size="icon-sm" variant="secondary" aria-label={t("studio.send")} disabled={!text.trim() || post.isPending}>

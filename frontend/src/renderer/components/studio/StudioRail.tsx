@@ -1,0 +1,270 @@
+// Fork addition (Crew). The Studio workspace left rail (260px resizable, folding
+// to a 48px icon strip below 1280px): Needs you, Conversations (each open job's
+// room + members with state marks), Idle, and hover-to-locate on the floor.
+
+import { useTranslation } from "react-i18next";
+import { isOpenJob } from "../../lib/crew/crew-jobs";
+import { formatTimeTerse } from "../../lib/format-time";
+import type { StudioSelection } from "../../lib/studio/studio-selection";
+import { cn } from "../../lib/utils";
+import type { CrewJob, CrewMember } from "../../types/crew";
+import { SpinningIcon } from "../app-icons";
+import { CrewFace } from "../crew/CrewFace";
+import { ShellIcons } from "../shell/shell-icons";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+
+export interface StudioNeedsYouItem {
+	id: string;
+	kind: "plan" | "question";
+	jobId: string;
+	memberId: string;
+	title: string;
+	timestamp: string;
+}
+
+export interface StudioRailProps {
+	jobs: readonly CrewJob[];
+	members: readonly CrewMember[];
+	needsYou: readonly StudioNeedsYouItem[];
+	selection: StudioSelection | null;
+	narrow: boolean;
+	width: number;
+	onSelect: (selection: StudioSelection) => void;
+	onSelectNeedsYou: (item: StudioNeedsYouItem) => void;
+	onLocate: (memberId: string | null) => void;
+}
+
+export function StudioRail({
+	jobs,
+	members,
+	needsYou,
+	selection,
+	narrow,
+	width,
+	onSelect,
+	onSelectNeedsYou,
+	onLocate,
+}: StudioRailProps) {
+	const { t } = useTranslation();
+	const byId = new Map(members.map((m) => [m.id, m]));
+	const openJobs = jobs.filter(isOpenJob);
+	const seatedMemberIds = new Set(
+		openJobs.flatMap((j) => j.seats.filter((s) => !s.standby).map((s) => s.memberId)),
+	);
+	const idleMembers = members.filter((m) => !seatedMemberIds.has(m.id));
+	const waitingMemberIds = new Set(needsYou.filter((n) => n.kind === "question").map((n) => n.memberId));
+
+	if (narrow) {
+		const primaryJob = openJobs[0];
+		return (
+			<aside
+				aria-label={t("studio.rail.aria", "Studio conversations")}
+				data-testid="studio-narrow-strip"
+				className="flex w-[48px] shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-2.5"
+			>
+				{primaryJob ? (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<button
+								type="button"
+								aria-label={primaryJob.title}
+								onClick={() => onSelect({ kind: "job", jobId: primaryJob.id })}
+								className={cn(
+									"relative grid size-8 place-items-center rounded-[8px] text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",
+									selection?.kind === "job" && selection.jobId === primaryJob.id && "bg-[var(--color-interactive-active)] text-foreground",
+								)}
+							>
+								<ShellIcons.MessagesSquare size={16} />
+								<span className="absolute right-1 top-1 size-[7px] rounded-full bg-[var(--color-status-working)] shadow-[0_0_0_2px_var(--sidebar)]" />
+							</button>
+						</TooltipTrigger>
+						<TooltipContent side="right">{primaryJob.title}</TooltipContent>
+					</Tooltip>
+				) : null}
+
+				{members.map((member) => {
+					const seat = openJobs.flatMap((j) => j.seats.map((s) => ({ job: j, seat: s }))).find((x) => x.seat.memberId === member.id);
+					const active = selection?.kind === "member" && selection.memberId === member.id;
+					const waiting = waitingMemberIds.has(member.id) || seat?.seat.state === "waiting";
+					const working = seat?.seat.state === "working";
+					return (
+						<Tooltip key={member.id}>
+							<TooltipTrigger asChild>
+								<button
+									type="button"
+									aria-label={member.name}
+									onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: seat?.job.id })}
+									onMouseEnter={() => onLocate(member.id)}
+									onMouseLeave={() => onLocate(null)}
+									className={cn(
+										"relative grid size-8 place-items-center rounded-[8px] hover:bg-[var(--color-interactive-hover)]",
+										active && "bg-[var(--color-interactive-active)]",
+									)}
+								>
+									<CrewFace member={member} size="sm" />
+									{waiting ? (
+										<span className="absolute right-1 top-1 size-[7px] rounded-full bg-[var(--color-status-in-review)] shadow-[0_0_0_2px_var(--sidebar)]" />
+									) : working ? (
+										<span className="absolute right-1 top-1 size-[7px] rounded-full bg-[var(--color-status-working)] shadow-[0_0_0_2px_var(--sidebar)]" />
+									) : null}
+								</button>
+							</TooltipTrigger>
+							<TooltipContent side="right">{member.name}</TooltipContent>
+						</Tooltip>
+					);
+				})}
+			</aside>
+		);
+	}
+
+	return (
+		<aside
+			aria-label={t("studio.rail.aria", "Studio conversations")}
+			data-testid="studio-rail"
+			style={{ width }}
+			className="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar py-2.5"
+		>
+			{needsYou.length > 0 ? (
+				<div className="mb-3" data-testid="studio-rail-needs-you">
+					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+						<span>{t("shell.home.needsYou", "Needs you")}</span>
+						<span className="shell-tabular font-semibold text-[var(--color-status-in-review)]">{needsYou.length}</span>
+					</div>
+					{needsYou.map((item) => {
+						const member = byId.get(item.memberId);
+						const active =
+							(item.kind === "question" && selection?.kind === "member" && selection.memberId === item.memberId) ||
+							(item.kind === "plan" && selection?.kind === "job" && selection.jobId === item.jobId);
+						return (
+							<button
+								key={item.id}
+								type="button"
+								onClick={() => onSelectNeedsYou(item)}
+								onMouseEnter={() => onLocate(item.memberId)}
+								onMouseLeave={() => onLocate(null)}
+								className={cn(
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+									active && "bg-[var(--color-interactive-active)] text-foreground",
+								)}
+							>
+								{member ? <CrewFace member={member} size="xs" /> : null}
+								<span className="min-w-0 flex-1 truncate">{item.title}</span>
+								<span className="shell-tabular shrink-0 text-[11.5px] text-[var(--shell-faint)]">
+									{item.timestamp ? formatTimeTerse(item.timestamp) : ""}
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			) : null}
+
+			<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+				<span>{t("studio.rail.conversations", "Conversations")}</span>
+			</div>
+
+			{openJobs.length === 0 ? (
+				<p className="px-3.5 py-1.5 text-[12px] text-[var(--shell-faint)]">
+					{t("studio.rail.noOpenJobs", "No open jobs right now.")}
+				</p>
+			) : (
+				openJobs.map((job) => {
+					const jobActive = selection?.kind === "job" && selection.jobId === job.id;
+					const jobSeats = job.seats.filter((s) => !s.standby);
+					return (
+						<div key={job.id} className="mb-1">
+							<button
+								type="button"
+								data-studio-rail-job={job.id}
+								onClick={() => onSelect({ kind: "job", jobId: job.id })}
+								className={cn(
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] font-medium text-foreground hover:bg-[var(--color-interactive-hover)]",
+									jobActive && "bg-[var(--color-interactive-active)]",
+								)}
+							>
+								<ShellIcons.MessagesSquare size={15} className="shrink-0 text-muted-foreground" />
+								<span className="min-w-0 flex-1 truncate">{job.title}</span>
+								<span className="shrink-0 text-[11.5px] text-[var(--shell-faint)]">
+									{job.phase === "planning"
+										? t("studio.planning", "Planning")
+										: job.phase === "awaiting_approval"
+											? t("studio.planReady", "Plan ready")
+											: ""}
+								</span>
+							</button>
+
+							{jobSeats.map((seat) => {
+								const member = byId.get(seat.memberId);
+								if (!member) return null;
+								const memberActive =
+									selection?.kind === "member" &&
+									selection.memberId === member.id &&
+									(!selection.jobId || selection.jobId === job.id);
+								const holdsPen = job.pen === member.id;
+								const waiting = seat.state === "waiting" || seat.waiting?.kind === "input" || waitingMemberIds.has(member.id);
+								return (
+									<button
+										key={`${job.id}-${member.id}`}
+										type="button"
+										data-studio-rail-member={member.id}
+										onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: job.id })}
+										onMouseEnter={() => onLocate(member.id)}
+										onMouseLeave={() => onLocate(null)}
+										className={cn(
+											"mx-1.5 flex h-[30px] w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] pl-[26px] pr-2 text-left text-[12.5px] text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+											memberActive && "bg-[var(--color-interactive-active)] text-foreground",
+										)}
+									>
+										<CrewFace member={member} size="xs" />
+										<span className="min-w-0 flex-1 truncate">{member.name}</span>
+										{waiting ? (
+											<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+										) : holdsPen ? (
+											<ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" />
+										) : seat.state === "working" ? (
+											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+										) : seat.state === "done" ? (
+											<span className="text-[11.5px] text-[var(--shell-faint)]">{t("crew.panel.tasksDone", "Done")}</span>
+										) : null}
+									</button>
+								);
+							})}
+						</div>
+					);
+				})
+			)}
+
+			{idleMembers.length > 0 ? (
+				<div className="mt-3">
+					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+						<span>{t("studio.rail.idle", "Idle")}</span>
+						<span className="shell-tabular text-[var(--shell-faint)]">{idleMembers.length}</span>
+					</div>
+					{idleMembers.map((member) => {
+						const active = selection?.kind === "member" && selection.memberId === member.id;
+						const standbyJob = openJobs.find((j) => j.seats.some((s) => s.memberId === member.id && s.standby));
+						return (
+							<button
+								key={member.id}
+								type="button"
+								data-studio-rail-member={member.id}
+								onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: standbyJob?.id })}
+								onMouseEnter={() => onLocate(member.id)}
+								onMouseLeave={() => onLocate(null)}
+								className={cn(
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] text-muted-foreground hover:bg-[var(--color-interactive-hover)]",
+									active && "bg-[var(--color-interactive-active)] text-foreground",
+								)}
+							>
+								<CrewFace member={member} size="xs" />
+								<span className="min-w-0 flex-1 truncate">{member.name}</span>
+								{standbyJob ? (
+									<span className="shrink-0 text-[11.5px] text-[var(--shell-faint)]">{t("studio.calledLast", "Called last")}</span>
+								) : null}
+							</button>
+						);
+					})}
+				</div>
+			) : null}
+		</aside>
+	);
+}
