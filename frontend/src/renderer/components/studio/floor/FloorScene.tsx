@@ -126,7 +126,9 @@ function GlassSort({ wall }: { wall: Plane | undefined }) {
 	const gl = useThree((state) => state.gl);
 	const invalidate = useThree((state) => state.invalidate);
 	const latest = useRef(wall);
-	latest.current = wall;
+	useLayoutEffect(() => {
+		latest.current = wall;
+	});
 	useEffect(() => {
 		const plane = latest.current;
 		gl.setTransparentSort(plane ? transparentOrder(wallSide(plane), () => gl.info.render.frame) : null);
@@ -273,7 +275,9 @@ const Piece = memo(function Piece({ piece, scale, clock, generation }: { piece: 
 	/** The plane the pictures were last laid in, as numbers. */
 	const laidPlane = useRef<readonly number[] | undefined>(undefined);
 	const latest = useRef(piece);
-	latest.current = piece;
+	useLayoutEffect(() => {
+		latest.current = piece;
+	});
 	const runs = useMemo(
 		() => laidOut(piece.svg, (root) => cutRuns(root, piece.loops).map(({ svg, moves }) => ({ svg, mover: moves && moverOf(moves.element, moves.loop) }))),
 		[piece.svg, piece.loops],

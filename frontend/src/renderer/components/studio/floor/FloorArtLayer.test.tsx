@@ -87,6 +87,14 @@ describe("a floor art layer", () => {
 		expect(style("lamp").transform).toBe("");
 	});
 
+	it("updates a playing moment on rerender when at changes", () => {
+		const { container, rerender } = render(<ArtLayer inner={DESK} clock={0} rules={YES} at={-2 / art.yes.seconds} />);
+		const dim = () => Number(container.querySelector<SVGElement>(".sf-dim")!.style.opacity);
+		expect(dim()).toBe(0);
+		rerender(<ArtLayer inner={DESK} clock={0} rules={YES} at={(0.0301 * 11) / art.yes.seconds} />);
+		expect(dim()).toBeCloseTo(1, 2);
+	});
+
 	it("wakes your desk as Your Yes does: dark on the way over, then the dim, the lamp flickering on and the monitor's question mark", () => {
 		// On the way over: the lamp off, the monitor on its resting screen, no dim, the bell still.
 		const before = yesAt(-2);
