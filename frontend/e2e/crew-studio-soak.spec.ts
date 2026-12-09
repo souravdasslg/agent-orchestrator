@@ -362,6 +362,18 @@ test.describe("Studio floor soak", () => {
 		await expect(stage.locator("canvas")).toHaveCount(1);
 		await page.waitForFunction(() => "__aoCrewFake" in window);
 
+		/** Each time Studio opens, select a member and open the Chat tab so the workspace panel stays exercised. */
+		async function openMemberChat() {
+			const target = stage.locator('[data-floor-tag="builder"]').or(stage.locator("[data-floor-tag]")).first();
+			await target.waitFor({ state: "visible", timeout: 10_000 });
+			await target.click();
+			const panel = page.getByTestId("studio-member-panel");
+			await expect(panel).toBeVisible();
+			await panel.getByTestId("studio-member-tab-chat").click();
+			await expect(panel.getByTestId("studio-member-chat")).toBeVisible();
+		}
+		await openMemberChat();
+
 		// The engine, through the same fake the Settings screen's client forwards to.
 		const engine = {
 			snapshot: () => page.evaluate(async (id): Promise<Snapshot> => {
@@ -396,7 +408,12 @@ test.describe("Studio floor soak", () => {
 		async function remount(why: string, whileAway?: () => Promise<void>, { awayMs = MEMBERS_STALE_MS, still = false } = {}) {
 			counters.remounts += 1;
 			note(`remount: ${why}`);
-			await page.locator("body").press("Escape");
+			// Escape order: popover -> selection -> exit Studio.
+			for (let tries = 0; tries < 3; tries += 1) {
+				if (await page.getByTestId("studio-button").isVisible()) break;
+				await page.locator("body").press("Escape");
+				await pause(120);
+			}
 			await expect(page.getByTestId("studio-button")).toBeVisible();
 			onBoard = true;
 			const back = Date.now() + awayMs;
@@ -408,6 +425,7 @@ test.describe("Studio floor soak", () => {
 			await page.getByTestId("studio-button").click();
 			await expect(stage.locator("canvas")).toHaveCount(1);
 			onBoard = false;
+			await openMemberChat();
 		}
 
 		async function doStep() {
