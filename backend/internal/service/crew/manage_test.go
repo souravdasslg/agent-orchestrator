@@ -83,7 +83,7 @@ func TestCrewManageService_ProfileMemoryAndCopy(t *testing.T) {
 	}
 	copied, err := svc.CopyCrew(ctx, "dst", crewsvc.CopyCrewInput{
 		FromProjectID: crewtest.Project,
-		Parts:         []crewsvc.CrewCopyPart{crewsvc.CrewCopyMembers, crewsvc.CrewCopyRules, crewsvc.CrewCopyContext},
+		Parts:         []crewsvc.CopyPart{crewsvc.CopyMembers, crewsvc.CopyRules, crewsvc.CopyContext},
 	})
 	if err != nil {
 		t.Fatalf("CopyCrew: %v", err)
@@ -105,7 +105,7 @@ func TestCrewManageService_ProfileMemoryAndCopy(t *testing.T) {
 	}
 	if _, err := svc.CopyCrew(ctx, "dst", crewsvc.CopyCrewInput{
 		FromProjectID: crewtest.Project,
-		Parts:         []crewsvc.CrewCopyPart{crewsvc.CrewCopyMembers},
+		Parts:         []crewsvc.CopyPart{crewsvc.CopyMembers},
 	}); !hasAPIErrCode(err, "CREW_JOB_OPEN") {
 		t.Fatalf("copy with open job err = %v, want CREW_JOB_OPEN", err)
 	}

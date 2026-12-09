@@ -402,7 +402,7 @@ func TestCrewPromptIncludesRulesContextMemoryOrderCapAndRebuildsOnEdit(t *testin
 		if iRules < 0 || iOwn < 0 || iCtx < 0 || iMem < 0 {
 			t.Fatalf("%s missing section: rules=%d own=%d ctx=%d mem=%d\n%s", tc.name, iRules, iOwn, iCtx, iMem, got)
 		}
-		if !(iRules < iOwn && iOwn < iCtx && iCtx < iMem) {
+		if iRules >= iOwn || iOwn >= iCtx || iCtx >= iMem {
 			t.Fatalf("%s wrong section order: rules=%d own=%d ctx=%d mem=%d", tc.name, iRules, iOwn, iCtx, iMem)
 		}
 		if strings.Contains(got, "ARCHIVED SECRET DO NOT SHOW") {

@@ -179,9 +179,9 @@ func (c *CrewController) copyCrew(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
-	parts := make([]crewsvc.CrewCopyPart, 0, len(req.Parts))
+	parts := make([]crewsvc.CopyPart, 0, len(req.Parts))
 	for _, p := range req.Parts {
-		parts = append(parts, crewsvc.CrewCopyPart(strings.TrimSpace(p)))
+		parts = append(parts, crewsvc.CopyPart(strings.TrimSpace(p)))
 	}
 	res, err := c.Svc.CopyCrew(r.Context(), projectID(r), crewsvc.CopyCrewInput{
 		FromProjectID: domain.ProjectID(strings.TrimSpace(req.FromProjectID)),

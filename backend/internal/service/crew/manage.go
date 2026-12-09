@@ -13,14 +13,14 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 )
 
-// CrewCopyPart selects which parts of a source project's crew to copy.
-type CrewCopyPart string
+// CopyPart selects which parts of a source project's crew to copy.
+type CopyPart string
 
 // Supported parts for CopyCrew. Memory is intentionally excluded.
 const (
-	CrewCopyMembers CrewCopyPart = "members"
-	CrewCopyRules   CrewCopyPart = "rules"
-	CrewCopyContext CrewCopyPart = "context"
+	CopyMembers CopyPart = "members"
+	CopyRules   CopyPart = "rules"
+	CopyContext CopyPart = "context"
 )
 
 // CreateMemoryInput creates one crew memory note (by the user or the PM seat).
@@ -42,7 +42,7 @@ type UpdateMemoryInput struct {
 // CopyCrewInput names the source project and parts to copy into the target project.
 type CopyCrewInput struct {
 	FromProjectID domain.ProjectID
-	Parts         []CrewCopyPart
+	Parts         []CopyPart
 }
 
 // CopyCrewResult returns the destination project's resulting members and profile.
@@ -226,11 +226,11 @@ func (s *Service) CopyCrew(ctx context.Context, dstProjectID domain.ProjectID, i
 	wantMembers, wantRules, wantContext := false, false, false
 	for _, part := range input.Parts {
 		switch part {
-		case CrewCopyMembers:
+		case CopyMembers:
 			wantMembers = true
-		case CrewCopyRules:
+		case CopyRules:
 			wantRules = true
-		case CrewCopyContext:
+		case CopyContext:
 			wantContext = true
 		default:
 			return CopyCrewResult{}, apierr.Invalid("CREW_INVALID", fmt.Sprintf("unknown copy part %q (memory stays with each project)", part), nil)

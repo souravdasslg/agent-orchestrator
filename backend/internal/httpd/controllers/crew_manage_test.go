@@ -76,6 +76,9 @@ func TestCrewManageAPI_ProfileMemoryCopyAndLimits(t *testing.T) {
 		t.Fatalf("expected 0 active notes after archive, got %+v", active.Notes)
 	}
 	body, status, _ = doRequest(t, srv, http.MethodGet, crewPath+"/memory?archived=1", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET memory?archived=1 = %d", status)
+	}
 	var all controllers.CrewMemoryResponse
 	mustJSON(t, body, &all)
 	if len(all.Notes) != 1 {
