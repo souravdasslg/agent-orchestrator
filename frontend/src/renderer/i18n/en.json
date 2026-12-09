@@ -7166,5 +7166,10 @@
 	"shell.home.reasonMergeConflicts": "Merge conflicts",
 	"shell.home.reasonChangesRequested": "Changes requested",
 	"shell.home.reasonNeedsReview": "Ready for your review",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} is editing"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} is editing",
+	"crew.panel.tasksDoing": "Doing",
+	"crew.panel.tasksTodo": "To do",
+	"crew.panel.tasksDone": "Done",
+	"crew.panel.crewPage": "Crew page",
+	"crew.board.tasksProgress": "{{done}} of {{total}} tasks"
 }

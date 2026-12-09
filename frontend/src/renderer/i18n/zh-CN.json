@@ -7168,5 +7168,10 @@
 	"shell.home.reasonMergeConflicts": "合并冲突",
 	"shell.home.reasonChangesRequested": "请求修改",
 	"shell.home.reasonNeedsReview": "等待你的审查",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} 正在编辑"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} 正在编辑",
+	"crew.panel.tasksDoing": "进行中",
+	"crew.panel.tasksTodo": "待办",
+	"crew.panel.tasksDone": "已完成",
+	"crew.panel.crewPage": "团队页面",
+	"crew.board.tasksProgress": "已完成 {{done}} / {{total}} 项任务"
 }

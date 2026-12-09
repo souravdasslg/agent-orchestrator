@@ -7186,5 +7186,10 @@
 	"shell.home.reasonMergeConflicts": "Merge-Konflikte",
 	"shell.home.reasonChangesRequested": "Änderungen angefordert",
 	"shell.home.reasonNeedsReview": "Bereit für dein Review",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} bearbeitet"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} bearbeitet",
+	"crew.panel.tasksDoing": "In Arbeit",
+	"crew.panel.tasksTodo": "Offen",
+	"crew.panel.tasksDone": "Erledigt",
+	"crew.panel.crewPage": "Crew-Seite",
+	"crew.board.tasksProgress": "{{done}} von {{total}} Aufgaben"
 }

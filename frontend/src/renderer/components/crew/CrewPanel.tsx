@@ -4,10 +4,10 @@
 import { InspectorSection } from "@aoagents/product-ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { GitBranch } from "@/components/app-icons";
+import { GitBranch, Pencil } from "@/components/app-icons";
 import { membersOnJob } from "../../lib/crew/crew-jobs";
 import { cn } from "../../lib/utils";
-import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTaskState } from "../../types/crew";
+import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask, CrewTaskState } from "../../types/crew";
 import { CrewFace } from "./CrewFace";
 import { CrewStateGlyph } from "./CrewStateGlyph";
 
@@ -44,7 +44,7 @@ function seatSubline(
 	return editing ? [t("crew.panel.editing"), base].filter(Boolean).join(" · ") : base;
 }
 
-export function CrewPanel({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
+export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; members: readonly CrewMember[]; onOpenCrewPage?: () => void }) {
 	const { t } = useTranslation();
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const seats = job.seats.flatMap((seat) => {
@@ -52,19 +52,49 @@ export function CrewPanel({ job, members }: { job: CrewJob; members: readonly Cr
 		return member ? [{ seat, member }] : [];
 	});
 	const onJob = membersOnJob(job, members).length;
+	const groupedTasks: Array<{ key: CrewTaskState; label: string; items: CrewTask[] }> = (
+		[
+			{ key: "in_progress" as const, label: t("crew.panel.tasksDoing", "Doing"), items: job.tasks.filter((tk) => tk.state === "in_progress") },
+			{ key: "pending" as const, label: t("crew.panel.tasksTodo", "To do"), items: job.tasks.filter((tk) => tk.state === "pending") },
+			{ key: "done" as const, label: t("crew.panel.tasksDone", "Done"), items: job.tasks.filter((tk) => tk.state === "done") },
+		]
+	).filter((g) => g.items.length > 0);
+
 	return (
 		<div className="flex flex-col gap-2 px-1.5 pt-1" data-testid="crew-panel">
-			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>
+			<InspectorSection
+				title={t("crew.panel.title")}
+				meta={
+					<span className="inline-flex items-center gap-2">
+						<span>{t("crew.panel.onJob", { n: onJob })}</span>
+						{onOpenCrewPage ? (
+							<button
+								type="button"
+								onClick={onOpenCrewPage}
+								className="text-[12px] text-[var(--shell-faint,var(--color-text-passive))] hover:text-foreground"
+							>
+								{t("crew.panel.crewPage", "Crew page")}
+							</button>
+						) : null}
+					</span>
+				}
+				surface={false}
+			>
 				<ul className="flex flex-col divide-y divide-border">
 					{seats.map(({ seat, member }) => {
 						const editing = job.pen === member.id;
 						const doing = seatSubline(seat, editing, byId, t);
 						return (
-							<li key={member.id} className={cn("flex items-center gap-2.5 px-1 py-2", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
+							<li key={member.id} className={cn("flex min-h-[44px] items-center gap-2.5 px-1 py-1.5", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
 								<CrewFace member={member} size="sm" />
 								<div className="min-w-0 flex-1">
-									<p className="truncate text-control font-medium leading-snug text-foreground">{member.name}</p>
-									{doing ? <p className="truncate text-xs leading-snug text-muted-foreground">{doing}</p> : null}
+									<p className="truncate text-[13px] font-medium leading-snug text-foreground">{member.name}</p>
+									{doing ? (
+										<p className="flex items-center gap-1 truncate text-[12px] leading-snug text-muted-foreground">
+											{editing ? <Pencil className="size-3 shrink-0 text-[var(--color-status-in-review)]" aria-hidden="true" /> : null}
+											<span className="truncate">{doing}</span>
+										</p>
+									) : null}
 								</div>
 								<CrewStateGlyph state={seat.state} />
 							</li>
@@ -74,18 +104,25 @@ export function CrewPanel({ job, members }: { job: CrewJob; members: readonly Cr
 			</InspectorSection>
 			<InspectorSection title={t("crew.panel.tasks")} surface={false}>
 				{job.tasks.length === 0 ? <p className="px-1 py-1 text-xs text-passive">{t("crew.panel.tasksLater")}</p> : (
-					<ul className="flex flex-col divide-y divide-border">
-						{job.tasks.map((task) => {
-							const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
-							return (
-								<li key={task.id} className="flex items-center gap-2.5 px-1 py-2" data-crew-task={task.state}>
-									<CrewStateGlyph state={TASK_GLYPH[task.state]} />
-									<span className={cn("min-w-0 flex-1 truncate text-control", task.state === "done" ? "text-muted-foreground" : "text-foreground")}>{task.title}</span>
-									{owner ? <CrewFace member={owner} size="xs" /> : null}
-								</li>
-							);
-						})}
-					</ul>
+					<div className="flex flex-col gap-2">
+						{groupedTasks.map((group) => (
+							<div key={group.key}>
+								<p className="px-1 pb-0.5 text-[11.5px] text-[var(--shell-faint,var(--color-text-passive))]">{group.label}</p>
+								<ul className="flex flex-col divide-y divide-border">
+									{group.items.map((task) => {
+										const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
+										return (
+											<li key={task.id} className="flex min-h-[30px] items-center gap-2.5 px-1 py-1" data-crew-task={task.state}>
+												<CrewStateGlyph state={TASK_GLYPH[task.state]} />
+												<span className={cn("min-w-0 flex-1 truncate text-[12.5px]", task.state === "done" ? "text-[var(--shell-faint,var(--color-text-passive))] line-through" : "text-[var(--shell-row-text,var(--foreground))]")}>{task.title}</span>
+												{owner ? <CrewFace member={owner} size="xs" /> : null}
+											</li>
+										);
+									})}
+								</ul>
+							</div>
+						))}
+					</div>
 				)}
 			</InspectorSection>
 			<InspectorSection title={t("crew.panel.branch")} surface={false}>

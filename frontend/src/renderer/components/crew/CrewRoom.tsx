@@ -103,6 +103,9 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	const dock = job.phase === "awaiting_approval" && captain ? (
 		<CrewPlanDock
 			captainName={captain.name}
+			captain={captain}
+			job={job}
+			members={crew}
 			approving={approve.isPending}
 			error={approveError}
 			onApprove={() => approve.mutate(job.id)}

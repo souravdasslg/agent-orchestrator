@@ -4,12 +4,18 @@
 // plan" opens a field here that sends the change to the Captain.
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { stepAssignee } from "../../lib/crew/crew-jobs";
+import type { CrewJob, CrewMember } from "../../types/crew";
 import { SessionMarkerIcon } from "../SessionMarkerGlyph";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
+import { CrewFace } from "./CrewFace";
 
-export function CrewPlanDock({ captainName, approving, error, onApprove, onChange }: {
+export function CrewPlanDock({ captainName, captain, job, members, approving, error, onApprove, onChange }: {
 	captainName: string;
+	captain?: CrewMember;
+	job?: CrewJob;
+	members?: readonly CrewMember[];
 	approving: boolean;
 	error?: string;
 	onApprove: () => void;
@@ -19,6 +25,7 @@ export function CrewPlanDock({ captainName, approving, error, onApprove, onChang
 	const { t } = useTranslation();
 	const [changing, setChanging] = useState(false);
 	const [draft, setDraft] = useState("");
+	const steps = job?.plan?.steps ?? [];
 	const submitChange = async (event: FormEvent) => {
 		event.preventDefault();
 		const text = draft.trim();
@@ -32,21 +39,55 @@ export function CrewPlanDock({ captainName, approving, error, onApprove, onChang
 			role="group"
 			aria-label={t("crew.plan.waitingForYes")}
 			data-testid="crew-plan-dock"
-			className="elicitation-dock animate-in fade-in-0 slide-in-from-bottom-1 duration-moderate mb-2 flex flex-col overflow-hidden rounded-[var(--radius-chat-composer)] border border-border-strong bg-surface shadow-sm"
+			className="elicitation-dock animate-in fade-in-0 slide-in-from-bottom-1 duration-moderate mb-2 flex flex-col overflow-hidden rounded-[12px] bg-[var(--shell-card,var(--card))] shadow-[0_0_0_1px_var(--border)]"
 		>
-			<div className="flex flex-wrap items-center gap-3 px-4 py-3">
-				<span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true"><SessionMarkerIcon marker="input" /></span>
-				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<p className="text-sm font-medium leading-snug text-foreground">{t("crew.plan.waiting", { name: captainName })}</p>
-					<p className="text-xs leading-snug text-muted-foreground">{t("crew.plan.noCode")}</p>
+			<div className="flex flex-col gap-2.5 px-4 py-3.5">
+				<div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+					{captain ? (
+						<CrewFace member={captain} size="xs" />
+					) : (
+						<span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
+							<SessionMarkerIcon marker="input" />
+						</span>
+					)}
+					<span className="truncate">{t("crew.plan.waiting", { name: captainName })}</span>
 				</div>
-				<div className="flex items-center gap-2">
-					<Button type="button" variant="ghost" size="sm" aria-expanded={changing} onClick={() => setChanging((open) => !open)}>
+				{job?.title ? <p className="text-[14.5px] font-semibold leading-snug text-foreground">{job.title}</p> : null}
+				{steps.length > 0 ? (
+					<ol className="m-0 flex list-none flex-col p-0" data-testid="crew-plan-steps">
+						{steps.map((step, idx) => {
+							const ownerId = job ? stepAssignee(job, step) : undefined;
+							const owner = ownerId ? members?.find((m) => m.id === ownerId) : undefined;
+							return (
+								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
+								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-[13px] font-[450] text-[var(--shell-row-text,var(--foreground))]">
+									<span className="shell-tabular w-4 shrink-0 text-right text-[12px] text-[var(--shell-faint,var(--color-text-passive))]">{idx + 1}</span>
+									{owner ? <CrewFace member={owner} size="xs" /> : null}
+									<span className="min-w-0 flex-1 truncate">{step}</span>
+								</li>
+							);
+						})}
+					</ol>
+				) : (
+					<p className="text-xs leading-snug text-muted-foreground">{t("crew.plan.noCode")}</p>
+				)}
+				<div className="flex items-center justify-end gap-2 pt-0.5">
+					<button
+						type="button"
+						aria-expanded={changing}
+						onClick={() => setChanging((open) => !open)}
+						className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium transition-none"
+					>
 						{t("crew.plan.change")}
-					</Button>
-					<Button type="button" variant="primary" size="sm" disabled={approving} onClick={onApprove}>
+					</button>
+					<button
+						type="button"
+						disabled={approving}
+						onClick={onApprove}
+						className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium transition-none disabled:opacity-50"
+					>
 						{t("crew.plan.approve")}
-					</Button>
+					</button>
 				</div>
 			</div>
 			{error ? (

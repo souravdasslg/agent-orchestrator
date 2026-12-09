@@ -40,31 +40,30 @@ export function CrewSidebarRow({ projectId, projectName, status, tree }: {
 	const navigate = useNavigate();
 	const active = useRouterState({ select: (state) => state.location.pathname === `/projects/${projectId}/crew` });
 	return (
-		<div className={cn(tree ? "sidebar-tree-item" : "pl-0.5", "pt-1")} data-crew-sidebar-row={projectId}>
-			<div className={cn("group/nav-row relative flex h-8 w-full items-center rounded-lg hover:text-foreground", active && "text-foreground")}>
-				<NavRowHighlight active={active} />
+		<div className={cn(tree ? "sidebar-tree-item pt-1" : "mx-2")} data-crew-sidebar-row={projectId}>
+			<div className={cn("group/nav-row relative flex w-full items-center rounded-[7px] hover:text-foreground", tree ? "h-8" : "h-[28px]", active && "bg-[var(--color-interactive-active)] text-foreground")}>
+				{!active ? <NavRowHighlight active={false} /> : null}
 				<Pressable
 					aria-current={active ? "page" : undefined}
 					aria-label={t("crew.sidebar.open", { project: projectName })}
 					className={cn(
-						"relative z-[1] flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg py-0 pr-2 text-left text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-						tree ? cn("pl-0.5", TREE_ROW_HIT_CLASS) : "pl-1.5",
+						"relative z-[1] flex min-w-0 flex-1 items-center gap-1.5 rounded-[7px] py-0 pr-2 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+						tree ? cn("h-8 pl-0.5 text-sm", TREE_ROW_HIT_CLASS) : "h-[28px] pl-[34px] text-[12.5px] font-[450]",
 					)}
 					onClick={() => void navigate({ to: "/projects/$projectId/crew", params: { projectId } })}
 					type="button"
 				>
-					<CrewFaceStack members={status.members} ringClassName={active ? "ring-sidebar-accent" : "ring-sidebar"} />
-					<span className={cn("shrink-0", active || status.waitingForYou ? "text-foreground" : "text-muted-foreground group-hover/nav-row:text-foreground")}>
+					<CrewFaceStack members={status.members} max={3} ringClassName={active ? "ring-sidebar-accent" : "ring-sidebar"} />
+					<span className={cn("shrink-0", active || status.waitingForYou ? "text-foreground" : "text-[var(--shell-row-text,var(--muted-foreground))] group-hover/nav-row:text-foreground")}>
 						{t("crew.panel.title")}
 					</span>
-					{/* The note gives way first, so "Crew" always reads whole. */}
 					{status.waitingForYou ? (
-						<span className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-crew-sidebar-waiting="">
-							<span className="truncate">{t("crew.state.waiting")}</span>
+						<span className="flex min-w-0 items-center gap-1 text-[12px] text-[var(--color-status-in-review)]" data-crew-sidebar-waiting="">
+							<span className="truncate">{`· ${t("crew.state.waiting")}`}</span>
 							<span className="inline-flex size-3 shrink-0 items-center justify-center" aria-hidden="true"><SessionMarkerIcon marker="input" /></span>
 						</span>
 					) : status.working > 0 ? (
-						<span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{t("crew.sidebar.busy", { n: status.working })}</span>
+						<span className="ml-auto min-w-0 truncate text-[12px] text-muted-foreground">{t("crew.sidebar.busy", { n: status.working })}</span>
 					) : null}
 				</Pressable>
 			</div>

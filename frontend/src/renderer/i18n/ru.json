@@ -7634,5 +7634,10 @@
 	"shell.home.reasonMergeConflicts": "Конфликты слияния",
 	"shell.home.reasonChangesRequested": "Запрошены правки",
 	"shell.home.reasonNeedsReview": "Готово к проверке",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} редактирует"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} редактирует",
+	"crew.panel.tasksDoing": "В работе",
+	"crew.panel.tasksTodo": "К выполнению",
+	"crew.panel.tasksDone": "Готово",
+	"crew.panel.crewPage": "Страница команды",
+	"crew.board.tasksProgress": "{{done}} из {{total}} задач"
 }

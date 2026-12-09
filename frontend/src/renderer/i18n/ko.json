@@ -7186,5 +7186,10 @@
 	"shell.home.reasonMergeConflicts": "병합 충돌",
 	"shell.home.reasonChangesRequested": "변경 요청됨",
 	"shell.home.reasonNeedsReview": "검토 준비 완료",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} 편집 중"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} 편집 중",
+	"crew.panel.tasksDoing": "진행 중",
+	"crew.panel.tasksTodo": "할 일",
+	"crew.panel.tasksDone": "완료",
+	"crew.panel.crewPage": "크루 페이지",
+	"crew.board.tasksProgress": "{{total}}개 중 {{done}}개 완료"
 }

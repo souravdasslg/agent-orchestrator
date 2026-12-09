@@ -7414,5 +7414,10 @@
 	"shell.home.reasonMergeConflicts": "Conflitos de merge",
 	"shell.home.reasonChangesRequested": "Alterações solicitadas",
 	"shell.home.reasonNeedsReview": "Pronto para sua revisão",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} está editando"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} está editando",
+	"crew.panel.tasksDoing": "Fazendo",
+	"crew.panel.tasksTodo": "A fazer",
+	"crew.panel.tasksDone": "Concluído",
+	"crew.panel.crewPage": "Página da equipe",
+	"crew.board.tasksProgress": "{{done}} de {{total}} tarefas"
 }

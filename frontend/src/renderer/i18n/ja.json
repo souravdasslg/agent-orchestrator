@@ -7186,5 +7186,10 @@
 	"shell.home.reasonMergeConflicts": "マージ競合",
 	"shell.home.reasonChangesRequested": "変更がリクエストされました",
 	"shell.home.reasonNeedsReview": "レビュー待ち",
-	"shell.home.projectMemberEditing": "{{project}} · {{member}} が編集中"
+	"shell.home.projectMemberEditing": "{{project}} · {{member}} が編集中",
+	"crew.panel.tasksDoing": "作業中",
+	"crew.panel.tasksTodo": "未着手",
+	"crew.panel.tasksDone": "完了",
+	"crew.panel.crewPage": "クルーページ",
+	"crew.board.tasksProgress": "{{total}} 件中 {{done}} 件完了"
 }
