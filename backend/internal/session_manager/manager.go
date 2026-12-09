@@ -1620,9 +1620,7 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		}
 	}()
 	if !asyncChat {
-		if cfg.JoinSession == "" { // Fork addition (Crew): joined sessions keep the owner's branch name.
-			taskName, cancelNaming = m.startTaskNaming(cfg, rec, project.Config)
-		}
+		taskName, cancelNaming = m.startTaskNamingForSpawn(cfg, rec, project.Config) // Fork addition (Crew)
 		releaseWorkspaceGate := sync.OnceFunc(m.acquireWorkspaceGate(cfg.ProjectID))
 		ctx = context.WithValue(ctx, spawnWorkspaceGateKey{}, releaseWorkspaceGate)
 		defer releaseWorkspaceGate()
@@ -1706,14 +1704,12 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 	// Per-project workspace provisioning: symlink shared files, copy the files
 	// .worktreeinclude names, then run any post-create commands (e.g.
 	// `pnpm install`) before the agent launches.
-	if cfg.JoinSession == "" { // Fork addition (Crew): joined sessions reuse the already-provisioned worktree.
-		provisioned := BeginSpawnStep(ctx, SpawnStepSetup)
-		err = m.provisionSpawnWorkspace(ctx, project, id, ws.Path, spawnAttr)
-		provisioned(err)
-		if err != nil {
-			m.rollbackSeedSpawnWorkspace(ctx, rec, ws, workspaceProject, false, false)
-			return domain.SessionRecord{}, 0, 0, wrapSpawnStage(id, ErrWorkspaceProvision, err)
-		}
+	provisioned := BeginSpawnStep(ctx, SpawnStepSetup)
+	err = m.provisionSpawnWorkspaceOrSkipJoined(ctx, project, id, ws.Path, spawnAttr, cfg.JoinSession) // Fork addition (Crew)
+	provisioned(err)
+	if err != nil {
+		m.rollbackSeedSpawnWorkspace(ctx, rec, ws, workspaceProject, false, false)
+		return domain.SessionRecord{}, 0, 0, wrapSpawnStage(id, ErrWorkspaceProvision, err)
 	}
 
 	// CLI agents receive the prompt as text and cannot consume inline binary
@@ -7421,20 +7417,14 @@ const attachmentsDir = attachmentstore.WorkspaceDir
 // attachment-1<ext>, attachment-2<ext>, ... and returns the worktree-relative
 // paths in order. The projections are excluded from git via info/exclude.
 func (m *Manager) writeSpawnAttachments(ctx context.Context, id domain.SessionID, workspacePath string, attachments []ports.SpawnAttachment) ([]string, error) {
-	shared := false
-	if m.store != nil {
-		if rec, ok, err := m.store.GetSession(ctx, id); err == nil && ok {
-			shared = m.isSharedWorkspaceSession(ctx, rec)
-		}
+	if refs, handled, err := m.writeCrewSpawnAttachments(ctx, id, workspacePath, attachments); handled || err != nil { // Fork addition (Crew)
+		return refs, err
 	}
-	dir := attachmentstore.WorkspaceDirFor(id, shared)
-	refs := make([]string, len(attachments))
+	refs := spawnAttachmentRefs(attachments)
 	for i, a := range attachments {
-		name := spawnAttachmentName(i, a)
-		if err := m.attachments.PutSourceScoped(ctx, id, workspacePath, name, attachmentSource(a), shared); err != nil {
+		if err := m.attachments.PutSource(ctx, id, workspacePath, spawnAttachmentName(i, a), attachmentSource(a)); err != nil {
 			return nil, errors.Errorf("write attachment %d: %w", i+1, err)
 		}
-		refs[i] = dir + "/" + name
 	}
 	return refs, nil
 }

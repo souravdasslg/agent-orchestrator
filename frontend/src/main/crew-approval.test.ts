@@ -5,13 +5,11 @@
 import type { IpcMainInvokeEvent, WebContents } from "electron";
 import { describe, expect, it } from "vitest";
 import { CREW_APPROVAL_SECRET_CHANNEL } from "../shared/crew-approval";
-import { crewApprovalDaemonEnv, formatDaemonStdin, registerCrewApproval } from "./crew-approval";
+import { crewApprovalDaemonEnv, registerCrewApproval } from "./crew-approval";
 
 describe("crewApproval", () => {
-	it("formats a two-line stdin payload and exposes only the env marker (never the secret)", () => {
-		const env = crewApprovalDaemonEnv();
-		expect(env).toEqual({ AO_CREW_APPROVAL_SECRET_STDIN: "1" });
-		expect(formatDaemonStdin("browser-tok", "crew-sec")).toBe("browser-tok\ncrew-sec\n");
+	it("exposes only the env marker (never the secret)", () => {
+		expect(crewApprovalDaemonEnv()).toEqual({ AO_CREW_APPROVAL_SECRET_STDIN: "1" });
 	});
 
 	it("returns the secret only to trusted windows when this app owns the daemon, and fails closed on adopted daemons", () => {

@@ -293,9 +293,7 @@ func (m *Manager) launchChatController(ctx context.Context, in chatSpawn) (domai
 		controllerCommitted bool
 		completionErr       error
 	)
-	if in.cfg.ReadOnly && in.cfg.CrewMemberID != "" { // Fork addition (Crew): crew read-only posture
-		env["AO_CREW_READONLY"] = "1"
-	}
+	applyCrewReadOnlyEnv(env, in.cfg.ReadOnly && in.cfg.CrewMemberID != "") // Fork addition (Crew)
 	_, err = m.chat.StartChat(ctx, ChatStart{
 		SessionID:               id,
 		ProviderConversationID:  providerConversationID,
@@ -674,10 +672,7 @@ func (m *Manager) resumeChatController(
 	if err := m.versionMoveStage(ctx, rec.ID, domain.VersionMoveStarting); err != nil {
 		return RestoreResult{}, err
 	}
-	readOnly := m.isCrewReaderSession(ctx, rec) // Fork addition (Crew): preserve read-only posture on resume.
-	if readOnly {
-		env["AO_CREW_READONLY"] = "1"
-	}
+	readOnly := m.crewResumeReadOnly(ctx, rec, env) // Fork addition (Crew)
 	_, err = m.chat.StartChat(ctx, ChatStart{
 		AwakeReconnectTarget:    awakeTarget,
 		ReconnectOnly:           reconnectOnly,

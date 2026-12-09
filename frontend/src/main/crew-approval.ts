@@ -29,11 +29,6 @@ export function crewApprovalDaemonEnv(): Record<string, string> {
 	return { AO_CREW_APPROVAL_SECRET_STDIN: "1" };
 }
 
-/** Formats the two-line private stdin handoff: browser runtime token, then crew approval secret. */
-export function formatDaemonStdin(browserRuntimeToken: string, crewApprovalSecret: string): string {
-	return `${browserRuntimeToken}\n${crewApprovalSecret}\n`;
-}
-
 export function registerCrewApproval(deps: CrewApprovalDeps): CrewApprovalController {
 	const generate = deps.generateSecret ?? (() => randomBytes(32).toString("hex"));
 	let currentSecret: string | null = null;

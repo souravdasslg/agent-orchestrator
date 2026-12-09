@@ -93,3 +93,21 @@ func (m *Manager) isSharedWorkspaceSession(ctx context.Context, rec domain.Sessi
 	inUse, err := m.isWorkspaceInUse(ctx, rec.ProjectID, filepath.Clean(rec.Metadata.WorkspacePath), rec.ID)
 	return err == nil && inUse
 }
+
+// provisionSpawnWorkspaceOrSkipJoined runs workspace provisioning unless this
+// spawn joined an already-provisioned shared checkout.
+func (m *Manager) provisionSpawnWorkspaceOrSkipJoined(ctx context.Context, project domain.ProjectRecord, id domain.SessionID, wsPath string, attr spawnAttribution, joinSession domain.SessionID) error {
+	if joinSession != "" {
+		return nil
+	}
+	return m.provisionSpawnWorkspace(ctx, project, id, wsPath, attr)
+}
+
+// startTaskNamingForSpawn starts automatic branch/task naming unless this spawn
+// joined an existing shared checkout (whose branch must not be renamed).
+func (m *Manager) startTaskNamingForSpawn(cfg ports.SpawnConfig, rec domain.SessionRecord, projectCfg domain.ProjectConfig) (func() generatedTaskName, context.CancelFunc) {
+	if cfg.JoinSession != "" {
+		return nil, func() {}
+	}
+	return m.startTaskNaming(cfg, rec, projectCfg)
+}

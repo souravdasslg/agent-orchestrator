@@ -545,15 +545,13 @@ func claudeSessionMeta(cfg acpdriver.LaunchConfig) map[string]any {
 		options["tools"] = []string{}
 		options["strictMcpConfig"] = true
 		options["disallowedTools"] = []string{"mcp__*"}
+	} else if cfg.ReadOnly && cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
+		applyCrewReadOnlyOptions(options)
 	} else if cfg.ReadOnly {
-		if cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
-			applyCrewReadOnlyOptions(options)
-		} else {
-			// The adapter passes these to Claude Code as --allowedTools and
-			// --disallowedTools; deny rules hold in every permission mode.
-			options["allowedTools"] = claudecode.ReviewerAllowedTools
-			options["disallowedTools"] = claudecode.ReviewerDisallowedTools
-		}
+		// The adapter passes these to Claude Code as --allowedTools and
+		// --disallowedTools; deny rules hold in every permission mode.
+		options["allowedTools"] = claudecode.ReviewerAllowedTools
+		options["disallowedTools"] = claudecode.ReviewerDisallowedTools
 	}
 	if len(options) > 0 {
 		claudeCode["options"] = options

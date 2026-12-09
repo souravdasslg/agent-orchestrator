@@ -310,9 +310,7 @@ func (m *Manager) completeAsyncChatSpawn(ctx context.Context, in asyncChatSpawn)
 		return
 	}
 	m.logAsyncChatSpawnStage(id, "queue_drain", stageStarted)
-	if in.cfg.JoinSession == "" { // Fork addition (Crew): joined sessions keep the owner's branch name.
-		taskName, cancelNaming = m.startTaskNaming(in.cfg, in.record, in.project.Config)
-	}
+	taskName, cancelNaming = m.startTaskNamingForSpawn(in.cfg, in.record, in.project.Config) // Fork addition (Crew)
 	stageStarted = time.Now()
 	if _, err := m.setProvisionState(ctx, id, domain.SessionProvisionReady, ""); err != nil {
 		m.failAsyncChatSpawn(ctx, id, err)

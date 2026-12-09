@@ -33,6 +33,18 @@ type crewJobStore interface {
 // member. A session moved in from another machine arrives without a seat: its
 // crew is in that machine's database. A crew start whose seat can't be written
 // fails, so a member never forgets who it is at its first restore.
+func applyCrewReadOnlyEnv(env map[string]string, readOnly bool) {
+	if readOnly && env != nil {
+		env["AO_CREW_READONLY"] = "1"
+	}
+}
+
+func (m *Manager) crewResumeReadOnly(ctx context.Context, rec domain.SessionRecord, env map[string]string) bool {
+	readOnly := m.isCrewReaderSession(ctx, rec)
+	applyCrewReadOnlyEnv(env, readOnly)
+	return readOnly
+}
+
 func (m *Manager) isCrewReaderSession(ctx context.Context, rec domain.SessionRecord) bool {
 	if rec.ProjectID == "" {
 		return false
