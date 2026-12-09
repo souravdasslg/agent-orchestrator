@@ -26,9 +26,31 @@ func TestAgentsMayReadTheCrewOnly(t *testing.T) {
 		{http.MethodGet, "/api/v1/projects/{id}/crew/importable"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/import"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/{member}/start"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/approve"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel"},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/records/export"},
 	} {
 		if action, ok := ActionForRoute(route[0], route[1]); ok {
 			t.Errorf("%s %s is open to agents as %s", route[0], route[1], action.ID)
+		}
+	}
+	for _, want := range []struct {
+		method, path, id, level string
+	}{
+		{http.MethodGet, "/api/v1/crew/status", "crew.status", LevelRead},
+		{http.MethodGet, "/api/v1/projects/{id}/crew/jobs", "crew.job.list", LevelRead},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/plan", "crew.job.plan", LevelOperate},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/room", "crew.room.post", LevelOperate},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks", "crew.task.upsert", LevelOperate},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/done", "crew.job.done", LevelOperate},
+		{http.MethodGet, "/api/v1/projects/{id}/crew/records", "crew.record.list", LevelRead},
+		{http.MethodPost, "/api/v1/projects/{id}/crew/records", "crew.record.create", LevelOperate},
+		{http.MethodPatch, "/api/v1/projects/{id}/crew/records/{recordId}", "crew.record.update", LevelOperate},
+		{http.MethodGet, "/api/v1/sessions/{sessionId}/crew-seat", "crew.seat.get", LevelRead},
+	} {
+		got, ok := ActionForRoute(want.method, want.path)
+		if !ok || got.ID != want.id || got.Level != want.level {
+			t.Errorf("ActionForRoute(%s %s) = %+v, %v; want %s/%s", want.method, want.path, got, ok, want.id, want.level)
 		}
 	}
 }

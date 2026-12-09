@@ -32,20 +32,52 @@ type CrewService interface {
 	Importable(ctx context.Context, projectID domain.ProjectID) ([]crewsvc.AgentFile, error)
 	Import(ctx context.Context, projectID domain.ProjectID, path, look string) ([]domain.CrewMember, error)
 	Start(ctx context.Context, projectID domain.ProjectID, member, prompt string) (domain.CrewMember, domain.Session, error)
+	ProjectStatuses(ctx context.Context, projectIDs []domain.ProjectID) ([]crewsvc.ProjectStatus, error)
+	ListJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error)
+	CreateJob(ctx context.Context, projectID domain.ProjectID, text string) (domain.CrewJob, error)
+	GetJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error)
+	SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.PlanInput) (domain.CrewJob, error)
+	ApprovePlan(ctx context.Context, projectID domain.ProjectID, jobID, providedSecret string) (domain.CrewJob, error)
+	FinishJob(ctx context.Context, projectID domain.ProjectID, jobID string, callerSession domain.SessionID, note string) (domain.CrewJob, error)
+	CancelJob(ctx context.Context, projectID domain.ProjectID, jobID, reason string) (domain.CrewJob, error)
+	ListRoom(ctx context.Context, projectID domain.ProjectID, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error)
+	PostMessage(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.PostInput) (crewsvc.PostResult, error)
+	UpsertTask(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.TaskInput) (domain.CrewTask, error)
+	ResolveSessionJob(ctx context.Context, sessionID domain.SessionID) (projectID domain.ProjectID, jobID, memberID string, found bool, err error)
+	ListRecords(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind, status string) ([]domain.CrewRecord, error)
+	CreateRecord(ctx context.Context, projectID domain.ProjectID, input crewsvc.CreateRecordInput) (domain.CrewRecord, error)
+	UpdateRecord(ctx context.Context, projectID domain.ProjectID, recordID string, input crewsvc.UpdateRecordInput) (domain.CrewRecord, error)
+	ExportRecords(ctx context.Context, projectID domain.ProjectID) ([]string, error)
 }
 
-// CrewController owns the /projects/{id}/crew routes.
+// CrewController owns the /projects/{id}/crew and /crew/status routes.
 type CrewController struct {
 	Svc CrewService
 }
 
 // Register mounts the crew routes.
 func (c *CrewController) Register(r chi.Router) {
+	r.Get("/crew/status", c.status)
 	r.Get("/projects/{id}/crew", c.list)
 	r.Put("/projects/{id}/crew", c.replace)
 	r.Get("/projects/{id}/crew/importable", c.importable)
 	r.Post("/projects/{id}/crew/import", c.importFile)
 	r.Post("/projects/{id}/crew/{member}/start", c.start)
+	r.Get("/projects/{id}/crew/jobs", c.listJobs)
+	r.Post("/projects/{id}/crew/jobs", c.createJob)
+	r.Get("/projects/{id}/crew/jobs/{jobId}", c.getJob)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/plan", c.submitPlan)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/approve", c.approvePlan)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/done", c.finishJob)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/cancel", c.cancelJob)
+	r.Get("/projects/{id}/crew/jobs/{jobId}/room", c.listRoom)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/room", c.postRoom)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/tasks", c.upsertTask)
+	r.Get("/projects/{id}/crew/records", c.listRecords)
+	r.Post("/projects/{id}/crew/records", c.createRecord)
+	r.Patch("/projects/{id}/crew/records/{recordId}", c.updateRecord)
+	r.Post("/projects/{id}/crew/records/export", c.exportRecords)
+	r.Get("/sessions/{sessionId}/crew-seat", c.sessionSeat)
 }
 
 func (c *CrewController) list(w http.ResponseWriter, r *http.Request) {

@@ -21,14 +21,23 @@ func crewResps(status int, body any, extra ...int) []respUnit {
 	return out
 }
 
-// crewOperations declares a project's crew: its members, the agent files it
-// can take in, and starting one member's session.
+// crewOperations declares a project's crew: its members, jobs, room, tasks,
+// sidebar status, and PM records.
 func crewOperations() []operation {
 	project := []any{controllers.ProjectIDParam{}}
+	job := []any{controllers.ProjectIDParam{}, controllers.CrewJobIDParam{}}
+	record := []any{controllers.ProjectIDParam{}, controllers.CrewRecordIDParam{}}
+	session := []any{controllers.SessionIDParam{}}
 	return []operation{
 		{
+			method: http.MethodGet, path: "/api/v1/crew/status", id: "getCrewStatus", tag: "projects",
+			summary:    "Read sidebar crew status summaries for the requested local projects",
+			pathParams: []any{controllers.CrewStatusQuery{}},
+			resps:      crewResps(http.StatusOK, controllers.CrewStatusResponse{}),
+		},
+		{
 			method: http.MethodGet, path: "/api/v1/projects/{id}/crew", id: "listCrew", tag: "projects",
-			summary:    "List a project's crew in order: what it saved, or the five defaults",
+			summary:    "List a project's crew in order: what it saved, or the six defaults",
 			pathParams: project,
 			resps:      crewResps(http.StatusOK, controllers.CrewResponse{}),
 		},
@@ -59,6 +68,106 @@ func crewOperations() []operation {
 			reqBody:         controllers.StartCrewMemberRequest{},
 			optionalReqBody: true,
 			resps:           crewResps(http.StatusCreated, controllers.StartCrewMemberResponse{}, http.StatusRequestEntityTooLarge, http.StatusConflict),
+		},
+		{
+			method: http.MethodGet, path: "/api/v1/projects/{id}/crew/jobs", id: "listCrewJobs", tag: "projects",
+			summary:    "List a project's crew jobs newest first with derived live seat states",
+			pathParams: project,
+			resps:      crewResps(http.StatusOK, controllers.CrewJobsResponse{}),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs", id: "createCrewJob", tag: "projects",
+			summary:    "Start a new crew job in planning phase and spawn the Captain and PM",
+			pathParams: project,
+			reqBody:    controllers.CreateCrewJobRequest{},
+			resps:      crewResps(http.StatusCreated, controllers.CrewJobView{}, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodGet, path: "/api/v1/projects/{id}/crew/jobs/{jobId}", id: "getCrewJob", tag: "projects",
+			summary:    "Get one crew job with derived live seat states",
+			pathParams: job,
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/plan", id: "submitCrewPlan", tag: "projects",
+			summary:    "Submit the Captain's plan and move the job to awaiting_approval",
+			pathParams: job,
+			reqBody:    controllers.SubmitCrewPlanRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/approve", id: "approveCrewPlan", tag: "projects",
+			summary:    "Approve a waiting crew plan from the desktop app using its per-launch stdin secret",
+			pathParams: job,
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/done", id: "finishCrewJob", tag: "projects",
+			summary:         "Mark a member's seat done, or close the whole job when called by the Captain or user",
+			pathParams:      job,
+			reqBody:         controllers.FinishCrewJobRequest{},
+			optionalReqBody: true,
+			resps:           crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusConflict, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel", id: "cancelCrewJob", tag: "projects",
+			summary:         "Cancel an open crew job and terminate its live member sessions",
+			pathParams:      job,
+			reqBody:         controllers.CancelCrewJobRequest{},
+			optionalReqBody: true,
+			resps:           crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodGet, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/room", id: "listCrewRoom", tag: "projects",
+			summary:    "Read a crew job's room messages oldest first, optionally after a sequence",
+			pathParams: append(append([]any(nil), job...), controllers.CrewRoomQuery{}),
+			resps:      crewResps(http.StatusOK, controllers.CrewRoomResponse{}),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/room", id: "postCrewRoom", tag: "projects",
+			summary:    "Post a message to a crew job's room and wake mentioned members",
+			pathParams: job,
+			reqBody:    controllers.PostCrewRoomRequest{},
+			resps:      crewResps(http.StatusCreated, controllers.CrewRoomMessageView{}, http.StatusOK, http.StatusForbidden, http.StatusConflict, http.StatusTooManyRequests, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/tasks", id: "upsertCrewTask", tag: "projects",
+			summary:    "Create or update a task on a crew job's shared task list",
+			pathParams: job,
+			reqBody:    controllers.UpsertCrewTaskRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewTaskView{}, http.StatusConflict, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodGet, path: "/api/v1/projects/{id}/crew/records", id: "listCrewRecords", tag: "projects",
+			summary:    "List PM decisions (D-n), changes (C-n), and features (F-n) for a project",
+			pathParams: append(append([]any(nil), project...), controllers.CrewRecordsQuery{}),
+			resps:      crewResps(http.StatusOK, controllers.CrewRecordsResponse{}),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/records", id: "createCrewRecord", tag: "projects",
+			summary:    "Create a PM decision, change, or feature record",
+			pathParams: project,
+			reqBody:    controllers.CreateCrewRecordRequest{},
+			resps:      crewResps(http.StatusCreated, controllers.CrewRecordView{}, http.StatusForbidden, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodPatch, path: "/api/v1/projects/{id}/crew/records/{recordId}", id: "updateCrewRecord", tag: "projects",
+			summary:    "Update an existing PM record",
+			pathParams: record,
+			reqBody:    controllers.UpdateCrewRecordRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewRecordView{}, http.StatusForbidden, http.StatusRequestEntityTooLarge),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/records/export", id: "exportCrewRecords", tag: "projects",
+			summary:    "Export a project's PM records to docs/crew/ on explicit user request",
+			pathParams: project,
+			resps:      crewResps(http.StatusOK, controllers.ExportCrewRecordsResponse{}, http.StatusForbidden),
+		},
+		{
+			method: http.MethodGet, path: "/api/v1/sessions/{sessionId}/crew-seat", id: "getSessionCrewSeat", tag: "sessions",
+			summary:    "Resolve which crew job and member a session belongs to",
+			pathParams: session,
+			resps:      crewResps(http.StatusOK, controllers.CrewSessionSeatResponse{}),
 		},
 	}
 }

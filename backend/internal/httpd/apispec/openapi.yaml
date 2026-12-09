@@ -6777,6 +6777,50 @@ paths:
       summary: Search visible chat messages across conversations
       tags:
       - conversations
+  /api/v1/crew/status:
+    get:
+      operationId: getCrewStatus
+      parameters:
+      - description: Comma-separated project ids.
+        in: query
+        name: projectIds
+        schema:
+          description: Comma-separated project ids.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewStatusResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read sidebar crew status summaries for the requested local projects
+      tags:
+      - projects
   /api/v1/desktop/cloud-suggestions/requests:
     get:
       operationId: listCloudSuggestionRequests
@@ -8865,7 +8909,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
-      summary: 'List a project''s crew in order: what it saved, or the five defaults'
+      summary: 'List a project''s crew in order: what it saved, or the six defaults'
       tags:
       - projects
     put:
@@ -9096,6 +9140,905 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
       summary: List the agents in the project's .claude/agents that fit on a crew
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs:
+    get:
+      operationId: listCrewJobs
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: List a project's crew jobs newest first with derived live seat states
+      tags:
+      - projects
+    post:
+      operationId: createCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCreateCrewJobRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Start a new crew job in planning phase and spawn the Captain and PM
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}:
+    get:
+      operationId: getCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Get one crew job with derived live seat states
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/approve:
+    post:
+      operationId: approveCrewPlan
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Approve a waiting crew plan from the desktop app using its per-launch
+        stdin secret
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/cancel:
+    post:
+      operationId: cancelCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCancelCrewJobRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Cancel an open crew job and terminate its live member sessions
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/done:
+    post:
+      operationId: finishCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersFinishCrewJobRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Mark a member's seat done, or close the whole job when called by the
+        Captain or user
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/plan:
+    post:
+      operationId: submitCrewPlan
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersSubmitCrewPlanRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Submit the Captain's plan and move the job to awaiting_approval
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/room:
+    get:
+      operationId: listCrewRoom
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      - description: Return only messages with sequence greater than this value.
+        in: query
+        name: after
+        schema:
+          description: Return only messages with sequence greater than this value.
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewRoomResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read a crew job's room messages oldest first, optionally after a sequence
+      tags:
+      - projects
+    post:
+      operationId: postCrewRoom
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersPostCrewRoomRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: OK
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewRoomMessageView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "429":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Too Many Requests
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Post a message to a crew job's room and wake mentioned members
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/tasks:
+    post:
+      operationId: upsertCrewTask
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersUpsertCrewTaskRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewTaskView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Create or update a task on a crew job's shared task list
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/records:
+    get:
+      operationId: listCrewRecords
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Optional record kind filter.
+        in: query
+        name: kind
+        schema:
+          description: Optional record kind filter.
+          enum:
+          - decision
+          - change
+          - feature
+          type: string
+      - description: Optional record status filter.
+        in: query
+        name: status
+        schema:
+          description: Optional record status filter.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewRecordsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: List PM decisions (D-n), changes (C-n), and features (F-n) for a project
+      tags:
+      - projects
+    post:
+      operationId: createCrewRecord
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersCreateCrewRecordRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewRecordView'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Create a PM decision, change, or feature record
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/records/{recordId}:
+    patch:
+      operationId: updateCrewRecord
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: PM record id.
+        in: path
+        name: recordId
+        required: true
+        schema:
+          description: PM record id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersUpdateCrewRecordRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewRecordView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Update an existing PM record
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/records/export:
+    post:
+      operationId: exportCrewRecords
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersExportCrewRecordsResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Export a project's PM records to docs/crew/ on explicit user request
       tags:
       - projects
   /api/v1/projects/{id}/instructions:
@@ -15436,6 +16379,51 @@ paths:
       summary: Promote a queued message into the in-flight turn
       tags:
       - conversations
+  /api/v1/sessions/{sessionId}/crew-seat:
+    get:
+      operationId: getSessionCrewSeat
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewSessionSeatResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Resolve which crew job and member a session belongs to
+      tags:
+      - sessions
   /api/v1/sessions/{sessionId}/device:
     get:
       operationId: getSessionDevice
@@ -27202,6 +28190,12 @@ components:
       - hostPath
       - channels
       type: object
+    ControllersCancelCrewJobRequest:
+      properties:
+        reason:
+          maxLength: 1000
+          type: string
+      type: object
     ControllersConversationTurnArtifactResponse:
       properties:
         path:
@@ -27224,6 +28218,67 @@ components:
       required:
       - files
       type: object
+    ControllersCreateCrewJobRequest:
+      properties:
+        text:
+          maxLength: 10000
+          type: string
+      required:
+      - text
+      type: object
+    ControllersCreateCrewRecordRequest:
+      properties:
+        body:
+          maxLength: 20000
+          type: string
+        decidedBy:
+          enum:
+          - user
+          - crew
+          type: string
+        doneWhen:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        featureRefs:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        jobId:
+          maxLength: 64
+          type: string
+        kind:
+          enum:
+          - decision
+          - change
+          - feature
+          type: string
+        prUrl:
+          maxLength: 500
+          type: string
+        rationale:
+          maxLength: 4000
+          type: string
+        rejected:
+          items:
+            type: string
+          maxItems: 12
+          type: array
+        sourceMessageId:
+          maxLength: 64
+          type: string
+        status:
+          maxLength: 32
+          type: string
+        title:
+          maxLength: 200
+          type: string
+      required:
+      - kind
+      - title
+      type: object
     ControllersCrewAgentFileView:
       properties:
         description:
@@ -27237,6 +28292,28 @@ components:
       - name
       - description
       type: object
+    ControllersCrewAuthorView:
+      properties:
+        kind:
+          enum:
+          - member
+          - user
+          - system
+          type: string
+        memberId:
+          type: string
+      required:
+      - kind
+      type: object
+    ControllersCrewHandoffView:
+      properties:
+        taskId:
+          type: string
+        toId:
+          type: string
+      required:
+      - toId
+      type: object
     ControllersCrewImportableResponse:
       properties:
         files:
@@ -27245,6 +28322,93 @@ components:
           type: array
       required:
       - files
+      type: object
+    ControllersCrewJobInputView:
+      properties:
+        links:
+          items:
+            $ref: '#/components/schemas/ControllersCrewLinkView'
+          type: array
+        text:
+          type: string
+      required:
+      - text
+      - links
+      type: object
+    ControllersCrewJobView:
+      properties:
+        branch:
+          type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        input:
+          $ref: '#/components/schemas/ControllersCrewJobInputView'
+        latestSequence:
+          format: int64
+          type: integer
+        pen:
+          type: string
+        phase:
+          enum:
+          - planning
+          - awaiting_approval
+          - running
+          - done
+          - cancelled
+          type: string
+        plan:
+          $ref: '#/components/schemas/ControllersCrewPlanView'
+        projectId:
+          type: string
+        seats:
+          items:
+            $ref: '#/components/schemas/ControllersCrewSeatView'
+          type: array
+        tasks:
+          items:
+            $ref: '#/components/schemas/ControllersCrewTaskView'
+          type: array
+        title:
+          type: string
+        updatedAt:
+          type: string
+      required:
+      - id
+      - projectId
+      - title
+      - input
+      - phase
+      - seats
+      - tasks
+      - branch
+      - latestSequence
+      - createdAt
+      - updatedAt
+      type: object
+    ControllersCrewJobsResponse:
+      properties:
+        jobs:
+          items:
+            $ref: '#/components/schemas/ControllersCrewJobView'
+          type: array
+      required:
+      - jobs
+      type: object
+    ControllersCrewLinkView:
+      properties:
+        kind:
+          enum:
+          - figma
+          - github
+          - other
+          type: string
+        url:
+          type: string
+      required:
+      - url
+      - kind
       type: object
     ControllersCrewMember:
       properties:
@@ -27302,6 +28466,119 @@ components:
       - callWhen
       - access
       type: object
+    ControllersCrewPlanView:
+      properties:
+        approvedAt:
+          type: string
+        pmBrief:
+          type: string
+        steps:
+          items:
+            type: string
+          type: array
+        summary:
+          type: string
+      required:
+      - summary
+      - steps
+      type: object
+    ControllersCrewProjectStatusView:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/ControllersCrewStatusMemberView'
+          type: array
+        openJobs:
+          type: integer
+        projectId:
+          type: string
+        waitingForYou:
+          type: boolean
+        working:
+          type: integer
+      required:
+      - projectId
+      - working
+      - waitingForYou
+      - openJobs
+      - members
+      type: object
+    ControllersCrewRecordView:
+      properties:
+        body:
+          type: string
+        code:
+          type: string
+        createdAt:
+          type: string
+        decidedBy:
+          enum:
+          - user
+          - crew
+          type: string
+        doneWhen:
+          items:
+            type: string
+          type: array
+        featureRefs:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        jobId:
+          type: string
+        kind:
+          enum:
+          - decision
+          - change
+          - feature
+          type: string
+        number:
+          type: integer
+        prUrl:
+          type: string
+        projectId:
+          type: string
+        rationale:
+          type: string
+        rejected:
+          items:
+            type: string
+          type: array
+        sourceMessageId:
+          type: string
+        status:
+          type: string
+        supersededBy:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          type: string
+      required:
+      - id
+      - projectId
+      - kind
+      - number
+      - code
+      - title
+      - status
+      - rejected
+      - doneWhen
+      - featureRefs
+      - createdAt
+      - updatedAt
+      type: object
+    ControllersCrewRecordsResponse:
+      properties:
+        records:
+          items:
+            $ref: '#/components/schemas/ControllersCrewRecordView'
+          type: array
+      required:
+      - records
+      type: object
     ControllersCrewResponse:
       properties:
         members:
@@ -27310,6 +28587,171 @@ components:
           type: array
       required:
       - members
+      type: object
+    ControllersCrewRoomMessageView:
+      properties:
+        author:
+          $ref: '#/components/schemas/ControllersCrewAuthorView'
+        createdAt:
+          type: string
+        handoff:
+          $ref: '#/components/schemas/ControllersCrewHandoffView'
+        id:
+          type: string
+        jobId:
+          type: string
+        kind:
+          enum:
+          - post
+          - plan
+          - handoff
+          - task
+          - approval
+          type: string
+        mentions:
+          items:
+            type: string
+          type: array
+        sequence:
+          format: int64
+          type: integer
+        suppressed:
+          type: boolean
+        text:
+          type: string
+      required:
+      - id
+      - jobId
+      - sequence
+      - createdAt
+      - author
+      - kind
+      - text
+      - mentions
+      type: object
+    ControllersCrewRoomResponse:
+      properties:
+        messages:
+          items:
+            $ref: '#/components/schemas/ControllersCrewRoomMessageView'
+          type: array
+      required:
+      - messages
+      type: object
+    ControllersCrewSeatView:
+      properties:
+        doing:
+          type: string
+        memberId:
+          type: string
+        sessionId:
+          type: string
+        standby:
+          type: boolean
+        state:
+          enum:
+          - idle
+          - working
+          - waiting
+          - needs_you
+          - done
+          - failed
+          type: string
+        waiting:
+          $ref: '#/components/schemas/ControllersCrewSeatWaitingView'
+      required:
+      - memberId
+      - state
+      type: object
+    ControllersCrewSeatWaitingView:
+      properties:
+        afterMemberId:
+          type: string
+        kind:
+          enum:
+          - approval
+          - input
+          - pen
+          - standby
+          - start
+          type: string
+      required:
+      - kind
+      type: object
+    ControllersCrewSessionSeatResponse:
+      properties:
+        jobId:
+          type: string
+        memberId:
+          type: string
+        projectId:
+          type: string
+      required:
+      - projectId
+      - jobId
+      - memberId
+      type: object
+    ControllersCrewStatusMemberView:
+      properties:
+        look:
+          type: string
+        memberId:
+          type: string
+        name:
+          type: string
+      required:
+      - memberId
+      - look
+      - name
+      type: object
+    ControllersCrewStatusResponse:
+      properties:
+        statuses:
+          items:
+            $ref: '#/components/schemas/ControllersCrewProjectStatusView'
+          type: array
+      required:
+      - statuses
+      type: object
+    ControllersCrewTaskView:
+      properties:
+        assigneeId:
+          type: string
+        id:
+          type: string
+        jobId:
+          type: string
+        state:
+          enum:
+          - pending
+          - in_progress
+          - done
+          type: string
+        title:
+          type: string
+        updatedAt:
+          type: string
+      required:
+      - id
+      - jobId
+      - title
+      - state
+      - updatedAt
+      type: object
+    ControllersExportCrewRecordsResponse:
+      properties:
+        files:
+          items:
+            type: string
+          type: array
+      required:
+      - files
+      type: object
+    ControllersFinishCrewJobRequest:
+      properties:
+        note:
+          maxLength: 4000
+          type: string
       type: object
     ControllersForkSessionRequest:
       properties:
@@ -27769,6 +29211,28 @@ components:
       - key
       - kind
       - title
+      type: object
+    ControllersPostCrewRoomRequest:
+      properties:
+        kind:
+          enum:
+          - post
+          - plan
+          - handoff
+          - task
+          type: string
+        mentionAll:
+          type: boolean
+        mentions:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        text:
+          maxLength: 10000
+          type: string
+      required:
+      - text
       type: object
     ControllersRemoteHostAccountTokenResponse:
       properties:
@@ -28328,6 +29792,129 @@ components:
       - sessionId
       - memberId
       - name
+      type: object
+    ControllersSubmitCrewPlanRequest:
+      properties:
+        pmBrief:
+          maxLength: 10000
+          type: string
+        seats:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        standby:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        steps:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        summary:
+          maxLength: 2000
+          type: string
+        tasks:
+          items:
+            $ref: '#/components/schemas/ControllersSubmitCrewPlanTaskRequest'
+          maxItems: 24
+          type: array
+      required:
+      - summary
+      - steps
+      type: object
+    ControllersSubmitCrewPlanTaskRequest:
+      properties:
+        assigneeId:
+          maxLength: 64
+          type: string
+        title:
+          maxLength: 200
+          type: string
+      required:
+      - title
+      type: object
+    ControllersUpdateCrewRecordRequest:
+      properties:
+        body:
+          maxLength: 20000
+          type:
+          - "null"
+          - string
+        decidedBy:
+          enum:
+          - user
+          - crew
+          type:
+          - "null"
+          - string
+        doneWhen:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        featureRefs:
+          items:
+            type: string
+          maxItems: 24
+          type: array
+        prUrl:
+          maxLength: 500
+          type:
+          - "null"
+          - string
+        rationale:
+          maxLength: 4000
+          type:
+          - "null"
+          - string
+        rejected:
+          items:
+            type: string
+          maxItems: 12
+          type: array
+        sourceMessageId:
+          maxLength: 64
+          type:
+          - "null"
+          - string
+        status:
+          maxLength: 32
+          type:
+          - "null"
+          - string
+        supersededBy:
+          maxLength: 64
+          type:
+          - "null"
+          - string
+        title:
+          maxLength: 200
+          type:
+          - "null"
+          - string
+      type: object
+    ControllersUpsertCrewTaskRequest:
+      properties:
+        assigneeId:
+          maxLength: 64
+          type: string
+        id:
+          maxLength: 64
+          type: string
+        state:
+          enum:
+          - pending
+          - in_progress
+          - done
+          type: string
+        title:
+          maxLength: 200
+          type: string
+      required:
+      - title
       type: object
     ControllersUsageCloudHour:
       properties:
