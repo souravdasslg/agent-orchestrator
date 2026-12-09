@@ -13,8 +13,28 @@ type ApiJob = components["schemas"]["ControllersCrewJobView"];
 type ApiSeat = components["schemas"]["ControllersCrewSeatView"];
 type ApiMessage = components["schemas"]["ControllersCrewRoomMessageView"];
 
-/** Maps jobId -> projectId so job-scoped calls (getRoom/approvePlan/post/cancel) can address the daemon's project-scoped routes. */
+/** Bounded FIFO cache mapping jobId -> projectId so job-scoped calls can address the daemon's project-scoped routes without growing unbounded. */
+const MAX_JOB_PROJECT_CACHE = 256;
 const jobProjectCache = new Map<string, string>();
+
+export function rememberJobProject(jobId: string, projectId: string): void {
+	if (!jobId || !projectId) return;
+	if (jobProjectCache.has(jobId)) jobProjectCache.delete(jobId);
+	jobProjectCache.set(jobId, projectId);
+	while (jobProjectCache.size > MAX_JOB_PROJECT_CACHE) {
+		const oldest = jobProjectCache.keys().next().value;
+		if (oldest === undefined) break;
+		jobProjectCache.delete(oldest);
+	}
+}
+
+export function clearJobProjectCacheForTest(): void {
+	jobProjectCache.clear();
+}
+
+export function jobProjectCacheSizeForTest(): number {
+	return jobProjectCache.size;
+}
 
 function mapSeat(seat: ApiSeat): CrewSeat {
 	const state: CrewSeatState = seat.state === "needs_you" ? "waiting" : seat.state;
@@ -31,7 +51,7 @@ function mapSeat(seat: ApiSeat): CrewSeat {
 }
 
 function mapJob(job: ApiJob): CrewJob {
-	jobProjectCache.set(job.id, job.projectId);
+	rememberJobProject(job.id, job.projectId);
 	return {
 		id: job.id,
 		projectId: job.projectId,
@@ -92,13 +112,20 @@ async function resolveProjectId(jobId: string): Promise<string> {
 	if (cached) return cached;
 	const { data, error } = await apiClient.GET("/api/v1/projects");
 	if (error || !data) throw apiErrorException(error);
-	for (const project of data.projects ?? []) {
-		const res = await apiClient.GET("/api/v1/projects/{id}/crew/jobs", { params: { path: { id: project.id } } });
+	const projects = data.projects ?? [];
+	const results = await Promise.all(
+		projects.map((project) =>
+			apiClient.GET("/api/v1/projects/{id}/crew/jobs", { params: { path: { id: project.id } } }).catch(() => ({ data: undefined })),
+		),
+	);
+	let match: string | undefined;
+	for (const res of results) {
 		for (const job of res.data?.jobs ?? []) {
-			jobProjectCache.set(job.id, job.projectId);
-			if (job.id === jobId) return job.projectId;
+			rememberJobProject(job.id, job.projectId);
+			if (job.id === jobId) match = job.projectId;
 		}
 	}
+	if (match) return match;
 	throw new AoError("CREW_JOB_NOT_FOUND", `Unknown crew job "${jobId}"`);
 }
 
@@ -184,6 +211,7 @@ const daemonJobsClient: CrewJobsClient = {
 			params: { path: { sessionId } },
 		});
 		if (response.status === 404 || !data) return null;
+		rememberJobProject(data.jobId, data.projectId);
 		return { projectId: data.projectId, jobId: data.jobId, memberId: data.memberId };
 	},
 };
