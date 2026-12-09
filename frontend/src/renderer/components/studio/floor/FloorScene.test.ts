@@ -95,7 +95,7 @@ function referenceOrder(walls: readonly Plane[]) {
 }
 
 describe("the see-through sort", () => {
-	it("orders as sorting by the wall's plane every comparison did, frame after frame, with a wall or without", () => {
+	it("orders as sorting by the wall's plane every comparison did, frame after frame", () => {
 		const wall = alongGy(5.6);
 		const glass = new THREE.Mesh();
 		glass.userData.wall = true;
@@ -110,16 +110,14 @@ describe("the see-through sort", () => {
 		};
 		place(glass, 5.6, 3);
 		let frame = 0;
-		for (const walls of [[wall], []] as Plane[][]) {
-			const order = transparentOrder(walls[0] && wallSide(walls[0]), () => frame);
-			const reference = referenceOrder(walls);
-			for (let step = 0; step < 40; step++) {
-				frame++;
-				// Some stand exactly in the wall's plane; the rest either side of it, crossing it from frame to frame.
-				for (const [index, object] of others.entries()) place(object, index % 6 === 0 ? 5.6 : 3 + random() * 5.2, random() * 8);
-				const items = objects.map((object, index) => ({ object, groupOrder: 0, renderOrder: index % 5 === 0 ? 1 : 0, z: Math.round(random() * 4) / 4, id: index }));
-				expect([...items].sort(order).map((item) => item.id)).toEqual([...items].sort(reference).map((item) => item.id));
-			}
+		const order = transparentOrder(wallSide(wall), () => frame);
+		const reference = referenceOrder([wall]);
+		for (let step = 0; step < 40; step++) {
+			frame++;
+			// Some stand exactly in the wall's plane; the rest either side of it, crossing it from frame to frame.
+			for (const [index, object] of others.entries()) place(object, index % 6 === 0 ? 5.6 : 3 + random() * 5.2, random() * 8);
+			const items = objects.map((object, index) => ({ object, groupOrder: 0, renderOrder: index % 5 === 0 ? 1 : 0, z: Math.round(random() * 4) / 4, id: index }));
+			expect([...items].sort(order).map((item) => item.id)).toEqual([...items].sort(reference).map((item) => item.id));
 		}
 	});
 });

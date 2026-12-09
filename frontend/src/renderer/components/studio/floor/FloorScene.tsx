@@ -129,7 +129,7 @@ function GlassSort({ wall }: { wall: Plane | undefined }) {
 	latest.current = wall;
 	useEffect(() => {
 		const plane = latest.current;
-		gl.setTransparentSort(transparentOrder(plane && wallSide(plane), () => gl.info.render.frame));
+		gl.setTransparentSort(plane ? transparentOrder(wallSide(plane), () => gl.info.render.frame) : null);
 		invalidate();
 		return () => gl.setTransparentSort(null);
 	}, [gl, invalidate, wall?.normal.x, wall?.normal.y, wall?.normal.z, wall?.offset]);
@@ -158,14 +158,13 @@ export function wallSide(plane: Plane): (object: THREE.Object3D) => number {
 
 /**
  * The renderer's order for see-through things, three.js's own with the side
- * of the wall (if any) before the middles. Each object's side is worked out
- * once a frame (`frame` says which), not once per comparison.
+ * of the wall before the middles. Each object's side is worked out once a
+ * frame (`frame` says which), not once per comparison.
  */
-export function transparentOrder(side: ((object: THREE.Object3D) => number) | undefined, frame: () => number): (a: Transparent, b: Transparent) => number {
+export function transparentOrder(side: (object: THREE.Object3D) => number, frame: () => number): (a: Transparent, b: Transparent) => number {
 	const sides = new Map<THREE.Object3D, number>();
 	let sidesFrame = Number.NaN;
 	const sideOf = (object: THREE.Object3D) => {
-		if (!side) return 0;
 		if (frame() !== sidesFrame) {
 			sidesFrame = frame();
 			sides.clear();
@@ -185,8 +184,7 @@ export class Picture {
 	private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 0);
 	private readonly materials: THREE.MeshBasicMaterial[];
 	private readonly texture: THREE.CanvasTexture;
-	/** What it was last laid with: its quad is laid again when the motion changes or it is marked moved, its materials when the opacity changes. */
-	private placed = false;
+	/** What it was last laid with: its quad is laid again when the motion changes or is cleared by moved(), its materials when the opacity changes. */
 	private motion: Matrix | undefined;
 	private opacity = Number.NaN;
 
@@ -218,7 +216,7 @@ export class Picture {
 
 	/** Its plane or the piece's middle changed: the next lay lays its quad again. */
 	moved(): void {
-		this.placed = false;
+		this.motion = undefined;
 	}
 
 	/**
@@ -228,8 +226,7 @@ export class Picture {
 	 * on the board. Only what changed since the last lay is done again.
 	 */
 	lay(plane: Plane, middle: THREE.Vector3, motion: Matrix, opacity: number): void {
-		if (!this.placed || !sameNumbers(motion, this.motion)) {
-			this.placed = true;
+		if (!sameNumbers(motion, this.motion)) {
 			this.motion = motion;
 			const [x, y, w, h] = this.rect;
 			const position = this.geometry.getAttribute("position") as THREE.BufferAttribute;
