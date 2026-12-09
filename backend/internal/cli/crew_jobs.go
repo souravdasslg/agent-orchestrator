@@ -1,0 +1,368 @@
+package cli
+
+// Fork addition (Crew): CLI commands for crew jobs, plans, room messages,
+// tasks, and completion. Plan approval is desktop app-only (no CLI approve).
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+)
+
+type crewJobDTO struct {
+	ID             string `json:"id"`
+	ProjectID      string `json:"projectId"`
+	Title          string `json:"title"`
+	Phase          string `json:"phase"`
+	Branch         string `json:"branch"`
+	LatestSequence int64  `json:"latestSequence"`
+}
+
+type crewJobsListDTO struct {
+	Jobs []crewJobDTO `json:"jobs"`
+}
+
+type crewRoomMessageDTO struct {
+	ID         string   `json:"id"`
+	JobID      string   `json:"jobId"`
+	Sequence   int64    `json:"sequence"`
+	Kind       string   `json:"kind"`
+	Text       string   `json:"text"`
+	Mentions   []string `json:"mentions"`
+	Suppressed bool     `json:"suppressed,omitempty"`
+}
+
+type crewTaskDTO struct {
+	ID         string `json:"id"`
+	JobID      string `json:"jobId"`
+	Title      string `json:"title"`
+	AssigneeID string `json:"assigneeId,omitempty"`
+	State      string `json:"state"`
+}
+
+type crewSessionSeatDTO struct {
+	ProjectID string `json:"projectId"`
+	JobID     string `json:"jobId"`
+	MemberID  string `json:"memberId"`
+}
+
+// resolveCrewJob resolves (projectID, jobID) from explicit flags or the
+// calling session's crew seat (via AO_SESSION_ID).
+func (c *commandContext) resolveCrewJob(ctx context.Context, explicitProject, explicitJob string) (projectID, jobID string, err error) {
+	explicitJob = strings.TrimSpace(explicitJob)
+	if explicitJob != "" {
+		projectID, err = c.crewProjectID(ctx, explicitProject)
+		return projectID, explicitJob, err
+	}
+	sessionID := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
+	if sessionID != "" {
+		var seat crewSessionSeatDTO
+		if err := c.getJSON(ctx, "sessions/"+url.PathEscape(sessionID)+"/crew-seat", &seat); err == nil && seat.JobID != "" {
+			return seat.ProjectID, seat.JobID, nil
+		}
+	}
+	return "", "", usageError{fmt.Errorf("pass --job <job-id> or run inside a crew job session")}
+}
+
+func newCrewJobCommand(ctx *commandContext) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "job",
+		Short: "Start, list, or cancel crew jobs",
+		Long:  "Manage crew jobs. Plan approval is desktop app-only (click Approve in the room or Studio).",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	cmd.AddCommand(
+		newCrewJobStartCommand(ctx),
+		newCrewJobListCommand(ctx),
+		newCrewJobCancelCommand(ctx),
+	)
+	return cmd
+}
+
+func newCrewJobStartCommand(ctx *commandContext) *cobra.Command {
+	var project string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "start <request>",
+		Short: "Start a new crew job",
+		Args:  usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID, err := ctx.crewProjectID(cmd.Context(), project)
+			if err != nil {
+				return err
+			}
+			var job crewJobDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs"
+			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"text": args[0]}, &job); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), job)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "started job %s (%s) on %s\n", job.ID, job.Phase, job.Branch)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewJobListCommand(ctx *commandContext) *cobra.Command {
+	var project string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List a project's crew jobs",
+		Args:    usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, err := ctx.crewProjectID(cmd.Context(), project)
+			if err != nil {
+				return err
+			}
+			var res crewJobsListDTO
+			if err := ctx.getJSON(cmd.Context(), "projects/"+url.PathEscape(projectID)+"/crew/jobs", &res); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), res)
+			}
+			writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			_, _ = fmt.Fprintln(writer, "ID\tPHASE\tBRANCH\tTITLE")
+			for _, job := range res.Jobs {
+				_, _ = fmt.Fprintf(writer, "%s\t%s\t%s\t%s\n", job.ID, job.Phase, job.Branch, job.Title)
+			}
+			return writer.Flush()
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewJobCancelCommand(ctx *commandContext) *cobra.Command {
+	var project, reason string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "cancel <job-id>",
+		Short: "Cancel an open crew job",
+		Args:  usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID, err := ctx.crewProjectID(cmd.Context(), project)
+			if err != nil {
+				return err
+			}
+			var job crewJobDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(strings.TrimSpace(args[0])) + "/cancel"
+			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"reason": reason}, &job); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), job)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "cancelled job %s\n", job.ID)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&reason, "reason", "", "Reason for cancelling")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag, summary, pmBrief string
+	var steps, seats, standby []string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "plan",
+		Short: "Submit the Captain's plan and wait for desktop user approval",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			var job crewJobDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/plan"
+			body := map[string]any{
+				"summary": summary,
+				"steps":   steps,
+				"pmBrief": pmBrief,
+				"seats":   seats,
+				"standby": standby,
+			}
+			if err := ctx.postJSON(cmd.Context(), path, body, &job); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), job)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "plan posted for %s (phase: %s)\n", job.ID, job.Phase)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().StringVar(&summary, "summary", "", "Short summary of the plan")
+	cmd.Flags().StringArrayVar(&steps, "step", nil, "Plan step (repeatable)")
+	cmd.Flags().StringVar(&pmBrief, "pm-brief", "", "PM brief summary")
+	cmd.Flags().StringArrayVar(&seats, "seat", nil, "Active member id or name to start at kickoff (repeatable)")
+	cmd.Flags().StringArrayVar(&standby, "standby", nil, "Standby member id or name called later (repeatable)")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewSayCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag string
+	var mentions []string
+	var mentionAll, jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "say <message>",
+		Short: "Post a message in the crew room",
+		Args:  usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			var msg crewRoomMessageDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/room"
+			body := map[string]any{
+				"text":       args[0],
+				"mentions":   mentions,
+				"mentionAll": mentionAll,
+			}
+			if err := ctx.postJSON(cmd.Context(), path, body, &msg); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), msg)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "posted #%d (%s)\n", msg.Sequence, msg.ID)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().StringArrayVar(&mentions, "mention", nil, "Member id or name to wake (repeatable)")
+	cmd.Flags().BoolVar(&mentionAll, "all", false, "Wake all active seated members")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewAskCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "ask <member> <question>",
+		Short: "Ask one crew member a direct question in the room",
+		Args:  usageArgs(cobra.ExactArgs(2)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			target := strings.TrimSpace(args[0])
+			question := strings.TrimSpace(args[1])
+			text := question
+			if !strings.Contains(strings.ToLower(text), "@"+strings.ToLower(target)) {
+				text = "@" + target + " " + text
+			}
+			var msg crewRoomMessageDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/room"
+			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"text": text, "mentions": []string{target}}, &msg); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), msg)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "asked %s (#%d)\n", target, msg.Sequence)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag, id, title, assignee, state string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "task",
+		Short: "Create or update a task on the job's shared task list",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			var task crewTaskDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/tasks"
+			body := map[string]any{
+				"id":         id,
+				"title":      title,
+				"assigneeId": assignee,
+				"state":      state,
+			}
+			if err := ctx.postJSON(cmd.Context(), path, body, &task); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), task)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "task %s [%s]: %s\n", task.ID, task.State, task.Title)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().StringVar(&id, "id", "", "Existing task id to update")
+	cmd.Flags().StringVar(&title, "title", "", "Task title")
+	cmd.Flags().StringVar(&assignee, "assignee", "", "Assignee member id or name")
+	cmd.Flags().StringVar(&state, "state", "pending", "Task state: pending, in_progress, or done")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewDoneCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag, note string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "done",
+		Short: "Mark your seat done (or close the job when run by the Captain)",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			var job crewJobDTO
+			path := "projects/" + url.PathEscape(projectID) + "/crew/jobs/" + url.PathEscape(jobID) + "/done"
+			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"note": note}, &job); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), job)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "job %s phase: %s\n", job.ID, job.Phase)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().StringVar(&note, "note", "", "Summary note")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}

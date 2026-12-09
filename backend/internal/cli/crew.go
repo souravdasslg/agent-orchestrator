@@ -53,7 +53,23 @@ func newCrewCommand(ctx *commandContext) *cobra.Command {
 			"A started member is an ordinary chat session that knows who it is and who else is on the crew.\n" +
 			"The project is --project or AO_PROJECT_ID, else the session's own project, else the one for the current folder.",
 	}
-	cmd.AddCommand(newCrewListCommand(ctx), newCrewStartCommand(ctx))
+	cmd.AddCommand(
+		newCrewListCommand(ctx),
+		newCrewStartCommand(ctx),
+		newCrewJobCommand(ctx),
+		newCrewPlanCommand(ctx),
+		newCrewSayCommand(ctx),
+		newCrewAskCommand(ctx),
+		newCrewTaskCommand(ctx),
+		newCrewDoneCommand(ctx),
+		newCrewDecideCommand(ctx),
+		newCrewChangeCommand(ctx),
+		newCrewFeatureCommand(ctx),
+		newCrewListRecordsCommand(ctx, "decisions", "decision", "List project decisions (D-n)"),
+		newCrewListRecordsCommand(ctx, "changes", "change", "List project changes (C-n)"),
+		newCrewListRecordsCommand(ctx, "features", "feature", "List project features (F-n)"),
+		newCrewExportCommand(ctx),
+	)
 	return cmd
 }
 
