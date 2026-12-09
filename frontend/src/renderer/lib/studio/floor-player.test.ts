@@ -248,8 +248,7 @@ describe("the floor's player", () => {
 
 	it("takes the boards' flight and arc for their own throws, straight between them, and the nearest past either end", () => {
 		const away = (px: number): GridPoint => [px, 0];
-		const played = ["Floor-Work", "Edge-Two-Jobs", "Edge-Called"];
-		for (const plane of art.moments.planes.filter((thrown) => played.includes(thrown.board))) {
+		for (const plane of art.moments.planes.filter((thrown) => thrown.arc)) {
 			expect(flight([0, 0], away(plane.distance))).toEqual({ seconds: plane.seconds, lift: plane.lift });
 		}
 		for (const plane of art.moments.planes) expect(flight([0, 0], away(plane.distance)).seconds).toBe(plane.seconds);

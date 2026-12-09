@@ -73,15 +73,15 @@ const ISLAND_FRONT = 0.55;
 /** Where a piece drawn at the grid's origin is drawn on the board. */
 const [ORIGIN_X, ORIGIN_Y] = iso([0, 0]);
 /** The prefix of the art's gradient ids (url(#sf-pool)). */
-const ART = "sf";
+const ART = art.prefix;
 /** The roomy big screen holds two jobs; past that it lists them in tight rows. */
 const ROOMY_ROWS = 2;
 /** Stickies a column of the task wall holds: two roomy, or four tight. */
 const ROOMY_STICKIES = 2;
 const TIGHT_STICKIES = 4;
 /** Three stickies in a column, as Edge-Called packs them; four, as Floor-Kickoff does. */
-const TIGHT = { step: 22, top: 20, textY: 12, height: 18 };
-const TIGHTEST = { step: 17, top: 19, textY: 12, height: 16 };
+const TIGHT = art.wall.tight;
+const TIGHTEST = art.wall.tightest;
 const COLUMN: Readonly<Record<StickyColumn, WallSticky["column"]>> = { todo: 0, doing: 1, done: 2 };
 /** The boards' paper plane, nose along +x. */
 const PLANE = `<path d="M-10 -6 L11 0 L-10 6 L-6 0 Z" fill="${PAPER}"></path><path d="M-6 0 L11 0 L-10 6 Z" fill="#d9d3c4"></path>`;

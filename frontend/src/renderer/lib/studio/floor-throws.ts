@@ -27,20 +27,22 @@ export interface Spot {
 	pose: Pose;
 }
 
+const PLANE_THROW = art.moments.planeThrow;
+
 /** Where a thrown plane starts, in board px: just under the thrower's tag, as the boards throw one. */
 export function throwsFrom({ at, pose }: Spot): GridPoint {
 	const [x, y] = headTop(at, pose);
-	return [x + 12, y + 30];
+	return [x + PLANE_THROW.from[0], y + PLANE_THROW.from[1]];
 }
 
 /** Where a plane lands on its catcher, in board px: on the head, or on someone on the sofa a little lower, as the boards aim one. */
 export function landsOn({ at, pose }: Spot): GridPoint {
 	if (pose === "sit" && onSofa(at)) {
 		const [x, y] = iso(at, SOFA_SEAT_Z);
-		return [x + 2, y - 40];
+		return [x + PLANE_THROW.toSofa[0], y + PLANE_THROW.toSofa[1]];
 	}
 	const [x, y] = headTop(at, pose);
-	return [x + 2, y + 34];
+	return [x + PLANE_THROW.to[0], y + PLANE_THROW.to[1]];
 }
 
 type Throw = (typeof art.moments.planes)[number];
@@ -52,7 +54,7 @@ const FLIGHTS: readonly Throw[] = art.moments.planes;
  * neighbours' throw lifts 95 px on Floor-Work and 70 on Studio-Busy, so the
  * arc can't follow every board; it follows these.
  */
-const ARCS: readonly Throw[] = FLIGHTS.filter((plane) => ["Floor-Work", "Edge-Two-Jobs", "Edge-Called"].includes(plane.board));
+const ARCS: readonly Throw[] = FLIGHTS.filter((plane) => plane.arc);
 
 /** A plane's flight between two board points: its seconds in the air and how high its arc rises over the higher end. */
 /** The top of an arc from a to b: halfway across, `lift` board px over the higher end. */

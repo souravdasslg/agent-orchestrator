@@ -167,8 +167,8 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	background: var(--studio-floor-paper);
 	color: var(--studio-floor-paper-ink);
 	font-family: var(--studio-floor-font);
-	font-size: 12px;
-	font-weight: 600;
+	font-size: var(--studio-floor-bubble-size);
+	font-weight: var(--studio-floor-bubble-weight);
 	line-height: 1.2;
 	padding: 7px 10px;
 	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.28);

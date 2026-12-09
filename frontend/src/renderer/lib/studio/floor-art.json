@@ -1,4 +1,5 @@
 {
+ "prefix": "sf",
  "frame": {
   "background": "#131216"
  },
@@ -32,6 +33,20 @@
   },
   "yourChair": "<path d=\"M691.2 682.0 L679.2 691.0\" stroke=\"#2a2731\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><ellipse cx=\"679.2\" cy=\"692.6\" rx=\"2.1\" ry=\"1.4\" fill=\"#1c1a20\"></ellipse><path d=\"M691.2 682.0 L676.1 681.1\" stroke=\"#2a2731\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><ellipse cx=\"676.1\" cy=\"682.7\" rx=\"2.1\" ry=\"1.4\" fill=\"#1c1a20\"></ellipse><path d=\"M691.2 682.0 L693.9 676.6\" stroke=\"#2a2731\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><ellipse cx=\"693.9\" cy=\"678.2\" rx=\"2.1\" ry=\"1.4\" fill=\"#1c1a20\"></ellipse><path d=\"M691.2 682.0 L708.0 683.7\" stroke=\"#2a2731\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><ellipse cx=\"708.0\" cy=\"685.3\" rx=\"2.1\" ry=\"1.4\" fill=\"#1c1a20\"></ellipse><path d=\"M691.2 682.0 L698.9 692.6\" stroke=\"#2a2731\" stroke-width=\"2.6\" stroke-linecap=\"round\"></path><ellipse cx=\"698.9\" cy=\"694.2\" rx=\"2.1\" ry=\"1.4\" fill=\"#1c1a20\"></ellipse><rect x=\"689.5\" y=\"672.0\" width=\"3.4\" height=\"10.0\" rx=\"1\" fill=\"#57525f\"></rect><path d=\"M684.5 664.8 Q690.7 661.7 697.2 664.9 L707.3 670.0 Q713.8 673.2 707.6 676.3 L697.9 681.2 Q691.7 684.3 685.2 681.1 L675.1 676.0 Q668.6 672.8 674.8 669.7 Z\" fill=\"#423d4b\"></path><path d=\"M684.5 660.3 Q690.7 657.2 697.2 660.4 L707.3 665.5 Q713.8 668.7 707.6 671.8 L697.9 676.7 Q691.7 679.8 685.2 676.6 L675.1 671.5 Q668.6 668.3 674.8 665.2 Z\" fill=\"#615b6d\"></path><rect x=\"677.6\" y=\"670.0\" width=\"3.2\" height=\"7.0\" fill=\"#46414f\"></rect><g transform=\"matrix(1 0.5 0 1 667.7 642.2)\"><rect x=\"0\" y=\"0\" width=\"21.1\" height=\"25\" rx=\"6\" fill=\"#4a4555\"></rect><rect x=\"2.6\" y=\"2.6\" width=\"15.9\" height=\"17\" rx=\"4.5\" fill=\"#5b5567\"></rect><path d=\"M5 1.6 H16.1\" stroke=\"#ffffff\" stroke-opacity=\"0.13\" stroke-width=\"1\"></path></g>",
   "plant": "<g transform=\"translate(888.0 700.0) scale(1.0)\"><ellipse cx=\"0\" cy=\"0\" rx=\"15\" ry=\"6.5\" fill=\"rgba(0,0,0,0.3)\"></ellipse><ellipse cx=\"0\" cy=\"-22\" rx=\"10\" ry=\"3\" fill=\"#3a2a1e\"></ellipse><path d=\"M-10.5 -22 C-10.5 -44.0 -12.8 -59.4 -11.0 -66.0 C-9.2 -59.4 -1.5 -44.0 -1.5 -22 Z\" fill=\"oklch(0.4 0.085 152)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M-7.8 -34.8 h3.6 M-7.8 -45.8 h3.6\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M1.5 -22 C1.5 -42.0 10.2 -56.0 12.0 -62.0 C13.8 -56.0 10.5 -42.0 10.5 -22 Z\" fill=\"oklch(0.4 0.085 152)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M4.2 -34.0 h3.6 M4.2 -44.0 h3.6\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M-7.0 -22 C-7.0 -50.0 -6.0 -69.6 -4.0 -78.0 C-2.0 -69.6 3.0 -50.0 3.0 -22 Z\" fill=\"oklch(0.5 0.105 146)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M-4.0 -37.2 h4.0 M-4.0 -51.2 h4.0\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M-2.0 -22 C-2.0 -47.0 4.0 -64.5 6.0 -72.0 C8.0 -64.5 8.0 -47.0 8.0 -22 Z\" fill=\"oklch(0.5 0.105 146)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M1.0 -36.0 h4.0 M1.0 -48.5 h4.0\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M-13.0 -22 C-13.0 -38.0 -19.6 -49.2 -18.0 -54.0 C-16.4 -49.2 -5.0 -38.0 -5.0 -22 Z\" fill=\"oklch(0.5 0.105 146)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M-10.6 -32.4 h3.2 M-10.6 -40.4 h3.2\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M5.0 -22 C5.0 -37.0 17.4 -47.5 19.0 -52.0 C20.6 -47.5 13.0 -37.0 13.0 -22 Z\" fill=\"oklch(0.6 0.12 140)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M7.4 -32.0 h3.2 M7.4 -39.5 h3.2\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M-4.5 -22 C-4.5 -41.0 -0.8 -54.3 1.0 -60.0 C2.8 -54.3 4.5 -41.0 4.5 -22 Z\" fill=\"oklch(0.6 0.12 140)\" stroke=\"oklch(0.78 0.12 105)\" stroke-width=\"0.8\" stroke-opacity=\"0.7\"></path><path d=\"M-1.8 -33.6 h3.6 M-1.8 -43.1 h3.6\" stroke=\"#0f2a1a\" stroke-opacity=\"0.35\" stroke-width=\"1\"></path><path d=\"M-11 -22 L11 -22 L8.6 0 L-8.6 0 Z\" fill=\"#b0694a\"></path><path d=\"M3.5 -22 L11 -22 L8.6 0 L2.6 0 Z\" fill=\"#000000\" fill-opacity=\"0.14\"></path><path d=\"M-11.6 -22.5 Q0 -18.5 11.6 -22.5 L11.6 -19.5 Q0 -15.5 -11.6 -19.5 Z\" fill=\"#b0694a\"></path><path d=\"M-11.6 -19.6 Q0 -15.6 11.6 -19.6\" fill=\"none\" stroke=\"#000000\" stroke-opacity=\"0.18\" stroke-width=\"1\"></path></g>"
+ },
+ "wall": {
+  "tight": {
+   "step": 22,
+   "top": 20,
+   "textY": 12,
+   "height": 18
+  },
+  "tightest": {
+   "step": 17,
+   "top": 19,
+   "textY": 12,
+   "height": 16
+  }
  },
  "moments": {
   "confetti": {
@@ -3144,39 +3159,59 @@
     "board": "Floor-Work",
     "distance": 52.5,
     "seconds": 1.28,
-    "lift": 95
+    "lift": 95,
+    "arc": true
    },
    {
     "board": "Studio-Busy",
     "distance": 52.5,
     "seconds": 1.28,
-    "lift": 70
+    "lift": 70,
+    "arc": false
    },
    {
     "board": "Edge-Full-House",
     "distance": 66.7,
     "seconds": 1.28,
-    "lift": 60
+    "lift": 60,
+    "arc": false
    },
    {
     "board": "Edge-Two-Jobs",
     "distance": 121.9,
     "seconds": 1.44,
-    "lift": 60
+    "lift": 60,
+    "arc": true
    },
    {
     "board": "Floor-Shipped",
     "distance": 199.8,
     "seconds": 1.62,
-    "lift": 90
+    "lift": 90,
+    "arc": false
    },
    {
     "board": "Edge-Called",
     "distance": 258.6,
     "seconds": 1.62,
-    "lift": 70
+    "lift": 70,
+    "arc": true
    }
-  ]
+  ],
+  "planeThrow": {
+   "from": [
+    12.0,
+    30.0
+   ],
+   "to": [
+    2.0,
+    34.0
+   ],
+   "toSofa": [
+    2.0,
+    -40.0
+   ]
+  }
  },
  "held": {
   "openBook": "<g transform=\"translate(0 {y})\"><path d=\"M-10 -31 L0 -28 L10 -31 L10 -20 L0 -17 L-10 -20 Z\" fill=\"#f2eee4\"></path><path d=\"M0 -28 V-17 M-7 -27.5 L-2 -26 M-7 -24.5 L-2 -23 M2 -26 L7 -27.5 M2 -23 L7 -24.5\" stroke=\"#bdb6a8\" stroke-width=\"0.9\"></path></g>"
@@ -4312,6 +4347,10 @@
   ]
  },
  "bubbles": {
+  "type": {
+   "px": 12,
+   "weight": 600
+  },
   "words": {
    "above": [
     "Theme switch is in",

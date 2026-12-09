@@ -3,6 +3,7 @@
 // --studio-floor-* variables the Studio's root sets from FLOOR_CSS_VARS).
 
 import type { CSSProperties } from "react";
+import art from "./floor-art.json";
 
 /** The boards' type: their text takes the system font. */
 export const BOARD_FONT = '-apple-system, BlinkMacSystemFont, "Geist", "Helvetica Neue", sans-serif';
@@ -24,4 +25,6 @@ export const FLOOR_CSS_VARS = {
 	"--studio-floor-paper": PAPER,
 	"--studio-floor-paper-ink": PAPER_INK,
 	"--studio-floor-blue": BLUE,
+	"--studio-floor-bubble-size": `${art.bubbles.type.px}px`,
+	"--studio-floor-bubble-weight": art.bubbles.type.weight,
 } as CSSProperties;

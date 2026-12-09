@@ -16,6 +16,7 @@ import { clamp01, type Track, transformCss, valueAt } from "./floor-keyframes";
 import { deskSeat, type GridPoint, onSofa, type Pose, samePoint } from "./floor-layout";
 import type { FloorPlace } from "./floor-model";
 import type { Playback } from "./floor-player";
+import { pyRound } from "./py-number";
 
 type BubbleStyle = "above" | "side";
 /** The moments that say fixed words. */
@@ -38,8 +39,8 @@ export interface BubbleNow {
 	scale: string;
 }
 
-/** A bubble's type, as studio.css sets .studio-say: to measure words in. */
-const BUBBLE_TYPE = { px: 12, weight: 600 };
+/** A bubble's type, as the boards' CSS sets .fl-bub / .fl-say: to measure words in. */
+const BUBBLE_TYPE = art.bubbles.type;
 
 /** A room post's words in a room: plain posts and handoffs. The plan has its own moment, the walk to your desk. */
 const SAID = new Set<CrewRoomMessage["kind"]>(["post", "handoff"]);
@@ -249,16 +250,9 @@ export function tagWidth(name: string, pen: boolean, sub?: string): number {
  * level with its middle.
  */
 export function bubbleSpot(style: BubbleStyle, says: Bubble["says"], [x, y]: GridPoint, tag: { name: string; pen: boolean; sub?: string }): { left: number; top: number; lead: string } {
-	if (style === "side") return { left: whole(x + tagWidth(tag.name, tag.pen, tag.sub) / 2 + 10), top: whole(y - TAG_HEIGHT / 2), lead: art.bubbles.post.side.lead };
+	if (style === "side") return { left: pyRound(x + tagWidth(tag.name, tag.pen, tag.sub) / 2 + 10, 0), top: pyRound(y - TAG_HEIGHT / 2, 0), lead: art.bubbles.post.side.lead };
 	const { dx, dy, lead } = "post" in says ? art.bubbles.post.above : art.bubbles.moments[says.moment];
-	return { left: whole(x + dx), top: whole(y + dy), lead };
-}
-
-/** To the whole px as the boards write a place: halves to the even px. */
-function whole(value: number): number {
-	const floor = Math.floor(value);
-	const rest = value - floor;
-	return rest > 0.5 || (rest === 0.5 && floor % 2 !== 0) ? floor + 1 : floor;
+	return { left: pyRound(x + dx, 0), top: pyRound(y + dy, 0), lead };
 }
 
 const widest = new Map<BubbleStyle, number>();
