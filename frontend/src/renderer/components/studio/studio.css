@@ -33,6 +33,8 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	position: absolute;
 	/* A tag stands on its point: left and top give its bottom middle. */
 	transform: translate(-50%, -100%);
+	margin: 0;
+	appearance: none;
 	display: flex;
 	align-items: center;
 	gap: 5px;
@@ -49,6 +51,48 @@ html[data-new-desktop-ui] .studio-bar .group\/button {
 	color: var(--studio-floor-fg);
 	white-space: nowrap;
 	-webkit-font-smoothing: antialiased;
+}
+
+.studio-tag-interactive,
+.studio-job-label-interactive {
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.studio-job-label-interactive {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	font: inherit;
+	color: inherit;
+}
+
+.studio-tag-selected {
+	box-shadow: 0 0 0 2px var(--foreground), 0 0 0 6px rgba(244, 243, 241, 0.18);
+}
+
+.studio-tag-located {
+	box-shadow: 0 0 0 2px var(--color-status-working), 0 0 0 7px rgba(96, 165, 250, 0.22);
+}
+
+@keyframes studio-tag-attention-pulse {
+	0%, 100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.55;
+	}
+}
+
+.studio-tag-pulse {
+	box-shadow: 0 0 0 2px var(--color-status-in-review), 0 0 0 8px rgba(245, 158, 11, 0.22);
+	animation: studio-tag-attention-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-tag-pulse {
+		animation: none;
+	}
 }
 
 .studio-tag-sub {

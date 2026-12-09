@@ -19,6 +19,7 @@ import { captainOf, type CrewRooms, isOpenJob } from "../../../lib/crew/crew-job
 import art from "../../../lib/studio/floor-art.json";
 import { type Bubble, bubblesNow, bubbleWakeAt, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
 import { roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
+import { clientToBoard, hitTestFloor } from "../../../lib/studio/floor-hit";
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
 import { floorStill, reducedMotion } from "../../../lib/studio/floor-motion";
@@ -41,13 +42,35 @@ interface StudioFloorProps {
 	members: readonly CrewMember[];
 	/** Change plan: the room, at the job. */
 	onOpenRoom: (jobId: string) => void;
+	selectedMemberId?: string | null;
+	selectedJobId?: string | null;
+	locatedMemberId?: string | null;
+	waitingMemberIds?: ReadonlySet<string>;
+	onSelectMember?: (memberId: string, jobId?: string) => void;
+	onSelectJob?: (jobId: string) => void;
+	onPenDrop?: (toMemberId: string) => void;
+	/** Optional popover element positioned in board coords over the floor. */
+	overlaySlot?: (ctx: { layout: FloorLayout; fit: number }) => React.ReactNode;
 }
 
 /**
  * The floor's data: its rooms, the scene and the bubbles. What moves every
  * frame lives in FloorFrame, so none of this runs again for a frame.
  */
-export default function StudioFloor({ floor, jobs, members, onOpenRoom }: StudioFloorProps) {
+export default function StudioFloor({
+	floor,
+	jobs,
+	members,
+	onOpenRoom,
+	selectedMemberId,
+	selectedJobId,
+	locatedMemberId,
+	waitingMemberIds,
+	onSelectMember,
+	onSelectJob,
+	onPenDrop,
+	overlaySlot,
+}: StudioFloorProps) {
 	const [box, setBox] = useState<HTMLDivElement | null>(null);
 	const size = useSize(box);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
@@ -70,6 +93,14 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 				onPlayed={onPlayed}
 				onBubblesGone={onGone}
 				onOpenRoom={onOpenRoom}
+				selectedMemberId={selectedMemberId}
+				selectedJobId={selectedJobId}
+				locatedMemberId={locatedMemberId}
+				waitingMemberIds={waitingMemberIds}
+				onSelectMember={onSelectMember}
+				onSelectJob={onSelectJob}
+				onPenDrop={onPenDrop}
+				overlaySlot={overlaySlot}
 			/>
 		</div>
 	);
@@ -89,10 +120,39 @@ interface FloorFrameProps {
 	/** No bubble is up or due any more at `at`, on the page's clock. */
 	onBubblesGone: (at: number) => void;
 	onOpenRoom: (jobId: string) => void;
+	selectedMemberId?: string | null;
+	selectedJobId?: string | null;
+	locatedMemberId?: string | null;
+	waitingMemberIds?: ReadonlySet<string>;
+	onSelectMember?: (memberId: string, jobId?: string) => void;
+	onSelectJob?: (jobId: string) => void;
+	onPenDrop?: (toMemberId: string) => void;
+	overlaySlot?: (ctx: { layout: FloorLayout; fit: number }) => React.ReactNode;
 }
 
 /** The floor on screen, frame by frame: one clock drives both the playback and the bubbles. */
-function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPlayed, onBubblesGone, onOpenRoom }: FloorFrameProps) {
+function FloorFrame({
+	size,
+	scene,
+	playing,
+	clock,
+	jobs,
+	members,
+	bubbles,
+	onPlayed,
+	onBubblesGone,
+	onOpenRoom,
+	selectedMemberId,
+	selectedJobId,
+	locatedMemberId,
+	waitingMemberIds,
+	onSelectMember,
+	onSelectJob,
+	onPenDrop,
+	overlaySlot,
+}: FloorFrameProps) {
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	const [penDropTarget, setPenDropTarget] = useState<string | null>(null);
 	const { now, seconds } = useFloorClock(scene, playing, bubbles, onPlayed, onBubblesGone);
 	const active = playing && !!scene.playback && seconds < scene.playback.length;
 	const moment = useMemo(() => (active && scene.playback ? momentAt(scene.playback, seconds) : undefined), [active, scene.playback, seconds]);
@@ -126,8 +186,58 @@ function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPla
 		height: FRAME.height * fit,
 	};
 
+	const handleStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
+		if (!onSelectMember && !onSelectJob) return;
+		const rect = stageRef.current?.getBoundingClientRect();
+		if (!rect || fit <= 0) return;
+		const [bx, by] = clientToBoard(event.clientX, event.clientY, rect, fit);
+		const hit = hitTestFloor(bx, by, shownFloor);
+		if (!hit) return;
+		if (hit.kind === "member") onSelectMember?.(hit.memberId, hit.jobId);
+		else onSelectJob?.(hit.jobId);
+	};
+
+	const handleStageDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!onPenDrop) return;
+		const rect = stageRef.current?.getBoundingClientRect();
+		if (!rect || fit <= 0) return;
+		const [bx, by] = clientToBoard(event.clientX, event.clientY, rect, fit);
+		const hit = hitTestFloor(bx, by, shownFloor);
+		if (hit?.kind === "member") {
+			const targetMember = members.find((m) => m.id === hit.memberId);
+			if (targetMember?.access === "writes") {
+				event.preventDefault();
+				setPenDropTarget(hit.memberId);
+				return;
+			}
+		}
+		if (penDropTarget) setPenDropTarget(null);
+	};
+
+	const handleStageDrop = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!onPenDrop) return;
+		const rect = stageRef.current?.getBoundingClientRect();
+		if (!rect || fit <= 0) return;
+		const [bx, by] = clientToBoard(event.clientX, event.clientY, rect, fit);
+		const hit = hitTestFloor(bx, by, shownFloor);
+		setPenDropTarget(null);
+		if (hit?.kind === "member") {
+			const targetMember = members.find((m) => m.id === hit.memberId);
+			if (targetMember?.access === "writes") {
+				event.preventDefault();
+				onPenDrop(hit.memberId);
+			}
+		}
+	};
+
 	return (
-		<div style={stage}>
+		<div
+			ref={stageRef}
+			style={stage}
+			onClick={handleStageClick}
+			onDragOver={handleStageDragOver}
+			onDrop={handleStageDrop}
+		>
 			<style>{art.loops.css}</style>
 			<ArtDefs defs={art.defs} />
 			<ArtLayer inner={drawing.back} clock={clock} />
@@ -135,7 +245,22 @@ function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPla
 			<ArtLayer inner={drawing.carried} clock={clock} loops={false} />
 			<ArtLayer inner={drawing.front} clock={clock} rules={YES_PLAY} at={yesAt} />
 			<div style={board}>
-				<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
+				<FloorOverlay
+					floor={shownFloor}
+					layout={shownLayout}
+					jobs={jobs}
+					members={members}
+					bubbles={shownBubbles}
+					selectedMemberId={selectedMemberId}
+					selectedJobId={selectedJobId}
+					locatedMemberId={locatedMemberId}
+					waitingMemberIds={waitingMemberIds}
+					penDropTargetMemberId={penDropTarget}
+					onSelectMember={onSelectMember}
+					onSelectJob={onSelectJob}
+					onPenDrop={onPenDrop}
+					onPenDragTarget={setPenDropTarget}
+				/>
 			</div>
 			<ArtLayer inner={drawing.top} clock={clock} loops={false} />
 			{drawing.confetti.map(({ jobId, svg, rules, at }) => (
@@ -146,6 +271,7 @@ function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPla
 					<PlanCard key={planJob.id} job={planJob} members={members} style={cardStyle} onChange={openPlanRoom} />
 				</div>
 			) : null}
+			{overlaySlot ? <div className="pointer-events-none" style={board}>{overlaySlot({ layout: shownLayout, fit })}</div> : null}
 		</div>
 	);
 }

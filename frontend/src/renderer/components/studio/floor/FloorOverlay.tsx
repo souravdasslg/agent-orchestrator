@@ -49,12 +49,47 @@ interface FloorOverlayProps {
 	members: readonly CrewMember[];
 	/** The speech bubbles up now. */
 	bubbles?: readonly BubbleNow[];
+	selectedMemberId?: string | null;
+	selectedJobId?: string | null;
+	locatedMemberId?: string | null;
+	waitingMemberIds?: ReadonlySet<string>;
+	penDropTargetMemberId?: string | null;
+	onSelectMember?: (memberId: string, jobId?: string) => void;
+	onSelectJob?: (jobId: string) => void;
+	onPenDrop?: (toMemberId: string) => void;
+	onPenDragTarget?: (memberId: string | null) => void;
 }
 
 /** The moments' fixed words, by moment. */
 const MOMENT_WORDS = { bell: "studio.say.planReady", kickoff: "studio.say.kickoff", shipped: "studio.say.shipped" } as const satisfies Record<BubbleMoment, string>;
 
-export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: FloorOverlayProps) {
+function personJobId(person: FloorPerson): string | undefined {
+	switch (person.place.kind) {
+		case "island":
+		case "room":
+		case "yourDesk":
+			return person.place.jobId;
+		case "lounge":
+			return person.place.jobId;
+	}
+}
+
+export function FloorOverlay({
+	floor,
+	layout,
+	jobs,
+	members,
+	bubbles = [],
+	selectedMemberId,
+	selectedJobId,
+	locatedMemberId,
+	waitingMemberIds,
+	penDropTargetMemberId,
+	onSelectMember,
+	onSelectJob,
+	onPenDrop,
+	onPenDragTarget,
+}: FloorOverlayProps) {
 	const { t } = useTranslation();
 	// What is drawn from the floor, the jobs and the crew alone stays from frame to frame while the tags and bubbles move.
 	const byId = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
@@ -77,14 +112,29 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 			<>
 				{floor.islands.map((island) => {
 					const job = jobOf(island.jobId);
-					return job ? <JobLabel key={`label-${island.jobId}`} at={labelAt(island)} title={job.title} branch={job.branch} /> : null;
+					return job ? (
+						<JobLabel
+							key={`label-${island.jobId}`}
+							at={labelAt(island)}
+							title={job.title}
+							branch={job.branch}
+							selected={selectedJobId === island.jobId}
+							onClick={onSelectJob ? () => onSelectJob(island.jobId) : undefined}
+						/>
+					) : null;
 				})}
 				{floor.room && (
-					<JobLabel at={ROOM_LABEL} title={jobOf(floor.room.jobId)?.title ?? ""} sub={t(floor.room.phase === "planning" ? "studio.planning" : "studio.planReady")} />
+					<JobLabel
+						at={ROOM_LABEL}
+						title={jobOf(floor.room.jobId)?.title ?? ""}
+						sub={t(floor.room.phase === "planning" ? "studio.planning" : "studio.planReady")}
+						selected={selectedJobId === floor.room.jobId}
+						onClick={onSelectJob ? () => onSelectJob(floor.room!.jobId) : undefined}
+					/>
 				)}
 			</>
 		);
-	}, [floor, jobs, t]);
+	}, [floor, jobs, t, selectedJobId, onSelectJob]);
 	const chip = useMemo(() => layout.unplaced.length > 0 && (
 		// Past the lounge's spots: the rest as one chip by the lounge table, faces overlapped, as Edge-Big-Crew draws it.
 		<div className="studio-tag studio-chip" style={{ left: Math.round(CHIP[0]), top: Math.round(CHIP[1] + 17) }}>
@@ -99,25 +149,79 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 		</div>
 	), [layout.unplaced, byId]);
 	return (
-		<div className="pointer-events-none absolute inset-0" aria-hidden="true">
+		<div className="pointer-events-none absolute inset-0">
 			{awayFaces}
 			{layout.people.map(({ memberId, at, pose }) => {
 				const member = byId.get(memberId);
 				const person = people.get(memberId);
 				if (!member || !person) return null;
 				const [x, y] = headTop(at, pose);
+				const isSelected = selectedMemberId === memberId || penDropTargetMemberId === memberId;
+				const isLocated = !isSelected && locatedMemberId === memberId;
+				const isWaiting = !isSelected && !isLocated && Boolean(waitingMemberIds?.has(memberId));
+				const jobId = personJobId(person);
+				const isWriter = member.access === "writes";
+				const tagClass = [
+					"studio-tag",
+					onSelectMember ? "studio-tag-interactive" : "",
+					isSelected ? "studio-tag-selected" : "",
+					isLocated ? "studio-tag-located" : "",
+					isWaiting ? "studio-tag-pulse" : "",
+				]
+					.filter(Boolean)
+					.join(" ");
 				return (
-					<div key={memberId} className="studio-tag" style={{ left: Math.round(x), top: Math.round(y) }} data-floor-tag={memberId} data-floor-state={person.state}>
+					<button
+						key={memberId}
+						type="button"
+						className={tagClass}
+						style={{ left: Math.round(x), top: Math.round(y) }}
+						data-floor-tag={memberId}
+						data-floor-state={person.state}
+						data-floor-selected={isSelected ? "true" : undefined}
+						data-floor-located={isLocated ? "true" : undefined}
+						data-floor-waiting={isWaiting ? "true" : undefined}
+						onClick={(event) => {
+							if (!onSelectMember) return;
+							event.stopPropagation();
+							onSelectMember(memberId, jobId);
+						}}
+						onDragOver={(event) => {
+							if (!onPenDrop || !isWriter || person.holdsPen) return;
+							event.preventDefault();
+							onPenDragTarget?.(memberId);
+						}}
+						onDragLeave={() => {
+							if (penDropTargetMemberId === memberId) onPenDragTarget?.(null);
+						}}
+						onDrop={(event) => {
+							if (!onPenDrop || !isWriter || person.holdsPen) return;
+							event.preventDefault();
+							event.stopPropagation();
+							onPenDragTarget?.(null);
+							onPenDrop(memberId);
+						}}
+					>
 						<StateGlyph state={person.state} />
 						<span>{member.name}</span>
 						{person.holdsPen && (
-							<span className="studio-tag-pen">
+							<span
+								className="studio-tag-pen"
+								draggable={Boolean(onPenDrop)}
+								data-floor-pen={memberId}
+								onDragStart={(event) => {
+									if (!onPenDrop) return;
+									event.dataTransfer.setData("text/plain", memberId);
+									event.dataTransfer.effectAllowed = "move";
+								}}
+								onDragEnd={() => onPenDragTarget?.(null)}
+							>
 								<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={PENCIL} /></svg>
 							</span>
 						)}
 						{person.standby && <span className="studio-tag-sub">{t("studio.calledLast")}</span>}
 						{person.next && <span className="studio-tag-sub">{t("studio.next")}</span>}
-					</div>
+					</button>
 				);
 			})}
 			{bubbles.map(({ memberId, says, opacity, scale }) => {
@@ -145,7 +249,37 @@ export function FloorOverlay({ floor, layout, jobs, members, bubbles = [] }: Flo
 }
 
 /** A job's title, with its branch or where its plan is under it. */
-function JobLabel({ at: [x, y], title, branch, sub }: { at: GridPoint; title: string; branch?: string; sub?: string }) {
+function JobLabel({
+	at: [x, y],
+	title,
+	branch,
+	sub,
+	selected,
+	onClick,
+}: {
+	at: GridPoint;
+	title: string;
+	branch?: string;
+	sub?: string;
+	selected?: boolean;
+	onClick?: () => void;
+}) {
+	if (onClick) {
+		return (
+			<button
+				type="button"
+				className={`studio-job-label studio-job-label-interactive${selected ? " studio-tag-selected" : ""}`}
+				style={{ left: Math.round(x), top: Math.round(y - 44) }}
+				onClick={(event) => {
+					event.stopPropagation();
+					onClick();
+				}}
+			>
+				<span className="studio-job-label-title">{title}</span>
+				{branch ? <span className="studio-job-label-sub studio-job-label-branch">{branch}</span> : <span className="studio-job-label-sub">{sub}</span>}
+			</button>
+		);
+	}
 	return (
 		<div className="studio-job-label" style={{ left: Math.round(x), top: Math.round(y - 44) }}>
 			<span className="studio-job-label-title">{title}</span>

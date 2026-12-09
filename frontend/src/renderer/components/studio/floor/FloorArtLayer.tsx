@@ -71,7 +71,7 @@ export const ArtLayer = memo(function ArtLayer({ inner, clock, loops = true, rul
 	}), [loops, clock]);
 
 	return (
-		<svg ref={ref} className="studio-floor-art absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true">
+		<svg ref={ref} className="studio-floor-art pointer-events-none absolute inset-0 size-full" viewBox={`0 0 ${FRAME.width} ${FRAME.height}`} aria-hidden="true">
 			{parts.map((part, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: a layer's parts are fixed in number and order
 				<ArtPart key={index} svg={part} clock={clock} loops={loops} />
