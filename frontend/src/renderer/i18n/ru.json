@@ -7568,5 +7568,13 @@
 	"shell.titlebarNavLabel": "Навигация окна",
 	"titlebar.menuBar": "Строка меню",
 	"markdownPreview.loading": "Загрузка предпросмотра файла",
-	"markdownPreview.frontmatterReadFailed": "Не удалось прочитать метаданные (frontmatter) этого файла."
+	"markdownPreview.frontmatterReadFailed": "Не удалось прочитать метаданные (frontmatter) этого файла.",
+	"crew.wait.approval": "Ждёт вашего одобрения",
+	"crew.wait.input": "Нужен ваш ответ",
+	"crew.wait.pen": "Следующий после {{name}}",
+	"crew.wait.standby": "Вызывается в конце",
+	"crew.wait.start": "Начнёт после одобрения",
+	"crew.plan.approveError": "Не удалось одобрить план: {{message}}",
+	"crew.plan.restartDaemon": "Перезапустите демон приложения, чтобы одобрять планы.",
+	"crew.room.postError": "Не удалось отправить сообщение: {{message}}"
 }

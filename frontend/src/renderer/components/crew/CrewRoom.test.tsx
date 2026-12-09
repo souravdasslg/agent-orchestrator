@@ -93,4 +93,41 @@ describe("a crew job's room", () => {
 		expect(new Set(authors)).toEqual(new Set(["captain", "designer", "builder", "qa"]));
 		expect(document.querySelector('[data-crew-author="captain"]')?.textContent).toContain("called in 3");
 	});
+
+	it("words structured seat.waiting reasons via i18n and surfaces adopted-daemon approval error", async () => {
+		const fake = engine("awaiting");
+		const client = {
+			...fake,
+			jobs: {
+				...fake,
+				listJobs: async (projectId: string) => {
+					const list = await fake.listJobs(projectId);
+					return list.map((job) => ({
+						...job,
+						seats: [
+							{ memberId: "captain", state: "waiting" as const, waiting: { kind: "approval" as const } },
+							{ memberId: "designer", state: "waiting" as const, waiting: { kind: "input" as const } },
+							{ memberId: "builder", state: "idle" as const, waiting: { kind: "start" as const } },
+							{ memberId: "qa", state: "idle" as const, waiting: { kind: "pen" as const, afterMemberId: "builder" } },
+							{ memberId: "reviewer", state: "idle" as const, standby: true, waiting: { kind: "standby" as const } },
+						],
+					}));
+				},
+				approvePlan: async () => {
+					throw Object.assign(new Error("forbidden"), { code: "CREW_APPROVAL_USER_ONLY" });
+				},
+			},
+		};
+		renderRoom(client);
+		const dock = await screen.findByTestId("crew-plan-dock");
+		expect(seatLine("captain")).toContain("Waiting for your yes");
+		expect(seatLine("designer")).toContain("Needs your input");
+		expect(seatLine("builder")).toContain("Starts after your yes");
+		expect(seatLine("qa")).toContain("Next, after Builder");
+		expect(seatLine("reviewer")).toContain("Called at the end");
+
+		fireEvent.click(within(dock).getByRole("button", { name: "Approve plan" }));
+		const alert = await within(dock).findByRole("alert");
+		expect(alert.textContent).toContain("Restart the app’s daemon to approve plans.");
+	});
 });

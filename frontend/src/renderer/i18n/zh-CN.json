@@ -7102,5 +7102,13 @@
 	"shell.titlebarNavLabel": "窗口导航",
 	"titlebar.menuBar": "菜单栏",
 	"markdownPreview.loading": "正在加载文件预览",
-	"markdownPreview.frontmatterReadFailed": "无法读取此文件的 frontmatter。"
+	"markdownPreview.frontmatterReadFailed": "无法读取此文件的 frontmatter。",
+	"crew.wait.approval": "等待你的确认",
+	"crew.wait.input": "需要你的回复",
+	"crew.wait.pen": "接下来，在 {{name}} 之后",
+	"crew.wait.standby": "最后召唤",
+	"crew.wait.start": "确认后开始",
+	"crew.plan.approveError": "无法批准计划：{{message}}",
+	"crew.plan.restartDaemon": "请重启应用的后台进程以批准计划。",
+	"crew.room.postError": "无法发送消息：{{message}}"
 }

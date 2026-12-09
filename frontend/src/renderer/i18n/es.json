@@ -7348,5 +7348,13 @@
 	"shell.titlebarNavLabel": "Navegación de la ventana",
 	"titlebar.menuBar": "Barra de menús",
 	"markdownPreview.loading": "Cargando vista previa del archivo",
-	"markdownPreview.frontmatterReadFailed": "No se pudo leer el frontmatter de este archivo."
+	"markdownPreview.frontmatterReadFailed": "No se pudo leer el frontmatter de este archivo.",
+	"crew.wait.approval": "Esperando tu sí",
+	"crew.wait.input": "Necesita tu respuesta",
+	"crew.wait.pen": "Siguiente, después de {{name}}",
+	"crew.wait.standby": "Se llama al final",
+	"crew.wait.start": "Empieza tras tu sí",
+	"crew.plan.approveError": "No se pudo aprobar el plan: {{message}}",
+	"crew.plan.restartDaemon": "Reinicia el daemon de la aplicación para aprobar planes.",
+	"crew.room.postError": "No se pudo enviar el mensaje: {{message}}"
 }

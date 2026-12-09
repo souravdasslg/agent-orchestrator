@@ -2,15 +2,47 @@
 // job and what each is doing (the one holding the pen is "Editing"), the shared
 // task list, and the job's one branch in the checkout the crew shares.
 import { InspectorSection } from "@aoagents/product-ui";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { GitBranch } from "@/components/app-icons";
 import { membersOnJob } from "../../lib/crew/crew-jobs";
 import { cn } from "../../lib/utils";
-import type { CrewJob, CrewMember, CrewSeatState, CrewTaskState } from "../../types/crew";
+import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTaskState } from "../../types/crew";
 import { CrewFace } from "./CrewFace";
 import { CrewStateGlyph } from "./CrewStateGlyph";
 
 const TASK_GLYPH: Record<CrewTaskState, CrewSeatState> = { pending: "idle", in_progress: "working", done: "done" };
+
+function seatSubline(
+	seat: CrewSeat,
+	editing: boolean,
+	byId: Map<string, CrewMember>,
+	t: TFunction,
+): string | undefined {
+	let base = seat.doing;
+	if (seat.waiting) {
+		switch (seat.waiting.kind) {
+			case "approval":
+				base = t("crew.wait.approval");
+				break;
+			case "input":
+				base = t("crew.wait.input");
+				break;
+			case "pen": {
+				const holder = seat.waiting.afterMemberId ? byId.get(seat.waiting.afterMemberId)?.name ?? seat.waiting.afterMemberId : "";
+				base = t("crew.wait.pen", { name: holder });
+				break;
+			}
+			case "standby":
+				base = t("crew.wait.standby");
+				break;
+			case "start":
+				base = t("crew.wait.start");
+				break;
+		}
+	}
+	return editing ? [t("crew.panel.editing"), base].filter(Boolean).join(" · ") : base;
+}
 
 export function CrewPanel({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
 	const { t } = useTranslation();
@@ -26,7 +58,7 @@ export function CrewPanel({ job, members }: { job: CrewJob; members: readonly Cr
 				<ul className="flex flex-col divide-y divide-border">
 					{seats.map(({ seat, member }) => {
 						const editing = job.pen === member.id;
-						const doing = editing ? [t("crew.panel.editing"), seat.doing].filter(Boolean).join(" · ") : seat.doing;
+						const doing = seatSubline(seat, editing, byId, t);
 						return (
 							<li key={member.id} className={cn("flex items-center gap-2.5 px-1 py-2", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
 								<CrewFace member={member} size="sm" />

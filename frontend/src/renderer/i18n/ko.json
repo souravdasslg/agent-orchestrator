@@ -7120,5 +7120,13 @@
 	"shell.titlebarNavLabel": "창 탐색",
 	"titlebar.menuBar": "메뉴 막대",
 	"markdownPreview.loading": "파일 미리보기 로드 중",
-	"markdownPreview.frontmatterReadFailed": "이 파일의 프런트매터를 읽을 수 없습니다。"
+	"markdownPreview.frontmatterReadFailed": "이 파일의 프런트매터를 읽을 수 없습니다。",
+	"crew.wait.approval": "승인을 기다리는 중",
+	"crew.wait.input": "입력이 필요합니다",
+	"crew.wait.pen": "{{name}} 다음 차례",
+	"crew.wait.standby": "마지막에 호출됨",
+	"crew.wait.start": "승인 후 시작",
+	"crew.plan.approveError": "계획을 승인할 수 없습니다: {{message}}",
+	"crew.plan.restartDaemon": "계획을 승인하려면 앱의 데몬을 다시 시작하세요.",
+	"crew.room.postError": "메시지를 보낼 수 없습니다: {{message}}"
 }

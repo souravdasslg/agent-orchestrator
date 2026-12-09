@@ -263,7 +263,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		isSuccess: localWorkspaceQuery.isSuccess,
 		isError: localWorkspaceQuery.isError,
 		hasProjects: workspaces.length > 0,
-		hasWorkerSessions: liveSessions.length > 0,
+		hasWorkerSessions: liveSessions.length > 0 || crewCards.sessions.length > 0,
 	});
 	const showStartup = !hostId && presentation.showStartup;
 	const showWelcome = !hostId && presentation.showWelcome;

@@ -7100,5 +7100,13 @@
 	"shell.titlebarNavLabel": "Pencere gezinmesi",
 	"titlebar.menuBar": "Menü çubuğu",
 	"markdownPreview.loading": "Dosya önizlemesi yükleniyor",
-	"markdownPreview.frontmatterReadFailed": "Bu dosyanın ön bilgisi okunamadı."
+	"markdownPreview.frontmatterReadFailed": "Bu dosyanın ön bilgisi okunamadı.",
+	"crew.wait.approval": "Onayınızı bekliyor",
+	"crew.wait.input": "Yanıtınız gerekiyor",
+	"crew.wait.pen": "Sırada, {{name}} sonrası",
+	"crew.wait.standby": "Sonda çağrılır",
+	"crew.wait.start": "Onayınızdan sonra başlar",
+	"crew.plan.approveError": "Plan onaylanamadı: {{message}}",
+	"crew.plan.restartDaemon": "Planları onaylamak için uygulamanın arka plan hizmetini yeniden başlatın.",
+	"crew.room.postError": "Mesaj gönderilemedi: {{message}}"
 }

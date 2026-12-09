@@ -7120,5 +7120,13 @@
 	"shell.titlebarNavLabel": "Fensternavigation",
 	"titlebar.menuBar": "Menüleiste",
 	"markdownPreview.loading": "Dateivorschau wird geladen",
-	"markdownPreview.frontmatterReadFailed": "Das Frontmatter dieser Datei konnte nicht gelesen werden."
+	"markdownPreview.frontmatterReadFailed": "Das Frontmatter dieser Datei konnte nicht gelesen werden.",
+	"crew.wait.approval": "Wartet auf dein Ja",
+	"crew.wait.input": "Braucht deine Eingabe",
+	"crew.wait.pen": "Als Nächstes, nach {{name}}",
+	"crew.wait.standby": "Wird am Ende gerufen",
+	"crew.wait.start": "Startet nach deinem Ja",
+	"crew.plan.approveError": "Plan konnte nicht genehmigt werden: {{message}}",
+	"crew.plan.restartDaemon": "Starte den App-Daemon neu, um Pläne zu genehmigen.",
+	"crew.room.postError": "Nachricht konnte nicht gesendet werden: {{message}}"
 }

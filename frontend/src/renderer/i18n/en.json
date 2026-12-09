@@ -7100,5 +7100,13 @@
 	"shell.titlebarNavLabel": "Window navigation",
 	"titlebar.menuBar": "Menu bar",
 	"markdownPreview.loading": "Loading file preview",
-	"markdownPreview.frontmatterReadFailed": "This file's frontmatter could not be read."
+	"markdownPreview.frontmatterReadFailed": "This file's frontmatter could not be read.",
+	"crew.wait.approval": "Waiting for your yes",
+	"crew.wait.input": "Needs your input",
+	"crew.wait.pen": "Next, after {{name}}",
+	"crew.wait.standby": "Called at the end",
+	"crew.wait.start": "Starts after your yes",
+	"crew.plan.approveError": "Could not approve plan: {{message}}",
+	"crew.plan.restartDaemon": "Restart the app’s daemon to approve plans.",
+	"crew.room.postError": "Could not send message: {{message}}"
 }

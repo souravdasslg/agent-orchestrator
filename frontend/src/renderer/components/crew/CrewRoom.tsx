@@ -72,13 +72,30 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	], [t]);
 	const notYet = <p className={cn(inspectorEmptyClass, "px-4 py-3")}>{t("crew.panel.notYet")}</p>;
 
+	const approveError = useMemo(() => {
+		if (!approve.error) return undefined;
+		const code = (approve.error as { code?: string }).code;
+		if (code === "CREW_APPROVAL_USER_ONLY") return t("crew.plan.restartDaemon");
+		const message = approve.error instanceof Error ? approve.error.message : String(approve.error);
+		return t("crew.plan.approveError", { message });
+	}, [approve.error, t]);
+
+	const postError = useMemo(() => {
+		if (!post.error) return undefined;
+		const message = post.error instanceof Error ? post.error.message : String(post.error);
+		return t("crew.room.postError", { message });
+	}, [post.error, t]);
+
 	const dock = job.phase === "awaiting_approval" && captain ? (
 		<CrewPlanDock
 			captainName={captain.name}
 			approving={approve.isPending}
+			error={approveError}
 			onApprove={() => approve.mutate(job.id)}
 			onChange={(text) => post.mutateAsync({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id] })}
 		/>
+	) : postError ? (
+		<p role="alert" className="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{postError}</p>
 	) : undefined;
 
 	return (

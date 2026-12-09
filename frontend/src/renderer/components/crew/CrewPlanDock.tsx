@@ -8,9 +8,10 @@ import { SessionMarkerIcon } from "../SessionMarkerGlyph";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 
-export function CrewPlanDock({ captainName, approving, onApprove, onChange }: {
+export function CrewPlanDock({ captainName, approving, error, onApprove, onChange }: {
 	captainName: string;
 	approving: boolean;
+	error?: string;
 	onApprove: () => void;
 	/** Sends the user's change to the Captain. */
 	onChange: (text: string) => Promise<unknown> | void;
@@ -48,6 +49,9 @@ export function CrewPlanDock({ captainName, approving, onApprove, onChange }: {
 					</Button>
 				</div>
 			</div>
+			{error ? (
+				<p role="alert" className="px-4 pb-2.5 text-xs text-destructive">{error}</p>
+			) : null}
 			{changing ? (
 				<form className="flex items-end gap-2 px-4 pb-3" onSubmit={(event) => void submitChange(event)}>
 					<Textarea
