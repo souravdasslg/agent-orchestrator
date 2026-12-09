@@ -57,6 +57,8 @@ export interface CrewFake extends CrewMembersClient, CrewJobsClient {
 	step(count?: number): void;
 	/** Replaces every known project's jobs with one sample job in this state. */
 	setScenario(scenario: CrewFakeScenario): void;
+	/** Marks a seat waiting for user input with the given question, for tests. */
+	setSeatWaiting(jobId: string, memberId: string, question: string): void;
 	/** Cancels an open job where it stands, for tests: no screen cancels a job yet. */
 	cancelJob(jobId: string): void;
 	/** Stops the clock. */
@@ -714,6 +716,12 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			for (const [id, state] of jobs) if (seeded.has(state.job.projectId)) jobs.delete(id);
 			for (const projectId of seeded) if (scenario !== "empty") addSampleJob(projectId, scenario);
 			wake();
+		},
+		setSeatWaiting(jobId, memberId, question) {
+			const state = jobs.get(jobId);
+			if (!state) return;
+			setSeat(state, memberId, { state: "waiting", doing: question, waiting: { kind: "input" } });
+			state.job.updatedAt = stamp();
 		},
 		cancelJob(jobId) {
 			const state = jobs.get(jobId);

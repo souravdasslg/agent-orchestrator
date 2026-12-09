@@ -38,7 +38,7 @@ export interface StudioSelectionPanelProps {
 	overlay?: boolean;
 	onClose: () => void;
 	onMessageMember: (member: CrewMember) => void;
-	onOpenInApp: (member: CrewMember, sessionId?: string, jobId?: string) => void;
+	onOpenInApp: (member: CrewMember, sessionId?: string, jobId?: string, tab?: "chat" | "browser") => void;
 	onOpenRoom: (jobId?: string) => void;
 	onStopTurn?: (sessionId: string) => void;
 }
@@ -81,11 +81,15 @@ export function StudioSelectionPanel({
 
 	const nextWriter = useMemo(() => {
 		if (!job) return undefined;
-		const writers = job.seats
+		const candidates = job.seats
 			.filter((s) => !s.standby && s.memberId !== member.id)
-			.map((s) => members.find((m) => m.id === s.memberId))
-			.filter((m): m is CrewMember => Boolean(m && m.access === "writes"));
-		return writers[0];
+			.map((s) => ({ seat: s, member: members.find((m) => m.id === s.memberId) }))
+			.filter((x): x is { seat: CrewSeat; member: CrewMember } => Boolean(x.member && x.member.access === "writes"));
+		return (
+			candidates.find((x) => x.seat.waiting?.kind === "pen")?.member ??
+			candidates.find((x) => x.seat.state !== "done")?.member ??
+			candidates[0]?.member
+		);
 	}, [job, member.id, members]);
 
 	const commands = useMemo(
@@ -258,7 +262,7 @@ export function StudioSelectionPanel({
 							view={inspectorView}
 							onViewChange={(next) => {
 								if (mode === "window" && next === "browser") {
-									onOpenInApp(member, ownerSession.id, job?.id);
+									onOpenInApp(member, ownerSession.id, job?.id, "browser");
 									return;
 								}
 								setInspectorView(next);

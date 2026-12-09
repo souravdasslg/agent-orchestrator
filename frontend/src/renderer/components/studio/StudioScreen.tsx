@@ -256,7 +256,10 @@ export function StudioScreen({
 				select({ kind: "member", memberId: target.id, jobId: targetJob?.id });
 				return;
 			}
-			if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && composerInputRef.current) {
+			const isInteractive =
+				event.target instanceof HTMLElement &&
+				Boolean(event.target.closest('button, a, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]'));
+			if (event.key === "Enter" && !isInteractive && !event.metaKey && !event.ctrlKey && composerInputRef.current) {
 				event.preventDefault();
 				composerInputRef.current.focus();
 				return;
@@ -272,10 +275,14 @@ export function StudioScreen({
 						event.preventDefault();
 						handleOpenInApp(selectedMember, selectedSeat?.sessionId, selectedJob?.id);
 					} else if (lower === "p" && selectedJob && selectedJob.phase === "running" && selectedJob.pen === selectedMember.id) {
-						const nextW = selectedJob.seats
+						const candidates = selectedJob.seats
 							.filter((s) => !s.standby && s.memberId !== selectedMember.id)
-							.map((s) => members.find((m) => m.id === s.memberId))
-							.find((m) => m?.access === "writes");
+							.map((s) => ({ seat: s, member: members.find((m) => m.id === s.memberId) }))
+							.filter((x): x is { seat: (typeof selectedJob.seats)[number]; member: CrewMember } => Boolean(x.member && x.member.access === "writes"));
+						const nextW =
+							candidates.find((x) => x.seat.waiting?.kind === "pen")?.member ??
+							candidates.find((x) => x.seat.state !== "done")?.member ??
+							candidates[0]?.member;
 						if (nextW) {
 							event.preventDefault();
 							handoff.mutate({ jobId: selectedJob.id, toMemberId: nextW.id });
@@ -345,9 +352,9 @@ export function StudioScreen({
 	);
 
 	const handleOpenInApp = useCallback(
-		(_member: CrewMember, sessionId?: string, jobId?: string) => {
+		(_member: CrewMember, sessionId?: string, jobId?: string, tab?: "chat" | "browser") => {
 			if (sessionId && onOpenSession) {
-				onOpenSession(sessionId);
+				onOpenSession(sessionId, tab);
 				return;
 			}
 			onOpenRoom(jobId ?? job?.id);

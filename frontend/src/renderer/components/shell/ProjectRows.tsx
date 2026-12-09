@@ -173,6 +173,7 @@ export function ProjectRows({
 						<button
 							type="button"
 							data-ao-target="add-project"
+							data-telemetry-id="sidebar.new_project"
 							aria-label={t("shell.projects.add", "Add a project")}
 							onClick={onAddProject}
 							className="grid size-5 place-items-center rounded-[5px] text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
@@ -365,7 +366,7 @@ function ProjectRowItem({
 					{/* Plain figures at rest; swapped in-place for hover actions so the label never moves. */}
 					<span
 						data-testid={`shell-project-counts-${workspace.id}`}
-						className="relative z-[1] flex shrink-0 items-center gap-[9px] text-[12px] group-hover/proj:hidden group-focus-within/proj:hidden"
+						className="relative z-[1] flex shrink-0 items-center gap-[9px] text-[12px] group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"
 					>
 						{counts.needsYou > 0 ? (
 							<span className="shell-tabular flex items-center gap-[3px] font-semibold text-[var(--color-status-in-review)]">
@@ -383,7 +384,7 @@ function ProjectRowItem({
 				</button>
 
 				{/* Hover actions sit in the exact same right slot as the counts. */}
-				<div className="absolute right-[2px] z-[2] hidden items-center group-hover/proj:flex group-focus-within/proj:flex">
+				<div className="absolute right-[2px] z-[2] flex items-center opacity-0 group-hover/proj:opacity-100 group-focus-within/proj:opacity-100">
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<button
@@ -420,6 +421,7 @@ function ProjectRowItem({
 						<DropdownMenuTrigger asChild>
 							<button
 								type="button"
+								data-telemetry-id="sidebar.project_menu"
 								aria-label={t("shell.projectMenu.more", "More actions")}
 								onClick={(e) => e.stopPropagation()}
 								className="grid size-6 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
