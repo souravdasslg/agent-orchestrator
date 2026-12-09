@@ -101,7 +101,7 @@ export function ShellSidebarRail({
 			: t("shell.menu.needsYou", "Needs you");
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col pt-1.5" data-testid="shell-sidebar-rail">
+		<div className="flex min-h-0 w-[48px] shrink-0 flex-1 flex-col pt-1.5" data-testid="shell-sidebar-rail">
 			<div className="flex-1 overflow-y-auto">
 				<RailSquare label={t("shell.menu.home", "Home")} active={activeItem === "home"} onClick={onHome}>
 					<ShellIcons.House size={16} />

@@ -173,9 +173,10 @@ export function StudioScreen({
 		[selection, members],
 	);
 	const selectedJob = useMemo(() => {
-		if (selection?.kind === "job") return jobs.find((j) => j.id === selection.jobId);
+		if (selection?.kind === "job") return jobs.find((j) => j.id === selection.jobId) ?? openJobs[0] ?? job;
 		if (selection?.kind === "member") {
-			if (selection.jobId) return jobs.find((j) => j.id === selection.jobId);
+			const bySelection = selection.jobId ? jobs.find((j) => j.id === selection.jobId) : undefined;
+			if (bySelection) return bySelection;
 			return openJobs.find((j) => j.seats.some((s) => s.memberId === selection.memberId)) ?? job;
 		}
 		return undefined;
@@ -202,13 +203,13 @@ export function StudioScreen({
 	const handleSelectNeedsYou = useCallback(
 		(item: StudioNeedsYouItem) => {
 			if (item.kind === "question") {
-				select({ kind: "member", memberId: item.memberId, jobId: item.jobId });
+				clearSelection();
 				openPopover(item.memberId);
 			} else {
 				select({ kind: "job", jobId: item.jobId });
 			}
 		},
-		[select, openPopover],
+		[clearSelection, select, openPopover],
 	);
 
 	const cycleNeedsYou = useCallback(() => {
@@ -332,13 +333,13 @@ export function StudioScreen({
 	const handleSelectMemberFromFloor = useCallback(
 		(memberId: string, jobId?: string) => {
 			if (waitingMemberIds.has(memberId)) {
-				select({ kind: "member", memberId, jobId });
+				clearSelection();
 				openPopover(memberId);
 				return;
 			}
 			select({ kind: "member", memberId, jobId });
 		},
-		[select, openPopover, waitingMemberIds],
+		[clearSelection, select, openPopover, waitingMemberIds],
 	);
 
 	const handlePenDrop = useCallback(
@@ -424,7 +425,8 @@ export function StudioScreen({
 						aria-orientation="vertical"
 						onPointerDown={startRailResize}
 						onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
-						className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-border"
+						style={{ left: railWidth - 2 }}
+						className="absolute bottom-0 top-0 z-10 w-1 cursor-col-resize bg-transparent hover:bg-border"
 					/>
 				) : null}
 
@@ -446,7 +448,7 @@ export function StudioScreen({
 								onPenDrop={handlePenDrop}
 								overlaySlot={
 									renderFloorOverlay || popoverMemberId
-										? ({ layout, fit }) => {
+										? ({ layout, fit, stageWidth, stageHeight }) => {
 												if (renderFloorOverlay) {
 													return renderFloorOverlay({
 														layout,
@@ -468,6 +470,9 @@ export function StudioScreen({
 														job={pJob}
 														seat={pSeat}
 														layout={layout}
+														fit={fit}
+														stageWidth={stageWidth}
+														stageHeight={stageHeight}
 														onAnswerInChat={() => {
 															openPopover(null);
 															select({ kind: "member", memberId: pMember.id, jobId: pJob.id });

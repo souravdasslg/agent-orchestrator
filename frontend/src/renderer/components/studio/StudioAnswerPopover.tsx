@@ -24,6 +24,7 @@ export interface StudioAnswerPopoverProps {
 	question: string;
 	options: readonly string[];
 	anchor: { x: number; y: number };
+	bounds?: { width: number; height: number };
 	busy?: boolean;
 	onSubmit: (answer: string) => void;
 	onAnswerInChat: () => void;
@@ -38,6 +39,7 @@ export function StudioAnswerPopover({
 	question,
 	options,
 	anchor,
+	bounds,
 	busy = false,
 	onSubmit,
 	onAnswerInChat,
@@ -63,8 +65,10 @@ export function StudioAnswerPopover({
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [options, onSubmit]);
 
-	const left = Math.max(12, Math.min(FRAME.width - POPOVER_WIDTH - 12, Math.round(anchor.x - 60)));
-	const top = Math.max(12, Math.min(FRAME.height - 240, Math.round(anchor.y + 26)));
+	const maxW = bounds?.width ?? FRAME.width;
+	const maxH = bounds?.height ?? FRAME.height;
+	const left = Math.max(12, Math.min(maxW - POPOVER_WIDTH - 12, Math.round(anchor.x - 60)));
+	const top = Math.max(12, Math.min(maxH - 220, Math.round(anchor.y + 26)));
 
 	const handleSubmit = (event: FormEvent) => {
 		event.preventDefault();
@@ -182,6 +186,9 @@ export function LiveStudioAnswerPopover({
 	job,
 	seat,
 	layout,
+	fit = 1,
+	stageWidth = FRAME.width,
+	stageHeight = FRAME.height,
 	onAnswerInChat,
 	onClose,
 }: {
@@ -190,6 +197,9 @@ export function LiveStudioAnswerPopover({
 	job: CrewJob;
 	seat?: CrewSeat;
 	layout: FloorLayout;
+	fit?: number;
+	stageWidth?: number;
+	stageHeight?: number;
 	onAnswerInChat: () => void;
 	onClose: () => void;
 }) {
@@ -208,7 +218,9 @@ export function LiveStudioAnswerPopover({
 	const post = usePostToCrewRoom(job.id);
 
 	const spot = layout.people.find((p) => p.memberId === member.id);
-	const [ax, ay] = spot ? headTop(spot.at, spot.pose) : [748, 354];
+	const [bx, by] = spot ? headTop(spot.at, spot.pose) : [748, 354];
+	const ax = Math.round(bx * fit);
+	const ay = Math.round(by * fit);
 
 	const pending = snap ? latestPendingInteraction(snap.items ?? [], "user_input", currentTurn) : undefined;
 	const extracted = extractPromptAndOptions(pending);
@@ -235,6 +247,7 @@ export function LiveStudioAnswerPopover({
 			question={question}
 			options={extracted.options}
 			anchor={{ x: ax, y: ay }}
+			bounds={{ width: stageWidth, height: stageHeight }}
 			busy={post.isPending}
 			onSubmit={handleSubmit}
 			onAnswerInChat={onAnswerInChat}

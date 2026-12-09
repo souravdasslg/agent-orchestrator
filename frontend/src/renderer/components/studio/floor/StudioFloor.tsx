@@ -51,8 +51,8 @@ interface StudioFloorProps {
 	onPenDrop?: (toMemberId: string) => void;
 	/** Optional pre-fetched rooms map from StudioScreen to avoid duplicate polling. */
 	rooms?: CrewRooms;
-	/** Optional popover element positioned in board coords over the floor. */
-	overlaySlot?: (ctx: { layout: FloorLayout; fit: number }) => React.ReactNode;
+	/** Optional popover element positioned in unscaled stage coords over the floor. */
+	overlaySlot?: (ctx: { layout: FloorLayout; fit: number; stageWidth: number; stageHeight: number }) => React.ReactNode;
 }
 
 /**
@@ -131,7 +131,7 @@ interface FloorFrameProps {
 	onSelectMember?: (memberId: string, jobId?: string) => void;
 	onSelectJob?: (jobId: string) => void;
 	onPenDrop?: (toMemberId: string) => void;
-	overlaySlot?: (ctx: { layout: FloorLayout; fit: number }) => React.ReactNode;
+	overlaySlot?: (ctx: { layout: FloorLayout; fit: number; stageWidth: number; stageHeight: number }) => React.ReactNode;
 }
 
 /** The floor on screen, frame by frame: one clock drives both the playback and the bubbles. */
@@ -275,7 +275,16 @@ function FloorFrame({
 					<PlanCard key={planJob.id} job={planJob} members={members} style={cardStyle} onChange={openPlanRoom} />
 				</div>
 			) : null}
-			{overlaySlot ? <div className="pointer-events-none" style={board}>{overlaySlot({ layout: shownLayout, fit })}</div> : null}
+			{overlaySlot ? (
+				<div className="pointer-events-none absolute inset-0">
+					{overlaySlot({
+						layout: shownLayout,
+						fit,
+						stageWidth: Math.round(FRAME.width * fit),
+						stageHeight: Math.round(FRAME.height * fit),
+					})}
+				</div>
+			) : null}
 		</div>
 	);
 }
