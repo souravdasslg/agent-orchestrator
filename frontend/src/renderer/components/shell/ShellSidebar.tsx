@@ -2,23 +2,26 @@
 // SidebarRoot, [data-slot="sidebar-container"], [data-sidebar-brand], resize
 // grip, SettingsSidebarNav, CreateProjectFlow mount, and keyboard order sync.
 
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/shortcuts";
 import { useUnreadCommentThreads } from "../../hooks/useCommentThreads";
 import { useCloudOffering } from "../../hooks/useCloudOffering";
 import { useKeptArtifacts } from "../../hooks/useKeptArtifacts";
+import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
+import { useTerminateSession } from "../../hooks/useTerminateSession";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { buildNeedsYouList, sidebarNeedsYouCount } from "../../lib/shell/rollups";
+import { resumeOrchestrator, spawnOrchestrator } from "../../lib/spawn-orchestrator";
 import { cn } from "../../lib/utils";
 import { useKeybindingsStore } from "../../stores/keybindings-store";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
-import type { WorkspaceSummary } from "../../types/workspace";
+import { newestActiveOrchestrator, STANDALONE_WORKSPACE_ID, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
 import { BuildInfoTooltip } from "../BuildInfoTooltip";
 import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } from "../CreateProjectFlow";
 import { ResizeHandle } from "../ResizeHandle";
@@ -33,6 +36,8 @@ import {
 	SidebarRail,
 	useSidebar,
 } from "../ui/sidebar";
+import { ProjectRows } from "./ProjectRows";
+import { StandaloneSessionsSection } from "./SessionRows";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
 import "./shell.css";
 
@@ -68,14 +73,18 @@ const centerPanelEdge = () => document.querySelector<HTMLElement>(".center-panel
 export function ShellSidebar({
 	underTopbar,
 	topbarOffset = "toolbar",
+	workspaceError,
 	workspaces,
 	remoteHosts,
 	remoteWorkspaces,
+	remoteFailedHostIds,
+	onRetryRemoteHosts,
 	onCloneProject,
 	onCreateProject,
 	onInitializeProject,
 	onCreateRemoteProject,
 	onInitializeRemoteProject,
+	onRemoveProject,
 	resizeAuxiliaryTargetRef,
 	projectsSlot,
 	sessionsSlot,
@@ -84,10 +93,15 @@ export function ShellSidebar({
 }: ShellSidebarProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	const params = useParams({ strict: false }) as { projectId?: string; sessionId?: string };
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
 	const { state: sidebarState, isMobile, setOpen, toggleSidebar } = useSidebar();
 	const settingsPage = useSettingsPage();
 	const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
+	const requestCreateProject = useUiStore((s) => s.requestCreateProject);
+	const pinSession = usePinSession();
+	const unpinSession = useUnpinSession();
+	const terminateSession = useTerminateSession();
 	const userOverrides = useKeybindingsStore((s) => s.overrides);
 	const { artifacts: cloudArtifacts } = useCloudOffering();
 	const keptArtifacts = useKeptArtifacts().data;
@@ -183,6 +197,48 @@ export function ShellSidebar({
 		return binding ? shortcutBindingKeys(binding, isMac).join(isMac ? "" : "+") : "⌘K";
 	}, [userOverrides]);
 
+	const standaloneWorkspace = useMemo(
+		() => workspaces.find((w) => w.id === STANDALONE_WORKSPACE_ID),
+		[workspaces],
+	);
+
+	const handleOpenOrchestrator = useCallback(
+		(ws: WorkspaceSummary) => {
+			const existing = newestActiveOrchestrator(ws.sessions);
+			if (existing) {
+				void resumeOrchestrator(existing.id).catch(() => undefined);
+				void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: ws.id, sessionId: existing.id } });
+				return;
+			}
+			void spawnOrchestrator(ws.id, "sidebar")
+				.then((sessionId) => {
+					if (sessionId) {
+						void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: ws.id, sessionId } });
+					}
+				})
+				.catch(() => undefined);
+		},
+		[navigate],
+	);
+
+	const handlePinToggle = useCallback(
+		(session: WorkspaceSession) => {
+			if (session.isPinned) {
+				unpinSession.mutate(session);
+			} else {
+				pinSession.mutate(session);
+			}
+		},
+		[pinSession, unpinSession],
+	);
+
+	const handleArchiveSession = useCallback(
+		(session: WorkspaceSession) => {
+			terminateSession.mutate(session);
+		},
+		[terminateSession],
+	);
+
 	return (
 		<>
 			<SidebarRoot
@@ -236,8 +292,39 @@ export function ShellSidebar({
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
 							onThreads={() => void navigate({ to: "/threads" })}
 						/>
-						{projectsSlot}
-						{sessionsSlot}
+						{projectsSlot ?? (
+							<ProjectRows
+								workspaces={workspaces}
+								workspaceError={workspaceError}
+								activeProjectId={params.projectId}
+								activeSessionId={params.sessionId}
+								remoteHosts={remoteHosts}
+								remoteWorkspaces={remoteWorkspaces}
+								remoteFailedHostIds={remoteFailedHostIds}
+								onRetryRemoteHosts={onRetryRemoteHosts}
+								onAddProject={requestCreateProject}
+								onOpenBoard={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
+								onOpenOrchestrator={handleOpenOrchestrator}
+								onOpenSession={(projectId, sessionId) =>
+									void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId, sessionId } })
+								}
+								onRemoveProject={onRemoveProject}
+								onPinSession={handlePinToggle}
+								onArchiveSession={handleArchiveSession}
+							/>
+						)}
+						{sessionsSlot ?? (
+							!workspaceError ? (
+								<StandaloneSessionsSection
+									workspace={standaloneWorkspace}
+									activeSessionId={params.sessionId}
+									onSelectSession={(sessionId) => void navigate({ to: "/sessions/$sessionId", params: { sessionId } })}
+									onOpenArchive={() => void navigate({ to: "/sessions" })}
+									onPinToggle={handlePinToggle}
+									onArchive={handleArchiveSession}
+								/>
+							) : null
+						)}
 					</SidebarContent>
 				)}
 
