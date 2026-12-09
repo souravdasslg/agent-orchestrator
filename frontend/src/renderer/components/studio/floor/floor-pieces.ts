@@ -139,10 +139,13 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 	const backNow = lastOf<readonly string[]>();
 	const frontNow = lastOf<readonly string[]>();
 	const piecesNow = lastOf<FloorPiece[]>();
+	const confettiNow = lastOf<ConfettiBurst[]>();
 	const drawingNow = lastOf<FloorDrawing>();
 	const islandSvgs = byKey<string>();
 	const people = byKey<string>();
 	const pieceOf = byKey<FloorPiece>();
+	const confettiParts = byKey<{ svg: string; rules: readonly PlayedRule[]; seconds: number }>();
+	const confettiBursts = byKey<ConfettiBurst>();
 	const meeting: FloorPiece[] = [
 		// The room's left glass: in front of the aisle, behind whoever is in the room.
 		{ key: "meeting-left", svg: middle.meetingLeft, plane: alongGy(ROOM.wallX), glass: true },
@@ -242,6 +245,16 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const sofaSvg = sofa.join("");
 		const foosballShows = view.previous ? foosballAt(shown, view.fade) : floor.foosball ? 1 : 0;
 		const list = [...meeting, ...islands, ...cards];
+		const confettiList: ConfettiBurst[] = [];
+		for (const [jobId, seconds] of view.shipped ?? []) {
+			const island = view.previous?.islands.find((candidate) => candidate.jobId === jobId) ?? floor.islands.find((candidate) => candidate.jobId === jobId);
+			if (!island) continue;
+			const part = confettiParts.get(jobId, [island.slot, island.desks.length], () => confettiMarkup(island));
+			const at = seconds / part.seconds;
+			confettiList.push(confettiBursts.get(jobId, [part, at], () => ({ jobId, svg: part.svg, rules: part.rules, at })));
+		}
+		confettiParts.sweep();
+		confettiBursts.sweep();
 		const drawing: FloorDrawing = {
 			back: backNow([wall, room, sofaSvg, screen], () => [
 				back.room,
@@ -271,12 +284,9 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 				const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
 				return paperPlane(start, end, progress, flight(start, end).lift);
 			}).join(""),
-			confetti: [...(view.shipped ?? [])].flatMap(([jobId, seconds]) => {
-				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
-				return island ? [confetti(island, seconds)] : [];
-			}),
+			confetti: confettiNow(confettiList, () => confettiList),
 		};
-		return drawingNow([drawing.back, drawing.pieces, drawing.carried, drawing.front, drawing.top, drawing.confetti.length > 0 ? drawing.confetti : undefined], () => drawing);
+		return drawingNow([drawing.back, drawing.pieces, drawing.carried, drawing.front, drawing.top, drawing.confetti], () => drawing);
 	};
 }
 
@@ -346,13 +356,7 @@ export function bringingThePlan(floor: FloorModel, previous: FloorModel | undefi
 /** The board's tracks for a burst's pieces, one rule per piece (its class c<n> in the burst). */
 const burstRules = new Map<object, readonly PlayedRule[]>();
 
-/**
- * The confetti `seconds` after the ship: in the first row Floor-Shipped's,
- * further back Edge-Back's, each from the origin its board bursts from
- * (between the island's corner or first desk and its last desk, in front of
- * its back edge).
- */
-export function confetti(island: FloorIsland, seconds: number): ConfettiBurst {
+function confettiMarkup(island: FloorIsland): { svg: string; rules: readonly PlayedRule[]; seconds: number } {
 	const { corner, edge } = ISLAND_SLOTS[island.slot];
 	const burst = confettiFor(island.slot);
 	const { from, dy, z } = burst.origin;
@@ -360,7 +364,18 @@ export function confetti(island: FloorIsland, seconds: number): ConfettiBurst {
 	let rules = burstRules.get(burst);
 	if (!rules) burstRules.set(burst, (rules = burst.pieces.map(({ track }, index) => ({ selector: `.c${index}`, track }))));
 	const pieces = burst.pieces.map(({ shape }, index) => `<g class="c${index}">${shape}</g>`).join("");
-	return { jobId: island.jobId, svg: `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces}</g>`, rules, at: seconds / burst.seconds };
+	return { svg: `<g transform="translate(${fixed(x, 1)} ${fixed(y, 1)})" data-floor-confetti="${island.jobId}">${pieces}</g>`, rules, seconds: burst.seconds };
+}
+
+/**
+ * The confetti `seconds` after the ship: in the first row Floor-Shipped's,
+ * further back Edge-Back's, each from the origin its board bursts from
+ * (between the island's corner or first desk and its last desk, in front of
+ * its back edge).
+ */
+export function confetti(island: FloorIsland, seconds: number): ConfettiBurst {
+	const { svg, rules, seconds: length } = confettiMarkup(island);
+	return { jobId: island.jobId, svg, rules, at: seconds / length };
 }
 
 /**

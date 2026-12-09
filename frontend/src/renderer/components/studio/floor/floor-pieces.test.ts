@@ -284,6 +284,15 @@ describe("the floor's drawing", () => {
 			expect(rules.map((rule) => valueAt(rule.track, "opacity", 1))).toEqual(rules.map(() => 0));
 		}
 		expect([art.moments.confettiFirstRow.seconds, art.moments.confetti.seconds]).toEqual([3.1446, 5.5746]);
+		// Same burst at the same time keeps the drawing object; a later time updates only `at`.
+		const floor = buildFloor([darkModeJob()], BOARD_CREW);
+		const drawer = floorDrawer();
+		const at = (seconds: number) => drawer({ floor, people: still(floor), jobs: [darkModeJob()], shipped: new Map([["dark-mode", seconds]]) }, BOARD_CREW);
+		const frame = at(1);
+		expect(at(1)).toBe(frame);
+		expect(at(2).confetti[0].svg).toBe(frame.confetti[0].svg);
+		expect(at(2).confetti[0].rules).toBe(frame.confetti[0].rules);
+		expect(at(2).confetti[0].at).toBeCloseTo(2 / art.moments.confettiFirstRow.seconds, 9);
 	});
 
 	it("carries a pen being passed on as Pass the Pen does: off the desks, from the giver's desk into their hand, then arcing onto the receiver's", () => {
