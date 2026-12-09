@@ -224,6 +224,15 @@ func (s *Service) allowRate(jobID, authorID string, now time.Time) bool {
 	key := jobID + "\x00" + authorID
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Evict idle buckets (>5 minutes old) so the map never grows without bound.
+	if len(s.rateBuckets) > 32 {
+		cutoff := now.Add(-5 * time.Minute)
+		for k, b := range s.rateBuckets {
+			if k != key && b.last.Before(cutoff) {
+				delete(s.rateBuckets, k)
+			}
+		}
+	}
 	b, ok := s.rateBuckets[key]
 	if !ok {
 		s.rateBuckets[key] = &rateBucket{tokens: float64(domain.CrewRateLimitBurst - 1), last: now}

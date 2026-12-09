@@ -8,7 +8,35 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
 
+type crewSessionBatchReader interface {
+	ListSessions(ctx context.Context, project domain.ProjectID) ([]domain.SessionRecord, error)
+}
+
+// hydrateDerivedJobs batch-loads project sessions once so ListJobs and
+// ProjectStatuses avoid N+1 GetSession queries across seats and jobs.
+func (s *Service) hydrateDerivedJobs(ctx context.Context, projectID domain.ProjectID, jobs []domain.CrewJob) {
+	if len(jobs) == 0 {
+		return
+	}
+	var sessionsByID map[domain.SessionID]domain.SessionRecord
+	if reader, ok := s.store.(crewSessionBatchReader); ok {
+		if list, err := reader.ListSessions(ctx, projectID); err == nil {
+			sessionsByID = make(map[domain.SessionID]domain.SessionRecord, len(list))
+			for _, rec := range list {
+				sessionsByID[rec.ID] = rec
+			}
+		}
+	}
+	for i := range jobs {
+		s.hydrateDerivedJobSeatsWithMap(ctx, &jobs[i], sessionsByID)
+	}
+}
+
 func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJob) {
+	s.hydrateDerivedJobSeatsWithMap(ctx, job, nil)
+}
+
+func (s *Service) hydrateDerivedJobSeatsWithMap(ctx context.Context, job *domain.CrewJob, sessionsByID map[domain.SessionID]domain.SessionRecord) {
 	inProgressTaskByMember := make(map[string]string, len(job.Tasks))
 	for _, task := range job.Tasks {
 		if task.State == domain.CrewTaskInProgress && task.AssigneeID != "" {
@@ -22,7 +50,9 @@ func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJo
 		var rec domain.SessionRecord
 		var hasSession bool
 		if seat.SessionID != "" {
-			if loaded, ok, err := s.store.GetSession(ctx, seat.SessionID); err == nil && ok {
+			if sessionsByID != nil {
+				rec, hasSession = sessionsByID[seat.SessionID]
+			} else if loaded, ok, err := s.store.GetSession(ctx, seat.SessionID); err == nil && ok {
 				rec = loaded
 				hasSession = true
 			}

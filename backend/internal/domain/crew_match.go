@@ -6,7 +6,19 @@ package domain
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
+
+var crewWordHintCache sync.Map
+
+func cachedCrewWordPattern(hint string) *regexp.Regexp {
+	if cached, ok := crewWordHintCache.Load(hint); ok {
+		return cached.(*regexp.Regexp)
+	}
+	compiled := regexp.MustCompile(`(^|[^a-z0-9])` + regexp.QuoteMeta(hint) + `(s|es|ed|ing)?([^a-z0-9]|$)`)
+	actual, _ := crewWordHintCache.LoadOrStore(hint, compiled)
+	return actual.(*regexp.Regexp)
+}
 
 // CrewCall is one roster member pre-selected by a request's text or links.
 type CrewCall struct {
@@ -61,6 +73,5 @@ func crewHintMatches(haystack, rawHint string) bool {
 	if strings.Contains(hint, ".") {
 		return strings.Contains(haystack, hint)
 	}
-	pattern := regexp.MustCompile(`(^|[^a-z0-9])` + regexp.QuoteMeta(hint) + `(s|es|ed|ing)?([^a-z0-9]|$)`)
-	return pattern.MatchString(haystack)
+	return cachedCrewWordPattern(hint).MatchString(haystack)
 }

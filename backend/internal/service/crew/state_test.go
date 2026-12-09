@@ -1,6 +1,7 @@
 package crew
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -93,5 +94,55 @@ func TestDeriveSeatStateCoversAllSixStatesAndStructuredWaits(t *testing.T) {
 				t.Fatalf("wait kind = %q, want %q", gotKind, tc.wantWait)
 			}
 		})
+	}
+}
+
+type countingBatchStore struct {
+	Store
+	listCalls int
+	getCalls  int
+	sessions  []domain.SessionRecord
+}
+
+func (c *countingBatchStore) ListSessions(_ context.Context, _ domain.ProjectID) ([]domain.SessionRecord, error) {
+	c.listCalls++
+	return c.sessions, nil
+}
+
+func (c *countingBatchStore) GetSession(ctx context.Context, id domain.SessionID) (domain.SessionRecord, bool, error) {
+	c.getCalls++
+	for _, s := range c.sessions {
+		if s.ID == id {
+			return s, true, nil
+		}
+	}
+	return domain.SessionRecord{}, false, nil
+}
+
+func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
+	cs := &countingBatchStore{
+		sessions: []domain.SessionRecord{
+			{ID: "mer-1", ProjectID: "mer", Activity: domain.Activity{State: domain.ActivityActive}},
+			{ID: "mer-2", ProjectID: "mer", Activity: domain.Activity{State: domain.ActivityWaitingInput}},
+		},
+	}
+	svc := New(cs, nil)
+	jobs := []domain.CrewJob{
+		{ID: "job-1", ProjectID: "mer", Phase: domain.CrewJobPhaseRunning, Seats: []domain.CrewJobSeat{{MemberID: "captain", SessionID: "mer-1"}, {MemberID: "builder", SessionID: "mer-2"}}},
+	}
+	svc.hydrateDerivedJobs(context.Background(), "mer", jobs)
+	if cs.listCalls != 1 || cs.getCalls != 0 {
+		t.Fatalf("expected 1 ListSessions and 0 GetSession calls, got list=%d get=%d", cs.listCalls, cs.getCalls)
+	}
+	if jobs[0].Seats[0].State != domain.CrewSeatWorking || jobs[0].Seats[1].State != domain.CrewSeatNeedsYou {
+		t.Fatalf("derived states = (%s, %s)", jobs[0].Seats[0].State, jobs[0].Seats[1].State)
+	}
+
+	// Verify runtime maps clear on cleanupJobRuntimeState.
+	svc.allowRate("job-1", "builder", time.Now())
+	_ = svc.seatSpawnLock("job-1", "builder")
+	svc.cleanupJobRuntimeState("job-1")
+	if len(svc.rateBuckets) != 0 || len(svc.spawnLocks) != 0 {
+		t.Fatalf("runtime maps not cleaned: rateBuckets=%d spawnLocks=%d", len(svc.rateBuckets), len(svc.spawnLocks))
 	}
 }

@@ -160,6 +160,24 @@ func (s *Service) seatSpawnLock(jobID, memberID string) *sync.Mutex {
 	return lk
 }
 
+// cleanupJobRuntimeState removes closed-job rate buckets and spawn locks so
+// long-lived daemons do not retain per-job map entries forever.
+func (s *Service) cleanupJobRuntimeState(jobID string) {
+	prefix := jobID + "\x00"
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.rateBuckets {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.rateBuckets, k)
+		}
+	}
+	for k := range s.spawnLocks {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.spawnLocks, k)
+		}
+	}
+}
+
 // List returns a project's crew: what it saved, or the defaults. The project
 // is checked first, even with a crew saved: an archived project keeps its
 // rows.

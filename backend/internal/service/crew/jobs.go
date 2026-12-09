@@ -165,9 +165,7 @@ func (s *Service) ListJobs(ctx context.Context, projectID domain.ProjectID) ([]d
 	if err != nil {
 		return nil, err
 	}
-	for i := range jobs {
-		s.hydrateDerivedJobSeats(ctx, &jobs[i])
-	}
+	s.hydrateDerivedJobs(ctx, projectID, jobs)
 	return jobs, nil
 }
 
@@ -207,18 +205,21 @@ func (s *Service) ProjectStatuses(ctx context.Context, projectIDs []domain.Proje
 		if err != nil {
 			return nil, err
 		}
+		var openJobs []domain.CrewJob
+		for _, job := range jobs {
+			if domain.IsOpenCrewJob(job.Phase) {
+				openJobs = append(openJobs, job)
+			}
+		}
+		s.hydrateDerivedJobs(ctx, projectID, openJobs)
 		status := ProjectStatus{ProjectID: projectID, Members: []ProjectStatusMember{}}
 		seenMembers := make(map[string]bool)
-		for i := range jobs {
-			if !domain.IsOpenCrewJob(jobs[i].Phase) {
-				continue
-			}
-			s.hydrateDerivedJobSeats(ctx, &jobs[i])
+		for i := range openJobs {
 			status.OpenJobs++
-			if jobs[i].Phase == domain.CrewJobPhaseAwaitingApproval {
+			if openJobs[i].Phase == domain.CrewJobPhaseAwaitingApproval {
 				status.WaitingForYou = true
 			}
-			for _, seat := range jobs[i].Seats {
+			for _, seat := range openJobs[i].Seats {
 				if seat.State == domain.CrewSeatWorking {
 					status.Working++
 				}
@@ -703,6 +704,7 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 }
 
 func (s *Service) terminateJobSessions(ctx context.Context, job domain.CrewJob) {
+	defer s.cleanupJobRuntimeState(job.ID)
 	killer, ok := s.sessions.(sessionKiller)
 	if !ok {
 		return
