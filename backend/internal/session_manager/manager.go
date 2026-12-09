@@ -3586,6 +3586,11 @@ func (m *Manager) kill(ctx context.Context, id domain.SessionID, backgroundClean
 	}
 	freed := false
 	if ws.Path != "" {
+		if preserved, err := m.preserveSharedWorkspaceOnKill(ctx, rec, ws, workspaceProject); err != nil { // Fork addition (Crew)
+			return KillResult{}, err
+		} else if preserved {
+			return KillResult{Freed: false}, nil
+		}
 		// Persist terminal intent before user commands can wait indefinitely.
 		// Workspace-project rows remain inventory for a later cleanup retry.
 		if err := m.recordTermination(ctx, id, !workspaceProject); err != nil {
