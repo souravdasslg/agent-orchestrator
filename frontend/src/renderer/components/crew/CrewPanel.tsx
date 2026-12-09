@@ -62,24 +62,18 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 
 	return (
 		<div className="flex flex-col gap-2 px-1.5 pt-1" data-testid="crew-panel">
-			<InspectorSection
-				title={t("crew.panel.title")}
-				meta={
-					<span className="inline-flex items-center gap-2">
-						<span>{t("crew.panel.onJob", { n: onJob })}</span>
-						{onOpenCrewPage ? (
-							<button
-								type="button"
-								onClick={onOpenCrewPage}
-								className="text-[12px] text-[var(--shell-faint,var(--color-text-passive))] hover:text-foreground"
-							>
-								{t("crew.panel.crewPage", "Crew page")}
-							</button>
-						) : null}
-					</span>
-				}
-				surface={false}
-			>
+			{onOpenCrewPage ? (
+				<div className="flex justify-end px-1.5 pt-0.5">
+					<button
+						type="button"
+						onClick={onOpenCrewPage}
+						className="text-[12px] text-[var(--shell-faint,var(--color-text-passive))] hover:text-foreground"
+					>
+						{t("crew.panel.crewPage", "Crew page")}
+					</button>
+				</div>
+			) : null}
+			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>
 				<ul className="flex flex-col divide-y divide-border">
 					{seats.map(({ seat, member }) => {
 						const editing = job.pen === member.id;
