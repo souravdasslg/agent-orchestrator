@@ -27,6 +27,7 @@ import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { LiveStudioAnswerPopover } from "./StudioAnswerPopover";
 import { StudioFeed } from "./StudioFeed";
+import { StudioJobPanel } from "./StudioJobPanel";
 import { StudioRail, type StudioNeedsYouItem } from "./StudioRail";
 import { StudioSelectionPanel } from "./StudioSelectionPanel";
 import "./studio.css";
@@ -478,8 +479,21 @@ export function StudioScreen({
 						onOpenInApp={handleOpenInApp}
 						onOpenRoom={onOpenRoom}
 					/>
-				) : selection?.kind === "job" && selectedJob && renderJobPanel ? (
-					renderJobPanel({ job: selectedJob, overlay: panelOverlay, onClose: clearSelectionFn })
+				) : selection?.kind === "job" && selectedJob ? (
+					renderJobPanel ? (
+						renderJobPanel({ job: selectedJob, overlay: panelOverlay, onClose: clearSelectionFn })
+					) : (
+						<StudioJobPanel
+							projectId={projectId}
+							job={selectedJob}
+							members={members}
+							mode={mode}
+							overlay={panelOverlay}
+							onClose={clearSelectionFn}
+							onOpenRoom={onOpenRoom}
+							onOpenSession={onOpenSession}
+						/>
+					)
 				) : null}
 			</div>
 		</div>
