@@ -313,8 +313,8 @@ func CrewOrDefaults(stored []CrewMember) []CrewMember {
 var crewDefaultsJSON []byte
 
 // DefaultCrew is the crew every project starts with: Captain, Designer,
-// Builder, QA and Reviewer. Each call returns a fresh copy. The app's browser
-// preview starts from the same file.
+// Builder, QA, Reviewer and PM. Each call returns a fresh copy. The app's
+// browser preview starts from the same file.
 func DefaultCrew() []CrewMember {
 	decoder := json.NewDecoder(bytes.NewReader(crewDefaultsJSON))
 	// A misspelt key would otherwise drop its field without a word.

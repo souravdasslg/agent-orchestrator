@@ -10,18 +10,40 @@ function mockQueryClient() {
 	return { client: { invalidateQueries } as unknown as QueryClient, invalidateQueries };
 }
 
+/** Matches `cdc.Event` JSON marshalled by `httpd/events.go:writeSSEEvent`. */
+function sseFrame(projectId: string, payload: Record<string, unknown>, seq = 1): Event {
+	return {
+		data: JSON.stringify({
+			seq,
+			projectId,
+			type: "crew_updated",
+			payload,
+			createdAt: "2026-12-09T10:00:00Z",
+		}),
+	} as unknown as Event;
+}
+
 describe("crew-events", () => {
-	it("invalidates targeted job, room, and status keys for a room/job event", () => {
+	it("invalidates targeted job, room, and status keys for a real cdc.Event message frame", () => {
 		const { client, invalidateQueries } = mockQueryClient();
-		handleCrewEvent(client, { data: JSON.stringify({ payload: { projectId: "mer", jobId: "job-1", kind: "message" } }) } as unknown as Event);
+		handleCrewEvent(client, sseFrame("mer", { kind: "message", jobId: "job-1", sequence: 2 }, 10));
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "status", "mer"] });
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "room", "job-1"] });
+		expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["crew"] });
 	});
 
-	it("invalidates records key for a record event without invalidating jobs", () => {
+	it("invalidates members key for a real members trigger frame without invalidating jobs", () => {
 		const { client, invalidateQueries } = mockQueryClient();
-		handleCrewEvent(client, { data: JSON.stringify({ payload: { projectId: "mer", kind: "record" } }) } as unknown as Event);
+		handleCrewEvent(client, sseFrame("mer", { kind: "members" }, 11));
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "status", "mer"] });
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "members", "mer"] });
+		expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });
+	});
+
+	it("invalidates records key for a real record trigger frame without invalidating jobs", () => {
+		const { client, invalidateQueries } = mockQueryClient();
+		handleCrewEvent(client, sseFrame("mer", { kind: "record", recordKind: "decision", recordId: "rec-1" }, 12));
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "status", "mer"] });
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "records", "mer"] });
 		expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });

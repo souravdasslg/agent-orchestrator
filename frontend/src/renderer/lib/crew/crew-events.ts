@@ -14,6 +14,11 @@ type CrewEventPayload = {
 	kind?: unknown;
 };
 
+type CrewEventFrame = {
+	projectId?: unknown;
+	payload?: CrewEventPayload;
+};
+
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
 export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
@@ -26,9 +31,10 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 		return;
 	}
 	try {
-		const decoded = JSON.parse(String((event as MessageEvent).data)) as { payload?: CrewEventPayload };
+		const decoded = JSON.parse(String((event as MessageEvent).data)) as CrewEventFrame;
 		const payload = typeof decoded.payload === "object" && decoded.payload !== null ? decoded.payload : undefined;
-		const projectId = typeof payload?.projectId === "string" && payload.projectId ? payload.projectId : undefined;
+		const rawProjectId = decoded.projectId ?? payload?.projectId;
+		const projectId = typeof rawProjectId === "string" && rawProjectId ? rawProjectId : undefined;
 		const jobId = typeof payload?.jobId === "string" && payload.jobId ? payload.jobId : undefined;
 		const kind = typeof payload?.kind === "string" ? payload.kind : undefined;
 
@@ -40,7 +46,7 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 			void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "status", projectId] });
 			if (kind === "record") {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "records", projectId] });
-			} else if (kind === "member") {
+			} else if (kind === "members") {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "members", projectId] });
 			} else {
 				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });

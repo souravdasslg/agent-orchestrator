@@ -26,7 +26,7 @@ type CrewMember struct {
 	ImportedFrom string              `json:"importedFrom,omitempty" maxLength:"300" description:"The agent file the member came from, e.g. .claude/agents/qa.md."`
 }
 
-// CrewResponse is a project's crew: what it saved, or the five defaults.
+// CrewResponse is a project's crew: what it saved, or the six defaults.
 type CrewResponse struct {
 	Members []CrewMember `json:"members"`
 }
