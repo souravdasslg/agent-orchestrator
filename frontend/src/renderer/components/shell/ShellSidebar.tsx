@@ -37,6 +37,7 @@ import {
 	useSidebar,
 } from "../ui/sidebar";
 import { useShellMaybe } from "../../lib/shell-context";
+import { BrandWordmark } from "./BrandMark";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
 import { SidebarFooter } from "./SidebarFooter";
@@ -271,8 +272,10 @@ export function ShellSidebar({
 						onClick={goHome}
 						type="button"
 					>
-						<span className="min-w-0 flex-1 truncate text-[15.5px] font-semibold leading-tight tracking-[-0.45px] text-foreground" data-brand-label="">
-							<BuildInfoTooltip>{t("shell.brandName", "Builder HQ")}</BuildInfoTooltip>
+						<span className="min-w-0 flex-1 truncate">
+							<BuildInfoTooltip>
+								<BrandWordmark />
+							</BuildInfoTooltip>
 						</span>
 					</Pressable>
 				</SidebarHeader>
