@@ -365,7 +365,7 @@ export function StudioScreen({
 
 	const screen = (
 		<div
-			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none [contain:strict]" : "relative flex h-screen flex-col bg-background [contain:strict]"}
+			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "relative flex h-screen flex-col bg-background"}
 			role={mode === "main" ? "dialog" : "main"}
 			aria-modal={mode === "main" ? true : undefined}
 			aria-label={t("studio.title")}
@@ -425,19 +425,17 @@ export function StudioScreen({
 						aria-orientation="vertical"
 						onPointerDown={startRailResize}
 						onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
-						style={{ left: railWidth - 2 }}
-						className="absolute bottom-0 top-0 z-10 w-1 cursor-col-resize bg-transparent hover:bg-border"
+						className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-border"
 					/>
 				) : null}
 
 				<div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-					<div className="relative min-h-0 flex-1 overflow-hidden [contain:strict]" data-testid="studio-floor">
+					<div className="relative min-h-0 flex-1 overflow-hidden" data-testid="studio-floor">
 						<Suspense fallback={null}>
 							<StudioFloor
 								floor={floor}
 								jobs={jobs}
 								members={members}
-								rooms={rooms}
 								onOpenRoom={onOpenRoom}
 								selectedMemberId={selection?.kind === "member" ? selection.memberId : null}
 								selectedJobId={selection?.kind === "job" ? selection.jobId : null}
