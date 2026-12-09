@@ -13,7 +13,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import * as THREE from "three";
 import { useDocumentVisible } from "../../../lib/document-visibility";
 import { pageHidden } from "../../../lib/page-hidden";
-import { apply, IDENTITY_MATRIX, type Matrix } from "../../../lib/studio/floor-keyframes";
+import { apply, IDENTITY_MATRIX, type Loop, type Matrix } from "../../../lib/studio/floor-keyframes";
 import { floorStill, onReducedMotionChange, reducedMotion } from "../../../lib/studio/floor-motion";
 import { cutRuns, type Mover, movedAt, moverOf } from "./floor-layers";
 import { type BoardRect, laidOut, measureAll, rasterize } from "./floor-raster";
@@ -31,6 +31,8 @@ export interface FloorPiece {
 	at?: readonly [gx: number, gy: number, lift: number];
 	/** How much it shows, 0 to 1, while it fades in or out (an island going up or going). */
 	opacity?: number;
+	/** Extra loops on elements in `svg`, by selector (a jump at a shipped island). */
+	loops?: Readonly<Record<string, Loop>>;
 }
 
 interface FloorSceneProps {
@@ -276,8 +278,8 @@ const Piece = memo(function Piece({ piece, scale, clock, generation }: { piece: 
 	const latest = useRef(piece);
 	latest.current = piece;
 	const runs = useMemo(
-		() => laidOut(piece.svg, (root) => cutRuns(root).map(({ svg, moves }) => ({ svg, mover: moves && moverOf(moves.element, moves.loop) }))),
-		[piece.svg],
+		() => laidOut(piece.svg, (root) => cutRuns(root, piece.loops).map(({ svg, moves }) => ({ svg, mover: moves && moverOf(moves.element, moves.loop) }))),
+		[piece.svg, piece.loops],
 	);
 	const glass = piece.glass ?? false;
 	const { normal, offset } = piece.plane;

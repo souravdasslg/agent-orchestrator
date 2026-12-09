@@ -6,7 +6,7 @@ import { floorMember, person, seatIsland } from "../../../lib/studio/floor-draw"
 import { blinkOf } from "../../../lib/studio/floor-blinks";
 import { BOARD_CREW } from "../../../test/studio-fixtures";
 import { type Loop, loopAt, type Matrix, matrixOf, multiply, parseTransform } from "../../../lib/studio/floor-keyframes";
-import { cutRuns, jumpClass, jumpLoop, movedAt } from "./floor-layers";
+import { cutRuns, jumpLoop, movedAt } from "./floor-layers";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -23,9 +23,9 @@ function paints(svg: string): string[] {
 
 describe("cutting a piece into runs", () => {
 	it("jumps someone at a shipped island once, as Floor-Shipped does: their peaks a stagger later for each seat along", () => {
-		const svg = person(floorMember(BOARD_CREW[2]), 40, 60, "sit", { cls: jumpClass(2, 5) });
-		const [run] = cutRuns(parsed(svg)).filter((candidate) => candidate.moves);
-		expect(run.moves?.element.getAttribute("class")).toBe("fl-jump-2-5000");
+		const svg = person(floorMember(BOARD_CREW[2]), 40, 60, "sit", { cls: "fl-jump-2" });
+		const [run] = cutRuns(parsed(svg), { ".fl-jump-2": jumpLoop(2, 5) }).filter((candidate) => candidate.moves);
+		expect(run.moves?.element.getAttribute("class")).toBe("fl-jump-2");
 		const loop = run.moves!.loop;
 		const y = (t: number) => loopAt(loop, "transform", t)[0]?.[1][0] ?? 0;
 		// Frames at 0, 0.18 (12 px up), 0.45, 0.63 (7 px up) and 0.9 s, each after the first 2 × 0.054 s later here.

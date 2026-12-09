@@ -15,7 +15,7 @@ import {
 	BOOK, CLIPBOARD, dash, faded, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { clamp01, easing } from "../../../lib/studio/floor-keyframes";
+import { clamp01, easing, type Loop } from "../../../lib/studio/floor-keyframes";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import { type FloorIsland, type FloorModel, type FloorPerson, type FloorScreenRow, type FloorSticky, seatOrder, type StickyColumn } from "../../../lib/studio/floor-model";
 import { type Moment, type MomentPerson, PEN, PEN_WALL, type PenAt, rowOf } from "../../../lib/studio/floor-player";
@@ -24,7 +24,7 @@ import type { CrewJob, CrewMember } from "../../../types/crew";
 import type { FloorPiece } from "./FloorScene";
 import type { PlayedRule } from "./FloorArtLayer";
 import { byKey, idsOf, lastOf } from "./floor-memo";
-import { jumpClass } from "./floor-layers";
+import { jumpLoop } from "./floor-layers";
 import { alongGx, alongGy, CARD } from "./floor-stage";
 
 export interface FloorDrawing {
@@ -116,6 +116,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 	const confettiNow = lastOf<ConfettiBurst[]>();
 	const drawingNow = lastOf<FloorDrawing>();
 	const islandSvgs = byKey<string>();
+	const islandLoops = byKey<Readonly<Record<string, Loop>> | undefined>();
 	const people = byKey<string>();
 	const pieceOf = byKey<FloorPiece>();
 	const confettiParts = byKey<{ svg: string; rules: readonly PlayedRule[]; seconds: number }>();
@@ -176,7 +177,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			const passing = view.pens?.get(island.jobId);
 			const typing = view.waiting?.has(island.jobId) ? [] : here.filter((memberId) => places.get(memberId)?.state === "working");
 			const pen = passing ? ("desk" in passing ? passing.desk : null) : (island.pen ?? null);
-			const moves = jumpsAt(island, view);
+			const { moves, loops, key: jumpKey } = jumpsAt(island, view);
 			const svg = islandSvgs.get(island.jobId, [island, byId, JSON.stringify([here, typing, headHere, pen, moves])], () => seatIsland(ART, [corner, edge], island.desks.map((desk) => byId.get(desk.memberId)), {
 				here,
 				typing,
@@ -187,9 +188,10 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 				captain: head,
 				moves,
 			}));
+			const cachedLoops = islandLoops.get(island.jobId, [jumpKey], () => loops);
 			const opacity = view.fade?.get(island.jobId);
 			const key = `island-${island.jobId}`;
-			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), opacity }));
+			return pieceOf.get(key, [svg, edge, opacity, cachedLoops], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), opacity, loops: cachedLoops }));
 		});
 		if (!shown.some((island) => rowOf(island.slot).quiet)) islands.push(quietIsland);
 		const sofa: string[] = [];
@@ -213,6 +215,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			}
 		}
 		islandSvgs.sweep();
+		islandLoops.sweep();
 		people.sweep();
 		pieceOf.sweep();
 		const sofaSvg = sofa.join("");
@@ -263,10 +266,19 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 	};
 }
 
-/** The jump class of each member jumping at this island, by id. */
-function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): Record<string, string> {
+/** Each jumping member at this island: their class on their sitter and the jump loop for its selector. */
+function jumpsAt(island: FloorIsland, { jumps, startedAt = 0 }: FloorView): { moves: Record<string, string>; loops?: Readonly<Record<string, Loop>>; key: string } {
 	const seated = seatOrder(island);
-	return Object.fromEntries([...(jumps ?? [])].filter(([memberId]) => seated.includes(memberId)).map(([memberId, { at, order }]) => [memberId, jumpClass(order, startedAt + at)]));
+	const entries = [...(jumps ?? [])].filter(([memberId]) => seated.includes(memberId));
+	if (entries.length === 0) return { moves: {}, key: "" };
+	const moves: Record<string, string> = {};
+	const loops: Record<string, Loop> = {};
+	for (const [memberId, { at, order }] of entries) {
+		const cls = `fl-jump-${order}`;
+		moves[memberId] = cls;
+		loops[`.${cls}`] = jumpLoop(order, startedAt + at);
+	}
+	return { moves, loops, key: JSON.stringify(entries.map(([memberId, { at, order }]) => [memberId, order, startedAt + at])) };
 }
 
 /**

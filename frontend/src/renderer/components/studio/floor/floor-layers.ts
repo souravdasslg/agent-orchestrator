@@ -26,14 +26,10 @@ interface Run {
  * ones between moving ones, so that the runs' pictures stacked in order draw
  * the piece. An element the boards animate inside another moves with it only.
  */
-export function cutRuns(root: Element): Run[] {
+export function cutRuns(root: Element, extra?: Readonly<Record<string, Loop>>): Run[] {
 	const loops = new Map<Element, Loop>();
 	for (const [selector, loop] of LOOPS) for (const element of root.querySelectorAll(selector)) loops.set(element, loop);
-	// Someone jumping at a shipped island.
-	for (const element of root.querySelectorAll('[class^="fl-jump-"]')) {
-		const [order, ms] = element.getAttribute("class")!.slice("fl-jump-".length).split("-").map(Number);
-		loops.set(element, jumpLoop(order, ms / 1000));
-	}
+	if (extra) for (const [selector, loop] of Object.entries(extra)) for (const element of root.querySelectorAll(selector)) loops.set(element, loop);
 	// Every element in paint order, and where its own elements end.
 	const order: Element[] = [];
 	const ends = new Map<Element, number>();
@@ -83,11 +79,6 @@ export function cutRuns(root: Element): Run[] {
 
 /** Long enough that a jump never comes round again while it is drawn. */
 const JUMP_PERIOD = 60;
-
-/** The class that makes someone at a shipped island jump: their place in its seat order, and when it shipped on the floor's clock. */
-export function jumpClass(order: number, seconds: number): string {
-	return `fl-jump-${order}-${Math.round(seconds * 1000)}`;
-}
 
 /**
  * Floor-Shipped's jump, once, from `delay` seconds on the floor's clock: the

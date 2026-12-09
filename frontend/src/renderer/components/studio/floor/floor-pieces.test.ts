@@ -14,6 +14,7 @@ import { SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { shownFloorAt } from "./floor-frame";
+import { jumpLoop } from "./floor-layers";
 import { carriedPen, confetti, drawFloor, floorDrawer, foosballAt, islandsShown, paperPlane } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
@@ -248,10 +249,11 @@ describe("the floor's drawing", () => {
 		const jumps = new Map([["captain", { at: 2, order: 0 }], ["designer", { at: 2, order: 1 }]]);
 		const at = (seconds: number) => drawFloor({ floor: after, previous: before, people: still(before), jobs: [exportCsvShipped], shipping: new Map([["export-csv", seconds]]), jumps, startedAt: 10 }, BOARD_CREW);
 		const island = at(0).pieces.find((piece) => piece.key === "island-export-csv")!;
-		// Each jumper's class carries their place in the seat order and when it shipped on the floor's clock (10 s + 2 s).
-		expect(island.svg).toContain('class="fl-jump-0-12000"');
-		expect(island.svg).toContain('class="fl-jump-1-12000"');
-		expect(island.svg).not.toContain("fl-jump-2-");
+		// Each jumper's sitter carries a stable class and the piece carries its jump loop on the floor's clock (10 s + 2 s).
+		expect(island.svg).toContain('class="fl-jump-0"');
+		expect(island.svg).toContain('class="fl-jump-1"');
+		expect(island.svg).not.toContain("fl-jump-2");
+		expect(island.loops).toEqual({ ".fl-jump-0": jumpLoop(0, 12), ".fl-jump-1": jumpLoop(1, 12) });
 		// The first row's Shipped comes 0.36 s after the ship; the wall stays the job's until its island goes.
 		expect(art.moments.shipped.screenAfterShip).toBe(0.36);
 		expect(at(0.35).back.join("")).not.toContain(">Shipped</text>");
