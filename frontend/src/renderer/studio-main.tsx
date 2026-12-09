@@ -6,6 +6,7 @@
  * daemon's address, and asks main for the rest through window.aoStudio.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -19,7 +20,7 @@ import { connectStudioEvents } from "./lib/studio/studio-events";
 import { studioBridge } from "./lib/studio/studio-window";
 import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
 import { useLocaleStore } from "./stores/locale-store";
-import { studioProjectFromHash } from "../shared/studio-window";
+import { studioProjectFromHash, studioWindowHash } from "../shared/studio-window";
 
 /** The daemon can restart on another port; main tells only the main window, so this page asks. */
 const DAEMON_STATUS_POLL_MS = 5_000;
@@ -54,24 +55,58 @@ const readProject = () => studioProjectFromHash(window.location.hash);
 function StudioWindow() {
 	const projectId = useSyncExternalStore(subscribeHash, readProject);
 	const bridge = studioBridge();
-	if (!projectId || !bridge) return null;
+	if (!projectId) return null;
 	return (
 		<StudioScreen
 			key={projectId}
 			projectId={projectId}
 			mode="window"
-			onOpenRoom={(jobId) => void bridge.openRoom(jobId ? { projectId, jobId } : { projectId })}
-			onStartJob={() => void bridge.openRoom({ projectId, start: true })}
-			onSwitchProject={(id) => void bridge.popOut(id)}
+			onOpenRoom={(jobId) => {
+				if (bridge) void bridge.openRoom(jobId ? { projectId, jobId } : { projectId });
+			}}
+			onOpenSession={(sessionId, tab) => {
+				if (bridge) void bridge.openSession(tab ? { projectId, sessionId, tab } : { projectId, sessionId });
+			}}
+			onStartJob={() => {
+				if (bridge) void bridge.openRoom({ projectId, start: true });
+			}}
+			onSwitchProject={(id) => {
+				if (bridge) void bridge.popOut(id);
+				else window.location.hash = studioWindowHash(id);
+			}}
 		/>
 	);
 }
+
+// Hash router provides TanStack Router context for shared panels (such as SessionInspector's useNavigate).
+const studioRootRoute = createRootRoute({
+	component: () => (
+		<>
+			<StudioWindow />
+			<Outlet />
+		</>
+	),
+});
+const studioCatchAllRoute = createRoute({
+	getParentRoute: () => studioRootRoute,
+	path: "$",
+	component: () => null,
+});
+const studioIndexRoute = createRoute({
+	getParentRoute: () => studioRootRoute,
+	path: "/",
+	component: () => null,
+});
+const studioRouter = createRouter({
+	history: createHashHistory(),
+	routeTree: studioRootRoute.addChildren([studioIndexRoute, studioCatchAllRoute]),
+});
 
 createRoot(document.getElementById("root") as HTMLElement).render(
 	<I18nextProvider i18n={appI18n}>
 		<QueryClientProvider client={queryClient}>
 			<TooltipProvider>
-				<StudioWindow />
+				<RouterProvider router={studioRouter} />
 			</TooltipProvider>
 		</QueryClientProvider>
 	</I18nextProvider>,

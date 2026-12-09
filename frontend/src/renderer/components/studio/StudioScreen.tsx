@@ -56,8 +56,8 @@ export interface StudioScreenProps {
 	onExit?: () => void;
 	/** The crew room, at a job when given; from the Studio window it opens in the main window. */
 	onOpenRoom: (jobId?: string) => void;
-	/** Opens a member's own session in the main window when available. */
-	onOpenSession?: (sessionId: string) => void;
+	/** Opens a member's own session (or Browser tab) in the main window when available. */
+	onOpenSession?: (sessionId: string, tab?: "chat" | "browser") => void;
 	/** The start screen with Crew on. */
 	onStartJob: () => void;
 	onSwitchProject: (projectId: string) => void;

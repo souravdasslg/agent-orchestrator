@@ -15,6 +15,10 @@ export const STUDIO_DOCKED_BACK_CHANNEL = "studio:dockedBack";
 export const STUDIO_OPEN_ROOM_CHANNEL = "studio:openRoom";
 /** Main to the main window: open this crew room (and bring the main window forward). */
 export const STUDIO_SHOW_ROOM_CHANNEL = "studio:showRoom";
+/** The Studio window asks main to open a member session (or its Browser tab) in the main window. */
+export const STUDIO_OPEN_SESSION_CHANNEL = "studio:openSession";
+/** Main to the main window: open this session (and bring the main window forward). */
+export const STUDIO_SHOW_SESSION_CHANNEL = "studio:showSession";
 
 /** What the Studio window asks the main window to open: a job's crew room, the project's newest room, or the start screen with Crew on. */
 export interface StudioRoomRequest {
@@ -22,6 +26,13 @@ export interface StudioRoomRequest {
 	jobId?: string;
 	/** The start screen with Crew on, in place of a room. */
 	start?: boolean;
+}
+
+/** What the Studio window asks the main window to open for a member's session. */
+export interface StudioSessionRequest {
+	projectId: string;
+	sessionId: string;
+	tab?: "chat" | "browser";
 }
 
 export interface StudioWindowState {
@@ -48,6 +59,10 @@ export interface AoStudioBridge {
 	openRoom(request: StudioRoomRequest): Promise<void>;
 	/** In the main window: the Studio window asked for this crew room. */
 	onShowRoom(listener: (request: StudioRoomRequest) => void): () => void;
+	/** From the Studio window: opens a session (or its Browser tab) in the main window and brings it forward. */
+	openSession(request: StudioSessionRequest): Promise<void>;
+	/** In the main window: the Studio window asked to open this session. */
+	onShowSession(listener: (request: StudioSessionRequest) => void): () => void;
 }
 
 /** The hash the Studio window's page reads its project from. */

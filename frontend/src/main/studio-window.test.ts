@@ -12,9 +12,11 @@ import {
 	STUDIO_DOCKED_BACK_CHANNEL,
 	STUDIO_FOCUS_CHANNEL,
 	STUDIO_OPEN_ROOM_CHANNEL,
+	STUDIO_OPEN_SESSION_CHANNEL,
 	STUDIO_POP_OUT_CHANNEL,
 	STUDIO_SET_KEEP_ON_TOP_CHANNEL,
 	STUDIO_SHOW_ROOM_CHANNEL,
+	STUDIO_SHOW_SESSION_CHANNEL,
 	STUDIO_STATE_CHANNEL,
 } from "../shared/studio-window";
 import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
@@ -448,7 +450,25 @@ describe("the Studio window", () => {
 
 	it("is wired in main.ts with its state under userData/studio and the shell's trust check", () => {
 		const main = readFileSync(path.join(process.cwd(), "src/main.ts"), "utf8");
+		expect(main).toMatch(/registerStudioWindow\(\{[^}]*preload: path\.join\(__dirname, "studio-preload\.js"\)/);
 		expect(main).toMatch(/registerStudioWindow\(\{[^}]*stateDir: path\.join\(app\.getPath\("userData"\), "studio"\)/);
 		expect(main).toMatch(/isTrustedShell: \(sender\) => trustedShellWebContents\.get\(sender\.id\) === sender/);
+	});
+
+	it("opens a session (or its Browser tab) in the main window and validates arguments", () => {
+		const h = setup();
+		h.call(STUDIO_POP_OUT_CHANNEL, h.shell, "proj-1");
+		const [studio] = windows;
+		const sessions = () => h.shell.send.mock.calls.filter(([channel]) => channel === STUDIO_SHOW_SESSION_CHANNEL).map(([, req]) => req);
+		h.call(STUDIO_OPEN_SESSION_CHANNEL, studio.webContents, { projectId: "proj-1", sessionId: "sess-b", tab: "browser", extra: "dropped" });
+		h.call(STUDIO_OPEN_SESSION_CHANNEL, studio.webContents, { projectId: "proj-1", sessionId: "sess-a" });
+		expect(sessions()).toEqual([
+			{ projectId: "proj-1", sessionId: "sess-b", tab: "browser" },
+			{ projectId: "proj-1", sessionId: "sess-a" },
+		]);
+		expect(h.focusMainWindow).toHaveBeenCalledTimes(2);
+		for (const bad of [null, {}, { projectId: "proj-1", sessionId: "" }, { projectId: "proj-1", sessionId: "s", tab: "evil" }]) {
+			expect(() => h.call(STUDIO_OPEN_SESSION_CHANNEL, studio.webContents, bad)).toThrow(/invalid/);
+		}
 	});
 });

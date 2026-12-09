@@ -52,6 +52,8 @@ function popped(state: StudioWindowState) {
 		onDockedBack: vi.fn(() => () => undefined),
 		openRoom: vi.fn(async () => undefined),
 		onShowRoom: vi.fn(() => () => undefined),
+		openSession: vi.fn(async () => undefined),
+		onShowSession: vi.fn(() => () => undefined),
 	} satisfies AoStudioBridge;
 	window.aoStudio = bridge;
 	return bridge;

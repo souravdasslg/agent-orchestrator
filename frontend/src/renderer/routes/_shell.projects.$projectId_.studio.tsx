@@ -5,7 +5,7 @@
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { StudioScreen } from "../components/studio/StudioScreen";
 import { useCrewJobsAvailable } from "../hooks/useCrew";
-import { showCrewRoom, showStudio, startCrewJob } from "../lib/studio/studio-routes";
+import { showCrewRoom, showSession, showStudio, startCrewJob } from "../lib/studio/studio-routes";
 
 export const Route = createFileRoute("/_shell/projects/$projectId_/studio")({
 	component: StudioRoute,
@@ -25,6 +25,7 @@ function StudioRoute() {
 			mode="main"
 			onExit={() => void navigate({ to: "/projects/$projectId", params: { projectId } })}
 			onOpenRoom={(jobId) => showCrewRoom(navigate, projectId, jobId)}
+			onOpenSession={(sessionId, tab) => showSession(navigate, projectId, sessionId, tab)}
 			onStartJob={() => startCrewJob(projectId)}
 			onSwitchProject={(id) => showStudio(navigate, id)}
 		/>

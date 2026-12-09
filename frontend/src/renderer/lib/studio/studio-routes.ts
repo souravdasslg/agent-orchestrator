@@ -19,6 +19,14 @@ export function showCrewRoom(navigate: Navigate, projectId: string, jobId?: stri
 	void navigate({ to: "/projects/$projectId/crew", params: { projectId }, search: jobId ? { job: jobId } : {} });
 }
 
+/** Opens a member's session in the main window (optionally focusing the Browser inspector tab). */
+export function showSession(navigate: Navigate, projectId: string, sessionId: string, tab?: "chat" | "browser") {
+	if (tab === "browser") {
+		useUiStore.getState().openInspectorTab(sessionId, "browser");
+	}
+	void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId, sessionId } });
+}
+
 /** The start screen with Crew on. */
 export function startCrewJob(projectId: string) {
 	sendNextToCrew();
@@ -35,9 +43,13 @@ function useStudioWindowRequestsLive(): void {
 			if (start) startCrewJob(projectId);
 			else showCrewRoom(navigate, projectId, jobId);
 		});
+		const stopSessions = bridge.onShowSession(({ projectId, sessionId, tab }) => {
+			showSession(navigate, projectId, sessionId, tab);
+		});
 		return () => {
 			stopDocked();
 			stopRooms();
+			stopSessions();
 		};
 	}, [navigate]);
 }

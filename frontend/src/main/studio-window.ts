@@ -15,13 +15,16 @@ import {
 	STUDIO_DOCKED_BACK_CHANNEL,
 	STUDIO_FOCUS_CHANNEL,
 	STUDIO_OPEN_ROOM_CHANNEL,
+	STUDIO_OPEN_SESSION_CHANNEL,
 	STUDIO_POP_OUT_CHANNEL,
 	STUDIO_SET_KEEP_ON_TOP_CHANNEL,
 	STUDIO_SHOW_ROOM_CHANNEL,
+	STUDIO_SHOW_SESSION_CHANNEL,
 	STUDIO_STATE_CHANNEL,
 	STUDIO_WINDOW_PAGE,
 	studioWindowHash,
 	type StudioRoomRequest,
+	type StudioSessionRequest,
 	type StudioWindowState,
 } from "../shared/studio-window";
 import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
@@ -66,6 +69,7 @@ export type StudioWindowController = {
 	focus(): void;
 	setKeepOnTop(on: boolean): void;
 	openRoom(request: StudioRoomRequest): void;
+	openSession(request: StudioSessionRequest): void;
 	state(): StudioWindowState;
 	/** True when sender is the live Studio window's WebContents. */
 	isStudioWebContents(sender: WebContents): boolean;
@@ -93,6 +97,22 @@ function roomRequestArgument(value: unknown): StudioRoomRequest {
 function booleanArgument(value: unknown): boolean {
 	if (typeof value !== "boolean") throw new AoError("STUDIO_WINDOW_INVALID_KEEP_ON_TOP", "Studio window: invalid keep on top value");
 	return value;
+}
+
+/** A session request rebuilt from its checked fields only. */
+function sessionRequestArgument(value: unknown): StudioSessionRequest {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		throw new AoError("STUDIO_WINDOW_INVALID_SESSION", "Studio window: invalid session request");
+	}
+	const { projectId, sessionId, tab } = value as Record<string, unknown>;
+	const safeProjectId = projectIdArgument(projectId);
+	if (typeof sessionId !== "string" || sessionId.length === 0 || sessionId.length > MAX_JOB_ID_LENGTH) {
+		throw new AoError("STUDIO_WINDOW_INVALID_SESSION_ID", "Studio window: invalid session id");
+	}
+	if (tab !== undefined && tab !== "chat" && tab !== "browser") {
+		throw new AoError("STUDIO_WINDOW_INVALID_SESSION_TAB", "Studio window: invalid session tab");
+	}
+	return tab ? { projectId: safeProjectId, sessionId, tab } : { projectId: safeProjectId, sessionId };
 }
 
 export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowController {
@@ -262,6 +282,13 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		deps.focusMainWindow();
 	}
 
+	function openSession(request: StudioSessionRequest): void {
+		const mainShell = deps.mainShell();
+		if (!mainShell || mainShell.isDestroyed()) return;
+		mainShell.send(STUDIO_SHOW_SESSION_CHANNEL, request);
+		deps.focusMainWindow();
+	}
+
 	function assertAllowedSender(event: IpcMainInvokeEvent): void {
 		const sender = event.sender;
 		if (deps.isTrustedShell(sender)) return;
@@ -289,6 +316,10 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		assertAllowedSender(event);
 		openRoom(roomRequestArgument(request));
 	});
+	deps.ipcMain.handle(STUDIO_OPEN_SESSION_CHANNEL, (event, request: unknown) => {
+		assertAllowedSender(event);
+		openSession(sessionRequestArgument(request));
+	});
 	deps.ipcMain.handle(STUDIO_STATE_CHANNEL, (event) => {
 		assertAllowedSender(event);
 		return current;
@@ -300,6 +331,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		focus,
 		setKeepOnTop,
 		openRoom,
+		openSession,
 		state: () => current,
 		isStudioWebContents: (sender) => window !== null && !window.isDestroyed() && window.webContents === sender,
 	};

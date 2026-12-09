@@ -3,7 +3,7 @@
 // Start a job opens the start screen with Crew on.
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AoStudioBridge, StudioRoomRequest } from "../../../shared/studio-window";
+import type { AoStudioBridge, StudioRoomRequest, StudioSessionRequest } from "../../../shared/studio-window";
 import { useUiStore } from "../../stores/ui-store";
 import { readCrewPref, writeCrewPref } from "../crew/crew-prefs";
 import { useStudioWindowRequests } from "./studio-routes";
@@ -13,8 +13,12 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 vi.mock("../crew/crew-flag", () => ({ crewEnabled: () => true }));
 
 function bridge() {
-	const heard: { docked?: (projectId: string) => void; room?: (request: StudioRoomRequest) => void } = {};
-	const stops = { docked: vi.fn(), room: vi.fn() };
+	const heard: {
+		docked?: (projectId: string) => void;
+		room?: (request: StudioRoomRequest) => void;
+		session?: (request: StudioSessionRequest) => void;
+	} = {};
+	const stops = { docked: vi.fn(), room: vi.fn(), session: vi.fn() };
 	window.aoStudio = {
 		onDockedBack: vi.fn((listener) => {
 			heard.docked = listener;
@@ -23,6 +27,10 @@ function bridge() {
 		onShowRoom: vi.fn((listener) => {
 			heard.room = listener;
 			return stops.room;
+		}),
+		onShowSession: vi.fn((listener) => {
+			heard.session = listener;
+			return stops.session;
 		}),
 	} as Partial<AoStudioBridge> as AoStudioBridge;
 	return { heard, stops };
@@ -64,11 +72,22 @@ describe("the main window's side of the Studio window", () => {
 		requestNewTask.mockRestore();
 	});
 
+	it("opens a session (and focuses Browser when requested) when the window asks for openSession", () => {
+		const { heard } = bridge();
+		const openTab = vi.spyOn(useUiStore.getState(), "openInspectorTab").mockImplementation(() => undefined);
+		renderHook(() => useStudioWindowRequests());
+		heard.session?.({ projectId: "notes", sessionId: "sess-1", tab: "browser" });
+		expect(openTab).toHaveBeenCalledWith("sess-1", "browser");
+		expect(navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: "notes", sessionId: "sess-1" } });
+		openTab.mockRestore();
+	});
+
 	it("stops listening when the shell goes", () => {
 		const { stops } = bridge();
 		const { unmount } = renderHook(() => useStudioWindowRequests());
 		unmount();
 		expect(stops.docked).toHaveBeenCalledOnce();
 		expect(stops.room).toHaveBeenCalledOnce();
+		expect(stops.session).toHaveBeenCalledOnce();
 	});
 });

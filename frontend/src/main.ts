@@ -4605,7 +4605,7 @@ registerAgentLoginIpc({
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
-const studioWindow = registerStudioWindow({ ipcMain, preload: preloadPath(), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
+const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
 const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
