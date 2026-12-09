@@ -36,8 +36,10 @@ import {
 	SidebarRail,
 	useSidebar,
 } from "../ui/sidebar";
+import { useShellMaybe } from "../../lib/shell-context";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
+import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
 import "./shell.css";
 
@@ -97,7 +99,9 @@ export function ShellSidebar({
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
 	const { state: sidebarState, isMobile, setOpen, toggleSidebar } = useSidebar();
 	const settingsPage = useSettingsPage();
+	const shell = useShellMaybe();
 	const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
+	const openGlobalSettings = useUiStore((s) => s.openGlobalSettings);
 	const requestCreateProject = useUiStore((s) => s.requestCreateProject);
 	const pinSession = usePinSession();
 	const unpinSession = useUnpinSession();
@@ -328,8 +332,17 @@ export function ShellSidebar({
 					</SidebarContent>
 				)}
 
-				{!settingsPage && footerSlot ? (
-					<SidebarFooterSlot className="gap-0 border-t border-border p-0 py-1.5">{footerSlot}</SidebarFooterSlot>
+				{!settingsPage ? (
+					<SidebarFooterSlot className="gap-0 border-t border-border p-0 py-[6px]">
+						{footerSlot ?? (
+							<SidebarFooter
+								daemonState={shell?.daemonStatus.state}
+								onOpenSettings={() => openGlobalSettings()}
+								onOpenUsage={() => void navigate({ to: "/usage" })}
+								onOpenConnectMobile={() => openGlobalSettings("mobile", { startPairing: true })}
+							/>
+						)}
+					</SidebarFooterSlot>
 				) : null}
 
 				<ResizeHandle
