@@ -14,7 +14,7 @@ import {
 	BOOK, CLIPBOARD, dash, faded, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
-import { clamp01, easing, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
+import { clamp01, easing } from "../../../lib/studio/floor-keyframes";
 import { fitText } from "../../../lib/studio/floor-fit";
 import { deskSeat, FIRST_ROW_SLOT, foosballOut, type GridPoint, headSeat, ISLAND_SLOTS, isFirstRow, iso, onSofa, ROOM, samePoint, seatGx } from "../../../lib/studio/floor-layout";
 import type { FloorIsland, FloorModel, FloorPerson, FloorScreenRow, FloorSticky, StickyColumn } from "../../../lib/studio/floor-model";
@@ -294,14 +294,6 @@ function glide(points: readonly GridPoint[], k: number): GridPoint {
 	const f = PEN_EASE(clamp01(k * stretches - i));
 	const [a, b] = [points[i], points[i + 1]];
 	return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-}
-
-/** The plan card's look `seconds` from the Captain's arrival (below 0 on the way over), as Your Yes brings it up; at rest, there. */
-export function planCardAt(seconds: number | undefined): { opacity: number; transform: string } {
-	if (seconds === undefined) return { opacity: 1, transform: "none" };
-	const p = seconds / art.yes.seconds;
-	const { track } = art.yes.card;
-	return { opacity: valueAt(track, "opacity", p), transform: transformCss(valueAt(track, "transform", p)) };
 }
 
 /** The board's tracks for a burst's pieces, one rule per piece (its class c<n> in the burst). */

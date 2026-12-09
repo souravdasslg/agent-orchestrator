@@ -1,6 +1,6 @@
 // Fork addition (Crew). The Studio floor's SVG layers. The floor's look is an
 // illustration, an exception to DESIGN.md.
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type Track, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
 import { onReducedMotionChange, reducedMotion } from "../../../lib/studio/floor-motion";
 import { FRAME } from "./floor-stage";
@@ -13,10 +13,10 @@ export interface PlayedRule {
 	track: Track;
 }
 
-/** A moment playing on a layer: its rules, and how far through it is (0 to 1, outside while the moment rests before or after); undefined at rest. */
-export interface LayerMoment {
-	rules: readonly PlayedRule[];
-	at: number | undefined;
+/** A track's transform and opacity at `at` (0 to 1, outside while it rests before or after); undefined for its own base values. */
+export function ruleStyle(track: Track, at: number | undefined): { opacity: number; transform: string } {
+	if (at === undefined) return { opacity: Number.parseFloat(track.base.opacity), transform: track.base.transform };
+	return { opacity: valueAt(track, "opacity", at), transform: transformCss(valueAt(track, "transform", at)) };
 }
 
 /**
@@ -30,28 +30,28 @@ export interface LayerMoment {
  * moment's last value, or with motion off their own, as the board's still
  * frame draws them.
  */
-export function ArtLayer({ inner, clock, loops = true, moment }: { inner: string | readonly string[]; clock: number; loops?: boolean; moment?: LayerMoment }) {
+export const ArtLayer = memo(function ArtLayer({ inner, clock, loops = true, rules, at }: { inner: string | readonly string[]; clock: number; loops?: boolean; rules?: readonly PlayedRule[]; at?: number }) {
 	const ref = useRef<SVGSVGElement>(null);
 	// The drawer keeps a layer's parts the same array while none changed.
 	const parts = useMemo(() => (typeof inner === "string" ? [inner] : inner), [inner]);
 	const played = useRef<ReadonlyArray<{ rule: PlayedRule; elements: SVGElement[]; transform: boolean; opacity: boolean }>>([]);
-	const latest = useRef({ at: moment?.at });
-	latest.current = { at: moment?.at };
+	const latest = useRef({ at });
+	latest.current = { at };
 
 	const play = () => {
-		const at = latest.current.at ?? (reducedMotion() ? undefined : 1);
+		const progress = latest.current.at ?? (reducedMotion() ? undefined : 1);
 		for (const { rule, elements, transform, opacity } of played.current) {
-			const { base } = rule.track;
+			const style = ruleStyle(rule.track, progress);
 			for (const element of elements) {
-				if (transform) element.style.transform = at === undefined ? base.transform : transformCss(valueAt(rule.track, "transform", at));
-				if (opacity) element.style.opacity = at === undefined ? base.opacity : String(valueAt(rule.track, "opacity", at));
+				if (transform) element.style.transform = style.transform;
+				if (opacity) element.style.opacity = String(style.opacity);
 			}
 		}
 	};
 
 	// After a rewrite: the moment's parts found again.
 	useLayoutEffect(() => {
-		played.current = (moment?.rules ?? []).map((rule) => {
+		played.current = (rules ?? []).map((rule) => {
 			const elements = [...(ref.current?.querySelectorAll<SVGElement>(rule.selector) ?? [])];
 			for (const element of elements) {
 				if (rule.box) element.style.transformBox = rule.box;
@@ -60,8 +60,8 @@ export function ArtLayer({ inner, clock, loops = true, moment }: { inner: string
 			const sets = (prop: "transform" | "opacity") => rule.track.keyframes.some((frame) => frame[prop] !== undefined);
 			return { rule, elements, transform: sets("transform"), opacity: sets("opacity") };
 		});
-	}, [parts, moment?.rules]);
-	useLayoutEffect(play, [parts, moment?.rules, moment?.at]);
+	}, [parts, rules]);
+	useLayoutEffect(play, [parts, rules, at]);
 	// Reduced motion turned on or off: the loops on the floor's clock, the moment's parts at rest as the setting draws them.
 	useEffect(() => onReducedMotionChange(() => {
 		if (loops) seek(ref.current, clock);
@@ -76,7 +76,7 @@ export function ArtLayer({ inner, clock, loops = true, moment }: { inner: string
 			))}
 		</svg>
 	);
-}
+});
 
 /** A layer's part: its markup written only when it changes, and then its loops on the floor's clock. */
 function ArtPart({ svg, clock, loops }: { svg: string; clock: number; loops: boolean }) {
@@ -95,6 +95,6 @@ function seek(root: Element | null, clock: number) {
 }
 
 /** The art's gradients and filters, once for every layer on the stage: url(#…) finds them across the page. */
-export function ArtDefs({ defs }: { defs: string }) {
+export const ArtDefs = memo(function ArtDefs({ defs }: { defs: string }) {
 	return <svg className="absolute size-0 overflow-hidden" aria-hidden="true" dangerouslySetInnerHTML={useMemo(() => ({ __html: defs }), [defs])} />;
-}
+});

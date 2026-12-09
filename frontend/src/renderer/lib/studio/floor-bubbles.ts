@@ -67,6 +67,101 @@ export function goneAt(bubble: Bubble): number {
 	return bubble.at + timingOf(bubble).seconds * 1000;
 }
 
+const MOVING_SPANS = new WeakMap<Timing, ReadonlyArray<readonly [number, number]>>();
+const REDUCED_EDGES = new WeakMap<Timing, readonly number[]>();
+
+/** Normalized keyframes for one property, matching floor-keyframes' implicit 0% and 100% base frames. */
+function propFrames(track: Track, prop: "opacity" | "transform"): ReadonlyArray<{ offset: number; value: string }> {
+	const frames = track.keyframes.flatMap((frame) => (frame[prop] !== undefined ? [{ offset: frame.offset, value: frame[prop]! }] : []));
+	if (frames.length === 0) return frames;
+	const base = track.base[prop];
+	if (frames[0].offset > 0) frames.unshift({ offset: 0, value: base });
+	if (frames[frames.length - 1].offset < 1) frames.push({ offset: 1, value: base });
+	return frames;
+}
+
+/** Fractions [start, end] of `timing.seconds` during which pop or span animates opacity or transform. */
+function movingSpans(timing: Timing): ReadonlyArray<readonly [number, number]> {
+	const cached = MOVING_SPANS.get(timing);
+	if (cached) return cached;
+	const spans: Array<readonly [number, number]> = [];
+	const collect = (track: Track, prop: "opacity" | "transform") => {
+		const frames = propFrames(track, prop);
+		for (let i = 0; i < frames.length - 1; i++) {
+			const same = prop === "opacity"
+				? Number.parseFloat(frames[i].value) === Number.parseFloat(frames[i + 1].value)
+				: frames[i].value === frames[i + 1].value;
+			if (same) continue;
+			const start = Math.max(0, frames[i].offset);
+			const end = Math.min(1, frames[i + 1].offset);
+			if (end > start) spans.push([start, end]);
+		}
+	};
+	collect(timing.pop, "opacity");
+	collect(timing.pop, "transform");
+	if (timing.span) collect(timing.span, "opacity");
+	MOVING_SPANS.set(timing, spans);
+	return spans;
+}
+
+/** Offsets in ms from `bubble.at` where a reduced-motion bubble's visibility (opacity > 0) can flip. */
+function reducedEdges(timing: Timing): readonly number[] {
+	const cached = REDUCED_EDGES.get(timing);
+	if (cached) return cached;
+	const ms = timing.seconds * 1000;
+	const edges: number[] = [];
+	const collect = (track: Track) => {
+		const frames = propFrames(track, "opacity");
+		for (let i = 0; i < frames.length - 1; i++) {
+			const a = Number.parseFloat(frames[i].value) > 0;
+			const b = Number.parseFloat(frames[i + 1].value) > 0;
+			if (a === b) continue;
+			if (!a && b && frames[i].offset >= 0 && frames[i].offset < 1) edges.push(Math.ceil(frames[i].offset * ms) + 1);
+			if (a && !b && frames[i + 1].offset > 0 && frames[i + 1].offset <= 1) edges.push(Math.ceil(frames[i + 1].offset * ms));
+		}
+	};
+	collect(timing.pop);
+	if (timing.span) collect(timing.span);
+	const sorted = [...new Set(edges)].sort((a, b) => a - b);
+	REDUCED_EDGES.set(timing, sorted);
+	return sorted;
+}
+
+/**
+ * When the bubble clock next needs to run after `now` (ms on the page's clock):
+ * `"frame"` while a bubble is actively popping or fading, a timestamp to wake
+ * at while bubbles sit still or wait to pop, or `undefined` once all are gone.
+ */
+export function bubbleWakeAt(bubbles: readonly Bubble[], now: number, reduced: boolean): number | "frame" | undefined {
+	let next = Number.POSITIVE_INFINITY;
+	for (const bubble of bubbles) {
+		const end = goneAt(bubble);
+		if (end <= now) continue;
+		const pop = popsAt(bubble);
+		if (pop > now) {
+			next = Math.min(next, pop);
+			continue;
+		}
+		next = Math.min(next, end);
+		const timing = timingOf(bubble);
+		if (reduced) {
+			for (const edge of reducedEdges(timing)) {
+				const at = bubble.at + edge;
+				if (at > now) next = Math.min(next, at);
+			}
+		} else {
+			const ms = timing.seconds * 1000;
+			for (const [start, finish] of movingSpans(timing)) {
+				const s = bubble.at + start * ms;
+				const e = bubble.at + finish * ms;
+				if (s <= now && now < e) return "frame";
+				if (s > now) next = Math.min(next, s);
+			}
+		}
+	}
+	return next === Number.POSITIVE_INFINITY ? undefined : next;
+}
+
 /** A bubble `now` ms on the page's clock: how opaque, at what scale; with reduced motion, there or not. */
 export function bubbleAt(bubble: Bubble, now: number, reduced: boolean): { opacity: number; scale: string } {
 	const { seconds, pop, span } = timingOf(bubble);

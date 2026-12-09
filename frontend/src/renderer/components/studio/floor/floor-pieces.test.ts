@@ -14,7 +14,7 @@ import { SOFA_SEAT_Z } from "../../../lib/studio/floor-throws";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
 import { shownFloorAt } from "./floor-frame";
-import { carriedPen, confetti, drawFloor, floorDrawer, foosballAt, islandsShown, paperPlane, planCardAt } from "./floor-pieces";
+import { carriedPen, confetti, drawFloor, floorDrawer, foosballAt, islandsShown, paperPlane } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -128,15 +128,6 @@ describe("the floor's drawing", () => {
 		expect(drawing.top).toContain(` ${fixed(x + 2, 1)} ${fixed(y - 40, 1)}"`);
 		expect(drawing.top).toContain('data-floor-plane="0.50"');
 		expect(drawing.front.join("")).not.toContain("data-floor-plane");
-	});
-
-	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
-		expect(art.yes.card).toMatchObject({ left: 280, top: 438, width: 336 });
-		expect(planCardAt(undefined)).toEqual({ opacity: 1, transform: "none" });
-		expect(planCardAt(-1).opacity).toBe(0);
-		// From 5% after the arrival to 9% of the 11-s loop: up 16 px, and from 96%.
-		expect(planCardAt(0.0499 * 11)).toEqual({ opacity: 0, transform: "translateY(16px) scale(0.96, 0.96)" });
-		expect(planCardAt(0.0901 * 11)).toEqual({ opacity: 1, transform: "translateY(0px) scale(1, 1)" });
 	});
 
 	it("draws your desk while a plan waits as Your Yes does, the dim last over everything in front", () => {

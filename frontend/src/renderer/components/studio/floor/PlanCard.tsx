@@ -5,30 +5,36 @@
 // where you tell the Captain what to change. Placed in board px inside the
 // floor's stage; the floor's look is an illustration, an exception to
 // DESIGN.md.
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useApproveCrewPlan } from "../../../hooks/useCrew";
+import art from "../../../lib/studio/floor-art.json";
 import { PAPER } from "../../../lib/studio/floor-colors";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { CrewFace } from "../../crew/CrewFace";
+import { ruleStyle } from "./FloorArtLayer";
 
 interface PlanCardProps {
 	job: CrewJob;
 	members: readonly CrewMember[];
-	/** Where the board puts it, in board px. */
-	box: { left: number; top: number; width: number };
+	/** Where the board puts it, in board px, plus its animation style while Your Yes brings it up. */
 	style?: CSSProperties;
 	onChange: () => void;
 }
 
-export function PlanCard({ job, members, box, style, onChange }: PlanCardProps) {
+/** The plan card's opacity and transform `at` of the way through Your Yes (below 0 on the way over); undefined at rest. */
+export function planCardAt(at: number | undefined): { opacity: number; transform: string } {
+	return ruleStyle(art.yes.card.track, at);
+}
+
+export const PlanCard = memo(function PlanCard({ job, members, style, onChange }: PlanCardProps) {
 	const { t } = useTranslation();
 	const approve = useApproveCrewPlan();
 	const captain = members.find((member) => member.role === "captain");
 	const steps = job.plan?.steps ?? [];
 	const ownerOf = (step: string) => members.find((member) => member.id === job.tasks.find((task) => task.title === step)?.assigneeId);
 	return (
-		<section className="studio-plan" style={{ ...box, ...style }} aria-label={t("studio.plan.aria", { title: job.title })} data-testid="studio-plan-card">
+		<section className="studio-plan" style={style} aria-label={t("studio.plan.aria", { title: job.title })} data-testid="studio-plan-card">
 			<div className="studio-plan-head">
 				{captain ? <Face member={captain} size={24} ring /> : null}
 				<div className="studio-plan-heading">
@@ -59,7 +65,7 @@ export function PlanCard({ job, members, box, style, onChange }: PlanCardProps) 
 			</div>
 		</section>
 	);
-}
+});
 
 /** A member's face at a board size, rounded as the boards round theirs (a quarter of its size, at least 3 px). */
 function Face({ member, size, ring }: { member: CrewMember; size: number; ring?: boolean }) {

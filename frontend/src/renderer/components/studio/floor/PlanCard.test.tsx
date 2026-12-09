@@ -6,7 +6,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { CrewClientContext } from "../../../lib/crew/crew-client";
 import { createCrewFake } from "../../../lib/crew/crew-fake";
-import { PlanCard } from "./PlanCard";
+import art from "../../../lib/studio/floor-art.json";
+import { PlanCard, planCardAt } from "./PlanCard";
 
 const PROJECT = "notes";
 
@@ -20,7 +21,7 @@ async function renderCard() {
 	render(
 		<QueryClientProvider client={queryClient}>
 			<CrewClientContext.Provider value={fake}>
-				<PlanCard job={job} members={members} box={{ left: 280, top: 438, width: 336 }} onChange={onChange} />
+				<PlanCard job={job} members={members} style={{ left: 280, top: 438, width: 336 }} onChange={onChange} />
 			</CrewClientContext.Provider>
 		</QueryClientProvider>,
 	);
@@ -47,5 +48,14 @@ describe("the plan card on the floor", () => {
 		expect(approve).not.toHaveBeenCalled();
 		fireEvent.click(screen.getByRole("button", { name: "Approve plan" }));
 		await waitFor(() => expect(approve).toHaveBeenCalledWith(job.id));
+	});
+
+	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
+		expect(art.yes.card).toMatchObject({ left: 280, top: 438, width: 336 });
+		expect(planCardAt(undefined)).toEqual({ opacity: 1, transform: "none" });
+		expect(planCardAt(-1 / art.yes.seconds).opacity).toBe(0);
+		// From 5% after the arrival to 9% of the 11-s loop: up 16 px, and from 96%.
+		expect(planCardAt((0.0499 * 11) / art.yes.seconds)).toEqual({ opacity: 0, transform: "translateY(16px) scale(0.96, 0.96)" });
+		expect(planCardAt((0.0901 * 11) / art.yes.seconds)).toEqual({ opacity: 1, transform: "translateY(0px) scale(1, 1)" });
 	});
 });

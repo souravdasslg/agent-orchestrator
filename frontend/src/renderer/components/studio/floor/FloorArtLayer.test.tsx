@@ -12,7 +12,7 @@ const DESK = ["bell", "wave0", "wave1", "lamp", "mon2", "dim"].map((part) => `<g
 
 /** Your desk's parts drawn by a layer playing Your Yes `seconds` from the Captain's arrival (undefined: at rest). */
 function yesAt(seconds: number | undefined) {
-	const { container } = render(<ArtLayer inner={DESK} clock={0} moment={{ rules: YES, at: seconds === undefined ? undefined : seconds / art.yes.seconds }} />);
+	const { container } = render(<ArtLayer inner={DESK} clock={0} rules={YES} at={seconds === undefined ? undefined : seconds / art.yes.seconds} />);
 	const style = (part: string) => container.querySelector<SVGElement>(`.sf-${part}`)!.style;
 	return { style, opacity: (part: string) => Number(style(part).opacity) };
 }

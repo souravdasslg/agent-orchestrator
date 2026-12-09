@@ -17,7 +17,7 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { useCrewRooms } from "../../../hooks/useCrew";
 import { isOpenJob } from "../../../lib/crew/crew-jobs";
 import art from "../../../lib/studio/floor-art.json";
-import { type Bubble, bubblesNow, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
+import { type Bubble, bubblesNow, bubbleWakeAt, goneAt, momentBubbles, planWaitingBubble, postBubbles } from "../../../lib/studio/floor-bubbles";
 import { type Rooms, roomsBehind, takeUnread } from "../../../lib/studio/floor-director";
 import type { FloorLayout } from "../../../lib/studio/floor-layout";
 import type { FloorModel } from "../../../lib/studio/floor-model";
@@ -25,13 +25,12 @@ import { floorStill, reducedMotion } from "../../../lib/studio/floor-motion";
 import { momentAt } from "../../../lib/studio/floor-player";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
-import { ArtDefs, ArtLayer, type LayerMoment, type PlayedRule } from "./FloorArtLayer";
+import { ArtDefs, ArtLayer, type PlayedRule } from "./FloorArtLayer";
 import { FloorOverlay } from "./FloorOverlay";
 import { frameMaker } from "./floor-frame";
-import { planCardAt } from "./floor-pieces";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
-import { PlanCard } from "./PlanCard";
+import { PlanCard, planCardAt } from "./PlanCard";
 
 /** What plays on your desk while a plan comes to it, as Your Yes plays it. */
 const YES_PLAY: readonly PlayedRule[] = art.yes.play;
@@ -53,17 +52,18 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 	const size = useSize(box);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
 	const rooms = useCrewRooms(openJobs);
-	const { scene, playing, onPlayed } = useFloorPlayback(floor, jobs, rooms);
-	// The floor's clock: every loop on it counts from when it came on screen, as a board's count from its page's load.
-	const [clock] = useState(() => performance.now());
-	const { bubbles, onGone } = useBubbles(scene, rooms, members);
+	// When the floor came on screen: its clock for loops, and the wall-clock cutoff so older room messages never fly.
+	const [born] = useState(() => ({ clock: performance.now(), since: new Date().toISOString() }));
+	const { scene, playing, onPlayed } = useFloorPlayback(floor, jobs, rooms, born.since);
+	const { bubbles, onGone } = useBubbles(scene, rooms, members, born.since);
 
 	return (
 		<div ref={setBox} className="absolute inset-0" style={{ background: art.frame.background }} data-testid="studio-floor-stage" data-floor-playing={playing || undefined}>
 			<FloorFrame
 				size={size}
 				scene={scene}
-				clock={clock}
+				playing={playing}
+				clock={born.clock}
 				jobs={jobs}
 				members={members}
 				bubbles={bubbles}
@@ -78,6 +78,7 @@ export default function StudioFloor({ floor, jobs, members, onOpenRoom }: Studio
 interface FloorFrameProps {
 	size?: { width: number; height: number };
 	scene: Scene;
+	playing: boolean;
 	/** When the floor came on screen, on the page's clock. */
 	clock: number;
 	jobs: readonly CrewJob[];
@@ -90,22 +91,25 @@ interface FloorFrameProps {
 	onOpenRoom: (jobId: string) => void;
 }
 
-/** The floor on screen, frame by frame: the playback's moment and the bubbles' clock tick here. */
-function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBubblesGone, onOpenRoom }: FloorFrameProps) {
-	const seconds = usePlaybackClock(scene, onPlayed);
-	const playing = !!scene.playback && seconds < scene.playback.length;
-	const moment = useMemo(() => (playing && scene.playback ? momentAt(scene.playback, seconds) : undefined), [playing, scene.playback, seconds]);
+/** The floor on screen, frame by frame: one clock drives both the playback and the bubbles. */
+function FloorFrame({ size, scene, playing, clock, jobs, members, bubbles, onPlayed, onBubblesGone, onOpenRoom }: FloorFrameProps) {
+	const { now, seconds } = useFloorClock(scene, playing, bubbles, onPlayed, onBubblesGone);
+	const active = playing && !!scene.playback && seconds < scene.playback.length;
+	const moment = useMemo(() => (active && scene.playback ? momentAt(scene.playback, seconds) : undefined), [active, scene.playback, seconds]);
 	const [makeFrame] = useState(frameMaker);
 	const { floor: shownFloor, people, drawing } = useMemo(() => makeFrame(scene, moment, clock, jobs, members), [makeFrame, scene, moment, clock, jobs, members]);
-	const now = useBubbleClock(bubbles, onBubblesGone);
 	const bubblesUp = useMemo(() => bubblesNow(bubbles, now, reducedMotion()), [bubbles, now]);
 	const planJob = jobs.find((job) => job.id === shownFloor.planJobId && job.phase === "awaiting_approval");
+	const planJobId = planJob?.id;
+	const openPlanRoom = useCallback(() => {
+		if (planJobId) onOpenRoom(planJobId);
+	}, [onOpenRoom, planJobId]);
 	const carrier = planJob && reducedMotion() ? shownFloor.people.find((person) => person.place.kind === "yourDesk")?.memberId : undefined;
 	const shownBubbles = useMemo(() => planWaitingBubble(bubblesUp, carrier), [bubblesUp, carrier]);
-	const card = planCardAt(moment?.bell);
-	// Your Yes on your desk, from the Captain's arrival: the bell, its waves, the lamp, the monitor's "?" and the dim.
-	const bell = moment?.bell;
-	const yesMoment = useMemo<LayerMoment>(() => ({ rules: YES_PLAY, at: bell === undefined ? undefined : bell / art.yes.seconds }), [bell]);
+	// Your Yes on your desk and the plan card, from the Captain's arrival.
+	const yesAt = moment?.bell === undefined ? undefined : moment.bell / art.yes.seconds;
+	const card = useMemo(() => planCardAt(yesAt), [yesAt]);
+	const cardStyle = useMemo<CSSProperties>(() => ({ left: art.yes.card.left, top: art.yes.card.top, width: art.yes.card.width, ...card }), [card]);
 	// Walkers out of a kickoff's room show their tags once they sit.
 	const shownLayout: FloorLayout = useMemo(() => ({ people: people.filter((person) => !moment?.untagged.has(person.memberId)), unplaced: scene.layout.unplaced }), [people, moment, scene.layout]);
 
@@ -113,6 +117,7 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
 	if (!size || fit <= 0) return null;
 	// Pictures are drawn for the device's pixels, in steps, so resizing the window doesn't redraw them on every frame.
 	const scale = Math.ceil(fit * Math.min(2, window.devicePixelRatio || 1) * 4) / 4;
+	const board = boardFrame(fit);
 	const stage: CSSProperties = {
 		position: "absolute",
 		left: (size.width - FRAME.width * fit) / 2,
@@ -128,21 +133,27 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
 			<ArtLayer inner={drawing.back} clock={clock} />
 			<FloorScene pieces={drawing.pieces} scale={scale} clock={clock} />
 			<ArtLayer inner={drawing.carried} clock={clock} loops={false} />
-			<ArtLayer inner={drawing.front} clock={clock} moment={yesMoment} />
-			<div style={boardFrame(fit)}>
+			<ArtLayer inner={drawing.front} clock={clock} rules={YES_PLAY} at={yesAt} />
+			<div style={board}>
 				<FloorOverlay floor={shownFloor} layout={shownLayout} jobs={jobs} members={members} bubbles={shownBubbles} />
 			</div>
 			<ArtLayer inner={drawing.top} clock={clock} loops={false} />
 			{drawing.confetti.map(({ jobId, svg, rules, at }) => (
-				<ArtLayer key={jobId} inner={svg} clock={clock} loops={false} moment={{ rules, at }} />
+				<ArtLayer key={jobId} inner={svg} clock={clock} loops={false} rules={rules} at={at} />
 			))}
 			{planJob && card.opacity > 0 ? (
-				<div className="pointer-events-none" style={boardFrame(fit)}>
-					<PlanCard key={planJob.id} job={planJob} members={members} box={art.yes.card} style={card} onChange={() => onOpenRoom(planJob.id)} />
+				<div className="pointer-events-none" style={board}>
+					<PlanCard key={planJob.id} job={planJob} members={members} style={cardStyle} onChange={openPlanRoom} />
 				</div>
 			) : null}
 		</div>
 	);
+}
+
+/** Tracks which messages a consumer has read in each room since `since`. */
+function useUnread(since: string) {
+	const read = useRef(new Map<string, number>());
+	return useCallback((rooms: Rooms) => takeUnread(read.current, rooms, since), [since]);
 }
 
 /**
@@ -151,39 +162,19 @@ function FloorFrame({ size, scene, clock, jobs, members, bubbles, onPlayed, onBu
  * floor waits for its rooms to catch up, so a call and the walk it starts
  * play in order.
  */
-function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms): { scene: Scene; playing: boolean; onPlayed: (scene: Scene) => void } {
+function useFloorPlayback(floor: FloorModel, jobs: readonly CrewJob[], rooms: Rooms, since: string): { scene: Scene; playing: boolean; onPlayed: (scene: Scene) => void } {
 	const [scene, setScene] = useState<Scene>(() => firstScene(floor));
 	const [played, setPlayed] = useState<Scene>();
-	const read = useRef(new Map<string, number>());
-	const [since] = useState(() => new Date().toISOString());
+	const take = useUnread(since);
 	const playing = !!scene.playback && scene.playback.length > 0 && played !== scene;
 
 	useEffect(() => {
 		if (playing || roomsBehind(jobs, rooms)) return;
-		const next = nextScene(scene, floor, jobs, takeUnread(read.current, rooms, since), floorStill(), performance.now());
+		const next = nextScene(scene, floor, jobs, take(rooms), floorStill(), performance.now());
 		if (next) setScene(next);
-	}, [floor, jobs, rooms, since, scene, playing]);
+	}, [floor, jobs, rooms, take, scene, playing]);
 
 	return { scene, playing, onPlayed: setPlayed };
-}
-
-/** Seconds into the scene's playback, ticking each frame until it has played; 0 before its first frame. */
-function usePlaybackClock(scene: Scene, onPlayed: (scene: Scene) => void): number {
-	const [clock, setClock] = useState<{ scene: Scene; seconds: number }>();
-	useEffect(() => {
-		const { playback } = scene;
-		if (!playback) return;
-		let frame = 0;
-		const tick = () => {
-			const seconds = floorStill() ? playback.length : (performance.now() - scene.started) / 1000;
-			setClock({ scene, seconds });
-			if (seconds < playback.length) frame = requestAnimationFrame(tick);
-			else onPlayed(scene);
-		};
-		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
-	}, [scene, onPlayed]);
-	return clock?.scene === scene ? clock.seconds : 0;
 }
 
 /**
@@ -191,18 +182,17 @@ function usePlaybackClock(scene: Scene, onPlayed: (scene: Scene) => void): numbe
  * screen, and the fixed words of the moments that play. They go once none is
  * up or due.
  */
-function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[]): { bubbles: Bubble[]; onGone: (at: number) => void } {
+function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[], since: string): { bubbles: Bubble[]; onGone: (at: number) => void } {
 	const [bubbles, setBubbles] = useState<Bubble[]>([]);
-	const read = useRef(new Map<string, number>());
-	const [since] = useState(() => new Date().toISOString());
+	const take = useUnread(since);
 	const captainId = members.find((member) => member.role === "captain")?.id;
 
 	useEffect(() => {
-		const messages = takeUnread(read.current, rooms, since);
+		const messages = take(rooms);
 		if (messages.length === 0) return;
 		const fresh = postBubbles(messages, performance.now());
 		if (fresh.length > 0) setBubbles((current) => [...current, ...fresh]);
-	}, [rooms, since]);
+	}, [rooms, take]);
 
 	const said = useRef<Scene | undefined>(undefined);
 	useEffect(() => {
@@ -216,22 +206,44 @@ function useBubbles(scene: Scene, rooms: Rooms, members: readonly CrewMember[]):
 	return { bubbles, onGone };
 }
 
-/** The page's clock while any bubble is up or due, ticking each frame. */
-function useBubbleClock(bubbles: readonly Bubble[], onGone: (at: number) => void): number {
-	const [now, setNow] = useState(() => performance.now());
+/**
+ * One clock for the floor frame: ticks on animation frames while playback runs
+ * or a bubble is actively popping/fading, sleeps until the next bubble change
+ * when bubbles sit still, and stops when neither needs it.
+ */
+function useFloorClock(scene: Scene, playing: boolean, bubbles: readonly Bubble[], onPlayed: (scene: Scene) => void, onBubblesGone: (at: number) => void): { now: number; seconds: number } {
+	const [tick, setTick] = useState<{ scene: Scene; now: number }>(() => ({ scene, now: performance.now() }));
 	useEffect(() => {
-		if (bubbles.length === 0) return;
+		if (!playing && bubbles.length === 0) return;
 		let frame = 0;
-		const tick = () => {
+		let timer = 0;
+		const run = () => {
+			frame = 0;
+			timer = 0;
 			const at = performance.now();
-			setNow(at);
-			if (bubbles.some((bubble) => goneAt(bubble) > at)) frame = requestAnimationFrame(tick);
-			else onGone(at);
+			let stillPlaying = playing;
+			if (playing && scene.playback) {
+				if (floorStill() || (at - scene.started) / 1000 >= scene.playback.length) {
+					stillPlaying = false;
+					onPlayed(scene);
+				}
+			}
+			const clockNow = playing && scene.playback && floorStill() ? scene.started + scene.playback.length * 1000 : at;
+			setTick({ scene, now: clockNow });
+			const wake = bubbles.length > 0 ? bubbleWakeAt(bubbles, at, reducedMotion()) : undefined;
+			if (bubbles.length > 0 && wake === undefined) onBubblesGone(at);
+			if (stillPlaying || wake === "frame") frame = requestAnimationFrame(run);
+			else if (wake !== undefined) timer = window.setTimeout(run, Math.max(1, Math.ceil(wake - at)));
 		};
-		frame = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(frame);
-	}, [bubbles, onGone]);
-	return now;
+		frame = requestAnimationFrame(run);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
+	}, [scene, playing, bubbles, onPlayed, onBubblesGone]);
+	const seconds = playing && scene.playback ? (tick.scene === scene ? Math.max(0, (tick.now - scene.started) / 1000) : 0) : (scene.playback?.length ?? 0);
+	const now = tick.scene === scene ? tick.now : Math.max(tick.now, scene.started);
+	return { now, seconds };
 }
 
 /** The boards' frame in board px, scaled to fit: for what is placed in board px (the tags, the plan card). */

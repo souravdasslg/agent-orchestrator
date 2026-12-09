@@ -8,7 +8,7 @@ import type { CrewJob, CrewRoomMessage } from "../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob } from "../../test/studio-fixtures";
 import art from "./floor-art.json";
 import {
-	type Bubble, bubbleAt, bubbleSpot, bubblesNow, fitBubble, goneAt, momentBubbles, planWaitingBubble, popsAt, postBubbles, postStyle, tagWidth,
+	type Bubble, bubbleAt, bubbleSpot, bubblesNow, bubbleWakeAt, fitBubble, goneAt, momentBubbles, planWaitingBubble, popsAt, postBubbles, postStyle, tagWidth,
 } from "./floor-bubbles";
 import { direct } from "./floor-director";
 import boards from "./floor-boards.json";
@@ -147,5 +147,24 @@ describe("the floor's speech bubbles", () => {
 		const post = { memberId: "captain", says: { post: "Hi" }, opacity: 1, scale: "scale(1)" };
 		expect(planWaitingBubble([post], "captain")).toEqual([post]);
 		expect(planWaitingBubble([], undefined)).toEqual([]);
+	});
+
+	it("asks for animation frames only while a bubble is popping or fading, sleeping across the hold", () => {
+		const post: Bubble = { memberId: "builder", says: { post: "Theme switch is in" }, at: 1000 };
+		// Popping in (0–241 ms): animation frames.
+		expect(bubbleWakeAt([post], 1000, false)).toBe("frame");
+		expect(bubbleWakeAt([post], 1150, false)).toBe("frame");
+		// Holding steady (241–3361 ms): sleeps until fade-out begins.
+		const wake = bubbleWakeAt([post], 1500, false);
+		expect(typeof wake).toBe("number");
+		expect(wake as number).toBeCloseTo(1000 + 0.954556 * art.bubbles.post.above.seconds * 1000, 1);
+		// Fading out (3361–3521 ms): animation frames again; gone: undefined.
+		expect(bubbleWakeAt([post], (wake as number) + 10, false)).toBe("frame");
+		expect(bubbleWakeAt([post], goneAt(post), false)).toBeUndefined();
+		// A moment bubble due later sleeps until popsAt.
+		const bell: Bubble = { memberId: "captain", says: { moment: "bell" }, at: 1000 };
+		expect(bubbleWakeAt([bell], 1050, false)).toBe(popsAt(bell));
+		// Under reduced motion, never asks for animation frames.
+		expect(bubbleWakeAt([post], 1050, true)).toBe(goneAt(post));
 	});
 });
