@@ -30,7 +30,7 @@ describe("a floor art layer", () => {
 		Object.defineProperty(Element.prototype, "innerHTML", {
 			...own,
 			set(this: Element, html: string) {
-				if (this.classList.contains("studio-floor-art")) writes.push(html);
+				if (this.localName === "g") writes.push(html);
 				own.set!.call(this, html);
 			},
 		});
@@ -50,6 +50,30 @@ describe("a floor art layer", () => {
 		// A layer without loops (the carried pen, the planes, the confetti) seeks nothing.
 		rerender(<ArtLayer inner="<circle></circle>" clock={1_000} loops={false} />);
 		expect(seeks).toEqual([4_000, 4_000]);
+	});
+
+	it("writes and seeks only the part that changed, in one SVG", () => {
+		const writes: string[] = [];
+		Object.defineProperty(Element.prototype, "innerHTML", {
+			...own,
+			set(this: Element, html: string) {
+				if (this.localName === "g") writes.push(html);
+				own.set!.call(this, html);
+			},
+		});
+		const seeks: string[] = [];
+		Element.prototype.getAnimations = function (this: Element) {
+			const part = this.innerHTML;
+			return [{ set currentTime(_ms: number) { seeks.push(part); } } as unknown as Animation];
+		};
+		const room = "<g class=\"sf-steam\"></g>";
+		const { container, rerender } = render(<ArtLayer inner={[room, "<rect></rect>"]} clock={0} />);
+		expect(container.querySelectorAll("svg")).toHaveLength(1);
+		expect(writes).toEqual([room, "<rect></rect>"]);
+		// A sticky sliding on the wall: only the wall is written again, and the room's loops are left running.
+		rerender(<ArtLayer inner={[room, "<circle></circle>"]} clock={0} />);
+		expect(writes).toEqual([room, "<rect></rect>", "<circle></circle>"]);
+		expect(seeks).toEqual([room, "<rect></rect>", "<circle></circle>"]);
 	});
 
 	it("rings the bell by Your Yes's own keyframes, about its foot", () => {

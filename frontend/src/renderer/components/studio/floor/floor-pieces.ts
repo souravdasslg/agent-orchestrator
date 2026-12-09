@@ -11,7 +11,7 @@ import { PAPER } from "../../../lib/studio/floor-colors";
 import { fixed } from "../../../lib/studio/py-number";
 import boards from "../../../lib/studio/floor-boards.json";
 import {
-	BOOK, CLIPBOARD, dash, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
+	BOOK, CLIPBOARD, dash, faded, type FloorMember, floorMember, MUG, penAt, penSpotOf, person, PLAN_HELD, roomPlan, roomSteps, type ScreenRow, seatIsland, tallDash, TEXT_FRAMES,
 	wallBoard, type WallSticky,
 } from "../../../lib/studio/floor-draw";
 import { clamp01, easing, transformCss, valueAt } from "../../../lib/studio/floor-keyframes";
@@ -28,11 +28,13 @@ import { jumpClass } from "./floor-layers";
 import { alongGx, alongGy, CARD } from "./floor-stage";
 
 export interface FloorDrawing {
-	back: string;
+	/** Behind everyone, in parts in paint order, each written again only when it changes: the room, the task wall, the meeting room with its screen, the lounge, the big screen. */
+	back: readonly string[];
 	pieces: FloorPiece[];
 	/** A pen being passed on: over the crew and under the lamps, as Pass the Pen draws it. It moves every frame of a carry, so it has a layer of its own. */
 	carried: string;
-	front: string;
+	/** In front of everyone, in parts in paint order: the lamps and the meeting room's front, the foosball table, and your desk, where Your Yes plays. */
+	front: readonly string[];
 	/** Over the name tags: the paper planes in flight. */
 	top: string;
 	/** Over the planes: the confetti over each island just shipped. */
@@ -126,9 +128,16 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 	const shownNow = lastOf<FloorIsland[]>();
 	const wallNow = lastOf<string>();
 	const screenNow = lastOf<string>();
+	const screenBefore = lastOf<string>();
+	const screenAfter = lastOf<string>();
 	const roomNow = lastOf<string>();
-	const backNow = lastOf<string>();
-	const frontNow = lastOf<string>();
+	const loungeNow = lastOf<string>();
+	const bigScreenNow = lastOf<string>();
+	const meetingBackNow = lastOf<string>();
+	const foosballNow = lastOf<string>();
+	const yourDeskNow = lastOf<string>();
+	const backNow = lastOf<readonly string[]>();
+	const frontNow = lastOf<readonly string[]>();
 	const piecesNow = lastOf<FloorPiece[]>();
 	const drawingNow = lastOf<FloorDrawing>();
 	const islandSvgs = byKey<string>();
@@ -160,21 +169,25 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const seated = new Set<string>();
 		const shown = shownNow([floor, view.previous, idsOf(view.gone), idsOf(view.up)], () => islandsShown(view));
 		const waiting = idsOf(view.waiting);
-		// A pen being passed on: the floor before's wall and big screen until it lands.
+		// A pen being passed on: the floor before's wall and big screen until it lands, each drawn from how far along it shows.
 		const handover = view.previous ? [...(view.handover?.values() ?? [])][0] : undefined;
+		const slid = handover === undefined ? undefined : { done: clamp01((handover - PEN_WALL.toDone) / PEN_WALL.slide), doing: clamp01((handover - PEN_WALL.toDoing) / PEN_WALL.slide) };
+		const swapped = handover === undefined ? undefined : clamp01(handover / PEN_WALL.screenFade);
 		// A job shipped: the floor before's wall and big screen while its island is up, its row turning to Shipped.
 		const shipFloor = view.previous && view.shipping?.size ? view.previous : undefined;
 		const shipped = new Set([...(view.shipping ?? [])].filter(([jobId, seconds]) => {
 			const island = shipFloor?.islands.find((candidate) => candidate.jobId === jobId);
 			return seconds >= shippedScreenAfter(island?.slot ?? 0);
 		}).map(([jobId]) => jobId));
-		const wall = wallNow([shipFloor, floor, view.previous, byId, handover], () => {
-			const wallBefore = handover === undefined ? undefined : { stickies: view.previous!.stickies, seconds: handover };
+		const wall = wallNow([shipFloor, floor, view.previous, byId, slid?.done, slid?.doing], () => {
+			const wallBefore = slid && { stickies: view.previous!.stickies, ...slid };
 			return shipFloor ? taskWall(shipFloor, byId) : taskWall(floor, byId, wallBefore);
 		});
-		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), handover, waiting], () => (shipFloor
+		const screen = screenNow([shipFloor, floor, view.previous, byId, idsOf(shipped), swapped, waiting], () => (shipFloor
 			? bigScreen(shipFloor, byId, shipped)
-			: handover === undefined ? bigScreen(floor, byId, new Set(), view.waiting) : crossfade(bigScreen(view.previous!, byId), bigScreen(floor, byId), handover / PEN_WALL.screenFade)));
+			: swapped === undefined
+				? bigScreen(floor, byId, new Set(), view.waiting)
+				: crossfade(screenBefore([view.previous, byId], () => bigScreen(view.previous!, byId)), screenAfter([floor, byId], () => bigScreen(floor, byId)), swapped)));
 		const room = roomNow([floor, byId, view.kickoff, view.rows?.join(), waiting, view.jobs], () => roomScreen(view, byId, captain));
 		const islands: FloorPiece[] = shown.map((island) => {
 			const { corner, edge } = ISLAND_SLOTS[island.slot];
@@ -200,7 +213,7 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 			}));
 			const opacity = view.fade?.get(island.jobId);
 			const key = `island-${island.jobId}`;
-			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), ...(opacity === undefined ? {} : { opacity }) }));
+			return pieceOf.get(key, [svg, edge, opacity], () => ({ key, svg, plane: alongGx(edge + ISLAND_FRONT), opacity }));
 		});
 		if (!shown.some((island) => isFirstRow(island.slot))) islands.push(quietIsland);
 		const sofa: string[] = [];
@@ -230,38 +243,34 @@ export function floorDrawer(): (view: FloorView, members: readonly CrewMember[])
 		const foosballShows = view.previous ? foosballAt(shown, view.fade) : floor.foosball ? 1 : 0;
 		const list = [...meeting, ...islands, ...cards];
 		const drawing: FloorDrawing = {
-			back: backNow([wall, room, screen, sofaSvg], () => [
+			back: backNow([wall, room, sofaSvg, screen], () => [
 				back.room,
 				wall,
-				back.meetingBack.replace("@@SCREEN@@", room),
-				back.loungeBack,
-				sofaSvg,
-				back.loungeFront,
-				back.bigScreen.replace("@@DASH@@", screen),
-				back.islandLight,
-			].join("")),
+				meetingBackNow([room], () => back.meetingBack.replace("@@SCREEN@@", room)),
+				loungeNow([sofaSvg], () => back.loungeBack + sofaSvg + back.loungeFront),
+				bigScreenNow([screen], () => back.bigScreen.replace("@@DASH@@", screen) + back.islandLight),
+			]),
 			pieces: piecesNow(list, () => list),
 			carried: [...(view.pens ?? [])].map(([jobId, pen]) => ("carrier" in pen ? carriedPen(shown.find((island) => island.jobId === jobId), pen, where) : "")).join(""),
 			front: frontNow([foosballShows, player, floor.planJobId], () => [
-				front.lamps,
-				front.meetingFront,
-				foosball(foosballShows, player ? front.foosballPlay + player : front.foosball),
+				front.lamps + front.meetingFront,
+				foosballNow([foosballShows, player], () => faded(player ? front.foosballPlay + player : front.foosball, foosballShows)),
 				// A plan waiting for your yes: Your Yes's desk, the monitor's "?" over its resting screen, and after the
 				// chair and the plant, the dim over everything but your desk.
-				...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
-				front.yourChair,
-				front.plant,
-				floor.planJobId ? art.yes.dim : "",
-			].join("")),
-			top: [
-				...(view.planes ?? []).map(({ from, to, progress }) => {
-					const thrower = where.get(from);
-					const catcher = where.get(to);
-					if (!thrower || !catcher) return "";
-					const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
-					return paperPlane(start, end, progress, flight(start, end).lift);
-				}),
-			].join(""),
+				yourDeskNow([floor.planJobId], () => [
+					...(floor.planJobId ? [art.yes.desk, art.yes.monitor] : [front.yourDesk.idle]),
+					front.yourChair,
+					front.plant,
+					floor.planJobId ? art.yes.dim : "",
+				].join("")),
+			]),
+			top: (view.planes ?? []).map(({ from, to, progress }) => {
+				const thrower = where.get(from);
+				const catcher = where.get(to);
+				if (!thrower || !catcher) return "";
+				const [start, end] = [throwsFrom(thrower), landsOn(catcher)];
+				return paperPlane(start, end, progress, flight(start, end).lift);
+			}).join(""),
 			confetti: [...(view.shipped ?? [])].flatMap(([jobId, seconds]) => {
 				const island = [...(view.previous?.islands ?? []), ...floor.islands].find((candidate) => candidate.jobId === jobId);
 				return island ? [confetti(island, seconds)] : [];
@@ -373,11 +382,12 @@ export function paperPlane(start: GridPoint, end: GridPoint, progress: number, l
 /**
  * The task wall: the first island's tasks as stickies in their owners'
  * colours, under to do, doing and done. Around a pen's landing (`before`:
- * the wall before it and the seconds since it landed), each sticky that moves
- * slides over from where it was, as Pass the Pen slides them: one going to
- * done arrives as the pen lands, one going anywhere else sets off then.
+ * the wall before it, and how far along, 0 to 1, the slides to done and to
+ * anywhere else are), each sticky that moves slides over from where it was,
+ * as Pass the Pen slides them: one going to done arrives as the pen lands,
+ * one going anywhere else sets off then.
  */
-function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; seconds: number }): string {
+function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, before?: { stickies: readonly FloorSticky[]; done: number; doing: number }): string {
 	const was = before && wallPlaces(before.stickies);
 	const ease = easing(PEN_WALL.easing);
 	const rows: Record<StickyColumn, number> = { todo: 0, doing: 0, done: 0 };
@@ -388,9 +398,8 @@ function taskWall(floor: FloorModel, byId: ReadonlyMap<string, FloorMember>, bef
 		if (!member || row >= TIGHT_STICKIES) continue;
 		const from = was?.get(sticky.taskId);
 		const moves = before && from && (from.column !== COLUMN[sticky.column] || from.row !== row);
-		const sets = sticky.column === "done" ? PEN_WALL.toDone : PEN_WALL.toDoing;
-		const k = moves ? ease(clamp01((before.seconds - sets) / PEN_WALL.slide)) : 1;
-		stickies.push({ member, title: fitText(sticky.title, TEXT_FRAMES.sticky), column: COLUMN[sticky.column], row, ...(moves && k < 1 ? { from: { ...from, k } } : {}) });
+		const k = moves ? ease(sticky.column === "done" ? before.done : before.doing) : 1;
+		stickies.push({ member, title: fitText(sticky.title, TEXT_FRAMES.sticky), column: COLUMN[sticky.column], row, from: moves && k < 1 ? { ...from, k } : undefined });
 	}
 	const most = Math.max(...Object.values(rows));
 	return most > ROOMY_STICKIES ? wallBoard(stickies, most > ROOMY_STICKIES + 1 ? TIGHTEST : TIGHT) : wallBoard(stickies);
@@ -405,8 +414,7 @@ function wallPlaces(stickies: readonly FloorSticky[]): Map<string, { column: Wal
 /** One picture fading into another, k of the way (0 to 1), as the boards swap two screens: the one out as the other comes in. */
 function crossfade(from: string, to: string, k: number): string {
 	if (k <= 0) return from;
-	if (k >= 1) return to;
-	return `<g opacity="${fixed(1 - k, 3)}">${from}</g><g opacity="${fixed(k, 3)}">${to}</g>`;
+	return k >= 1 ? to : faded(from, 1 - k) + faded(to, k);
 }
 
 /** The big screen: a row per open job, roomy for two, tight for more; with none, the quiet screen. */
@@ -479,12 +487,6 @@ export function handingOver(floor: FloorModel, previous: FloorModel | undefined,
 			return before ? { ...person, state: before.state, doing: before.doing, holdsPen: before.holdsPen, next: before.next } : person;
 		}),
 	};
-}
-
-/** The foosball table (with whoever plays at it), showing as much as `opacity` (0 to 1). */
-function foosball(opacity: number, picture: string): string {
-	if (opacity <= 0) return "";
-	return opacity >= 1 ? picture : `<g opacity="${fixed(opacity, 3)}">${picture}</g>`;
 }
 
 /**

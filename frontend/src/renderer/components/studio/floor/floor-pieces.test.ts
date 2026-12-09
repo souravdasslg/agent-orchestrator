@@ -12,7 +12,7 @@ import { buildFloor, type FloorIsland, type FloorModel } from "../../../lib/stud
 import { atRest, type MomentPerson, PEN, PEN_WALL } from "../../../lib/studio/floor-player";
 import type { CrewJob } from "../../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvKicked, exportCsvRunning, exportCsvShipped, exportCsvWaiting, floorJob, floorTasks } from "../../../test/studio-fixtures";
-import { bringingThePlan, carriedPen, confetti, drawFloor, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
+import { bringingThePlan, carriedPen, confetti, drawFloor, floorDrawer, foosballAt, handingOver, islandsShown, paperPlane, planCardAt, SOFA_SEAT_Z, waitingForWork } from "./floor-pieces";
 import { alongGx, CARD } from "./floor-stage";
 
 /** Type measured at 5 board px a character, so what fits is plain to see. */
@@ -55,7 +55,7 @@ describe("the floor's drawing", () => {
 		const { drawing } = draw([darkModeJob()], (floor) => [...still(floor).filter((person) => person.memberId !== "qa"), walker]);
 		// The Reviewer, called last, is on the sofa: in the back layer, not a card.
 		expect(drawing.pieces.some((piece) => piece.key === "person-reviewer")).toBe(false);
-		expect(drawing.back).toContain("fl-blink-reviewer");
+		expect(drawing.back.join("")).toContain("fl-blink-reviewer");
 		expect(drawing.pieces.find((piece) => piece.key === "person-qa")).toMatchObject({ plane: CARD, at: [9.6, 3, 2] });
 		// QA left their desk: the island draws it without them.
 		const island = drawing.pieces.find((piece) => piece.key.startsWith("island-"));
@@ -76,25 +76,25 @@ describe("the floor's drawing", () => {
 		const two = [darkModeJob(), exportCsvRunning];
 		const { floor: both, drawing: roomy } = draw(two);
 		const faces = (ids: readonly string[]) => ids.map((id) => floorMember(BOARD_CREW.find((member) => member.id === id)!));
-		expect(roomy.back).toContain(dash("sf", both.screen.map((row) => ({ faces: faces(row.faces), title: row.title, steps: row.steps }))));
+		expect(roomy.back.join("")).toContain(dash("sf", both.screen.map((row) => ({ faces: faces(row.faces), title: row.title, steps: row.steps }))));
 		const three = [...two, floorJob("login", "planning", 3, { captain: "working" })];
 		const { floor, drawing: tight } = draw(three);
-		expect(tight.back).toContain(tallDash("sf", floor.screen.map((row) => ({
+		expect(tight.back.join("")).toContain(tallDash("sf", floor.screen.map((row) => ({
 			faces: faces(row.faces),
 			title: row.title,
 			steps: row.status === "running" ? row.steps : null,
 			placed: !row.faded,
 		})), floor.screenMore));
 		const { drawing: quiet } = draw([]);
-		expect(quiet.back).toContain("sf-z0");
+		expect(quiet.back.join("")).toContain("sf-z0");
 	});
 
 	it("cuts a title too long for its frame with an ellipsis", () => {
 		const long = darkModeJob({}, { title: "Dark mode for the editor and every settings page" });
 		const { drawing } = draw([long]);
 		// A roomy row holds 95 px of title: 18 characters and the ellipsis.
-		expect(drawing.back).toContain(">Dark mode for the…</text>");
-		expect(drawing.back).not.toContain("every settings page");
+		expect(drawing.back.join("")).toContain(">Dark mode for the…</text>");
+		expect(drawing.back.join("")).not.toContain("every settings page");
 	});
 
 	it("puts the room's table sitters between its far chairs and its table", () => {
@@ -125,7 +125,7 @@ describe("the floor's drawing", () => {
 		const [x, y] = iso(sofa, SOFA_SEAT_Z);
 		expect(drawing.top).toContain(` ${fixed(x + 2, 1)} ${fixed(y - 40, 1)}"`);
 		expect(drawing.top).toContain('data-floor-plane="0.50"');
-		expect(drawing.front).not.toContain("data-floor-plane");
+		expect(drawing.front.join("")).not.toContain("data-floor-plane");
 	});
 
 	it("brings the plan card up as Your Yes does, at the board's place, and leaves it there at rest", () => {
@@ -138,10 +138,10 @@ describe("the floor's drawing", () => {
 	});
 
 	it("draws your desk while a plan waits as Your Yes does, the dim last over everything in front", () => {
-		const waiting = draw([exportCsvWaiting, darkModeJob()]).drawing.front;
+		const waiting = draw([exportCsvWaiting, darkModeJob()]).drawing.front.join("");
 		expect(waiting).toContain(art.yes.desk + art.yes.monitor);
 		expect(waiting.endsWith(art.yes.dim)).toBe(true);
-		const idle = draw([darkModeJob()]).drawing.front;
+		const idle = draw([darkModeJob()]).drawing.front.join("");
 		expect(idle).toContain(art.front.yourDesk.idle);
 		expect(idle).not.toContain("sf-dim");
 	});
@@ -168,7 +168,7 @@ describe("the floor's drawing", () => {
 			tasks: floorTasks("dark-mode", [["Tokens", "designer", "done"], ["Switch", "builder", "done"], ["Tests", "qa", "in_progress"], ["Review", "reviewer", "pending"]]),
 		});
 		const after = buildFloor([handedOn], BOARD_CREW, before);
-		const at = (seconds: number) => drawFloor({ floor: after, previous: before, people: still(after), jobs: [handedOn], handover: new Map([["dark-mode", seconds]]) }, BOARD_CREW).back;
+		const at = (seconds: number) => drawFloor({ floor: after, previous: before, people: still(after), jobs: [handedOn], handover: new Map([["dark-mode", seconds]]) }, BOARD_CREW).back.join("");
 		const sticky = (svg: string, title: string) => {
 			const found = new RegExp(`translate\\(([-\\d.]+) ([-\\d.]+)\\)"><rect[^<]*></rect><rect[^<]*></rect><text[^>]*>${title}</text>`).exec(svg);
 			return found && [Number(found[1]), Number(found[2])];
@@ -189,11 +189,17 @@ describe("the floor's drawing", () => {
 		// The big screen's rows: between its frame and the island's light drawn right after it.
 		const [head, tail] = art.back.bigScreen.split("@@DASH@@");
 		const screen = (svg: string) => svg.slice(svg.indexOf(head) + head.length, svg.indexOf(tail + art.back.islandLight));
-		const screenOf = (floor: FloorModel, jobs: CrewJob[]) => screen(drawFloor({ floor, people: still(floor), jobs }, BOARD_CREW).back);
+		const screenOf = (floor: FloorModel, jobs: CrewJob[]) => screen(drawFloor({ floor, people: still(floor), jobs }, BOARD_CREW).back.join(""));
 		expect(screen(at(-0.1))).toBe(screenOf(before, [darkModeJob()]));
 		expect(screen(at(PEN_WALL.screenFade / 2))).toBe(`<g opacity="0.500">${screenOf(before, [darkModeJob()])}</g><g opacity="0.500">${screenOf(after, [handedOn])}</g>`);
 		expect(screen(at(PEN_WALL.screenFade))).toBe(screenOf(after, [handedOn]));
 		expect(PEN_WALL.screenFade).toBe(0.135);
+		// Frames that show the same wall and screen keep the same layers: nothing behind everyone is written again.
+		const frames = floorDrawer();
+		const backAt = (seconds: number) => frames({ floor: after, previous: before, people: still(after), jobs: [handedOn], handover: new Map([["dark-mode", seconds]]) }, BOARD_CREW).back;
+		const early = backAt(-0.9);
+		expect(backAt(-0.6)).toBe(early);
+		expect(backAt(-0.18)).not.toBe(early);
 	});
 
 	it("fades an island with the moment and packs the foosball table away (or brings it back) as the island filling (or freeing) the last slot fades", () => {
@@ -214,15 +220,15 @@ describe("the floor's drawing", () => {
 		const floor = buildFloor([job], BOARD_CREW);
 		const view = { floor, previous: floor, people: still(floor), jobs: [job], kickoff: "dark-mode", rows: [1, 0.5, 0] };
 		const waiting = drawFloor({ ...view, waiting: new Set(["dark-mode"]) }, BOARD_CREW);
-		expect(waiting.back).toContain('class="sf-row0">');
-		expect(waiting.back).toContain('class="sf-row1" opacity="0.500">');
-		expect(waiting.back).not.toContain("sf-row2");
-		expect(waiting.back).not.toContain("sf-now");
+		expect(waiting.back.join("")).toContain('class="sf-row0">');
+		expect(waiting.back.join("")).toContain('class="sf-row1" opacity="0.500">');
+		expect(waiting.back.join("")).not.toContain("sf-row2");
+		expect(waiting.back.join("")).not.toContain("sf-now");
 		const island = (drawing: typeof waiting) => drawing.pieces.find((piece) => piece.key === "island-dark-mode")!.svg;
 		expect(island(waiting)).not.toContain(penObject());
 		expect(island(waiting)).not.toContain("fl-type");
 		const working = drawFloor(view, BOARD_CREW);
-		expect(working.back).toContain("sf-now");
+		expect(working.back.join("")).toContain("sf-now");
 		expect(island(working)).toContain(penObject());
 		expect(island(working)).toContain("fl-type");
 	});
@@ -249,9 +255,9 @@ describe("the floor's drawing", () => {
 		expect(island.svg).not.toContain("fl-jump-2-");
 		// The first row's Shipped comes 0.36 s after the ship; the wall stays the job's until its island goes.
 		expect(art.moments.shipped.screenAfterShip).toBe(0.36);
-		expect(at(0.35).back).not.toContain(">Shipped</text>");
-		expect(at(0.36).back).toContain(">Shipped</text>");
-		expect(at(0.36).back).toContain(">Columns</text>");
+		expect(at(0.35).back.join("")).not.toContain(">Shipped</text>");
+		expect(at(0.36).back.join("")).toContain(">Shipped</text>");
+		expect(at(0.36).back.join("")).toContain(">Columns</text>");
 	});
 
 	it("throws Floor-Shipped's confetti over a first-row island and Edge-Back's over a second-row one, each centred as its board centres it, and nothing once it has landed", () => {
@@ -333,7 +339,7 @@ describe("the floor's drawing", () => {
 	});
 
 	it("packs the task wall's columns as the boards do: two roomy, three as Edge-Called, four as Floor-Kickoff", () => {
-		const wall = (states: Array<"pending" | "done">) => draw([darkModeJob({}, { tasks: floorTasks("dark-mode", [["Tokens", "designer", states[0]], ["Switch", "builder", states[1]], ["Tests", "qa", states[2]], ["Review", "reviewer", states[3]]]) })]).drawing.back;
+		const wall = (states: Array<"pending" | "done">) => draw([darkModeJob({}, { tasks: floorTasks("dark-mode", [["Tokens", "designer", states[0]], ["Switch", "builder", states[1]], ["Tests", "qa", states[2]], ["Review", "reviewer", states[3]]]) })]).drawing.back.join("");
 		expect(wall(["done", "done", "pending", "pending"])).toContain('width="56" height="24"');
 		expect(wall(["done", "done", "done", "pending"])).toContain('width="56" height="18"');
 		expect(wall(["pending", "pending", "pending", "pending"])).toContain('width="56" height="16"');
