@@ -2,6 +2,7 @@
 // files, jobs, room, desktop-only plan approval (with per-launch stdin secret),
 // and PM records come from the local daemon.
 import type { components } from "../../../api/schema";
+import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
 import type { CrewAuthor, CrewJob, CrewProjectStatus, CrewRoomMessage, CrewSeat, CrewSeatState } from "../../types/crew";
 import { apiClient } from "../api-client";
@@ -93,7 +94,7 @@ async function resolveProjectId(jobId: string): Promise<string> {
 			if (job.id === jobId) return job.projectId;
 		}
 	}
-	throw new Error(`Unknown crew job "${jobId}"`);
+	throw new AoError("CREW_JOB_NOT_FOUND", `Unknown crew job "${jobId}"`);
 }
 
 async function readApprovalSecret(): Promise<string | null> {

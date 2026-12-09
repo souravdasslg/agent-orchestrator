@@ -2,7 +2,7 @@ import { desktopPostHogEnabled } from "./main/posthog-policy";
 import { parseSharedArtifactLink } from "../../packages/shared/artifacts/shared-artifact-link";
 import { openSharedArtifact, SHARED_ARTIFACT_VIEWER_ORIGINS } from "./main/shared-artifact-window";
 import { registerStudioWindow } from "./main/studio-window"; // Fork addition (Crew)
-import { crewApprovalDaemonEnv, formatDaemonStdin, registerCrewApproval } from "./main/crew-approval"; // Fork addition (Crew)
+import { crewApprovalDaemonEnv, registerCrewApproval } from "./main/crew-approval"; // Fork addition (Crew)
 import { installDevRendererFraming } from "./main/dev-frame-ancestors";
 import type { SideCloseRequest, SideCloseState } from "./shared/side-close";
 import { SideCloseRecovery, type SideSnapshotCoverage } from "./main/side-close";
@@ -3009,7 +3009,8 @@ async function startDaemonInner(startEpoch: number, autoRestartIntent: DaemonAut
 	// worker processes when it spawns them.
 	if (child.stdin) {
 		child.stdin.on("error", () => undefined);
-		child.stdin.end(formatDaemonStdin(browserRuntimeToken, crewApproval.onDaemonSpawned()));
+		const crewSecret = typeof crewApproval !== "undefined" ? crewApproval.onDaemonSpawned() : "";
+		child.stdin.end(crewSecret ? `${browserRuntimeToken}\n${crewSecret}\n` : `${browserRuntimeToken}\n`);
 	} else {
 		console.warn("AO: browser runtime token handoff pipe was unavailable");
 	}

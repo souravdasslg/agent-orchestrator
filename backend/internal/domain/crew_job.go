@@ -30,6 +30,7 @@ const (
 // CrewJobPhase tracks where a crew job stands in its forward-only lifecycle.
 type CrewJobPhase string
 
+// Crew job lifecycle phases.
 const (
 	CrewJobPhasePlanning         CrewJobPhase = "planning"
 	CrewJobPhaseAwaitingApproval CrewJobPhase = "awaiting_approval"
@@ -41,6 +42,7 @@ const (
 // CrewLinkKind classifies a link found in a job request.
 type CrewLinkKind string
 
+// Supported crew link categories.
 const (
 	CrewLinkFigma  CrewLinkKind = "figma"
 	CrewLinkGitHub CrewLinkKind = "github"
@@ -64,6 +66,7 @@ type CrewPlan struct {
 // CrewSeatState is the derived live state of one member on a job.
 type CrewSeatState string
 
+// Derived crew seat states.
 const (
 	CrewSeatIdle     CrewSeatState = "idle"
 	CrewSeatWorking  CrewSeatState = "working"
@@ -76,6 +79,7 @@ const (
 // CrewSeatWaitKind names why a seat is waiting; the app renders localized copy.
 type CrewSeatWaitKind string
 
+// Structured wait reasons for crew seats.
 const (
 	CrewWaitApproval CrewSeatWaitKind = "approval"
 	CrewWaitInput    CrewSeatWaitKind = "input"
@@ -110,6 +114,7 @@ type CrewJobSeat struct {
 // CrewTaskState is the state of a shared job task.
 type CrewTaskState string
 
+// Shared job task states.
 const (
 	CrewTaskPending    CrewTaskState = "pending"
 	CrewTaskInProgress CrewTaskState = "in_progress"
@@ -130,6 +135,7 @@ type CrewTask struct {
 // CrewAuthorKind names who authored a room message.
 type CrewAuthorKind string
 
+// Crew room author categories.
 const (
 	CrewAuthorMember CrewAuthorKind = "member"
 	CrewAuthorUser   CrewAuthorKind = "user"
@@ -139,6 +145,7 @@ const (
 // CrewMessageKind classifies a room message.
 type CrewMessageKind string
 
+// Crew room message kinds.
 const (
 	CrewMessagePost     CrewMessageKind = "post"
 	CrewMessagePlan     CrewMessageKind = "plan"

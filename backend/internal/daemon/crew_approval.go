@@ -5,12 +5,12 @@ package daemon
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
 
 // crewApprovalSecretStdinEnv is a boolean marker ("1") telling the daemon that
@@ -34,10 +34,10 @@ func readDaemonStdin(r io.Reader) (browserStdin io.Reader, crewSecret string, er
 	const maxStdinBytes = 1024
 	raw, readErr := io.ReadAll(io.LimitReader(r, maxStdinBytes+1))
 	if readErr != nil {
-		return nil, "", fmt.Errorf("read daemon stdin handoff: %w", readErr)
+		return nil, "", errors.Errorf("read daemon stdin handoff: %w", readErr)
 	}
 	if len(raw) > maxStdinBytes {
-		return nil, "", fmt.Errorf("daemon stdin handoff exceeded %d bytes", maxStdinBytes)
+		return nil, "", errors.Errorf("daemon stdin handoff exceeded %d bytes", maxStdinBytes)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
 	idx := 0
@@ -56,7 +56,7 @@ func readDaemonStdin(r io.Reader) (browserStdin io.Reader, crewSecret string, er
 			crewSecret = strings.TrimSpace(lines[idx])
 		}
 		if crewSecret == "" || len(crewSecret) > 256 {
-			return nil, "", fmt.Errorf("crew approval secret handoff was missing or invalid")
+			return nil, "", errors.Errorf("crew approval secret handoff was missing or invalid")
 		}
 	}
 	return browserStdin, crewSecret, nil

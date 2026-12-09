@@ -19,7 +19,10 @@ func checkCrewJobReportRefusal(ctx context.Context, st Store, sessionID domain.S
 		return nil
 	}
 	_, jobID, found, err := reader.CrewSeatDetails(ctx, sessionID)
-	if err != nil || !found || jobID == "" {
+	if err != nil {
+		return nil //nolint:nilerr // fail open if crew seat metadata cannot be read
+	}
+	if !found || jobID == "" {
 		return nil
 	}
 	return apierr.Invalid("REPORT_CREW_USE_ROOM", "Crew job sessions post to the crew room with `ao crew say` or `ao crew done`, not `ao report`", nil)

@@ -364,13 +364,15 @@ func (s *Store) UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domai
 		pos := int64(task.Position)
 		if existing, err := q.GetCrewTask(ctx, task.ID); err == nil {
 			pos = existing.Position
-		} else if errors.Is(err, sql.ErrNoRows) && pos == 0 {
-			nextPos, posErr := q.NextCrewTaskPosition(ctx, task.JobID)
-			if posErr != nil {
-				return posErr
+		} else if errors.Is(err, sql.ErrNoRows) {
+			if pos == 0 {
+				nextPos, posErr := q.NextCrewTaskPosition(ctx, task.JobID)
+				if posErr != nil {
+					return posErr
+				}
+				pos = nextPos
 			}
-			pos = nextPos
-		} else if err != nil {
+		} else {
 			return err
 		}
 		now := task.UpdatedAt.UTC()

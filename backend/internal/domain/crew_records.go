@@ -12,6 +12,7 @@ import (
 // CrewRecordKind distinguishes the three PM record ledgers.
 type CrewRecordKind string
 
+// PM record ledger kinds.
 const (
 	CrewRecordDecision CrewRecordKind = "decision"
 	CrewRecordChange   CrewRecordKind = "change"
@@ -21,6 +22,7 @@ const (
 // CrewDecidedBy names who finalized a decision record.
 type CrewDecidedBy string
 
+// Decision authority values.
 const (
 	CrewDecidedByNone CrewDecidedBy = ""
 	CrewDecidedByUser CrewDecidedBy = "user"

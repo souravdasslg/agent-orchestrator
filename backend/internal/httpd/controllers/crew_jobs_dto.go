@@ -7,6 +7,9 @@ import "github.com/aoagents/agent-orchestrator/backend/internal/domain"
 
 // CrewApprovalSecretHeader carries Electron main's per-launch approval secret
 // from trusted desktop windows to the daemon it spawned.
+// CrewApprovalSecretHeader carries the desktop app's per-launch approval secret.
+//
+//nolint:gosec // HTTP header name, not a credential
 const CrewApprovalSecretHeader = "X-AO-Crew-Approval-Secret"
 
 // CrewJobIDParam identifies one crew job in path parameters.

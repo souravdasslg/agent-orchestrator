@@ -159,7 +159,7 @@ func (s *Service) ExportRecords(ctx context.Context, projectID domain.ProjectID)
 		return nil, err
 	}
 	outDir := filepath.Join(project.Path, "docs", "crew")
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := os.MkdirAll(outDir, 0o750); err != nil {
 		return nil, errors.Errorf("create %s: %w", outDir, err)
 	}
 	kinds := []struct {
@@ -207,7 +207,7 @@ func (s *Service) ExportRecords(ctx context.Context, projectID domain.ProjectID)
 			}
 		}
 		rel := filepath.ToSlash(filepath.Join("docs", "crew", spec.file))
-		if err := os.WriteFile(filepath.Join(outDir, spec.file), []byte(b.String()), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(outDir, spec.file), []byte(b.String()), 0o600); err != nil {
 			return nil, errors.Errorf("write %s: %w", rel, err)
 		}
 		written = append(written, rel)
