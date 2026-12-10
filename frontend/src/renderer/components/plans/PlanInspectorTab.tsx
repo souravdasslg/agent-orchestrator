@@ -3,12 +3,13 @@
 // Shown only while the session has a plan and the plans switch is enabled.
 
 import { useNavigate } from "@tanstack/react-router";
-import { PictureInPicture2 } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { PictureInPicture2 } from "../app-icons";
 import { usePlan } from "../../hooks/usePlans";
 import { formatPlanDurationMs, stepDurationSeconds } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
+import { planIdFor } from "../../lib/plans/plans-keys";
 import type { PlanDetail } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
 import { useVisibleNowMs } from "./PlanGlyphs";
@@ -82,7 +83,7 @@ export function PlanInspectorTab({
 export function useSessionPlanView(sessionId: string | undefined): ReactNode | undefined {
 	const enabled = plansEnabled() && Boolean(sessionId);
 	const navigate = useNavigate();
-	const planId = sessionId ? `session.${sessionId}` : undefined;
+	const planId = sessionId ? planIdFor("session", sessionId) : undefined;
 	const query = usePlan(planId, { enabled, source: "ao" });
 
 	return useMemo(() => {

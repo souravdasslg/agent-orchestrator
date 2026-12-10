@@ -10,28 +10,11 @@ import "./styles.css";
 import { PlansPage } from "./components/plans/PlansPage";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
-import { refreshDaemonStatus } from "./lib/daemon-status";
-import { readStoredNewDesktopUi } from "./lib/new-desktop-ui";
+import { bootstrapPopOutWindow } from "./lib/popout-window";
 import { plansBridge, usePlansWindow } from "./lib/plans/plans-window";
-import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
-import { useLocaleStore } from "./stores/locale-store";
 import { planIdFromHash } from "../shared/plans-window";
 
-const DAEMON_STATUS_POLL_MS = 5_000;
-
-function applyLook() {
-	applyDocumentTheme(resolveTheme(readStoredThemePreference()));
-	applyDocumentThemeStyle(readStoredThemeStyle());
-	if (readStoredNewDesktopUi()) document.documentElement.dataset.newDesktopUi = "true";
-	else delete document.documentElement.dataset.newDesktopUi;
-}
-
-applyLook();
-window.addEventListener("storage", applyLook);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyLook);
-void useLocaleStore.getState().load();
-void refreshDaemonStatus().catch(() => undefined);
-window.setInterval(() => void refreshDaemonStatus().catch(() => undefined), DAEMON_STATUS_POLL_MS);
+bootstrapPopOutWindow();
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
 

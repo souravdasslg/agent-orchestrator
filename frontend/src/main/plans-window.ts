@@ -1,8 +1,7 @@
-// Fork addition (Plans). Single pop-out Plans window in Electron main:
-// one window at most, saves/restores bounds under userData/plans, supports
-// Keep on top and Dock back, and relays session/board/room/studio opens to main.
+// Fork addition (Plans). Single pop-out Plans window in Electron main,
+// built on the shared popout-window shell.
 
-import { BrowserWindow, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import {
 	NO_PLANS_WINDOW,
@@ -20,14 +19,12 @@ import {
 	type PlansNavTarget,
 	type PlansWindowState,
 } from "../shared/plans-window";
-import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
-import { isAllowedAppExternalURL } from "./external-open";
-import { captureWindowState, readWindowState, resolveRestoredWindowState, writeWindowState, type DisplayWorkArea } from "./window-state";
+import { createPopOutWindowShell } from "./popout-window";
+import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1240;
 const DEFAULT_HEIGHT = 820;
 const MIN_SIZE = { minWidth: 680, minHeight: 420 };
-const SHOW_FALLBACK_MS = 2_500;
 const MAX_ID_LENGTH = 256;
 
 export type PlansWindowDeps = {
@@ -92,18 +89,32 @@ function parseNavTarget(value: unknown): PlansNavTarget {
 
 export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowController {
 	const platform = deps.platform ?? process.platform;
-	let win: BrowserWindow | null = null;
-	let firstShow: (() => void) | null = null;
 	let current: PlansWindowState = NO_PLANS_WINDOW;
+
+	const shell = createPopOutWindowShell({
+		title: "Plans",
+		defaultWidth: DEFAULT_WIDTH,
+		defaultHeight: DEFAULT_HEIGHT,
+		minSize: MIN_SIZE,
+		mainClosedErrorCode: "PLANS_WINDOW_MAIN_CLOSED",
+		mainClosedErrorMessage: "Plans window: the main window is not open",
+		preload: deps.preload,
+		stateDir: deps.stateDir,
+		displays: deps.displays,
+		isDev: deps.isDev,
+		backgroundColor: deps.backgroundColor,
+		mainWindow: deps.mainWindow,
+		mainShell: deps.mainShell,
+		focusMainWindow: deps.focusMainWindow,
+		shells: deps.shells,
+		platform,
+		onClosed: () => setState(NO_PLANS_WINDOW),
+	});
 
 	function setState(next: PlansWindowState): void {
 		if (next.open === current.open && next.planId === current.planId && next.keepOnTop === current.keepOnTop) return;
 		current = next;
-		const targets = new Set<WebContents>(deps.shells());
-		if (win && !win.isDestroyed()) targets.add(win.webContents);
-		for (const contents of targets) {
-			if (!contents.isDestroyed()) contents.send(PLANS_CHANGED_CHANNEL, current);
-		}
+		shell.broadcast(PLANS_CHANGED_CHANNEL, current);
 	}
 
 	function pageUrl(planId?: string): string {
@@ -112,141 +123,45 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 		return url.href;
 	}
 
-	function bringForward(target: BrowserWindow): void {
-		if (target.isMinimized()) target.restore();
-		if (firstShow) firstShow();
-		else target.show();
-		target.focus();
-	}
-
-	function open(planId?: string): void {
-		const main = deps.mainWindow();
-		if (!main || main.isDestroyed()) {
-			throw new AoError("PLANS_WINDOW_MAIN_CLOSED", "Plans window: the main window is not open");
-		}
-		const restored = resolveRestoredWindowState(readWindowState(deps.stateDir), deps.displays(), MIN_SIZE);
-		const opened = new BrowserWindow({
-			title: "Plans",
-			width: restored?.bounds.width ?? DEFAULT_WIDTH,
-			height: restored?.bounds.height ?? DEFAULT_HEIGHT,
-			...(restored ? { x: restored.bounds.x, y: restored.bounds.y } : {}),
-			...MIN_SIZE,
-			backgroundColor: deps.backgroundColor,
-			show: false,
-			...(platform === "darwin"
-				? {
-						titleBarStyle: "hiddenInset" as const,
-						trafficLightPosition: { x: MAC_WINDOW_BUTTON_X, y: MAC_TRAFFIC_LIGHT_ROW_HEIGHT / 2 - MAC_WINDOW_BUTTON_RADIUS },
-					}
-				: { autoHideMenuBar: true }),
-			webPreferences: {
-				preload: deps.preload,
-				sandbox: true,
-				contextIsolation: true,
-				nodeIntegration: false,
-				webviewTag: false,
-				devTools: deps.isDev,
-			},
-		});
-		win = opened;
-		const contents = opened.webContents;
-		if (platform !== "darwin") opened.removeMenu();
-		opened.on("page-title-updated", (event) => event.preventDefault());
-		contents.setWindowOpenHandler(({ url }) => {
-			if (isAllowedAppExternalURL(url)) void shell.openExternal(url).catch(() => undefined);
-			return { action: "deny" };
-		});
-		contents.on("will-navigate", (event, url) => {
-			if (url !== contents.getURL()) event.preventDefault();
-		});
-		contents.on("will-prevent-unload", (event) => event.preventDefault());
-
-		let shown = false;
-		const show = () => {
-			if (shown || win !== opened) return;
-			shown = true;
-			clearTimeout(fallback);
-			if (firstShow === show) firstShow = null;
-			opened.show();
-			if (restored?.maximized) opened.maximize();
-			if (restored?.fullscreen) opened.setFullScreen(true);
-		};
-		firstShow = show;
-		const fallback = setTimeout(show, SHOW_FALLBACK_MS);
-		opened.once("ready-to-show", show);
-
-		const closeWithMain = () => {
-			if (!opened.isDestroyed()) opened.close();
-		};
-		main.once("closed", closeWithMain);
-
-		const release = () => {
-			if (win !== opened) return;
-			win = null;
-			firstShow = null;
-			clearTimeout(fallback);
-			main.removeListener("closed", closeWithMain);
-			setState(NO_PLANS_WINDOW);
-		};
-		opened.on("close", () => {
-			if (win === opened) writeWindowState(deps.stateDir, captureWindowState(opened));
-			release();
-		});
-		opened.once("closed", release);
-
-		setState({ open: true, planId: planId ?? null, keepOnTop: false });
-		void contents.loadURL(pageUrl(planId)).catch(() => undefined);
-	}
-
 	function popOut(planId?: string): void {
+		const win = shell.window();
 		if (!win) {
-			open(planId);
+			shell.open(pageUrl(planId));
+			setState({ open: true, planId: planId ?? null, keepOnTop: false });
 			return;
 		}
 		if (planId && current.planId !== planId) {
 			void win.webContents.loadURL(pageUrl(planId)).catch(() => undefined);
 			setState({ ...current, planId });
 		}
-		bringForward(win);
+		shell.bringForward();
 	}
 
 	function dockBack(planId?: string): Promise<void> {
-		const closing = win;
 		const targetPlanId = planId ?? current.planId;
-		if (!closing) return Promise.resolve();
-		return new Promise((resolve) => {
-			closing.once("closed", () => {
-				const mainShell = deps.mainShell();
-				if (mainShell && !mainShell.isDestroyed()) {
-					mainShell.send(PLANS_DOCKED_BACK_CHANNEL, targetPlanId ?? null);
-				}
-				deps.focusMainWindow();
-				resolve();
-			});
-			closing.close();
+		return shell.closeAndNotifyMain(() => {
+			const mainShell = deps.mainShell();
+			if (mainShell && !mainShell.isDestroyed()) {
+				mainShell.send(PLANS_DOCKED_BACK_CHANNEL, targetPlanId ?? null);
+			}
 		});
 	}
 
 	function focus(): void {
-		if (win && !win.isDestroyed()) bringForward(win);
+		shell.bringForward();
 	}
 
 	function setKeepOnTop(on: boolean): void {
-		if (!win || win.isDestroyed()) return;
-		win.setAlwaysOnTop(on, platform === "darwin" ? "floating" : "normal");
+		if (!shell.setKeepOnTop(on)) return;
 		setState({ ...current, keepOnTop: on });
 	}
 
 	function openTarget(target: PlansNavTarget): void {
-		const mainShell = deps.mainShell();
-		if (mainShell && !mainShell.isDestroyed()) {
-			mainShell.send(PLANS_SHOW_TARGET_CHANNEL, target);
-		}
-		deps.focusMainWindow();
+		shell.sendToMainShell(PLANS_SHOW_TARGET_CHANNEL, target);
 	}
 
 	function isPlansWebContents(sender: WebContents): boolean {
-		return Boolean(win && !win.isDestroyed() && win.webContents === sender);
+		return shell.isPopOutWebContents(sender);
 	}
 
 	function assertTrusted(event: IpcMainInvokeEvent): void {

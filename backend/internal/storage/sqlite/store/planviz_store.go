@@ -17,16 +17,6 @@ type PlanvizRevisionRow struct {
 	RecordedAt time.Time
 }
 
-func parsePlanvizTime(raw string) time.Time {
-	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-		return t
-	}
-	if t, err := time.Parse(time.RFC3339, raw); err == nil {
-		return t
-	}
-	return time.Time{}
-}
-
 // InProjectionTx reports whether ctx carries an active provider-event projection transaction.
 func InProjectionTx(ctx context.Context) bool {
 	q, ok := ctx.Value(conversationProjectionTxKey{}).(*gen.Queries)
@@ -81,7 +71,7 @@ func (s *Store) AppendPlanvizRevision(
 			ProviderTurnID: providerTurnID,
 			Revision:       int64(revNum),
 			PlanJson:       planJSON,
-			RecordedAt:     recordedAt.UTC().Format(time.RFC3339Nano),
+			RecordedAt:     formatCrewTime(recordedAt),
 		}); err != nil {
 			return err
 		}
@@ -140,7 +130,7 @@ func (s *Store) ListPlanvizRevisions(ctx context.Context, conversationID, provid
 		out = append(out, PlanvizRevisionRow{
 			Revision:   int(r.Revision),
 			PlanJSON:   r.PlanJson,
-			RecordedAt: parsePlanvizTime(r.RecordedAt),
+			RecordedAt: parseCrewTime(r.RecordedAt),
 		})
 	}
 	return out, nil
@@ -191,7 +181,7 @@ func (s *Store) AppendPlanvizCrewRevision(
 			CrewJobID:  crewJobID,
 			Revision:   int64(revNum),
 			PlanJson:   planJSON,
-			RecordedAt: recordedAt.UTC().Format(time.RFC3339Nano),
+			RecordedAt: formatCrewTime(recordedAt),
 		}); err != nil {
 			return err
 		}
@@ -270,9 +260,9 @@ func (s *Store) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]Planvi
 		var startedAt time.Time
 		switch v := r.StartedAt.(type) {
 		case string:
-			startedAt = parsePlanvizTime(v)
+			startedAt = parseCrewTime(v)
 		case []byte:
-			startedAt = parsePlanvizTime(string(v))
+			startedAt = parseCrewTime(string(v))
 		}
 		out = append(out, PlanvizSessionLatestRow{
 			ConversationID: r.ConversationID,
@@ -280,7 +270,7 @@ func (s *Store) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]Planvi
 			ProviderTurnID: r.ProviderTurnID,
 			Revision:       int(r.Revision),
 			PlanJSON:       r.PlanJson,
-			RecordedAt:     parsePlanvizTime(r.RecordedAt),
+			RecordedAt:     parseCrewTime(r.RecordedAt),
 			StartedAt:      startedAt,
 		})
 	}
@@ -337,7 +327,7 @@ func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) 
 		out = append(out, PlanvizRevisionRow{
 			Revision:   int(r.Revision),
 			PlanJSON:   r.PlanJson,
-			RecordedAt: parsePlanvizTime(r.RecordedAt),
+			RecordedAt: parseCrewTime(r.RecordedAt),
 		})
 	}
 	return out, nil

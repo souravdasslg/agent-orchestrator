@@ -6,7 +6,7 @@
 // to another project or changes Keep on top. It can also ask the main window
 // to open a crew room or the start screen, and come forward.
 
-import { BrowserWindow, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import {
 	NO_STUDIO_WINDOW,
@@ -27,15 +27,12 @@ import {
 	type StudioSessionRequest,
 	type StudioWindowState,
 } from "../shared/studio-window";
-import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
-import { isAllowedAppExternalURL } from "./external-open";
-import { captureWindowState, readWindowState, resolveRestoredWindowState, writeWindowState, type DisplayWorkArea } from "./window-state";
+import { createPopOutWindowShell } from "./popout-window";
+import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1440;
 const DEFAULT_HEIGHT = 900;
 const MIN_SIZE = { minWidth: 640, minHeight: 400 };
-/** A page that never paints must not leave an open Studio window invisible. */
-const SHOW_FALLBACK_MS = 2_500;
 const MAX_PROJECT_ID_LENGTH = 256;
 const MAX_JOB_ID_LENGTH = 256;
 
@@ -117,19 +114,32 @@ function sessionRequestArgument(value: unknown): StudioSessionRequest {
 
 export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowController {
 	const platform = deps.platform ?? process.platform;
-	let window: BrowserWindow | null = null;
-	// The first show of the current window, until it has happened: it also restores a saved maximize or fullscreen.
-	let firstShow: (() => void) | null = null;
 	let current: StudioWindowState = NO_STUDIO_WINDOW;
+
+	const popout = createPopOutWindowShell({
+		title: "Studio",
+		defaultWidth: DEFAULT_WIDTH,
+		defaultHeight: DEFAULT_HEIGHT,
+		minSize: MIN_SIZE,
+		mainClosedErrorCode: "STUDIO_WINDOW_MAIN_CLOSED",
+		mainClosedErrorMessage: "Studio window: the main window is not open",
+		preload: deps.preload,
+		stateDir: deps.stateDir,
+		displays: deps.displays,
+		isDev: deps.isDev,
+		backgroundColor: deps.backgroundColor,
+		mainWindow: deps.mainWindow,
+		mainShell: deps.mainShell,
+		focusMainWindow: deps.focusMainWindow,
+		shells: deps.shells,
+		platform,
+		onClosed: () => setState(NO_STUDIO_WINDOW),
+	});
 
 	function setState(next: StudioWindowState): void {
 		if (next.projectId === current.projectId && next.keepOnTop === current.keepOnTop) return;
 		current = next;
-		const targets = new Set<WebContents>(deps.shells());
-		if (window && !window.isDestroyed()) targets.add(window.webContents);
-		for (const contents of targets) {
-			if (!contents.isDestroyed()) contents.send(STUDIO_CHANGED_CHANNEL, current);
-		}
+		popout.broadcast(STUDIO_CHANGED_CHANNEL, current);
 	}
 
 	function pageUrl(projectId: string): string {
@@ -138,161 +148,53 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		return url.href;
 	}
 
-	function bringForward(target: BrowserWindow): void {
-		if (target.isMinimized()) target.restore();
-		if (firstShow) firstShow();
-		else target.show();
-		target.focus();
-	}
-
-	function open(projectId: string): void {
-		const main = deps.mainWindow();
-		if (!main || main.isDestroyed()) throw new AoError("STUDIO_WINDOW_MAIN_CLOSED", "Studio window: the main window is not open");
-		const restored = resolveRestoredWindowState(readWindowState(deps.stateDir), deps.displays(), MIN_SIZE);
-		const opened = new BrowserWindow({
-			title: "Studio",
-			width: restored?.bounds.width ?? DEFAULT_WIDTH,
-			height: restored?.bounds.height ?? DEFAULT_HEIGHT,
-			...(restored ? { x: restored.bounds.x, y: restored.bounds.y } : {}),
-			...MIN_SIZE,
-			backgroundColor: deps.backgroundColor,
-			show: false,
-			// macOS keeps the main window's inset traffic lights. Windows and Linux get the
-			// native frame: the main window's painted titlebar controls act on the main window only.
-			...(platform === "darwin"
-				? {
-						titleBarStyle: "hiddenInset" as const,
-						trafficLightPosition: { x: MAC_WINDOW_BUTTON_X, y: MAC_TRAFFIC_LIGHT_ROW_HEIGHT / 2 - MAC_WINDOW_BUTTON_RADIUS },
-					}
-				: { autoHideMenuBar: true }),
-			webPreferences: {
-				preload: deps.preload,
-				sandbox: true,
-				contextIsolation: true,
-				nodeIntegration: false,
-				webviewTag: false,
-				devTools: deps.isDev,
-			},
-		});
-		window = opened;
-		const contents = opened.webContents;
-		// The app menu's commands act on the main window's page, so the Studio window has none.
-		if (platform !== "darwin") opened.removeMenu();
-		// The renderer's document title is the app's; this window keeps its own.
-		opened.on("page-title-updated", (event) => event.preventDefault());
-
-		// Same rules as the main window: no in-app windows, no leaving the app's page.
-		// Allowed external links open in the OS browser.
-		contents.setWindowOpenHandler(({ url }) => {
-			if (isAllowedAppExternalURL(url)) void shell.openExternal(url).catch(() => undefined);
-			return { action: "deny" };
-		});
-		contents.on("will-navigate", (event, url) => {
-			if (url !== contents.getURL()) event.preventDefault();
-		});
-		// A page asking to stay must not keep the window open after the main window closed or the app quit.
-		contents.on("will-prevent-unload", (event) => event.preventDefault());
-
-		let shown = false;
-		const show = () => {
-			if (shown || window !== opened) return;
-			shown = true;
-			clearTimeout(fallback);
-			if (firstShow === show) firstShow = null;
-			opened.show();
-			if (restored?.maximized) opened.maximize();
-			if (restored?.fullscreen) opened.setFullScreen(true);
-		};
-		firstShow = show;
-		const fallback = setTimeout(show, SHOW_FALLBACK_MS);
-		opened.once("ready-to-show", show);
-
-		const closeWithMain = () => {
-			if (!opened.isDestroyed()) opened.close();
-		};
-		main.once("closed", closeWithMain);
-		// The window stops being the Studio window as it starts to close, so a pop out
-		// meanwhile opens a new one. Released once, whichever event comes first.
-		const release = () => {
-			if (window !== opened) return;
-			window = null;
-			firstShow = null;
-			clearTimeout(fallback);
-			main.removeListener("closed", closeWithMain);
-			setState(NO_STUDIO_WINDOW);
-		};
-		opened.on("close", () => {
-			if (window === opened) writeWindowState(deps.stateDir, captureWindowState(opened));
-			release();
-		});
-		opened.once("closed", release);
-
-		setState({ projectId, keepOnTop: false });
-		void contents.loadURL(pageUrl(projectId)).catch(() => undefined);
-	}
-
 	function popOut(projectId: string): void {
-		if (!window) {
-			open(projectId);
+		const win = popout.window();
+		if (!win) {
+			popout.open(pageUrl(projectId));
+			setState({ projectId, keepOnTop: false });
 			return;
 		}
 		if (current.projectId !== projectId) {
 			// The page follows the new hash route; a load it supersedes rejects, which is fine.
-			void window.webContents.loadURL(pageUrl(projectId)).catch(() => undefined);
+			void win.webContents.loadURL(pageUrl(projectId)).catch(() => undefined);
 			setState({ ...current, projectId });
 		}
-		bringForward(window);
+		popout.bringForward();
 	}
 
 	function dockBack(): Promise<void> {
-		const closing = window;
 		const projectId = current.projectId;
-		if (!closing || projectId === null) return Promise.resolve();
-		return new Promise((resolve) => {
-			// After the state change the window's own close listeners send, so the main
-			// window hears that the Studio window is gone before it is asked to show the project.
-			closing.once("closed", () => {
-				const mainShell = deps.mainShell();
-				// No main window left (it closed too): nothing to show, and focusing would open a new one.
-				if (mainShell && !mainShell.isDestroyed()) {
-					mainShell.send(STUDIO_DOCKED_BACK_CHANNEL, projectId);
-					deps.focusMainWindow();
-				}
-				resolve();
-			});
-			closing.close();
+		if (projectId === null) return Promise.resolve();
+		return popout.closeAndNotifyMain(() => {
+			const mainShell = deps.mainShell();
+			if (mainShell && !mainShell.isDestroyed()) {
+				mainShell.send(STUDIO_DOCKED_BACK_CHANNEL, projectId);
+			}
 		});
 	}
 
 	function focus(): void {
-		if (window) bringForward(window);
+		popout.bringForward();
 	}
 
 	function setKeepOnTop(on: boolean): void {
-		if (!window) return;
-		window.setAlwaysOnTop(on, "floating");
+		if (!popout.setKeepOnTop(on)) return;
 		setState({ ...current, keepOnTop: on });
 	}
 
 	function openRoom(request: StudioRoomRequest): void {
-		const mainShell = deps.mainShell();
-		// No main window left: nothing to open the room in, and focusing would open a new window.
-		if (!mainShell || mainShell.isDestroyed()) return;
-		mainShell.send(STUDIO_SHOW_ROOM_CHANNEL, request);
-		deps.focusMainWindow();
+		popout.sendToMainShell(STUDIO_SHOW_ROOM_CHANNEL, request);
 	}
 
 	function openSession(request: StudioSessionRequest): void {
-		const mainShell = deps.mainShell();
-		if (!mainShell || mainShell.isDestroyed()) return;
-		mainShell.send(STUDIO_SHOW_SESSION_CHANNEL, request);
-		deps.focusMainWindow();
+		popout.sendToMainShell(STUDIO_SHOW_SESSION_CHANNEL, request);
 	}
 
 	function assertAllowedSender(event: IpcMainInvokeEvent): void {
 		const sender = event.sender;
 		if (deps.isTrustedShell(sender)) return;
-		if (window && !window.isDestroyed() && window.webContents === sender) return;
+		if (popout.isPopOutWebContents(sender)) return;
 		throw new AoError("STUDIO_WINDOW_UNTRUSTED_SENDER", "Studio window: untrusted sender");
 	}
 
@@ -333,6 +235,6 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		openRoom,
 		openSession,
 		state: () => current,
-		isStudioWebContents: (sender) => window !== null && !window.isDestroyed() && window.webContents === sender,
+		isStudioWebContents: (sender) => popout.isPopOutWebContents(sender),
 	};
 }

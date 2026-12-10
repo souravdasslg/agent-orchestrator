@@ -14,32 +14,12 @@ import "./styles.css";
 import { StudioScreen } from "./components/studio/StudioScreen";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
-import { refreshDaemonStatus } from "./lib/daemon-status";
-import { readStoredNewDesktopUi } from "./lib/new-desktop-ui";
+import { bootstrapPopOutWindow } from "./lib/popout-window";
 import { connectStudioEvents } from "./lib/studio/studio-events";
 import { studioBridge } from "./lib/studio/studio-window";
-import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
-import { useLocaleStore } from "./stores/locale-store";
 import { studioProjectFromHash, studioWindowHash } from "../shared/studio-window";
 
-/** The daemon can restart on another port; main tells only the main window, so this page asks. */
-const DAEMON_STATUS_POLL_MS = 5_000;
-
-/** The look the main window has: its theme, palette and interface, read from the settings both windows share. */
-function applyLook() {
-	applyDocumentTheme(resolveTheme(readStoredThemePreference()));
-	applyDocumentThemeStyle(readStoredThemeStyle());
-	if (readStoredNewDesktopUi()) document.documentElement.dataset.newDesktopUi = "true";
-	else delete document.documentElement.dataset.newDesktopUi;
-}
-
-applyLook();
-// A change in the main window's settings arrives here as a storage event; the system theme as a media change.
-window.addEventListener("storage", applyLook);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyLook);
-void useLocaleStore.getState().load();
-void refreshDaemonStatus().catch(() => undefined);
-window.setInterval(() => void refreshDaemonStatus().catch(() => undefined), DAEMON_STATUS_POLL_MS);
+bootstrapPopOutWindow();
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
 const stopStudioEvents = connectStudioEvents(queryClient);

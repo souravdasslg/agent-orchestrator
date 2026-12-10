@@ -18,7 +18,6 @@ function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}) {
 		list: (opts) => fake.list(opts),
 		get: (id) => fake.get(id),
 		subscribe: (fn) => fake.subscribe(fn),
-		approveCrewPlan: (jobId) => fake.approveCrewPlan(jobId),
 	};
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const view = render(

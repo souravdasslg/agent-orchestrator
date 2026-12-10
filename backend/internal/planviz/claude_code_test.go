@@ -300,6 +300,25 @@ func TestResolveClaudeDirOffDisablesReader(t *testing.T) {
 	}
 }
 
+func TestResolveClaudeDirHonorsClaudeConfigDirAndOverride(t *testing.T) {
+	customDir := t.TempDir()
+	overrideDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", customDir)
+	t.Setenv(ClaudeDirEnv, "")
+	if err := os.Unsetenv(ClaudeDirEnv); err != nil {
+		t.Fatal(err)
+	}
+	dir, enabled := ResolveClaudeDir()
+	if !enabled || dir != filepath.Clean(customDir) {
+		t.Fatalf("ResolveClaudeDir with CLAUDE_CONFIG_DIR = (%q, %v), want (%q, true)", dir, enabled, customDir)
+	}
+	t.Setenv(ClaudeDirEnv, overrideDir)
+	dir, enabled = ResolveClaudeDir()
+	if !enabled || dir != filepath.Clean(overrideDir) {
+		t.Fatalf("ResolveClaudeDir with AO_PLANVIZ_CLAUDE_DIR = (%q, %v), want (%q, true)", dir, enabled, overrideDir)
+	}
+}
+
 func TestScanClaudeRootFreshTaskListSurvivesOldChatLogsAndOldPlans(t *testing.T) {
 	root := t.TempDir()
 	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)

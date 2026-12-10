@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/agent/nativeconfig"
 )
 
 const (
@@ -28,6 +30,8 @@ const (
 const ClaudeDirEnv = "AO_PLANVIZ_CLAUDE_DIR"
 
 // ResolveClaudeDir returns the configured Claude Code directory and whether reading is enabled.
+// AO_PLANVIZ_CLAUDE_DIR overrides everything ("off" disables reading); otherwise it
+// delegates to nativeconfig.Resolve (honoring CLAUDE_CONFIG_DIR and defaulting to ~/.claude).
 func ResolveClaudeDir() (string, bool) {
 	if env, ok := os.LookupEnv(ClaudeDirEnv); ok {
 		trimmed := strings.TrimSpace(env)
@@ -36,11 +40,11 @@ func ResolveClaudeDir() (string, bool) {
 		}
 		return filepath.Clean(trimmed), true
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
+	dir, err := nativeconfig.Resolve(nil, "CLAUDE_CONFIG_DIR", ".claude")
+	if err != nil || dir == "" {
 		return "", false
 	}
-	return filepath.Join(home, ".claude"), true
+	return dir, true
 }
 
 // sanitizePlanSegment strips characters outside [a-zA-Z0-9._-] for URL-safe plan IDs.

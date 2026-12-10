@@ -2,22 +2,16 @@
 // invalidation (one EventSource while any plan view is mounted, 60s safety refetch).
 
 import { useEffect } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePlansClient } from "../lib/plans/plans-client";
 import { plansEnabled } from "../lib/plans/plans-flag";
+import { planDetailKey, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
 import type { PlanDetail, PlanSourceScope, PlanSummary } from "../lib/plans/plans-types";
 
-export const PLANS_QUERY_ROOT = ["plans"] as const;
+export { planDetailKey, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
+
 const SAFETY_REFETCH_MS = 60_000;
 const INVALIDATE_COALESCE_MS = 250;
-
-export function plansListKey(projectId?: string, older = false, source: PlanSourceScope = "ao") {
-	return [...PLANS_QUERY_ROOT, "list", projectId ?? "", older ? "older" : "active", source] as const;
-}
-
-export function planDetailKey(planId: string) {
-	return [...PLANS_QUERY_ROOT, "detail", planId] as const;
-}
 
 function usePlansLiveSubscription(
 	enabled: boolean,
@@ -116,21 +110,5 @@ export function usePlan(
 		enabled,
 		refetchInterval: SAFETY_REFETCH_MS,
 		staleTime: 10_000,
-	});
-}
-
-export function useApproveCrewPlan() {
-	const client = usePlansClient();
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		mutationFn: async ({ jobId, projectId }: { jobId: string; projectId: string }) => {
-			if (!client.approveCrewPlan) return;
-			await client.approveCrewPlan(jobId, projectId);
-		},
-		onSuccess: (_data, vars) => {
-			void queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT });
-			void queryClient.invalidateQueries({ queryKey: ["crew", "jobs", vars.projectId] });
-		},
 	});
 }

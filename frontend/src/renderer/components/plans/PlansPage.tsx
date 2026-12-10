@@ -2,9 +2,12 @@
 // grouped left list, center chain with time strip, and right step details.
 
 import { useEffect, useMemo, useState } from "react";
-import { PictureInPicture2, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useApproveCrewPlan, usePlan, usePlans } from "../../hooks/usePlans";
+import { PanelBottomClose, PictureInPicture2, Pin } from "../app-icons";
+import { dragStyle, noDragStyle, PageTopbar, topbarTitleClass } from "../PageTopbar";
+import { Button } from "../ui/button";
+import { useApproveCrewPlan } from "../../hooks/useCrew";
+import { usePlan, usePlans } from "../../hooks/usePlans";
 import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeconds } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { dismissHoverCards } from "../ui/hover-card";
@@ -162,50 +165,73 @@ export function PlansPage({
 
 	return (
 		<div className="plans-root" data-testid="plans-page">
-			<header className="plans-header" data-mode={mode}>
-				<span className="plans-header-title">{t("plans.title")}</span>
-				<span className="plans-header-status" data-testid="plans-header-status">
-					{headerStatus}
-				</span>
-				<span className="flex-1" />
-				{mode === "popout" ? (
-					<>
-						{onToggleKeepOnTop ? (
-							<button
+			{mode === "main" ? (
+				<PageTopbar
+					className="border-b border-border"
+					lead={
+						<span className="flex items-center gap-2.5">
+							<span className={topbarTitleClass}>{t("plans.title")}</span>
+							<span className="plans-header-status" data-testid="plans-header-status">
+								{headerStatus}
+							</span>
+						</span>
+					}
+					actions={
+						onPopOut ? (
+							<Button
 								type="button"
-								className="plans-header-btn"
+								size="sm"
+								variant="quiet"
+								data-testid="plans-pop-out"
+								onClick={() => onPopOut(selectedId)}
+							>
+								<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
+								<span>{t("studio.popOut")}</span>
+							</Button>
+						) : undefined
+					}
+				/>
+			) : (
+				<header className="plans-header" data-mode="popout" style={dragStyle}>
+					<span className={topbarTitleClass}>{t("plans.title")}</span>
+					<span className="plans-header-status" data-testid="plans-header-status">
+						{headerStatus}
+					</span>
+					<span className="flex-1" />
+					<div className="flex items-center gap-1" style={noDragStyle}>
+						{onToggleKeepOnTop ? (
+							<Button
+								type="button"
+								size="icon-sm"
+								variant="quiet"
+								aria-label={t("studio.keepOnTop")}
+								aria-pressed={keepOnTop}
+								title={t("studio.keepOnTop")}
 								data-active={keepOnTop ? "true" : undefined}
 								data-testid="plans-keep-on-top"
 								onClick={onToggleKeepOnTop}
 							>
-								<Pin aria-hidden="true" size={13} strokeWidth={2.4} />
-								<span>{t("plans.header.keepOnTop")}</span>
-							</button>
+								<Pin className="size-icon-md" aria-hidden="true" />
+							</Button>
 						) : null}
 						{onDockBack ? (
-							<button
-								type="button"
-								className="plans-header-btn"
-								data-testid="plans-dock-back"
-								onClick={() => onDockBack(selectedId)}
-							>
-								<PictureInPicture2 aria-hidden="true" size={13} strokeWidth={2.4} />
-								<span>{t("plans.header.dockBack")}</span>
-							</button>
+							<>
+								<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+								<Button
+									type="button"
+									size="sm"
+									variant="quiet"
+									data-testid="plans-dock-back"
+									onClick={() => onDockBack(selectedId)}
+								>
+									<PanelBottomClose className="size-icon-md" aria-hidden="true" />
+									<span>{t("studio.dockBack")}</span>
+								</Button>
+							</>
 						) : null}
-					</>
-				) : onPopOut ? (
-					<button
-						type="button"
-						className="plans-header-btn"
-						data-testid="plans-pop-out"
-						onClick={() => onPopOut(selectedId)}
-					>
-						<PictureInPicture2 aria-hidden="true" size={13} strokeWidth={2.4} />
-						<span>{t("plans.header.popOut")}</span>
-					</button>
-				) : null}
-			</header>
+					</div>
+				</header>
+			)}
 
 			<div className="plans-body">
 				<PlanList
@@ -320,12 +346,8 @@ export function PlansPage({
 											plan={detail}
 											approving={approveMutation.isPending}
 											onApproveCrew={
-												detail.source === "crew" && detail.jobId && detail.projectId
-													? () =>
-															approveMutation.mutate({
-																jobId: detail.jobId ?? "",
-																projectId: detail.projectId ?? "",
-															})
+												detail.source === "crew" && detail.jobId
+													? () => approveMutation.mutate(detail.jobId ?? "")
 													: undefined
 											}
 											onChangeCrewPlan={

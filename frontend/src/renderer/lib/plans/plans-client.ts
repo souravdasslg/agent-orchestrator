@@ -4,7 +4,6 @@
 
 import { createContext, useContext } from "react";
 import type { components } from "../../../api/schema";
-import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
 import { usesPreviewWorkspaceData } from "../preview-mode";
@@ -25,7 +24,6 @@ export interface PlansClient {
 	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope }): Promise<PlanSummary[]>;
 	get(planId: string): Promise<PlanDetail>;
 	subscribe(listener: (ev: PlanChangeEvent) => void, opts?: { source?: PlanSourceScope }): () => void;
-	approveCrewPlan?(jobId: string, projectId: string): Promise<void>;
 	readonly liveEvents?: boolean;
 }
 
@@ -70,15 +68,6 @@ function mapDetail(raw: components["schemas"]["PlanDetailResponse"]): PlanDetail
 	};
 }
 
-async function readApprovalSecret(): Promise<string | null> {
-	if (typeof window === "undefined" || !window.aoCrewApproval) return null;
-	try {
-		return await window.aoCrewApproval.getSecret();
-	} catch {
-		return null;
-	}
-}
-
 export const daemonPlansClient: PlansClient = {
 	liveEvents: true,
 	async list(opts) {
@@ -108,17 +97,6 @@ export const daemonPlansClient: PlansClient = {
 	subscribe(listener, opts) {
 		return sharedPlansEventStream.subscribe(listener, opts);
 	},
-	async approveCrewPlan(jobId, projectId) {
-		const secret = await readApprovalSecret();
-		const headers = secret ? { [CREW_APPROVAL_HEADER]: secret } : undefined;
-		const { error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/approve", {
-			params: { path: { id: projectId, jobId } },
-			...(headers ? { headers } : {}),
-		});
-		if (error) {
-			throw apiErrorException(error);
-		}
-	},
 };
 
 let cachedSampleClient: PlansClient | null = null;
@@ -131,7 +109,6 @@ export function createSamplePlansClient(): PlansClient {
 			list: (opts) => fake.list(opts),
 			get: (planId) => fake.get(planId),
 			subscribe: (listener) => fake.subscribe(listener),
-			approveCrewPlan: (jobId) => fake.approveCrewPlan(jobId),
 		};
 	}
 	return cachedSampleClient;

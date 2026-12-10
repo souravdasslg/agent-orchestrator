@@ -3,7 +3,7 @@
 // connectors and graceful fallback to a plain list on cycles or missing IDs.
 
 import { useMemo } from "react";
-import { CornerDownRight, GitFork } from "lucide-react";
+import { CornerDownRight, GitFork } from "../app-icons";
 import { useTranslation } from "react-i18next";
 import { formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanEdge, PlanTimedStep } from "../../lib/plans/plans-types";

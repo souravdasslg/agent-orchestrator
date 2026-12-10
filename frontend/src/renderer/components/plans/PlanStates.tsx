@@ -1,7 +1,7 @@
 // Fork addition (Plans). State banners and empty view for plan lifecycle states:
 // no plan yet, waiting for approval, finished, and changed mid-run.
 
-import { History, ListChecks } from "lucide-react";
+import { History, ListChecks } from "../app-icons";
 import { useTranslation } from "react-i18next";
 import type { PlanDetail } from "../../lib/plans/plans-types";
 import { PlanDoneCircle, PlanMiniBar, sourceLabel } from "./PlanGlyphs";

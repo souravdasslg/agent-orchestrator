@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { appI18n } from "../../i18n/instance";
+import { CrewClientContext, type CrewClient } from "../../lib/crew/crew-client";
 import { PlansClientContext, type PlansClient } from "../../lib/plans/plans-client";
 import { PlansFake } from "../../lib/plans/plans-fake";
 import { PlansPage } from "./PlansPage";
@@ -18,21 +19,28 @@ function renderWithFake(initialPlanId?: string, scenario: "default" | "states" =
 		list: (opts) => fake.list(opts),
 		get: (id) => fake.get(id),
 		subscribe: (fn) => fake.subscribe(fn),
-		approveCrewPlan: (jobId) => fake.approveCrewPlan(jobId),
 	};
+	const approvePlan = vi.fn(async (jobId: string) => {
+		await fake.approveCrewPlan(jobId);
+	});
+	const crewClient = {
+		jobs: { approvePlan },
+	} as unknown as CrewClient;
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 	const onOpenSession = vi.fn();
 	const onOpenRoom = vi.fn();
 	render(
 		<I18nextProvider i18n={appI18n}>
 			<QueryClientProvider client={qc}>
-				<PlansClientContext.Provider value={client}>
-					<PlansPage initialPlanId={initialPlanId} onOpenSession={onOpenSession} onOpenRoom={onOpenRoom} />
-				</PlansClientContext.Provider>
+				<CrewClientContext.Provider value={crewClient}>
+					<PlansClientContext.Provider value={client}>
+						<PlansPage initialPlanId={initialPlanId} onOpenSession={onOpenSession} onOpenRoom={onOpenRoom} />
+					</PlansClientContext.Provider>
+				</CrewClientContext.Provider>
 			</QueryClientProvider>
 		</I18nextProvider>,
 	);
-	return { fake, onOpenSession, onOpenRoom };
+	return { fake, approvePlan, onOpenSession, onOpenRoom };
 }
 
 describe("PlanStates", () => {

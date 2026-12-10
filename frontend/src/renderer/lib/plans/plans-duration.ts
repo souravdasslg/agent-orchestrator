@@ -1,17 +1,12 @@
-// Fork addition (Plans). Compact duration and clock formatters matching the
-// Plans boards (e.g. "48s", "2m 10s", "1h 12m", "—", "14:25", "14:30:23").
+// Fork addition (Plans). Compact duration and clock formatters delegating
+// shared duration/age formatting to lib/format-time.ts while keeping the
+// "2m 05s" board format.
+
+import { formatDurationCompact, formatTimeTerse } from "../format-time";
 
 export function formatPlanDurationMs(ms: number): string {
 	if (!Number.isFinite(ms) || ms < 0) return "—";
-	const totalSec = Math.floor(ms / 1000);
-	if (totalSec < 60) return `${totalSec}s`;
-	const hours = Math.floor(totalSec / 3600);
-	const mins = Math.floor((totalSec % 3600) / 60);
-	const secs = totalSec % 60;
-	if (hours > 0) {
-		return mins > 0 ? `${hours}h ${String(mins).padStart(2, "0")}m` : `${hours}h`;
-	}
-	return `${mins}m ${String(secs).padStart(2, "0")}s`;
+	return formatDurationCompact(ms);
 }
 
 export function formatStepDuration(
@@ -45,35 +40,26 @@ export function stepDurationSeconds(
 	return Math.max(1, Math.floor((end - start) / 1000));
 }
 
-export function formatClockHHMM(iso?: string | null): string {
+export function formatClock(iso?: string | null, withSeconds = false): string {
 	if (!iso) return "";
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return "";
 	const hh = String(d.getHours()).padStart(2, "0");
 	const mm = String(d.getMinutes()).padStart(2, "0");
-	return `${hh}:${mm}`;
-}
-
-export function formatClockHHMMSS(iso?: string | null): string {
-	if (!iso) return "";
-	const d = new Date(iso);
-	if (Number.isNaN(d.getTime())) return "";
-	const hh = String(d.getHours()).padStart(2, "0");
-	const mm = String(d.getMinutes()).padStart(2, "0");
+	if (!withSeconds) return `${hh}:${mm}`;
 	const ss = String(d.getSeconds()).padStart(2, "0");
 	return `${hh}:${mm}:${ss}`;
 }
 
+export function formatClockHHMM(iso?: string | null): string {
+	return formatClock(iso, false);
+}
+
+export function formatClockHHMMSS(iso?: string | null): string {
+	return formatClock(iso, true);
+}
+
 export function formatShortAge(iso?: string | null, nowMs = Date.now()): string {
 	if (!iso) return "";
-	const ts = Date.parse(iso);
-	if (!Number.isFinite(ts)) return "";
-	const sec = Math.max(0, Math.floor((nowMs - ts) / 1000));
-	if (sec < 60) return `${sec}s`;
-	const min = Math.floor(sec / 60);
-	if (min < 60) return `${min}m`;
-	const hr = Math.floor(min / 60);
-	if (hr < 24) return `${hr}h`;
-	const days = Math.floor(hr / 24);
-	return `${days}d`;
+	return formatTimeTerse(iso, nowMs);
 }

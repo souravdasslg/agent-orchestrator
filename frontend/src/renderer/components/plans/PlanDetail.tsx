@@ -1,7 +1,7 @@
 // Fork addition (Plans). Right 330px detail panel for the picked step or stage item.
 
 import type { TFunction } from "i18next";
-import { Clapperboard, Columns3, MessageSquare, Users } from "lucide-react";
+import { Clapperboard, Columns3, MessageSquare, Users } from "../app-icons";
 import { useTranslation } from "react-i18next";
 import { formatClockHHMM, formatClockHHMMSS, formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanDetail as PlanDetailModel, PlanRevisionSummary, PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";

@@ -219,4 +219,39 @@ describe("registerPlansWindow", () => {
 		await expect(guard.invoke("clipboard:writeText", "secret")).rejects.toThrow();
 		expect(() => guard.on("studio:changed", () => {})).toThrow();
 	});
+
+	it("does not call focusMainWindow on dockBack or openTarget when the main shell is already gone", async () => {
+		const mainWin = new FakeWindow(1);
+		const mainShell = mainWin.webContents;
+		let mainShellOpen = true;
+		const focusMainWindow = vi.fn();
+		const created: FakeWindow[] = [];
+		electron.create = () => {
+			const w = new FakeWindow(30 + created.length);
+			created.push(w);
+			return w;
+		};
+
+		const ctrl = registerPlansWindow({
+			ipcMain: { handle: () => {} },
+			preload: "/tmp/plans-preload.js",
+			rendererUrl: () => "http://127.0.0.1:5207/index.html",
+			stateDir,
+			displays: () => [{ workArea: { x: 0, y: 0, width: 1440, height: 900 } }],
+			isDev: true,
+			backgroundColor: "#141413",
+			mainWindow: () => mainWin as never,
+			mainShell: () => (mainShellOpen ? (mainShell as never) : null),
+			focusMainWindow,
+			isTrustedShell: () => true,
+			shells: () => (mainShellOpen ? [mainShell as never] : []),
+			platform: "darwin",
+		});
+
+		ctrl.popOut("session.s1");
+		mainShellOpen = false;
+		ctrl.openTarget({ kind: "board", projectId: "ao-demo" });
+		await ctrl.dockBack("session.s1");
+		expect(focusMainWindow).not.toHaveBeenCalled();
+	});
 });

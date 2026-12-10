@@ -1,46 +1,28 @@
 // Fork addition (Plans). Shared icons, status glyphs, source pills, mini bar,
-// and visibility-aware 1-second live clock hook.
+// and shared clock hook built on app-icons and SessionMarkerGlyph.
 
 import type { TFunction } from "i18next";
-import { useEffect, useState } from "react";
-import { Bot, Check, FileText, LoaderCircle, Pencil, Terminal, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Bot, Check, FileText, Pencil, Terminal, Users } from "../app-icons";
+import { SESSION_MARKER_ICONS, SessionActivityGlyph } from "../SessionMarkerGlyph";
+import { useClockNowMs } from "../../lib/format-time";
 import type { PlanSource, PlanState, PlanStepStatus, PlanSummary } from "../../lib/plans/plans-types";
 import { CrewFace } from "../crew/CrewFace";
 
-/** Ticks once per second ONLY while enabled and the page is visible. */
+/** Shared module-level 1s clock (pauses automatically when hidden or disabled). */
 export function useVisibleNowMs(enabled: boolean): number {
-	const [nowMs, setNowMs] = useState(() => Date.now());
-
-	useEffect(() => {
-		if (!enabled) return;
-		const tick = () => {
-			if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-			setNowMs(Date.now());
-		};
-		const id = window.setInterval(tick, 1000);
-		const onVis = () => {
-			if (document.visibilityState === "visible") setNowMs(Date.now());
-		};
-		document.addEventListener("visibilitychange", onVis);
-		return () => {
-			window.clearInterval(id);
-			document.removeEventListener("visibilitychange", onVis);
-		};
-	}, [enabled]);
-
-	return nowMs;
+	return useClockNowMs(enabled, 1_000);
 }
 
-export function PlanSpinner({ size = 14, strokeWidth = 2.4 }: { size?: number; strokeWidth?: number }) {
+export function PlanSpinner({ size = 14 }: { size?: number; strokeWidth?: number }) {
 	return (
-		<LoaderCircle
+		<span
+			className="inline-flex shrink-0 items-center justify-center"
+			style={{ width: size, height: size }}
 			aria-hidden="true"
-			size={size}
-			strokeWidth={strokeWidth}
-			className="plans-spin shrink-0"
-			style={{ color: "var(--plans-working)" }}
-		/>
+		>
+			<SessionActivityGlyph state="working" />
+		</span>
 	);
 }
 
@@ -55,11 +37,8 @@ export function PlanDoneCircle({ size = "md" }: { size?: "sm" | "md" }) {
 
 export function PlanStateGlyph({ source, state, total }: { source: PlanSource; state: PlanState; total?: number }) {
 	if (state === "waiting" || (state === "idle" && source === "session" && (total ?? 0) > 0)) {
-		return (
-			<span className="plans-qm" aria-hidden="true">
-				?
-			</span>
-		);
+		const { Icon: InputIcon, tone } = SESSION_MARKER_ICONS.input;
+		return <InputIcon aria-hidden="true" className={`size-3.5 shrink-0 ${tone}`} />;
 	}
 	if (state === "finished") {
 		return <Check aria-hidden="true" size={14} strokeWidth={2.4} style={{ color: "var(--plans-text-muted)" }} />;
