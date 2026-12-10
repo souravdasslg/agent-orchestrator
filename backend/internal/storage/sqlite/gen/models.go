@@ -534,6 +534,8 @@ type CrewJob struct {
 	PRURL          string
 	PRNumber       int64
 	PlanSplitsJson string
+	TitleSource    string
+	ArchivedAt     sql.NullString
 }
 
 type CrewJobSeat struct {

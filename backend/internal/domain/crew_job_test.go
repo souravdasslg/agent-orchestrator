@@ -92,3 +92,34 @@ func TestValidateCrewPlanTaskAndWait(t *testing.T) {
 		t.Fatalf("valid pen wait failed: %v", err)
 	}
 }
+
+func TestValidateCrewJobTitleAndArchive(t *testing.T) {
+	got, err := ValidateCrewJobTitle("  Editor dark mode  ")
+	if err != nil || got != "Editor dark mode" {
+		t.Fatalf("ValidateCrewJobTitle trim = %q, %v", got, err)
+	}
+	if _, err := ValidateCrewJobTitle("   "); err == nil {
+		t.Fatal("blank title should fail")
+	}
+	exact80 := ""
+	for range MaxCrewJobTitleLength {
+		exact80 += "é"
+	}
+	if got, err := ValidateCrewJobTitle(exact80); err != nil || got != exact80 {
+		t.Fatalf("80-rune title failed: %v", err)
+	}
+	if _, err := ValidateCrewJobTitle(exact80 + "!"); err == nil {
+		t.Fatal("81-rune title should fail")
+	}
+
+	for _, open := range []CrewJobPhase{CrewJobPhasePlanning, CrewJobPhaseAwaitingApproval, CrewJobPhaseRunning} {
+		if CanArchiveCrewJob(open) {
+			t.Errorf("CanArchiveCrewJob(%s) = true, want false", open)
+		}
+	}
+	for _, closed := range []CrewJobPhase{CrewJobPhaseDone, CrewJobPhaseCancelled} {
+		if !CanArchiveCrewJob(closed) {
+			t.Errorf("CanArchiveCrewJob(%s) = false, want true", closed)
+		}
+	}
+}

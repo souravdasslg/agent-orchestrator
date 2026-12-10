@@ -165,3 +165,122 @@ func TestCrewJobsRoomTasksAndCDC(t *testing.T) {
 		t.Fatalf("crew_updated CDC events = %d, want at least %d", crewEvents, n)
 	}
 }
+
+func TestCrewJobTitleSourceAndArchive(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	seedProject(t, s, "mer")
+
+	now := time.Date(2026, 12, 10, 7, 0, 0, 0, time.UTC)
+	if err := s.CreateCrewJob(ctx, domain.CrewJob{
+		ID:        "job-default",
+		ProjectID: "mer",
+		Title:     "First line fallback",
+		InputText: "First line fallback",
+		Phase:     domain.CrewJobPhasePlanning,
+		Branch:    "crew/first-line-fallback",
+		CreatedAt: now,
+		UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gotDefault, found, err := s.GetCrewJob(ctx, "job-default")
+	if err != nil || !found {
+		t.Fatalf("GetCrewJob default = %v, %v", found, err)
+	}
+	if gotDefault.TitleSource != domain.CrewJobTitleInput || gotDefault.ArchivedAt != nil {
+		t.Fatalf("default titleSource=%q archivedAt=%v, want input/nil", gotDefault.TitleSource, gotDefault.ArchivedAt)
+	}
+
+	if err := s.CreateCrewJob(ctx, domain.CrewJob{
+		ID:          "job-named",
+		ProjectID:   "mer",
+		Title:       "hey captain, login flickers",
+		TitleSource: domain.CrewJobTitlePending,
+		InputText:   "hey captain, login flickers",
+		Phase:       domain.CrewJobPhaseDone,
+		Branch:      "crew/login-flickers",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TitleSource != domain.CrewJobTitlePending {
+		t.Fatalf("initial titleSource = %q, want pending", got.TitleSource)
+	}
+
+	baseSeq, err := s.LatestSeq(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	applied, err := s.ApplyCrewJobGeneratedTitle(ctx, "job-named", "Fix Safari login flicker", domain.CrewJobTitleNamed, now.Add(time.Minute))
+	if err != nil || !applied {
+		t.Fatalf("ApplyCrewJobGeneratedTitle = %v, %v, want true", applied, err)
+	}
+	got, _, err = s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Fix Safari login flicker" || got.TitleSource != domain.CrewJobTitleNamed {
+		t.Fatalf("after generated title = %q (%q)", got.Title, got.TitleSource)
+	}
+
+	// User rename wins and cannot be overwritten by a late naming result.
+	if err := s.UpdateCrewJobTitle(ctx, "job-named", "Safari login flash", domain.CrewJobTitleUser, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	applied, err = s.ApplyCrewJobGeneratedTitle(ctx, "job-named", "Late generated title", domain.CrewJobTitleNamed, now.Add(3*time.Minute))
+	if err != nil || applied {
+		t.Fatalf("ApplyCrewJobGeneratedTitle after user rename = %v, %v, want false", applied, err)
+	}
+	got, _, err = s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Safari login flash" || got.TitleSource != domain.CrewJobTitleUser {
+		t.Fatalf("after late naming = %q (%q), want user title", got.Title, got.TitleSource)
+	}
+
+	// Archive and unarchive persist archived_at and emit crew_updated CDC.
+	archivedAt := now.Add(4 * time.Minute)
+	if err := s.UpdateCrewJobArchivedAt(ctx, "job-named", &archivedAt, archivedAt); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ArchivedAt == nil || !got.ArchivedAt.Equal(archivedAt) {
+		t.Fatalf("archivedAt = %v, want %v", got.ArchivedAt, archivedAt)
+	}
+
+	if err := s.UpdateCrewJobArchivedAt(ctx, "job-named", nil, now.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err = s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ArchivedAt != nil {
+		t.Fatalf("archivedAt after unarchive = %v, want nil", got.ArchivedAt)
+	}
+
+	events, err := s.EventsAfter(ctx, baseSeq, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crewUpdates := 0
+	for _, ev := range events {
+		if ev.Type == cdc.EventCrewUpdated && ev.ProjectID == "mer" {
+			crewUpdates++
+		}
+	}
+	if crewUpdates < 4 {
+		t.Fatalf("crew_updated events after title/archive updates = %d, want >= 4", crewUpdates)
+	}
+}
