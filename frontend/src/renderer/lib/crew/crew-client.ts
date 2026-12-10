@@ -40,7 +40,11 @@ export interface CrewJobsClient {
 	listJobs(projectId: string): Promise<CrewJob[]>;
 	/** The room's messages after a sequence, oldest first. */
 	getRoom(jobId: string, afterSequence?: number): Promise<CrewRoomMessage[]>;
-	createJob(projectId: string, text: string): Promise<CrewJob>;
+	createJob(projectId: string, text: string, mentions?: readonly string[]): Promise<CrewJob>;
+	/** Renames a job (user only). */
+	renameJob?(jobId: string, title: string): Promise<CrewJob>;
+	/** Archives or unarchives a closed job (user only). */
+	archiveJob?(jobId: string, archived?: boolean): Promise<CrewJob>;
 	/** Only the user can approve a plan; a message from an agent never does. */
 	approvePlan(jobId: string): Promise<CrewJob>;
 	/** The user's post; mentions are the member ids its @ chips name (typed @names count too). */
@@ -123,11 +127,14 @@ export const previewCrewClient: CrewClient = {
 		listJobs: async (...args) => (await loadPreviewFake()).listJobs(...args),
 		getRoom: async (...args) => (await loadPreviewFake()).getRoom(...args),
 		createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
+		renameJob: async (...args) => (await loadPreviewFake()).renameJob!(...args),
+		archiveJob: async (...args) => (await loadPreviewFake()).archiveJob!(...args),
 		approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
 		post: async (...args) => (await loadPreviewFake()).post(...args),
 		cancel: async (...args) => (await loadPreviewFake()).cancel!(...args),
 		callMember: async (...args) => (await loadPreviewFake()).callMember!(...args),
 		handoff: async (...args) => (await loadPreviewFake()).handoff!(...args),
+		getSessionSeat: async (...args) => (await loadPreviewFake()).getSessionSeat!(...args),
 	},
 	records: {
 		listRecords: async (...args) => (await loadPreviewFake()).records!.listRecords(...args),

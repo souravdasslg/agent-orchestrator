@@ -209,22 +209,29 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		setSeat(state, next.memberId, { state: "working", doing: next.doing });
 	}
 
-	function startJob(projectId: string, text: string): JobState {
+	function startJob(projectId: string, text: string, mentionIds: readonly string[] = []): JobState {
 		const crew = crewFor(projectId);
 		const captain = captainOf(crew);
 		const created = stamp();
 		const calls = callsFor(text, crew);
-		const title = titleFrom(text);
+		const shortTitle = titleFrom(text);
+		const resolvedMentions = [
+			...new Set([
+				...mentionIds.filter((id) => crew.some((m) => m.id === id)),
+				...mentionsIn(text, crew),
+			]),
+		];
 		const state: JobState = {
 			job: {
 				id: newId("job"),
 				projectId,
-				title,
+				title: shortTitle,
+				titleSource: "pending",
 				input: { text, links: linksIn(text) },
 				phase: "planning",
 				seats: [],
 				tasks: [],
-				branch: branchFor(title),
+				branch: branchFor(shortTitle),
 				latestSequence: 0,
 				createdAt: created,
 				updatedAt: created,
@@ -235,13 +242,17 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			waitingForPen: [],
 		};
 		jobs.set(state.job.id, state);
-		post(state, { kind: "user" }, "post", text);
+		post(state, { kind: "user" }, "post", text, { mentions: resolvedMentions });
+		const taggedMembers = resolvedMentions
+			.map((id) => crew.find((m) => m.id === id))
+			.filter((m): m is CrewMember => Boolean(m && m.id !== captain?.id));
 		const called = calls.map((call) => call.member);
 		const byLink = calls.filter((call) => call.link).map((call) => call.member);
 		const added = [
 			...called.filter((member) => !byLink.includes(member)),
 			...crew.filter((member) => PLAN_ADDS.includes(member.id) && !called.includes(member)),
 		];
+		const seatedMembers = [...new Set([...taggedMembers, ...byLink, ...added])];
 		if (captain) {
 			setSeat(state, captain.id, { state: "working", doing: "Reading the request" });
 			const linkName = calls.some((call) => call.link?.kind === "figma") ? "The Figma link" : "The link";
@@ -250,10 +261,10 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 				added.length > 0 ? `${byLink.length > 0 ? "and " : ""}I'm adding the ${joinNames(added.map((member) => member.name))}` : "",
 			].filter(Boolean);
 			post(state, { kind: "member", memberId: captain.id }, "post", parts.length > 0 ? `Reading the request. ${parts.join(", ")}.` : "Reading the request.", {
-				mentions: [...byLink, ...added].map((member) => member.id),
+				mentions: seatedMembers.map((member) => member.id),
 			});
 		}
-		for (const member of [...byLink, ...added]) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES, waiting: { kind: "start" } });
+		for (const member of seatedMembers) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES, waiting: { kind: "start" } });
 		// Only the members the plan calls get a seat, as on the floor boards. The Reviewer is called at the end, on one job
 		// at a time: a second job while it waits on another goes without it (the boards' Export CSV).
 		const reviewer = crew.find((member) => member.id === CALLED_LAST);
@@ -262,8 +273,16 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		return state;
 	}
 
+	function settleGeneratedTitle(state: JobState) {
+		if (state.job.titleSource === "user" || state.job.titleSource === "named") return;
+		state.job.title = shortTitleFrom(state.job.input.text);
+		state.job.titleSource = "named";
+		state.job.updatedAt = stamp();
+	}
+
 	/** The Captain writes the whole plan into its message, as an agent would; the job keeps the steps for the screens that list them. */
 	function proposePlan(state: JobState) {
+		settleGeneratedTitle(state);
 		const captain = captainOf(crewFor(state.job.projectId));
 		state.job.plan = { ...SAMPLE_PLAN, steps: [...SAMPLE_PLAN.steps] };
 		state.job.phase = "awaiting_approval";
@@ -335,6 +354,10 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			return;
 		}
 		if (state.job.phase === "planning") {
+			if (state.job.titleSource === "pending") {
+				settleGeneratedTitle(state);
+				return;
+			}
 			proposePlan(state);
 			return;
 		}
@@ -647,13 +670,42 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
 			return structuredClone(state.messages.filter((message) => message.sequence > afterSequence));
 		},
-		async createJob(projectId, text) {
+		async createJob(projectId, text, mentions) {
 			const trimmed = text.trim();
 			if (!trimmed) throw new AoError("CREW_JOB_REQUEST_EMPTY", "A crew job needs a request");
 			seed(projectId);
-			const state = startJob(projectId, trimmed);
+			const state = startJob(projectId, trimmed, mentions);
 			wake();
 			return structuredClone(state.job);
+		},
+		async renameJob(jobId, title) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			const trimmed = title.trim();
+			if (!trimmed || trimmed.length > 80) throw new AoError("CREW_JOB_TITLE_INVALID", "Job title must be 1 to 80 characters");
+			state.job.title = trimmed;
+			state.job.titleSource = "user";
+			state.job.updatedAt = stamp();
+			return structuredClone(state.job);
+		},
+		async archiveJob(jobId, archived = true) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			if (archived && isOpenJob(state.job)) {
+				throw new AoError("CREW_JOB_OPEN", "Only done or cancelled crew jobs can be archived");
+			}
+			state.job.archivedAt = archived ? stamp() : undefined;
+			state.job.updatedAt = stamp();
+			return structuredClone(state.job);
+		},
+		async getSessionSeat(sessionId) {
+			for (const state of jobs.values()) {
+				const found = state.job.seats.find((s) => s.sessionId === sessionId);
+				if (found) {
+					return { projectId: state.job.projectId, jobId: state.job.id, memberId: found.memberId };
+				}
+			}
+			return null;
 		},
 		async approvePlan(jobId) {
 			const state = jobs.get(jobId);
@@ -772,6 +824,18 @@ function titleFrom(text: string): string {
 	const sentence = firstLine.split(/(?<=[.!?])\s/)[0].replace(/[.:,;!?]+$/, "").trim();
 	const title = sentence || text.trim();
 	return title.length > 60 ? `${title.slice(0, 57).trimEnd()}…` : title;
+}
+
+/** Short automatic title generated after the first planning beat in the sample engine. */
+function shortTitleFrom(text: string): string {
+	const cleaned = titleFrom(text)
+		.replace(/^hey\s+captain[,:\s-]+/i, "")
+		.replace(/@[a-z0-9_-]+/gi, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	if (!cleaned) return titleFrom(text);
+	const cap = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+	return cap.length > 48 ? `${cap.slice(0, 47).trimEnd()}…` : cap;
 }
 
 const BRANCH_SKIP = new Set(["the", "for", "and", "add", "with", "from", "into"]);

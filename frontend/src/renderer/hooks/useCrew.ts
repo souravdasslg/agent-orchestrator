@@ -173,7 +173,29 @@ function jobsOf(client: CrewClient): CrewJobsClient {
 }
 
 export function useCreateCrewJob(projectId: string) {
-	return useCrewAction((client, text: string) => jobsOf(client).createJob(projectId, text), ["jobs", "status"]);
+	return useCrewAction(
+		(client, input: string | { text: string; mentions?: readonly string[] }) => {
+			if (typeof input === "string") return jobsOf(client).createJob(projectId, input);
+			return jobsOf(client).createJob(projectId, input.text, input.mentions);
+		},
+		["jobs", "status"],
+	);
+}
+
+export function useRenameCrewJob() {
+	return useCrewAction((client, input: { jobId: string; title: string }) => {
+		const jobs = jobsOf(client);
+		if (!jobs.renameJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not rename jobs");
+		return jobs.renameJob(input.jobId, input.title);
+	}, ["jobs", "status"]);
+}
+
+export function useArchiveCrewJob() {
+	return useCrewAction((client, input: { jobId: string; archived?: boolean }) => {
+		const jobs = jobsOf(client);
+		if (!jobs.archiveJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not archive jobs");
+		return jobs.archiveJob(input.jobId, input.archived ?? true);
+	}, ["jobs", "status"]);
 }
 
 export function useApproveCrewPlan() {

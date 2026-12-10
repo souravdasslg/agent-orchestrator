@@ -6,6 +6,7 @@ import { CrewClientContext } from "../lib/crew/crew-client";
 import { createCrewFake } from "../lib/crew/crew-fake";
 import {
 	useApproveCrewPlan,
+	useArchiveCrewJob,
 	useCopyCrew,
 	useCreateCrewJob,
 	useCreateCrewMemory,
@@ -21,6 +22,7 @@ import {
 	useCrewStatus,
 	useDeleteCrewMemory,
 	usePostToCrewRoom,
+	useRenameCrewJob,
 	useSaveCrewProfile,
 	useUpdateCrewMemory,
 } from "./useCrew";
@@ -164,5 +166,36 @@ describe("crew hooks", () => {
 			const res = await result.current.copy.mutateAsync({ fromProjectId: PROJECT, parts: ["rules"] });
 			expect(res.profile.instructions).toBe("Use pnpm");
 		});
+	});
+
+	it("creates a job with mentions, renames it, and archives it once closed", async () => {
+		const { fake, wrapper } = setup();
+		const { result } = renderHook(
+			() => ({
+				jobs: useCrewJobs(PROJECT),
+				create: useCreateCrewJob(PROJECT),
+				rename: useRenameCrewJob(),
+				archive: useArchiveCrewJob(),
+			}),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.jobs.data).toEqual([]));
+		let jobId = "";
+		await act(async () => {
+			const created = await result.current.create.mutateAsync({ text: "Dark mode", mentions: ["qa"] });
+			jobId = created.id;
+		});
+		await waitFor(() => expect(result.current.jobs.data?.[0]?.seats.some((s) => s.memberId === "qa")).toBe(true));
+
+		await act(async () => {
+			await result.current.rename.mutateAsync({ jobId, title: "Editor dark mode" });
+		});
+		await waitFor(() => expect(result.current.jobs.data?.[0]?.title).toBe("Editor dark mode"));
+
+		fake.cancelJob(jobId);
+		await act(async () => {
+			await result.current.archive.mutateAsync({ jobId, archived: true });
+		});
+		await waitFor(() => expect(result.current.jobs.data?.[0]?.archivedAt).toBeTruthy());
 	});
 });

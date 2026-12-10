@@ -238,4 +238,58 @@ describe("crew fake engine", () => {
 		expect(reviewerSeat?.standby).toBe(false);
 		expect(reviewerSeat?.state).toBe("working");
 	});
+
+	it("names new jobs after a step, keeps user renames, archives closed jobs only, seats mentions active, and matches schema.ts", async () => {
+		const engine = fake("empty");
+		const created = await engine.createJob(PROJECT, "hey captain, dark mode for the editor @Reviewer", ["qa", "unknown"]);
+		expect(created.titleSource).toBe("pending");
+		expect(created.archivedAt).toBeUndefined();
+		expect(seat(created, "qa")?.standby).toBeFalsy();
+		expect(seat(created, "reviewer")?.standby).toBeFalsy();
+		const room = await engine.getRoom(created.id);
+		expect(room[0]?.mentions).toEqual(["qa", "reviewer"]);
+
+		// Schema.ts contract check on the job shape.
+		const contractView: components["schemas"]["ControllersCrewJobView"] = {
+			...created,
+			titleSource: created.titleSource ?? "input",
+			seats: created.seats.map((s) => ({ ...s, state: s.state })),
+		};
+		expect(contractView.titleSource).toBe("pending");
+
+		// Archive refused while open.
+		await expect(engine.archiveJob!(created.id, true)).rejects.toMatchObject({ code: "CREW_JOB_OPEN" });
+
+		// Step 1 arrives with short generated name (branch stays).
+		const origBranch = created.branch;
+		engine.step(1);
+		const named = (await engine.listJobs(PROJECT))[0];
+		expect(named.titleSource).toBe("named");
+		expect(named.branch).toBe(origBranch);
+
+		// User rename overrides and is never overwritten by a later naming step.
+		const second = await engine.createJob(PROJECT, "Fix safari flicker");
+		await engine.renameJob!(second.id, "  Safari flash fix  ");
+		engine.step(2);
+		const secondAfter = (await engine.listJobs(PROJECT)).find((j) => j.id === second.id)!;
+		expect(secondAfter.title).toBe("Safari flash fix");
+		expect(secondAfter.titleSource).toBe("user");
+
+		// Archive and unarchive succeed once closed.
+		engine.cancelJob(created.id);
+		const archived = await engine.archiveJob!(created.id, true);
+		expect(archived.archivedAt).toBeTruthy();
+		const unarchived = await engine.archiveJob!(created.id, false);
+		expect(unarchived.archivedAt).toBeUndefined();
+
+		// Session seat lookup works in the sample engine.
+		const qaSessionId = seat(created, "qa")?.sessionId;
+		expect(qaSessionId).toBeTruthy();
+		await expect(engine.getSessionSeat!(qaSessionId!)).resolves.toEqual({
+			projectId: PROJECT,
+			jobId: created.id,
+			memberId: "qa",
+		});
+		await expect(engine.getSessionSeat!("no-such-session")).resolves.toBeNull();
+	});
 });
