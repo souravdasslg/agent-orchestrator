@@ -38,18 +38,21 @@ function useCrewExpandMap(): Readonly<Record<string, boolean>> {
 	);
 }
 
-function useActiveCrewRoom(projectId: string): { onRoom: boolean; jobId: string | null } {
+function useActiveCrewRoom(projectId: string): { onRoom: boolean; jobId: string | null; routeSessionId: string | null } {
 	return useRouterState({
 		select: (state) => {
-			const onRoom = state.location.pathname === `/projects/${projectId}/crew`;
-			if (!onRoom) return { onRoom: false, jobId: null };
+			const pathname = state.location.pathname;
+			const sessionPrefix = `/projects/${projectId}/sessions/`;
+			const routeSessionId = pathname.startsWith(sessionPrefix) ? pathname.slice(sessionPrefix.length).split("/")[0] || null : null;
+			const onRoom = pathname === `/projects/${projectId}/crew`;
+			if (!onRoom) return { onRoom: false, jobId: null, routeSessionId };
 			const search = state.location.search as { job?: unknown } | undefined;
 			if (search && typeof search.job === "string" && search.job) {
-				return { onRoom: true, jobId: search.job };
+				return { onRoom: true, jobId: search.job, routeSessionId };
 			}
 			const raw = typeof state.location.searchStr === "string" ? state.location.searchStr : "";
 			const parsed = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw).get("job");
-			return { onRoom: true, jobId: parsed };
+			return { onRoom: true, jobId: parsed, routeSessionId };
 		},
 	});
 }
@@ -119,6 +122,7 @@ export function CrewJobRow({
 	const navigate = useNavigate();
 	const expandMap = useCrewExpandMap();
 	const roomRoute = useActiveCrewRoom(job.projectId);
+	const effectiveActiveSessionId = activeSessionId ?? roomRoute.routeSessionId ?? undefined;
 	const renameJob = useRenameCrewJob();
 	const archiveJob = useArchiveCrewJob();
 	const showGlobalToast = useUiStore((s) => s.showGlobalToast);
@@ -308,7 +312,7 @@ export function CrewJobRow({
 						const hasSession = Boolean(seat.sessionId && !seat.standby);
 						const liveSession = hasSession && seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
 						const visualState = deriveMemberSidebarState(job, seat, liveSession);
-						const memberActive = Boolean(hasSession && activeSessionId && seat.sessionId === activeSessionId);
+						const memberActive = Boolean(hasSession && effectiveActiveSessionId && seat.sessionId === effectiveActiveSessionId);
 						const dimmed = visualState === "idle" || visualState === "standby";
 
 						const handleMemberClick = () => {
