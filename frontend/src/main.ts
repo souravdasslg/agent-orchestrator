@@ -2,6 +2,7 @@ import { desktopPostHogEnabled } from "./main/posthog-policy";
 import { parseSharedArtifactLink } from "../../packages/shared/artifacts/shared-artifact-link";
 import { openSharedArtifact, SHARED_ARTIFACT_VIEWER_ORIGINS } from "./main/shared-artifact-window";
 import { registerStudioWindow } from "./main/studio-window"; // Fork addition (Crew)
+import { registerPlansWindow } from "./main/plans-window"; // Fork addition (Plans)
 import { crewApprovalDaemonEnv, registerCrewApproval } from "./main/crew-approval"; // Fork addition (Crew)
 import { installDevRendererFraming } from "./main/dev-frame-ancestors";
 import type { SideCloseRequest, SideCloseState } from "./shared/side-close";
@@ -4606,7 +4607,8 @@ registerAgentLoginIpc({
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
 const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
-const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
+const plansWindow = registerPlansWindow({ ipcMain, preload: path.join(__dirname, "plans-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "plans"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Plans): the Plans pop-out window.
+const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender) || plansWindow.isPlansWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
 // is unavailable to the sandboxed renderer on macOS — see webUtils.getPathForFile
