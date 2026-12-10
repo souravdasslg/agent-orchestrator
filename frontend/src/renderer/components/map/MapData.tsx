@@ -219,18 +219,12 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 					) : null,
 				)}
 
-				<footer className="map-status">
+				<footer className="map-status" style={{ whiteSpace: "nowrap" }}>
 					<span>
 						{t("map.overview.factsFrom")} <b>{branchRef}</b>
 					</span>
 					<span className="map-num">
-						<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-					</span>
-					<span className="map-num">
-						<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-					</span>
-					<span className="map-num">
-						<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
+						<b>{tables.length.toLocaleString()}</b> {t("map.data.tables").toLowerCase()}
 					</span>
 					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
 					<span className="map-sp" />

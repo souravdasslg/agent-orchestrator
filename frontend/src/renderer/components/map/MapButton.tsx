@@ -1,16 +1,16 @@
-// Fork addition (Map). The board's Map button beside Studio, behind the same
-// whenCrew hook as useStudioButton.
+// Fork addition (Map). The board's Map button beside Studio for local projects.
 import { useNavigate } from "@tanstack/react-router";
 import { Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { crewAvailable, whenCrew } from "../../lib/crew/crew-scope";
+import { crewAvailable } from "../../lib/crew/crew-scope";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
 import type { WorkspaceSummary } from "../../types/workspace";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
-function useMapButtonLive(
+/** The board's Map button; shown for local repository projects. */
+export function useMapButton(
 	projectId: string | undefined,
 	hostId: string | undefined,
 	workspace: WorkspaceSummary | undefined,
@@ -57,6 +57,3 @@ function useMapButtonLive(
 		</Tooltip>
 	);
 }
-
-/** The board's Map button; nothing where crews are off or the project is remote/cloud. */
-export const useMapButton: typeof useMapButtonLive = whenCrew(useMapButtonLive, () => null);

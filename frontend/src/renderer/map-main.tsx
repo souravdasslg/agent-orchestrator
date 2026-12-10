@@ -15,7 +15,7 @@ import { mapBridge } from "./lib/map/map-window";
 import { readStoredNewDesktopUi } from "./lib/new-desktop-ui";
 import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
 import { useLocaleStore } from "./stores/locale-store";
-import { mapProjectFromHash, mapWindowHash } from "../shared/map-window";
+import { mapHashQuery, mapProjectFromHash, mapWindowHash } from "../shared/map-window";
 
 const DAEMON_STATUS_POLL_MS = 5_000;
 
@@ -40,17 +40,24 @@ function subscribeHash(listener: () => void) {
 	return () => window.removeEventListener("hashchange", listener);
 }
 
-const readProject = () => mapProjectFromHash(window.location.hash);
+const readHash = () => window.location.hash;
 
 function MapPopoutWindow() {
-	const projectId = useSyncExternalStore(subscribeHash, readProject);
+	const hash = useSyncExternalStore(subscribeHash, readHash);
+	const projectId = mapProjectFromHash(hash);
 	const bridge = mapBridge();
 	if (!projectId) return null;
+	const params = mapHashQuery(hash);
+	const rawTab = params.get("tab");
+	const initialTab = rawTab === "overview" || rawTab === "trace" || rawTab === "data" || rawTab === "changes" ? rawTab : undefined;
+	const initialCrewJobId = params.get("job") || undefined;
 	return (
 		<MapShell
-			key={projectId}
+			key={`${projectId}:${initialTab ?? ""}:${initialCrewJobId ?? ""}`}
 			projectId={projectId}
 			mode="window"
+			initialTab={initialTab}
+			initialCrewJobId={initialCrewJobId}
 			onOpenRoom={(jobId) => {
 				if (bridge) void bridge.openRoom(jobId ? { projectId, jobId } : { projectId });
 			}}

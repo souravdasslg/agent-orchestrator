@@ -473,10 +473,13 @@ func downstreamScore(n NodeRecord, hops int) int {
 	score := lane * 100
 	if n.Kind == NodeKindQuery {
 		score += 40
+		if strings.Contains(n.MetaJSON, `"isWrite":true`) {
+			score += 25
+		}
 	} else if n.Kind == NodeKindTable {
 		score += 20
 	}
-	return score + hops
+	return score - hops
 }
 
 func traceLaneForNode(n NodeRecord) string {

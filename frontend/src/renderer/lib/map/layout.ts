@@ -106,15 +106,30 @@ export function computeOverviewLayout(
 
 	sortedLayers.forEach((layer, idx) => {
 		const bandTop = BAND_TOP_START + idx * BAND_STEP;
-		const layerGroups = [...(groupsByLayer.get(layer.id) ?? [])].sort((a, b) => b.lines - a.lines);
-		const subtitleNames = layerGroups.slice(0, 3).map((g) => g.label);
-		const extra = layerGroups.length > 3 ? ` + ${layerGroups.length - 3}` : "";
+		const allLayerGroups = [...(groupsByLayer.get(layer.id) ?? [])].sort((a, b) => b.lines - a.lines);
+		const subtitleNames = allLayerGroups.slice(0, 3).map((g) => g.label);
+		const extra = allLayerGroups.length > 3 ? ` + ${allLayerGroups.length - 3}` : "";
 		bands.push({
 			layer,
 			top: bandTop,
 			height: BAND_HEIGHT,
 			subtitle: subtitleNames.join(", ") + extra,
 		});
+
+		// Cap visible blocks per band at 6 largest (always keeping selectedGroupId if in this band)
+		// so wide monorepos never overflow the band horizontally.
+		const MAX_BLOCKS_PER_BAND = 6;
+		const layerGroups = allLayerGroups.slice(0, MAX_BLOCKS_PER_BAND);
+		if (
+			selectedGroupId &&
+			!layerGroups.some((g) => g.id === selectedGroupId) &&
+			allLayerGroups.some((g) => g.id === selectedGroupId)
+		) {
+			const sel = allLayerGroups.find((g) => g.id === selectedGroupId);
+			if (sel) {
+				layerGroups[layerGroups.length - 1] = sel;
+			}
+		}
 
 		let cursorX = BLOCK_LEFT_START;
 		const color = layer.color || layerColor(layer.id);
@@ -167,8 +182,8 @@ export function computeOverviewLayout(
 			const y2 = to.top + to.height;
 			const midY = (y1 + y2) / 2;
 			d = `M${x1} ${y1} C${x1} ${midY} ${x2} ${midY} ${x2} ${y2}`;
-			badgeX = Math.min(x1, x2) - 22;
-			badgeY = y2 + 12;
+			badgeX = x2;
+			badgeY = y2 + 14;
 		} else {
 			const x1 = from.cx;
 			const y1 = from.top + from.height;
@@ -279,7 +294,15 @@ export function computeHoloLayout(
 			selected: layerSelected,
 		});
 
-		const layerGroups = groups.filter((g) => g.layer === layer.id).sort((a, b) => b.lines - a.lines);
+		const allLayerGroups = groups.filter((g) => g.layer === layer.id).sort((a, b) => b.lines - a.lines);
+		const layerGroups = allLayerGroups.slice(0, 6);
+		if (
+			selectedGroup &&
+			selectedGroup.layer === layer.id &&
+			!layerGroups.some((g) => g.id === selectedGroup.id)
+		) {
+			layerGroups[layerGroups.length - 1] = selectedGroup;
+		}
 		const count = Math.max(1, layerGroups.length);
 		layerGroups.forEach((g, gi) => {
 			const t = (gi + 0.6) / (count + 0.5);

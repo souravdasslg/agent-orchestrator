@@ -18,6 +18,8 @@ type TableSchema struct {
 
 var (
 	createTableRe = regexp.MustCompile(`(?i)^\s*CREATE\s+(?:VIRTUAL\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	dropTableRe   = regexp.MustCompile(`(?i)^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	renameTableRe = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?\s+RENAME\s+TO\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
 	alterTableRe  = regexp.MustCompile(`(?i)^\s*ALTER\s+TABLE\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?\s+ADD\s+(?:COLUMN\s+)?["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
 	columnDefRe   = regexp.MustCompile(`^\s*["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?\s+[A-Za-z]`)
 )
@@ -68,6 +70,26 @@ func ExtractSQLMigrations(files map[string][]byte) []TableSchema {
 				if parenDepth <= 0 {
 					inTable = ""
 					parenDepth = 0
+				}
+				continue
+			}
+
+			if m := dropTableRe.FindStringSubmatch(noComment); m != nil {
+				name := strings.ToLower(m[1])
+				delete(tables, name)
+				delete(colSeen, name)
+				continue
+			}
+
+			if m := renameTableRe.FindStringSubmatch(noComment); m != nil {
+				oldName := strings.ToLower(m[1])
+				newName := strings.ToLower(m[2])
+				if oldTbl, ok := tables[oldName]; ok {
+					oldTbl.Name = newName
+					tables[newName] = oldTbl
+					colSeen[newName] = colSeen[oldName]
+					delete(tables, oldName)
+					delete(colSeen, oldName)
 				}
 				continue
 			}

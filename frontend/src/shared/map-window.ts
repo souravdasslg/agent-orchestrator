@@ -51,11 +51,16 @@ export function mapWindowHash(projectId: string): string {
 }
 
 export function mapProjectFromHash(hash: string): string | undefined {
-	const match = /^#\/map\/([^/]+)$/.exec(hash);
+	const match = /^#\/map\/([^/?]+)/.exec(hash);
 	if (!match) return undefined;
 	try {
 		return decodeURIComponent(match[1]);
 	} catch {
 		return undefined;
 	}
+}
+
+export function mapHashQuery(hash: string): URLSearchParams {
+	const idx = hash.indexOf("?");
+	return new URLSearchParams(idx >= 0 ? hash.slice(idx + 1) : "");
 }

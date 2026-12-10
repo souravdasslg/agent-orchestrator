@@ -216,7 +216,7 @@ export function MapFocus({
 							{metaObj.signature}
 						</code>
 					) : null}
-					<code style={{ font: "500 11px/1.3 var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-canvas-dim)" }}>
+					<code style={{ font: "500 11px/1.3 var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-canvas-dim)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
 						{node.path}:{node.lineStart}
 					</code>
 				</div>

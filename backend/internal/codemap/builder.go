@@ -248,7 +248,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	}
 
 	branch, commit := readGitHead(ctx, inv.Root)
-	groupedByFolder := stats.totalPackages > LargeRepoPackageThreshold
+	groupedByFolder := stats.goPackages > LargeRepoPackageThreshold || stats.totalPackages > 650
 
 	metaPairs := map[string]string{
 		"branch":            branch,

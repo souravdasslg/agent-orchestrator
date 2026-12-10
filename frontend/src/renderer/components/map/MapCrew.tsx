@@ -284,7 +284,9 @@ export function MapCrew({ overview, crew, onShowDiff, onOpenRoom, onOpenFile }: 
 				<div style={{ fontSize: 11.5, color: "var(--map-text-dim)" }}>{t("map.crew.heading")}</div>
 				<h2 style={{ marginTop: 6 }}>{crew.title || crew.jobId}</h2>
 				<div className="meta">
-					{crew.branch} · {crew.totalFiles} {t("map.packages.files").toLowerCase()}
+					{[crew.branch, `${crew.totalFiles ?? members.reduce((s, m) => s + (m.files?.length ?? 0), 0)} ${t("map.packages.files").toLowerCase()}`]
+						.filter(Boolean)
+						.join(" · ")}
 				</div>
 
 				{crew.penMemberName ? (

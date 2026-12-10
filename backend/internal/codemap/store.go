@@ -402,7 +402,7 @@ func (s *Store) ReplaceAllFacts(ctx context.Context, files []FileRecord, nodes [
 	if err := insertFilesTx(ctx, tx, files); err != nil {
 		return err
 	}
-	if err := insertNodesTx(ctx, tx, nodes); err != nil {
+	if err := insertNodesTx(ctx, tx, nodes, true); err != nil {
 		return err
 	}
 	if err := insertEdgesTx(ctx, tx, edges); err != nil {
@@ -427,7 +427,7 @@ func (s *Store) UpsertFileFacts(ctx context.Context, file FileRecord, nodes []No
 	if err := insertFilesTx(ctx, tx, []FileRecord{file}); err != nil {
 		return err
 	}
-	if err := insertNodesTx(ctx, tx, nodes); err != nil {
+	if err := insertNodesTx(ctx, tx, nodes, false); err != nil {
 		return err
 	}
 	if err := insertEdgesTx(ctx, tx, edges); err != nil {
@@ -491,7 +491,42 @@ func insertFilesTx(ctx context.Context, tx *sql.Tx, files []FileRecord) error {
 	return nil
 }
 
-func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord) error {
+func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord, freshFTS bool) error {
+	if len(nodes) == 0 {
+		return nil
+	}
+	// Deduplicate by ID (last write wins, matching INSERT OR REPLACE semantics) so
+	// codemap_fts never receives duplicate rows for the same node_id.
+	dedupIdx := make(map[string]int, len(nodes))
+	dedup := make([]NodeRecord, 0, len(nodes))
+	for _, n := range nodes {
+		if idx, ok := dedupIdx[n.ID]; ok {
+			dedup[idx] = n
+		} else {
+			dedupIdx[n.ID] = len(dedup)
+			dedup = append(dedup, n)
+		}
+	}
+
+	if !freshFTS {
+		// Batch-remove any pre-existing FTS rows for these node IDs in chunks so we avoid O(N) full scans.
+		const chunk = 400
+		for i := 0; i < len(dedup); i += chunk {
+			end := i + chunk
+			if end > len(dedup) {
+				end = len(dedup)
+			}
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", end-i), ",")
+			args := make([]any, 0, end-i)
+			for _, n := range dedup[i:end] {
+				args = append(args, n.ID)
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM codemap_fts WHERE node_id IN (`+placeholders+`)`, args...); err != nil {
+				return err
+			}
+		}
+	}
+
 	nodeStmt, err := tx.PrepareContext(ctx,
 		`INSERT OR REPLACE INTO node (id, kind, name, path, line_start, line_end, precision, source, pkg, group_id, layer, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
@@ -500,19 +535,13 @@ func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord) error {
 	}
 	defer nodeStmt.Close()
 
-	ftsDelStmt, err := tx.PrepareContext(ctx, `DELETE FROM codemap_fts WHERE node_id = ?`)
-	if err != nil {
-		return err
-	}
-	defer ftsDelStmt.Close()
-
 	ftsStmt, err := tx.PrepareContext(ctx, `INSERT INTO codemap_fts (node_id, kind, name, path, pkg) VALUES (?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
 	defer ftsStmt.Close()
 
-	for _, n := range nodes {
+	for _, n := range dedup {
 		prec := string(n.Precision)
 		if prec == "" {
 			prec = string(PrecisionResolved)
@@ -525,9 +554,6 @@ func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord) error {
 			n.ID, string(n.Kind), n.Name, n.Path, n.LineStart, n.LineEnd,
 			prec, n.Source, n.Pkg, n.GroupID, n.Layer, meta,
 		); err != nil {
-			return err
-		}
-		if _, err := ftsDelStmt.ExecContext(ctx, n.ID); err != nil {
 			return err
 		}
 		if _, err := ftsStmt.ExecContext(ctx, n.ID, string(n.Kind), n.Name, n.Path, n.Pkg); err != nil {

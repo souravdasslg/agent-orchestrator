@@ -105,6 +105,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const workspace = projectId ? workspaces[0] : undefined;
 	const crewCards = useCrewBoardCards(projectId, hostId, workspace);
 	const studioButton = useStudioButton(projectId, hostId, workspace);
+	const mapButton = useMapButton(projectId, hostId, workspace); // Fork addition (Map)
 	// A Freestyle cloud project's orchestrator starts in place (see
 	// OrchestratorStartingChat); its session does not exist yet, so the
 	// project's provider decides, as the control plane's does.
@@ -344,7 +345,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 			<ProjectTerminationFeedback projectId={projectId} hostId={hostId} />
 			{memoryLight}
 			{search}
-			{useMapButton(projectId, hostId, workspace)}
+			{mapButton}
 			{studioButton}
 			{guest ? leaveButton : <ProjectBoardActions actions={projectActions} placement="header" quiet={showProjectEmpty} cloud={workspace?.kind === CLOUD_PROJECT_KIND} />}
 		</>

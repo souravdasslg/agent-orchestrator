@@ -102,6 +102,9 @@ func ExtractElectronIPC(tsSources map[string][]byte) []IPCChannel {
 	}
 
 	// Pass 3: if a bridge name is known (e.g. aoCrewApproval), find renderer callers referencing window.<bridgeName>.
+	// Match on an exact identifier boundary (so ".ao" never matches ".aoCrewApproval"), and only
+	// whole-bridge match dedicated small bridges (<= 5 channels) so broad namespaces like window.ao
+	// do not attach every IPC channel to unrelated renderer files.
 	bridgeToChans := map[string][]*IPCChannel{}
 	for _, entry := range channels {
 		if entry.BridgeName != "" {
@@ -115,9 +118,12 @@ func ExtractElectronIPC(tsSources map[string][]byte) []IPCChannel {
 			}
 			lines := strings.Split(string(tsSources[p]), "\n")
 			for bridge, list := range bridgeToChans {
+				if len(list) > 5 {
+					continue
+				}
 				needle := "." + bridge
 				for idx, line := range lines {
-					if strings.Contains(line, needle) {
+					if hasIdentPropAccess(line, needle) {
 						for _, entry := range list {
 							if entry.RendererFile == "" {
 								entry.RendererFile = p
@@ -151,4 +157,24 @@ func resolveChannelMatch(lit, ident string, constMap map[string]string) (string,
 		return ident, ident
 	}
 	return "", ""
+}
+
+func hasIdentPropAccess(line, needle string) bool {
+	start := 0
+	for {
+		idx := strings.Index(line[start:], needle)
+		if idx < 0 {
+			return false
+		}
+		after := start + idx + len(needle)
+		if after >= len(line) {
+			return true
+		}
+		ch := line[after]
+		isIdent := (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '$'
+		if !isIdent {
+			return true
+		}
+		start = after
+	}
 }
