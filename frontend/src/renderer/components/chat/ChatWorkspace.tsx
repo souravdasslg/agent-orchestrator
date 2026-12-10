@@ -150,6 +150,7 @@ import { ConfirmDialog } from "../ConfirmDialog";
 import { SessionTopbarPortal } from "../SessionTopbarPortal";
 import { SessionTabsTopbar } from "../PageTopbar";
 import { BotSessionCrumb } from "../bots/BotSessionCrumb";
+import { useCrewMemberHeader } from "../crew/CrewMemberHeader"; // Fork addition (Crew)
 import { ShellTerminalTab } from "../ShellTerminalTab";
 import { TerminalPane } from "../TerminalPane";
 import {
@@ -3481,7 +3482,8 @@ function ChatHeader({
 	const isSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(isMac);
 	const tabListRef = useTabListTabStop<HTMLDivElement>();
-	const header = (
+	const crewHeader = useCrewMemberHeader(session, { actions: headerActions, clearanceRef, clearanceClassName: cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux"), className: slideIn ? "chat-header-slide-in" : undefined, fullscreen }); // Fork addition (Crew)
+	const header = crewHeader ?? (
 		<SessionTabsTopbar
 			leading={<BotSessionCrumb botId={session?.botId} />}
 			className={slideIn ? "chat-header-slide-in" : undefined}
