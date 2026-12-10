@@ -830,9 +830,10 @@ function titleFrom(text: string): string {
 /** Short automatic title generated after the first planning beat in the sample engine. */
 function shortTitleFrom(text: string): string {
 	const cleaned = titleFrom(text)
-		.replace(/^hey\s+captain[,:\s-]+/i, "")
 		.replace(/@[a-z0-9_-]+/gi, "")
 		.replace(/\s+/g, " ")
+		.trim()
+		.replace(/^hey\s+captain[,:\s-]+/i, "")
 		.trim();
 	if (!cleaned) return titleFrom(text);
 	const cap = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
