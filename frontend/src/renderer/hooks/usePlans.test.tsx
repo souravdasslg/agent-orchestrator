@@ -35,20 +35,23 @@ describe("usePlans and usePlan", () => {
 	it("loads plans, invalidates live on SSE plans_changed, and closes EventSource on unmount", async () => {
 		const fake = new PlansFake();
 		const sources: MockEventSource[] = [];
-		const stream = new PlansEventStream(
-			() => "/api/v1/plans/events",
-			() => {
+		const stream = new PlansEventStream({
+			hasTrustedBase: () => true,
+			getBaseUrl: () => "http://127.0.0.1:3001",
+			subscribeBaseUrl: () => () => {},
+			urlForStream: (_base, scope) => `/api/v1/plans/events?source=${scope}`,
+			createEventSource: () => {
 				const es = new MockEventSource();
 				sources.push(es);
 				return es;
 			},
-		);
+		});
 
 		const client: PlansClient = {
 			liveEvents: true,
 			list: (opts) => fake.list(opts),
 			get: (id) => fake.get(id),
-			subscribe: (fn) => stream.subscribe(fn),
+			subscribe: (fn, opts) => stream.subscribe(fn, opts),
 		};
 
 		const queryClient = new QueryClient({

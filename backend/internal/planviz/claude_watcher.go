@@ -31,6 +31,7 @@ type ClaudeWatcher struct {
 	onChange    func(planIDs []string)
 
 	mu          sync.Mutex
+	scanMu       sync.Mutex
 	running     bool
 	streams     int
 	lastAccess  time.Time
@@ -38,6 +39,7 @@ type ClaudeWatcher struct {
 	doneCh      chan struct{}
 	plans        map[string]PlanDetail
 	tracker      map[string]*taskStatusRecord
+	watchedDirs  map[string]struct{}
 	scannedOnce  bool
 	includeOlder bool
 }
@@ -97,6 +99,17 @@ func (w *ClaudeWatcher) Running() bool {
 	return w.running
 }
 
+// WatchedPaths returns a snapshot of the directories currently registered with fsnotify.
+func (w *ClaudeWatcher) WatchedPaths() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := make(map[string]bool, len(w.watchedDirs))
+	for p := range w.watchedDirs {
+		out[p] = true
+	}
+	return out
+}
+
 // AcquireStream marks an active SSE stream subscriber and starts the watcher if needed.
 func (w *ClaudeWatcher) AcquireStream() {
 	if !w.enabled {
@@ -105,10 +118,14 @@ func (w *ClaudeWatcher) AcquireStream() {
 	w.mu.Lock()
 	w.streams++
 	w.lastAccess = w.now()
+	wasRunning := w.running
 	ready := w.startLocked()
 	w.mu.Unlock()
 	if ready != nil {
 		<-ready
+	}
+	if !wasRunning {
+		w.rescanOnce()
 	}
 }
 
@@ -196,7 +213,8 @@ func (w *ClaudeWatcher) Stop() {
 func (w *ClaudeWatcher) ensureStartedAndScanned(wantOlder bool) {
 	w.mu.Lock()
 	w.lastAccess = w.now()
-	needScan := !w.scannedOnce
+	wasRunning := w.running
+	needScan := !w.scannedOnce || !wasRunning
 	if wantOlder && !w.includeOlder {
 		w.includeOlder = true
 		needScan = true
@@ -226,14 +244,44 @@ func (w *ClaudeWatcher) startLocked() <-chan struct{} {
 	return readyCh
 }
 
+func cloneTaskTracker(src map[string]*taskStatusRecord) map[string]*taskStatusRecord {
+	cp := make(map[string]*taskStatusRecord, len(src))
+	for k, v := range src {
+		if v == nil {
+			continue
+		}
+		rec := *v
+		if v.startedAt != nil {
+			t := *v.startedAt
+			rec.startedAt = &t
+		}
+		if v.endedAt != nil {
+			t := *v.endedAt
+			rec.endedAt = &t
+		}
+		cp[k] = &rec
+	}
+	return cp
+}
+
 func (w *ClaudeWatcher) rescanOnce() {
+	// Serialize rescans separately from w.mu so List/Get/Running never block on disk I/O.
+	w.scanMu.Lock()
+	defer w.scanMu.Unlock()
+
 	w.mu.Lock()
 	first := !w.scannedOnce
 	now := w.now()
 	includeOlder := w.includeOlder
-	next := ScanClaudeRoot(w.root, now, w.tracker, first, includeOlder)
+	trackerCopy := cloneTaskTracker(w.tracker)
+	w.mu.Unlock()
+
+	next := ScanClaudeRoot(w.root, now, trackerCopy, first, includeOlder)
+
+	w.mu.Lock()
 	changed := diffPlanMaps(w.plans, next)
 	w.plans = next
+	w.tracker = trackerCopy
 	w.scannedOnce = true
 	cb := w.onChange
 	w.mu.Unlock()
@@ -335,23 +383,62 @@ func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 }
 
 func (w *ClaudeWatcher) syncWatches(fsw *fsnotify.Watcher) {
-	addDir := func(p string) {
+	now := w.now()
+	desired := map[string]struct{}{}
+	addIfDir := func(p string) {
 		if isDirNonSymlink(p) {
-			_ = fsw.Add(p)
+			desired[p] = struct{}{}
 		}
 	}
-	addDir(w.root)
-	addDir(filepath.Join(w.root, "plans"))
+	addIfDir(w.root)
+	addIfDir(filepath.Join(w.root, "plans"))
 	tasksDir := filepath.Join(w.root, "tasks")
 	if isDirNonSymlink(tasksDir) {
-		_ = fsw.Add(tasksDir)
+		desired[tasksDir] = struct{}{}
 		if entries, err := os.ReadDir(tasksDir); err == nil {
 			for _, e := range entries {
 				sub := filepath.Join(tasksDir, e.Name())
-				addDir(sub)
+				if !isDirNonSymlink(sub) {
+					continue
+				}
+				// Watch only task directories that pass the 24-hour active filter
+				// (or brand-new empty directories created within 24 hours).
+				if newest, hasJSON := newestTaskJSONModTime(sub); hasJSON {
+					if now.Sub(newest) <= ClaudeActiveWindow {
+						desired[sub] = struct{}{}
+					}
+					continue
+				}
+				if info, err := os.Lstat(sub); err == nil && now.Sub(info.ModTime().UTC()) <= ClaudeActiveWindow {
+					desired[sub] = struct{}{}
+				}
 			}
 		}
 	}
+
+	w.mu.Lock()
+	prev := w.watchedDirs
+	w.mu.Unlock()
+
+	nextWatched := make(map[string]struct{}, len(desired))
+	for dir := range desired {
+		if _, already := prev[dir]; already {
+			nextWatched[dir] = struct{}{}
+			continue
+		}
+		if err := fsw.Add(dir); err == nil {
+			nextWatched[dir] = struct{}{}
+		}
+	}
+	for dir := range prev {
+		if _, keep := desired[dir]; !keep {
+			_ = fsw.Remove(dir)
+		}
+	}
+
+	w.mu.Lock()
+	w.watchedDirs = nextWatched
+	w.mu.Unlock()
 }
 
 func diffPlanMaps(prev, next map[string]PlanDetail) []string {

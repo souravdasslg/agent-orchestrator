@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
@@ -267,6 +268,68 @@ func (q *Queries) LatestPlanvizTurnForConversation(ctx context.Context, conversa
 	return provider_turn_id, err
 }
 
+const listLatestPlanvizSessionRevisions = `-- name: ListLatestPlanvizSessionRevisions :many
+SELECT
+	c.id AS conversation_id,
+	COALESCE(c.current_session_id, c.session_id) AS session_id,
+	r.provider_turn_id,
+	r.revision,
+	r.plan_json,
+	r.recorded_at,
+	(SELECT MIN(r0.recorded_at)
+	 FROM planviz_revisions r0
+	 WHERE r0.conversation_id = r.conversation_id
+	   AND r0.provider_turn_id = r.provider_turn_id) AS started_at
+FROM planviz_revisions r
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.rowid IN (
+	SELECT MAX(r2.rowid)
+	FROM planviz_revisions r2
+	GROUP BY r2.conversation_id
+)
+`
+
+type ListLatestPlanvizSessionRevisionsRow struct {
+	ConversationID string
+	SessionID      *domain.SessionID
+	ProviderTurnID string
+	Revision       int64
+	PlanJson       string
+	RecordedAt     string
+	StartedAt      interface{}
+}
+
+func (q *Queries) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]ListLatestPlanvizSessionRevisionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestPlanvizSessionRevisions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLatestPlanvizSessionRevisionsRow{}
+	for rows.Next() {
+		var i ListLatestPlanvizSessionRevisionsRow
+		if err := rows.Scan(
+			&i.ConversationID,
+			&i.SessionID,
+			&i.ProviderTurnID,
+			&i.Revision,
+			&i.PlanJson,
+			&i.RecordedAt,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlanvizCrewRevisions = `-- name: ListPlanvizCrewRevisions :many
 SELECT crew_job_id, revision, plan_json, recorded_at
 FROM planviz_crew_revisions
@@ -288,6 +351,90 @@ func (q *Queries) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string
 			&i.Revision,
 			&i.PlanJson,
 			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlanvizOpenTurnConversations = `-- name: ListPlanvizOpenTurnConversations :many
+SELECT DISTINCT conversation_id, provider_turn_id
+FROM conversation_turns
+WHERE state IN ('running', 'queued')
+`
+
+type ListPlanvizOpenTurnConversationsRow struct {
+	ConversationID string
+	ProviderTurnID string
+}
+
+func (q *Queries) ListPlanvizOpenTurnConversations(ctx context.Context) ([]ListPlanvizOpenTurnConversationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlanvizOpenTurnConversations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlanvizOpenTurnConversationsRow{}
+	for rows.Next() {
+		var i ListPlanvizOpenTurnConversationsRow
+		if err := rows.Scan(&i.ConversationID, &i.ProviderTurnID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlanvizPendingApprovals = `-- name: ListPlanvizPendingApprovals :many
+SELECT
+	c.id AS conversation_id,
+	COALESCE(c.current_session_id, c.session_id) AS session_id,
+	a.summary,
+	a.detail_json,
+	a.updated_at
+FROM conversation_activities a
+JOIN conversations c ON c.id = a.conversation_id
+WHERE a.kind = 'approval' AND a.status = 'pending'
+ORDER BY a.sequence DESC
+`
+
+type ListPlanvizPendingApprovalsRow struct {
+	ConversationID string
+	SessionID      *domain.SessionID
+	Summary        string
+	DetailJson     string
+	UpdatedAt      time.Time
+}
+
+func (q *Queries) ListPlanvizPendingApprovals(ctx context.Context) ([]ListPlanvizPendingApprovalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlanvizPendingApprovals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlanvizPendingApprovalsRow{}
+	for rows.Next() {
+		var i ListPlanvizPendingApprovalsRow
+		if err := rows.Scan(
+			&i.ConversationID,
+			&i.SessionID,
+			&i.Summary,
+			&i.DetailJson,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -13,14 +13,20 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// ConversationSnapshotReader loads a single conversation's full snapshot for detail views.
+type ConversationSnapshotReader interface {
+	LoadConversationSnapshot(ctx context.Context, conversationID string) (store.ConversationSnapshot, error)
+}
+
 // Service aggregates AO session plans, crew job plans, and Claude Code plans,
 // and streams live change notifications through Hub.
 type Service struct {
-	store    *store.Store
-	recorder *Recorder
-	hub      *Hub
-	claude   *ClaudeWatcher
-	now      func() time.Time
+	store     *store.Store
+	snapshots ConversationSnapshotReader
+	recorder  *Recorder
+	hub       *Hub
+	claude    *ClaudeWatcher
+	now       func() time.Time
 }
 
 // ServiceOption configures optional Service settings (primarily for tests).
@@ -42,13 +48,23 @@ func WithClaudeWatcher(w *ClaudeWatcher) ServiceOption {
 	}
 }
 
+// WithSnapshotReader overrides the conversation snapshot loader (used in tests).
+func WithSnapshotReader(r ConversationSnapshotReader) ServiceOption {
+	return func(s *Service) {
+		if r != nil {
+			s.snapshots = r
+		}
+	}
+}
+
 // NewService constructs a Plans service backed by store and recorder.
 // It links recorder and claude watcher changes into one SSE hub.
 func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Service {
 	svc := &Service{
-		store:    s,
-		recorder: recorder,
-		now:      func() time.Time { return time.Now().UTC() },
+		store:     s,
+		snapshots: s,
+		recorder:  recorder,
+		now:       func() time.Time { return time.Now().UTC() },
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -123,7 +139,8 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			projectNames[p.ID] = projectDisplayName(p)
 		}
 
-		// 1. AO session plans.
+		// 1. AO session plans: read summaries directly from latest stored revisions +
+		// lightweight pending approvals / open turns (never loading conversation snapshots).
 		var sessions []domain.SessionRecord
 		if projectID == "" {
 			sessions, err = s.store.ListAllSessions(ctx)
@@ -133,21 +150,64 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 		if err != nil {
 			return nil, err
 		}
+		latestRevs, err := s.store.ListLatestPlanvizSessionRevisions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		revBySession := make(map[string]store.PlanvizSessionLatestRow, len(latestRevs))
+		for _, r := range latestRevs {
+			if r.SessionID != "" {
+				revBySession[r.SessionID] = r
+			}
+		}
+		pendingApprovals, err := s.store.ListPlanvizPendingApprovals(ctx)
+		if err != nil {
+			return nil, err
+		}
+		approvalBySession := make(map[string]store.PlanvizPendingApprovalRow)
+		for _, a := range pendingApprovals {
+			if a.SessionID == "" {
+				continue
+			}
+			if _, exists := approvalBySession[a.SessionID]; exists {
+				continue
+			}
+			if _, ok := parseSwitchModeApproval(a.Summary, []byte(a.DetailJSON)); ok {
+				approvalBySession[a.SessionID] = a
+			}
+		}
+		openTurns, err := s.store.ListPlanvizOpenTurnConversations(ctx)
+		if err != nil {
+			return nil, err
+		}
+		openConvTurns := make(map[string]map[string]bool)
+		for _, ot := range openTurns {
+			if openConvTurns[ot.ConversationID] == nil {
+				openConvTurns[ot.ConversationID] = make(map[string]bool)
+			}
+			openConvTurns[ot.ConversationID][ot.ProviderTurnID] = true
+		}
+
 		for _, sess := range sessions {
 			if sess.IsTerminated {
 				continue
 			}
-			detail, ok, err := s.buildSessionPlan(ctx, sess, projectNames[string(sess.ProjectID)], false)
-			if err != nil || !ok {
+			rev, hasRev := revBySession[string(sess.ID)]
+			approval, hasApproval := approvalBySession[string(sess.ID)]
+			if !hasRev && !hasApproval {
 				continue
 			}
-			if detail.State == StateFinished && !s.isFinishedToday(detail.UpdatedAt) {
+			summary, ok := s.buildSessionPlanSummary(sess, projectNames[string(sess.ProjectID)], rev, hasRev, approval, hasApproval, openConvTurns)
+			if !ok {
 				continue
 			}
-			out = append(out, detail.PlanSummary)
+			if summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
+				continue
+			}
+			out = append(out, summary)
 		}
 
-		// 2. Crew job plans.
+		// 2. Crew job plans: build summaries from job tasks without loading room messages.
 		for _, p := range projects {
 			if projectID != "" && p.ID != projectID {
 				continue
@@ -172,10 +232,7 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 				if job.Phase == domain.CrewJobPhasePlanning && (job.Plan == nil || len(job.Plan.Steps) == 0) && len(job.Tasks) == 0 {
 					continue
 				}
-				detail, err := s.buildCrewJobDetail(ctx, job, projectNames[p.ID], members)
-				if err != nil {
-					continue
-				}
+				detail := BuildCrewPlan(job, projectNames[p.ID], members, nil, nil)
 				if detail.State == StateFinished && !s.isFinishedToday(detail.UpdatedAt) {
 					continue
 				}
@@ -280,7 +337,7 @@ func (s *Service) buildSessionPlan(
 		}
 		return PlanDetail{}, false, err
 	}
-	snap, err := s.store.LoadConversationSnapshot(ctx, conv.ID)
+	snap, err := s.snapshots.LoadConversationSnapshot(ctx, conv.ID)
 	if err != nil {
 		return PlanDetail{}, false, err
 	}
@@ -468,28 +525,144 @@ func projectDisplayName(p domain.ProjectRecord) string {
 	return p.ID
 }
 
+func (s *Service) buildSessionPlanSummary(
+	sess domain.SessionRecord,
+	projectName string,
+	rev store.PlanvizSessionLatestRow,
+	hasRev bool,
+	approval store.PlanvizPendingApprovalRow,
+	hasApproval bool,
+	openConvTurns map[string]map[string]bool,
+) (PlanSummary, bool) {
+	var payload storedPlanPayload
+	if hasRev {
+		_ = json.Unmarshal([]byte(rev.PlanJSON), &payload)
+	}
+	if len(payload.Steps) == 0 && !hasApproval {
+		return PlanSummary{}, false
+	}
+
+	done, total := 0, 0
+	currentText := ""
+	hasInProgress := false
+	stepStates := make([]StepStatus, 0, len(payload.Steps))
+	for _, st := range payload.Steps {
+		if st.Status == StepDropped {
+			continue
+		}
+		total++
+		stepStates = append(stepStates, st.Status)
+		switch st.Status {
+		case StepCompleted:
+			done++
+		case StepInProgress:
+			hasInProgress = true
+			if currentText == "" {
+				currentText = strings.TrimSpace(st.Text)
+			}
+		}
+	}
+
+	spansTurns := hasRev && rev.ProviderTurnID == SpanningTurnKey
+	convOpen := openConvTurns[rev.ConversationID]
+	turnOpen := false
+	if spansTurns {
+		turnOpen = len(convOpen) > 0
+	} else if hasRev {
+		turnOpen = convOpen[rev.ProviderTurnID]
+	}
+	agentWorking := sess.Activity.State == domain.ActivityActive
+
+	state := StateIdle
+	switch {
+	case hasApproval:
+		state = StateWaiting
+	case total > 0 && done == total:
+		state = StateFinished
+	case hasRev && !spansTurns && !turnOpen:
+		state = StateFinished
+	case spansTurns:
+		if agentWorking || turnOpen {
+			state = StateRunning
+		} else {
+			state = StateIdle
+		}
+	case hasInProgress || turnOpen || total > 0:
+		state = StateRunning
+	}
+
+	var startedAt, updatedAt *time.Time
+	if hasRev {
+		if !rev.StartedAt.IsZero() {
+			ts := rev.StartedAt
+			startedAt = &ts
+		}
+		if !rev.RecordedAt.IsZero() {
+			ts := rev.RecordedAt
+			updatedAt = &ts
+		}
+	}
+	if hasApproval && !approval.UpdatedAt.IsZero() {
+		ts := approval.UpdatedAt
+		if startedAt == nil {
+			startedAt = &ts
+		}
+		if updatedAt == nil || ts.After(*updatedAt) {
+			updatedAt = &ts
+		}
+	}
+	if updatedAt == nil && !sess.UpdatedAt.IsZero() {
+		ts := sess.UpdatedAt
+		updatedAt = &ts
+	}
+
+	return PlanSummary{
+		ID:          SessionPlanID(sess.ID),
+		Source:      SourceSession,
+		Title:       sessionDisplayTitle(sess),
+		ProjectID:   string(sess.ProjectID),
+		ProjectName: projectName,
+		SessionID:   string(sess.ID),
+		Harness:     string(sess.Harness),
+		State:       state,
+		Current:     currentText,
+		Done:        done,
+		Total:       total,
+		StartedAt:   startedAt,
+		UpdatedAt:   updatedAt,
+		StepStates:  stepStates,
+	}, true
+}
+
+func parseSwitchModeApproval(summary string, rawDetail []byte) (string, bool) {
+	if len(rawDetail) == 0 {
+		return "", false
+	}
+	var detail map[string]any
+	if json.Unmarshal(rawDetail, &detail) != nil {
+		return "", false
+	}
+	toolKind, _ := detail["toolKind"].(string)
+	if toolKind != "switch_mode" {
+		return "", false
+	}
+	return extractProposalText(detail, summary), true
+}
+
 func findPendingSwitchModeApproval(activities []domain.ConversationActivity) (proposalText string, waiting bool, at *time.Time) {
 	for i := len(activities) - 1; i >= 0; i-- {
 		act := activities[i]
 		if act.Kind != domain.ActivityKindApproval || act.Status != domain.ActivityStatusPending {
 			continue
 		}
-		if len(act.Detail) == 0 {
-			continue
-		}
-		var detail map[string]any
-		if json.Unmarshal(act.Detail, &detail) != nil {
-			continue
-		}
-		toolKind, _ := detail["toolKind"].(string)
-		if toolKind != "switch_mode" {
+		text, ok := parseSwitchModeApproval(act.Summary, act.Detail)
+		if !ok {
 			continue
 		}
 		ts := act.UpdatedAt
 		if ts.IsZero() {
 			ts = act.CreatedAt
 		}
-		text := extractProposalText(detail, act.Summary)
 		return text, true, &ts
 	}
 	return "", false, nil

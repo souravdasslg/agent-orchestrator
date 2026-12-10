@@ -304,3 +304,76 @@ func TestScanClaudeRootFreshTaskListSurvivesOldChatLogsAndOldPlans(t *testing.T)
 		t.Fatalf("expected fresh task list to survive even with older=true")
 	}
 }
+
+func TestClaudeWatcherRescansOnRestartAndWatchesOnlyFreshTaskDirs(t *testing.T) {
+	root := t.TempDir()
+	var mu sync.Mutex
+	cur := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	writeFileWithTime(t, filepath.Join(root, "plans", "live.md"), "# V1\n\n## Stage\n- [ ] Step 1\n", cur)
+	writeFileWithTime(t, filepath.Join(root, "tasks", "fresh-task", "1.json"), `{"id":"1","subject":"Fresh","status":"in_progress","blockedBy":[]}`, cur)
+	writeFileWithTime(t, filepath.Join(root, "tasks", "stale-task", "1.json"), `{"id":"1","subject":"Stale","status":"pending","blockedBy":[]}`, cur.Add(-48*time.Hour))
+	if err := os.Chtimes(filepath.Join(root, "tasks", "stale-task"), cur.Add(-48*time.Hour), cur.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	watcher := NewClaudeWatcher(
+		root,
+		true,
+		nil,
+		WithClaudeClock(getNow),
+		WithClaudeTimings(30*time.Millisecond, 60*time.Second, 5*time.Minute),
+	)
+	watcher.idlePollInterval = 15 * time.Millisecond
+	defer watcher.Stop()
+
+	list := watcher.List(false)
+	if len(list) != 2 {
+		t.Fatalf("initial list = %d, want 2", len(list))
+	}
+	// Check that stale-task is NOT watched, while fresh-task IS watched.
+	watched := watcher.WatchedPaths()
+	staleDir := filepath.Join(root, "tasks", "stale-task")
+	freshDir := filepath.Join(root, "tasks", "fresh-task")
+	if watched[staleDir] {
+		t.Fatalf("stale task dir %s (>24h old) must not be watched", staleDir)
+	}
+	if !watched[freshDir] {
+		t.Fatalf("fresh task dir %s should be watched", freshDir)
+	}
+
+	// Let watcher go idle and stop.
+	advance(6 * time.Minute)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && watcher.Running() {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if watcher.Running() {
+		t.Fatalf("watcher did not stop after idle timeout")
+	}
+
+	// While watcher is stopped, modify live.md.
+	writeFileWithTime(t, filepath.Join(root, "plans", "live.md"), "# V2 Updated\n\n## Stage\n- [x] Step 1\n", getNow())
+
+	// Restart via List -> must rescan immediately and see V2 Updated (not wait 60s).
+	restarted := watcher.List(false)
+	var title string
+	for _, p := range restarted {
+		if p.ID == "cplan.live" {
+			title = p.Title
+		}
+	}
+	if title != "V2 Updated" {
+		t.Fatalf("after restart after idle stop, cplan.live title = %q, want %q", title, "V2 Updated")
+	}
+}

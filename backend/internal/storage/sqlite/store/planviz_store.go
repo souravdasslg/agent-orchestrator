@@ -240,6 +240,104 @@ func (s *Store) AppendPlanvizCrewRevision(
 	return revNum, recorded, err
 }
 
+// PlanvizSessionLatestRow holds the newest stored plan revision for one conversation.
+type PlanvizSessionLatestRow struct {
+	ConversationID string
+	SessionID      string
+	ProviderTurnID string
+	Revision       int
+	PlanJSON       string
+	RecordedAt     time.Time
+	StartedAt      time.Time
+}
+
+// PlanvizPendingApprovalRow holds one pending approval activity for a conversation.
+type PlanvizPendingApprovalRow struct {
+	ConversationID string
+	SessionID      string
+	Summary        string
+	DetailJSON     string
+	UpdatedAt      time.Time
+}
+
+// PlanvizOpenTurnRow identifies an open (running/queued) turn for a conversation.
+type PlanvizOpenTurnRow struct {
+	ConversationID string
+	ProviderTurnID string
+}
+
+// ListLatestPlanvizSessionRevisions returns the newest stored plan revision for every
+// conversation that has at least one recorded revision.
+func (s *Store) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]PlanvizSessionLatestRow, error) {
+	rows, err := s.conversationReader(ctx).ListLatestPlanvizSessionRevisions(ctx)
+	if err != nil {
+		return nil, errors.Errorf("list latest planviz session revisions: %w", err)
+	}
+	out := make([]PlanvizSessionLatestRow, 0, len(rows))
+	for _, r := range rows {
+		var sid string
+		if r.SessionID != nil {
+			sid = string(*r.SessionID)
+		}
+		var startedAt time.Time
+		switch v := r.StartedAt.(type) {
+		case string:
+			startedAt = parsePlanvizTime(v)
+		case []byte:
+			startedAt = parsePlanvizTime(string(v))
+		}
+		out = append(out, PlanvizSessionLatestRow{
+			ConversationID: r.ConversationID,
+			SessionID:      sid,
+			ProviderTurnID: r.ProviderTurnID,
+			Revision:       int(r.Revision),
+			PlanJSON:       r.PlanJson,
+			RecordedAt:     parsePlanvizTime(r.RecordedAt),
+			StartedAt:      startedAt,
+		})
+	}
+	return out, nil
+}
+
+// ListPlanvizPendingApprovals returns pending approval activities across conversations.
+func (s *Store) ListPlanvizPendingApprovals(ctx context.Context) ([]PlanvizPendingApprovalRow, error) {
+	rows, err := s.conversationReader(ctx).ListPlanvizPendingApprovals(ctx)
+	if err != nil {
+		return nil, errors.Errorf("list planviz pending approvals: %w", err)
+	}
+	out := make([]PlanvizPendingApprovalRow, 0, len(rows))
+	for _, r := range rows {
+		var sid string
+		if r.SessionID != nil {
+			sid = string(*r.SessionID)
+		}
+		out = append(out, PlanvizPendingApprovalRow{
+			ConversationID: r.ConversationID,
+			SessionID:      sid,
+			Summary:        r.Summary,
+			DetailJSON:     r.DetailJson,
+			UpdatedAt:      r.UpdatedAt.UTC(),
+		})
+	}
+	return out, nil
+}
+
+// ListPlanvizOpenTurnConversations returns conversations that currently have a running or queued turn.
+func (s *Store) ListPlanvizOpenTurnConversations(ctx context.Context) ([]PlanvizOpenTurnRow, error) {
+	rows, err := s.conversationReader(ctx).ListPlanvizOpenTurnConversations(ctx)
+	if err != nil {
+		return nil, errors.Errorf("list planviz open turn conversations: %w", err)
+	}
+	out := make([]PlanvizOpenTurnRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlanvizOpenTurnRow{
+			ConversationID: r.ConversationID,
+			ProviderTurnID: r.ProviderTurnID,
+		})
+	}
+	return out, nil
+}
+
 // ListPlanvizCrewRevisions returns all stored revisions for a crew job in revision order.
 func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]PlanvizRevisionRow, error) {
 	rows, err := s.conversationReader(ctx).ListPlanvizCrewRevisions(ctx, crewJobID)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
 func TestServiceAggregatesAllFourSourcesAndSwitchModeApproval(t *testing.T) {
@@ -389,5 +390,95 @@ func TestServiceIdleSessionSpanningPlanDoesNotCountAsRunning(t *testing.T) {
 	}
 	if idlePlan.ID == "" || idlePlan.State == StateRunning {
 		t.Fatalf("idle session spanning plan = %+v, want non-running paused state", idlePlan)
+	}
+}
+
+type countingSnapshotReader struct {
+	inner ConversationSnapshotReader
+	calls int
+}
+
+func (c *countingSnapshotReader) LoadConversationSnapshot(ctx context.Context, conversationID string) (store.ConversationSnapshot, error) {
+	c.calls++
+	return c.inner.LoadConversationSnapshot(ctx, conversationID)
+}
+
+func TestServiceListDoesNotCallSnapshotReader(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	if err := st.UpsertProject(ctx, domain.ProjectRecord{
+		ID:           "ao-nosnap",
+		Path:         filepath.Join(t.TempDir(), "ao-nosnap"),
+		RegisteredAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := st.CreateSession(ctx, domain.SessionRecord{
+		ID:          "sess-nosnap",
+		ProjectID:   "ao-nosnap",
+		Kind:        domain.KindWorker,
+		Harness:     domain.HarnessClaudeCode,
+		Mode:        domain.SessionModeChat,
+		DisplayName: "No snapshot in list",
+		Activity:    domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
+		CreatedAt:   now.Add(-5 * time.Minute),
+		UpdatedAt:   now,
+		Metadata:    domain.SessionMetadata{ControllerGeneration: "gen-ns"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateConversation(ctx, "conv-ns", domain.ConversationScopeSession, "ao-nosnap", sess.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendUserMessage(ctx, "conv-ns", sess.ID, "gen-ns", domain.ConversationMessage{
+		ID: "msg-ns", Origin: domain.MessageOriginHuman, Text: "go", ClientMessageID: "c-ns",
+	}, "t-ns", now.Add(-4*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.BindTurnToProvider(ctx, "t-ns", "pt-ns", now.Add(-4*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	rec := NewRecorder(st, nil).WithClock(func() time.Time { return now.Add(-3 * time.Minute) })
+	hook := WrapChatStore(st, rec, nil)
+	if _, err := hook.SetTurnPlan(ctx, "conv-ns", "pt-ns", domain.ConversationPlan{
+		SpansTurns: true,
+		Steps: []domain.ConversationPlanStep{
+			{Text: "Step A", Status: domain.PlanStepCompleted},
+			{Text: "Step B", Status: domain.PlanStepInProgress},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	counter := &countingSnapshotReader{inner: st}
+	svc := NewService(
+		st,
+		rec,
+		WithServiceClock(func() time.Time { return now }),
+		WithClaudeWatcher(NewClaudeWatcher("", false, nil)),
+		WithSnapshotReader(counter),
+	)
+	defer svc.Close()
+
+	plans, err := svc.List(ctx, "", false, SourceScopeAO)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(plans) != 1 || plans[0].ID != SessionPlanID(sess.ID) || plans[0].Done != 1 || plans[0].Total != 2 {
+		t.Fatalf("List = %+v, want 1 summary with 1/2", plans)
+	}
+	if counter.calls != 0 {
+		t.Fatalf("List called LoadConversationSnapshot %d times, want 0", counter.calls)
+	}
+
+	// Get for the selected plan still loads the full detail snapshot.
+	if _, ok, err := svc.Get(ctx, SessionPlanID(sess.ID)); err != nil || !ok {
+		t.Fatalf("Get = (%v, %v)", ok, err)
+	}
+	if counter.calls != 1 {
+		t.Fatalf("Get called LoadConversationSnapshot %d times, want 1", counter.calls)
 	}
 }

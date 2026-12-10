@@ -94,3 +94,40 @@ LIMIT 1 OFFSET ?;
 DELETE FROM planviz_crew_revisions
 WHERE crew_job_id = ?
   AND revision > ? AND revision < ?;
+
+-- name: ListLatestPlanvizSessionRevisions :many
+SELECT
+	c.id AS conversation_id,
+	COALESCE(c.current_session_id, c.session_id) AS session_id,
+	r.provider_turn_id,
+	r.revision,
+	r.plan_json,
+	r.recorded_at,
+	(SELECT MIN(r0.recorded_at)
+	 FROM planviz_revisions r0
+	 WHERE r0.conversation_id = r.conversation_id
+	   AND r0.provider_turn_id = r.provider_turn_id) AS started_at
+FROM planviz_revisions r
+JOIN conversations c ON c.id = r.conversation_id
+WHERE r.rowid IN (
+	SELECT MAX(r2.rowid)
+	FROM planviz_revisions r2
+	GROUP BY r2.conversation_id
+);
+
+-- name: ListPlanvizPendingApprovals :many
+SELECT
+	c.id AS conversation_id,
+	COALESCE(c.current_session_id, c.session_id) AS session_id,
+	a.summary,
+	a.detail_json,
+	a.updated_at
+FROM conversation_activities a
+JOIN conversations c ON c.id = a.conversation_id
+WHERE a.kind = 'approval' AND a.status = 'pending'
+ORDER BY a.sequence DESC;
+
+-- name: ListPlanvizOpenTurnConversations :many
+SELECT DISTINCT conversation_id, provider_turn_id
+FROM conversation_turns
+WHERE state IN ('running', 'queued');
