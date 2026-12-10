@@ -170,6 +170,33 @@ func StepTimes(revs []Revision) StepTimesResult {
 	summaries := make([]RevisionSummary, 0, len(revs))
 	var explanation string
 	lastRevNum := 0
+	listStartedAt := cloneTime(revs[0].RecordedAt)
+	planHasStarted := false
+
+	initList := func(rev Revision, revNum int) {
+		active = make([]*trackedStep, len(rev.Steps))
+		dropped = nil
+		summaries = summaries[:0]
+		listStartedAt = cloneTime(rev.RecordedAt)
+		planHasStarted = false
+		for i, snap := range rev.Steps {
+			st := &trackedStep{
+				text:            strings.TrimSpace(snap.Text),
+				status:          StepPending,
+				addedAtRevision: revNum,
+			}
+			applyTransition(st, snap, rev.RecordedAt)
+			if st.startedAt != nil {
+				planHasStarted = true
+			}
+			active[i] = st
+		}
+		summaries = append(summaries, RevisionSummary{
+			Revision:   revNum,
+			RecordedAt: rev.RecordedAt,
+			StepCount:  len(rev.Steps),
+		})
+	}
 
 	for rIdx, rev := range revs {
 		revNum := rev.Revision
@@ -182,27 +209,14 @@ func StepTimes(revs []Revision) StepTimesResult {
 		}
 
 		if rIdx == 0 {
-			active = make([]*trackedStep, len(rev.Steps))
-			for i, snap := range rev.Steps {
-				st := &trackedStep{
-					text:            strings.TrimSpace(snap.Text),
-					status:          StepPending,
-					addedAtRevision: revNum,
-				}
-				applyTransition(st, snap, rev.RecordedAt)
-				active[i] = st
-			}
-			summaries = append(summaries, RevisionSummary{
-				Revision:   revNum,
-				RecordedAt: rev.RecordedAt,
-				StepCount:  len(rev.Steps),
-			})
+			initList(rev, revNum)
 			continue
 		}
 
 		prev := active
 		prevMatched := make([]bool, len(prev))
 		currMatched := make([]*trackedStep, len(rev.Steps))
+		textMatches := 0
 
 		// Pass 1: exact text match (trimmed, case preserved), preferring closest position.
 		for j, snap := range rev.Steps {
@@ -225,6 +239,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 			if bestIdx >= 0 {
 				prevMatched[bestIdx] = true
 				currMatched[j] = prev[bestIdx]
+				textMatches++
 			}
 		}
 
@@ -242,11 +257,19 @@ func StepTimes(revs []Revision) StepTimesResult {
 				d.droppedAtRevision = 0
 				currMatched[j] = d
 				dropped = append(dropped[:dIdx], dropped[dIdx+1:]...)
+				textMatches++
 				break
 			}
 		}
 
-		// Pass 2: match reworded steps at the same position.
+		// When no step of the new list matches the old list by text, start a fresh list:
+		// no dropped rows from the old list, and the strip starts at the new list.
+		if len(prev) > 0 && len(rev.Steps) > 0 && textMatches == 0 {
+			initList(rev, revNum)
+			continue
+		}
+
+		// Pass 2: match reworded steps at the same position inside this list's rewrites.
 		for j, snap := range rev.Steps {
 			if currMatched[j] != nil || j >= len(prev) || prevMatched[j] {
 				continue
@@ -260,6 +283,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 		addedCount := 0
 		droppedCount := 0
 		var completedSteps []int
+		startedBeforeRev := planHasStarted
 
 		nextActive := make([]*trackedStep, len(rev.Steps))
 		for j, snap := range rev.Steps {
@@ -269,12 +293,17 @@ func StepTimes(revs []Revision) StepTimesResult {
 					text:            strings.TrimSpace(snap.Text),
 					status:          StepPending,
 					addedAtRevision: revNum,
-					isNew:           true,
+					isNew:           startedBeforeRev,
 				}
-				addedCount++
+				if startedBeforeRev {
+					addedCount++
+				}
 			}
 			if applyTransition(st, snap, rev.RecordedAt) {
 				completedSteps = append(completedSteps, j+1)
+			}
+			if st.startedAt != nil {
+				planHasStarted = true
 			}
 			nextActive[j] = st
 		}
@@ -347,7 +376,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 		Steps:       out,
 		Revisions:   summaries,
 		Explanation: explanation,
-		StartedAt:   cloneTime(revs[0].RecordedAt),
+		StartedAt:   listStartedAt,
 		UpdatedAt:   cloneTime(revs[len(revs)-1].RecordedAt),
 		Revision:    lastRevNum,
 	}

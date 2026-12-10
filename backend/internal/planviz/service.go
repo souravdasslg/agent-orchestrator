@@ -365,18 +365,24 @@ func (s *Service) buildSessionPlan(
 		}
 	}
 
+	agentWorking := sess.Activity.State == domain.ActivityActive
+	turnOpen := latestTurn != nil && (latestTurn.State == domain.TurnStateRunning || latestTurn.State == domain.TurnStateQueued)
+
 	state := StateIdle
 	switch {
 	case waitingApproval:
 		state = StateWaiting
 	case total > 0 && done == total:
 		state = StateFinished
-	case latestTurn != nil && !latestTurn.Plan.SpansTurns &&
-		latestTurn.State != domain.TurnStateRunning && latestTurn.State != domain.TurnStateQueued:
+	case latestTurn != nil && !latestTurn.Plan.SpansTurns && !turnOpen:
 		state = StateFinished
-	case hasInProgress || (latestTurn != nil && latestTurn.State == domain.TurnStateRunning):
-		state = StateRunning
-	case total > 0:
+	case latestTurn != nil && latestTurn.Plan.SpansTurns:
+		if agentWorking || turnOpen {
+			state = StateRunning
+		} else {
+			state = StateIdle
+		}
+	case hasInProgress || turnOpen || total > 0:
 		state = StateRunning
 	}
 

@@ -53,8 +53,8 @@ export function PlanDoneCircle({ size = "md" }: { size?: "sm" | "md" }) {
 	);
 }
 
-export function PlanStateGlyph({ source, state }: { source: PlanSource; state: PlanState }) {
-	if (state === "waiting") {
+export function PlanStateGlyph({ source, state, total }: { source: PlanSource; state: PlanState; total?: number }) {
+	if (state === "waiting" || (state === "idle" && source === "session" && (total ?? 0) > 0)) {
 		return (
 			<span className="plans-qm" aria-hidden="true">
 				?

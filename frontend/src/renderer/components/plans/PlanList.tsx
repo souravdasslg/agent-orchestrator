@@ -65,7 +65,7 @@ function PlanListRow({
 			onClick={onSelect}
 		>
 			<span className="plans-item-glyph">
-				<PlanStateGlyph source={plan.source} state={plan.state} />
+				<PlanStateGlyph source={plan.source} state={plan.state} total={plan.total} />
 			</span>
 			<span className="plans-item-tx">
 				<b className="plans-item-title">{plan.title}</b>
@@ -90,8 +90,8 @@ export function PlanList({ plans, selectedId, onSelect, showOlder, onToggleOlder
 	const active = plans.filter((p) => !p.older);
 	const older = plans.filter((p) => p.older);
 
-	const waiting = active.filter((p) => p.state === "waiting");
-	const running = active.filter((p) => p.state === "running" || p.state === "idle");
+	const waiting = active.filter((p) => p.state === "waiting" || (p.state === "idle" && p.source === "session" && p.total > 0));
+	const running = active.filter((p) => p.state === "running" || (p.state === "idle" && !(p.source === "session" && p.total > 0)));
 	const finished = active.filter((p) => p.state === "finished");
 
 	return (

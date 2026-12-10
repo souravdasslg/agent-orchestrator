@@ -302,3 +302,92 @@ func TestClaudeReaderStopsAfterPlansStreamClosesWithSidebarStreamOpen(t *testing
 		t.Fatalf("expected Claude Code reader to stop 5 minutes after Plans stream closed while sidebar stream stayed open")
 	}
 }
+
+func TestServiceIdleSessionSpanningPlanDoesNotCountAsRunning(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	if err := st.UpsertProject(ctx, domain.ProjectRecord{
+		ID:           "ao-idle-test",
+		Path:         filepath.Join(t.TempDir(), "ao-idle-test"),
+		RegisteredAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := NewRecorder(st, nil).WithClock(func() time.Time { return now.Add(-2 * time.Minute) })
+	hook := WrapChatStore(st, rec, nil)
+
+	seedSpanning := func(sessID domain.SessionID, convID, turnID, ptID string, activity domain.ActivityState, completeTurn bool) domain.SessionID {
+		sess, err := st.CreateSession(ctx, domain.SessionRecord{
+			ID:          sessID,
+			ProjectID:   "ao-idle-test",
+			Kind:        domain.KindWorker,
+			Harness:     domain.HarnessClaudeCode,
+			Mode:        domain.SessionModeChat,
+			DisplayName: string(sessID),
+			Activity:    domain.Activity{State: activity, LastActivityAt: now},
+			CreatedAt:   now.Add(-10 * time.Minute),
+			UpdatedAt:   now,
+			Metadata:    domain.SessionMetadata{ControllerGeneration: "gen-" + string(sessID)},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CreateConversation(ctx, convID, domain.ConversationScopeSession, "ao-idle-test", sess.ID, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.AppendUserMessage(ctx, convID, sess.ID, "gen-"+string(sessID), domain.ConversationMessage{
+			ID: "msg-" + turnID, Origin: domain.MessageOriginHuman, Text: "work", ClientMessageID: "c-" + turnID,
+		}, turnID, now.Add(-5*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.BindTurnToProvider(ctx, turnID, ptID, now.Add(-5*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hook.SetTurnPlan(ctx, convID, ptID, domain.ConversationPlan{
+			SpansTurns: true,
+			Steps: []domain.ConversationPlanStep{
+				{Text: "Step 1", Status: domain.PlanStepCompleted},
+				{Text: "Step 2", Status: domain.PlanStepInProgress},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if completeTurn {
+			if err := st.SettleTurn(ctx, convID, ptID, domain.TurnStateCompleted, "", now.Add(-1*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return sess.ID
+	}
+
+	seedSpanning("sess-active", "conv-active", "t-active", "pt-active", domain.ActivityActive, false)
+	idleSessID := seedSpanning("sess-idle", "conv-idle", "t-idle", "pt-idle", domain.ActivityIdle, true)
+
+	svc := NewService(st, rec, WithServiceClock(func() time.Time { return now }), WithClaudeWatcher(NewClaudeWatcher("", false, nil)))
+	defer svc.Close()
+
+	plans, err := svc.List(ctx, "", false, SourceScopeAO)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	runningCount := 0
+	var idlePlan PlanSummary
+	for _, p := range plans {
+		if p.State == StateRunning {
+			runningCount++
+		}
+		if p.ID == SessionPlanID(idleSessID) {
+			idlePlan = p
+		}
+	}
+	if runningCount != 1 {
+		t.Fatalf("runningCount = %d, want 1 (idle session leftover to-dos must not count as running); plans=%+v", runningCount, plans)
+	}
+	if idlePlan.ID == "" || idlePlan.State == StateRunning {
+		t.Fatalf("idle session spanning plan = %+v, want non-running paused state", idlePlan)
+	}
+}

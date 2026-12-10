@@ -175,6 +175,7 @@ func TestStepTimesRewordingAtSamePosition(t *testing.T) {
 			Revision:   1,
 			RecordedAt: t0,
 			Steps: []StepSnapshot{
+				{Text: "Read theme code", Status: StepCompleted},
 				{Text: "Add dark palette", Status: StepInProgress},
 				{Text: "Run tests", Status: StepPending},
 			},
@@ -183,28 +184,29 @@ func TestStepTimesRewordingAtSamePosition(t *testing.T) {
 			Revision:   2,
 			RecordedAt: t1,
 			Steps: []StepSnapshot{
+				{Text: "Read theme code", Status: StepCompleted},
 				{Text: "Add dark palette to tokens.css", Status: StepCompleted},
 				{Text: "Run unit tests", Status: StepInProgress},
 			},
 		},
 	})
 
-	if len(res.Steps) != 2 {
-		t.Fatalf("got %d steps, want 2 (no spurious dropped step on rewording): %+v", len(res.Steps), res.Steps)
+	if len(res.Steps) != 3 {
+		t.Fatalf("got %d steps, want 3 (no spurious dropped step on rewording): %+v", len(res.Steps), res.Steps)
 	}
-	s0 := res.Steps[0]
+	s0 := res.Steps[1]
 	if s0.Text != "Add dark palette to tokens.css" {
-		t.Fatalf("step 0 text = %q", s0.Text)
+		t.Fatalf("step 1 text = %q", s0.Text)
 	}
 	if s0.StartedAt == nil || !s0.StartedAt.Equal(t0) || s0.EndedAt == nil || !s0.EndedAt.Equal(t1) {
-		t.Fatalf("reworded step 0 lost timing: (%v, %v)", s0.StartedAt, s0.EndedAt)
+		t.Fatalf("reworded step 1 lost timing: (%v, %v)", s0.StartedAt, s0.EndedAt)
 	}
 	if s0.IsNew || s0.AddedAtRevision != 1 {
-		t.Fatalf("reworded step 0 should keep rev 1 lineage: %+v", s0)
+		t.Fatalf("reworded step 1 should keep rev 1 lineage: %+v", s0)
 	}
-	s1 := res.Steps[1]
+	s1 := res.Steps[2]
 	if s1.AddedAtRevision != 1 || s1.IsNew {
-		t.Fatalf("reworded step 1 should keep rev 1 lineage: %+v", s1)
+		t.Fatalf("reworded step 2 should keep rev 1 lineage: %+v", s1)
 	}
 }
 
@@ -340,5 +342,127 @@ func TestTrimRevisionsCap200(t *testing.T) {
 	}
 	if trimmed[1].Revision != 52 {
 		t.Fatalf("second kept revision = %d, want 52", trimmed[1].Revision)
+	}
+}
+
+func TestStepTimesSeparateSecondListStartsFresh(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	t1 := t0.Add(2 * time.Minute)
+	t2 := t0.Add(15 * time.Minute)
+	t3 := t2.Add(3 * time.Minute)
+
+	res := StepTimes([]Revision{
+		{
+			Revision:   1,
+			RecordedAt: t0,
+			Steps: []StepSnapshot{
+				{Text: "Inspect schema", Status: StepInProgress},
+				{Text: "Run backfill", Status: StepPending},
+			},
+		},
+		{
+			Revision:   2,
+			RecordedAt: t1,
+			Steps: []StepSnapshot{
+				{Text: "Inspect schema", Status: StepCompleted},
+				{Text: "Run backfill", Status: StepCompleted},
+			},
+		},
+		// Brand-new list in the same conversation with zero text overlap.
+		{
+			Revision:   3,
+			RecordedAt: t2,
+			Steps: []StepSnapshot{
+				{Text: "Draft release notes", Status: StepInProgress},
+				{Text: "Publish tag", Status: StepPending},
+			},
+		},
+		{
+			Revision:   4,
+			RecordedAt: t3,
+			Steps: []StepSnapshot{
+				{Text: "Draft release notes", Status: StepCompleted},
+				{Text: "Publish tag", Status: StepInProgress},
+			},
+		},
+	})
+
+	if len(res.Steps) != 2 {
+		t.Fatalf("got %d steps, want 2 (no dropped rows from first list): %+v", len(res.Steps), res.Steps)
+	}
+	if res.StartedAt == nil || !res.StartedAt.Equal(t2) {
+		t.Fatalf("StartedAt = %v, want %v (strip should start at second list)", res.StartedAt, t2)
+	}
+	if len(res.Revisions) != 2 {
+		t.Fatalf("Revisions = %d, want 2 (only the second list)", len(res.Revisions))
+	}
+	s0 := res.Steps[0]
+	if s0.Text != "Draft release notes" || s0.StartedAt == nil || !s0.StartedAt.Equal(t2) || s0.EndedAt == nil || !s0.EndedAt.Equal(t3) {
+		t.Fatalf("second list step 0 = %+v, want times (%v, %v)", s0, t2, t3)
+	}
+	if s0.IsNew || res.Steps[1].IsNew {
+		t.Fatalf("initial steps of second list should not be marked New: %+v", res.Steps)
+	}
+}
+
+func TestStepTimesBuiltOneStepAtATimeShowsNoNew(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
+
+	res := StepTimes([]Revision{
+		{
+			Revision:   1,
+			RecordedAt: t0,
+			Steps: []StepSnapshot{
+				{Text: "Read auth middleware", Status: StepPending},
+			},
+		},
+		{
+			Revision:   2,
+			RecordedAt: t0.Add(2 * time.Second),
+			Steps: []StepSnapshot{
+				{Text: "Read auth middleware", Status: StepPending},
+				{Text: "Add rate limiter", Status: StepPending},
+			},
+		},
+		{
+			Revision:   3,
+			RecordedAt: t0.Add(4 * time.Second),
+			Steps: []StepSnapshot{
+				{Text: "Read auth middleware", Status: StepPending},
+				{Text: "Add rate limiter", Status: StepPending},
+				{Text: "Run unit tests", Status: StepPending},
+			},
+		},
+		{
+			Revision:   4,
+			RecordedAt: t0.Add(10 * time.Second),
+			Steps: []StepSnapshot{
+				{Text: "Read auth middleware", Status: StepInProgress},
+				{Text: "Add rate limiter", Status: StepPending},
+				{Text: "Run unit tests", Status: StepPending},
+			},
+		},
+		{
+			Revision:   5,
+			RecordedAt: t0.Add(60 * time.Second),
+			Steps: []StepSnapshot{
+				{Text: "Read auth middleware", Status: StepCompleted},
+				{Text: "Add rate limiter", Status: StepInProgress},
+				{Text: "Run unit tests", Status: StepPending},
+				{Text: "Update docs", Status: StepPending},
+			},
+		},
+	})
+
+	if len(res.Steps) != 4 {
+		t.Fatalf("got %d steps, want 4", len(res.Steps))
+	}
+	for i := 0; i < 3; i++ {
+		if res.Steps[i].IsNew {
+			t.Fatalf("step %d (%q) built before work started must not be marked New", i, res.Steps[i].Text)
+		}
+	}
+	if !res.Steps[3].IsNew {
+		t.Fatalf("step 3 (%q) added after work started should be marked New", res.Steps[3].Text)
 	}
 }
