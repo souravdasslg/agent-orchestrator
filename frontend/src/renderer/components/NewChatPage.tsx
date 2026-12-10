@@ -641,7 +641,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 						/>
 					</>
 				)}
-				draftNotice={notice ?? crewStart?.hint}
+				draftNotice={crewStart?.hint || notice ? <>{crewStart?.hint}{notice}</> : undefined}
 			/>
 			{/* Try Cloud for someone who only works locally: one quiet line at the bottom
 			    that never moves the composer, gone once a task is on its way. */}

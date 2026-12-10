@@ -3,9 +3,9 @@
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Archive, MessagesSquare, MoreVertical, Pencil, Users } from "@/components/app-icons";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import type { CrewJob } from "../../types/crew";
+import { ShellIcons } from "../shell/shell-icons";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -46,22 +46,22 @@ export function CrewJobContextMenu({
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent className="w-[228px]" data-crew-job-menu={job.id}>
 				<ContextMenuItem onSelect={actions.openRoom} className="flex items-center gap-2.5">
-					<MessagesSquare size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.MessagesSquare size={14} /></span>
 					<span className="flex-1">{t("crew.sidebar.openRoom", "Open the room")}</span>
 				</ContextMenuItem>
 				<ContextMenuItem onSelect={actions.openCrewPage} className="flex items-center gap-2.5">
-					<Users size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Users size={14} /></span>
 					<span className="flex-1">{t("crew.manage.openCrewPage", "Open crew page")}</span>
 				</ContextMenuItem>
 				<ContextMenuItem onSelect={actions.startRename} className="flex items-center gap-2.5">
-					<Pencil size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Pencil size={14} /></span>
 					<span className="flex-1">{t("crew.sidebar.rename", "Rename")}</span>
 				</ContextMenuItem>
 				{canArchive ? (
 					<>
 						<ContextMenuSeparator />
 						<ContextMenuItem onSelect={actions.archive} className="flex items-center gap-2.5">
-							<Archive size={14} className="text-muted-foreground" aria-hidden="true" />
+							<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Archive size={14} /></span>
 							<span className="flex-1">{t("crew.sidebar.archive", "Archive")}</span>
 						</ContextMenuItem>
 					</>
@@ -90,27 +90,27 @@ export function CrewJobHoverMenu({
 					onClick={(e) => e.stopPropagation()}
 					className="grid size-5 place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
-					<MoreVertical size={13} aria-hidden="true" />
+					<ShellIcons.EllipsisVertical size={13} aria-hidden="true" />
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" side="right" className="w-[228px]" data-crew-job-menu={job.id}>
 				<DropdownMenuItem onSelect={actions.openRoom} className="flex items-center gap-2.5">
-					<MessagesSquare size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.MessagesSquare size={14} /></span>
 					<span className="flex-1">{t("crew.sidebar.openRoom", "Open the room")}</span>
 				</DropdownMenuItem>
 				<DropdownMenuItem onSelect={actions.openCrewPage} className="flex items-center gap-2.5">
-					<Users size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Users size={14} /></span>
 					<span className="flex-1">{t("crew.manage.openCrewPage", "Open crew page")}</span>
 				</DropdownMenuItem>
 				<DropdownMenuItem onSelect={actions.startRename} className="flex items-center gap-2.5">
-					<Pencil size={14} className="text-muted-foreground" aria-hidden="true" />
+					<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Pencil size={14} /></span>
 					<span className="flex-1">{t("crew.sidebar.rename", "Rename")}</span>
 				</DropdownMenuItem>
 				{canArchive ? (
 					<>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={actions.archive} className="flex items-center gap-2.5">
-							<Archive size={14} className="text-muted-foreground" aria-hidden="true" />
+							<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Archive size={14} /></span>
 							<span className="flex-1">{t("crew.sidebar.archive", "Archive")}</span>
 						</DropdownMenuItem>
 					</>

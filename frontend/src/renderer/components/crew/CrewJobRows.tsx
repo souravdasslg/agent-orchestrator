@@ -5,8 +5,7 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ChevronRight, LoaderCircle, Pencil } from "@/components/app-icons";
-import { SpinningIcon } from "@/components/app-icons";
+import { ChevronRight, SpinningIcon } from "@/components/app-icons";
 import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
@@ -22,6 +21,7 @@ import { useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
+import { ShellIcons } from "../shell/shell-icons";
 import { CrewFace } from "./CrewFace";
 import { CrewJobContextMenu, CrewJobHoverMenu, CrewJobRenameInput } from "./CrewJobMenu";
 import "./crew.css";
@@ -267,9 +267,9 @@ export function CrewJobRow({
 						))}
 					</span>
 
-					<span className={cn("min-w-0 flex-1 truncate", isNaming && "font-[450] text-muted-foreground")}>
-						{job.title}
-						{isNaming ? <span className="crew-naming-shimmer" data-crew-naming-shimmer="" aria-hidden="true" /> : null}
+					<span className="flex min-w-0 flex-1 items-center">
+						<span className={cn("min-w-0 truncate", isNaming && "font-[450] text-muted-foreground")}>{job.title}</span>
+						{isNaming ? <span className="crew-naming-shimmer shrink-0" data-crew-naming-shimmer="" aria-hidden="true" /> : null}
 					</span>
 
 					<span
@@ -279,7 +279,7 @@ export function CrewJobRow({
 						{jobGlyph === "input" ? (
 							<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]" data-crew-job-glyph="input">?</span>
 						) : jobGlyph === "working" ? (
-							<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
+							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
 						) : jobGlyph === "age" ? (
 							<span data-crew-job-age="">{age}</span>
 						) : null}
@@ -360,17 +360,17 @@ export function CrewJobRow({
 									>
 										{visualState === "editing" ? (
 											<>
-												<Pencil size={12} strokeWidth={2.4} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
-												<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+												<ShellIcons.Pencil size={12} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
+												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
 											</>
 										) : visualState === "input" ? (
 											<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 										) : visualState === "working" ? (
-											<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
 										) : visualState === "next" ? (
 											<span>{t("crew.sidebar.next", "Next")}</span>
 										) : visualState === "done" ? (
-											<Check size={12} strokeWidth={2.6} aria-hidden="true" className="text-muted-foreground" data-crew-done-icon="" />
+											<ShellIcons.Check size={12} aria-hidden="true" className="text-muted-foreground" data-crew-done-icon="" />
 										) : visualState === "standby" ? (
 											<span>{t("crew.sidebar.calledLast", "Called last")}</span>
 										) : null}

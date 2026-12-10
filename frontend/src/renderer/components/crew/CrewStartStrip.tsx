@@ -180,7 +180,7 @@ export function CrewStartStrip({
 
 	return (
 		<div
-			className="mb-[18px] flex flex-wrap items-start justify-center gap-[14px]"
+			className="mb-[18px] flex flex-wrap items-start justify-center gap-[14px] transition-opacity duration-150 ease-out motion-reduce:transition-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:pointer-events-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:opacity-0"
 			data-testid="crew-start-strip"
 		>
 			{shown.map((member) => {
@@ -200,7 +200,7 @@ export function CrewStartStrip({
 							if (!lead) onToggleMember(member);
 						}}
 						className={cn(
-							"flex w-[72px] flex-col items-center gap-[6px] text-center text-[12px] font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg py-0.5",
+							"flex w-[72px] flex-col items-center gap-[6px] rounded-lg text-center text-[12px] font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
 							lead
 								? "cursor-default text-muted-foreground"
 								: active

@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, LoaderCircle, Pencil, SpinningIcon } from "@/components/app-icons";
+import { SpinningIcon } from "@/components/app-icons";
 import { useSeatSession } from "../../hooks/useCrew";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import { cn } from "../../lib/utils";
@@ -13,6 +13,7 @@ import type { CrewJob, CrewMember } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
 import { NotificationCenter } from "../NotificationCenter";
 import { dragStyle, noDragStyle } from "../PageTopbar";
+import { ShellIcons } from "../shell/shell-icons";
 import { CrewFace } from "./CrewFace";
 import { deriveMemberSidebarState } from "./CrewJobRows";
 import { useCrewSessionInfo } from "./CrewSessionTab";
@@ -106,19 +107,19 @@ export function CrewMemberHeader({
 				</span>
 				<span className="flex min-w-0 items-center gap-[6px] truncate text-[12.5px] font-[450] leading-none text-muted-foreground">
 					{state === "editing" ? (
-						<Pencil size={12} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-[var(--color-status-in-review)]" />
+						<ShellIcons.Pencil size={12} aria-hidden="true" className="shrink-0 text-[var(--color-status-in-review)]" />
 					) : state === "input" ? (
 						<span aria-hidden="true" className="shrink-0 text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 					) : state === "working" ? (
-						<SpinningIcon icon={LoaderCircle} className="size-3 shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+						<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 					) : state === "done" ? (
-						<Check size={12} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+						<ShellIcons.Check size={12} aria-hidden="true" className="shrink-0 text-muted-foreground" />
 					) : null}
 					<span className="truncate">{stateText ? `${stateText} · ${job.title}` : job.title}</span>
 				</span>
 			</div>
 
-			<div className="ml-auto flex shrink-0 items-center gap-2" style={noDragStyle}>
+			<div className="session-topbar-actions ml-auto flex shrink-0 items-center gap-2" style={noDragStyle}>
 				<button
 					type="button"
 					onClick={openRoom}
