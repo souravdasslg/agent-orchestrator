@@ -1,4 +1,4 @@
-// Fork addition (Plans). Session inspector Plan tab, matching plans-tab.html:
+// Fork addition (Plans). Session inspector Plan tab showing the session's
 // summary line, compact time strip, compact chain, and "Open in Plans" link.
 // Shown only while the session has a plan and the plans switch is enabled.
 

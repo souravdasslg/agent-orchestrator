@@ -17,13 +17,6 @@ WHERE conversation_id = ? AND provider_turn_id = ?
 ORDER BY revision DESC
 LIMIT 1;
 
--- name: LatestPlanvizTurnForConversation :one
-SELECT provider_turn_id
-FROM planviz_revisions
-WHERE conversation_id = ?
-ORDER BY recorded_at DESC, revision DESC
-LIMIT 1;
-
 -- name: PlanvizConversationSessionID :one
 SELECT session_id
 FROM conversations

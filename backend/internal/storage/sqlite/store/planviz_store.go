@@ -146,18 +146,6 @@ func (s *Store) ListPlanvizRevisions(ctx context.Context, conversationID, provid
 	return out, nil
 }
 
-// LatestPlanvizTurnForConversation returns the most recently recorded turn key for a conversation.
-func (s *Store) LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, bool, error) {
-	turnID, err := s.conversationReader(ctx).LatestPlanvizTurnForConversation(ctx, conversationID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, errors.Errorf("latest planviz turn for %s: %w", conversationID, err)
-	}
-	return turnID, true, nil
-}
-
 // PlanvizConversationSessionID returns the session ID linked to a conversation, if any.
 func (s *Store) PlanvizConversationSessionID(ctx context.Context, conversationID string) (string, bool, error) {
 	raw, err := s.conversationReader(ctx).PlanvizConversationSessionID(ctx, conversationID)

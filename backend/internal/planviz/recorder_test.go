@@ -34,9 +34,6 @@ func (f *failingRevisionStore) AppendPlanvizRevision(context.Context, string, st
 func (f *failingRevisionStore) ListPlanvizRevisions(context.Context, string, string) ([]store.PlanvizRevisionRow, error) {
 	return nil, f.err
 }
-func (f *failingRevisionStore) LatestPlanvizTurnForConversation(context.Context, string) (string, bool, error) {
-	return "", false, f.err
-}
 func (f *failingRevisionStore) AppendPlanvizCrewRevision(context.Context, string, string, time.Time, int, func(string) bool) (int, bool, error) {
 	return 0, false, f.err
 }
@@ -292,5 +289,38 @@ func TestDeletingCrewJobCascadesPlanvizCrewRevisions(t *testing.T) {
 	}
 	if len(after) != 0 {
 		t.Fatalf("expected 0 planviz_crew_revisions after crew_jobs delete, got %d", len(after))
+	}
+}
+
+type unknownSessionRevisionStore struct{}
+
+func (u *unknownSessionRevisionStore) AppendPlanvizRevision(context.Context, string, string, string, time.Time, int, func(string) bool) (int, bool, error) {
+	return 1, true, nil
+}
+func (u *unknownSessionRevisionStore) ListPlanvizRevisions(context.Context, string, string) ([]store.PlanvizRevisionRow, error) {
+	return nil, nil
+}
+func (u *unknownSessionRevisionStore) AppendPlanvizCrewRevision(context.Context, string, string, time.Time, int, func(string) bool) (int, bool, error) {
+	return 1, true, nil
+}
+func (u *unknownSessionRevisionStore) ListPlanvizCrewRevisions(context.Context, string) ([]store.PlanvizRevisionRow, error) {
+	return nil, nil
+}
+func (u *unknownSessionRevisionStore) PlanvizConversationSessionID(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
+
+func TestRecorderSkipsNotifyWhenSessionIDUnknown(t *testing.T) {
+	notifier := &fakeNotifier{}
+	rec := NewRecorder(&unknownSessionRevisionStore{}, notifier)
+
+	recorded, err := rec.RecordSessionPlan(context.Background(), "conv-orphan", "pt-1", domain.ConversationPlan{
+		Steps: []domain.ConversationPlanStep{{Text: "Step 1", Status: domain.PlanStepInProgress}},
+	})
+	if err != nil || !recorded {
+		t.Fatalf("RecordSessionPlan = (%v, %v), want (true, nil)", recorded, err)
+	}
+	if len(notifier.ids) != 0 {
+		t.Fatalf("expected no notification for unknown session, got %v", notifier.ids)
 	}
 }

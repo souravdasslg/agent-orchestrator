@@ -1,5 +1,5 @@
-// Fork addition (Plans). State banners and empty view matching the approved
-// plans-states board: No plan yet, Waiting for your yes, Finished, and Changed mid-run.
+// Fork addition (Plans). State banners and empty view for plan lifecycle states:
+// no plan yet, waiting for approval, finished, and changed mid-run.
 
 import { History, ListChecks } from "lucide-react";
 import { useTranslation } from "react-i18next";

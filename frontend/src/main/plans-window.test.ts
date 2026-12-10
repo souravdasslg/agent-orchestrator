@@ -8,6 +8,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	createPlansIpcGuard,
+	createPlansWindowAoBridge,
+	PLANS_POPOUT_INVOKE_ALLOWLIST,
+	PLANS_POPOUT_LISTEN_ALLOWLIST,
+} from "../preload/plans-ipc-allowlist";
+import {
 	NO_PLANS_WINDOW,
 	PLANS_CHANGED_CHANNEL,
 	PLANS_DOCK_BACK_CHANNEL,
@@ -177,5 +183,40 @@ describe("registerPlansWindow", () => {
 		expect(ctrl.state()).toEqual(NO_PLANS_WINDOW);
 		expect(mainShell.send).toHaveBeenCalledWith(PLANS_CHANGED_CHANNEL, NO_PLANS_WINDOW);
 		expect(mainShell.send).toHaveBeenCalledWith(PLANS_DOCKED_BACK_CHANNEL, "crew.export-csv");
+	});
+
+	it("exposes only the minimal Plans pop-out IPC allowlist and blocks Studio/main-only channels", async () => {
+		expect([...PLANS_POPOUT_INVOKE_ALLOWLIST]).toEqual([
+			"plans:popOut",
+			"plans:dockBack",
+			"plans:focus",
+			"plans:setKeepOnTop",
+			"plans:state",
+			"plans:openTarget",
+			"crew:getApprovalSecret",
+			"daemon:getStatus",
+			"uiSettings:get",
+		]);
+		expect([...PLANS_POPOUT_LISTEN_ALLOWLIST]).toEqual([
+			"plans:changed",
+			"plans:dockedBack",
+			"plans:showTarget",
+			"daemon:status",
+		]);
+
+		const ipc = {
+			invoke: vi.fn(async () => "ok"),
+			on: vi.fn(),
+			removeListener: vi.fn(),
+		};
+		const guard = createPlansIpcGuard(ipc);
+		const ao = createPlansWindowAoBridge(guard);
+
+		await expect(ao.daemon.getStatus()).resolves.toBe("ok");
+		await expect(ao.uiSettings.get()).resolves.toBe("ok");
+		await expect(ao.daemon.start()).rejects.toThrow();
+		await expect(guard.invoke("studio:popOut")).rejects.toThrow();
+		await expect(guard.invoke("clipboard:writeText", "secret")).rejects.toThrow();
+		expect(() => guard.on("studio:changed", () => {})).toThrow();
 	});
 });

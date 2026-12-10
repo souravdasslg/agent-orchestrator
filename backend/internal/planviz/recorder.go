@@ -23,7 +23,6 @@ type RevisionStore interface {
 		isSame func(prevJSON string) bool,
 	) (int, bool, error)
 	ListPlanvizRevisions(ctx context.Context, conversationID, providerTurnID string) ([]store.PlanvizRevisionRow, error)
-	LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, bool, error)
 	AppendPlanvizCrewRevision(
 		ctx context.Context,
 		crewJobID, planJSON string,
@@ -185,15 +184,15 @@ func (r *Recorder) RecordSessionPlanPending(
 	if !recorded {
 		return "", false, nil
 	}
-	planID := "conv." + conversationID
+	// Resolve the owning session ID; if unknown, skip emitting an unusable planId.
 	if lookup, ok := r.store.(interface {
 		PlanvizConversationSessionID(context.Context, string) (string, bool, error)
 	}); ok {
-		if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found {
-			planID = SessionPlanID(domain.SessionID(sid))
+		if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found && sid != "" {
+			return SessionPlanID(domain.SessionID(sid)), true, nil
 		}
 	}
-	return planID, true, nil
+	return "", true, nil
 }
 
 // RecordCrewPlan stores a new revision when a crew job's task snapshot changed.

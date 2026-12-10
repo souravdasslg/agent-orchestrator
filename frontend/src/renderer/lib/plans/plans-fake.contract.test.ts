@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../api/schema";
-import { plansEngineFor } from "./plans-client";
+import { createSamplePlansClient, plansEngineFor } from "./plans-client";
 import { formatPlanDurationMs, formatStepDuration } from "./plans-duration";
 import { PlansFake } from "./plans-fake";
 
@@ -129,5 +129,9 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 		expect(formatPlanDurationMs(130_000)).toBe("2m 10s");
 		expect(formatPlanDurationMs((3 * 3600 + 6 * 60) * 1000)).toBe("3h 06m");
 		expect(formatStepDuration("2026-12-10T14:00:00Z", "2026-12-10T14:00:00Z")).toBe("—");
+	});
+
+	it("returns a stable singleton sample client reference across calls", () => {
+		expect(createSamplePlansClient()).toBe(createSamplePlansClient());
 	});
 });

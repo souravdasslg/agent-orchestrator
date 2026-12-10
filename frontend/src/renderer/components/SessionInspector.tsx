@@ -171,7 +171,7 @@ const INSPECTOR_SURFACES: Record<InspectorPanel, UiSurface> = {
 	computerUse: "inspector_computer_use",
 	pr: "pr_tab",
 	crew: "inspector_subagents", // Fork addition (Crew)
-	plan: "inspector_subagents", // Fork addition (Plans)
+	plan: "inspector_plan", // Fork addition (Plans)
 };
 
 type ProjectConfig = components["schemas"]["ProjectConfig"];

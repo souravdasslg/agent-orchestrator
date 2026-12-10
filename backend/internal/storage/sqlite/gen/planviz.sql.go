@@ -253,21 +253,6 @@ func (q *Queries) LatestPlanvizRevision(ctx context.Context, arg LatestPlanvizRe
 	return i, err
 }
 
-const latestPlanvizTurnForConversation = `-- name: LatestPlanvizTurnForConversation :one
-SELECT provider_turn_id
-FROM planviz_revisions
-WHERE conversation_id = ?
-ORDER BY recorded_at DESC, revision DESC
-LIMIT 1
-`
-
-func (q *Queries) LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, error) {
-	row := q.db.QueryRowContext(ctx, latestPlanvizTurnForConversation, conversationID)
-	var provider_turn_id string
-	err := row.Scan(&provider_turn_id)
-	return provider_turn_id, err
-}
-
 const listLatestPlanvizSessionRevisions = `-- name: ListLatestPlanvizSessionRevisions :many
 SELECT
 	c.id AS conversation_id,

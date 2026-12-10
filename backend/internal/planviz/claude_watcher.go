@@ -278,6 +278,21 @@ func (w *ClaudeWatcher) rescanOnce() {
 
 	next := ScanClaudeRoot(w.root, now, trackerCopy, first, includeOlder)
 
+	// Prune task status records whose task list no longer exists in the scan.
+	liveSessions := make(map[string]struct{})
+	for id := range next {
+		if sid, ok := strings.CutPrefix(id, "ctasks."); ok {
+			liveSessions[sid] = struct{}{}
+		}
+	}
+	for key := range trackerCopy {
+		if sid, _, ok := strings.Cut(key, "/"); ok {
+			if _, alive := liveSessions[sanitizePlanSegment(sid)]; !alive {
+				delete(trackerCopy, key)
+			}
+		}
+	}
+
 	w.mu.Lock()
 	changed := diffPlanMaps(w.plans, next)
 	w.plans = next

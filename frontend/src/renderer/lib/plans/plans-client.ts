@@ -121,17 +121,23 @@ export const daemonPlansClient: PlansClient = {
 	},
 };
 
+let cachedSampleClient: PlansClient | null = null;
+
 export function createSamplePlansClient(): PlansClient {
-	const fake = getSharedPlansFake();
-	return {
-		liveEvents: false,
-		list: (opts) => fake.list(opts),
-		get: (planId) => fake.get(planId),
-		subscribe: (listener) => fake.subscribe(listener),
-		approveCrewPlan: (jobId) => fake.approveCrewPlan(jobId),
-	};
+	if (!cachedSampleClient) {
+		const fake = getSharedPlansFake();
+		cachedSampleClient = {
+			liveEvents: false,
+			list: (opts) => fake.list(opts),
+			get: (planId) => fake.get(planId),
+			subscribe: (listener) => fake.subscribe(listener),
+			approveCrewPlan: (jobId) => fake.approveCrewPlan(jobId),
+		};
+	}
+	return cachedSampleClient;
 }
 
+/** The app's default Plans engine, returning a stable singleton so hooks do not resubscribe on every render. */
 export function defaultPlansClient(): PlansClient {
 	const engine = plansEngineFor({
 		preview: usesPreviewWorkspaceData,
