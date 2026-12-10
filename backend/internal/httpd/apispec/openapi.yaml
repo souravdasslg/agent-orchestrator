@@ -8684,6 +8684,113 @@ paths:
       summary: Start a worker task and refine its title in the background
       tags:
       - sessions
+  /api/v1/plans:
+    get:
+      operationId: listPlans
+      parameters:
+      - description: Optional project ID filter
+        in: query
+        name: project
+        schema:
+          description: Optional project ID filter
+          type: string
+      - description: Set to 1 to include Claude Code plans older than 24 hours
+        in: query
+        name: older
+        schema:
+          description: Set to 1 to include Claude Code plans older than 24 hours
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPlansResponse'
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: List active AO session plans, crew job plans, and Claude Code plans
+      tags:
+      - sessions
+  /api/v1/plans/{planId}:
+    get:
+      operationId: getPlan
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanDetailResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read one plan with step timings, revisions, handoffs, stages, or dependency
+        edges
+      tags:
+      - sessions
+  /api/v1/plans/events:
+    get:
+      operationId: streamPlanEvents
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Stream live plan change notifications (plans_changed)
+      tags:
+      - sessions
   /api/v1/pr-preview:
     get:
       operationId: getPRPreview
@@ -33749,6 +33856,15 @@ components:
       - truncated
       - summary
       type: object
+    ListPlansResponse:
+      properties:
+        plans:
+          items:
+            $ref: '#/components/schemas/PlanSummary'
+          type: array
+      required:
+      - plans
+      type: object
     ListProjectsResponse:
       properties:
         projects:
@@ -34834,6 +34950,362 @@ components:
       - baseBranch
       - open
       - layers
+      type: object
+    PlanDetailResponse:
+      properties:
+        approvedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        current:
+          type: string
+        cycleDetected:
+          type: boolean
+        done:
+          type: integer
+        edges:
+          items:
+            $ref: '#/components/schemas/PlanEdge'
+          type: array
+        explanation:
+          type: string
+        faces:
+          items:
+            $ref: '#/components/schemas/PlanMemberFace'
+          type: array
+        filePath:
+          type: string
+        graphNote:
+          type: string
+        handoffs:
+          items:
+            $ref: '#/components/schemas/PlanHandoff'
+          type: array
+        harness:
+          type: string
+        id:
+          type: string
+        jobId:
+          type: string
+        older:
+          type: boolean
+        pen:
+          $ref: '#/components/schemas/PlanPenHolder'
+        projectId:
+          type: string
+        projectName:
+          type: string
+        proposalText:
+          type: string
+        readError:
+          type: string
+        revision:
+          type: integer
+        revisions:
+          items:
+            $ref: '#/components/schemas/PlanRevisionSummary'
+          type: array
+        roomNote:
+          $ref: '#/components/schemas/PlanRoomNote'
+        sessionId:
+          type: string
+        source:
+          type: string
+        stages:
+          items:
+            $ref: '#/components/schemas/PlanStage'
+          type: array
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        state:
+          type: string
+        stepStates:
+          items:
+            type: string
+          type: array
+        steps:
+          items:
+            $ref: '#/components/schemas/PlanTimedStep'
+          type: array
+        title:
+          type: string
+        total:
+          type: integer
+        updatedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+      required:
+      - id
+      - source
+      - title
+      - state
+      - done
+      - total
+      - revision
+      type: object
+    PlanEdge:
+      properties:
+        fromId:
+          type: string
+        toId:
+          type: string
+      required:
+      - fromId
+      - toId
+      type: object
+    PlanHandoff:
+      properties:
+        afterStepIndex:
+          type: integer
+        at:
+          format: date-time
+          type: string
+        from:
+          $ref: '#/components/schemas/PlanMemberFace'
+        note:
+          type: string
+        to:
+          $ref: '#/components/schemas/PlanMemberFace'
+      required:
+      - afterStepIndex
+      - from
+      - to
+      - at
+      type: object
+    PlanMemberFace:
+      properties:
+        id:
+          type: string
+        look:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+      required:
+      - id
+      - name
+      type: object
+    PlanPenHolder:
+      properties:
+        look:
+          type: string
+        memberId:
+          type: string
+        name:
+          type: string
+        since:
+          format: date-time
+          type:
+          - "null"
+          - string
+      required:
+      - memberId
+      - name
+      type: object
+    PlanRevisionSummary:
+      properties:
+        added:
+          type: integer
+        completedSteps:
+          items:
+            type: integer
+          type: array
+        dropped:
+          type: integer
+        recordedAt:
+          format: date-time
+          type: string
+        revision:
+          type: integer
+        stepCount:
+          type: integer
+      required:
+      - revision
+      - recordedAt
+      - stepCount
+      - added
+      - dropped
+      type: object
+    PlanRoomNote:
+      properties:
+        at:
+          format: date-time
+          type: string
+        author:
+          $ref: '#/components/schemas/PlanMemberFace'
+        text:
+          type: string
+      required:
+      - author
+      - text
+      - at
+      type: object
+    PlanStage:
+      properties:
+        done:
+          type: integer
+        items:
+          items:
+            $ref: '#/components/schemas/PlanStageItem'
+          type: array
+        subtitle:
+          type: string
+        title:
+          type: string
+        total:
+          type: integer
+      required:
+      - title
+      - done
+      - total
+      - items
+      type: object
+    PlanStageItem:
+      properties:
+        checked:
+          type: boolean
+        fullText:
+          type: string
+        index:
+          type: integer
+        next:
+          type: boolean
+        text:
+          type: string
+      required:
+      - index
+      - text
+      - fullText
+      - checked
+      type: object
+    PlanStepOwner:
+      properties:
+        id:
+          type: string
+        look:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+      required:
+      - id
+      - name
+      type: object
+    PlanSummary:
+      properties:
+        current:
+          type: string
+        done:
+          type: integer
+        faces:
+          items:
+            $ref: '#/components/schemas/PlanMemberFace'
+          type: array
+        filePath:
+          type: string
+        harness:
+          type: string
+        id:
+          type: string
+        jobId:
+          type: string
+        older:
+          type: boolean
+        pen:
+          $ref: '#/components/schemas/PlanPenHolder'
+        projectId:
+          type: string
+        projectName:
+          type: string
+        readError:
+          type: string
+        sessionId:
+          type: string
+        source:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        state:
+          type: string
+        stepStates:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        total:
+          type: integer
+        updatedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+      required:
+      - id
+      - source
+      - title
+      - state
+      - done
+      - total
+      type: object
+    PlanTimedStep:
+      properties:
+        activeForm:
+          type: string
+        addedAtRevision:
+          type: integer
+        dropped:
+          type: boolean
+        droppedAtRevision:
+          type: integer
+        endedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        index:
+          type: integer
+        isNew:
+          type: boolean
+        nextOwner:
+          $ref: '#/components/schemas/PlanStepOwner'
+        note:
+          type: string
+        owner:
+          $ref: '#/components/schemas/PlanStepOwner'
+        penHolder:
+          type: boolean
+        standbyNote:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        status:
+          type: string
+        taskId:
+          type: string
+        text:
+          type: string
+        worked:
+          type: boolean
+      required:
+      - index
+      - text
+      - status
+      - addedAtRevision
       type: object
     PostPRCommentRequest:
       properties:

@@ -143,6 +143,21 @@ func (s *Store) LatestPlanvizTurnForConversation(ctx context.Context, conversati
 	return turnID, true, nil
 }
 
+// PlanvizConversationSessionID returns the session ID linked to a conversation, if any.
+func (s *Store) PlanvizConversationSessionID(ctx context.Context, conversationID string) (string, bool, error) {
+	raw, err := s.qr.PlanvizConversationSessionID(ctx, conversationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, errors.Errorf("planviz conversation session id for %s: %w", conversationID, err)
+	}
+	if raw == nil || *raw == "" {
+		return "", false, nil
+	}
+	return string(*raw), true, nil
+}
+
 // AppendPlanvizCrewRevision records a new revision for a crew job when isSame
 // reports that the job's task snapshot changed since the latest stored revision.
 func (s *Store) AppendPlanvizCrewRevision(

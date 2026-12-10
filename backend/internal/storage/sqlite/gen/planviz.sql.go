@@ -7,6 +7,8 @@ package gen
 
 import (
 	"context"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
 
 const countPlanvizCrewRevisions = `-- name: CountPlanvizCrewRevisions :one
@@ -339,4 +341,18 @@ func (q *Queries) ListPlanvizRevisions(ctx context.Context, arg ListPlanvizRevis
 		return nil, err
 	}
 	return items, nil
+}
+
+const planvizConversationSessionID = `-- name: PlanvizConversationSessionID :one
+SELECT session_id
+FROM conversations
+WHERE id = ?
+LIMIT 1
+`
+
+func (q *Queries) PlanvizConversationSessionID(ctx context.Context, id string) (*domain.SessionID, error) {
+	row := q.db.QueryRowContext(ctx, planvizConversationSessionID, id)
+	var session_id *domain.SessionID
+	err := row.Scan(&session_id)
+	return session_id, err
 }

@@ -24,6 +24,12 @@ WHERE conversation_id = ?
 ORDER BY recorded_at DESC, revision DESC
 LIMIT 1;
 
+-- name: PlanvizConversationSessionID :one
+SELECT session_id
+FROM conversations
+WHERE id = ?
+LIMIT 1;
+
 -- name: CountPlanvizRevisions :one
 SELECT COUNT(*)
 FROM planviz_revisions

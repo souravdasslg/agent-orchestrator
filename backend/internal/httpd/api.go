@@ -78,7 +78,8 @@ type APIDeps struct {
 	Bots           controllers.BotService
 	BotFolders     controllers.BotFolderService
 	Connectors     controllers.ConnectorService
-	Crew           controllers.CrewService // Fork addition (Crew).
+	Crew           controllers.CrewService  // Fork addition (Crew).
+	Plans          controllers.PlansService // Fork addition (Plans).
 	// Conversations is nil until a Chat driver is wired; the controller then
 	// answers 501 rather than panicking, matching the other optional surfaces.
 	Conversations controllers.ConversationService
@@ -218,7 +219,8 @@ type API struct {
 	bots          *controllers.BotsController
 	botFolders    *controllers.BotFoldersController
 	connectors    *controllers.ConnectorsController
-	crew          *controllers.CrewController // Fork addition (Crew).
+	crew          *controllers.CrewController  // Fork addition (Crew).
+	plans         *controllers.PlansController // Fork addition (Plans).
 	conversations *controllers.ConversationsController
 	settings      *controllers.SettingsController
 	dev           *controllers.DevController
@@ -304,7 +306,8 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		bots:          &controllers.BotsController{Svc: deps.Bots},
 		botFolders:    &controllers.BotFoldersController{Svc: deps.BotFolders},
 		connectors:    &controllers.ConnectorsController{Svc: deps.Connectors},
-		crew:          &controllers.CrewController{Svc: deps.Crew}, // Fork addition (Crew).
+		crew:          &controllers.CrewController{Svc: deps.Crew},   // Fork addition (Crew).
+		plans:         &controllers.PlansController{Svc: deps.Plans}, // Fork addition (Plans).
 		conversations: &controllers.ConversationsController{Svc: deps.Conversations, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents},
 		settings:      &controllers.SettingsController{Svc: deps.Settings},
 		access:        &controllers.AccessController{Registry: deps.Access},
@@ -520,7 +523,8 @@ func (a *API) Register(root chi.Router) {
 			a.bots.Register(r)
 			a.botFolders.Register(r)
 			a.connectors.Register(r)
-			a.crew.Register(r) // Fork addition (Crew).
+			a.crew.Register(r)  // Fork addition (Crew).
+			a.plans.Register(r) // Fork addition (Plans).
 			a.conversations.Register(r)
 			a.settings.Register(r)
 			a.dev.Register(r)
@@ -547,6 +551,7 @@ func (a *API) Register(root chi.Router) {
 		})
 		// Long-lived streams intentionally bypass the REST timeout middleware.
 		a.notifications.RegisterStream(r)
+		a.plans.RegisterStream(r) // Fork addition (Plans).
 		a.approvals.RegisterStream(r)
 		a.codexAccounts.RegisterStreams(r)
 		a.sessions.RegisterStreams(r)

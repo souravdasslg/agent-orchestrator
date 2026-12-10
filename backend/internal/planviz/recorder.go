@@ -143,7 +143,15 @@ func (r *Recorder) RecordSessionPlan(
 		return false, err
 	}
 	if recorded && r.notifier != nil {
-		r.notifier.Notify("conv." + conversationID)
+		planID := "conv." + conversationID
+		if lookup, ok := r.store.(interface {
+			PlanvizConversationSessionID(context.Context, string) (string, bool, error)
+		}); ok {
+			if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found {
+				planID = SessionPlanID(domain.SessionID(sid))
+			}
+		}
+		r.notifier.Notify(planID)
 	}
 	return recorded, nil
 }
