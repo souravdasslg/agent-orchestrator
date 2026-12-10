@@ -36,11 +36,11 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await setup(page);
 	await page.goto(`/#/new?project=${projectId}`);
 
-	// Start screen: the Crew chip is on and the Figma link calls in the Designer.
+	// Start screen: the Crew chip is on and the Figma link lights Designer in the crew strip.
 	const composer = page.locator('[aria-label="Message the agent"]');
 	await composer.fill(request);
 	await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
-	await expect(page.getByTestId("crew-start-joining")).toHaveText(/Designer, for the Figma link/);
+	await expect(page.locator('[data-crew-strip-member="designer"]')).toHaveAttribute("data-crew-strip-state", "on");
 	await composer.press("Enter");
 
 	// The room opens on the new job, and the Captain's plan waits for a yes.

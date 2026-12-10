@@ -68,7 +68,8 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 	const queryClient = useQueryClient();
 	// A Cloud task's session starts spinning up as the page opens (not Coder's).
 	const task = useTaskLaunch({ projectId, hostId });
-	const crewStart = useCrewStart({ projectId, hostId, report });
+	const composerRef = useRef<ChatComposerHandle | null>(null);
+	const crewStart = useCrewStart({ projectId, hostId, report, composerRef });
 	// ao:// links in the echoed brief open in place, as in every other chat.
 	const openSessionLink = useSessionLinkNavigation(hostId);
 	const hostAccounts = useAgentAccounts(Boolean(task.account), hostId);
@@ -108,8 +109,6 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 	const draftRevision = useUiStore((state) => state.newChatDraftRevision);
 	const draftScope = useMemo(() => newChatDraftScope(hostId), [hostId]);
 	const [echo, setEcho] = useState<ConversationLocalEcho>();
-	// A follow-up typed while the session is created goes on to the session's composer.
-	const composerRef = useRef<ChatComposerHandle | null>(null);
 	// The settings bar the brief was sent with, held still until the session takes over.
 	const [launched, setLaunched] = useState<LaunchSettings>();
 	// A failed fallback start has no composer send to report it, so the page does.
@@ -575,7 +574,10 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 				sessionRole="worker"
 				hideHeader
 				centerInWindow
-				welcomeHeading={report ? t("report.heading") : undefined}
+				welcomeHeading={report ? t("report.heading") : crewStart?.heading}
+				welcomePrompts={crewStart?.strip ? false : undefined} // Fork addition (Crew)
+				composerNotice={crewStart?.strip} // Fork addition (Crew)
+				composerMentions={crewStart?.mentions} // Fork addition (Crew)
 				localEchos={echo ? [echo] : undefined}
 				openingStartedAt={echo?.createdAt}
 				// A local chat's session composer takes over what is typed while it starts.
@@ -639,7 +641,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 						/>
 					</>
 				)}
-				draftNotice={notice}
+				draftNotice={crewStart?.hint || notice ? <>{crewStart?.hint}{notice}</> : undefined}
 			/>
 			{/* Try Cloud for someone who only works locally: one quiet line at the bottom
 			    that never moves the composer, gone once a task is on its way. */}

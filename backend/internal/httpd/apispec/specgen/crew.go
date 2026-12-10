@@ -89,6 +89,13 @@ func crewOperations() []operation {
 			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}),
 		},
 		{
+			method: http.MethodPatch, path: "/api/v1/projects/{id}/crew/jobs/{jobId}", id: "updateCrewJob", tag: "projects",
+			summary:    "Rename or archive/unarchive a crew job (user only)",
+			pathParams: job,
+			reqBody:    controllers.UpdateCrewJobRequest{},
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict, http.StatusRequestEntityTooLarge),
+		},
+		{
 			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/plan", id: "submitCrewPlan", tag: "projects",
 			summary:    "Submit the Captain's plan and move the job to awaiting_approval",
 			pathParams: job,

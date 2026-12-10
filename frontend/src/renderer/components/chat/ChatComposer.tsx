@@ -278,7 +278,7 @@ export type ChatComposerHandle = {
 	focus(): void;
 	isEmpty(): boolean;
 	/** Replaces the draft with text, saved like typed input, and focuses the editor. */
-	setDraft(text: string): void;
+	setDraft(text: string, mentions?: readonly ComposerMention[]): void;
 	/**
 	 * Takes the typed text for the surface that replaces this one, with whether
 	 * Enter was pressed on exactly that text. The saved draft is cleared, so it
@@ -302,6 +302,8 @@ export interface ComposerMentionSource {
 	workspaceName?: string;
 	/** The signed-in person, never offered. */
 	selfUserId?: string;
+	/** Optional custom mention rows (e.g. Crew members before files; Fork addition). */
+	customSuggestions?: (query: string) => Suggestion[];
 }
 
 /**
@@ -1066,15 +1068,17 @@ export const ChatComposer = memo(function ChatComposer({
 		// A path query (a slash or a dot) is about files: people and teams hide.
 		if (!mentionsOffered || isPathQuery(currentTrigger.query)) return files;
 		return [
-			...mentionSuggestions(mentionCandidates, currentTrigger.query, mentionSelf, {
+			...(mentionSource?.customSuggestions
+				? mentionSource.customSuggestions(currentTrigger.query)
+				: mentionSuggestions(mentionCandidates, currentTrigger.query, mentionSelf, {
 				inSession: t("mention.section.inSession"),
 				teams: t("mention.section.teams"),
 				workspace: mentionWorkspaceName ? t("mention.section.workspace", { name: mentionWorkspaceName }) : t("mention.section.workspaceUnnamed"),
 				hereNow: t("mention.hereNow"),
-			}),
+			})),
 			...files.map((file) => ({ ...file, section: t("mention.section.files") })),
 		].slice(0, MAX_SUGGESTIONS);
-	}, [slashCommands, filePaths, offersModelCommand, modelMenuUsable, mentionsOffered, mentionCandidates, mentionSelf, mentionWorkspaceName, t]);
+	}, [slashCommands, filePaths, offersModelCommand, modelMenuUsable, mentionsOffered, mentionCandidates, mentionSelf, mentionSource, mentionWorkspaceName, t]);
 
 	const suggestions: Suggestion[] = useMemo(
 		() => suggestionsFor(trigger),
@@ -1878,8 +1882,8 @@ export const ChatComposer = memo(function ChatComposer({
 		() => ({
 			focus: focusEditor,
 			isEmpty: () => !hasDraft,
-			setDraft: (text: string) => {
-				editor.current?.setText(text);
+			setDraft: (text: string, mentions?: readonly ComposerMention[]) => {
+				editor.current?.setText(text, mentions ? "end" : undefined, mentions);
 				const snapshot = editor.current?.getSnapshot();
 				if (snapshot) onEditorChange(snapshot);
 				editor.current?.focus();

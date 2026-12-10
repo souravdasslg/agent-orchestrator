@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrewMember } from "../../types/crew";
 import { clearJobProjectCacheForTest, daemonCrewClient, jobProjectCacheSizeForTest, rememberJobProject } from "./crew-daemon-client";
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn() }));
+const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), PATCH: vi.fn() }));
 vi.mock("../api-client", async (importOriginal) => ({ ...(await importOriginal<typeof import("../api-client")>()), apiClient: api }));
 
 const member = (id: string): CrewMember => ({
@@ -51,5 +51,45 @@ describe("the daemon's crew client", () => {
 
 		await daemonCrewClient.jobs!.getRoom("job-target");
 		expect(maxInflight).toBe(3);
+	});
+
+	it("sends mentions on createJob and PATCHes renameJob and archiveJob with titleSource/archivedAt mapped", async () => {
+		const wireJob = {
+			id: "job-1",
+			projectId: "mer",
+			title: "Editor dark mode",
+			titleSource: "pending" as const,
+			input: { text: "Editor dark mode", links: [] },
+			phase: "planning" as const,
+			seats: [],
+			tasks: [],
+			branch: "crew/editor-dark-mode",
+			latestSequence: 1,
+			createdAt: "2026-12-10T07:00:00Z",
+			updatedAt: "2026-12-10T07:00:00Z",
+		};
+		api.POST.mockResolvedValue({ data: wireJob });
+		const created = await daemonCrewClient.jobs!.createJob("mer", "Editor dark mode", ["qa", "designer"]);
+		expect(api.POST).toHaveBeenCalledWith("/api/v1/projects/{id}/crew/jobs", {
+			params: { path: { id: "mer" } },
+			body: { text: "Editor dark mode", mentions: ["qa", "designer"] },
+		});
+		expect(created.titleSource).toBe("pending");
+
+		api.PATCH.mockResolvedValueOnce({ data: { ...wireJob, title: "Dark mode", titleSource: "user" } });
+		const renamed = await daemonCrewClient.jobs!.renameJob!("job-1", "Dark mode");
+		expect(api.PATCH).toHaveBeenCalledWith("/api/v1/projects/{id}/crew/jobs/{jobId}", {
+			params: { path: { id: "mer", jobId: "job-1" } },
+			body: { title: "Dark mode" },
+		});
+		expect(renamed.titleSource).toBe("user");
+
+		api.PATCH.mockResolvedValueOnce({ data: { ...wireJob, phase: "done", archivedAt: "2026-12-10T08:00:00Z" } });
+		const archived = await daemonCrewClient.jobs!.archiveJob!("job-1", true);
+		expect(api.PATCH).toHaveBeenCalledWith("/api/v1/projects/{id}/crew/jobs/{jobId}", {
+			params: { path: { id: "mer", jobId: "job-1" } },
+			body: { archived: true },
+		});
+		expect(archived.archivedAt).toBe("2026-12-10T08:00:00Z");
 	});
 });

@@ -21,7 +21,7 @@ import { probeRemoteSse } from "./remote-sse-probe";
 import { persistLocalChats } from "./local-chat-cache";
 import { persistRemoteCache } from "./remote-chat-cache";
 import { idOnlySessionUpdate as isIdOnlySessionUpdate, sessionUpdateRefreshesChat } from "../../../../packages/shared/chat/conversation-refresh";
-import { CREW_EVENT_TYPE, handleCrewEvent, invalidateAllCrewCaches } from "./crew/crew-events"; // Fork addition (Crew)
+import { CREW_EVENT_TYPE, handleCrewEvent, handleCrewSessionUpdated, invalidateAllCrewCaches } from "./crew/crew-events"; // Fork addition (Crew)
 
 export type EventTransport = {
 	connect: () => () => void;
@@ -680,6 +680,7 @@ export function createEventTransport(queryClient: QueryClient): EventTransport {
 					const delivered = (event: Event) => {
 						sawFrame();
 						refreshWorkspaces(event);
+						handleCrewSessionUpdated(queryClient, event); // Fork addition (Crew)
 					};
 					source.onmessage = delivered; // unnamed events, if any
 					for (const type of CDC_EVENT_TYPES) {

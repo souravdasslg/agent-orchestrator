@@ -56,6 +56,7 @@ function mapJob(job: ApiJob): CrewJob {
 		id: job.id,
 		projectId: job.projectId,
 		title: job.title,
+		titleSource: job.titleSource,
 		input: {
 			text: job.input.text,
 			links: job.input.links.map((link) => ({
@@ -81,6 +82,7 @@ function mapJob(job: ApiJob): CrewJob {
 		...(job.prNumber ? { prNumber: job.prNumber } : {}),
 		...(job.splits && job.splits.length > 0 ? { splits: job.splits.map((sp) => ({ memberId: sp.memberId, branch: sp.branch, merged: sp.merged })) } : {}),
 		latestSequence: job.latestSequence,
+		...(job.archivedAt ? { archivedAt: job.archivedAt } : {}),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 	};
@@ -170,10 +172,28 @@ const daemonJobsClient: CrewJobsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data.messages.map(mapMessage);
 	},
-	async createJob(projectId, text) {
+	async createJob(projectId, text, mentions) {
 		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs", {
 			params: { path: { id: projectId } },
-			body: { text },
+			body: { text, ...(mentions && mentions.length > 0 ? { mentions: [...mentions] } : {}) },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async renameJob(jobId, title) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.PATCH("/api/v1/projects/{id}/crew/jobs/{jobId}", {
+			params: { path: { id: projectId, jobId } },
+			body: { title },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async archiveJob(jobId, archived = true) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.PATCH("/api/v1/projects/{id}/crew/jobs/{jobId}", {
+			params: { path: { id: projectId, jobId } },
+			body: { archived },
 		});
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);

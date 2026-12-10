@@ -3401,7 +3401,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename or archive/unarchive a crew job (user only) */
+        patch: operations["updateCrewJob"];
         trace?: never;
     };
     "/api/v1/projects/{id}/crew/jobs/{jobId}/approve": {
@@ -9766,6 +9767,7 @@ export interface components {
             profile: components["schemas"]["ControllersCrewProfileResponse"];
         };
         ControllersCreateCrewJobRequest: {
+            mentions?: string[];
             text: string;
         };
         ControllersCreateCrewMemoryRequest: {
@@ -9831,6 +9833,7 @@ export interface components {
             text: string;
         };
         ControllersCrewJobView: {
+            archivedAt?: string;
             branch: string;
             createdAt: string;
             id: string;
@@ -9849,6 +9852,8 @@ export interface components {
             splits?: components["schemas"]["ControllersCrewSplitView"][];
             tasks: components["schemas"]["ControllersCrewTaskView"][];
             title: string;
+            /** @enum {string} */
+            titleSource: "pending" | "input" | "named" | "user";
             updatedAt: string;
         };
         ControllersCrewJobsResponse: {
@@ -10480,6 +10485,10 @@ export interface components {
         ControllersSubmitCrewPlanTaskRequest: {
             assigneeId?: string;
             title: string;
+        };
+        ControllersUpdateCrewJobRequest: {
+            archived?: null | boolean;
+            title?: null | string;
         };
         ControllersUpdateCrewMemoryRequest: {
             archived?: null | boolean;
@@ -27008,6 +27017,98 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateCrewJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ControllersUpdateCrewJobRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersCrewJobView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -48,10 +48,19 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 		if job.OwnerSessionID != "" {
 			ownerID = sql.NullString{String: string(job.OwnerSessionID), Valid: true}
 		}
+		titleSource := job.TitleSource
+		if titleSource == "" {
+			titleSource = domain.CrewJobTitleInput
+		}
+		var archivedAt sql.NullString
+		if job.ArchivedAt != nil && !job.ArchivedAt.IsZero() {
+			archivedAt = sql.NullString{String: formatCrewTime(*job.ArchivedAt), Valid: true}
+		}
 		if err := q.InsertCrewJob(ctx, gen.InsertCrewJobParams{
 			ID:             job.ID,
 			ProjectID:      string(job.ProjectID),
 			Title:          job.Title,
+			TitleSource:    string(titleSource),
 			InputText:      job.InputText,
 			InputLinksJson: string(linksJSON),
 			Phase:          string(job.Phase),
@@ -69,6 +78,7 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 			PRURL:          job.PRURL,
 			PRNumber:       int64(job.PRNumber),
 			PlanSplitsJson: string(splitsJSON),
+			ArchivedAt:     archivedAt,
 			CreatedAt:      formatCrewTime(job.CreatedAt),
 			UpdatedAt:      formatCrewTime(job.UpdatedAt),
 		}); err != nil {
@@ -165,10 +175,21 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 	if json.Unmarshal([]byte(row.PlanSplitsJson), &planSplits) != nil {
 		planSplits = nil
 	}
+	titleSource := domain.CrewJobTitleSource(row.TitleSource)
+	if titleSource == "" {
+		titleSource = domain.CrewJobTitleInput
+	}
+	var archivedAt *time.Time
+	if row.ArchivedAt.Valid {
+		if t := parseCrewTime(row.ArchivedAt.String); !t.IsZero() {
+			archivedAt = &t
+		}
+	}
 	return domain.CrewJob{
 		ID:             row.ID,
 		ProjectID:      domain.ProjectID(row.ProjectID),
 		Title:          row.Title,
+		TitleSource:    titleSource,
 		InputText:      row.InputText,
 		InputLinks:     nonNilLinks(links),
 		Phase:          domain.CrewJobPhase(row.Phase),
@@ -185,6 +206,7 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 		AgentMsgCount:  int(row.AgentMsgCount),
 		AgentMsgBudget: int(row.AgentMsgBudget),
 		LatestSequence: row.LatestSequence,
+		ArchivedAt:     archivedAt,
 		CreatedAt:      parseCrewTime(row.CreatedAt),
 		UpdatedAt:      parseCrewTime(row.UpdatedAt),
 	}, nil
@@ -261,6 +283,47 @@ func (s *Store) UpdateCrewJobPhase(ctx context.Context, jobID string, phase doma
 		Phase:     string(phase),
 		UpdatedAt: formatCrewTime(now),
 		ID:        jobID,
+	})
+}
+
+// UpdateCrewJobTitle sets a job's title and title source unconditionally (user rename).
+func (s *Store) UpdateCrewJobTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.UpdateCrewJobTitle(ctx, gen.UpdateCrewJobTitleParams{
+		Title:       title,
+		TitleSource: string(source),
+		UpdatedAt:   formatCrewTime(now),
+		ID:          jobID,
+	})
+}
+
+// ApplyCrewJobGeneratedTitle stores a generated or fallback title unless the
+// user has already renamed the job. Reports whether the row was updated.
+func (s *Store) ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	rows, err := s.qw.ApplyCrewJobGeneratedTitle(ctx, gen.ApplyCrewJobGeneratedTitleParams{
+		Title:       title,
+		TitleSource: string(source),
+		UpdatedAt:   formatCrewTime(now),
+		ID:          jobID,
+	})
+	return rows > 0, err
+}
+
+// UpdateCrewJobArchivedAt sets or clears a job's archived_at timestamp.
+func (s *Store) UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var archived sql.NullString
+	if archivedAt != nil && !archivedAt.IsZero() {
+		archived = sql.NullString{String: formatCrewTime(*archivedAt), Valid: true}
+	}
+	return s.qw.UpdateCrewJobArchivedAt(ctx, gen.UpdateCrewJobArchivedAtParams{
+		ArchivedAt: archived,
+		UpdatedAt:  formatCrewTime(now),
+		ID:         jobID,
 	})
 }
 

@@ -2,18 +2,19 @@
 
 -- name: InsertCrewJob :exec
 INSERT INTO crew_jobs (
-    id, project_id, title, input_text, input_links_json, phase, branch,
+    id, project_id, title, title_source, input_text, input_links_json, phase, branch,
     plan_summary, plan_steps_json, pm_brief, approved_at,
     agent_msg_count, agent_msg_budget, latest_sequence,
     owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
-    created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    archived_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
-       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+       title_source, archived_at
 FROM crew_jobs
 WHERE id = ?;
 
@@ -21,10 +22,32 @@ WHERE id = ?;
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
-       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+       title_source, archived_at
 FROM crew_jobs
 WHERE project_id = ?
 ORDER BY created_at DESC, id DESC;
+
+-- name: UpdateCrewJobTitle :exec
+UPDATE crew_jobs
+SET title = ?,
+    title_source = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: ApplyCrewJobGeneratedTitle :execrows
+UPDATE crew_jobs
+SET title = ?,
+    title_source = ?,
+    updated_at = ?
+WHERE id = ?
+  AND title_source <> 'user';
+
+-- name: UpdateCrewJobArchivedAt :exec
+UPDATE crew_jobs
+SET archived_at = ?,
+    updated_at = ?
+WHERE id = ?;
 
 -- name: UpdateCrewJobPlan :exec
 UPDATE crew_jobs

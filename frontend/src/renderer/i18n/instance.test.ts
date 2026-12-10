@@ -248,6 +248,41 @@ describe("app i18next instance", () => {
 		expect(createAppI18n("en", catalogs).t("proof.x", { defaultValue: "proof.x" })).toBe("keep {{missing}}");
 	});
 
+	it("provides crew sidebar, job menu, member header, and start screen copy in all 10 locales", () => {
+		const keys = [
+			"crew.sidebar.openRoom",
+			"crew.sidebar.rename",
+			"crew.sidebar.archive",
+			"crew.sidebar.calledLast",
+			"crew.sidebar.next",
+			"crew.sidebar.editing",
+			"crew.sidebar.collapseJob",
+			"crew.sidebar.expandJob",
+			"crew.sidebar.jobActions",
+			"crew.sidebar.renameJob",
+			"crew.sidebar.archiveRefused",
+			"crew.start.heading",
+			"crew.start.headingUnnamed",
+			"crew.start.hint",
+			"crew.start.add",
+			"crew.start.more",
+			"crew.start.alreadyIn",
+			"crew.start.role.captain",
+			"crew.start.role.pm",
+			"crew.start.role.designer",
+			"crew.start.role.builder",
+			"crew.start.role.qa",
+			"crew.start.role.reviewer",
+			"crew.start.role.member",
+		];
+		for (const locale of APP_LOCALES) {
+			const catalog = allCatalogs[locale] as unknown as Record<string, string>;
+			for (const key of keys) {
+				expect(catalog[key], `${locale} missing ${key}`).toBeTruthy();
+			}
+		}
+	});
+
 	it("keeps locale catalogs covering every English key with non-empty values", () => {
 		const enKeys = Object.keys(enMessages).sort();
 		for (const locale of APP_LOCALES) {

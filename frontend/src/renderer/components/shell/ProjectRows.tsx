@@ -7,10 +7,15 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCrewJobs } from "../../hooks/useCrew";
+import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
 import { useProjectAvatars, projectAvatarKey } from "../../hooks/useProjectAvatars";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { crewAvailable } from "../../lib/crew/crew-scope";
+import {
+	mergeClosedJobsWithSessions,
+	partitionSidebarCrewJobs,
+	withoutCrewSeatSessions,
+} from "../../lib/shell/crew-sidebar";
 import { projectCounts, visibleProjectSessions } from "../../lib/shell/rollups";
 import { applyOrder, pinnedFirst } from "../../lib/sidebar-order";
 import { isArchivedSession } from "../../lib/standalone-archive";
@@ -20,7 +25,7 @@ import { useUiStore } from "../../stores/ui-store";
 import { CLOUD_PROJECT_KIND, STANDALONE_PROJECT_KIND, openPRs, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
 import { SpinningIcon } from "../app-icons";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { useCrewSidebarRow } from "../crew/CrewSidebarRow";
+import { CrewJobRow, CrewJobRows } from "../crew/CrewJobRows";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import { ProjectIcon } from "../ProjectIcon";
 import { RemoteHostsSection } from "../RemoteHostsSection";
@@ -318,9 +323,23 @@ function ProjectRowItem({
 
 	const canCrew = crewAvailable(workspace);
 	const crewJobs = useCrewJobs(workspace.id, canCrew).data ?? [];
-	const crewRow = useCrewSidebarRow(workspace, false);
+	const crewMembers = useCrewMembers(workspace.id, canCrew && crewJobs.length > 0).data ?? [];
 	const counts = useMemo(() => projectCounts(workspace, crewJobs), [workspace, crewJobs]);
-	const sessions = useMemo(() => visibleProjectSessions(workspace), [workspace]);
+	const allVisibleSessions = useMemo(() => visibleProjectSessions(workspace), [workspace]);
+	const sessionsById = useMemo(() => {
+		const map = new Map<string, WorkspaceSession>();
+		for (const s of workspace.sessions) map.set(s.id, s);
+		return map;
+	}, [workspace.sessions]);
+	const sessions = useMemo(
+		() => withoutCrewSeatSessions(allVisibleSessions, crewJobs),
+		[allVisibleSessions, crewJobs],
+	);
+	const { openJobs, closedJobs } = useMemo(() => partitionSidebarCrewJobs(crewJobs), [crewJobs]);
+	const combinedEntries = useMemo(
+		() => mergeClosedJobsWithSessions(sessions, closedJobs),
+		[sessions, closedJobs],
+	);
 	const archivedCount = useMemo(() => workspace.sessions.filter(isArchivedSession).length, [workspace.sessions]);
 	const openPRCount = useMemo(
 		() => workspace.sessions.reduce((acc, s) => acc + openPRs(s).length, 0),
@@ -336,8 +355,8 @@ function ProjectRowItem({
 
 	const pinnedSessions = sessions.filter((s) => s.isPinned).length;
 	const cap = Math.max(PROJECT_SESSION_CAP, pinnedSessions);
-	const listedSessions = showAllSessions ? sessions : sessions.slice(0, cap);
-	const hiddenSessions = Math.max(0, sessions.length - listedSessions.length);
+	const listedEntries = showAllSessions ? combinedEntries : combinedEntries.slice(0, cap);
+	const hiddenEntries = Math.max(0, combinedEntries.length - listedEntries.length);
 
 	return (
 		<div
@@ -544,24 +563,42 @@ function ProjectRowItem({
 
 			{expanded ? (
 				<div className="mb-1 mt-px">
-					{crewRow}
-					{listedSessions.map((session) => (
-						<SessionRowItem
-							key={session.id}
-							session={session}
-							active={activeSessionId === session.id}
-							onSelect={() => onOpenSession(session.id)}
-							onPinToggle={onPinSession}
-							onArchive={onArchiveSession}
-						/>
-					))}
-					{hiddenSessions > 0 ? (
+					<CrewJobRows
+						jobs={openJobs}
+						members={crewMembers}
+						sessionsById={sessionsById}
+						activeSessionId={activeSessionId}
+						firstOpenJobId={openJobs[0]?.id}
+						onOpenSession={onOpenSession}
+					/>
+					{listedEntries.map((entry) =>
+						entry.kind === "crew_job" ? (
+							<CrewJobRow
+								key={`crew-job:${entry.job.id}`}
+								job={entry.job}
+								members={crewMembers}
+								sessionsById={sessionsById}
+								activeSessionId={activeSessionId}
+								onOpenSession={onOpenSession}
+							/>
+						) : (
+							<SessionRowItem
+								key={entry.session.id}
+								session={entry.session}
+								active={activeSessionId === entry.session.id}
+								onSelect={() => onOpenSession(entry.session.id)}
+								onPinToggle={onPinSession}
+								onArchive={onArchiveSession}
+							/>
+						),
+					)}
+					{hiddenEntries > 0 ? (
 						<button
 							type="button"
 							onClick={() => setShowAllSessions(true)}
 							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[50px] text-left text-[12.5px] font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
 						>
-							{t("shell.showMoreCount", { count: hiddenSessions, defaultValue: "Show {{count}} more" })}
+							{t("shell.showMoreCount", { count: hiddenEntries, defaultValue: "Show {{count}} more" })}
 						</button>
 					) : null}
 				</div>

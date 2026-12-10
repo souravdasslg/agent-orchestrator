@@ -38,9 +38,10 @@ function paint(fill: string): CSSProperties {
 	return { fill };
 }
 
-export function CrewFace({ member, size = "sm" }: {
+export function CrewFace({ member, size = "sm", className }: {
 	member: Pick<CrewMember, "look">;
 	size?: CrewFaceSize;
+	className?: string;
 }) {
 	const { color, character } = parseBotLook(member.look);
 	const pm = character === "pianist";
@@ -50,7 +51,7 @@ export function CrewFace({ member, size = "sm" }: {
 	const skin = pm ? "var(--crew-skin-pm)" : `var(--crew-skin-${look.skin})`;
 	const parts = pm ? PM_PARTS : HATS[look.hat];
 	return (
-		<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={cn("inline-block shrink-0", SIZE_CLASS[size])} data-crew-face={character}>
+		<svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={cn("inline-block shrink-0", SIZE_CLASS[size], className)} data-crew-face={character}>
 			<rect width="32" height="32" rx="9" style={paint(base)} />
 			<path d="M5 32q0-9 11-9t11 9z" style={paint(shade)} />
 			<circle cx="16" cy="16" r="7.5" style={paint(skin)} />

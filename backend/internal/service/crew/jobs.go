@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -57,9 +58,15 @@ type TaskInput struct {
 	State      domain.CrewTaskState
 }
 
+// UpdateJobInput carries user-initiated job rename and/or archive changes.
+type UpdateJobInput struct {
+	Title    *string
+	Archived *bool
+}
+
 // CreateJob creates a new crew job in planning phase, spawns the Captain (and PM
 // if present on the project's crew), and posts the user's request into the room.
-func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, text string) (domain.CrewJob, error) {
+func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, text string, mentions ...string) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
 		return domain.CrewJob{}, err
@@ -77,7 +84,8 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 	links := domain.ExtractCrewLinks(text)
 
 	// Seat Captain first, plus PM if PM is on the project's crew (settled decision),
-	// followed by any roster members pre-selected by `callWhen` links/words.
+	// followed by user-tagged members (explicit ids + typed @names), then any
+	// remaining roster members pre-selected by `callWhen` links/words.
 	seats := []domain.CrewJobSeat{
 		{MemberID: domain.CrewCaptainID, Position: 0, CreatedAt: now},
 	}
@@ -88,6 +96,38 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		seated["pm"] = true
 		seats = append(seats, domain.CrewJobSeat{MemberID: "pm", Position: len(seats), CreatedAt: now})
 	}
+
+	resolvedMentions := make([]string, 0, len(mentions))
+	var taggedNames []string
+	addTagged := func(memberID string) {
+		member, ok := domain.CrewMemberByID(crew, strings.TrimSpace(memberID))
+		if !ok {
+			return
+		}
+		if !slices.Contains(resolvedMentions, member.ID) {
+			resolvedMentions = append(resolvedMentions, member.ID)
+		}
+		if seated[member.ID] {
+			return
+		}
+		seated[member.ID] = true
+		seats = append(seats, domain.CrewJobSeat{
+			MemberID:     member.ID,
+			Position:     len(seats),
+			Standby:      false,
+			CalledReason: "tagged",
+			CreatedAt:    now,
+		})
+		taggedNames = append(taggedNames, member.Name)
+	}
+	for _, id := range mentions {
+		addTagged(id)
+	}
+	textMentionIDs, _ := domain.ExtractCrewMentions(text, crew)
+	for _, id := range textMentionIDs {
+		addTagged(id)
+	}
+
 	calls := domain.CrewCallsFor(text, crew)
 	var preselectedNames []string
 	for _, call := range calls {
@@ -108,10 +148,15 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		preselectedNames = append(preselectedNames, fmt.Sprintf("%s (%s)", call.Member.Name, reason))
 	}
 
+	titleSource := domain.CrewJobTitleInput
+	if s.namer != nil {
+		titleSource = domain.CrewJobTitlePending
+	}
 	job := domain.CrewJob{
 		ID:             s.newID("job"),
 		ProjectID:      projectID,
 		Title:          title,
+		TitleSource:    titleSource,
 		InputText:      text,
 		InputLinks:     links,
 		Phase:          domain.CrewJobPhasePlanning,
@@ -132,17 +177,22 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		AuthorKind: domain.CrewAuthorUser,
 		Kind:       domain.CrewMessagePost,
 		Text:       text,
+		Mentions:   resolvedMentions,
 		CreatedAt:  now,
 	}, 0, 0); err != nil {
 		return domain.CrewJob{}, err
 	}
 
 	// Spawn Captain and PM (when present on the crew).
+	taggedNote := ""
+	if len(taggedNames) > 0 {
+		taggedNote = "\n\nTagged by the user: " + strings.Join(taggedNames, ", ") + "."
+	}
 	preselectedNote := ""
 	if len(preselectedNames) > 0 {
 		preselectedNote = "\n\nPre-selected from the request's links/keywords: " + strings.Join(preselectedNames, ", ") + "."
 	}
-	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, preselectedNote)
+	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, taggedNote, preselectedNote)
 	if err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
 		return domain.CrewJob{}, err
 	}
@@ -153,7 +203,18 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		}
 	}
 
-	return s.GetJob(ctx, projectID, job.ID)
+	created, err := s.GetJob(ctx, projectID, job.ID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	if s.namer != nil {
+		captainSessionID := created.OwnerSessionID
+		if seat, ok := created.SeatFor(domain.CrewCaptainID); ok && seat.SessionID != "" {
+			captainSessionID = seat.SessionID
+		}
+		s.startJobNaming(created.ID, text, title, captainSessionID)
+	}
+	return created, nil
 }
 
 // ListJobs returns a project's crew jobs newest first with derived live seat states.
@@ -183,6 +244,46 @@ func (s *Service) GetJob(ctx context.Context, projectID domain.ProjectID, jobID 
 	}
 	s.hydrateDerivedJobSeats(ctx, &job)
 	return job, nil
+}
+
+// UpdateJob renames and/or archives/unarchives a crew job (user only).
+func (s *Service) UpdateJob(ctx context.Context, projectID domain.ProjectID, jobID string, input UpdateJobInput) (domain.CrewJob, error) {
+	job, err := s.GetJob(ctx, projectID, jobID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	var nextTitle string
+	if input.Title != nil {
+		validated, valErr := domain.ValidateCrewJobTitle(*input.Title)
+		if valErr != nil {
+			var invalid *domain.CrewError
+			if errors.As(valErr, &invalid) {
+				return domain.CrewJob{}, apierr.Invalid("CREW_JOB_TITLE_INVALID", invalid.Reason, nil)
+			}
+			return domain.CrewJob{}, apierr.Invalid("CREW_JOB_TITLE_INVALID", valErr.Error(), nil)
+		}
+		nextTitle = validated
+	}
+	if input.Archived != nil && *input.Archived && !domain.CanArchiveCrewJob(job.Phase) {
+		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_OPEN", "Only done or cancelled crew jobs can be archived", map[string]any{"phase": string(job.Phase)})
+	}
+	now := s.now()
+	if input.Title != nil {
+		if err := s.store.UpdateCrewJobTitle(ctx, job.ID, nextTitle, domain.CrewJobTitleUser, now); err != nil {
+			return domain.CrewJob{}, err
+		}
+	}
+	if input.Archived != nil {
+		var archivedAt *time.Time
+		if *input.Archived {
+			t := now
+			archivedAt = &t
+		}
+		if err := s.store.UpdateCrewJobArchivedAt(ctx, job.ID, archivedAt, now); err != nil {
+			return domain.CrewJob{}, err
+		}
+	}
+	return s.GetJob(ctx, projectID, job.ID)
 }
 
 // ProjectStatuses returns sidebar status summaries for the requested local projects.

@@ -170,7 +170,7 @@ import { SessionArchiveDialog, type SessionArchiveChoice } from "./SessionArchiv
 import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } from "./CreateProjectFlow";
 import { ResizeHandle } from "./ResizeHandle";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "./NavRowHighlight";
-import { useCrewSidebarRow } from "./crew/CrewSidebarRow";
+import { useCrewSidebarRow, useWithoutCrewSeats } from "./crew/CrewSidebarRow";
 import { SessionActivityGlyph, SessionMarkerIcon } from "./SessionMarkerGlyph";
 import { BotMascot } from "./bots/BotMascot";
 import { BotsSidebarRail, BotsSidebarSection } from "./bots/BotsSidebarSection";
@@ -1809,13 +1809,14 @@ const ProjectItem = memo(function ProjectItem({
 	// A project shared from another organization lists every session shared
 	// with this person, its orchestrator included: a guest has no orchestrator
 	// of their own to reach it through.
-	const visibleSessions = useMemo(
+	const rawVisibleSessions = useMemo(
 		() => (workspace.shared
 			? [...workspace.sessions].sort((a, b) => Number(isOrchestratorSession(b)) - Number(isOrchestratorSession(a)))
 			: sortedWorkerSessions(workspace.sessions)
 		).filter((session) => session.isTerminated !== true),
 		[workspace.sessions, workspace.shared],
 	);
+	const visibleSessions = useWithoutCrewSeats(workspace, rawVisibleSessions); // Fork addition (Crew)
 	const projectNeedsInput = useMemo(() => visibleSessions.some(sessionNeedsInput), [visibleSessions]);
 	// What a collapsed project signals, strongest first: a session waiting on the
 	// user (the question mark replaces the icon), then one whose agent is working, then a

@@ -17,6 +17,7 @@ import { CornerDownLeft, Loader2 } from "@/components/app-icons";
 import { useEdgeFade } from "../../hooks/useEdgeFade";
 import { cn } from "../../lib/utils";
 import { PersonAvatar, TeamTile } from "../teams/TeamVisuals";
+import { CrewFace } from "../crew/CrewFace"; // Fork addition (Crew)
 import { Pressable } from "../ui/pressable";
 import { WorkspaceEntryIcon } from "../WorkspaceEntryIcon";
 import type { Suggestion, TriggerKind } from "./composerSuggest";
@@ -76,13 +77,16 @@ export function ComposerSuggestMenu({
 				aria-selected={active}
 				onClick={() => onPick(item.value)}
 				className={cn(
-					"flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left text-xs text-muted-foreground outline-none !transition-none",
+					"flex w-full items-center gap-2 rounded-sm px-2 text-left text-xs text-muted-foreground outline-none !transition-none",
+					item.crewLook ? "h-[38px] gap-2.5" : "h-8",
 					active
 						? "bg-interactive-active text-foreground"
 						: "bg-transparent hover:bg-interactive-hover hover:text-foreground",
 				)}
 			>
-				{item.mention ? (
+				{item.crewLook ? (
+					<span aria-hidden="true" className="flex shrink-0 items-center"><CrewFace member={{ look: item.crewLook }} className="size-[22px]" /></span>
+				) : item.mention ? (
 					<span aria-hidden="true" className="flex shrink-0 items-center">
 						{item.mention.kind === "person"
 							? <PersonAvatar name={item.mention.name} size="xs" />
@@ -99,7 +103,7 @@ export function ComposerSuggestMenu({
 						className={cn(
 							"truncate",
 							item.detail ? "max-w-3/5 shrink-0" : "min-w-0",
-							kind === "skill" && "text-foreground",
+							(kind === "skill" || item.crewLook) && "font-medium text-foreground",
 						)}
 					>
 						{item.label}

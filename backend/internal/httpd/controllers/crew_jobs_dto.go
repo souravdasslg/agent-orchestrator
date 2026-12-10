@@ -94,23 +94,31 @@ type CrewTaskView struct {
 
 // CrewJobView is one crew job with its plan, derived seats, and tasks.
 type CrewJobView struct {
-	ID             string              `json:"id"`
-	ProjectID      string              `json:"projectId"`
-	Title          string              `json:"title"`
-	Input          CrewJobInputView    `json:"input"`
-	Phase          domain.CrewJobPhase `json:"phase" enum:"planning,awaiting_approval,running,done,cancelled"`
-	Plan           *CrewPlanView       `json:"plan,omitempty"`
-	Seats          []CrewSeatView      `json:"seats"`
-	Tasks          []CrewTaskView      `json:"tasks"`
-	Branch         string              `json:"branch"`
-	OwnerSessionID string              `json:"ownerSessionId,omitempty"`
-	Pen            string              `json:"pen,omitempty"`
-	PRURL          string              `json:"prUrl,omitempty"`
-	PRNumber       int                 `json:"prNumber,omitempty"`
-	Splits         []CrewSplitView     `json:"splits,omitempty"`
-	LatestSequence int64               `json:"latestSequence"`
-	CreatedAt      string              `json:"createdAt"`
-	UpdatedAt      string              `json:"updatedAt"`
+	ID             string                    `json:"id"`
+	ProjectID      string                    `json:"projectId"`
+	Title          string                    `json:"title"`
+	TitleSource    domain.CrewJobTitleSource `json:"titleSource" enum:"pending,input,named,user"`
+	Input          CrewJobInputView          `json:"input"`
+	Phase          domain.CrewJobPhase       `json:"phase" enum:"planning,awaiting_approval,running,done,cancelled"`
+	Plan           *CrewPlanView             `json:"plan,omitempty"`
+	Seats          []CrewSeatView            `json:"seats"`
+	Tasks          []CrewTaskView            `json:"tasks"`
+	Branch         string                    `json:"branch"`
+	OwnerSessionID string                    `json:"ownerSessionId,omitempty"`
+	Pen            string                    `json:"pen,omitempty"`
+	PRURL          string                    `json:"prUrl,omitempty"`
+	PRNumber       int                       `json:"prNumber,omitempty"`
+	Splits         []CrewSplitView           `json:"splits,omitempty"`
+	LatestSequence int64                     `json:"latestSequence"`
+	ArchivedAt     string                    `json:"archivedAt,omitempty"`
+	CreatedAt      string                    `json:"createdAt"`
+	UpdatedAt      string                    `json:"updatedAt"`
+}
+
+// UpdateCrewJobRequest renames or archives/unarchives a crew job (user only).
+type UpdateCrewJobRequest struct {
+	Title    *string `json:"title,omitempty" maxLength:"80"`
+	Archived *bool   `json:"archived,omitempty"`
 }
 
 // CrewJobsResponse lists a project's crew jobs newest first.
@@ -118,9 +126,10 @@ type CrewJobsResponse struct {
 	Jobs []CrewJobView `json:"jobs"`
 }
 
-// CreateCrewJobRequest starts a new crew job from the user's request text.
+// CreateCrewJobRequest starts a new crew job from the user's request text and optional tagged member ids.
 type CreateCrewJobRequest struct {
-	Text string `json:"text" maxLength:"10000"`
+	Text     string   `json:"text" maxLength:"10000"`
+	Mentions []string `json:"mentions,omitempty" maxItems:"24"`
 }
 
 // SubmitCrewPlanTaskRequest is one task proposed alongside a plan.

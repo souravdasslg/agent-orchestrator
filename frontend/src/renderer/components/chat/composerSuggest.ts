@@ -143,6 +143,8 @@ export interface Suggestion {
 	section?: string;
 	/** A person or team: picking it makes a mention chip instead of inserting `value`. */
 	mention?: ComposerMention;
+	/** Optional crew face look token for `@` menu crew rows (Fork addition). */
+	crewLook?: string;
 }
 
 /**

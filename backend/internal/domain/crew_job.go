@@ -184,11 +184,23 @@ type CrewRoomMessage struct {
 	CreatedAt     time.Time
 }
 
+// CrewJobTitleSource tracks where a job's current title came from.
+type CrewJobTitleSource string
+
+// Crew job title provenance values.
+const (
+	CrewJobTitlePending CrewJobTitleSource = "pending"
+	CrewJobTitleInput   CrewJobTitleSource = "input"
+	CrewJobTitleNamed   CrewJobTitleSource = "named"
+	CrewJobTitleUser    CrewJobTitleSource = "user"
+)
+
 // CrewJob is one multiplayer crew job within a project.
 type CrewJob struct {
 	ID             string
 	ProjectID      ProjectID
 	Title          string
+	TitleSource    CrewJobTitleSource
 	InputText      string
 	InputLinks     []CrewLink
 	Phase          CrewJobPhase
@@ -205,6 +217,7 @@ type CrewJob struct {
 	AgentMsgCount  int
 	AgentMsgBudget int
 	LatestSequence int64
+	ArchivedAt     *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -212,6 +225,20 @@ type CrewJob struct {
 // IsOpenCrewJob reports whether a job is still active (planning, awaiting approval, or running).
 func IsOpenCrewJob(phase CrewJobPhase) bool {
 	return phase == CrewJobPhasePlanning || phase == CrewJobPhaseAwaitingApproval || phase == CrewJobPhaseRunning
+}
+
+// CanArchiveCrewJob reports whether a job in phase may be archived (done or cancelled only).
+func CanArchiveCrewJob(phase CrewJobPhase) bool {
+	return phase == CrewJobPhaseDone || phase == CrewJobPhaseCancelled
+}
+
+// ValidateCrewJobTitle trims and validates a user-supplied crew job title (1-80 runes).
+func ValidateCrewJobTitle(raw string) (string, error) {
+	title := strings.TrimSpace(raw)
+	if title == "" || utf8.RuneCountInString(title) > MaxCrewJobTitleLength {
+		return "", invalidCrew("Job title must be 1 to %d characters", MaxCrewJobTitleLength)
+	}
+	return title, nil
 }
 
 // SeatFor returns the seat for memberID on j, if present.

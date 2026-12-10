@@ -69,6 +69,9 @@ export interface CrewLink {
 /** A job moves forward only: the Captain plans, the user approves, the crew works. */
 export type CrewJobPhase = "planning" | "awaiting_approval" | "running" | "done" | "cancelled";
 
+/** Where a job's title came from: naming in flight, first line, generated short name, or user rename. */
+export type CrewJobTitleSource = "pending" | "input" | "named" | "user";
+
 export interface CrewPlan {
 	summary: string;
 	steps: string[];
@@ -80,6 +83,7 @@ export interface CrewJob {
 	id: string;
 	projectId: string;
 	title: string;
+	titleSource?: CrewJobTitleSource;
 	input: { text: string; links: CrewLink[] };
 	phase: CrewJobPhase;
 	plan?: CrewPlan;
@@ -97,6 +101,7 @@ export interface CrewJob {
 	splits?: CrewSplit[];
 	/** The sequence of the newest room message, so a reader can ask for what follows. */
 	latestSequence: number;
+	archivedAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }

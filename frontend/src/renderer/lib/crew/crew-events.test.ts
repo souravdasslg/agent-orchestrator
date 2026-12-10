@@ -3,11 +3,12 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { handleCrewEvent, invalidateAllCrewCaches } from "./crew-events";
+import { handleCrewEvent, handleCrewSessionUpdated, invalidateAllCrewCaches } from "./crew-events";
 
-function mockQueryClient() {
+function mockQueryClient(cachedJobs: Array<[readonly unknown[], unknown]> = []) {
 	const invalidateQueries = vi.fn().mockResolvedValue(undefined);
-	return { client: { invalidateQueries } as unknown as QueryClient, invalidateQueries };
+	const getQueriesData = vi.fn().mockReturnValue(cachedJobs);
+	return { client: { invalidateQueries, getQueriesData } as unknown as QueryClient, invalidateQueries };
 }
 
 /** Matches `cdc.Event` JSON marshalled by `httpd/events.go:writeSSEEvent`. */
@@ -71,5 +72,20 @@ describe("crew-events", () => {
 		invalidateQueries.mockClear();
 		invalidateAllCrewCaches(client);
 		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew"] });
+	});
+
+	it("refreshes a project's crew jobs when session_updated names a listed job's seat session", () => {
+		const { client, invalidateQueries } = mockQueryClient([
+			[["crew", "jobs", "mer"], [{ id: "job-1", projectId: "mer", seats: [{ memberId: "builder", sessionId: "mer-seat-2" }] }]],
+			[["crew", "jobs", "other"], [{ id: "job-2", projectId: "other", seats: [{ memberId: "captain", sessionId: "other-1" }] }]],
+		]);
+		handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "mer-seat-2" }) } as unknown as Event);
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "status", "mer"] });
+		expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "other"] });
+
+		invalidateQueries.mockClear();
+		handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "unrelated-session" }) } as unknown as Event);
+		expect(invalidateQueries).not.toHaveBeenCalled();
 	});
 });

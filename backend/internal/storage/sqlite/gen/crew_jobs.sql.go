@@ -10,11 +10,41 @@ import (
 	"database/sql"
 )
 
+const applyCrewJobGeneratedTitle = `-- name: ApplyCrewJobGeneratedTitle :execrows
+UPDATE crew_jobs
+SET title = ?,
+    title_source = ?,
+    updated_at = ?
+WHERE id = ?
+  AND title_source <> 'user'
+`
+
+type ApplyCrewJobGeneratedTitleParams struct {
+	Title       string
+	TitleSource string
+	UpdatedAt   string
+	ID          string
+}
+
+func (q *Queries) ApplyCrewJobGeneratedTitle(ctx context.Context, arg ApplyCrewJobGeneratedTitleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, applyCrewJobGeneratedTitle,
+		arg.Title,
+		arg.TitleSource,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCrewJob = `-- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
-       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+       title_source, archived_at
 FROM crew_jobs
 WHERE id = ?
 `
@@ -45,6 +75,8 @@ func (q *Queries) GetCrewJob(ctx context.Context, id string) (CrewJob, error) {
 		&i.PRURL,
 		&i.PRNumber,
 		&i.PlanSplitsJson,
+		&i.TitleSource,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -127,18 +159,19 @@ func (q *Queries) GetCrewTask(ctx context.Context, id string) (CrewTask, error) 
 const insertCrewJob = `-- name: InsertCrewJob :exec
 
 INSERT INTO crew_jobs (
-    id, project_id, title, input_text, input_links_json, phase, branch,
+    id, project_id, title, title_source, input_text, input_links_json, phase, branch,
     plan_summary, plan_steps_json, pm_brief, approved_at,
     agent_msg_count, agent_msg_budget, latest_sequence,
     owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
-    created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    archived_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCrewJobParams struct {
 	ID             string
 	ProjectID      string
 	Title          string
+	TitleSource    string
 	InputText      string
 	InputLinksJson string
 	Phase          string
@@ -156,6 +189,7 @@ type InsertCrewJobParams struct {
 	PRURL          string
 	PRNumber       int64
 	PlanSplitsJson string
+	ArchivedAt     sql.NullString
 	CreatedAt      string
 	UpdatedAt      string
 }
@@ -166,6 +200,7 @@ func (q *Queries) InsertCrewJob(ctx context.Context, arg InsertCrewJobParams) er
 		arg.ID,
 		arg.ProjectID,
 		arg.Title,
+		arg.TitleSource,
 		arg.InputText,
 		arg.InputLinksJson,
 		arg.Phase,
@@ -183,6 +218,7 @@ func (q *Queries) InsertCrewJob(ctx context.Context, arg InsertCrewJobParams) er
 		arg.PRURL,
 		arg.PRNumber,
 		arg.PlanSplitsJson,
+		arg.ArchivedAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -276,7 +312,8 @@ const listCrewJobsByProject = `-- name: ListCrewJobsByProject :many
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
-       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json
+       owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
+       title_source, archived_at
 FROM crew_jobs
 WHERE project_id = ?
 ORDER BY created_at DESC, id DESC
@@ -314,6 +351,8 @@ func (q *Queries) ListCrewJobsByProject(ctx context.Context, projectID string) (
 			&i.PRURL,
 			&i.PRNumber,
 			&i.PlanSplitsJson,
+			&i.TitleSource,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -520,6 +559,24 @@ func (q *Queries) UpdateCrewJobApproval(ctx context.Context, arg UpdateCrewJobAp
 	return err
 }
 
+const updateCrewJobArchivedAt = `-- name: UpdateCrewJobArchivedAt :exec
+UPDATE crew_jobs
+SET archived_at = ?,
+    updated_at = ?
+WHERE id = ?
+`
+
+type UpdateCrewJobArchivedAtParams struct {
+	ArchivedAt sql.NullString
+	UpdatedAt  string
+	ID         string
+}
+
+func (q *Queries) UpdateCrewJobArchivedAt(ctx context.Context, arg UpdateCrewJobArchivedAtParams) error {
+	_, err := q.db.ExecContext(ctx, updateCrewJobArchivedAt, arg.ArchivedAt, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const updateCrewJobMessageCounters = `-- name: UpdateCrewJobMessageCounters :exec
 UPDATE crew_jobs
 SET latest_sequence = ?,
@@ -662,6 +719,31 @@ func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanPa
 		arg.PlanStepsJson,
 		arg.PmBrief,
 		arg.PlanSplitsJson,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const updateCrewJobTitle = `-- name: UpdateCrewJobTitle :exec
+UPDATE crew_jobs
+SET title = ?,
+    title_source = ?,
+    updated_at = ?
+WHERE id = ?
+`
+
+type UpdateCrewJobTitleParams struct {
+	Title       string
+	TitleSource string
+	UpdatedAt   string
+	ID          string
+}
+
+func (q *Queries) UpdateCrewJobTitle(ctx context.Context, arg UpdateCrewJobTitleParams) error {
+	_, err := q.db.ExecContext(ctx, updateCrewJobTitle,
+		arg.Title,
+		arg.TitleSource,
 		arg.UpdatedAt,
 		arg.ID,
 	)

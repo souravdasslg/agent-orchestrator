@@ -3,6 +3,7 @@
 // tight 1.5s polling.
 
 import type { QueryClient } from "@tanstack/react-query";
+import type { CrewJob } from "../../types/crew";
 
 export const CREW_EVENT_TYPE = "crew_updated";
 
@@ -16,12 +17,44 @@ type CrewEventPayload = {
 
 type CrewEventFrame = {
 	projectId?: unknown;
+	sessionId?: unknown;
 	payload?: CrewEventPayload;
 };
 
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
 export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
+}
+
+/**
+ * When a `session_updated` SSE event arrives for a session that is a seat of a
+ * cached crew job, refreshes that project's crew jobs and status queries so
+ * member states stay live without waiting for the safety poll.
+ */
+export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event): void {
+	if (!("data" in event)) return;
+	let sessionId: string | undefined;
+	try {
+		const decoded = JSON.parse(String((event as MessageEvent).data)) as CrewEventFrame & { type?: unknown };
+		if (event.type && event.type !== "session_updated" && decoded.type !== "session_updated") return;
+		if (!event.type && decoded.type !== "session_updated") return;
+		if (typeof decoded.sessionId === "string" && decoded.sessionId) {
+			sessionId = decoded.sessionId;
+		}
+	} catch {
+		return;
+	}
+	if (!sessionId || typeof queryClient.getQueriesData !== "function") return;
+	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
+	for (const [queryKey, jobs] of entries) {
+		if (!Array.isArray(jobs)) continue;
+		const matches = jobs.some((job) => job.seats?.some((seat) => seat.sessionId === sessionId));
+		if (!matches) continue;
+		const projectId = typeof queryKey[2] === "string" ? queryKey[2] : undefined;
+		if (!projectId) continue;
+		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });
+		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "status", projectId] });
+	}
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */
