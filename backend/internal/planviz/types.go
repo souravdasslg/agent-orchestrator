@@ -61,15 +61,76 @@ type StepOwner struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Role string `json:"role,omitempty"`
+	Look string `json:"look,omitempty"`
+}
+
+// MemberFace is a compact crew member descriptor for avatar stacks and owners.
+type MemberFace struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role,omitempty"`
+	Look string `json:"look,omitempty"`
+}
+
+// PenHolder identifies which crew member currently holds the write pen.
+type PenHolder struct {
+	MemberID string     `json:"memberId"`
+	Name     string     `json:"name"`
+	Look     string     `json:"look,omitempty"`
+	Since    *time.Time `json:"since,omitempty"`
+}
+
+// PlanHandoff marks a crew pen handoff between two adjacent steps.
+type PlanHandoff struct {
+	AfterStepIndex int        `json:"afterStepIndex"`
+	From           MemberFace `json:"from"`
+	To             MemberFace `json:"to"`
+	At             time.Time  `json:"at"`
+	Note           string     `json:"note,omitempty"`
+}
+
+// PlanStageItem is one checklist line inside a Claude Code plan file stage.
+type PlanStageItem struct {
+	Index    int    `json:"index"`
+	Text     string `json:"text"`
+	FullText string `json:"fullText"`
+	Checked  bool   `json:"checked"`
+	Next     bool   `json:"next,omitempty"`
+}
+
+// PlanStage is one heading lane in a Claude Code plan file.
+type PlanStage struct {
+	Title    string          `json:"title"`
+	Subtitle string          `json:"subtitle,omitempty"`
+	Done     int             `json:"done"`
+	Total    int             `json:"total"`
+	Items    []PlanStageItem `json:"items"`
+}
+
+// PlanEdge is a directed dependency edge (from blocks to) in a Claude Code task list.
+type PlanEdge struct {
+	FromID string `json:"fromId"`
+	ToID   string `json:"toId"`
+}
+
+// RoomNote is the latest room message relevant to a crew plan's selected step.
+type RoomNote struct {
+	Author MemberFace `json:"author"`
+	Text   string     `json:"text"`
+	At     time.Time  `json:"at"`
 }
 
 // TimedStep is a step enriched with timing and revision lineage computed from revisions.
 type TimedStep struct {
 	Index             int        `json:"index"`
+	TaskID            string     `json:"taskId,omitempty"`
 	Text              string     `json:"text"`
 	Status            StepStatus `json:"status"`
 	Worked            bool       `json:"worked,omitempty"`
 	Owner             *StepOwner `json:"owner,omitempty"`
+	NextOwner         *StepOwner `json:"nextOwner,omitempty"`
+	PenHolder         bool       `json:"penHolder,omitempty"`
+	StandbyNote       string     `json:"standbyNote,omitempty"`
 	Note              string     `json:"note,omitempty"`
 	ActiveForm        string     `json:"activeForm,omitempty"`
 	StartedAt         *time.Time `json:"startedAt,omitempty"`
@@ -78,6 +139,47 @@ type TimedStep struct {
 	DroppedAtRevision int        `json:"droppedAtRevision,omitempty"`
 	IsNew             bool       `json:"isNew,omitempty"`
 	Dropped           bool       `json:"dropped,omitempty"`
+}
+
+// PlanSummary is one row returned by GET /api/v1/plans.
+type PlanSummary struct {
+	ID          string       `json:"id"`
+	Source      PlanSource   `json:"source"`
+	Title       string       `json:"title"`
+	ProjectID   string       `json:"projectId,omitempty"`
+	ProjectName string       `json:"projectName,omitempty"`
+	SessionID   string       `json:"sessionId,omitempty"`
+	JobID       string       `json:"jobId,omitempty"`
+	Harness     string       `json:"harness,omitempty"`
+	FilePath    string       `json:"filePath,omitempty"`
+	State       PlanState    `json:"state"`
+	Current     string       `json:"current,omitempty"`
+	Done        int          `json:"done"`
+	Total       int          `json:"total"`
+	StartedAt   *time.Time   `json:"startedAt,omitempty"`
+	UpdatedAt   *time.Time   `json:"updatedAt,omitempty"`
+	Faces       []MemberFace `json:"faces,omitempty"`
+	Pen         *PenHolder   `json:"pen,omitempty"`
+	StepStates  []StepStatus `json:"stepStates,omitempty"`
+	ReadError   string       `json:"readError,omitempty"`
+	Older       bool         `json:"older,omitempty"`
+}
+
+// PlanDetail is the full representation returned by GET /api/v1/plans/{planId}.
+type PlanDetail struct {
+	PlanSummary
+	Explanation   string            `json:"explanation,omitempty"`
+	ProposalText  string            `json:"proposalText,omitempty"`
+	ApprovedAt    *time.Time        `json:"approvedAt,omitempty"`
+	Steps         []TimedStep       `json:"steps,omitempty"`
+	Handoffs      []PlanHandoff     `json:"handoffs,omitempty"`
+	Stages        []PlanStage       `json:"stages,omitempty"`
+	Edges         []PlanEdge        `json:"edges,omitempty"`
+	CycleDetected bool              `json:"cycleDetected,omitempty"`
+	GraphNote     string            `json:"graphNote,omitempty"`
+	RoomNote      *RoomNote         `json:"roomNote,omitempty"`
+	Revision      int               `json:"revision"`
+	Revisions     []RevisionSummary `json:"revisions,omitempty"`
 }
 
 // RevisionSummary describes what changed in a single revision for the detail panel.

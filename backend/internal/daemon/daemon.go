@@ -1523,7 +1523,7 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret)), // Fork addition (Crew).
+		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithPlanRecorder(planRecorder)), // Fork addition (Crew).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {

@@ -394,7 +394,11 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewJob{}, err
 	}
 
-	return s.GetJob(ctx, projectID, job.ID)
+	updated, err := s.GetJob(ctx, projectID, job.ID)
+	if err == nil && s.planRecorder != nil {
+		s.planRecorder.RecordCrewJobPlan(ctx, updated, crew)
+	}
+	return updated, err
 }
 
 // ApprovePlan transitions awaiting_approval -> running, posts the approval message,
@@ -471,7 +475,11 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 		}
 	}
 
-	return s.GetJob(ctx, projectID, job.ID)
+	updated, err := s.GetJob(ctx, projectID, job.ID)
+	if err == nil && s.planRecorder != nil {
+		s.planRecorder.RecordCrewJobPlan(ctx, updated, crew)
+	}
+	return updated, err
 }
 
 // UpsertTask creates or updates a shared task on an open job.
@@ -515,7 +523,16 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 	if errors.As(domain.ValidateCrewTask(task), &invalid) {
 		return domain.CrewTask{}, apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
 	}
-	return s.store.UpsertCrewTask(ctx, task)
+	saved, err := s.store.UpsertCrewTask(ctx, task)
+	if err != nil {
+		return domain.CrewTask{}, err
+	}
+	if s.planRecorder != nil {
+		if updated, getErr := s.GetJob(ctx, projectID, job.ID); getErr == nil {
+			s.planRecorder.RecordCrewJobPlan(ctx, updated, crew)
+		}
+	}
+	return saved, nil
 }
 
 // FinishJob marks a member seat done (if called by a non-Captain member) or
@@ -587,7 +604,13 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 		}, 0, 0)
 	}
 	s.terminateJobSessions(ctx, job)
-	return s.GetJob(ctx, projectID, job.ID)
+	updated, err := s.GetJob(ctx, projectID, job.ID)
+	if err == nil && s.planRecorder != nil {
+		if crew, listErr := s.List(ctx, projectID); listErr == nil {
+			s.planRecorder.RecordCrewJobPlan(ctx, updated, crew)
+		}
+	}
+	return updated, err
 }
 
 // CancelJob cancels an open job and terminates all live member sessions.

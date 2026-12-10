@@ -74,12 +74,22 @@ type Relay interface {
 	RelaySessionChatTurn(ctx context.Context, id domain.SessionID, text, clientMessageID string, options ports.MessageDeliveryOptions) (string, error)
 }
 
+// PlanRecorder records crew job plan revisions when tasks or job phases change.
+type PlanRecorder interface {
+	RecordCrewJobPlan(ctx context.Context, job domain.CrewJob, crew []domain.CrewMember)
+}
+
 // Option configures optional crew service dependencies.
 type Option func(*Service)
 
 // WithRelay wires live chat-turn delivery for room @mentions.
 func WithRelay(relay Relay) Option {
 	return func(s *Service) { s.relay = relay }
+}
+
+// WithPlanRecorder wires plan revision recording for crew jobs.
+func WithPlanRecorder(rec PlanRecorder) Option {
+	return func(s *Service) { s.planRecorder = rec }
 }
 
 // WithApprovalSecret stores the per-launch desktop approval secret in memory only.
@@ -106,6 +116,7 @@ type Service struct {
 	store          Store
 	sessions       Sessions
 	relay          Relay
+	planRecorder   PlanRecorder
 	prRunner       PRRunner
 	prClaimer      PRClaimer
 	approvalSecret string
