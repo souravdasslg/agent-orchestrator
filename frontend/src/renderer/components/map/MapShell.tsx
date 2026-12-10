@@ -15,8 +15,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCodemapLiveEvents, useCodemapOverview } from "../../lib/map/map-hooks";
+import { useCodemapLiveEvents, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
+import { MapHolo } from "./MapHolo";
+import { MapInspector, mergeUserLayerRule } from "./MapInspector";
+import { MapOverview } from "./MapOverview";
 import "./map.css";
 
 export type MapTab = "overview" | "trace" | "data" | "changes";
@@ -86,6 +89,7 @@ export function MapShell({
 	const [crewJobId, setCrewJobId] = useState<string | null>(initialCrewJobId);
 
 	const overview = useCodemapOverview(projectId);
+	const updateRules = useCodemapUpdateRules(projectId);
 	useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
 	const bridge = mapBridge();
@@ -332,8 +336,35 @@ export function MapShell({
 
 			{children ? (
 				children(renderCtx)
+			) : overview.data ? (
+				<>
+					{tab === "overview" && holo ? (
+						<MapHolo
+							overview={overview.data}
+							selectedGroupId={selectedGroup}
+							onSelectGroup={setSelectedGroup}
+							onFlatten={() => setHolo(false)}
+						/>
+					) : (
+						<MapOverview
+							overview={overview.data}
+							selectedGroupId={selectedGroup}
+							onSelectGroup={setSelectedGroup}
+							onOpenGroup={(g) => setDrilledGroup(g)}
+						/>
+					)}
+					<MapInspector
+						overview={overview.data}
+						selectedGroupId={selectedGroup}
+						onChangeLayer={(_groupId, glob, nextLayer) => {
+							updateRules.mutate(mergeUserLayerRule(overview.data?.rules, glob, nextLayer));
+						}}
+						onOpenPackages={(g) => setDrilledGroup(g)}
+						onOpenFile={openFile}
+					/>
+				</>
 			) : (
-				<div className="map-canvas full-width" data-testid="map-canvas-placeholder" />
+				<div className="map-canvas full-width" data-testid="map-canvas-loading" />
 			)}
 		</div>
 	);
