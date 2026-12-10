@@ -6,7 +6,7 @@ import { GitHubIcon } from "./GitHubIcon";
 import { artifactFileIcon } from "./artifact-file-icon";
 import { ArtifactShareMark } from "./ArtifactShareMark";
 import { useReconciledShareLinks, type ShareAccessByUrl } from "./ShareArtifactPopover";
-import { Chat, CheckWaves, Folder, Frame, List, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
+import { Chat, CheckWaves, Folder, Frame, List, ListChecks, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
 import { SessionCanvasView } from "./SessionCanvasView";
 import { useCanvasEnabled, useSessionCanvas } from "../hooks/useSessionCanvas";
 import { ComputerUsePanel } from "./ComputerUsePanel";
@@ -171,6 +171,7 @@ const INSPECTOR_SURFACES: Record<InspectorPanel, UiSurface> = {
 	computerUse: "inspector_computer_use",
 	pr: "pr_tab",
 	crew: "inspector_subagents", // Fork addition (Crew)
+	plan: "inspector_plan", // Fork addition (Plans)
 };
 
 type ProjectConfig = components["schemas"]["ProjectConfig"];
@@ -180,13 +181,14 @@ type ReviewerSurface = components["schemas"]["DomainReviewerSurface"];
 export type { InspectorView } from "@aoagents/product-ui";
 
 // Computer use is listed only once the session has made a call (availableViewDefs).
-const LAUNCHER_ORDER: readonly InspectorPanel[] = ["crew", "summary", "browser", "files", "reviews", "pr", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
+const LAUNCHER_ORDER: readonly InspectorPanel[] = ["plan", "crew", "summary", "browser", "files", "reviews", "pr", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
 
 const VIEW_DEFS: {
 	id: InspectorPanel;
-	labelKey: "crew.panel.title" | "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest";
+	labelKey: "plans.tab.title" | "crew.panel.title" | "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest";
 	icon: ReactNode;
 }[] = [
+	{ id: "plan", labelKey: "plans.tab.title", icon: <ListChecks aria-hidden="true" /> },
 	{ id: "crew", labelKey: "crew.panel.title", icon: <Users aria-hidden="true" /> },
 	{ id: "summary", labelKey: "inspector.summary", icon: <List /> },
 	{ id: "files", labelKey: "inspector.files", icon: <Folder data-testid="files-viewer-icon" /> },
@@ -246,6 +248,7 @@ export const SessionInspector = memo(function SessionInspector({
 	sideChatView,
 	subagentsView,
 	crewView,
+	planView,
 	view: viewProp,
 	onViewChange,
 	onLauncherOpenChange,
@@ -281,6 +284,8 @@ export const SessionInspector = memo(function SessionInspector({
 	subagentsView?: ReactNode;
 	/** Fork addition (Crew): the job's Crew tab inside a room or crew member session. */
 	crewView?: ReactNode;
+	/** Fork addition (Plans): the session's live Plan tab, shown only while the session has a plan. */
+	planView?: ReactNode;
 	/** Controlled active tab. Omit to let the inspector own its own selection. */
 	view?: InspectorView;
 	onViewChange?: (view: InspectorView) => void;
@@ -561,6 +566,7 @@ export const SessionInspector = memo(function SessionInspector({
 			&& (entry.id !== "sideChat" || sideChatView !== undefined)
 			&& (entry.id !== "subagents" || subagentsView !== undefined)
 			&& (entry.id !== "crew" || crewView !== undefined)
+			&& (entry.id !== "plan" || planView !== undefined)
 			&& (entry.id !== "device" || deviceAvailable)
 			&& (entry.id !== "computerUse" || hasComputerUse)
 			&& (entry.id !== "pr" || sidebarPRs.length > 0)
@@ -889,6 +895,7 @@ export const SessionInspector = memo(function SessionInspector({
 			<InspectorPanelVisibleContext.Provider value={isInspectorVisible && !activeLauncherOpen}>
 			<SessionInspectorShellView
 				crewView={crewView}
+				planView={planView}
 				sideChatView={dockedSet.has("sideChat") ? undefined : panelNodes.sideChat}
 				subagentsView={dockedSet.has("subagents") ? undefined : panelNodes.subagents}
 				activeView={view}

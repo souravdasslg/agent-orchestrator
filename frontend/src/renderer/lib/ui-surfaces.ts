@@ -24,6 +24,7 @@ export const UI_SURFACES = [
 	"inspector_canvas",
 	"inspector_side_chat",
 	"inspector_subagents",
+	"inspector_plan",
 	"inspector_background_tasks",
 	"cmdk",
 	"notifications_panel",

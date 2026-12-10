@@ -19,10 +19,13 @@ export interface ShellSidebarRailProps {
 	activeItem: SidebarMenuItemId | "";
 	activeProjectId?: string;
 	needsYouCount: number;
+	plansEnabled?: boolean;
+	runningPlansCount?: number;
 	workspaces: WorkspaceSummary[];
 	onHome: () => void;
 	onSearch: () => void;
 	onNeedsYou: () => void;
+	onPlans?: () => void;
 	onAutomations: () => void;
 	onArtifacts: () => void;
 	onSelectProject: (projectId: string) => void;
@@ -79,10 +82,13 @@ export function ShellSidebarRail({
 	activeItem,
 	activeProjectId,
 	needsYouCount,
+	plansEnabled = false,
+	runningPlansCount = 0,
 	workspaces,
 	onHome,
 	onSearch,
 	onNeedsYou,
+	onPlans,
 	onAutomations,
 	onArtifacts,
 	onSelectProject,
@@ -99,6 +105,10 @@ export function ShellSidebarRail({
 		needsYouCount > 0
 			? t("shell.rail.needsYouCount", { count: needsYouCount, defaultValue: "Needs you · {{count}}" })
 			: t("shell.menu.needsYou", "Needs you");
+	const plansLabel =
+		runningPlansCount > 0
+			? t("plans.nav.railRunning", { count: runningPlansCount, defaultValue: "Plans · {{count}} running" })
+			: t("plans.nav.label", "Plans");
 
 	return (
 		<div className="flex min-h-0 w-[48px] shrink-0 flex-1 flex-col pt-1.5" data-testid="shell-sidebar-rail">
@@ -117,6 +127,16 @@ export function ShellSidebarRail({
 				>
 					<ShellIcons.MessageCircleQuestionMark size={16} />
 				</RailSquare>
+				{plansEnabled && onPlans ? (
+					<RailSquare
+						label={plansLabel}
+						active={activeItem === "plans"}
+						dot={runningPlansCount > 0 ? "working" : undefined}
+						onClick={onPlans}
+					>
+						<ShellIcons.ListChecks size={16} />
+					</RailSquare>
+				) : null}
 				<RailSquare label={t("shell.menu.automations", "Automations")} active={activeItem === "automations"} onClick={onAutomations}>
 					<ShellIcons.CalendarSync size={16} />
 				</RailSquare>

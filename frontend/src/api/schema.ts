@@ -3161,6 +3161,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active AO session plans, crew job plans, and Claude Code plans */
+        get: operations["listPlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one plan with step timings, revisions, handoffs, stages, or dependency edges */
+        get: operations["getPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream live plan change notifications (plans_changed) */
+        get: operations["streamPlanEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pr-preview": {
         parameters: {
             query?: never;
@@ -11496,6 +11547,9 @@ export interface components {
             summary: components["schemas"]["WorkspaceSummary"];
             truncated: boolean;
         };
+        ListPlansResponse: {
+            plans: components["schemas"]["PlanSummary"][];
+        };
         ListProjectsResponse: {
             projects: components["schemas"]["ProjectSummary"][];
         };
@@ -11901,6 +11955,147 @@ export interface components {
             number: number;
             open: boolean;
             url: string;
+        };
+        PlanDetailResponse: {
+            /** Format: date-time */
+            approvedAt?: null | string;
+            current?: string;
+            done: number;
+            edges?: components["schemas"]["PlanEdge"][];
+            explanation?: string;
+            faces?: components["schemas"]["PlanMemberFace"][];
+            filePath?: string;
+            graphNote?: string;
+            handoffs?: components["schemas"]["PlanHandoff"][];
+            harness?: string;
+            id: string;
+            jobId?: string;
+            older?: boolean;
+            pen?: components["schemas"]["PlanPenHolder"];
+            projectId?: string;
+            projectName?: string;
+            proposalText?: string;
+            readError?: string;
+            revision: number;
+            revisions?: components["schemas"]["PlanRevisionSummary"][];
+            roomNote?: components["schemas"]["PlanRoomNote"];
+            sessionId?: string;
+            /** @enum {string} */
+            source: "session" | "crew" | "claude_plan" | "claude_tasks";
+            stages?: components["schemas"]["PlanStage"][];
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "finished" | "idle";
+            stepStates?: string[];
+            steps?: components["schemas"]["PlanTimedStep"][];
+            title: string;
+            total: number;
+            /** Format: date-time */
+            updatedAt?: null | string;
+        };
+        PlanEdge: {
+            fromId: string;
+            toId: string;
+        };
+        PlanHandoff: {
+            afterStepIndex: number;
+            /** Format: date-time */
+            at: string;
+            from: components["schemas"]["PlanMemberFace"];
+            note?: string;
+            to: components["schemas"]["PlanMemberFace"];
+        };
+        PlanMemberFace: {
+            id: string;
+            look?: string;
+            name: string;
+            role?: string;
+        };
+        PlanPenHolder: {
+            id: string;
+            look?: string;
+            name: string;
+            role?: string;
+            /** Format: date-time */
+            since?: null | string;
+        };
+        PlanRevisionSummary: {
+            added: number;
+            completedSteps?: number[];
+            dropped: number;
+            /** Format: date-time */
+            recordedAt: string;
+            revision: number;
+            stepCount: number;
+        };
+        PlanRoomNote: {
+            /** Format: date-time */
+            at: string;
+            author: components["schemas"]["PlanMemberFace"];
+            text: string;
+        };
+        PlanStage: {
+            done: number;
+            items: components["schemas"]["PlanStageItem"][];
+            subtitle?: string;
+            title: string;
+            total: number;
+        };
+        PlanStageItem: {
+            checked: boolean;
+            fullText: string;
+            index: number;
+            next?: boolean;
+            text: string;
+        };
+        PlanSummary: {
+            current?: string;
+            done: number;
+            faces?: components["schemas"]["PlanMemberFace"][];
+            filePath?: string;
+            harness?: string;
+            id: string;
+            jobId?: string;
+            older?: boolean;
+            pen?: components["schemas"]["PlanPenHolder"];
+            projectId?: string;
+            projectName?: string;
+            readError?: string;
+            sessionId?: string;
+            /** @enum {string} */
+            source: "session" | "crew" | "claude_plan" | "claude_tasks";
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "finished" | "idle";
+            stepStates?: string[];
+            title: string;
+            total: number;
+            /** Format: date-time */
+            updatedAt?: null | string;
+        };
+        PlanTimedStep: {
+            activeForm?: string;
+            addedAtRevision: number;
+            dropped?: boolean;
+            droppedAtRevision?: number;
+            /** Format: date-time */
+            endedAt?: null | string;
+            index: number;
+            isNew?: boolean;
+            nextOwner?: components["schemas"]["PlanMemberFace"];
+            note?: string;
+            owner?: components["schemas"]["PlanMemberFace"];
+            penHolder?: boolean;
+            standbyNote?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** @enum {string} */
+            status: "pending" | "in_progress" | "completed" | "dropped";
+            taskId?: string;
+            text: string;
+            worked?: boolean;
         };
         PostPRCommentRequest: {
             attachments?: components["schemas"]["PRCommentAttachment"][];
@@ -25709,6 +25904,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listPlans: {
+        parameters: {
+            query?: {
+                /** @description Optional project ID filter */
+                project?: string;
+                /** @description Set to 1 to include Claude Code plans older than 24 hours */
+                older?: string;
+                /** @description Optional source scope: ao (AO plans only) or all (includes Claude Code) */
+                source?: "ao" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListPlansResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanDetailResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    streamPlanEvents: {
+        parameters: {
+            query?: {
+                /** @description Stream scope: ao (AO plans only) or all (holds Claude Code watcher open) */
+                source?: "ao" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
             /** @description Internal Server Error */

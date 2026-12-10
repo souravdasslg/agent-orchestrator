@@ -9,6 +9,7 @@ import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/
 import { useUnreadCommentThreads } from "../../hooks/useCommentThreads";
 import { useCloudOffering } from "../../hooks/useCloudOffering";
 import { useKeptArtifacts } from "../../hooks/useKeptArtifacts";
+import { usePlans } from "../../hooks/usePlans";
 import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
@@ -17,6 +18,7 @@ import { useUpdateStatus } from "../../hooks/useUpdateStatus";
 import { aoBridge } from "../../lib/bridge";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
+import { plansEnabled } from "../../lib/plans/plans-flag";
 import { buildNeedsYouList, sidebarNeedsYouCount } from "../../lib/shell/rollups";
 import { resumeOrchestrator, spawnOrchestrator } from "../../lib/spawn-orchestrator";
 import { cn } from "../../lib/utils";
@@ -47,6 +49,17 @@ import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
 import { ShellSidebarRail } from "./SidebarRail";
 import "./shell.css";
+
+/**
+ * Counts running AO plans for the sidebar menu without waking external readers.
+ */
+export function useSidebarRunningPlansCount(enabled: boolean): number {
+	const plansQuery = usePlans(undefined, { enabled, source: "ao" });
+	return useMemo(
+		() => (plansQuery.data ?? []).filter((p) => !p.older && p.state === "running").length,
+		[plansQuery.data],
+	);
+}
 
 export interface ShellSidebarProps {
 	underTopbar?: boolean;
@@ -179,8 +192,12 @@ export function ShellSidebar({
 		[workspaces],
 	);
 
+	const showPlans = plansEnabled();
+	const runningPlansCount = useSidebarRunningPlansCount(showPlans);
+
 	const activeMenuItem: SidebarMenuItemId | "" = useMemo(() => {
 		if (pathname === "/" || pathname === "") return "home";
+		if (pathname.startsWith("/plans")) return "plans";
 		if (pathname.startsWith("/automations")) return "automations";
 		if (pathname.startsWith("/artifacts")) return "artifacts";
 		if (pathname.startsWith("/threads")) return "threads";
@@ -293,10 +310,13 @@ export function ShellSidebar({
 							activeItem={activeMenuItem}
 							activeProjectId={params.projectId}
 							needsYouCount={needsYouCount}
+							plansEnabled={showPlans}
+							runningPlansCount={runningPlansCount}
 							workspaces={workspaces}
 							onHome={goHome}
 							onSearch={openSearch}
 							onNeedsYou={goNeedsYou}
+							onPlans={() => void navigate({ to: "/plans" })}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
 							onSelectProject={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
@@ -309,12 +329,15 @@ export function ShellSidebar({
 							activeItem={activeMenuItem}
 							searchShortcut={searchShortcutLabel}
 							needsYouCount={needsYouCount}
+							plansEnabled={showPlans}
+							runningPlansCount={runningPlansCount}
 							artifactsCount={artifactsCount}
 							threadsSupported={unreadThreads.supported}
 							unreadThreadsCount={unreadThreads.count}
 							onHome={goHome}
 							onSearch={openSearch}
 							onNeedsYou={goNeedsYou}
+							onPlans={() => void navigate({ to: "/plans" })}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
 							onThreads={() => void navigate({ to: "/threads" })}

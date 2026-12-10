@@ -515,7 +515,11 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 	if errors.As(domain.ValidateCrewTask(task), &invalid) {
 		return domain.CrewTask{}, apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
 	}
-	return s.store.UpsertCrewTask(ctx, task)
+	saved, err := s.store.UpsertCrewTask(ctx, task)
+	if err != nil {
+		return domain.CrewTask{}, err
+	}
+	return saved, nil
 }
 
 // FinishJob marks a member seat done (if called by a non-Captain member) or

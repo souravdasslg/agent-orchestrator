@@ -128,6 +128,7 @@ export function BoardSessionCardAdapter({
 	participants,
 	memory,
 	memoryTone,
+	planGlance,
 	onOpen,
 	onOpenArtifact,
 	onOpenArtifacts,
@@ -152,10 +153,12 @@ export function BoardSessionCardAdapter({
 	participants?: readonly SessionPerson[];
 	/** The signed-in cloud user, to tell their own work from someone else's. */
 	me?: string;
+	/** Fork addition (Plans): thin progress bar and current step under the card body. */
+	planGlance?: ReactNode;
 }) {
 	return (
 		<DesktopSessionCard
-			footer={backgroundTasks}
+			footer={planGlance ? <>{planGlance}{backgroundTasks}</> : backgroundTasks}
 			me={me}
 			participants={participants}
 			memory={memory}

@@ -838,6 +838,21 @@ type PRURLAlias struct {
 	CanonicalURL string
 }
 
+type PlanvizCrewRevision struct {
+	CrewJobID  string
+	Revision   int64
+	PlanJson   string
+	RecordedAt string
+}
+
+type PlanvizRevision struct {
+	ConversationID string
+	ProviderTurnID string
+	Revision       int64
+	PlanJson       string
+	RecordedAt     string
+}
+
 type Project struct {
 	ID            domain.ProjectID
 	Path          string

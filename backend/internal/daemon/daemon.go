@@ -70,6 +70,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/notifytelemetry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/observe/sentryobs"
 	usagepipeline "github.com/aoagents/agent-orchestrator/backend/internal/observe/usage"
+	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/presence"
 	"github.com/aoagents/agent-orchestrator/backend/internal/preview"
@@ -519,9 +520,12 @@ func Run(buildVersion string) (retErr error) {
 	// The review and chat services and the hook route start before the SCM
 	// observer they ask for early refreshes, so they hold a late-bound handle.
 	reviewRefresher := &scmReviewRefresher{}
+	planRecorder := planviz.NewRecorder(store, nil)
+	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster))
+	defer planSvc.Close()
 	chatSvc := chatsvc.New(chatsvc.Options{
 		PRChanged:           reviewRefresher.RequestSessionRefresh,
-		Store:               store,
+		Store:               planviz.WrapChatStore(store, planRecorder, log),
 		Sessions:            store,
 		Renders:             attachmentstore.New(cfg.DataDir),
 		DataDir:             cfg.DataDir,
@@ -1522,6 +1526,7 @@ func Run(buildVersion string) (retErr error) {
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
 		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret)), // Fork addition (Crew).
+		Plans:              planSvc,                                                                                                                                            // Fork addition (Plans).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {

@@ -70,6 +70,7 @@ import {
 	sessionsBoardLabels,
 } from "./SessionsBoardAdapters";
 import { useCrewBoardCards, withCrewCards } from "./crew/CrewBoardCard";
+import { PlanCardGlance, useBoardPlansMap } from "./plans/PlanCardGlance"; // Fork addition (Plans)
 import { useStudioButton } from "./studio/StudioButton";
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
@@ -102,7 +103,8 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		? remoteProjectQuery.data ? [remoteProjectQuery.data] : []
 		: projectId ? all.filter((candidate) => candidate.id === projectId) : all;
 	const workspace = projectId ? workspaces[0] : undefined;
-	const crewCards = useCrewBoardCards(projectId, hostId, workspace);
+	const boardPlans = useBoardPlansMap(projectId, hostId); // Fork addition (Plans)
+	const crewCards = useCrewBoardCards(projectId, hostId, workspace, boardPlans);
 	const studioButton = useStudioButton(projectId, hostId, workspace);
 	// A Freestyle cloud project's orchestrator starts in place (see
 	// OrchestratorStartingChat); its session does not exist yet, so the
@@ -455,6 +457,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 								me={cloudUserId}
 								memory={memoryBySession?.get(session.id)}
 								memoryTone={chipToneOf(session)}
+								planGlance={boardPlans.get(session.id) ? <PlanCardGlance plan={boardPlans.get(session.id)!} /> : undefined}
 								onOpen={() => openSession(session)}
 								onOpenArtifact={(path) => openSessionArtifact(session, path)}
 								onOpenArtifacts={() => openSessionArtifacts(session)}

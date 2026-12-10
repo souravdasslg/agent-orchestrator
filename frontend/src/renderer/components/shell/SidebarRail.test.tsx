@@ -76,4 +76,35 @@ describe("ShellSidebarRail", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 		expect(onSettings).toHaveBeenCalledOnce();
 	});
+
+	it("renders the Plans rail square with running count tooltip when enabled", () => {
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const onPlans = vi.fn();
+		render(
+			<QueryClientProvider client={qc}>
+				<TooltipProvider>
+					<ShellSidebarRail
+						activeItem="plans"
+						needsYouCount={0}
+						plansEnabled
+						runningPlansCount={4}
+						workspaces={[]}
+						onHome={vi.fn()}
+						onSearch={vi.fn()}
+						onNeedsYou={vi.fn()}
+						onPlans={onPlans}
+						onAutomations={vi.fn()}
+						onArtifacts={vi.fn()}
+						onSelectProject={vi.fn()}
+						onOpenSettings={vi.fn()}
+					/>
+				</TooltipProvider>
+			</QueryClientProvider>,
+		);
+
+		const plansBtn = screen.getByRole("button", { name: "Plans · 4 running" });
+		expect(plansBtn.querySelector('[data-rail-dot="working"]')).toBeTruthy();
+		fireEvent.click(plansBtn);
+		expect(onPlans).toHaveBeenCalledOnce();
+	});
 });

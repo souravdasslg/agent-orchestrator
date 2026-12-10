@@ -123,7 +123,31 @@ export const previewCrewClient: CrewClient = {
 		listJobs: async (...args) => (await loadPreviewFake()).listJobs(...args),
 		getRoom: async (...args) => (await loadPreviewFake()).getRoom(...args),
 		createJob: async (...args) => (await loadPreviewFake()).createJob(...args),
-		approvePlan: async (...args) => (await loadPreviewFake()).approvePlan(...args),
+		approvePlan: async (jobId) => {
+			const plansFake = (globalThis as { __aoPlansFake?: { approveCrewPlan(id: string): Promise<void> } }).__aoPlansFake;
+			try {
+				const job = await (await loadPreviewFake()).approvePlan(jobId);
+				await plansFake?.approveCrewPlan(jobId);
+				return job;
+			} catch (err) {
+				if (plansFake) {
+					await plansFake.approveCrewPlan(jobId);
+					const now = new Date().toISOString();
+					return {
+						id: jobId,
+						projectId: "ao-demo",
+						title: jobId,
+						inputText: jobId,
+						phase: "running",
+						seats: [],
+						tasks: [],
+						createdAt: now,
+						updatedAt: now,
+					};
+				}
+				throw err;
+			}
+		},
 		post: async (...args) => (await loadPreviewFake()).post(...args),
 		cancel: async (...args) => (await loadPreviewFake()).cancel!(...args),
 		callMember: async (...args) => (await loadPreviewFake()).callMember!(...args),

@@ -109,7 +109,9 @@ import {
 	CaseSensitive as LucideCaseSensitive,
 	CheckCheck as LucideCheckCheck,
 	ChevronsDownUp as LucideChevronsDownUp,
+	Clapperboard as LucideClapperboard,
 	ClipboardCheck as LucideClipboardCheck,
+	Columns3 as LucideColumns3,
 	Eraser as LucideEraser,
 	FileCode2 as LucideFileCode2,
 	FileJson2 as LucideFileJson2,
@@ -129,6 +131,8 @@ import {
 	MonitorCog as LucideMonitorCog,
 	MonitorSmartphone as LucideMonitorSmartphone,
 	NotebookPen as LucideNotebookPen,
+	PanelBottomClose as LucidePanelBottomClose,
+	PictureInPicture2 as LucidePictureInPicture2,
 	Pilcrow as LucidePilcrow,
 	QrCode as LucideQrCode,
 	Quote as LucideQuote,
@@ -402,13 +406,17 @@ export const MousePointerClick = fromEditorial(editorialIcons.MousePointerClick,
 export const NotebookPen = fromLucide(LucideNotebookPen, "notebook-pen");
 export const PanelLeft = fromEditorial(editorialIcons.PanelLeft, "panel-left");
 export const PanelLeftIcon = fromEditorial(editorialIcons.PanelLeft, "panel-left");
+export const PanelBottomClose = fromLucide(LucidePanelBottomClose, "panel-bottom-close");
 export const PanelRight = fromEditorial(editorialIcons.PanelRight, "panel-right");
 export const Paperclip = fromEditorial(editorialIcons.Paperclip, "paperclip");
 export const Paintbrush = fromEditorial(editorialIcons.Paintbrush, "paintbrush");
 export const Pause = fromLucide(LucidePause, "pause");
 export const Pencil = fromEditorial(editorialIcons.Pencil, "pencil");
 export const PencilLine = fromEditorial(editorialIcons.PencilLine, "pencil-line");
+export const PictureInPicture2 = fromLucide(LucidePictureInPicture2, "picture-in-picture-2");
 export const Pilcrow = fromLucide(LucidePilcrow, "pilcrow");
+export const Clapperboard = fromLucide(LucideClapperboard, "clapperboard");
+export const Columns3 = fromLucide(LucideColumns3, "columns-3");
 export const Pin = fromEditorial(editorialIcons.Pin, "pin");
 export const PinOff = fromEditorial(editorialIcons.PinOff, "pin-off");
 export const Play = fromEditorial(editorialIcons.Play, "play");

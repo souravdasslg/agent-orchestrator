@@ -131,6 +131,7 @@ export const UI_FEATURES = [
 	"inspector_artifacts",
 	"inspector_canvas",
 	"inspector_subagents",
+	"inspector_plan",
 	"inspector_background_tasks",
 ] as const;
 
@@ -165,6 +166,7 @@ export const SURFACE_FEATURES: Partial<Record<UiSurface, UiFeature>> = {
 	inspector_artifacts: "inspector_artifacts",
 	inspector_canvas: "inspector_canvas",
 	inspector_subagents: "inspector_subagents",
+	inspector_plan: "inspector_plan",
 	inspector_background_tasks: "inspector_background_tasks",
 };
 

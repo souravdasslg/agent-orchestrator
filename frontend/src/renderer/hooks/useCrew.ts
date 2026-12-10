@@ -10,6 +10,7 @@ import { type CrewRooms, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
 export type { CrewRooms };
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
+import { PLANS_QUERY_ROOT } from "../lib/plans/plans-keys";
 import { workspaceQueryOptions } from "./useWorkspaceQuery";
 
 export const crewQueryRoot = ["crew"] as const;
@@ -177,7 +178,11 @@ export function useCreateCrewJob(projectId: string) {
 }
 
 export function useApproveCrewPlan() {
-	return useCrewAction((client, jobId: string) => jobsOf(client).approvePlan(jobId), ["jobs", "room", "status"]);
+	return useCrewAction(
+		(client, jobId: string) => jobsOf(client).approvePlan(jobId),
+		["jobs", "room", "status"],
+		(queryClient) => queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT }),
+	);
 }
 
 export function usePostToCrewRoom(jobId: string) {
