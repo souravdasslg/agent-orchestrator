@@ -370,6 +370,7 @@ export default defineConfig({
 				index: fileURLToPath(new URL("./index.html", import.meta.url)),
 				"artifact-snapshot": fileURLToPath(new URL("./artifact-snapshot.html", import.meta.url)),
 				studio: fileURLToPath(new URL("./studio.html", import.meta.url)), // Fork addition (Crew): the Studio window's page.
+				map: fileURLToPath(new URL("./map.html", import.meta.url)), // Fork addition (Map): the Map window's page.
 			},
 		},
 	},

@@ -71,6 +71,7 @@ import {
 } from "./SessionsBoardAdapters";
 import { useCrewBoardCards, withCrewCards } from "./crew/CrewBoardCard";
 import { useStudioButton } from "./studio/StudioButton";
+import { useMapButton } from "./map/MapButton"; // Fork addition (Map)
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -343,6 +344,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 			<ProjectTerminationFeedback projectId={projectId} hostId={hostId} />
 			{memoryLight}
 			{search}
+			{useMapButton(projectId, hostId, workspace)}
 			{studioButton}
 			{guest ? leaveButton : <ProjectBoardActions actions={projectActions} placement="header" quiet={showProjectEmpty} cloud={workspace?.kind === CLOUD_PROJECT_KIND} />}
 		</>

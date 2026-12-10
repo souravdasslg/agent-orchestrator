@@ -705,3 +705,4 @@ export function createEditorHandoff(deps: EditorHandoffDeps): EditorHandoff {
 		},
 	};
 }
+export { EDITOR_CANDIDATES, resolveEditor }; // Fork addition (Map): reuse editor discovery for line-aware file opening.
