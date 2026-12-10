@@ -92,6 +92,25 @@ export function sourceLabel(source: PlanSource, harness: string | undefined, t: 
 	return harness || t("plans.source.agent");
 }
 
+export function planDisplayTitle(
+	plan: Pick<PlanSummary, "source" | "title" | "projectName" | "harness" | "total">,
+	t: TFunction,
+): string {
+	const raw = plan.title?.trim() ?? "";
+	if (plan.source === "claude_tasks") {
+		if (!raw) {
+			return plan.total > 0
+				? t("plans.tasks.untitledWithCount", { count: plan.total })
+				: t("plans.source.claudeCode");
+		}
+		if (plan.projectName && raw === plan.projectName.trim() && plan.total > 0) {
+			return t("plans.tasks.titleWithCount", { project: raw, count: plan.total });
+		}
+		return raw;
+	}
+	return raw || sourceLabel(plan.source, plan.harness, t);
+}
+
 export function PlanSourcePill({ source, harness }: { source: PlanSource; harness?: string }) {
 	const { t } = useTranslation();
 	const label = sourceLabel(source, harness, t);

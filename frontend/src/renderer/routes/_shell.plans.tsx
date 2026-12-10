@@ -3,7 +3,7 @@
 
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { PlansPage } from "../components/plans/PlansPage";
+import { handlePlansEscapeKey, PlansPage } from "../components/plans/PlansPage";
 import { plansEnabled } from "../lib/plans/plans-flag";
 import { plansBridge, usePlansWindow } from "../lib/plans/plans-window";
 import { showCrewRoom, showSession, showStudio } from "../lib/studio/studio-routes";
@@ -24,10 +24,7 @@ function PlansRoute() {
 
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
-			const target = event.target as HTMLElement | null;
-			if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-			void navigate({ to: "/" });
+			handlePlansEscapeKey(event, () => void navigate({ to: "/" }));
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);

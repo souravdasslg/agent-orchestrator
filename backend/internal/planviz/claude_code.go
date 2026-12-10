@@ -3,7 +3,6 @@ package planviz
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -321,10 +320,16 @@ func lookupClaudeProjectNames(root string, sessionIDs []string) map[string]strin
 	return result
 }
 
+// Machine-readable graph fallback codes returned in PlanDetail.GraphNote.
+const (
+	GraphNoteCycle      = "cycle"
+	GraphNoteMissingDep = "missing_dep"
+)
+
 func folderNameFromProjectSlug(slug string) string {
 	trimmed := strings.Trim(slug, "-")
 	if trimmed == "" {
-		return "Claude Code"
+		return ""
 	}
 	// Claude Code encodes /Users/alice/work/repo as -Users-alice-work-repo.
 	// Use the trailing segment when unambiguous, or keep short kebab suffixes intact
@@ -434,10 +439,10 @@ func buildClaudeTaskPlan(
 			PlanSummary: PlanSummary{
 				ID:        planID,
 				Source:    SourceClaudeTasks,
-				Title:     claudeTaskTitle(projectName, 0),
+				Title:     claudeTaskTitle(projectName),
 				State:     StateIdle,
 				UpdatedAt: &ts,
-				ReadError: "couldn't read",
+				ReadError: "read_error",
 				Older:     older,
 			},
 		}, true
@@ -477,10 +482,10 @@ func buildClaudeTaskPlan(
 	cycleDetected := hasCycle(tasks, edges)
 	graphNote := ""
 	if cycleDetected {
-		graphNote = "Task dependencies contain a cycle; shown as a list."
+		graphNote = GraphNoteCycle
 		edges = nil
 	} else if missingDep {
-		graphNote = "Some dependencies reference missing tasks; shown as a list."
+		graphNote = GraphNoteMissingDep
 		edges = nil
 	}
 
@@ -577,14 +582,14 @@ func buildClaudeTaskPlan(
 	}
 	var readErrStr string
 	if readErrors > 0 {
-		readErrStr = "couldn't read"
+		readErrStr = "read_error"
 	}
 
 	return PlanDetail{
 		PlanSummary: PlanSummary{
 			ID:          planID,
 			Source:      SourceClaudeTasks,
-			Title:       claudeTaskTitle(projectName, len(tasks)),
+			Title:       claudeTaskTitle(projectName),
 			ProjectName: projectName,
 			State:       state,
 			Current:     currentText,
@@ -603,14 +608,8 @@ func buildClaudeTaskPlan(
 	}, true
 }
 
-func claudeTaskTitle(projectName string, count int) string {
-	if strings.TrimSpace(projectName) == "" {
-		return "Claude Code"
-	}
-	if count > 0 {
-		return fmt.Sprintf("%s (%d tasks)", projectName, count)
-	}
-	return projectName
+func claudeTaskTitle(projectName string) string {
+	return strings.TrimSpace(projectName)
 }
 
 func hasCycle(tasks []claudeTaskFile, edges []PlanEdge) bool {
@@ -765,7 +764,7 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 							FilePath:  displayPath,
 							State:     StateIdle,
 							UpdatedAt: &modTime,
-							ReadError: "couldn't read",
+							ReadError: "read_error",
 							Older:     older,
 						},
 					}

@@ -7,15 +7,47 @@ import { useTranslation } from "react-i18next";
 import { useApproveCrewPlan, usePlan, usePlans } from "../../hooks/usePlans";
 import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeconds } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
+import { dismissHoverCards } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
 import { PlanDetail } from "./PlanDetail";
 import { PlanFlow } from "./PlanFlow";
-import { PlanFaces, PlanSourcePill, useVisibleNowMs } from "./PlanGlyphs";
+import { PlanFaces, PlanSourcePill, planDisplayTitle, useVisibleNowMs } from "./PlanGlyphs";
 import { PlanLanes } from "./PlanLanes";
 import { PlanList } from "./PlanList";
 import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanner } from "./PlanStates";
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import "./plans.css";
+
+/**
+ * Handles Escape on the Plans page: ignores events already handled or originating
+ * inside typing fields/menus/dialogs; closes an open hover card without leaving
+ * the page; otherwise invokes onLeave.
+ */
+export function handlePlansEscapeKey(event: KeyboardEvent, onLeave: () => void): void {
+	if (event.key !== "Escape" || event.defaultPrevented) return;
+	const target = event.target instanceof HTMLElement ? event.target : null;
+	if (target) {
+		const tag = target.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+		if (target.closest("[role='menu'], [role='listbox'], [role='dialog']")) return;
+	}
+	if (typeof document !== "undefined") {
+		if (document.querySelector("[data-slot='hover-card-content'][data-state='open']")) {
+			event.preventDefault();
+			dismissHoverCards();
+			return;
+		}
+		if (
+			document.querySelector(
+				"[data-slot='popover-content'][data-state='open'], [data-slot='dropdown-menu-content'][data-state='open'], [role='menu'][data-state='open'], [role='dialog'][data-state='open']",
+			)
+		) {
+			return;
+		}
+	}
+	event.preventDefault();
+	onLeave();
+}
 
 export interface PlansPageProps {
 	initialPlanId?: string;
@@ -193,7 +225,7 @@ export function PlansPage({
 									{detail.source === "crew" && detail.faces && detail.faces.length > 0 ? (
 										<PlanFaces faces={detail.faces} size={22} max={4} />
 									) : null}
-									<span>{detail.title}</span>
+									<span>{planDisplayTitle(detail, t)}</span>
 								</div>
 								<div className="plans-canvas-t2">
 									<PlanSourcePill source={detail.source} harness={detail.harness} />

@@ -52,7 +52,7 @@ describe("PlanFlow", () => {
 					steps={dagSteps.slice(0, 2)}
 					edges={[]}
 					cycleDetected
-					graphNote="Task dependencies contain a cycle; shown as a list."
+					graphNote="cycle"
 					nowMs={Date.now()}
 				/>
 			</I18nextProvider>,

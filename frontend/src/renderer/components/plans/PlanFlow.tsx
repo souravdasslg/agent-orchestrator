@@ -156,11 +156,19 @@ export function PlanFlow({
 	);
 
 	if (shouldFallback || !layout) {
+		const noteText =
+			graphNote === "cycle"
+				? t("plans.flow.cycleNote")
+				: graphNote === "missing_dep"
+					? t("plans.flow.missingDepNote")
+					: graphNote || cycleDetected
+						? t("plans.flow.fallbackNote")
+						: "";
 		return (
 			<div data-testid="plan-flow-fallback">
-				{graphNote || cycleDetected ? (
+				{noteText ? (
 					<div className="plans-changed-banner">
-						<span>{graphNote || t("plans.flow.fallbackNote")}</span>
+						<span>{noteText}</span>
 					</div>
 				) : null}
 				<PlanChain

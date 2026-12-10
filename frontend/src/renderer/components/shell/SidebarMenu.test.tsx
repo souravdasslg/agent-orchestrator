@@ -120,4 +120,24 @@ describe("SidebarMenu", () => {
 		expect(list).toHaveBeenCalledWith(expect.objectContaining({ source: "ao" }));
 		expect(subscribe).toHaveBeenCalledWith(expect.any(Function), { source: "ao" });
 	});
+
+	it("keeps the active row fill on active menu rows when Plans is off", () => {
+		render(
+			<SidebarMenu
+				activeItem="home"
+				needsYouCount={0}
+				plansEnabled={false}
+				onHome={vi.fn()}
+				onSearch={vi.fn()}
+				onNeedsYou={vi.fn()}
+				onAutomations={vi.fn()}
+				onArtifacts={vi.fn()}
+			/>,
+		);
+		const homeBtn = screen.getByTestId("shell-menu-home");
+		expect(homeBtn.className).toContain("bg-[var(--color-interactive-active)]");
+		expect(homeBtn.className).not.toContain("data-[active=true]:bg-transparent!");
+		const automationsBtn = screen.getByTestId("shell-menu-automations");
+		expect(automationsBtn.className).toContain("data-[active=true]:bg-transparent!");
+	});
 });

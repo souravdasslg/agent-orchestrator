@@ -4,7 +4,7 @@
 import { useTranslation } from "react-i18next";
 import { formatShortAge } from "../../lib/plans/plans-duration";
 import type { PlanSummary } from "../../lib/plans/plans-types";
-import { PlanFaces, PlanMetaIcon, PlanMiniBar, PlanStateGlyph, sourceLabel } from "./PlanGlyphs";
+import { PlanFaces, PlanMetaIcon, PlanMiniBar, PlanStateGlyph, planDisplayTitle, sourceLabel } from "./PlanGlyphs";
 
 export interface PlanListProps {
 	plans: PlanSummary[];
@@ -68,7 +68,7 @@ function PlanListRow({
 				<PlanStateGlyph source={plan.source} state={plan.state} total={plan.total} />
 			</span>
 			<span className="plans-item-tx">
-				<b className="plans-item-title">{plan.title}</b>
+				<b className="plans-item-title">{planDisplayTitle(plan, t)}</b>
 				<span className="plans-item-meta">
 					{plan.source === "crew" && plan.faces && plan.faces.length > 0 ? (
 						<PlanFaces faces={plan.faces} size={14} max={2} />

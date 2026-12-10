@@ -123,13 +123,13 @@ func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
 	}
 
 	cyc, ok := scanned["ctasks.sess-cycle"]
-	if !ok || !cyc.CycleDetected || len(cyc.Edges) != 0 || cyc.GraphNote == "" {
+	if !ok || !cyc.CycleDetected || len(cyc.Edges) != 0 || cyc.GraphNote != GraphNoteCycle {
 		t.Fatalf("cycle task list = %+v (ok=%v)", cyc, ok)
 	}
 
 	bad, ok := scanned["ctasks.sess-bad"]
-	if !ok || bad.ReadError == "" {
-		t.Fatalf("bad task list should report readError: %+v (ok=%v)", bad, ok)
+	if !ok || bad.ReadError != "read_error" {
+		t.Fatalf("bad task list should report read_error code: %+v (ok=%v)", bad, ok)
 	}
 }
 
