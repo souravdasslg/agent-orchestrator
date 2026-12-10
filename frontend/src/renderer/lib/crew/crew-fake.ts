@@ -357,7 +357,6 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		if (state.job.phase === "planning") {
 			if (state.job.titleSource === "pending") {
 				settleGeneratedTitle(state);
-				return;
 			}
 			proposePlan(state);
 			return;
