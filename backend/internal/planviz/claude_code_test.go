@@ -1,0 +1,267 @@
+package planviz
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func writeFileWithTime(t *testing.T, path, content string, mod time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if err := os.Chtimes(path, mod, mod); err != nil {
+		t.Fatalf("Chtimes: %v", err)
+	}
+}
+
+func TestParseClaudePlanMarkdownStagesAndNext(t *testing.T) {
+	md := `# Ship the widgets
+
+Intro paragraph ignored.
+
+## Stage A — preparation
+- [x] Audit existing widget tokens and color aliases
+- [ ] Add focus-ring contrast checks across light and dark themes; verify keyboard traversal
+
+## Notes without checklist
+Just prose.
+
+### Stage B: rollout
+* [ ] Enable the toggle in preview builds
+* [x] Document rollback steps
+`
+	title, stages, done, total := ParseClaudePlanMarkdown("fallback", md)
+	if title != "Ship the widgets" {
+		t.Fatalf("title = %q, want Ship the widgets", title)
+	}
+	if done != 2 || total != 4 {
+		t.Fatalf("counts = %d/%d, want 2/4", done, total)
+	}
+	if len(stages) != 2 {
+		t.Fatalf("got %d stages, want 2 (notes section without checklist must be omitted)", len(stages))
+	}
+	if stages[0].Title != "Stage A" || stages[0].Subtitle != "preparation" {
+		t.Fatalf("stage 0 = (%q, %q)", stages[0].Title, stages[0].Subtitle)
+	}
+	if !stages[0].Items[1].Next {
+		t.Fatalf("expected second item in Stage A to be marked Next")
+	}
+	if stages[1].Items[0].Next {
+		t.Fatalf("only the first unticked item in file order should be Next")
+	}
+	if strings.Contains(stages[0].Items[1].Text, "verify keyboard traversal") {
+		t.Fatalf("expected FirstClause to cut at semicolon, got %q", stages[0].Items[1].Text)
+	}
+	if !strings.Contains(stages[0].Items[1].FullText, "verify keyboard traversal") {
+		t.Fatalf("expected FullText to preserve full line, got %q", stages[0].Items[1].FullText)
+	}
+}
+
+func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv(ClaudeDirEnv, root)
+	resolved, enabled := ResolveClaudeDir()
+	if !enabled || resolved != root {
+		t.Fatalf("ResolveClaudeDir = (%q, %v), want (%q, true)", resolved, enabled, root)
+	}
+
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	// Active plan file + older (>24h) plan file.
+	writeFileWithTime(t, filepath.Join(root, "plans", "recent-plan.md"), "# Recent Plan\n\n## Setup\n- [x] Done step\n- [ ] Next step\n", now.Add(-2*time.Hour))
+	writeFileWithTime(t, filepath.Join(root, "plans", "old-plan.md"), "# Old Plan\n\n## Setup\n- [ ] Stale step\n", now.Add(-30*time.Hour))
+
+	// Active task list with blockedBy DAG and project folder lookup via filename only.
+	writeFileWithTime(t, filepath.Join(root, "projects", "-Users-dev-work-demo-app", "sess-dag.jsonl"), "NEVER_READ_THIS_CONTENT", now)
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-dag", "1.json"), `{"id":"1","subject":"Build tokens","status":"completed","blocks":["2","3"],"blockedBy":[]}`, now.Add(-1*time.Hour))
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-dag", "2.json"), `{"id":"2","subject":"Wire sidebar","activeForm":"Wiring sidebar...","status":"in_progress","blocks":["4"],"blockedBy":["1"]}`, now.Add(-30*time.Minute))
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-dag", "3.json"), `{"id":"3","subject":"Wire board","activeForm":"Wiring board...","status":"in_progress","blocks":["4"],"blockedBy":["1"]}`, now.Add(-20*time.Minute))
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-dag", "4.json"), `{"id":"4","subject":"Verify all","status":"pending","blocks":[],"blockedBy":["2","3"]}`, now.Add(-10*time.Minute))
+
+	// Cycle task list must degrade cleanly to plain list with GraphNote.
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-cycle", "1.json"), `{"id":"1","subject":"Task A","status":"pending","blockedBy":["2"]}`, now.Add(-5*time.Minute))
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-cycle", "2.json"), `{"id":"2","subject":"Task B","status":"pending","blockedBy":["1"]}`, now.Add(-5*time.Minute))
+
+	// Unreadable JSON task list surfaces ReadError without crashing.
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-bad", "1.json"), `{not json`, now.Add(-5*time.Minute))
+
+	scanned := ScanClaudeRoot(root, now, map[string]*taskStatusRecord{}, true)
+
+	recent, ok := scanned["cplan.recent-plan"]
+	if !ok || recent.Older || recent.Done != 1 || recent.Total != 2 {
+		t.Fatalf("recent plan = %+v (ok=%v)", recent, ok)
+	}
+	old, ok := scanned["cplan.old-plan"]
+	if !ok || !old.Older {
+		t.Fatalf("old plan should be marked Older: %+v (ok=%v)", old, ok)
+	}
+
+	dag, ok := scanned["ctasks.sess-dag"]
+	if !ok {
+		t.Fatalf("missing ctasks.sess-dag")
+	}
+	if dag.ProjectName != "demo-app" || !strings.Contains(dag.Title, "demo-app") {
+		t.Fatalf("dag title/project = (%q, %q), want demo-app", dag.Title, dag.ProjectName)
+	}
+	if len(dag.Edges) != 4 || dag.CycleDetected {
+		t.Fatalf("dag edges = %d cycle=%v, want 4/false", len(dag.Edges), dag.CycleDetected)
+	}
+	if dag.Steps[1].ActiveForm != "Wiring sidebar..." {
+		t.Fatalf("activeForm = %q", dag.Steps[1].ActiveForm)
+	}
+	if dag.Steps[1].StartedAt != nil {
+		t.Fatalf("first scan should not invent start time, got %v", dag.Steps[1].StartedAt)
+	}
+
+	cyc, ok := scanned["ctasks.sess-cycle"]
+	if !ok || !cyc.CycleDetected || len(cyc.Edges) != 0 || cyc.GraphNote == "" {
+		t.Fatalf("cycle task list = %+v (ok=%v)", cyc, ok)
+	}
+
+	bad, ok := scanned["ctasks.sess-bad"]
+	if !ok || bad.ReadError == "" {
+		t.Fatalf("bad task list should report readError: %+v (ok=%v)", bad, ok)
+	}
+}
+
+func TestClaudeReaderSkipsSymlinksOversizeAndWritesNothing(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	secret := filepath.Join(outside, "secret.md")
+	writeFileWithTime(t, secret, "# Secret\n\n## Private\n- [ ] Should never be read\n", now)
+	if err := os.MkdirAll(filepath.Join(root, "plans"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(root, "plans", "link.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Oversized (> 1 MiB) plan file skipped.
+	huge := "# Huge\n\n## Big\n- [ ] item\n" + strings.Repeat("x", MaxClaudeFileBytes+1024)
+	writeFileWithTime(t, filepath.Join(root, "plans", "huge.md"), huge, now)
+
+	// Valid small file.
+	writeFileWithTime(t, filepath.Join(root, "plans", "ok.md"), "# Safe\n\n## Run\n- [ ] Allowed\n", now)
+
+	// Make plans directory read-only to prove nothing is written under root.
+	if err := os.Chmod(filepath.Join(root, "plans"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "plans"), 0o755) })
+
+	entriesBefore, err := os.ReadDir(filepath.Join(root, "plans"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	scanned := ScanClaudeRoot(root, now, nil, true)
+	if _, leaked := scanned["cplan.link"]; leaked {
+		t.Fatalf("symlink plan file was followed!")
+	}
+	if _, oversized := scanned["cplan.huge"]; oversized {
+		t.Fatalf("oversized >1MB plan file was not skipped!")
+	}
+	if _, ok := scanned["cplan.ok"]; !ok {
+		t.Fatalf("expected safe plan file cplan.ok to be read")
+	}
+
+	entriesAfter, err := os.ReadDir(filepath.Join(root, "plans"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entriesBefore) != len(entriesAfter) {
+		t.Fatalf("entries under root changed: before=%d after=%d", len(entriesBefore), len(entriesAfter))
+	}
+}
+
+func TestClaudeWatcherLazyStartDebounceStatusTimingAndIdleStop(t *testing.T) {
+	root := t.TempDir()
+	nowMu := sync.Mutex{}
+	curTime := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		return curTime
+	}
+	advance := func(d time.Duration) {
+		nowMu.Lock()
+		curTime = curTime.Add(d)
+		nowMu.Unlock()
+	}
+
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-live", "1.json"), `{"id":"1","subject":"First step","status":"pending","blockedBy":[]}`, curTime)
+
+	var changedMu sync.Mutex
+	var changedIDs []string
+	watcher := NewClaudeWatcher(
+		root,
+		true,
+		func(ids []string) {
+			changedMu.Lock()
+			changedIDs = append(changedIDs, ids...)
+			changedMu.Unlock()
+		},
+		WithClaudeClock(getNow),
+		WithClaudeTimings(40*time.Millisecond, 5*time.Second, 150*time.Millisecond),
+	)
+	defer watcher.Stop()
+
+	// Watcher stays stopped before first access.
+	if watcher.Running() {
+		t.Fatalf("watcher must not start before first /plans request or stream")
+	}
+
+	// First List starts it and filters older plans by default.
+	list := watcher.List(false)
+	if len(list) != 1 || list[0].ID != "ctasks.sess-live" {
+		t.Fatalf("initial list = %+v", list)
+	}
+	if !watcher.Running() {
+		t.Fatalf("watcher should be running after first List")
+	}
+
+	// Acquire a stream so idle stop won't fire while we update the task file.
+	watcher.AcquireStream()
+	advance(2 * time.Minute)
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-live", "1.json"), `{"id":"1","subject":"First step","activeForm":"Working...","status":"in_progress","blockedBy":[]}`, getNow())
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if d, ok := watcher.Get("ctasks.sess-live"); ok && len(d.Steps) == 1 && d.Steps[0].Status == StepInProgress {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	d, ok := watcher.Get("ctasks.sess-live")
+	if !ok || d.Steps[0].Status != StepInProgress || d.Steps[0].StartedAt == nil {
+		t.Fatalf("expected observed transition to record startedAt, got %+v", d)
+	}
+
+	// Release stream and advance past idle timeout -> watcher stops cleanly.
+	watcher.ReleaseStream()
+	advance(500 * time.Millisecond)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && watcher.Running() {
+		time.Sleep(25 * time.Millisecond)
+	}
+	if watcher.Running() {
+		t.Fatalf("expected watcher to stop after idle timeout")
+	}
+}
+
+func TestResolveClaudeDirOffDisablesReader(t *testing.T) {
+	t.Setenv(ClaudeDirEnv, "off")
+	if _, enabled := ResolveClaudeDir(); enabled {
+		t.Fatalf("expected AO_PLANVIZ_CLAUDE_DIR=off to disable Claude Code reader")
+	}
+}

@@ -1,0 +1,776 @@
+package planviz
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	// ClaudeActiveWindow is the recency cutoff for active Claude Code plans.
+	ClaudeActiveWindow = 24 * time.Hour
+	// MaxClaudeFileBytes skips any file larger than 1 MiB.
+	MaxClaudeFileBytes = 1 << 20
+	// MaxClaudeFilesPerScan caps the total files read during one rescan.
+	MaxClaudeFilesPerScan = 500
+	// ClaudeItemClauseMaxRunes is the soft word-boundary truncation width for checklist clauses.
+	ClaudeItemClauseMaxRunes = 70
+)
+
+// ClaudeDirEnv overrides the Claude Code root directory (set to "off" to disable).
+const ClaudeDirEnv = "AO_PLANVIZ_CLAUDE_DIR"
+
+// ResolveClaudeDir returns the configured Claude Code directory and whether reading is enabled.
+func ResolveClaudeDir() (string, bool) {
+	if env, ok := os.LookupEnv(ClaudeDirEnv); ok {
+		trimmed := strings.TrimSpace(env)
+		if trimmed == "" || strings.EqualFold(trimmed, "off") {
+			return "", false
+		}
+		return filepath.Clean(trimmed), true
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return "", false
+	}
+	return filepath.Join(home, ".claude"), true
+}
+
+// sanitizePlanSegment strips characters outside [a-zA-Z0-9._-] for URL-safe plan IDs.
+func sanitizePlanSegment(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		return "plan"
+	}
+	return out
+}
+
+// isRegularNonSymlink verifies via Lstat that path is a regular file (never a symlink)
+// and returns its FileInfo.
+func isRegularNonSymlink(path string) (os.FileInfo, bool) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, false
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return nil, false
+	}
+	return info, true
+}
+
+// isDirNonSymlink verifies via Lstat that path is a real directory (never a symlink).
+func isDirNonSymlink(path string) (os.FileInfo, bool) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, false
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return nil, false
+	}
+	return info, true
+}
+
+// readBoundedRegularFile reads up to MaxClaudeFileBytes from a regular non-symlink file.
+func readBoundedRegularFile(path string) ([]byte, os.FileInfo, bool, error) {
+	info, ok := isRegularNonSymlink(path)
+	if !ok {
+		return nil, nil, false, nil
+	}
+	if info.Size() > MaxClaudeFileBytes {
+		return nil, info, false, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, info, true, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, MaxClaudeFileBytes+1))
+	if err != nil {
+		return nil, info, true, err
+	}
+	if int64(len(data)) > MaxClaudeFileBytes {
+		return nil, info, false, nil
+	}
+	return data, info, true, nil
+}
+
+// FirstClause extracts the leading clause of a checklist line and wraps at a word
+// boundary around ClaudeItemClauseMaxRunes.
+func FirstClause(line string) string {
+	s := strings.TrimSpace(line)
+	if s == "" {
+		return ""
+	}
+	// Strip leading markdown bold markers if the whole clause is wrapped.
+	s = strings.TrimPrefix(s, "**")
+	s = strings.ReplaceAll(s, "**", "")
+
+	// Cut on sentence / clause delimiters when they occur early enough.
+	for _, sep := range []string{". ", "; ", " — ", " – "} {
+		if idx := strings.Index(s, sep); idx > 0 {
+			s = strings.TrimSpace(s[:idx])
+		}
+	}
+	if utf8.RuneCountInString(s) <= ClaudeItemClauseMaxRunes {
+		return s
+	}
+	runes := []rune(s)
+	cut := ClaudeItemClauseMaxRunes
+	for cut > 20 && runes[cut] != ' ' {
+		cut--
+	}
+	if cut <= 20 {
+		cut = ClaudeItemClauseMaxRunes
+	}
+	return strings.TrimSpace(string(runes[:cut])) + "…"
+}
+
+func splitStageHeading(heading string) (title, subtitle string) {
+	for _, sep := range []string{" — ", " – ", ": ", " - "} {
+		if idx := strings.Index(heading, sep); idx > 0 {
+			return strings.TrimSpace(heading[:idx]), strings.TrimSpace(heading[idx+len(sep):])
+		}
+	}
+	return strings.TrimSpace(heading), ""
+}
+
+// ParseClaudePlanMarkdown parses a Claude Code plan markdown file into title and stages.
+func ParseClaudePlanMarkdown(fallbackName string, content string) (title string, stages []PlanStage, done int, total int) {
+	scanner := bufio.NewScanner(strings.NewReader(content))
+	scanner.Buffer(make([]byte, 0, 64*1024), MaxClaudeFileBytes)
+
+	var currentHeading string
+	var currentItems []PlanStageItem
+	nextMarked := false
+	itemIdx := 0
+
+	flushStage := func() {
+		if len(currentItems) == 0 {
+			return
+		}
+		hTitle, hSub := splitStageHeading(currentHeading)
+		if hTitle == "" {
+			hTitle = "Checklist"
+		}
+		stageDone := 0
+		for _, it := range currentItems {
+			if it.Checked {
+				stageDone++
+			}
+		}
+		stages = append(stages, PlanStage{
+			Title:    hTitle,
+			Subtitle: hSub,
+			Done:     stageDone,
+			Total:    len(currentItems),
+			Items:    currentItems,
+		})
+		currentItems = nil
+	}
+
+	inFence := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			continue
+		}
+		if strings.HasPrefix(trimmed, "# ") && title == "" {
+			title = strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
+			continue
+		}
+		if strings.HasPrefix(trimmed, "## ") || strings.HasPrefix(trimmed, "### ") {
+			flushStage()
+			currentHeading = strings.TrimSpace(strings.TrimLeft(trimmed, "#"))
+			continue
+		}
+
+		checked, text, ok := parseChecklistLine(trimmed)
+		if !ok {
+			continue
+		}
+		itemIdx++
+		total++
+		if checked {
+			done++
+		}
+		isNext := false
+		if !checked && !nextMarked {
+			nextMarked = true
+			isNext = true
+		}
+		currentItems = append(currentItems, PlanStageItem{
+			Index:    itemIdx,
+			Text:     FirstClause(text),
+			FullText: text,
+			Checked:  checked,
+			Next:     isNext,
+		})
+	}
+	flushStage()
+
+	if title == "" {
+		title = fallbackName
+	}
+	return title, stages, done, total
+}
+
+func parseChecklistLine(trimmed string) (checked bool, text string, ok bool) {
+	prefixes := []struct {
+		p       string
+		checked bool
+	}{
+		{"- [ ] ", false},
+		{"- [x] ", true},
+		{"- [X] ", true},
+		{"* [ ] ", false},
+		{"* [x] ", true},
+		{"* [X] ", true},
+	}
+	for _, pref := range prefixes {
+		if strings.HasPrefix(trimmed, pref.p) {
+			t := strings.TrimSpace(strings.TrimPrefix(trimmed, pref.p))
+			if t == "" {
+				return false, "", false
+			}
+			return pref.checked, t, true
+		}
+	}
+	return false, "", false
+}
+
+// claudeTaskFile mirrors ~/.claude/tasks/<session-id>/<n>.json.
+type claudeTaskFile struct {
+	ID          string   `json:"id"`
+	Subject     string   `json:"subject"`
+	Description string   `json:"description"`
+	ActiveForm  string   `json:"activeForm"`
+	Status      string   `json:"status"`
+	Blocks      []string `json:"blocks"`
+	BlockedBy   []string `json:"blockedBy"`
+}
+
+// taskStatusRecord tracks observed in-memory transition timestamps while AO runs.
+type taskStatusRecord struct {
+	status    StepStatus
+	startedAt *time.Time
+	endedAt   *time.Time
+}
+
+// scanClaudeProjectNames maps <session-id> -> human folder name by inspecting ONLY
+// directory and file names under <root>/projects/<slug>/<session-id>.jsonl.
+// It never opens or reads any .jsonl file.
+func scanClaudeProjectNames(root string, budget *int) map[string]string {
+	result := map[string]string{}
+	projectsDir := filepath.Join(root, "projects")
+	if _, ok := isDirNonSymlink(projectsDir); !ok {
+		return result
+	}
+	slugs, err := os.ReadDir(projectsDir)
+	if err != nil {
+		return result
+	}
+	for _, slugEntry := range slugs {
+		if *budget <= 0 {
+			break
+		}
+		if slugEntry.Type()&os.ModeSymlink != 0 || !slugEntry.IsDir() {
+			continue
+		}
+		slugName := slugEntry.Name()
+		folderLabel := folderNameFromProjectSlug(slugName)
+		slugPath := filepath.Join(projectsDir, slugName)
+		files, err := os.ReadDir(slugPath)
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			if *budget <= 0 {
+				break
+			}
+			name := f.Name()
+			if !strings.HasSuffix(name, ".jsonl") {
+				continue
+			}
+			*budget--
+			sessID := strings.TrimSuffix(name, ".jsonl")
+			if sessID != "" {
+				result[sessID] = folderLabel
+			}
+		}
+	}
+	return result
+}
+
+func folderNameFromProjectSlug(slug string) string {
+	trimmed := strings.Trim(slug, "-")
+	if trimmed == "" {
+		return "Claude Code"
+	}
+	// Claude Code encodes /Users/alice/work/repo as -Users-alice-work-repo.
+	// Use the trailing segment when unambiguous, or keep short kebab suffixes intact
+	// after common parent path prefixes.
+	parts := strings.Split(trimmed, "-")
+	if len(parts) <= 1 {
+		return trimmed
+	}
+	// Walk past leading root path components (Users/<user>, home/<user>, Volumes/<vol>, Work, code, src, repos, projects).
+	start := 0
+	for i := 0; i < len(parts)-1; i++ {
+		lower := strings.ToLower(parts[i])
+		if lower == "users" || lower == "home" || lower == "volumes" {
+			if i+2 < len(parts) {
+				start = i + 2
+				continue
+			}
+		}
+		if lower == "work" || lower == "repos" || lower == "projects" || lower == "code" || lower == "src" || lower == "dev" || lower == "workspace" {
+			if i+1 < len(parts) {
+				start = i + 1
+			}
+		}
+	}
+	label := strings.Join(parts[start:], "-")
+	if label == "" {
+		return parts[len(parts)-1]
+	}
+	return label
+}
+
+func mapClaudeTaskStatus(raw string) StepStatus {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "in_progress", "in-progress", "running":
+		return StepInProgress
+	case "completed", "done":
+		return StepCompleted
+	default:
+		return StepPending
+	}
+}
+
+// buildClaudeTaskPlan parses one task list directory (<root>/tasks/<sessionID>) into a PlanDetail.
+func buildClaudeTaskPlan(
+	sessionID string,
+	dirPath string,
+	projectName string,
+	now time.Time,
+	budget *int,
+	tracker map[string]*taskStatusRecord,
+	firstScan bool,
+) (PlanDetail, bool) {
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return PlanDetail{}, false
+	}
+
+	var tasks []claudeTaskFile
+	var newestMod time.Time
+	var readErrors int
+
+	for _, entry := range entries {
+		if *budget <= 0 {
+			break
+		}
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		fullPath := filepath.Join(dirPath, entry.Name())
+		data, info, readAttempted, readErr := readBoundedRegularFile(fullPath)
+		if !readAttempted {
+			continue
+		}
+		*budget--
+		if info != nil && info.ModTime().After(newestMod) {
+			newestMod = info.ModTime()
+		}
+		if readErr != nil {
+			readErrors++
+			continue
+		}
+		var task claudeTaskFile
+		if err := json.Unmarshal(data, &task); err != nil {
+			readErrors++
+			continue
+		}
+		if strings.TrimSpace(task.ID) == "" {
+			task.ID = strings.TrimSuffix(entry.Name(), ".json")
+		}
+		if strings.TrimSpace(task.Subject) == "" {
+			readErrors++
+			continue
+		}
+		tasks = append(tasks, task)
+	}
+
+	if len(tasks) == 0 && readErrors == 0 {
+		return PlanDetail{}, false
+	}
+
+	planID := "ctasks." + sanitizePlanSegment(sessionID)
+	older := !newestMod.IsZero() && now.Sub(newestMod) > ClaudeActiveWindow
+
+	if len(tasks) == 0 && readErrors > 0 {
+		ts := newestMod.UTC()
+		return PlanDetail{
+			PlanSummary: PlanSummary{
+				ID:        planID,
+				Source:    SourceClaudeTasks,
+				Title:     claudeTaskTitle(projectName, 0),
+				State:     StateIdle,
+				UpdatedAt: &ts,
+				ReadError: "couldn't read",
+				Older:     older,
+			},
+		}, true
+	}
+
+	// Sort tasks numerically by ID when possible, else lexically.
+	slices.SortStableFunc(tasks, func(a, b claudeTaskFile) int {
+		ai, aErr := strconv.Atoi(a.ID)
+		bi, bErr := strconv.Atoi(b.ID)
+		if aErr == nil && bErr == nil && ai != bi {
+			return ai - bi
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+
+	idSet := make(map[string]bool, len(tasks))
+	for _, t := range tasks {
+		idSet[t.ID] = true
+	}
+
+	var edges []PlanEdge
+	missingDep := false
+	for _, t := range tasks {
+		for _, dep := range t.BlockedBy {
+			dep = strings.TrimSpace(dep)
+			if dep == "" {
+				continue
+			}
+			if !idSet[dep] {
+				missingDep = true
+				continue
+			}
+			edges = append(edges, PlanEdge{FromID: dep, ToID: t.ID})
+		}
+	}
+
+	cycleDetected := hasCycle(tasks, edges)
+	graphNote := ""
+	if cycleDetected {
+		graphNote = "Task dependencies contain a cycle; shown as a list."
+		edges = nil
+	} else if missingDep {
+		graphNote = "Some dependencies reference missing tasks; shown as a list."
+		edges = nil
+	}
+
+	steps := make([]TimedStep, 0, len(tasks))
+	stepStates := make([]StepStatus, 0, len(tasks))
+	done, inProgress := 0, 0
+	currentText := ""
+
+	for i, t := range tasks {
+		st := mapClaudeTaskStatus(t.Status)
+		key := sessionID + "/" + t.ID
+		var startedAt, endedAt *time.Time
+
+		if tracker != nil {
+			rec, seen := tracker[key]
+			if !seen {
+				// First time seeing this status: no timing unless it transitions later.
+				rec = &taskStatusRecord{status: st}
+				tracker[key] = rec
+				if !firstScan {
+					if st == StepInProgress {
+						rec.startedAt = cloneTime(now)
+					} else if st == StepCompleted {
+						rec.startedAt = cloneTime(now)
+						rec.endedAt = cloneTime(now)
+					}
+				}
+			} else if rec.status != st {
+				switch st {
+				case StepInProgress:
+					if rec.startedAt == nil {
+						rec.startedAt = cloneTime(now)
+					}
+					rec.endedAt = nil
+				case StepCompleted:
+					if rec.startedAt == nil {
+						rec.startedAt = cloneTime(now)
+					}
+					rec.endedAt = cloneTime(now)
+				case StepPending:
+					rec.endedAt = nil
+				}
+				rec.status = st
+			}
+			if rec.startedAt != nil {
+				startedAt = cloneTime(*rec.startedAt)
+			}
+			if rec.endedAt != nil {
+				endedAt = cloneTime(*rec.endedAt)
+			}
+		}
+
+		stepStates = append(stepStates, st)
+		switch st {
+		case StepCompleted:
+			done++
+		case StepInProgress:
+			inProgress++
+			if currentText == "" {
+				if strings.TrimSpace(t.ActiveForm) != "" {
+					currentText = strings.TrimSpace(t.ActiveForm)
+				} else {
+					currentText = strings.TrimSpace(t.Subject)
+				}
+			}
+		}
+
+		steps = append(steps, TimedStep{
+			Index:           i + 1,
+			TaskID:          t.ID,
+			Text:            strings.TrimSpace(t.Subject),
+			Status:          st,
+			Note:            strings.TrimSpace(t.Description),
+			ActiveForm:      strings.TrimSpace(t.ActiveForm),
+			StartedAt:       startedAt,
+			EndedAt:         endedAt,
+			AddedAtRevision: 1,
+		})
+	}
+
+	state := StateIdle
+	switch {
+	case done == len(tasks) && len(tasks) > 0:
+		state = StateFinished
+	case inProgress > 0 || !older:
+		state = StateRunning
+	}
+
+	var updatedAt *time.Time
+	if !newestMod.IsZero() {
+		ts := newestMod.UTC()
+		updatedAt = &ts
+	}
+	var readErrStr string
+	if readErrors > 0 {
+		readErrStr = "couldn't read"
+	}
+
+	return PlanDetail{
+		PlanSummary: PlanSummary{
+			ID:          planID,
+			Source:      SourceClaudeTasks,
+			Title:       claudeTaskTitle(projectName, len(tasks)),
+			ProjectName: projectName,
+			State:       state,
+			Current:     currentText,
+			Done:        done,
+			Total:       len(tasks),
+			UpdatedAt:   updatedAt,
+			StepStates:  stepStates,
+			ReadError:   readErrStr,
+			Older:       older,
+		},
+		Steps:         steps,
+		Edges:         edges,
+		CycleDetected: cycleDetected,
+		GraphNote:     graphNote,
+		Revision:      1,
+	}, true
+}
+
+func claudeTaskTitle(projectName string, count int) string {
+	if strings.TrimSpace(projectName) == "" {
+		return "Claude Code"
+	}
+	if count > 0 {
+		return fmt.Sprintf("%s (%d tasks)", projectName, count)
+	}
+	return projectName
+}
+
+func hasCycle(tasks []claudeTaskFile, edges []PlanEdge) bool {
+	if len(edges) == 0 {
+		return false
+	}
+	inDeg := make(map[string]int, len(tasks))
+	adj := make(map[string][]string, len(tasks))
+	for _, t := range tasks {
+		inDeg[t.ID] = 0
+	}
+	for _, e := range edges {
+		if e.FromID == e.ToID {
+			return true
+		}
+		adj[e.FromID] = append(adj[e.FromID], e.ToID)
+		inDeg[e.ToID]++
+	}
+	queue := make([]string, 0, len(tasks))
+	for id, deg := range inDeg {
+		if deg == 0 {
+			queue = append(queue, id)
+		}
+	}
+	visited := 0
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		visited++
+		for _, nxt := range adj[cur] {
+			inDeg[nxt]--
+			if inDeg[nxt] == 0 {
+				queue = append(queue, nxt)
+			}
+		}
+	}
+	return visited < len(tasks)
+}
+
+// ScanClaudeRoot performs a single read-only bounded scan of <root>/plans and <root>/tasks.
+func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRecord, firstScan bool) map[string]PlanDetail {
+	out := map[string]PlanDetail{}
+	if root == "" {
+		return out
+	}
+	if _, ok := isDirNonSymlink(root); !ok {
+		return out
+	}
+	budget := MaxClaudeFilesPerScan
+
+	// 1. Plan files: <root>/plans/*.md
+	plansDir := filepath.Join(root, "plans")
+	if _, ok := isDirNonSymlink(plansDir); ok {
+		if entries, err := os.ReadDir(plansDir); err == nil {
+			for _, entry := range entries {
+				if budget <= 0 {
+					break
+				}
+				if !strings.HasSuffix(entry.Name(), ".md") {
+					continue
+				}
+				fullPath := filepath.Join(plansDir, entry.Name())
+				data, info, readAttempted, readErr := readBoundedRegularFile(fullPath)
+				if !readAttempted {
+					continue
+				}
+				budget--
+				base := strings.TrimSuffix(entry.Name(), ".md")
+				planID := "cplan." + sanitizePlanSegment(base)
+				modTime := info.ModTime().UTC()
+				older := now.Sub(modTime) > ClaudeActiveWindow
+				displayPath := "~/.claude/plans/" + entry.Name()
+
+				if readErr != nil {
+					out[planID] = PlanDetail{
+						PlanSummary: PlanSummary{
+							ID:        planID,
+							Source:    SourceClaudePlan,
+							Title:     base,
+							FilePath:  displayPath,
+							State:     StateIdle,
+							UpdatedAt: &modTime,
+							ReadError: "couldn't read",
+							Older:     older,
+						},
+					}
+					continue
+				}
+
+				title, stages, done, total := ParseClaudePlanMarkdown(base, string(data))
+				var stepStates []StepStatus
+				currentNext := ""
+				for _, stg := range stages {
+					for _, it := range stg.Items {
+						if it.Checked {
+							stepStates = append(stepStates, StepCompleted)
+						} else {
+							stepStates = append(stepStates, StepPending)
+							if it.Next && currentNext == "" {
+								currentNext = it.Text
+							}
+						}
+					}
+				}
+				state := StateIdle
+				switch {
+				case total > 0 && done == total:
+					state = StateFinished
+				case total > 0 && !older:
+					state = StateRunning
+				}
+				out[planID] = PlanDetail{
+					PlanSummary: PlanSummary{
+						ID:         planID,
+						Source:     SourceClaudePlan,
+						Title:      title,
+						FilePath:   displayPath,
+						State:      state,
+						Current:    currentNext,
+						Done:       done,
+						Total:      total,
+						UpdatedAt:  &modTime,
+						StepStates: stepStates,
+						Older:      older,
+					},
+					Stages:   stages,
+					Revision: 1,
+				}
+			}
+		}
+	}
+
+	// 2. Task lists: <root>/tasks/<session-id>/*.json
+	tasksDir := filepath.Join(root, "tasks")
+	if _, ok := isDirNonSymlink(tasksDir); ok && budget > 0 {
+		if sessionDirs, err := os.ReadDir(tasksDir); err == nil {
+			projectNames := scanClaudeProjectNames(root, &budget)
+			for _, sessEntry := range sessionDirs {
+				if budget <= 0 {
+					break
+				}
+				sessPath := filepath.Join(tasksDir, sessEntry.Name())
+				if _, ok := isDirNonSymlink(sessPath); !ok {
+					continue
+				}
+				detail, ok := buildClaudeTaskPlan(
+					sessEntry.Name(),
+					sessPath,
+					projectNames[sessEntry.Name()],
+					now,
+					&budget,
+					tracker,
+					firstScan,
+				)
+				if ok {
+					out[detail.ID] = detail
+				}
+			}
+		}
+	}
+
+	return out
+}
