@@ -27,6 +27,24 @@ func parsePlanvizTime(raw string) time.Time {
 	return time.Time{}
 }
 
+// InProjectionTx reports whether ctx carries an active provider-event projection transaction.
+func InProjectionTx(ctx context.Context) bool {
+	q, ok := ctx.Value(conversationProjectionTxKey{}).(*gen.Queries)
+	return ok && q != nil
+}
+
+// withPlanvizTx runs fn inside the active projection transaction when ctx already carries
+// one (avoiding re-taking writeMu on the same goroutine), or acquires writeMu and opens
+// a standalone write transaction otherwise.
+func (s *Store) withPlanvizTx(ctx context.Context, what string, fn func(*gen.Queries) error) error {
+	if InProjectionTx(ctx) {
+		return s.inTx(ctx, what, fn)
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.inTx(ctx, what, fn)
+}
+
 // AppendPlanvizRevision records a new revision for a conversation turn when isSame
 // reports that the plan changed since the latest stored revision. When the revision
 // count exceeds maxRevisions (>= 2), oldest middle revisions are pruned while the
@@ -38,12 +56,9 @@ func (s *Store) AppendPlanvizRevision(
 	maxRevisions int,
 	isSame func(prevJSON string) bool,
 ) (int, bool, error) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
 	var revNum int
 	var recorded bool
-	err := s.inTx(ctx, "append planviz revision", func(q *gen.Queries) error {
+	err := s.withPlanvizTx(ctx, "append planviz revision", func(q *gen.Queries) error {
 		latest, err := q.LatestPlanvizRevision(ctx, gen.LatestPlanvizRevisionParams{
 			ConversationID: conversationID,
 			ProviderTurnID: providerTurnID,
@@ -113,7 +128,7 @@ func (s *Store) AppendPlanvizRevision(
 
 // ListPlanvizRevisions returns all stored revisions for a conversation turn in revision order.
 func (s *Store) ListPlanvizRevisions(ctx context.Context, conversationID, providerTurnID string) ([]PlanvizRevisionRow, error) {
-	rows, err := s.qr.ListPlanvizRevisions(ctx, gen.ListPlanvizRevisionsParams{
+	rows, err := s.conversationReader(ctx).ListPlanvizRevisions(ctx, gen.ListPlanvizRevisionsParams{
 		ConversationID: conversationID,
 		ProviderTurnID: providerTurnID,
 	})
@@ -133,7 +148,7 @@ func (s *Store) ListPlanvizRevisions(ctx context.Context, conversationID, provid
 
 // LatestPlanvizTurnForConversation returns the most recently recorded turn key for a conversation.
 func (s *Store) LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, bool, error) {
-	turnID, err := s.qr.LatestPlanvizTurnForConversation(ctx, conversationID)
+	turnID, err := s.conversationReader(ctx).LatestPlanvizTurnForConversation(ctx, conversationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -145,7 +160,7 @@ func (s *Store) LatestPlanvizTurnForConversation(ctx context.Context, conversati
 
 // PlanvizConversationSessionID returns the session ID linked to a conversation, if any.
 func (s *Store) PlanvizConversationSessionID(ctx context.Context, conversationID string) (string, bool, error) {
-	raw, err := s.qr.PlanvizConversationSessionID(ctx, conversationID)
+	raw, err := s.conversationReader(ctx).PlanvizConversationSessionID(ctx, conversationID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
@@ -167,12 +182,9 @@ func (s *Store) AppendPlanvizCrewRevision(
 	maxRevisions int,
 	isSame func(prevJSON string) bool,
 ) (int, bool, error) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
 	var revNum int
 	var recorded bool
-	err := s.inTx(ctx, "append planviz crew revision", func(q *gen.Queries) error {
+	err := s.withPlanvizTx(ctx, "append planviz crew revision", func(q *gen.Queries) error {
 		latest, err := q.LatestPlanvizCrewRevision(ctx, crewJobID)
 		switch {
 		case err == nil:
@@ -230,7 +242,7 @@ func (s *Store) AppendPlanvizCrewRevision(
 
 // ListPlanvizCrewRevisions returns all stored revisions for a crew job in revision order.
 func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]PlanvizRevisionRow, error) {
-	rows, err := s.qr.ListPlanvizCrewRevisions(ctx, crewJobID)
+	rows, err := s.conversationReader(ctx).ListPlanvizCrewRevisions(ctx, crewJobID)
 	if err != nil {
 		return nil, errors.Errorf("list planviz crew revisions for %s: %w", crewJobID, err)
 	}

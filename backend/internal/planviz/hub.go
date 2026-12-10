@@ -1,6 +1,9 @@
 package planviz
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // Event is pushed over GET /api/v1/plans/events whenever a plan changes.
 type Event struct {
@@ -14,6 +17,8 @@ type Hub struct {
 	subs          map[uint64]chan Event
 	onSubscribe   func()
 	onUnsubscribe func()
+	delayed       map[string]struct{}
+	delayedTimer  *time.Timer
 }
 
 // NewHub creates a plan event hub with optional subscriber lifecycle callbacks.
@@ -65,6 +70,43 @@ func (h *Hub) Notify(planID string) {
 	ev := Event{PlanID: planID}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.broadcastLocked(ev)
+}
+
+// NotifyDelayed coalesces planID and broadcasts it after delay. Used as a fallback
+// when a plan update happens inside an outer transaction whose commit boundary the
+// chat hook cannot observe directly.
+func (h *Hub) NotifyDelayed(planID string, delay time.Duration) {
+	if h == nil || planID == "" {
+		return
+	}
+	if delay <= 0 {
+		h.Notify(planID)
+		return
+	}
+	h.mu.Lock()
+	if h.delayed == nil {
+		h.delayed = make(map[string]struct{})
+	}
+	h.delayed[planID] = struct{}{}
+	if h.delayedTimer == nil {
+		h.delayedTimer = time.AfterFunc(delay, h.flushDelayed)
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) flushDelayed() {
+	h.mu.Lock()
+	pending := h.delayed
+	h.delayed = nil
+	h.delayedTimer = nil
+	for planID := range pending {
+		h.broadcastLocked(Event{PlanID: planID})
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) broadcastLocked(ev Event) {
 	for _, ch := range h.subs {
 		select {
 		case ch <- ev:

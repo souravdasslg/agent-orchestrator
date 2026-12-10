@@ -93,14 +93,54 @@ func CrewPlanID(jobID string) string {
 	return "crew." + jobID
 }
 
-// RecordSessionPlan stores a new revision when the session plan's steps changed.
+// Notify sends a plan-change notice to the configured notifier, if any.
+func (r *Recorder) Notify(planID string) {
+	if r == nil || r.notifier == nil || planID == "" {
+		return
+	}
+	r.notifier.Notify(planID)
+}
+
+// NotifyDeferred schedules a coalesced delayed plan-change notice when the caller
+// is inside an outer transaction whose commit boundary it cannot observe directly.
+func (r *Recorder) NotifyDeferred(planID string) {
+	if r == nil || r.notifier == nil || planID == "" {
+		return
+	}
+	if delayed, ok := r.notifier.(interface{ NotifyDelayed(string, time.Duration) }); ok {
+		delayed.NotifyDelayed(planID, 50*time.Millisecond)
+		return
+	}
+	r.notifier.Notify(planID)
+}
+
+// RecordSessionPlan stores a new revision when the session plan's steps changed
+// and immediately emits a change notice when recorded.
 func (r *Recorder) RecordSessionPlan(
 	ctx context.Context,
 	conversationID, providerTurnID string,
 	plan domain.ConversationPlan,
 ) (bool, error) {
+	planID, recorded, err := r.RecordSessionPlanPending(ctx, conversationID, providerTurnID, plan)
+	if err != nil {
+		return false, err
+	}
+	if recorded && planID != "" {
+		r.Notify(planID)
+	}
+	return recorded, nil
+}
+
+// RecordSessionPlanPending stores a new revision when the session plan's steps changed
+// and returns the resolved plan ID without sending a change notice yet, so a caller
+// inside a projection transaction can emit the notice only after commit.
+func (r *Recorder) RecordSessionPlanPending(
+	ctx context.Context,
+	conversationID, providerTurnID string,
+	plan domain.ConversationPlan,
+) (string, bool, error) {
 	if r == nil || r.store == nil || conversationID == "" || providerTurnID == "" || len(plan.Steps) == 0 {
-		return false, nil
+		return "", false, nil
 	}
 	turnKey := providerTurnID
 	if plan.SpansTurns {
@@ -121,7 +161,7 @@ func (r *Recorder) RecordSessionPlan(
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
 
 	_, recorded, err := r.store.AppendPlanvizRevision(
@@ -140,20 +180,20 @@ func (r *Recorder) RecordSessionPlan(
 		},
 	)
 	if err != nil {
-		return false, err
+		return "", false, err
 	}
-	if recorded && r.notifier != nil {
-		planID := "conv." + conversationID
-		if lookup, ok := r.store.(interface {
-			PlanvizConversationSessionID(context.Context, string) (string, bool, error)
-		}); ok {
-			if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found {
-				planID = SessionPlanID(domain.SessionID(sid))
-			}
+	if !recorded {
+		return "", false, nil
+	}
+	planID := "conv." + conversationID
+	if lookup, ok := r.store.(interface {
+		PlanvizConversationSessionID(context.Context, string) (string, bool, error)
+	}); ok {
+		if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found {
+			planID = SessionPlanID(domain.SessionID(sid))
 		}
-		r.notifier.Notify(planID)
 	}
-	return recorded, nil
+	return planID, true, nil
 }
 
 // RecordCrewPlan stores a new revision when a crew job's task snapshot changed.
