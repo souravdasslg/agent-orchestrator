@@ -1,8 +1,10 @@
 // Fork addition (Map): 2D architectural overview canvas matching map-overview.html.
+import { Loader2 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CodemapOverview } from "../../lib/map/map-client";
 import { computeOverviewLayout, formatLineCount, formatRelativeAge } from "../../lib/map/layout";
+import { MapGroupedBanner, MapRefreshingPill, MapUnreadFoldersStrip } from "./MapStates";
 
 export interface MapOverviewProps {
 	overview: CodemapOverview;
@@ -43,6 +45,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 
 	return (
 		<div className="map-canvas" data-testid="map-overview-canvas">
+			{overview.status === "refreshing" ? <MapRefreshingPill builtAt={overview.builtAt} /> : null}
 			{/* Layer bands */}
 			{layout.bands.map((b) => (
 				<div key={b.layer.id} className="map-band" style={{ top: b.top, height: b.height }} data-layer-band={b.layer.id}>
@@ -168,9 +171,18 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 						onDoubleClick={() => onOpenGroup(b.group.id)}
 					>
 						<b>{b.group.label}</b>
-						<small>
-							{formatLineCount(b.group.lines)}
-							{b.group.subtitle ? ` · ${b.group.subtitle}` : ""}
+						<small style={{ display: "flex", alignItems: "center", gap: 5 }}>
+							{b.group.refreshing ? (
+								<>
+									<Loader2 size={10} strokeWidth={2.6} className="map-spin" aria-hidden="true" />
+									{t("map.states.filesChanged", { count: b.group.changedFiles ?? 1 })}
+								</>
+							) : (
+								<>
+									{formatLineCount(b.group.lines)}
+									{b.group.subtitle ? ` · ${b.group.subtitle}` : ""}
+								</>
+							)}
 						</small>
 					</button>
 				);
@@ -198,6 +210,9 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 					})}
 				</>
 			) : null}
+
+			<MapUnreadFoldersStrip folders={overview.unreadFolders ?? []} />
+			{overview.groupedByFolder ? <MapGroupedBanner /> : null}
 
 			{/* Status bar */}
 			<footer className="map-status" data-testid="map-status-bar">

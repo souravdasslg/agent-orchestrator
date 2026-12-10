@@ -115,6 +115,15 @@ html[data-theme="light"] .map-root {
 	--map-muted-line: rgba(50, 75, 105, 0.35);
 }
 
+.map-spin {
+	animation: map-spin-keyframes 1s linear infinite;
+}
+
+@keyframes map-spin-keyframes {
+	from { transform: rotate(0deg); }
+	to { transform: rotate(360deg); }
+}
+
 .map-num {
 	font-variant-numeric: tabular-nums;
 }

@@ -26,6 +26,7 @@ import { MapInspector, mergeUserLayerRule } from "./MapInspector";
 import { MapOverview } from "./MapOverview";
 import { MapPackages } from "./MapPackages";
 import { MapSearch } from "./MapSearch";
+import { MapBuildingState } from "./MapStates";
 import { MapTrace } from "./MapTrace";
 import "./map.css";
 
@@ -104,7 +105,7 @@ export function MapShell({
 	const changesQuery = useCodemapChanges(projectId, "", tab === "changes" && !crewJobId);
 	const crewOverlayQuery = useCodemapCrewOverlay(projectId, crewJobId, tab === "changes" && Boolean(crewJobId));
 	const updateRules = useCodemapUpdateRules(projectId);
-	useCodemapLiveEvents(projectId);
+	const liveEvent = useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
 	const bridge = mapBridge();
 
@@ -350,7 +351,9 @@ export function MapShell({
 
 			{children ? (
 				children(renderCtx)
-			) : overview.data ? (
+			) : !overview.data || overview.data.status === "building" ? (
+				<MapBuildingState projectName={projectName} overview={overview.data} liveEvent={liveEvent} />
+			) : (
 				<>
 					{tab === "changes" && crewJobId && crewOverlayQuery.data ? (
 						<MapCrew
@@ -478,8 +481,6 @@ export function MapShell({
 						}}
 					/>
 				</>
-			) : (
-				<div className="map-canvas full-width" data-testid="map-canvas-loading" />
 			)}
 		</div>
 	);
