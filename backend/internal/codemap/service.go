@@ -198,6 +198,7 @@ type Service struct {
 	mu       sync.Mutex
 	entries  map[string]*checkoutEntry
 	closed   bool
+	rawStore any
 }
 
 // Option configures a codemap Service.

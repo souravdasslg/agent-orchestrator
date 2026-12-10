@@ -96,39 +96,16 @@ func TestBuiltBinaryContainsOnlyAllowedGrammarBlobs(t *testing.T) {
 		t.Fatalf("grammar_blobs directory not found at %s: %v", blobDir, err)
 	}
 
-	probeDir := filepath.Join(backendRoot, "internal", "codemap", ".blobprobe_tmp")
-	if err := os.MkdirAll(probeDir, 0o755); err != nil {
-		t.Fatalf("mkdir probeDir: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(probeDir) })
-
-	probeMain := `package main
-
-import (
-	"fmt"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap"
-)
-
-func main() {
-	for name := range codemap.RegisteredGrammars() {
-		fmt.Println(name, codemap.GrammarLanguage(name) != nil)
-	}
-}
-`
-	if err := os.WriteFile(filepath.Join(probeDir, "main.go"), []byte(probeMain), 0o644); err != nil {
-		t.Fatalf("write probe main: %v", err)
-	}
-
-	binPath := filepath.Join(t.TempDir(), "codemap-probe")
-	build := exec.Command("go", "build", "-o", binPath, "./internal/codemap/.blobprobe_tmp")
+	binPath := filepath.Join(t.TempDir(), "ao-daemon-check")
+	build := exec.Command("go", "build", "-o", binPath, "./cmd/ao")
 	build.Dir = backendRoot
 	build.Env = append(os.Environ(), "CGO_ENABLED=0", "GOPROXY=off")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build probe binary: %v\n%s", err, out)
+		t.Fatalf("build cmd/ao binary: %v\n%s", err, out)
 	}
 	binBytes, err := os.ReadFile(binPath)
 	if err != nil {
-		t.Fatalf("read probe binary: %v", err)
+		t.Fatalf("read cmd/ao binary: %v", err)
 	}
 
 	copyleftBlobs := []string{"caddy.bin", "jq.bin", "nim.bin", "disassembly.bin"}
