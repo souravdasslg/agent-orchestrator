@@ -21,7 +21,7 @@ const EMPTY_BOARD_PLANS = new Map<string, PlanSummary>();
  */
 export function useBoardPlansMap(projectId?: string, hostId?: string): Map<string, PlanSummary> {
 	const enabled = plansEnabled() && !hostId;
-	const query = usePlans(projectId, { enabled });
+	const query = usePlans(projectId, { enabled, source: "ao" });
 
 	return useMemo(() => {
 		if (!enabled || !query.data || query.data.length === 0) return EMPTY_BOARD_PLANS;
@@ -40,7 +40,7 @@ export function useBoardPlansMap(projectId?: string, hostId?: string): Map<strin
 
 function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 	const { t } = useTranslation();
-	const detailQuery = usePlan(plan.id, { enabled: true });
+	const detailQuery = usePlan(plan.id, { enabled: true, source: "ao" });
 	const detail = detailQuery.data;
 	const hasRunning = Boolean(detail?.steps?.some((s) => s.status === "in_progress"));
 	const nowMs = useVisibleNowMs(hasRunning);

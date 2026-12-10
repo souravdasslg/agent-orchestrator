@@ -25934,6 +25934,8 @@ export interface operations {
                 project?: string;
                 /** @description Set to 1 to include Claude Code plans older than 24 hours */
                 older?: string;
+                /** @description Optional source scope: ao (AO plans only) or all (includes Claude Code) */
+                source?: string;
             };
             header?: never;
             path?: never;
@@ -26030,7 +26032,10 @@ export interface operations {
     };
     streamPlanEvents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Stream scope: ao (AO plans only) or all (holds Claude Code watcher open) */
+                source?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

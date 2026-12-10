@@ -8700,6 +8700,14 @@ paths:
         schema:
           description: Set to 1 to include Claude Code plans older than 24 hours
           type: string
+      - description: 'Optional source scope: ao (AO plans only) or all (includes Claude
+          Code)'
+        in: query
+        name: source
+        schema:
+          description: 'Optional source scope: ao (AO plans only) or all (includes
+            Claude Code)'
+          type: string
       responses:
         "200":
           content:
@@ -8769,6 +8777,15 @@ paths:
   /api/v1/plans/events:
     get:
       operationId: streamPlanEvents
+      parameters:
+      - description: 'Stream scope: ao (AO plans only) or all (holds Claude Code watcher
+          open)'
+        in: query
+        name: source
+        schema:
+          description: 'Stream scope: ao (AO plans only) or all (holds Claude Code
+            watcher open)'
+          type: string
       responses:
         "200":
           content:

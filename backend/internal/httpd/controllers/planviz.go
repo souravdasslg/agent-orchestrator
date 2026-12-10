@@ -19,9 +19,9 @@ import (
 
 // PlansService is the service boundary for the Plans HTTP controller.
 type PlansService interface {
-	List(ctx context.Context, projectID string, includeOlder bool) ([]planviz.PlanSummary, error)
+	List(ctx context.Context, projectID string, includeOlder bool, source string) ([]planviz.PlanSummary, error)
 	Get(ctx context.Context, planID string) (planviz.PlanDetail, bool, error)
-	Subscribe() (<-chan planviz.Event, func())
+	Subscribe(includeExternal bool) (<-chan planviz.Event, func())
 }
 
 // PlanIDParam identifies a plan in path parameters.
@@ -33,6 +33,12 @@ type PlanIDParam struct {
 type PlansQuery struct {
 	Project string `query:"project" description:"Optional project ID filter"`
 	Older   string `query:"older" description:"Set to 1 to include Claude Code plans older than 24 hours"`
+	Source  string `query:"source" description:"Optional source scope: ao (AO plans only) or all (includes Claude Code)"`
+}
+
+// PlansEventsQuery holds optional scope for GET /api/v1/plans/events.
+type PlansEventsQuery struct {
+	Source string `query:"source" description:"Stream scope: ao (AO plans only) or all (holds Claude Code watcher open)"`
 }
 
 // ListPlansResponse is the response envelope for GET /api/v1/plans.
@@ -69,8 +75,9 @@ func (c *PlansController) list(w http.ResponseWriter, r *http.Request) {
 	project := strings.TrimSpace(r.URL.Query().Get("project"))
 	olderRaw := strings.TrimSpace(r.URL.Query().Get("older"))
 	includeOlder := olderRaw == "1" || strings.EqualFold(olderRaw, "true")
+	source := strings.TrimSpace(r.URL.Query().Get("source"))
 
-	plans, err := c.Svc.List(r.Context(), project, includeOlder)
+	plans, err := c.Svc.List(r.Context(), project, includeOlder, source)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -113,7 +120,8 @@ func (c *PlansController) stream(w http.ResponseWriter, r *http.Request) {
 		envelope.WriteAPIError(w, r, http.StatusInternalServerError, "internal", "SSE_UNSUPPORTED", "Streaming is not supported by this server", nil)
 		return
 	}
-	ch, unsubscribe := c.Svc.Subscribe()
+	includeExternal := strings.TrimSpace(r.URL.Query().Get("source")) == planviz.SourceScopeAll
+	ch, unsubscribe := c.Svc.Subscribe(includeExternal)
 	defer unsubscribe()
 
 	h := w.Header()

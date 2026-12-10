@@ -1,6 +1,7 @@
 package planviz
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
 	// Unreadable JSON task list surfaces ReadError without crashing.
 	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-bad", "1.json"), `{not json`, now.Add(-5*time.Minute))
 
-	scanned := ScanClaudeRoot(root, now, map[string]*taskStatusRecord{}, true)
+	scanned := ScanClaudeRoot(root, now, map[string]*taskStatusRecord{}, true, true)
 
 	recent, ok := scanned["cplan.recent-plan"]
 	if !ok || recent.Older || recent.Done != 1 || recent.Total != 2 {
@@ -164,7 +165,7 @@ func TestClaudeReaderSkipsSymlinksOversizeAndWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	scanned := ScanClaudeRoot(root, now, nil, true)
+	scanned := ScanClaudeRoot(root, now, nil, true, false)
 	if _, leaked := scanned["cplan.link"]; leaked {
 		t.Fatalf("symlink plan file was followed!")
 	}
@@ -263,5 +264,43 @@ func TestResolveClaudeDirOffDisablesReader(t *testing.T) {
 	t.Setenv(ClaudeDirEnv, "off")
 	if _, enabled := ResolveClaudeDir(); enabled {
 		t.Fatalf("expected AO_PLANVIZ_CLAUDE_DIR=off to disable Claude Code reader")
+	}
+}
+
+func TestScanClaudeRootFreshTaskListSurvivesOldChatLogsAndOldPlans(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	oldTime := now.Add(-72 * time.Hour)
+	freshTime := now.Add(-5 * time.Minute)
+
+	projSlugDir := filepath.Join(root, "projects", "-Users-alice-work-demo")
+	for i := 0; i < 600; i++ {
+		writeFileWithTime(t, filepath.Join(projSlugDir, fmt.Sprintf("old-chat-%04d.jsonl", i)), "", oldTime)
+		writeFileWithTime(t, filepath.Join(root, "plans", fmt.Sprintf("old-plan-%04d.md", i)), "# Old plan\n\n## Stage\n- [ ] stale\n", oldTime)
+	}
+	writeFileWithTime(t, filepath.Join(projSlugDir, "fresh-sess.jsonl"), "", freshTime)
+	writeFileWithTime(
+		t,
+		filepath.Join(root, "tasks", "fresh-sess", "1.json"),
+		`{"id":"1","subject":"Ship fix","status":"in_progress","blockedBy":[]}`,
+		freshTime,
+	)
+
+	scanned := ScanClaudeRoot(root, now, nil, true, false)
+	detail, ok := scanned["ctasks.fresh-sess"]
+	if !ok {
+		t.Fatalf("expected fresh task list ctasks.fresh-sess to survive 600 old chat logs and 600 old plans, got %d plans", len(scanned))
+	}
+	if detail.ProjectName != "demo" {
+		t.Fatalf("ProjectName = %q, want %q", detail.ProjectName, "demo")
+	}
+	if len(scanned) != 1 {
+		t.Fatalf("active-only scan read old plans: got %d plans, want 1", len(scanned))
+	}
+
+	// Even when older files are requested, fresh task lists still get their own budget.
+	scannedWithOlder := ScanClaudeRoot(root, now, nil, true, true)
+	if _, ok := scannedWithOlder["ctasks.fresh-sess"]; !ok {
+		t.Fatalf("expected fresh task list to survive even with older=true")
 	}
 }

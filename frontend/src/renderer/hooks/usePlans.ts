@@ -5,49 +5,53 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePlansClient } from "../lib/plans/plans-client";
 import { plansEnabled } from "../lib/plans/plans-flag";
-import type { PlanDetail, PlanSummary } from "../lib/plans/plans-types";
+import type { PlanDetail, PlanSourceScope, PlanSummary } from "../lib/plans/plans-types";
 
 export const PLANS_QUERY_ROOT = ["plans"] as const;
 const SAFETY_REFETCH_MS = 60_000;
 
-export function plansListKey(projectId?: string, older = false) {
-	return [...PLANS_QUERY_ROOT, "list", projectId ?? "", older ? "older" : "active"] as const;
+export function plansListKey(projectId?: string, older = false, source: PlanSourceScope = "ao") {
+	return [...PLANS_QUERY_ROOT, "list", projectId ?? "", older ? "older" : "active", source] as const;
 }
 
 export function planDetailKey(planId: string) {
 	return [...PLANS_QUERY_ROOT, "detail", planId] as const;
 }
 
-function usePlansLiveSubscription(enabled: boolean): void {
+function usePlansLiveSubscription(enabled: boolean, source: PlanSourceScope): void {
 	const client = usePlansClient();
 	const queryClient = useQueryClient();
 
 	useEffect(() => {
 		if (!enabled) return;
-		return client.subscribe((ev) => {
-			void queryClient.invalidateQueries({ queryKey: [...PLANS_QUERY_ROOT, "list"] });
-			if (ev.planId) {
-				void queryClient.invalidateQueries({ queryKey: planDetailKey(ev.planId) });
-			} else {
-				void queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT });
-			}
-		});
-	}, [client, queryClient, enabled]);
+		return client.subscribe(
+			(ev) => {
+				void queryClient.invalidateQueries({ queryKey: [...PLANS_QUERY_ROOT, "list"] });
+				if (ev.planId) {
+					void queryClient.invalidateQueries({ queryKey: planDetailKey(ev.planId) });
+				} else {
+					void queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT });
+				}
+			},
+			{ source },
+		);
+	}, [client, queryClient, enabled, source]);
 }
 
 export function usePlans(
 	projectId?: string,
-	opts?: { older?: boolean; enabled?: boolean },
+	opts?: { older?: boolean; enabled?: boolean; source?: PlanSourceScope },
 ) {
 	const client = usePlansClient();
 	const older = Boolean(opts?.older);
+	const source: PlanSourceScope = opts?.source ?? "ao";
 	const enabled = opts?.enabled ?? plansEnabled();
 
-	usePlansLiveSubscription(enabled);
+	usePlansLiveSubscription(enabled, source);
 
 	return useQuery<PlanSummary[]>({
-		queryKey: plansListKey(projectId, older),
-		queryFn: () => client.list({ projectId, older }),
+		queryKey: plansListKey(projectId, older, source),
+		queryFn: () => client.list({ projectId, older, source }),
 		enabled,
 		refetchInterval: SAFETY_REFETCH_MS,
 		staleTime: 10_000,
@@ -56,12 +60,13 @@ export function usePlans(
 
 export function usePlan(
 	planId: string | undefined,
-	opts?: { enabled?: boolean },
+	opts?: { enabled?: boolean; source?: PlanSourceScope },
 ) {
 	const client = usePlansClient();
+	const source: PlanSourceScope = opts?.source ?? "ao";
 	const enabled = Boolean(planId) && (opts?.enabled ?? plansEnabled());
 
-	usePlansLiveSubscription(enabled);
+	usePlansLiveSubscription(enabled, source);
 
 	return useQuery<PlanDetail>({
 		queryKey: planDetailKey(planId ?? ""),

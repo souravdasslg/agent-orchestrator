@@ -50,6 +50,17 @@ import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
 import { ShellSidebarRail } from "./SidebarRail";
 import "./shell.css";
 
+/**
+ * Counts running AO plans for the sidebar menu without waking external readers.
+ */
+export function useSidebarRunningPlansCount(enabled: boolean): number {
+	const plansQuery = usePlans(undefined, { enabled, source: "ao" });
+	return useMemo(
+		() => (plansQuery.data ?? []).filter((p) => !p.older && p.state === "running").length,
+		[plansQuery.data],
+	);
+}
+
 export interface ShellSidebarProps {
 	underTopbar?: boolean;
 	topbarOffset?: "toolbar" | "titlebar" | "trafficLights" | "session";
@@ -182,11 +193,7 @@ export function ShellSidebar({
 	);
 
 	const showPlans = plansEnabled();
-	const plansQuery = usePlans(undefined, { enabled: showPlans });
-	const runningPlansCount = useMemo(
-		() => (plansQuery.data ?? []).filter((p) => !p.older && p.state === "running").length,
-		[plansQuery.data],
-	);
+	const runningPlansCount = useSidebarRunningPlansCount(showPlans);
 
 	const activeMenuItem: SidebarMenuItemId | "" = useMemo(() => {
 		if (pathname === "/" || pathname === "") return "home";

@@ -11,12 +11,20 @@ import { usesPreviewWorkspaceData } from "../preview-mode";
 import { sharedPlansEventStream } from "./plans-events";
 import { getSharedPlansFake } from "./plans-fake";
 import { readPlansEnginePref } from "./plans-flag";
-import type { PlanChangeEvent, PlanDetail, PlanSource, PlanState, PlanStepStatus, PlanSummary } from "./plans-types";
+import type {
+	PlanChangeEvent,
+	PlanDetail,
+	PlanSource,
+	PlanSourceScope,
+	PlanState,
+	PlanStepStatus,
+	PlanSummary,
+} from "./plans-types";
 
 export interface PlansClient {
-	list(opts?: { projectId?: string; older?: boolean }): Promise<PlanSummary[]>;
+	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope }): Promise<PlanSummary[]>;
 	get(planId: string): Promise<PlanDetail>;
-	subscribe(listener: (ev: PlanChangeEvent) => void): () => void;
+	subscribe(listener: (ev: PlanChangeEvent) => void, opts?: { source?: PlanSourceScope }): () => void;
 	approveCrewPlan?(jobId: string, projectId: string): Promise<void>;
 	readonly liveEvents?: boolean;
 }
@@ -79,6 +87,7 @@ export const daemonPlansClient: PlansClient = {
 				query: {
 					...(opts?.projectId ? { project: opts.projectId } : {}),
 					...(opts?.older ? { older: "1" } : {}),
+					...(opts?.source ? { source: opts.source } : {}),
 				},
 			},
 		});
@@ -96,8 +105,8 @@ export const daemonPlansClient: PlansClient = {
 		}
 		return mapDetail(data);
 	},
-	subscribe(listener) {
-		return sharedPlansEventStream.subscribe(listener);
+	subscribe(listener, opts) {
+		return sharedPlansEventStream.subscribe(listener, opts);
 	},
 	async approveCrewPlan(jobId, projectId) {
 		const secret = await readApprovalSecret();

@@ -60,11 +60,12 @@ func planvizOperations() []operation {
 			},
 		},
 		{
-			method:  http.MethodGet,
-			path:    "/api/v1/plans/events",
-			id:      "streamPlanEvents",
-			tag:     "sessions",
-			summary: "Stream live plan change notifications (plans_changed)",
+			method:     http.MethodGet,
+			path:       "/api/v1/plans/events",
+			id:         "streamPlanEvents",
+			tag:        "sessions",
+			summary:    "Stream live plan change notifications (plans_changed)",
+			pathParams: []any{controllers.PlansEventsQuery{}},
 			resps: []respUnit{
 				{http.StatusOK, ""},
 				{http.StatusInternalServerError, envelope.APIError{}},

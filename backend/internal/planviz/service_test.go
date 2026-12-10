@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,7 +146,7 @@ func TestServiceAggregatesAllFourSourcesAndSwitchModeApproval(t *testing.T) {
 	defer svc.Close()
 
 	// List active (no older).
-	active, err := svc.List(ctx, "", false)
+	active, err := svc.List(ctx, "", false, SourceScopeAll)
 	if err != nil {
 		t.Fatalf("List active: %v", err)
 	}
@@ -165,7 +166,7 @@ func TestServiceAggregatesAllFourSourcesAndSwitchModeApproval(t *testing.T) {
 	}
 
 	// List with older=1 includes ancient.md.
-	withOlder, err := svc.List(ctx, "", true)
+	withOlder, err := svc.List(ctx, "", true, SourceScopeAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestServiceAggregatesAllFourSourcesAndSwitchModeApproval(t *testing.T) {
 	}
 
 	// Project filter excludes Claude Code plans and keeps ao-demo plans.
-	filtered, err := svc.List(ctx, "ao-demo", true)
+	filtered, err := svc.List(ctx, "ao-demo", true, SourceScopeAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,5 +198,107 @@ func TestServiceAggregatesAllFourSourcesAndSwitchModeApproval(t *testing.T) {
 	}
 	if waitDetail.State != StateWaiting || waitDetail.ProposalText != "1. Extract middleware\n2. Add tests" {
 		t.Fatalf("waiting detail = state:%q proposal:%q", waitDetail.State, waitDetail.ProposalText)
+	}
+}
+
+func TestServiceListAOOnlyDoesNotStartClaudeReader(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	claudeRoot := t.TempDir()
+	writeFileWithTime(t, filepath.Join(claudeRoot, "plans", "external.md"), "# External\n\n## Run\n- [ ] Step\n", now)
+
+	watcher := NewClaudeWatcher(claudeRoot, true, nil, WithClaudeClock(func() time.Time { return now }))
+	svc := NewService(st, nil, WithServiceClock(func() time.Time { return now }), WithClaudeWatcher(watcher))
+	defer svc.Close()
+
+	aoPlans, err := svc.List(ctx, "", false, SourceScopeAO)
+	if err != nil {
+		t.Fatalf("List AO-only: %v", err)
+	}
+	if watcher.Running() {
+		t.Fatalf("AO-only List must not start the Claude Code reader")
+	}
+	for _, p := range aoPlans {
+		if p.Source == SourceClaudePlan || p.Source == SourceClaudeTasks {
+			t.Fatalf("AO-only List leaked external plan %+v", p)
+		}
+	}
+
+	allPlans, err := svc.List(ctx, "", false, SourceScopeAll)
+	if err != nil {
+		t.Fatalf("List all: %v", err)
+	}
+	if !watcher.Running() {
+		t.Fatalf("List all should start the Claude Code reader")
+	}
+	if len(allPlans) != 1 || allPlans[0].ID != "cplan.external" {
+		t.Fatalf("List all = %+v, want [cplan.external]", allPlans)
+	}
+}
+
+func TestClaudeReaderStopsAfterPlansStreamClosesWithSidebarStreamOpen(t *testing.T) {
+	st := sqlitetest.MustOpen(t)
+	var mu sync.Mutex
+	cur := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+	advance := func(d time.Duration) {
+		mu.Lock()
+		cur = cur.Add(d)
+		mu.Unlock()
+	}
+
+	claudeRoot := t.TempDir()
+	writeFileWithTime(t, filepath.Join(claudeRoot, "plans", "live.md"), "# Live\n\n## Stage\n- [ ] Step\n", cur)
+
+	watcher := NewClaudeWatcher(
+		claudeRoot,
+		true,
+		nil,
+		WithClaudeClock(getNow),
+		WithClaudeTimings(30*time.Millisecond, 5*time.Second, 5*time.Minute),
+	)
+	// Fast idle ticker poll so advancing the injected clock stops the watcher quickly.
+	watcher.idlePollInterval = 15 * time.Millisecond
+
+	svc := NewService(st, nil, WithServiceClock(getNow), WithClaudeWatcher(watcher))
+	defer svc.Close()
+
+	// Sidebar opens an AO-only stream -> must NOT start the Claude Code reader.
+	_, closeSidebar := svc.Subscribe(false)
+	defer closeSidebar()
+	if watcher.Running() {
+		t.Fatalf("AO-only sidebar stream must not start Claude Code reader")
+	}
+
+	// Plans page opens an all-plans stream -> starts the Claude Code reader.
+	_, closePlansPage := svc.Subscribe(true)
+	if !watcher.Running() {
+		t.Fatalf("Plans page stream should start Claude Code reader")
+	}
+
+	// Plans page closes while sidebar stream stays open.
+	closePlansPage()
+
+	// Before 5 minutes elapse, reader stays running.
+	advance(4 * time.Minute)
+	time.Sleep(40 * time.Millisecond)
+	if !watcher.Running() {
+		t.Fatalf("reader stopped before 5 minutes elapsed")
+	}
+
+	// Past 5 minutes, reader stops even though sidebar stream is still open.
+	advance(2 * time.Minute)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && watcher.Running() {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if watcher.Running() {
+		t.Fatalf("expected Claude Code reader to stop 5 minutes after Plans stream closed while sidebar stream stayed open")
 	}
 }

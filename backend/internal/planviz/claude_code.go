@@ -274,11 +274,14 @@ type taskStatusRecord struct {
 	endedAt   *time.Time
 }
 
-// scanClaudeProjectNames maps <session-id> -> human folder name by inspecting ONLY
-// directory and file names under <root>/projects/<slug>/<session-id>.jsonl.
-// It never opens or reads any .jsonl file.
-func scanClaudeProjectNames(root string, budget *int) map[string]string {
+// lookupClaudeProjectNames maps <session-id> -> human folder name ONLY for the
+// given sessionIDs by probing <root>/projects/<slug>/<session-id>.jsonl with os.Lstat.
+// It never opens, reads, or enumerates unrelated chat-log files.
+func lookupClaudeProjectNames(root string, sessionIDs []string) map[string]string {
 	result := map[string]string{}
+	if len(sessionIDs) == 0 {
+		return result
+	}
 	projectsDir := filepath.Join(root, "projects")
 	if !isDirNonSymlink(projectsDir) {
 		return result
@@ -287,8 +290,14 @@ func scanClaudeProjectNames(root string, budget *int) map[string]string {
 	if err != nil {
 		return result
 	}
+	remaining := make(map[string]struct{}, len(sessionIDs))
+	for _, id := range sessionIDs {
+		if id != "" {
+			remaining[id] = struct{}{}
+		}
+	}
 	for _, slugEntry := range slugs {
-		if *budget <= 0 {
+		if len(remaining) == 0 {
 			break
 		}
 		if slugEntry.Type()&os.ModeSymlink != 0 || !slugEntry.IsDir() {
@@ -297,23 +306,16 @@ func scanClaudeProjectNames(root string, budget *int) map[string]string {
 		slugName := slugEntry.Name()
 		folderLabel := folderNameFromProjectSlug(slugName)
 		slugPath := filepath.Join(projectsDir, slugName)
-		files, err := os.ReadDir(slugPath)
-		if err != nil {
-			continue
-		}
-		for _, f := range files {
-			if *budget <= 0 {
-				break
-			}
-			name := f.Name()
-			if !strings.HasSuffix(name, ".jsonl") {
+		for sessID := range remaining {
+			info, err := os.Lstat(filepath.Join(slugPath, sessID+".jsonl"))
+			if err != nil {
 				continue
 			}
-			*budget--
-			sessID := strings.TrimSuffix(name, ".jsonl")
-			if sessID != "" {
-				result[sessID] = folderLabel
+			if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
+				continue
 			}
+			result[sessID] = folderLabel
+			delete(remaining, sessID)
 		}
 	}
 	return result
@@ -648,39 +650,111 @@ func hasCycle(tasks []claudeTaskFile, edges []PlanEdge) bool {
 	return visited < len(tasks)
 }
 
-// ScanClaudeRoot performs a single read-only bounded scan of <root>/plans and <root>/tasks.
-func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRecord, firstScan bool) map[string]PlanDetail {
-	out := map[string]PlanDetail{}
-	if root == "" {
-		return out
-	}
-	if !isDirNonSymlink(root) {
-		return out
-	}
-	budget := MaxClaudeFilesPerScan
+type claudePlanCandidate struct {
+	name    string
+	path    string
+	modTime time.Time
+	older   bool
+}
 
-	// 1. Plan files: <root>/plans/*.md
+type claudeTaskDirCandidate struct {
+	sessionID string
+	dirPath   string
+	newestMod time.Time
+	older     bool
+}
+
+func newestTaskJSONModTime(dirPath string) (time.Time, bool) {
+	entries, err := os.ReadDir(dirPath)
+	if err != nil {
+		return time.Time{}, false
+	}
+	var newest time.Time
+	found := false
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		info, err := os.Lstat(filepath.Join(dirPath, e.Name()))
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			continue
+		}
+		found = true
+		if mt := info.ModTime().UTC(); mt.After(newest) {
+			newest = mt
+		}
+	}
+	return newest, found
+}
+
+// ScanClaudeRoot performs a single read-only bounded scan of <root>/plans and <root>/tasks.
+// Plan files and task lists each have their own MaxClaudeFilesPerScan file budget,
+// filtered by modified time (24h active window) via os.Lstat before reading or counting.
+// Project names are looked up only for task lists that pass the filter.
+func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRecord, firstScan, includeOlder bool) map[string]PlanDetail {
+	out := map[string]PlanDetail{}
+	if root == "" || !isDirNonSymlink(root) {
+		return out
+	}
+
+	// 1. Plan files: <root>/plans/*.md (own budget, filtered by mtime before reading/counting).
+	planBudget := MaxClaudeFilesPerScan
 	plansDir := filepath.Join(root, "plans")
 	if isDirNonSymlink(plansDir) {
 		if entries, err := os.ReadDir(plansDir); err == nil {
+			var candidates []claudePlanCandidate
 			for _, entry := range entries {
-				if budget <= 0 {
-					break
-				}
 				if !strings.HasSuffix(entry.Name(), ".md") {
 					continue
 				}
 				fullPath := filepath.Join(plansDir, entry.Name())
-				data, info, readAttempted, readErr := readBoundedRegularFile(fullPath)
+				info, err := os.Lstat(fullPath)
+				if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+					continue
+				}
+				modTime := info.ModTime().UTC()
+				older := now.Sub(modTime) > ClaudeActiveWindow
+				if older && !includeOlder {
+					continue
+				}
+				candidates = append(candidates, claudePlanCandidate{
+					name:    entry.Name(),
+					path:    fullPath,
+					modTime: modTime,
+					older:   older,
+				})
+			}
+			// Fresh plans first, newest first, so older plans never crowd out active ones.
+			slices.SortStableFunc(candidates, func(a, b claudePlanCandidate) int {
+				if a.older != b.older {
+					if !a.older {
+						return -1
+					}
+					return 1
+				}
+				if !a.modTime.Equal(b.modTime) {
+					if a.modTime.After(b.modTime) {
+						return -1
+					}
+					return 1
+				}
+				return strings.Compare(a.name, b.name)
+			})
+
+			for _, cand := range candidates {
+				if planBudget <= 0 {
+					break
+				}
+				data, info, readAttempted, readErr := readBoundedRegularFile(cand.path)
 				if !readAttempted {
 					continue
 				}
-				budget--
-				base := strings.TrimSuffix(entry.Name(), ".md")
+				planBudget--
+				base := strings.TrimSuffix(cand.name, ".md")
 				planID := "cplan." + sanitizePlanSegment(base)
 				modTime := info.ModTime().UTC()
 				older := now.Sub(modTime) > ClaudeActiveWindow
-				displayPath := "~/.claude/plans/" + entry.Name()
+				displayPath := "~/.claude/plans/" + cand.name
 
 				if readErr != nil {
 					out[planID] = PlanDetail{
@@ -741,25 +815,66 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 		}
 	}
 
-	// 2. Task lists: <root>/tasks/<session-id>/*.json
+	// 2. Task lists: <root>/tasks/<session-id>/*.json (own budget, mtime-filtered before reading/counting).
+	taskBudget := MaxClaudeFilesPerScan
 	tasksDir := filepath.Join(root, "tasks")
-	if isDirNonSymlink(tasksDir) && budget > 0 {
+	if isDirNonSymlink(tasksDir) {
 		if sessionDirs, err := os.ReadDir(tasksDir); err == nil {
-			projectNames := scanClaudeProjectNames(root, &budget)
+			var taskDirs []claudeTaskDirCandidate
 			for _, sessEntry := range sessionDirs {
-				if budget <= 0 {
-					break
-				}
 				sessPath := filepath.Join(tasksDir, sessEntry.Name())
 				if !isDirNonSymlink(sessPath) {
 					continue
 				}
+				newestMod, hasJSON := newestTaskJSONModTime(sessPath)
+				if !hasJSON {
+					continue
+				}
+				older := now.Sub(newestMod) > ClaudeActiveWindow
+				if older && !includeOlder {
+					continue
+				}
+				taskDirs = append(taskDirs, claudeTaskDirCandidate{
+					sessionID: sessEntry.Name(),
+					dirPath:   sessPath,
+					newestMod: newestMod,
+					older:     older,
+				})
+			}
+			// Fresh task lists first, newest first.
+			slices.SortStableFunc(taskDirs, func(a, b claudeTaskDirCandidate) int {
+				if a.older != b.older {
+					if !a.older {
+						return -1
+					}
+					return 1
+				}
+				if !a.newestMod.Equal(b.newestMod) {
+					if a.newestMod.After(b.newestMod) {
+						return -1
+					}
+					return 1
+				}
+				return strings.Compare(a.sessionID, b.sessionID)
+			})
+
+			// Look up project names ONLY for task lists that passed the filter.
+			passingIDs := make([]string, 0, len(taskDirs))
+			for _, td := range taskDirs {
+				passingIDs = append(passingIDs, td.sessionID)
+			}
+			projectNames := lookupClaudeProjectNames(root, passingIDs)
+
+			for _, td := range taskDirs {
+				if taskBudget <= 0 {
+					break
+				}
 				detail, ok := buildClaudeTaskPlan(
-					sessEntry.Name(),
-					sessPath,
-					projectNames[sessEntry.Name()],
+					td.sessionID,
+					td.dirPath,
+					projectNames[td.sessionID],
 					now,
-					&budget,
+					&taskBudget,
 					tracker,
 					firstScan,
 				)

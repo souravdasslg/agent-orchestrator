@@ -83,7 +83,7 @@ export function useSessionPlanView(sessionId: string | undefined): ReactNode | u
 	const enabled = plansEnabled() && Boolean(sessionId);
 	const navigate = useNavigate();
 	const planId = sessionId ? `session.${sessionId}` : undefined;
-	const query = usePlan(planId, { enabled });
+	const query = usePlan(planId, { enabled, source: "ao" });
 
 	return useMemo(() => {
 		if (!enabled || !query.data) return undefined;

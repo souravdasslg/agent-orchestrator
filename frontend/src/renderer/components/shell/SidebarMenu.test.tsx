@@ -1,7 +1,10 @@
 // Fork addition (Shell): unit tests for SidebarMenu rows, counts, and actions.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { PlansClientContext, type PlansClient } from "../../lib/plans/plans-client";
+import { useSidebarRunningPlansCount } from "./ShellSidebar";
 import { SidebarMenu } from "./SidebarMenu";
 
 describe("SidebarMenu", () => {
@@ -86,5 +89,35 @@ describe("SidebarMenu", () => {
 			/>,
 		);
 		expect(screen.queryByTestId("shell-menu-plans-count")).toBeNull();
+	});
+
+	it("sidebar running plans count queries AO plans only and subscribes with source=ao", async () => {
+		const list = vi.fn(async () => [
+			{ id: "session.s1", source: "session" as const, title: "Active", state: "running" as const, done: 1, total: 2 },
+		]);
+		const subscribe = vi.fn(() => () => {});
+		const client: PlansClient = {
+			list,
+			get: vi.fn(),
+			subscribe,
+		};
+		const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		function Probe() {
+			const count = useSidebarRunningPlansCount(true);
+			return <span data-testid="probe-count">{count}</span>;
+		}
+		render(
+			<QueryClientProvider client={queryClient}>
+				<PlansClientContext.Provider value={client}>
+					<Probe />
+				</PlansClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		await waitFor(() => {
+			expect(screen.getByTestId("probe-count")).toHaveTextContent("1");
+		});
+		expect(list).toHaveBeenCalledWith(expect.objectContaining({ source: "ao" }));
+		expect(subscribe).toHaveBeenCalledWith(expect.any(Function), { source: "ao" });
 	});
 });

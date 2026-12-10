@@ -95,14 +95,21 @@ func (s *Service) Hub() *Hub {
 	return s.hub
 }
 
+// Source scope values for List and Subscribe.
+const (
+	SourceScopeAO  = "ao"
+	SourceScopeAll = "all"
+)
+
 // Subscribe registers an SSE subscriber for live plan change events.
-func (s *Service) Subscribe() (<-chan Event, func()) {
-	return s.hub.Subscribe()
+// When includeExternal is true, external readers (Claude Code) stay active for the stream's lifetime.
+func (s *Service) Subscribe(includeExternal bool) (<-chan Event, func()) {
+	return s.hub.SubscribeWithExternal(includeExternal)
 }
 
-// List returns active plans across AO sessions, crew jobs, and Claude Code.
-// When projectID is non-empty, only AO sessions and crew jobs for that project are returned.
-func (s *Service) List(ctx context.Context, projectID string, includeOlder bool) ([]PlanSummary, error) {
+// List returns active plans across AO sessions, crew jobs, and (unless source is "ao"
+// or projectID is non-empty) Claude Code.
+func (s *Service) List(ctx context.Context, projectID string, includeOlder bool, source string) ([]PlanSummary, error) {
 	projectID = strings.TrimSpace(projectID)
 	var out []PlanSummary
 
@@ -177,8 +184,8 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool)
 		}
 	}
 
-	// 3. Claude Code plans (included when unfiltered by project).
-	if projectID == "" && s.claude != nil {
+	// 3. Claude Code plans (included only when unfiltered by project and not AO-only).
+	if projectID == "" && strings.TrimSpace(source) != SourceScopeAO && s.claude != nil {
 		out = append(out, s.claude.List(includeOlder)...)
 	}
 

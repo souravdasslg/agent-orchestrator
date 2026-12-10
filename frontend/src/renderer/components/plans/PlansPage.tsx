@@ -50,7 +50,7 @@ export function PlansPage({
 	const [selectedStepIdx, setSelectedStepIdx] = useState<number | null>(null);
 	const [selectedStageItem, setSelectedStageItem] = useState<PlanStageItem | null>(null);
 
-	const listQuery = usePlans(projectId, { older: showOlder, enabled: true });
+	const listQuery = usePlans(projectId, { older: showOlder, enabled: true, source: "all" });
 	const plans = listQuery.data ?? [];
 
 	const selectedId = useMemo(() => {
@@ -60,7 +60,7 @@ export function PlansPage({
 		return firstRunning?.id ?? plans[0]?.id;
 	}, [pickedId, initialPlanId, plans]);
 
-	const detailQuery = usePlan(selectedId, { enabled: Boolean(selectedId) });
+	const detailQuery = usePlan(selectedId, { enabled: Boolean(selectedId), source: "all" });
 	const detail = detailQuery.data;
 
 	// Sync initialPlanId when navigating directly to a specific plan.

@@ -23,9 +23,10 @@ const (
 type ClaudeWatcher struct {
 	root        string
 	enabled     bool
-	debounce    time.Duration
-	rescan      time.Duration
-	idleTimeout time.Duration
+	debounce         time.Duration
+	rescan           time.Duration
+	idleTimeout      time.Duration
+	idlePollInterval time.Duration
 	now         func() time.Time
 	onChange    func(planIDs []string)
 
@@ -35,9 +36,10 @@ type ClaudeWatcher struct {
 	lastAccess  time.Time
 	stopCh      chan struct{}
 	doneCh      chan struct{}
-	plans       map[string]PlanDetail
-	tracker     map[string]*taskStatusRecord
-	scannedOnce bool
+	plans        map[string]PlanDetail
+	tracker      map[string]*taskStatusRecord
+	scannedOnce  bool
+	includeOlder bool
 }
 
 // ClaudeWatcherOption customizes timings for tests.
@@ -129,7 +131,7 @@ func (w *ClaudeWatcher) List(includeOlder bool) []PlanSummary {
 	if !w.enabled {
 		return nil
 	}
-	w.ensureStartedAndScanned()
+	w.ensureStartedAndScanned(includeOlder)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -166,7 +168,7 @@ func (w *ClaudeWatcher) Get(planID string) (PlanDetail, bool) {
 	if !w.enabled {
 		return PlanDetail{}, false
 	}
-	w.ensureStartedAndScanned()
+	w.ensureStartedAndScanned(false)
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -191,10 +193,14 @@ func (w *ClaudeWatcher) Stop() {
 	<-doneCh
 }
 
-func (w *ClaudeWatcher) ensureStartedAndScanned() {
+func (w *ClaudeWatcher) ensureStartedAndScanned(wantOlder bool) {
 	w.mu.Lock()
 	w.lastAccess = w.now()
 	needScan := !w.scannedOnce
+	if wantOlder && !w.includeOlder {
+		w.includeOlder = true
+		needScan = true
+	}
 	ready := w.startLocked()
 	w.mu.Unlock()
 
@@ -224,7 +230,8 @@ func (w *ClaudeWatcher) rescanOnce() {
 	w.mu.Lock()
 	first := !w.scannedOnce
 	now := w.now()
-	next := ScanClaudeRoot(w.root, now, w.tracker, first)
+	includeOlder := w.includeOlder
+	next := ScanClaudeRoot(w.root, now, w.tracker, first, includeOlder)
 	changed := diffPlanMaps(w.plans, next)
 	w.plans = next
 	w.scannedOnce = true
@@ -249,9 +256,12 @@ func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 	rescanTicker := time.NewTicker(w.rescan)
 	defer rescanTicker.Stop()
 
-	idleInterval := w.idleTimeout / 4
-	if idleInterval < 20*time.Millisecond {
-		idleInterval = 20 * time.Millisecond
+	idleInterval := w.idlePollInterval
+	if idleInterval <= 0 {
+		idleInterval = w.idleTimeout / 4
+		if idleInterval < 20*time.Millisecond {
+			idleInterval = 20 * time.Millisecond
+		}
 	}
 	idleTicker := time.NewTicker(idleInterval)
 	defer idleTicker.Stop()

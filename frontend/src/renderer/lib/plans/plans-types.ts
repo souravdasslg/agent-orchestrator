@@ -2,6 +2,7 @@
 import type { components } from "../../../api/schema";
 
 export type PlanSource = "session" | "crew" | "claude_plan" | "claude_tasks";
+export type PlanSourceScope = "ao" | "all";
 export type PlanState = "waiting" | "running" | "finished" | "idle";
 export type PlanStepStatus = "pending" | "in_progress" | "completed" | "dropped";
 

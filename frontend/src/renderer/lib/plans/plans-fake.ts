@@ -395,11 +395,12 @@ export class PlansFake {
 		this.reset();
 	}
 
-	async list(opts?: { projectId?: string; older?: boolean }): Promise<PlanSummary[]> {
+	async list(opts?: { projectId?: string; older?: boolean; source?: "ao" | "all" }): Promise<PlanSummary[]> {
 		const out: PlanSummary[] = [];
 		for (const p of this.plans.values()) {
 			if (p.id === "session.idle-demo" && this.scenario !== "states") continue;
 			if (p.older && !opts?.older) continue;
+			if (opts?.source === "ao" && p.source !== "session" && p.source !== "crew") continue;
 			if (opts?.projectId && p.projectId !== opts.projectId) continue;
 			out.push(structuredClone(toSummary(p)));
 		}

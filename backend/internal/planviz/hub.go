@@ -30,14 +30,24 @@ func NewHub(onSubscribe, onUnsubscribe func()) *Hub {
 	}
 }
 
-// Subscribe registers a subscriber and returns its event channel and an idempotent unsubscribe function.
+// Subscribe registers an AO-only subscriber that does not hold external readers alive.
 func (h *Hub) Subscribe() (<-chan Event, func()) {
+	return h.SubscribeWithExternal(false)
+}
+
+// SubscribeWithExternal registers a subscriber. When holdExternal is true (used by
+// the Plans page and pop-out), the hub invokes onSubscribe/onUnsubscribe so external
+// readers like the Claude Code watcher stay active only while those views are open.
+func (h *Hub) SubscribeWithExternal(holdExternal bool) (<-chan Event, func()) {
 	ch := make(chan Event, 64)
 	h.mu.Lock()
 	h.nextID++
 	id := h.nextID
 	h.subs[id] = ch
-	onSub := h.onSubscribe
+	var onSub func()
+	if holdExternal {
+		onSub = h.onSubscribe
+	}
 	h.mu.Unlock()
 
 	if onSub != nil {
@@ -52,7 +62,10 @@ func (h *Hub) Subscribe() (<-chan Event, func()) {
 				delete(h.subs, id)
 				close(c)
 			}
-			onUnsub := h.onUnsubscribe
+			var onUnsub func()
+			if holdExternal {
+				onUnsub = h.onUnsubscribe
+			}
 			h.mu.Unlock()
 			if onUnsub != nil {
 				onUnsub()
