@@ -34,7 +34,7 @@ type CrewService interface {
 	Start(ctx context.Context, projectID domain.ProjectID, member, prompt string) (domain.CrewMember, domain.Session, error)
 	ProjectStatuses(ctx context.Context, projectIDs []domain.ProjectID) ([]crewsvc.ProjectStatus, error)
 	ListJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error)
-	CreateJob(ctx context.Context, projectID domain.ProjectID, text string) (domain.CrewJob, error)
+	CreateJob(ctx context.Context, projectID domain.ProjectID, text string, mentions ...string) (domain.CrewJob, error)
 	GetJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error)
 	UpdateJob(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.UpdateJobInput) (domain.CrewJob, error)
 	SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.PlanInput) (domain.CrewJob, error)

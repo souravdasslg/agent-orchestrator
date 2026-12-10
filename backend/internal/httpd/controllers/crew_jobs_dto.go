@@ -126,9 +126,10 @@ type CrewJobsResponse struct {
 	Jobs []CrewJobView `json:"jobs"`
 }
 
-// CreateCrewJobRequest starts a new crew job from the user's request text.
+// CreateCrewJobRequest starts a new crew job from the user's request text and optional tagged member ids.
 type CreateCrewJobRequest struct {
-	Text string `json:"text" maxLength:"10000"`
+	Text     string   `json:"text" maxLength:"10000"`
+	Mentions []string `json:"mentions,omitempty" maxItems:"24"`
 }
 
 // SubmitCrewPlanTaskRequest is one task proposed alongside a plan.

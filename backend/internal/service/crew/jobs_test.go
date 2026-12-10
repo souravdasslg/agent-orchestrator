@@ -3,6 +3,7 @@ package crew_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -208,5 +209,75 @@ func TestCreateJobSkipsPMWhenRemovedFromSavedCrew(t *testing.T) {
 	}
 	if len(job.Seats) != 1 || job.Seats[0].MemberID != "captain" || len(spawns.spawned) != 1 {
 		t.Fatalf("seats=%+v spawned=%d, want captain only", job.Seats, len(spawns.spawned))
+	}
+}
+
+func TestCrewJobCreateMentionsAndDedup(t *testing.T) {
+	store, _ := crewtest.NewStore(t)
+	spawns := &jobSpawns{store: store}
+	svc := crewsvc.New(store, spawns)
+	ctx := context.Background()
+
+	// Tagged by ID ("qa", "designer", unknown "ghost") plus typed "@Reviewer" and "@nobody",
+	// and a figma.com hint that also matches Designer: each member seats once, active, with reason "tagged".
+	job, err := svc.CreateJob(
+		ctx,
+		crewtest.Project,
+		"Dark mode https://www.figma.com/design/abc @Reviewer @nobody check contrast",
+		"qa", "designer", "ghost", "qa",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seatByID := map[string]domain.CrewJobSeat{}
+	for _, s := range job.Seats {
+		if _, dup := seatByID[s.MemberID]; dup {
+			t.Fatalf("duplicate seat for %s: %+v", s.MemberID, job.Seats)
+		}
+		seatByID[s.MemberID] = s
+	}
+	for _, want := range []string{"captain", "pm", "qa", "designer", "reviewer"} {
+		seat, ok := seatByID[want]
+		if !ok {
+			t.Fatalf("expected seat for %s, got %+v", want, job.Seats)
+		}
+		if seat.Standby {
+			t.Errorf("seat %s should be active, not standby", want)
+		}
+	}
+	for _, tagged := range []string{"qa", "designer", "reviewer"} {
+		if seatByID[tagged].CalledReason != "tagged" {
+			t.Errorf("seat %s calledReason = %q, want tagged", tagged, seatByID[tagged].CalledReason)
+		}
+	}
+	if _, ok := seatByID["ghost"]; ok {
+		t.Fatalf("unknown id should not be seated")
+	}
+
+	// Captain's start prompt names who the user tagged.
+	if len(spawns.spawned) < 1 {
+		t.Fatal("expected captain spawn")
+	}
+	captainPrompt := spawns.spawned[0].Prompt
+	for _, name := range []string{"QA", "Designer", "Reviewer"} {
+		if !strings.Contains(captainPrompt, name) {
+			t.Errorf("captain prompt missing tagged member %q: %s", name, captainPrompt)
+		}
+	}
+
+	// Message #1 stores the resolved mentions.
+	msgs, err := svc.ListRoom(ctx, crewtest.Project, job.ID, 0)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("ListRoom = %+v, err=%v", msgs, err)
+	}
+	wantMentions := map[string]bool{"qa": true, "designer": true, "reviewer": true}
+	if len(msgs[0].Mentions) != len(wantMentions) {
+		t.Fatalf("message #1 mentions = %v, want qa/designer/reviewer", msgs[0].Mentions)
+	}
+	for _, id := range msgs[0].Mentions {
+		if !wantMentions[id] {
+			t.Errorf("unexpected mention %q in message #1", id)
+		}
 	}
 }

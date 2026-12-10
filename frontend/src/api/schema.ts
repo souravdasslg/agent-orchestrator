@@ -9716,6 +9716,7 @@ export interface components {
             profile: components["schemas"]["ControllersCrewProfileResponse"];
         };
         ControllersCreateCrewJobRequest: {
+            mentions?: string[];
             text: string;
         };
         ControllersCreateCrewMemoryRequest: {

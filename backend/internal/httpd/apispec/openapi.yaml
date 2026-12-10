@@ -29111,6 +29111,11 @@ components:
       type: object
     ControllersCreateCrewJobRequest:
       properties:
+        mentions:
+          items:
+            type: string
+          maxItems: 24
+          type: array
         text:
           maxLength: 10000
           type: string

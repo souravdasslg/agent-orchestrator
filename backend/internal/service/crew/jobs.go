@@ -66,7 +66,7 @@ type UpdateJobInput struct {
 
 // CreateJob creates a new crew job in planning phase, spawns the Captain (and PM
 // if present on the project's crew), and posts the user's request into the room.
-func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, text string) (domain.CrewJob, error) {
+func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, text string, mentions ...string) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
 		return domain.CrewJob{}, err
@@ -84,7 +84,8 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 	links := domain.ExtractCrewLinks(text)
 
 	// Seat Captain first, plus PM if PM is on the project's crew (settled decision),
-	// followed by any roster members pre-selected by `callWhen` links/words.
+	// followed by user-tagged members (explicit ids + typed @names), then any
+	// remaining roster members pre-selected by `callWhen` links/words.
 	seats := []domain.CrewJobSeat{
 		{MemberID: domain.CrewCaptainID, Position: 0, CreatedAt: now},
 	}
@@ -95,6 +96,38 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		seated["pm"] = true
 		seats = append(seats, domain.CrewJobSeat{MemberID: "pm", Position: len(seats), CreatedAt: now})
 	}
+
+	resolvedMentions := make([]string, 0, len(mentions))
+	var taggedNames []string
+	addTagged := func(memberID string) {
+		member, ok := domain.CrewMemberByID(crew, strings.TrimSpace(memberID))
+		if !ok {
+			return
+		}
+		if !slices.Contains(resolvedMentions, member.ID) {
+			resolvedMentions = append(resolvedMentions, member.ID)
+		}
+		if seated[member.ID] {
+			return
+		}
+		seated[member.ID] = true
+		seats = append(seats, domain.CrewJobSeat{
+			MemberID:     member.ID,
+			Position:     len(seats),
+			Standby:      false,
+			CalledReason: "tagged",
+			CreatedAt:    now,
+		})
+		taggedNames = append(taggedNames, member.Name)
+	}
+	for _, id := range mentions {
+		addTagged(id)
+	}
+	textMentionIDs, _ := domain.ExtractCrewMentions(text, crew)
+	for _, id := range textMentionIDs {
+		addTagged(id)
+	}
+
 	calls := domain.CrewCallsFor(text, crew)
 	var preselectedNames []string
 	for _, call := range calls {
@@ -144,17 +177,22 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		AuthorKind: domain.CrewAuthorUser,
 		Kind:       domain.CrewMessagePost,
 		Text:       text,
+		Mentions:   resolvedMentions,
 		CreatedAt:  now,
 	}, 0, 0); err != nil {
 		return domain.CrewJob{}, err
 	}
 
 	// Spawn Captain and PM (when present on the crew).
+	taggedNote := ""
+	if len(taggedNames) > 0 {
+		taggedNote = "\n\nTagged by the user: " + strings.Join(taggedNames, ", ") + "."
+	}
 	preselectedNote := ""
 	if len(preselectedNames) > 0 {
 		preselectedNote = "\n\nPre-selected from the request's links/keywords: " + strings.Join(preselectedNames, ", ") + "."
 	}
-	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, preselectedNote)
+	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, taggedNote, preselectedNote)
 	if err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
 		return domain.CrewJob{}, err
 	}

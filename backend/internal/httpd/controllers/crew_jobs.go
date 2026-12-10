@@ -81,7 +81,7 @@ func (c *CrewController) createJob(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
-	job, err := c.Svc.CreateJob(r.Context(), projectID(r), req.Text)
+	job, err := c.Svc.CreateJob(r.Context(), projectID(r), req.Text, req.Mentions...)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return

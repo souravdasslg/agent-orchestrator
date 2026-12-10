@@ -221,3 +221,28 @@ func TestCrewJobsAPI_PatchRenameArchiveAndAgentRefusal(t *testing.T) {
 		t.Fatalf("expected empty archivedAt after unarchive, got %q", unarchived.ArchivedAt)
 	}
 }
+
+func TestCrewJobsAPI_CreateWithMentions(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	spawns := &apiCrewSpawns{store: st}
+	svc := crewsvc.New(st, spawns)
+	srv := newCrewRouter(svc)
+
+	body, status := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs", `{"text":"Check contrast @Designer","mentions":["qa","unknown"]}`, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("createJob with mentions = %d: %s", status, body)
+	}
+	var job controllers.CrewJobView
+	mustJSON(t, body, &job)
+	seen := map[string]bool{}
+	for _, s := range job.Seats {
+		seen[s.MemberID] = true
+	}
+	if !seen["qa"] || !seen["designer"] {
+		t.Fatalf("expected qa and designer seated, got %+v", job.Seats)
+	}
+	roomBody, roomStatus := doReqWithHeaders(t, srv, http.MethodGet, "/api/v1/projects/mer/crew/jobs/"+job.ID+"/room", "", nil)
+	if roomStatus != http.StatusOK || !strings.Contains(string(roomBody), `"qa"`) || !strings.Contains(string(roomBody), `"designer"`) {
+		t.Fatalf("room message #1 missing mentions: %d %s", roomStatus, roomBody)
+	}
+}
