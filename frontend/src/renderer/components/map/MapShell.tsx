@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
+import { useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
 import { MapData } from "./MapData";
 import { MapFocus } from "./MapFocus";
@@ -24,6 +24,7 @@ import { MapInspector, mergeUserLayerRule } from "./MapInspector";
 import { MapOverview } from "./MapOverview";
 import { MapPackages } from "./MapPackages";
 import { MapSearch } from "./MapSearch";
+import { MapTrace } from "./MapTrace";
 import "./map.css";
 
 export type MapTab = "overview" | "trace" | "data" | "changes";
@@ -97,6 +98,7 @@ export function MapShell({
 	const groupQuery = useCodemapGroup(projectId, tab === "overview" && !focusedNode ? drilledGroup : null);
 	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
 	const dataQuery = useCodemapData(projectId, tab === "data");
+	const traceQuery = useCodemapTrace(projectId, traceFrom, "", tab === "trace");
 	const updateRules = useCodemapUpdateRules(projectId);
 	useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
@@ -346,7 +348,14 @@ export function MapShell({
 				children(renderCtx)
 			) : overview.data ? (
 				<>
-					{tab === "data" && dataQuery.data ? (
+					{tab === "trace" && traceQuery.data ? (
+						<MapTrace
+							overview={overview.data}
+							trace={traceQuery.data}
+							onOpenSearch={() => setSearchOpen(true)}
+							onOpenFile={openFile}
+						/>
+					) : tab === "data" && dataQuery.data ? (
 						<MapData
 							overview={overview.data}
 							dataView={dataQuery.data}
