@@ -73,19 +73,16 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 	}
 
 	var hub *Hub
+	onClaudeChange := func(ids []string) {
+		for _, id := range ids {
+			hub.Notify(id)
+		}
+	}
 	if svc.claude == nil {
 		root, enabled := ResolveClaudeDir()
-		svc.claude = NewClaudeWatcher(root, enabled, func(ids []string) {
-			for _, id := range ids {
-				hub.Notify(id)
-			}
-		})
+		svc.claude = NewClaudeWatcher(root, enabled, onClaudeChange)
 	} else {
-		svc.claude.onChange = func(ids []string) {
-			for _, id := range ids {
-				hub.Notify(id)
-			}
-		}
+		svc.claude.onChange = onClaudeChange
 	}
 
 	hub = NewHub(
@@ -220,11 +217,10 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			if len(jobs) == 0 {
 				continue
 			}
-			savedMembers, err := s.store.CrewMembers(ctx, pid)
+			members, err := s.loadCrewMembers(ctx, pid)
 			if err != nil {
 				continue
 			}
-			members := domain.CrewOrDefaults(savedMembers)
 			for _, job := range jobs {
 				if job.Phase == domain.CrewJobPhaseCancelled {
 					continue
@@ -262,11 +258,7 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		if err != nil || !found {
 			return PlanDetail{}, false, err
 		}
-		projName := string(sess.ProjectID)
-		if proj, ok, _ := s.store.GetProject(ctx, string(sess.ProjectID)); ok {
-			projName = projectDisplayName(proj)
-		}
-		detail, ok, err := s.buildSessionPlan(ctx, sess, projName, true)
+		detail, ok, err := s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID), true)
 		return detail, ok, err
 
 	case strings.HasPrefix(planID, "crew."):
@@ -278,15 +270,11 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		if err != nil || !found {
 			return PlanDetail{}, false, err
 		}
-		projName := string(job.ProjectID)
-		if proj, ok, _ := s.store.GetProject(ctx, string(job.ProjectID)); ok {
-			projName = projectDisplayName(proj)
-		}
-		savedMembers, err := s.store.CrewMembers(ctx, job.ProjectID)
+		members, err := s.loadCrewMembers(ctx, job.ProjectID)
 		if err != nil {
 			return PlanDetail{}, false, err
 		}
-		detail, err := s.buildCrewJobDetail(ctx, job, projName, domain.CrewOrDefaults(savedMembers))
+		detail, err := s.buildCrewJobDetail(ctx, job, s.lookupProjectName(ctx, job.ProjectID), members)
 		if err != nil {
 			return PlanDetail{}, false, err
 		}
@@ -365,10 +353,7 @@ func (s *Service) buildSessionPlan(
 
 	var timed StepTimesResult
 	if latestTurn != nil {
-		turnKey := latestTurn.ProviderTurnID
-		if latestTurn.Plan.SpansTurns {
-			turnKey = SpanningTurnKey
-		}
+		turnKey := turnKeyFor(latestTurn.ProviderTurnID, latestTurn.Plan.SpansTurns)
 		var revs []Revision
 		if turnKey != "" {
 			if rows, rErr := s.store.ListPlanvizRevisions(ctx, conv.ID, turnKey); rErr == nil {
@@ -383,44 +368,13 @@ func (s *Service) buildSessionPlan(
 			if ts.IsZero() {
 				ts = sess.UpdatedAt
 			}
-			snaps := make([]StepSnapshot, 0, len(latestTurn.Plan.Steps))
-			for _, st := range latestTurn.Plan.Steps {
-				snaps = append(snaps, StepSnapshot{
-					Text:   st.Text,
-					Status: StepStatus(st.Status),
-					Worked: st.Worked,
-				})
-			}
-			revs = []Revision{{
-				Revision:    1,
-				RecordedAt:  ts,
-				Explanation: latestTurn.Plan.Explanation,
-				Steps:       snaps,
-			}}
+			revs = singleRevision(ts, latestTurn.Plan.Explanation, sessionSnapshots(latestTurn.Plan.Steps))
 		}
 		timed = StepTimes(revs)
 	}
 
-	done, total := 0, 0
-	currentText := ""
-	hasInProgress := false
-	stepStates := make([]StepStatus, 0, len(timed.Steps))
-	for _, st := range timed.Steps {
-		if st.Dropped {
-			continue
-		}
-		total++
-		stepStates = append(stepStates, st.Status)
-		switch st.Status {
-		case StepCompleted:
-			done++
-		case StepInProgress:
-			hasInProgress = true
-			if currentText == "" {
-				currentText = st.Text
-			}
-		}
-	}
+	tally := tallySteps(timed.Steps)
+	done, total, currentText, hasInProgress, stepStates := tally.Done, tally.Total, tally.Current, tally.HasInProgress, tally.StepStates
 
 	agentWorking := sess.Activity.State == domain.ActivityActive
 	turnOpen := latestTurn != nil && (latestTurn.State == domain.TurnStateRunning || latestTurn.State == domain.TurnStateQueued)
@@ -516,6 +470,22 @@ func sessionDisplayTitle(sess domain.SessionRecord) string {
 	return string(sess.ID)
 }
 
+func (s *Service) lookupProjectName(ctx context.Context, projectID domain.ProjectID) string {
+	name := string(projectID)
+	if proj, ok, _ := s.store.GetProject(ctx, name); ok {
+		return projectDisplayName(proj)
+	}
+	return name
+}
+
+func (s *Service) loadCrewMembers(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewMember, error) {
+	saved, err := s.store.CrewMembers(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	return domain.CrewOrDefaults(saved), nil
+}
+
 func projectDisplayName(p domain.ProjectRecord) string {
 	if p.Path != "" {
 		if base := filepath.Base(p.Path); base != "" && base != "." && base != "/" {
@@ -542,26 +512,8 @@ func (s *Service) buildSessionPlanSummary(
 		return PlanSummary{}, false
 	}
 
-	done, total := 0, 0
-	currentText := ""
-	hasInProgress := false
-	stepStates := make([]StepStatus, 0, len(payload.Steps))
-	for _, st := range payload.Steps {
-		if st.Status == StepDropped {
-			continue
-		}
-		total++
-		stepStates = append(stepStates, st.Status)
-		switch st.Status {
-		case StepCompleted:
-			done++
-		case StepInProgress:
-			hasInProgress = true
-			if currentText == "" {
-				currentText = strings.TrimSpace(st.Text)
-			}
-		}
-	}
+	tally := tallySnapshots(payload.Steps)
+	done, total, currentText, hasInProgress, stepStates := tally.Done, tally.Total, tally.Current, tally.HasInProgress, tally.StepStates
 
 	spansTurns := hasRev && rev.ProviderTurnID == SpanningTurnKey
 	convOpen := openConvTurns[rev.ConversationID]

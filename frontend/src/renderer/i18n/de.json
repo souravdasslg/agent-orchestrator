@@ -7362,6 +7362,7 @@
 	"plans.detail.revLabel": "Rev {{revision}}",
 	"plans.detail.revSteps": "{{count}} Schritte",
 	"plans.detail.revAdded": "+{{count}} Schritte ergänzt",
+	"plans.detail.stepsUnit": "Schritte",
 	"plans.detail.revDropped": "−{{count}} entfernt",
 	"plans.detail.revStepDone": "Schritt {{step}} erledigt",
 	"plans.detail.revUpdated": "Aktualisiert",

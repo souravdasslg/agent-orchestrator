@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlan, usePlans } from "../../hooks/usePlans";
-import { formatPlanDurationMs, stepDurationSeconds } from "../../lib/plans/plans-duration";
+import { formatPlanDurationMs, planElapsedMs } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import type { PlanSummary } from "../../lib/plans/plans-types";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
@@ -45,13 +45,7 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 	const hasRunning = Boolean(detail?.steps?.some((s) => s.status === "in_progress"));
 	const nowMs = useVisibleNowMs(hasRunning);
 
-	const totalElapsedMs = useMemo(() => {
-		if (!detail?.steps) return 0;
-		return detail.steps.reduce((acc, s) => {
-			if (s.dropped || s.status === "pending") return acc;
-			return acc + stepDurationSeconds(s.startedAt, s.endedAt, nowMs) * 1000;
-		}, 0);
-	}, [detail, nowMs]);
+	const totalElapsedMs = useMemo(() => planElapsedMs(detail?.steps, nowMs), [detail?.steps, nowMs]);
 
 	const header =
 		totalElapsedMs > 0

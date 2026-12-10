@@ -5,8 +5,7 @@ import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { formatClockHHMM, formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanHandoff, PlanTimedStep } from "../../lib/plans/plans-types";
-import { CrewFace } from "../crew/CrewFace";
-import { PlanDoneCircle, PlanPenIcon, PlanSpinner } from "./PlanGlyphs";
+import { PlanFace, PlanPenIcon, PlanStepMark } from "./PlanGlyphs";
 
 export interface PlanChainProps {
 	steps: PlanTimedStep[];
@@ -64,19 +63,9 @@ export function PlanChain({
 						>
 							{!compact ? <span className="plans-node-no">{step.index}</span> : null}
 							<span className="plans-node-mk">
-								{step.status === "completed" ? (
-									<PlanDoneCircle />
-								) : step.status === "in_progress" ? (
-									<PlanSpinner size={18} strokeWidth={2} />
-								) : (
-									<span className="plans-pending-ring" aria-hidden="true" />
-								)}
+								<PlanStepMark status={step.status} />
 							</span>
-							{step.owner ? (
-								<span className="inline-flex shrink-0 overflow-hidden rounded-full" aria-hidden="true">
-									<CrewFace member={{ look: step.owner.look ?? "violet.conductor" }} size="sm" />
-								</span>
-							) : null}
+							{step.owner ? <PlanFace look={step.owner.look} size="sm" /> : null}
 							<span className={step.dropped ? "plans-node-tx plans-node-dropped" : "plans-node-tx"}>
 								<span>{step.text}</span>
 								{step.isNew ? <span className="plans-tag-new">{t("plans.step.newTag")}</span> : null}
@@ -108,7 +97,7 @@ export function PlanChain({
 								{handoff ? (
 									<span className="plans-conn-label" data-testid="plan-handoff-label">
 										<span className="inline-flex shrink-0 overflow-hidden rounded-full" style={{ width: 14, height: 14 }}>
-											<CrewFace member={{ look: handoff.from.look ?? "violet.conductor" }} size="xs" />
+											<PlanFace look={handoff.from.look} size="xs" />
 										</span>
 										<span>
 											{t("plans.step.handoff", {

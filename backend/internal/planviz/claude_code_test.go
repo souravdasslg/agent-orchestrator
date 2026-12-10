@@ -39,7 +39,8 @@ Just prose.
 * [ ] Enable the toggle in preview builds
 * [x] Document rollback steps
 `
-	title, stages, done, total := ParseClaudePlanMarkdown("fallback", md)
+	parsed := ParseClaudePlanMarkdown("fallback", md)
+	title, stages, done, total := parsed.Title, parsed.Stages, parsed.Done, parsed.Total
 	if title != "Ship the widgets" {
 		t.Fatalf("title = %q, want Ship the widgets", title)
 	}
@@ -112,8 +113,8 @@ func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
 	if dag.ProjectName != "demo-app" || !strings.Contains(dag.Title, "demo-app") {
 		t.Fatalf("dag title/project = (%q, %q), want demo-app", dag.Title, dag.ProjectName)
 	}
-	if len(dag.Edges) != 4 || dag.CycleDetected {
-		t.Fatalf("dag edges = %d cycle=%v, want 4/false", len(dag.Edges), dag.CycleDetected)
+	if len(dag.Edges) != 4 || dag.GraphNote != "" {
+		t.Fatalf("dag edges = %d graphNote=%q, want 4/empty", len(dag.Edges), dag.GraphNote)
 	}
 	if dag.Steps[1].ActiveForm != "Wiring sidebar..." {
 		t.Fatalf("activeForm = %q", dag.Steps[1].ActiveForm)
@@ -123,7 +124,7 @@ func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
 	}
 
 	cyc, ok := scanned["ctasks.sess-cycle"]
-	if !ok || !cyc.CycleDetected || len(cyc.Edges) != 0 || cyc.GraphNote != GraphNoteCycle {
+	if !ok || len(cyc.Edges) != 0 || cyc.GraphNote != GraphNoteCycle {
 		t.Fatalf("cycle task list = %+v (ok=%v)", cyc, ok)
 	}
 

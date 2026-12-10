@@ -4,7 +4,6 @@
 
 export const PLANS_POP_OUT_CHANNEL = "plans:popOut";
 export const PLANS_DOCK_BACK_CHANNEL = "plans:dockBack";
-export const PLANS_FOCUS_CHANNEL = "plans:focus";
 export const PLANS_SET_KEEP_ON_TOP_CHANNEL = "plans:setKeepOnTop";
 export const PLANS_STATE_CHANNEL = "plans:state";
 export const PLANS_CHANGED_CHANNEL = "plans:changed";
@@ -29,7 +28,6 @@ export const NO_PLANS_WINDOW: PlansWindowState = { open: false, planId: null, ke
 export interface AoPlansBridge {
 	popOut(planId?: string): Promise<void>;
 	dockBack(planId?: string): Promise<void>;
-	focus(): Promise<void>;
 	setKeepOnTop(on: boolean): Promise<void>;
 	state(): Promise<PlansWindowState>;
 	onChange(listener: (state: PlansWindowState) => void): () => void;

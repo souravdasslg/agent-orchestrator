@@ -8,7 +8,6 @@ import {
 	PLANS_CHANGED_CHANNEL,
 	PLANS_DOCK_BACK_CHANNEL,
 	PLANS_DOCKED_BACK_CHANNEL,
-	PLANS_FOCUS_CHANNEL,
 	PLANS_OPEN_TARGET_CHANNEL,
 	PLANS_POP_OUT_CHANNEL,
 	PLANS_SET_KEEP_ON_TOP_CHANNEL,
@@ -46,7 +45,6 @@ export type PlansWindowDeps = {
 export type PlansWindowController = {
 	popOut(planId?: string): void;
 	dockBack(planId?: string): Promise<void>;
-	focus(): void;
 	setKeepOnTop(on: boolean): void;
 	openTarget(target: PlansNavTarget): void;
 	state(): PlansWindowState;
@@ -147,10 +145,6 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 		});
 	}
 
-	function focus(): void {
-		shell.bringForward();
-	}
-
 	function setKeepOnTop(on: boolean): void {
 		if (!shell.setKeepOnTop(on)) return;
 		setState({ ...current, keepOnTop: on });
@@ -178,10 +172,6 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 		assertTrusted(event);
 		return dockBack(optionalIdArgument(planId));
 	});
-	deps.ipcMain.handle(PLANS_FOCUS_CHANNEL, (event) => {
-		assertTrusted(event);
-		focus();
-	});
 	deps.ipcMain.handle(PLANS_SET_KEEP_ON_TOP_CHANNEL, (event, on: unknown) => {
 		assertTrusted(event);
 		if (typeof on !== "boolean") {
@@ -201,7 +191,6 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 	return {
 		popOut,
 		dockBack,
-		focus,
 		setKeepOnTop,
 		openTarget,
 		state: () => current,

@@ -27,20 +27,19 @@ function renderWithFake(initialPlanId?: string, scenario: "default" | "states" =
 		jobs: { approvePlan },
 	} as unknown as CrewClient;
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const onOpenSession = vi.fn();
-	const onOpenRoom = vi.fn();
+	const onOpenTarget = vi.fn();
 	render(
 		<I18nextProvider i18n={appI18n}>
 			<QueryClientProvider client={qc}>
 				<CrewClientContext.Provider value={crewClient}>
 					<PlansClientContext.Provider value={client}>
-						<PlansPage initialPlanId={initialPlanId} onOpenSession={onOpenSession} onOpenRoom={onOpenRoom} />
+						<PlansPage initialPlanId={initialPlanId} onOpenTarget={onOpenTarget} />
 					</PlansClientContext.Provider>
 				</CrewClientContext.Provider>
 			</QueryClientProvider>
 		</I18nextProvider>,
 	);
-	return { fake, approvePlan, onOpenSession, onOpenRoom };
+	return { fake, approvePlan, onOpenTarget };
 }
 
 describe("PlanStates", () => {

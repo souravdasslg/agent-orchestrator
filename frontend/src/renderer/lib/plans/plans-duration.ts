@@ -3,6 +3,17 @@
 // "2m 05s" board format.
 
 import { formatDurationCompact, formatTimeTerse } from "../format-time";
+import type { PlanTimedStep } from "./plans-types";
+
+export function planElapsedMs(steps: readonly PlanTimedStep[] | undefined, nowMs: number): number {
+	if (!steps || steps.length === 0) return 0;
+	let totalSec = 0;
+	for (const s of steps) {
+		if (s.dropped || s.status === "pending") continue;
+		totalSec += stepDurationSeconds(s.startedAt, s.endedAt, nowMs);
+	}
+	return totalSec * 1000;
+}
 
 export function formatPlanDurationMs(ms: number): string {
 	if (!Number.isFinite(ms) || ms < 0) return "—";

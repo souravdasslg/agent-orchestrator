@@ -7810,6 +7810,7 @@
 	"plans.detail.revLabel": "Ред. {{revision}}",
 	"plans.detail.revSteps": "{{count}} шагов",
 	"plans.detail.revAdded": "+{{count}} шагов добавлено",
+	"plans.detail.stepsUnit": "шагов",
 	"plans.detail.revDropped": "−{{count}} убрано",
 	"plans.detail.revStepDone": "Шаг {{step}} готов",
 	"plans.detail.revUpdated": "Обновлено",

@@ -11960,7 +11960,6 @@ export interface components {
             /** Format: date-time */
             approvedAt?: null | string;
             current?: string;
-            cycleDetected?: boolean;
             done: number;
             edges?: components["schemas"]["PlanEdge"][];
             explanation?: string;
@@ -12014,9 +12013,10 @@ export interface components {
             role?: string;
         };
         PlanPenHolder: {
+            id: string;
             look?: string;
-            memberId: string;
             name: string;
+            role?: string;
             /** Format: date-time */
             since?: null | string;
         };
@@ -12048,12 +12048,6 @@ export interface components {
             index: number;
             next?: boolean;
             text: string;
-        };
-        PlanStepOwner: {
-            id: string;
-            look?: string;
-            name: string;
-            role?: string;
         };
         PlanSummary: {
             current?: string;
@@ -12090,9 +12084,9 @@ export interface components {
             endedAt?: null | string;
             index: number;
             isNew?: boolean;
-            nextOwner?: components["schemas"]["PlanStepOwner"];
+            nextOwner?: components["schemas"]["PlanMemberFace"];
             note?: string;
-            owner?: components["schemas"]["PlanStepOwner"];
+            owner?: components["schemas"]["PlanMemberFace"];
             penHolder?: boolean;
             standbyNote?: string;
             /** Format: date-time */

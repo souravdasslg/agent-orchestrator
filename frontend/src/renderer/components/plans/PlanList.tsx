@@ -94,6 +94,13 @@ export function PlanList({ plans, selectedId, onSelect, showOlder, onToggleOlder
 	const running = active.filter((p) => p.state === "running" || (p.state === "idle" && !(p.source === "session" && p.total > 0)));
 	const finished = active.filter((p) => p.state === "finished");
 
+	const sections = [
+		{ key: "waiting", label: t("plans.list.waiting"), items: waiting },
+		{ key: "running", label: t("plans.list.running"), items: running },
+		{ key: "finished", label: t("plans.list.finishedToday"), items: finished },
+		...(showOlder ? [{ key: "older", label: t("plans.list.older"), items: older }] : []),
+	].filter((sec) => sec.items.length > 0);
+
 	return (
 		<aside className="plans-list" aria-label={t("plans.list.aria")} data-testid="plans-list">
 			{active.length === 0 && !showOlder ? (
@@ -102,53 +109,17 @@ export function PlanList({ plans, selectedId, onSelect, showOlder, onToggleOlder
 				</div>
 			) : null}
 
-			{waiting.length > 0 ? (
-				<section>
+			{sections.map((sec) => (
+				<section key={sec.key}>
 					<div className="plans-group-head">
-						<span>{t("plans.list.waiting")}</span>
-						<i className="plans-group-count">{waiting.length}</i>
+						<span>{sec.label}</span>
+						<i className="plans-group-count">{sec.items.length}</i>
 					</div>
-					{waiting.map((p) => (
+					{sec.items.map((p) => (
 						<PlanListRow key={p.id} plan={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} nowMs={nowMs} />
 					))}
 				</section>
-			) : null}
-
-			{running.length > 0 ? (
-				<section>
-					<div className="plans-group-head">
-						<span>{t("plans.list.running")}</span>
-						<i className="plans-group-count">{running.length}</i>
-					</div>
-					{running.map((p) => (
-						<PlanListRow key={p.id} plan={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} nowMs={nowMs} />
-					))}
-				</section>
-			) : null}
-
-			{finished.length > 0 ? (
-				<section>
-					<div className="plans-group-head">
-						<span>{t("plans.list.finishedToday")}</span>
-						<i className="plans-group-count">{finished.length}</i>
-					</div>
-					{finished.map((p) => (
-						<PlanListRow key={p.id} plan={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} nowMs={nowMs} />
-					))}
-				</section>
-			) : null}
-
-			{showOlder && older.length > 0 ? (
-				<section>
-					<div className="plans-group-head">
-						<span>{t("plans.list.older")}</span>
-						<i className="plans-group-count">{older.length}</i>
-					</div>
-					{older.map((p) => (
-						<PlanListRow key={p.id} plan={p} selected={p.id === selectedId} onSelect={() => onSelect(p.id)} nowMs={nowMs} />
-					))}
-				</section>
-			) : null}
+			))}
 
 			<button
 				type="button"

@@ -150,8 +150,20 @@ func splitStageHeading(heading string) (title, subtitle string) {
 	return strings.TrimSpace(heading), ""
 }
 
-// ParseClaudePlanMarkdown parses a Claude Code plan markdown file into title and stages.
-func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages []PlanStage, done, total int) {
+// ParsedClaudePlan holds the structured result of parsing one Claude Code plan markdown file.
+type ParsedClaudePlan struct {
+	Title       string
+	Stages      []PlanStage
+	Done        int
+	Total       int
+	StepStates  []StepStatus
+	CurrentNext string
+}
+
+// ParseClaudePlanMarkdown parses a Claude Code plan markdown file into stages,
+// checklist counts, step states, and the first unticked item text in a single pass.
+func ParseClaudePlanMarkdown(fallbackName, content string) ParsedClaudePlan {
+	var res ParsedClaudePlan
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 0, 64*1024), MaxClaudeFileBytes)
 
@@ -174,7 +186,7 @@ func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages
 				stageDone++
 			}
 		}
-		stages = append(stages, PlanStage{
+		res.Stages = append(res.Stages, PlanStage{
 			Title:    hTitle,
 			Subtitle: hSub,
 			Done:     stageDone,
@@ -195,8 +207,8 @@ func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages
 		if inFence {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "# ") && title == "" {
-			title = strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
+		if strings.HasPrefix(trimmed, "# ") && res.Title == "" {
+			res.Title = strings.TrimSpace(strings.TrimPrefix(trimmed, "# "))
 			continue
 		}
 		if strings.HasPrefix(trimmed, "## ") || strings.HasPrefix(trimmed, "### ") {
@@ -210,18 +222,23 @@ func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages
 			continue
 		}
 		itemIdx++
-		total++
-		if checked {
-			done++
-		}
+		res.Total++
+		clause := FirstClause(text)
 		isNext := false
-		if !checked && !nextMarked {
-			nextMarked = true
-			isNext = true
+		if checked {
+			res.Done++
+			res.StepStates = append(res.StepStates, StepCompleted)
+		} else {
+			res.StepStates = append(res.StepStates, StepPending)
+			if !nextMarked {
+				nextMarked = true
+				isNext = true
+				res.CurrentNext = clause
+			}
 		}
 		currentItems = append(currentItems, PlanStageItem{
 			Index:    itemIdx,
-			Text:     FirstClause(text),
+			Text:     clause,
 			FullText: text,
 			Checked:  checked,
 			Next:     isNext,
@@ -229,10 +246,10 @@ func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages
 	}
 	flushStage()
 
-	if title == "" {
-		title = fallbackName
+	if res.Title == "" {
+		res.Title = fallbackName
 	}
-	return title, stages, done, total
+	return res
 }
 
 func parseChecklistLine(trimmed string) (checked bool, text string, ok bool) {
@@ -483,9 +500,8 @@ func buildClaudeTaskPlan(
 		}
 	}
 
-	cycleDetected := hasCycle(tasks, edges)
 	graphNote := ""
-	if cycleDetected {
+	if hasCycle(tasks, edges) {
 		graphNote = GraphNoteCycle
 		edges = nil
 	} else if missingDep {
@@ -494,10 +510,6 @@ func buildClaudeTaskPlan(
 	}
 
 	steps := make([]TimedStep, 0, len(tasks))
-	stepStates := make([]StepStatus, 0, len(tasks))
-	done, inProgress := 0, 0
-	currentText := ""
-
 	for i, t := range tasks {
 		st := mapClaudeTaskStatus(t.Status)
 		key := sessionID + "/" + t.ID
@@ -506,33 +518,13 @@ func buildClaudeTaskPlan(
 		if tracker != nil {
 			rec, seen := tracker[key]
 			if !seen {
-				// First time seeing this status: no timing unless it transitions later.
 				rec = &taskStatusRecord{status: st}
 				tracker[key] = rec
 				if !firstScan {
-					switch st {
-					case StepInProgress:
-						rec.startedAt = cloneTime(now)
-					case StepCompleted:
-						rec.startedAt = cloneTime(now)
-						rec.endedAt = cloneTime(now)
-					}
+					rec.startedAt, rec.endedAt, _ = advanceTimes(StepPending, st, nil, nil, now)
 				}
 			} else if rec.status != st {
-				switch st {
-				case StepInProgress:
-					if rec.startedAt == nil {
-						rec.startedAt = cloneTime(now)
-					}
-					rec.endedAt = nil
-				case StepCompleted:
-					if rec.startedAt == nil {
-						rec.startedAt = cloneTime(now)
-					}
-					rec.endedAt = cloneTime(now)
-				case StepPending:
-					rec.endedAt = nil
-				}
+				rec.startedAt, rec.endedAt, _ = advanceTimes(rec.status, st, rec.startedAt, rec.endedAt, now)
 				rec.status = st
 			}
 			if rec.startedAt != nil {
@@ -540,21 +532,6 @@ func buildClaudeTaskPlan(
 			}
 			if rec.endedAt != nil {
 				endedAt = cloneTime(*rec.endedAt)
-			}
-		}
-
-		stepStates = append(stepStates, st)
-		switch st {
-		case StepCompleted:
-			done++
-		case StepInProgress:
-			inProgress++
-			if currentText == "" {
-				if strings.TrimSpace(t.ActiveForm) != "" {
-					currentText = strings.TrimSpace(t.ActiveForm)
-				} else {
-					currentText = strings.TrimSpace(t.Subject)
-				}
 			}
 		}
 
@@ -571,11 +548,12 @@ func buildClaudeTaskPlan(
 		})
 	}
 
+	tally := tallySteps(steps)
 	state := StateIdle
 	switch {
-	case done == len(tasks) && len(tasks) > 0:
+	case tally.Done == tally.Total && tally.Total > 0:
 		state = StateFinished
-	case inProgress > 0 || !older:
+	case tally.HasInProgress || !older:
 		state = StateRunning
 	}
 
@@ -596,19 +574,18 @@ func buildClaudeTaskPlan(
 			Title:       claudeTaskTitle(projectName),
 			ProjectName: projectName,
 			State:       state,
-			Current:     currentText,
-			Done:        done,
-			Total:       len(tasks),
+			Current:     tally.Current,
+			Done:        tally.Done,
+			Total:       tally.Total,
 			UpdatedAt:   updatedAt,
-			StepStates:  stepStates,
+			StepStates:  tally.StepStates,
 			ReadError:   readErrStr,
 			Older:       older,
 		},
-		Steps:         steps,
-		Edges:         edges,
-		CycleDetected: cycleDetected,
-		GraphNote:     graphNote,
-		Revision:      1,
+		Steps:     steps,
+		Edges:     edges,
+		GraphNote: graphNote,
+		Revision:  1,
 	}, true
 }
 
@@ -775,43 +752,29 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 					continue
 				}
 
-				title, stages, done, total := ParseClaudePlanMarkdown(base, string(data))
-				var stepStates []StepStatus
-				currentNext := ""
-				for _, stg := range stages {
-					for _, it := range stg.Items {
-						if it.Checked {
-							stepStates = append(stepStates, StepCompleted)
-						} else {
-							stepStates = append(stepStates, StepPending)
-							if it.Next && currentNext == "" {
-								currentNext = it.Text
-							}
-						}
-					}
-				}
+				parsed := ParseClaudePlanMarkdown(base, string(data))
 				state := StateIdle
 				switch {
-				case total > 0 && done == total:
+				case parsed.Total > 0 && parsed.Done == parsed.Total:
 					state = StateFinished
-				case total > 0 && !older:
+				case parsed.Total > 0 && !older:
 					state = StateRunning
 				}
 				out[planID] = PlanDetail{
 					PlanSummary: PlanSummary{
 						ID:         planID,
 						Source:     SourceClaudePlan,
-						Title:      title,
+						Title:      parsed.Title,
 						FilePath:   displayPath,
 						State:      state,
-						Current:    currentNext,
-						Done:       done,
-						Total:      total,
+						Current:    parsed.CurrentNext,
+						Done:       parsed.Done,
+						Total:      parsed.Total,
 						UpdatedAt:  &modTime,
-						StepStates: stepStates,
+						StepStates: parsed.StepStates,
 						Older:      older,
 					},
-					Stages:   stages,
+					Stages:   parsed.Stages,
 					Revision: 1,
 				}
 			}

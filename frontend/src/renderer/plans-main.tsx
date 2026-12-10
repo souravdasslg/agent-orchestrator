@@ -42,17 +42,8 @@ function PlansPopOutWindow() {
 				onDockBack={(planId) => {
 					if (bridge) void bridge.dockBack(planId);
 				}}
-				onOpenSession={(projectId, sessionId) => {
-					if (bridge) void bridge.openTarget({ kind: "session", projectId, sessionId });
-				}}
-				onOpenBoard={(projectId) => {
-					if (bridge) void bridge.openTarget({ kind: "board", projectId });
-				}}
-				onOpenRoom={(projectId, jobId) => {
-					if (bridge) void bridge.openTarget({ kind: "room", projectId, jobId });
-				}}
-				onOpenStudio={(projectId) => {
-					if (bridge) void bridge.openTarget({ kind: "studio", projectId });
+				onOpenTarget={(target) => {
+					if (bridge) void bridge.openTarget(target);
 				}}
 			/>
 		</div>

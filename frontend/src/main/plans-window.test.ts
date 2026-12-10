@@ -189,7 +189,6 @@ describe("registerPlansWindow", () => {
 		expect([...PLANS_POPOUT_INVOKE_ALLOWLIST]).toEqual([
 			"plans:popOut",
 			"plans:dockBack",
-			"plans:focus",
 			"plans:setKeepOnTop",
 			"plans:state",
 			"plans:openTarget",

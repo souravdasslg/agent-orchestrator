@@ -59,15 +59,7 @@ type Revision struct {
 	Steps       []StepSnapshot `json:"steps"`
 }
 
-// StepOwner identifies the crew member who owns a step.
-type StepOwner struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Role string `json:"role,omitempty"`
-	Look string `json:"look,omitempty"`
-}
-
-// MemberFace is a compact crew member descriptor for avatar stacks and owners.
+// MemberFace is a compact crew member descriptor for avatar stacks, step owners, and handoffs.
 type MemberFace struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -77,10 +69,8 @@ type MemberFace struct {
 
 // PenHolder identifies which crew member currently holds the write pen.
 type PenHolder struct {
-	MemberID string     `json:"memberId"`
-	Name     string     `json:"name"`
-	Look     string     `json:"look,omitempty"`
-	Since    *time.Time `json:"since,omitempty"`
+	MemberFace
+	Since *time.Time `json:"since,omitempty"`
 }
 
 // PlanHandoff marks a crew pen handoff between two adjacent steps.
@@ -128,10 +118,10 @@ type TimedStep struct {
 	Index             int        `json:"index"`
 	TaskID            string     `json:"taskId,omitempty"`
 	Text              string     `json:"text"`
-	Status            StepStatus `json:"status" enum:"pending,in_progress,completed,dropped"`
-	Worked            bool       `json:"worked,omitempty"`
-	Owner             *StepOwner `json:"owner,omitempty"`
-	NextOwner         *StepOwner `json:"nextOwner,omitempty"`
+	Status            StepStatus  `json:"status" enum:"pending,in_progress,completed,dropped"`
+	Worked            bool        `json:"worked,omitempty"`
+	Owner             *MemberFace `json:"owner,omitempty"`
+	NextOwner         *MemberFace `json:"nextOwner,omitempty"`
 	PenHolder         bool       `json:"penHolder,omitempty"`
 	StandbyNote       string     `json:"standbyNote,omitempty"`
 	Note              string     `json:"note,omitempty"`
@@ -176,11 +166,10 @@ type PlanDetail struct {
 	ApprovedAt    *time.Time        `json:"approvedAt,omitempty"`
 	Steps         []TimedStep       `json:"steps,omitempty"`
 	Handoffs      []PlanHandoff     `json:"handoffs,omitempty"`
-	Stages        []PlanStage       `json:"stages,omitempty"`
-	Edges         []PlanEdge        `json:"edges,omitempty"`
-	CycleDetected bool              `json:"cycleDetected,omitempty"`
-	GraphNote     string            `json:"graphNote,omitempty"`
-	RoomNote      *RoomNote         `json:"roomNote,omitempty"`
+	Stages       []PlanStage       `json:"stages,omitempty"`
+	Edges        []PlanEdge        `json:"edges,omitempty"`
+	GraphNote    string            `json:"graphNote,omitempty"`
+	RoomNote     *RoomNote         `json:"roomNote,omitempty"`
 	Revision      int               `json:"revision"`
 	Revisions     []RevisionSummary `json:"revisions,omitempty"`
 }

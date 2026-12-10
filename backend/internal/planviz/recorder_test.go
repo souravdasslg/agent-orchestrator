@@ -34,6 +34,9 @@ func (f *failingRevisionStore) AppendPlanvizRevision(context.Context, string, st
 func (f *failingRevisionStore) ListPlanvizRevisions(context.Context, string, string) ([]store.PlanvizRevisionRow, error) {
 	return nil, f.err
 }
+func (f *failingRevisionStore) PlanvizConversationSessionID(context.Context, string) (string, bool, error) {
+	return "", false, f.err
+}
 func (f *failingRevisionStore) AppendPlanvizCrewRevision(context.Context, string, string, time.Time, int, func(string) bool) (int, bool, error) {
 	return 0, false, f.err
 }

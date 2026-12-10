@@ -34983,8 +34983,6 @@ components:
           - string
         current:
           type: string
-        cycleDetected:
-          type: boolean
         done:
           type: integer
         edges:
@@ -35127,11 +35125,13 @@ components:
       type: object
     PlanPenHolder:
       properties:
+        id:
+          type: string
         look:
           type: string
-        memberId:
-          type: string
         name:
+          type: string
+        role:
           type: string
         since:
           format: date-time
@@ -35139,7 +35139,7 @@ components:
           - "null"
           - string
       required:
-      - memberId
+      - id
       - name
       type: object
     PlanRevisionSummary:
@@ -35217,20 +35217,6 @@ components:
       - text
       - fullText
       - checked
-      type: object
-    PlanStepOwner:
-      properties:
-        id:
-          type: string
-        look:
-          type: string
-        name:
-          type: string
-        role:
-          type: string
-      required:
-      - id
-      - name
       type: object
     PlanSummary:
       properties:
@@ -35322,11 +35308,11 @@ components:
         isNew:
           type: boolean
         nextOwner:
-          $ref: '#/components/schemas/PlanStepOwner'
+          $ref: '#/components/schemas/PlanMemberFace'
         note:
           type: string
         owner:
-          $ref: '#/components/schemas/PlanStepOwner'
+          $ref: '#/components/schemas/PlanMemberFace'
         penHolder:
           type: boolean
         standbyNote:

@@ -7,7 +7,7 @@ import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PictureInPicture2 } from "../app-icons";
 import { usePlan } from "../../hooks/usePlans";
-import { formatPlanDurationMs, stepDurationSeconds } from "../../lib/plans/plans-duration";
+import { formatPlanDurationMs, planElapsedMs } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import { planIdFor } from "../../lib/plans/plans-keys";
 import type { PlanDetail } from "../../lib/plans/plans-types";
@@ -27,13 +27,7 @@ export function PlanInspectorTab({
 	const hasRunning = Boolean(plan.steps?.some((s) => s.status === "in_progress"));
 	const nowMs = useVisibleNowMs(hasRunning);
 
-	const totalElapsedMs = useMemo(() => {
-		if (!plan.steps) return 0;
-		return plan.steps.reduce((acc, s) => {
-			if (s.dropped || s.status === "pending") return acc;
-			return acc + stepDurationSeconds(s.startedAt, s.endedAt, nowMs) * 1000;
-		}, 0);
-	}, [plan.steps, nowMs]);
+	const totalElapsedMs = useMemo(() => planElapsedMs(plan.steps, nowMs), [plan.steps, nowMs]);
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto pt-4" data-testid="plan-inspector-tab">

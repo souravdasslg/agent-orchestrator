@@ -7342,6 +7342,7 @@
 	"plans.detail.revLabel": "Sür {{revision}}",
 	"plans.detail.revSteps": "{{count}} adım",
 	"plans.detail.revAdded": "+{{count}} adım eklendi",
+	"plans.detail.stepsUnit": "adım",
 	"plans.detail.revDropped": "−{{count}} kaldırıldı",
 	"plans.detail.revStepDone": "Adım {{step}} bitti",
 	"plans.detail.revUpdated": "Güncellendi",

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanEdge, PlanTimedStep } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
-import { PlanDoneCircle, PlanSpinner } from "./PlanGlyphs";
+import { PlanStepMark } from "./PlanGlyphs";
 
 const NODE_W = 192;
 const NODE_H = 96;
@@ -20,7 +20,6 @@ const PAD_TOP = 64;
 export interface PlanFlowProps {
 	steps: PlanTimedStep[];
 	edges?: PlanEdge[];
-	cycleDetected?: boolean;
 	graphNote?: string;
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
@@ -33,7 +32,6 @@ interface PositionedNode {
 	col: number;
 	x: number;
 	y: number;
-	inCount: number;
 	parents: string[];
 }
 
@@ -61,24 +59,21 @@ export function layoutTaskFlow(steps: PlanTimedStep[], edges: PlanEdge[]): {
 		childrenMap.get(e.fromId)?.push(e.toId);
 	}
 
-	// Longest-path depth per node (DAG guaranteed when cycleDetected is false).
+	// Longest-path depth per node (backend omits edges on cycles).
 	const depth = new Map<string, number>();
-	const computeDepth = (id: string, visiting: Set<string>): number => {
+	const computeDepth = (id: string): number => {
 		const cached = depth.get(id);
 		if (cached !== undefined) return cached;
-		if (visiting.has(id)) return 0;
-		visiting.add(id);
 		let maxParent = -1;
 		for (const p of parentsMap.get(id) ?? []) {
-			maxParent = Math.max(maxParent, computeDepth(p, visiting));
+			maxParent = Math.max(maxParent, computeDepth(p));
 		}
-		visiting.delete(id);
 		const d = maxParent + 1;
 		depth.set(id, d);
 		return d;
 	};
 	for (const id of ids) {
-		computeDepth(id, new Set());
+		computeDepth(id);
 	}
 
 	const cols = new Map<number, string[]>();
@@ -118,7 +113,6 @@ export function layoutTaskFlow(steps: PlanTimedStep[], edges: PlanEdge[]): {
 				col: c,
 				x,
 				y: PAD_TOP + offsetY + r * ROW_STEP,
-				inCount: parents.length,
 				parents,
 			};
 			nodes.push(node);
@@ -140,7 +134,6 @@ export function layoutTaskFlow(steps: PlanTimedStep[], edges: PlanEdge[]): {
 export function PlanFlow({
 	steps,
 	edges = [],
-	cycleDetected = false,
 	graphNote,
 	selectedIndex,
 	onSelectStep,
@@ -148,7 +141,7 @@ export function PlanFlow({
 }: PlanFlowProps) {
 	const { t } = useTranslation();
 
-	const shouldFallback = cycleDetected || Boolean(graphNote) || edges.length === 0;
+	const shouldFallback = Boolean(graphNote) || edges.length === 0;
 
 	const layout = useMemo(
 		() => (shouldFallback ? null : layoutTaskFlow(steps, edges)),
@@ -161,7 +154,7 @@ export function PlanFlow({
 				? t("plans.flow.cycleNote")
 				: graphNote === "missing_dep"
 					? t("plans.flow.missingDepNote")
-					: graphNote || cycleDetected
+					: graphNote
 						? t("plans.flow.fallbackNote")
 						: "";
 		return (
@@ -272,13 +265,7 @@ export function PlanFlow({
 						>
 							<div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--plans-text-faint)" }}>
 								<span className="inline-grid place-items-center" aria-hidden="true">
-									{step.status === "completed" ? (
-										<PlanDoneCircle size="sm" />
-									) : step.status === "in_progress" ? (
-										<PlanSpinner size={13} strokeWidth={2.4} />
-									) : (
-										<span className="plans-pending-ring" data-size="sm" />
-									)}
+									<PlanStepMark status={step.status} size="sm" />
 								</span>
 								<span>#{node.id}</span>
 								{duration ? <span className="plans-num ml-auto">{duration}</span> : null}

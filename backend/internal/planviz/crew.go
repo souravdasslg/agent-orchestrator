@@ -135,12 +135,7 @@ func BuildCrewPlan(
 		if job.Plan != nil {
 			explanation = job.Plan.Summary
 		}
-		revs = []Revision{{
-			Revision:    1,
-			RecordedAt:  ts,
-			Explanation: explanation,
-			Steps:       currentSnaps,
-		}}
+		revs = singleRevision(ts, explanation, currentSnaps)
 	}
 
 	timed := StepTimes(revs)
@@ -204,10 +199,8 @@ func BuildCrewPlan(
 			since = &ts
 		}
 		pen = &PenHolder{
-			MemberID: f.ID,
-			Name:     f.Name,
-			Look:     f.Look,
-			Since:    since,
+			MemberFace: f,
+			Since:      since,
 		}
 	}
 
@@ -237,24 +230,8 @@ func BuildCrewPlan(
 		}
 	}
 
-	done, total := 0, 0
-	currentText := ""
-	stepStates := make([]StepStatus, 0, len(timed.Steps))
-	for _, st := range timed.Steps {
-		if st.Dropped {
-			continue
-		}
-		total++
-		stepStates = append(stepStates, st.Status)
-		switch st.Status {
-		case StepCompleted:
-			done++
-		case StepInProgress:
-			if currentText == "" {
-				currentText = st.Text
-			}
-		}
-	}
+	tally := tallySteps(timed.Steps)
+	done, total, currentText, stepStates := tally.Done, tally.Total, tally.Current, tally.StepStates
 
 	state := crewPlanState(job.Phase, done, total)
 	startedAt := timed.StartedAt

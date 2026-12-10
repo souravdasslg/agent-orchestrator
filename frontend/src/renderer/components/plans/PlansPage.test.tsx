@@ -10,6 +10,7 @@ import { appI18n } from "../../i18n/instance";
 import { PlansClientContext, type PlansClient } from "../../lib/plans/plans-client";
 import { PlansFake } from "../../lib/plans/plans-fake";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
+import { PlanDetail } from "./PlanDetail";
 import { handlePlansEscapeKey, PlansPage } from "./PlansPage";
 
 function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}) {
@@ -34,9 +35,9 @@ function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}) {
 
 describe("PlansPage", () => {
 	it("renders grouped list, session chain, time strip, and step detail panel", async () => {
-		const onOpenSession = vi.fn();
+		const onOpenTarget = vi.fn();
 		const onPopOut = vi.fn();
-		renderPlansPage({ onOpenSession, onPopOut });
+		renderPlansPage({ onOpenTarget, onPopOut });
 
 		await waitFor(() => {
 			expect(screen.getByTestId("plan-row-session.dark-mode-toggle")).toBeInTheDocument();
@@ -56,7 +57,7 @@ describe("PlansPage", () => {
 
 		// Open the session button forwards project and session IDs.
 		fireEvent.click(screen.getByTestId("plans-open-session"));
-		expect(onOpenSession).toHaveBeenCalledWith("ao-demo", "ao-demo-1");
+		expect(onOpenTarget).toHaveBeenCalledWith({ kind: "session", projectId: "ao-demo", sessionId: "ao-demo-1" });
 
 		// Pop out button forwards selected plan ID.
 		fireEvent.click(screen.getByTestId("plans-pop-out"));
@@ -78,9 +79,8 @@ describe("PlansPage", () => {
 	});
 
 	it("switches between crew chains, Claude Code plan lanes, and task flowcharts", async () => {
-		const onOpenRoom = vi.fn();
-		const onOpenStudio = vi.fn();
-		renderPlansPage({ onOpenRoom, onOpenStudio });
+		const onOpenTarget = vi.fn();
+		renderPlansPage({ onOpenTarget });
 
 		await waitFor(() => {
 			expect(screen.getByTestId("plan-row-crew.export-csv")).toBeInTheDocument();
@@ -95,7 +95,7 @@ describe("PlansPage", () => {
 		expect(screen.getByTestId("plan-step-4")).toHaveTextContent("Reviewer is called at the end");
 		expect(screen.getByTestId("plan-detail")).toHaveTextContent("From the room");
 		fireEvent.click(screen.getByTestId("plans-open-room"));
-		expect(onOpenRoom).toHaveBeenCalledWith("ao-demo", "export-csv");
+		expect(onOpenTarget).toHaveBeenCalledWith({ kind: "room", projectId: "ao-demo", jobId: "export-csv" });
 
 		// Claude Code plan file: stage lanes.
 		fireEvent.click(screen.getByTestId("plan-row-cplan.release-checklist"));
@@ -142,5 +142,38 @@ describe("PlansPage", () => {
 
 		fireEvent.keyDown(window, { key: "Escape" });
 		expect(onLeave).toHaveBeenCalledOnce();
+	});
+
+	it("renders +N added steps cleanly in Japanese without duplicating the number", async () => {
+		const prevLang = appI18n.language;
+		await appI18n.changeLanguage("ja");
+		try {
+			render(
+				<I18nextProvider i18n={appI18n}>
+					<PlanDetail
+						plan={{
+							id: "session.ja-test",
+							source: "session",
+							title: "JA test",
+							state: "running",
+							done: 0,
+							total: 3,
+							revision: 2,
+							steps: [{ index: 1, text: "Step 1", status: "in_progress", addedAtRevision: 1 }],
+							revisions: [
+								{ revision: 1, recordedAt: "2026-12-10T14:00:00Z", stepCount: 1, added: 0, dropped: 0 },
+								{ revision: 2, recordedAt: "2026-12-10T14:02:00Z", stepCount: 3, added: 2, dropped: 0 },
+							],
+						}}
+						nowMs={Date.parse("2026-12-10T14:03:00Z")}
+					/>
+				</I18nextProvider>,
+			);
+			const detail = screen.getByTestId("plan-detail");
+			expect(detail).toHaveTextContent("+2 ステップ");
+			expect(detail.textContent).not.toContain("+2 +2");
+		} finally {
+			await appI18n.changeLanguage(prevLang);
+		}
 	});
 });

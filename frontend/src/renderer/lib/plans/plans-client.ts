@@ -24,7 +24,6 @@ export interface PlansClient {
 	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope }): Promise<PlanSummary[]>;
 	get(planId: string): Promise<PlanDetail>;
 	subscribe(listener: (ev: PlanChangeEvent) => void, opts?: { source?: PlanSourceScope }): () => void;
-	readonly liveEvents?: boolean;
 }
 
 export function plansEngineFor(opts: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
@@ -34,42 +33,34 @@ export function plansEngineFor(opts: { preview: boolean; dev: boolean; asked: st
 	return "daemon";
 }
 
-function asSource(raw: string): PlanSource {
-	if (raw === "session" || raw === "crew" || raw === "claude_plan" || raw === "claude_tasks") return raw;
-	return "session";
-}
+const PLAN_SOURCES = ["session", "crew", "claude_plan", "claude_tasks"] as const satisfies readonly PlanSource[];
+const PLAN_STATES = ["waiting", "running", "finished", "idle"] as const satisfies readonly PlanState[];
+const PLAN_STEP_STATUSES = ["pending", "in_progress", "completed", "dropped"] as const satisfies readonly PlanStepStatus[];
 
-function asState(raw: string): PlanState {
-	if (raw === "waiting" || raw === "running" || raw === "finished" || raw === "idle") return raw;
-	return "idle";
-}
-
-function asStepStatus(raw: string): PlanStepStatus {
-	if (raw === "pending" || raw === "in_progress" || raw === "completed" || raw === "dropped") return raw;
-	return "pending";
+function oneOf<T extends string>(raw: string, allowed: readonly T[], fallback: T): T {
+	return (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
 }
 
 function mapSummary(raw: components["schemas"]["PlanSummary"]): PlanSummary {
 	return {
 		...raw,
-		source: asSource(raw.source),
-		state: asState(raw.state),
-		stepStates: raw.stepStates?.map(asStepStatus),
+		source: oneOf(raw.source, PLAN_SOURCES, "session"),
+		state: oneOf(raw.state, PLAN_STATES, "idle"),
+		stepStates: raw.stepStates?.map((s) => oneOf(s, PLAN_STEP_STATUSES, "pending")),
 	};
 }
 
 function mapDetail(raw: components["schemas"]["PlanDetailResponse"]): PlanDetail {
 	return {
 		...raw,
-		source: asSource(raw.source),
-		state: asState(raw.state),
-		stepStates: raw.stepStates?.map(asStepStatus),
-		steps: raw.steps?.map((s) => ({ ...s, status: asStepStatus(s.status) })),
+		source: oneOf(raw.source, PLAN_SOURCES, "session"),
+		state: oneOf(raw.state, PLAN_STATES, "idle"),
+		stepStates: raw.stepStates?.map((s) => oneOf(s, PLAN_STEP_STATUSES, "pending")),
+		steps: raw.steps?.map((s) => ({ ...s, status: oneOf(s.status, PLAN_STEP_STATUSES, "pending") })),
 	};
 }
 
 export const daemonPlansClient: PlansClient = {
-	liveEvents: true,
 	async list(opts) {
 		const { data, error } = await apiClient.GET("/api/v1/plans", {
 			params: {
@@ -99,21 +90,6 @@ export const daemonPlansClient: PlansClient = {
 	},
 };
 
-let cachedSampleClient: PlansClient | null = null;
-
-export function createSamplePlansClient(): PlansClient {
-	if (!cachedSampleClient) {
-		const fake = getSharedPlansFake();
-		cachedSampleClient = {
-			liveEvents: false,
-			list: (opts) => fake.list(opts),
-			get: (planId) => fake.get(planId),
-			subscribe: (listener) => fake.subscribe(listener),
-		};
-	}
-	return cachedSampleClient;
-}
-
 /** The app's default Plans engine, returning a stable singleton so hooks do not resubscribe on every render. */
 export function defaultPlansClient(): PlansClient {
 	const engine = plansEngineFor({
@@ -121,7 +97,7 @@ export function defaultPlansClient(): PlansClient {
 		dev: Boolean(import.meta.env.DEV),
 		asked: readPlansEnginePref(),
 	});
-	return engine === "sample" ? createSamplePlansClient() : daemonPlansClient;
+	return engine === "sample" ? getSharedPlansFake() : daemonPlansClient;
 }
 
 export const PlansClientContext = createContext<PlansClient | null>(null);

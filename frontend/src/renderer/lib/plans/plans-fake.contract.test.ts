@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../api/schema";
-import { createSamplePlansClient, plansEngineFor } from "./plans-client";
+import { defaultPlansClient, plansEngineFor } from "./plans-client";
 import { formatPlanDurationMs, formatStepDuration } from "./plans-duration";
-import { PlansFake } from "./plans-fake";
+import { getSharedPlansFake, PlansFake } from "./plans-fake";
 
 function readOpenApiPropertyEnum(yamlText: string, schemaName: string, propName: string): string[] {
 	const lines = yamlText.split(/\r?\n/);
@@ -132,6 +132,7 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 	});
 
 	it("returns a stable singleton sample client reference across calls", () => {
-		expect(createSamplePlansClient()).toBe(createSamplePlansClient());
+		expect(getSharedPlansFake()).toBe(getSharedPlansFake());
+		expect(defaultPlansClient()).toBe(defaultPlansClient());
 	});
 });

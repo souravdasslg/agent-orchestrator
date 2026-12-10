@@ -7362,6 +7362,7 @@
 	"plans.detail.revLabel": "Rev {{revision}}",
 	"plans.detail.revSteps": "{{count}}단계",
 	"plans.detail.revAdded": "+{{count}}단계 추가",
+	"plans.detail.stepsUnit": "단계",
 	"plans.detail.revDropped": "−{{count}}개 제외",
 	"plans.detail.revStepDone": "{{step}}단계 완료",
 	"plans.detail.revUpdated": "업데이트됨",

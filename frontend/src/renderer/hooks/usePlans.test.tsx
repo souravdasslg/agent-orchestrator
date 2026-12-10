@@ -48,7 +48,6 @@ describe("usePlans and usePlan", () => {
 		});
 
 		const client: PlansClient = {
-			liveEvents: true,
 			list: (opts) => fake.list(opts),
 			get: (id) => fake.get(id),
 			subscribe: (fn, opts) => stream.subscribe(fn, opts),

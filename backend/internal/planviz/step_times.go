@@ -30,7 +30,7 @@ type trackedStep struct {
 	text              string
 	status            StepStatus
 	worked            bool
-	owner             *StepOwner
+	owner             *MemberFace
 	note              string
 	activeForm        string
 	startedAt         *time.Time
@@ -47,15 +47,98 @@ func cloneTime(t time.Time) *time.Time {
 	return &cp
 }
 
-func ownerFromSnapshot(s StepSnapshot) *StepOwner {
+func ownerFromSnapshot(s StepSnapshot) *MemberFace {
 	if s.OwnerID == "" && s.OwnerName == "" {
 		return nil
 	}
-	return &StepOwner{
+	return &MemberFace{
 		ID:   s.OwnerID,
 		Name: s.OwnerName,
 		Role: s.OwnerRole,
 	}
+}
+
+// advanceTimes applies a status transition at ts and returns updated startedAt/endedAt
+// pointers plus whether the step newly transitioned to completed.
+func advanceTimes(prev, next StepStatus, startedAt, endedAt *time.Time, ts time.Time) (*time.Time, *time.Time, bool) {
+	newlyCompleted := false
+	switch next {
+	case StepInProgress:
+		if startedAt == nil {
+			startedAt = cloneTime(ts)
+		}
+		endedAt = nil
+	case StepCompleted:
+		if prev != StepCompleted {
+			newlyCompleted = true
+		}
+		if startedAt == nil {
+			startedAt = cloneTime(ts)
+		}
+		if endedAt == nil {
+			endedAt = cloneTime(ts)
+		}
+	case StepPending:
+		if prev == StepCompleted {
+			endedAt = nil
+		}
+	}
+	return startedAt, endedAt, newlyCompleted
+}
+
+type stepTally struct {
+	Done          int
+	Total         int
+	Current       string
+	HasInProgress bool
+	StepStates    []StepStatus
+}
+
+// tallySteps computes done/total counts, current active step label, and non-dropped step states.
+func tallySteps(steps []TimedStep) stepTally {
+	t := stepTally{StepStates: make([]StepStatus, 0, len(steps))}
+	for _, st := range steps {
+		if st.Dropped || st.Status == StepDropped {
+			continue
+		}
+		t.Total++
+		t.StepStates = append(t.StepStates, st.Status)
+		switch st.Status {
+		case StepCompleted:
+			t.Done++
+		case StepInProgress:
+			t.HasInProgress = true
+			if t.Current == "" {
+				if strings.TrimSpace(st.ActiveForm) != "" {
+					t.Current = strings.TrimSpace(st.ActiveForm)
+				} else {
+					t.Current = strings.TrimSpace(st.Text)
+				}
+			}
+		}
+	}
+	return t
+}
+
+func tallySnapshots(steps []StepSnapshot) stepTally {
+	t := stepTally{StepStates: make([]StepStatus, 0, len(steps))}
+	for _, st := range steps {
+		if st.Status == StepDropped {
+			continue
+		}
+		t.Total++
+		t.StepStates = append(t.StepStates, st.Status)
+		switch st.Status {
+		case StepCompleted:
+			t.Done++
+		case StepInProgress:
+			t.HasInProgress = true
+			if t.Current == "" {
+				t.Current = strings.TrimSpace(st.Text)
+			}
+		}
+	}
+	return t
 }
 
 func applyTransition(st *trackedStep, snap StepSnapshot, ts time.Time) (newlyCompleted bool) {
@@ -70,28 +153,7 @@ func applyTransition(st *trackedStep, snap StepSnapshot, ts time.Time) (newlyCom
 		st.note = snap.Note
 	}
 	st.activeForm = snap.ActiveForm
-
-	switch snap.Status {
-	case StepInProgress:
-		if st.startedAt == nil {
-			st.startedAt = cloneTime(ts)
-		}
-		st.endedAt = nil
-	case StepCompleted:
-		if prevStatus != StepCompleted {
-			newlyCompleted = true
-		}
-		if st.startedAt == nil {
-			st.startedAt = cloneTime(ts)
-		}
-		if st.endedAt == nil {
-			st.endedAt = cloneTime(ts)
-		}
-	case StepPending:
-		if prevStatus == StepCompleted {
-			st.endedAt = nil
-		}
-	}
+	st.startedAt, st.endedAt, newlyCompleted = advanceTimes(prevStatus, snap.Status, st.startedAt, st.endedAt, ts)
 	return newlyCompleted
 }
 

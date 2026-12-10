@@ -101,7 +101,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 			updatedAt: isoAt(baseMs, -15),
 			approvedAt: new Date(crewStart).toISOString(),
 			faces: [FACE_CAPTAIN, FACE_BUILDER, FACE_QA, FACE_REVIEWER],
-			pen: { memberId: "builder", name: "Builder", look: FACE_BUILDER.look, since: new Date(handoffAt).toISOString() },
+			pen: { id: "builder", name: "Builder", look: FACE_BUILDER.look, since: new Date(handoffAt).toISOString() },
 			stepStates: ["completed", "in_progress", "pending", "pending", "pending"],
 			steps: [
 				{ index: 1, text: "Read the reports page and agree the CSV columns", status: "completed", owner: FACE_CAPTAIN, startedAt: isoAt(crewStart, 0), endedAt: isoAt(crewStart, 200), addedAtRevision: 1 },
@@ -346,22 +346,38 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 }
 
 function toSummary(d: PlanDetail): PlanSummary {
-	const {
-		explanation: _e,
-		proposalText: _p,
-		approvedAt: _a,
-		steps: _s,
-		handoffs: _h,
-		stages: _st,
-		edges: _ed,
-		cycleDetected: _cy,
-		graphNote: _gn,
-		roomNote: _rn,
-		revision: _r,
-		revisions: _rs,
-		...summary
-	} = d;
-	return summary;
+	return {
+		id: d.id,
+		source: d.source,
+		title: d.title,
+		projectId: d.projectId,
+		projectName: d.projectName,
+		sessionId: d.sessionId,
+		jobId: d.jobId,
+		harness: d.harness,
+		filePath: d.filePath,
+		state: d.state,
+		current: d.current,
+		done: d.done,
+		total: d.total,
+		startedAt: d.startedAt,
+		updatedAt: d.updatedAt,
+		faces: d.faces,
+		pen: d.pen,
+		stepStates: d.stepStates,
+		readError: d.readError,
+		older: d.older,
+	};
+}
+
+function recomputePlan(plan: PlanDetail): void {
+	if (!plan.steps) return;
+	const active = plan.steps.filter((s) => !s.dropped);
+	plan.total = active.length;
+	plan.done = active.filter((s) => s.status === "completed").length;
+	plan.stepStates = active.map((s) => s.status);
+	const running = active.find((s) => s.status === "in_progress");
+	plan.current = running ? running.activeForm || running.text : "";
 }
 
 export class PlansFake {
@@ -424,7 +440,7 @@ export class PlansFake {
 		return structuredClone(found);
 	}
 
-	subscribe(listener: (ev: PlanChangeEvent) => void): () => void {
+	subscribe(listener: (ev: PlanChangeEvent) => void, _opts?: { source?: "ao" | "all" }): () => void {
 		this.listeners.add(listener);
 		return () => {
 			this.listeners.delete(listener);
@@ -443,8 +459,7 @@ export class PlansFake {
 		if (plan.steps && plan.steps.length > 0) {
 			plan.steps[0].status = "in_progress";
 			plan.steps[0].startedAt = nowIso;
-			plan.current = plan.steps[0].text;
-			plan.stepStates = plan.steps.map((s) => s.status);
+			recomputePlan(plan);
 		}
 		this.emit(id);
 	}
@@ -467,13 +482,10 @@ export class PlansFake {
 				plan.steps[nextPending].status = "in_progress";
 				plan.steps[nextPending].startedAt = nowIso;
 				plan.steps[nextPending].endedAt = null;
-				plan.current = plan.steps[nextPending].text;
 			} else {
 				plan.state = "finished";
-				plan.current = "";
 			}
-			plan.done = plan.steps.filter((s) => s.status === "completed").length;
-			plan.stepStates = plan.steps.filter((s) => !s.dropped).map((s) => s.status);
+			recomputePlan(plan);
 			plan.updatedAt = nowIso;
 			plan.revision += 1;
 			plan.revisions = [
@@ -481,7 +493,7 @@ export class PlansFake {
 				{
 					revision: plan.revision,
 					recordedAt: nowIso,
-					stepCount: plan.steps.filter((s) => !s.dropped).length,
+					stepCount: plan.total,
 					added: 0,
 					dropped: 0,
 					completedSteps: [plan.steps[activeIdx].index],

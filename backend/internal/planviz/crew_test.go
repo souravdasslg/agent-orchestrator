@@ -106,7 +106,7 @@ func TestBuildCrewPlanSampleJobShape(t *testing.T) {
 	if len(detail.Faces) != 4 {
 		t.Fatalf("faces = %d, want 4", len(detail.Faces))
 	}
-	if detail.Pen == nil || detail.Pen.MemberID != "builder" || detail.Pen.Since == nil || !detail.Pen.Since.Equal(t1) {
+	if detail.Pen == nil || detail.Pen.ID != "builder" || detail.Pen.Since == nil || !detail.Pen.Since.Equal(t1) {
 		t.Fatalf("pen = %+v, want builder since %v", detail.Pen, t1)
 	}
 	if len(detail.Handoffs) != 1 || detail.Handoffs[0].AfterStepIndex != 1 || detail.Handoffs[0].To.ID != "builder" {

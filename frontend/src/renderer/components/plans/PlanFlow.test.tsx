@@ -45,13 +45,12 @@ describe("PlanFlow", () => {
 		expect(screen.getByTestId("plan-flow-node-3")).toHaveTextContent("Building engine…");
 	});
 
-	it("falls back to plain chain with a note when cycleDetected is true", () => {
+	it("falls back to plain chain with a note when graphNote is set", () => {
 		render(
 			<I18nextProvider i18n={appI18n}>
 				<PlanFlow
 					steps={dagSteps.slice(0, 2)}
 					edges={[]}
-					cycleDetected
 					graphNote="cycle"
 					nowMs={Date.now()}
 				/>

@@ -35,6 +35,31 @@ export function PlanDoneCircle({ size = "md" }: { size?: "sm" | "md" }) {
 	);
 }
 
+/** Shared step status marker used by chains, task flowcharts, and plan lanes. */
+export function PlanStepMark({
+	status,
+	size = "md",
+	next = false,
+}: {
+	status: PlanStepStatus;
+	size?: "sm" | "md";
+	next?: boolean;
+}) {
+	if (status === "completed") return <PlanDoneCircle size={size} />;
+	if (status === "in_progress") return <PlanSpinner size={size === "sm" ? 14 : 18} />;
+	if (next) return <span className="plans-next-ring" aria-hidden="true" />;
+	return <span className="plans-pending-ring" data-size={size === "sm" ? "sm" : undefined} aria-hidden="true" />;
+}
+
+/** Shared single crew face wrapper with default conductor look fallback. */
+export function PlanFace({ look, size = "sm", className }: { look?: string; size?: "xs" | "sm" | "md"; className?: string }) {
+	return (
+		<span className={className ?? "inline-flex shrink-0 overflow-hidden rounded-full"} aria-hidden="true">
+			<CrewFace member={{ look: look ?? "violet.conductor" }} size={size} />
+		</span>
+	);
+}
+
 export function PlanStateGlyph({ source, state, total }: { source: PlanSource; state: PlanState; total?: number }) {
 	if (state === "waiting" || (state === "idle" && source === "session" && (total ?? 0) > 0)) {
 		const { Icon: InputIcon, tone } = SESSION_MARKER_ICONS.input;
@@ -126,7 +151,7 @@ export function PlanFaces({ faces, size = 14, max = 4 }: { faces?: PlanSummary["
 						boxShadow: "0 0 0 1.5px var(--plans-bg)",
 					}}
 				>
-					<CrewFace member={{ look: f.look ?? "violet.conductor" }} size={faceSize} />
+					<PlanFace look={f.look} size={faceSize} />
 				</span>
 			))}
 		</span>

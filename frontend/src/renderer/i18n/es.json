@@ -7590,6 +7590,7 @@
 	"plans.detail.revLabel": "Rev {{revision}}",
 	"plans.detail.revSteps": "{{count}} pasos",
 	"plans.detail.revAdded": "+{{count}} pasos añadidos",
+	"plans.detail.stepsUnit": "pasos",
 	"plans.detail.revDropped": "−{{count}} descartados",
 	"plans.detail.revStepDone": "Paso {{step}} listo",
 	"plans.detail.revUpdated": "Actualizado",

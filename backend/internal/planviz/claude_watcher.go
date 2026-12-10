@@ -476,7 +476,7 @@ func diffPlanMaps(prev, next map[string]PlanDetail) []string {
 func planDetailEquivalent(a, b PlanDetail) bool {
 	if a.Title != b.Title || a.State != b.State || a.Done != b.Done || a.Total != b.Total ||
 		a.Current != b.Current || a.ReadError != b.ReadError || a.Older != b.Older ||
-		a.CycleDetected != b.CycleDetected || a.GraphNote != b.GraphNote {
+		a.GraphNote != b.GraphNote {
 		return false
 	}
 	if (a.UpdatedAt == nil) != (b.UpdatedAt == nil) {

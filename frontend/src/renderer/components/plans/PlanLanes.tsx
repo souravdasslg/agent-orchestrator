@@ -2,7 +2,7 @@
 
 import { Fragment } from "react";
 import type { PlanStage, PlanStageItem, PlanStepStatus } from "../../lib/plans/plans-types";
-import { PlanDoneCircle, PlanMiniBar } from "./PlanGlyphs";
+import { PlanMiniBar, PlanStepMark } from "./PlanGlyphs";
 
 export interface PlanLanesProps {
 	stages: PlanStage[];
@@ -44,13 +44,7 @@ export function PlanLanes({ stages, selectedIndex, onSelectItem }: PlanLanesProp
 											onClick={() => onSelectItem?.(item)}
 										>
 											<span className="shrink-0 pt-[1px]" aria-hidden="true">
-												{item.checked ? (
-													<PlanDoneCircle size="sm" />
-												) : item.next ? (
-													<span className="plans-next-ring" />
-												) : (
-													<span className="plans-pending-ring" data-size="sm" />
-												)}
+												<PlanStepMark status={item.checked ? "completed" : "pending"} size="sm" next={item.next} />
 											</span>
 											<span className="plans-lane-item-text">{item.text}</span>
 										</button>

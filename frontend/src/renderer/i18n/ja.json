@@ -7362,6 +7362,7 @@
 	"plans.detail.revLabel": "Rev {{revision}}",
 	"plans.detail.revSteps": "{{count}}ステップ",
 	"plans.detail.revAdded": "+{{count}}ステップ追加",
+	"plans.detail.stepsUnit": "ステップ",
 	"plans.detail.revDropped": "−{{count}}件除外",
 	"plans.detail.revStepDone": "ステップ{{step}}完了",
 	"plans.detail.revUpdated": "更新",

@@ -7,13 +7,10 @@ export type PlanState = "waiting" | "running" | "finished" | "idle";
 export type PlanStepStatus = "pending" | "in_progress" | "completed" | "dropped";
 
 export type PlanMemberFace = components["schemas"]["PlanMemberFace"];
-export type PlanStepOwner = components["schemas"]["PlanStepOwner"];
-export type PlanPenHolder = components["schemas"]["PlanPenHolder"];
 export type PlanHandoff = components["schemas"]["PlanHandoff"];
 export type PlanStageItem = components["schemas"]["PlanStageItem"];
 export type PlanStage = components["schemas"]["PlanStage"];
 export type PlanEdge = components["schemas"]["PlanEdge"];
-export type PlanRoomNote = components["schemas"]["PlanRoomNote"];
 export type PlanRevisionSummary = components["schemas"]["PlanRevisionSummary"];
 
 export type PlanTimedStep = Omit<components["schemas"]["PlanTimedStep"], "status"> & {

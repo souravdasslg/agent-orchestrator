@@ -15,7 +15,6 @@ func init() {
 	schemaNames["PlanvizPlanSummary"] = "PlanSummary"
 	schemaNames["PlanvizPlanDetail"] = "PlanDetail"
 	schemaNames["PlanvizTimedStep"] = "PlanTimedStep"
-	schemaNames["PlanvizStepOwner"] = "PlanStepOwner"
 	schemaNames["PlanvizMemberFace"] = "PlanMemberFace"
 	schemaNames["PlanvizPenHolder"] = "PlanPenHolder"
 	schemaNames["PlanvizPlanHandoff"] = "PlanHandoff"

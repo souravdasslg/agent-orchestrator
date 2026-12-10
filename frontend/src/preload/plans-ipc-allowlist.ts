@@ -9,7 +9,6 @@ import {
 	PLANS_CHANGED_CHANNEL,
 	PLANS_DOCK_BACK_CHANNEL,
 	PLANS_DOCKED_BACK_CHANNEL,
-	PLANS_FOCUS_CHANNEL,
 	PLANS_OPEN_TARGET_CHANNEL,
 	PLANS_POP_OUT_CHANNEL,
 	PLANS_SET_KEEP_ON_TOP_CHANNEL,
@@ -30,7 +29,6 @@ export interface PlansBridgeIpc {
 export const PLANS_POPOUT_INVOKE_ALLOWLIST = [
 	PLANS_POP_OUT_CHANNEL,
 	PLANS_DOCK_BACK_CHANNEL,
-	PLANS_FOCUS_CHANNEL,
 	PLANS_SET_KEEP_ON_TOP_CHANNEL,
 	PLANS_STATE_CHANNEL,
 	PLANS_OPEN_TARGET_CHANNEL,
@@ -85,7 +83,6 @@ export function createPlansBridge(ipc: PlansBridgeIpc): AoPlansBridge {
 	return {
 		popOut: (planId?: string) => ipc.invoke(PLANS_POP_OUT_CHANNEL, planId ?? "") as Promise<void>,
 		dockBack: (planId?: string) => ipc.invoke(PLANS_DOCK_BACK_CHANNEL, planId ?? "") as Promise<void>,
-		focus: () => ipc.invoke(PLANS_FOCUS_CHANNEL) as Promise<void>,
 		setKeepOnTop: (on: boolean) => ipc.invoke(PLANS_SET_KEEP_ON_TOP_CHANNEL, on) as Promise<void>,
 		state: () => ipc.invoke(PLANS_STATE_CHANNEL) as Promise<PlansWindowState>,
 		onChange: (listener) => subscribe<PlansWindowState>(PLANS_CHANGED_CHANNEL, listener),

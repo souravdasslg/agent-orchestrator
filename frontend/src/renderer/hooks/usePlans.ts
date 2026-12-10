@@ -4,7 +4,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePlansClient } from "../lib/plans/plans-client";
-import { plansEnabled } from "../lib/plans/plans-flag";
 import { planDetailKey, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
 import type { PlanDetail, PlanSourceScope, PlanSummary } from "../lib/plans/plans-types";
 
@@ -75,13 +74,13 @@ function usePlansLiveSubscription(
 }
 
 export function usePlans(
-	projectId?: string,
-	opts?: { older?: boolean; enabled?: boolean; source?: PlanSourceScope },
+	projectId: string | undefined,
+	opts: { older?: boolean; enabled: boolean; source?: PlanSourceScope },
 ) {
 	const client = usePlansClient();
-	const older = Boolean(opts?.older);
-	const source: PlanSourceScope = opts?.source ?? "ao";
-	const enabled = opts?.enabled ?? plansEnabled();
+	const older = Boolean(opts.older);
+	const source: PlanSourceScope = opts.source ?? "ao";
+	const enabled = opts.enabled;
 
 	usePlansLiveSubscription(enabled, source);
 
@@ -96,11 +95,11 @@ export function usePlans(
 
 export function usePlan(
 	planId: string | undefined,
-	opts?: { enabled?: boolean; source?: PlanSourceScope },
+	opts: { enabled: boolean; source?: PlanSourceScope },
 ) {
 	const client = usePlansClient();
-	const source: PlanSourceScope = opts?.source ?? "ao";
-	const enabled = Boolean(planId) && (opts?.enabled ?? plansEnabled());
+	const source: PlanSourceScope = opts.source ?? "ao";
+	const enabled = Boolean(planId) && opts.enabled;
 
 	usePlansLiveSubscription(enabled, source, planId);
 

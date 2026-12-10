@@ -6,9 +6,10 @@ import { useTranslation } from "react-i18next";
 import { PanelBottomClose, PictureInPicture2, Pin } from "../app-icons";
 import { dragStyle, noDragStyle, PageTopbar, topbarTitleClass } from "../PageTopbar";
 import { Button } from "../ui/button";
+import type { PlansNavTarget } from "../../../shared/plans-window";
 import { useApproveCrewPlan } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
-import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeconds } from "../../lib/plans/plans-duration";
+import { formatClockHHMM, formatPlanDurationMs, formatShortAge, planElapsedMs } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { dismissHoverCards } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
@@ -60,10 +61,7 @@ export interface PlansPageProps {
 	onToggleKeepOnTop?: () => void;
 	onPopOut?: (planId?: string) => void;
 	onDockBack?: (planId?: string) => void;
-	onOpenSession?: (projectId: string, sessionId: string) => void;
-	onOpenBoard?: (projectId: string) => void;
-	onOpenRoom?: (projectId: string, jobId: string) => void;
-	onOpenStudio?: (projectId: string) => void;
+	onOpenTarget?: (target: PlansNavTarget) => void;
 }
 
 export function PlansPage({
@@ -74,10 +72,7 @@ export function PlansPage({
 	onToggleKeepOnTop,
 	onPopOut,
 	onDockBack,
-	onOpenSession,
-	onOpenBoard,
-	onOpenRoom,
-	onOpenStudio,
+	onOpenTarget,
 }: PlansPageProps) {
 	const { t } = useTranslation();
 	const [showOlder, setShowOlder] = useState(false);
@@ -142,13 +137,7 @@ export function PlansPage({
 		setSelectedStageItem(null);
 	};
 
-	const totalElapsedMs = useMemo(() => {
-		if (!detail?.steps) return 0;
-		return detail.steps.reduce((acc, s) => {
-			if (s.dropped || s.status === "pending") return acc;
-			return acc + stepDurationSeconds(s.startedAt, s.endedAt, nowMs) * 1000;
-		}, 0);
-	}, [detail, nowMs]);
+	const totalElapsedMs = useMemo(() => planElapsedMs(detail?.steps, nowMs), [detail?.steps, nowMs]);
 
 	const showDetailPanel = Boolean(
 		detail &&
@@ -331,7 +320,6 @@ export function PlansPage({
 								<PlanFlow
 									steps={detail.steps ?? []}
 									edges={detail.edges}
-									cycleDetected={detail.cycleDetected}
 									graphNote={detail.graphNote}
 									selectedIndex={selectedStepIdx}
 									onSelectStep={(s) =>
@@ -347,17 +335,17 @@ export function PlansPage({
 											approving={approveMutation.isPending}
 											onApproveCrew={
 												detail.source === "crew" && detail.jobId
-													? () => approveMutation.mutate(detail.jobId ?? "")
+													? () => approveMutation.mutate(detail.jobId!)
 													: undefined
 											}
 											onChangeCrewPlan={
-												detail.source === "crew" && detail.jobId && detail.projectId && onOpenRoom
-													? () => onOpenRoom(detail.projectId ?? "", detail.jobId ?? "")
+												detail.source === "crew" && detail.jobId && detail.projectId && onOpenTarget
+													? () => onOpenTarget({ kind: "room", projectId: detail.projectId!, jobId: detail.jobId! })
 													: undefined
 											}
 											onOpenSession={
-												detail.source === "session" && detail.sessionId && detail.projectId && onOpenSession
-													? () => onOpenSession(detail.projectId ?? "", detail.sessionId ?? "")
+												detail.source === "session" && detail.sessionId && detail.projectId && onOpenTarget
+													? () => onOpenTarget({ kind: "session", projectId: detail.projectId!, sessionId: detail.sessionId! })
 													: undefined
 											}
 										/>
@@ -368,7 +356,14 @@ export function PlansPage({
 									{detail.state === "running" ? <PlanChangedBanner plan={detail} /> : null}
 
 									{detail.state === "idle" && (detail.steps?.length ?? 0) === 0 ? (
-										<PlanEmptyState plan={detail} onOpenSession={onOpenSession} />
+										<PlanEmptyState
+											plan={detail}
+											onOpenSession={
+												onOpenTarget
+													? (projectId, sessionId) => onOpenTarget({ kind: "session", projectId, sessionId })
+													: undefined
+											}
+										/>
 									) : (
 										<>
 											{detail.steps && detail.steps.length > 0 && detail.state === "running" ? (
@@ -402,10 +397,7 @@ export function PlansPage({
 						selectedStep={selectedStep}
 						selectedStageItem={selectedStageItem}
 						nowMs={nowMs}
-						onOpenSession={onOpenSession}
-						onOpenBoard={onOpenBoard}
-						onOpenRoom={onOpenRoom}
-						onOpenStudio={onOpenStudio}
+						onOpenTarget={onOpenTarget}
 					/>
 				) : null}
 			</div>

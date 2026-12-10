@@ -3,20 +3,17 @@
 import type { TFunction } from "i18next";
 import { Clapperboard, Columns3, MessageSquare, Users } from "../app-icons";
 import { useTranslation } from "react-i18next";
+import type { PlansNavTarget } from "../../../shared/plans-window";
 import { formatClockHHMM, formatClockHHMMSS, formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanDetail as PlanDetailModel, PlanRevisionSummary, PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
-import { CrewFace } from "../crew/CrewFace";
-import { PlanPenIcon } from "./PlanGlyphs";
+import { PlanFace, PlanPenIcon } from "./PlanGlyphs";
 
 export interface PlanDetailProps {
 	plan: PlanDetailModel;
 	selectedStep?: PlanTimedStep | null;
 	selectedStageItem?: PlanStageItem | null;
 	nowMs: number;
-	onOpenSession?: (projectId: string, sessionId: string) => void;
-	onOpenBoard?: (projectId: string) => void;
-	onOpenRoom?: (projectId: string, jobId: string) => void;
-	onOpenStudio?: (projectId: string) => void;
+	onOpenTarget?: (target: PlansNavTarget) => void;
 }
 
 function statusWord(status: PlanTimedStep["status"], t: TFunction): string {
@@ -45,8 +42,7 @@ function revisionDescription(rev: PlanRevisionSummary, idx: number, t: TFunction
 	if (rev.added > 0) {
 		return (
 			<span>
-				<span className="plans-plus">+{rev.added}</span>{" "}
-				{t("plans.detail.revAdded", { count: rev.added }).replace(`+${rev.added} `, "")}
+				<span className="plans-plus">+{rev.added}</span> {t("plans.detail.stepsUnit")}
 			</span>
 		);
 	}
@@ -64,10 +60,7 @@ export function PlanDetail({
 	selectedStep,
 	selectedStageItem,
 	nowMs,
-	onOpenSession,
-	onOpenBoard,
-	onOpenRoom,
-	onOpenStudio,
+	onOpenTarget,
 }: PlanDetailProps) {
 	const { t } = useTranslation();
 
@@ -127,7 +120,7 @@ export function PlanDetail({
 								<dt>{t("plans.detail.owner")}</dt>
 								<dd>
 									<span className="inline-flex overflow-hidden rounded-full" style={{ width: 16, height: 16 }}>
-										<CrewFace member={{ look: step.owner.look ?? "violet.conductor" }} size="xs" />
+										<PlanFace look={step.owner.look} size="xs" />
 									</span>
 									<span>{step.owner.name}</span>
 								</dd>
@@ -169,7 +162,7 @@ export function PlanDetail({
 								<dt>{t("plans.detail.next")}</dt>
 								<dd>
 									<span className="inline-flex overflow-hidden rounded-full" style={{ width: 16, height: 16 }}>
-										<CrewFace member={{ look: step.nextOwner.look ?? "violet.conductor" }} size="xs" />
+										<PlanFace look={step.nextOwner.look} size="xs" />
 									</span>
 									<span>{t("plans.detail.nextAfter", { next: step.nextOwner.name, owner: step.owner.name })}</span>
 								</dd>
@@ -195,7 +188,7 @@ export function PlanDetail({
 					</div>
 					<div className="plans-note flex gap-2">
 						<span className="inline-flex shrink-0 overflow-hidden rounded-full mt-0.5" style={{ width: 16, height: 16 }}>
-							<CrewFace member={{ look: plan.roomNote.author.look ?? "violet.conductor" }} size="xs" />
+							<PlanFace look={plan.roomNote.author.look} size="xs" />
 						</span>
 						<span>{plan.roomNote.text}</span>
 					</div>
@@ -229,59 +222,51 @@ export function PlanDetail({
 				</>
 			) : null}
 
-			{plan.source === "session" && plan.projectId && plan.sessionId ? (
+			{plan.source === "session" && plan.projectId && plan.sessionId && onOpenTarget ? (
 				<div className="plans-acts">
-					{onOpenSession ? (
-						<button
-							type="button"
-							className="plans-btn"
-							data-variant="accent"
-							data-testid="plans-open-session"
-							onClick={() => onOpenSession(plan.projectId ?? "", plan.sessionId ?? "")}
-						>
-							<MessageSquare aria-hidden="true" size={13} strokeWidth={2.4} />
-							<span>{t("plans.action.openSession")}</span>
-						</button>
-					) : null}
-					{onOpenBoard ? (
-						<button
-							type="button"
-							className="plans-btn"
-							data-testid="plans-open-board"
-							onClick={() => onOpenBoard(plan.projectId ?? "")}
-						>
-							<Columns3 aria-hidden="true" size={13} strokeWidth={2.4} />
-							<span>{t("plans.action.board")}</span>
-						</button>
-					) : null}
+					<button
+						type="button"
+						className="plans-btn"
+						data-variant="accent"
+						data-testid="plans-open-session"
+						onClick={() => onOpenTarget({ kind: "session", projectId: plan.projectId!, sessionId: plan.sessionId! })}
+					>
+						<MessageSquare aria-hidden="true" size={13} strokeWidth={2.4} />
+						<span>{t("plans.action.openSession")}</span>
+					</button>
+					<button
+						type="button"
+						className="plans-btn"
+						data-testid="plans-open-board"
+						onClick={() => onOpenTarget({ kind: "board", projectId: plan.projectId! })}
+					>
+						<Columns3 aria-hidden="true" size={13} strokeWidth={2.4} />
+						<span>{t("plans.action.board")}</span>
+					</button>
 				</div>
 			) : null}
 
-			{plan.source === "crew" && plan.projectId && plan.jobId ? (
+			{plan.source === "crew" && plan.projectId && plan.jobId && onOpenTarget ? (
 				<div className="plans-acts">
-					{onOpenRoom ? (
-						<button
-							type="button"
-							className="plans-btn"
-							data-variant="accent"
-							data-testid="plans-open-room"
-							onClick={() => onOpenRoom(plan.projectId ?? "", plan.jobId ?? "")}
-						>
-							<Users aria-hidden="true" size={13} strokeWidth={2.4} />
-							<span>{t("plans.action.openRoom")}</span>
-						</button>
-					) : null}
-					{onOpenStudio ? (
-						<button
-							type="button"
-							className="plans-btn"
-							data-testid="plans-open-studio"
-							onClick={() => onOpenStudio(plan.projectId ?? "")}
-						>
-							<Clapperboard aria-hidden="true" size={13} strokeWidth={2.4} />
-							<span>{t("plans.action.studio")}</span>
-						</button>
-					) : null}
+					<button
+						type="button"
+						className="plans-btn"
+						data-variant="accent"
+						data-testid="plans-open-room"
+						onClick={() => onOpenTarget({ kind: "room", projectId: plan.projectId!, jobId: plan.jobId! })}
+					>
+						<Users aria-hidden="true" size={13} strokeWidth={2.4} />
+						<span>{t("plans.action.openRoom")}</span>
+					</button>
+					<button
+						type="button"
+						className="plans-btn"
+						data-testid="plans-open-studio"
+						onClick={() => onOpenTarget({ kind: "studio", projectId: plan.projectId! })}
+					>
+						<Clapperboard aria-hidden="true" size={13} strokeWidth={2.4} />
+						<span>{t("plans.action.studio")}</span>
+					</button>
 				</div>
 			) : null}
 		</aside>

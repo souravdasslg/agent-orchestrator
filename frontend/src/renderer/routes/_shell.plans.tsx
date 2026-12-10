@@ -5,8 +5,7 @@ import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { handlePlansEscapeKey, PlansPage } from "../components/plans/PlansPage";
 import { plansEnabled } from "../lib/plans/plans-flag";
-import { plansBridge, usePlansWindow } from "../lib/plans/plans-window";
-import { showCrewRoom, showSession, showStudio } from "../lib/studio/studio-routes";
+import { plansBridge, showPlansTarget, usePlansWindow } from "../lib/plans/plans-window";
 
 export const Route = createFileRoute("/_shell/plans")({
 	validateSearch: (search: Record<string, unknown>): { plan?: string; project?: string } => ({
@@ -43,10 +42,7 @@ function PlansRoute() {
 			onPopOut={bridge ? (planId) => void bridge.popOut(planId) : undefined}
 			onDockBack={bridge ? (planId) => void bridge.dockBack(planId) : undefined}
 			onToggleKeepOnTop={bridge ? () => void bridge.setKeepOnTop(!popoutState.keepOnTop) : undefined}
-			onOpenSession={(projectId, sessionId) => showSession(navigate, projectId, sessionId)}
-			onOpenBoard={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
-			onOpenRoom={(projectId, jobId) => showCrewRoom(navigate, projectId, jobId)}
-			onOpenStudio={(projectId) => showStudio(navigate, projectId)}
+			onOpenTarget={(target) => showPlansTarget(navigate, target)}
 		/>
 	);
 }

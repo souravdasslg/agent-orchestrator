@@ -23,6 +23,7 @@ type RevisionStore interface {
 		isSame func(prevJSON string) bool,
 	) (int, bool, error)
 	ListPlanvizRevisions(ctx context.Context, conversationID, providerTurnID string) ([]store.PlanvizRevisionRow, error)
+	PlanvizConversationSessionID(ctx context.Context, conversationID string) (string, bool, error)
 	AppendPlanvizCrewRevision(
 		ctx context.Context,
 		crewJobID, planJSON string,
@@ -31,6 +32,45 @@ type RevisionStore interface {
 		isSame func(prevJSON string) bool,
 	) (int, bool, error)
 	ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]store.PlanvizRevisionRow, error)
+}
+
+func turnKeyFor(providerTurnID string, spansTurns bool) string {
+	if spansTurns {
+		return SpanningTurnKey
+	}
+	return providerTurnID
+}
+
+func sessionSnapshots(steps []domain.ConversationPlanStep) []StepSnapshot {
+	out := make([]StepSnapshot, 0, len(steps))
+	for _, s := range steps {
+		out = append(out, StepSnapshot{
+			Text:   s.Text,
+			Status: StepStatus(s.Status),
+			Worked: s.Worked,
+		})
+	}
+	return out
+}
+
+func encodePlan(explanation string, steps []StepSnapshot) (string, error) {
+	raw, err := json.Marshal(storedPlanPayload{
+		Explanation: explanation,
+		Steps:       steps,
+	})
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+func singleRevision(ts time.Time, explanation string, steps []StepSnapshot) []Revision {
+	return []Revision{{
+		Revision:    1,
+		RecordedAt:  ts,
+		Explanation: explanation,
+		Steps:       steps,
+	}}
 }
 
 // ChangeNotifier receives plan IDs whenever a recorded plan revision changes.
@@ -65,14 +105,6 @@ func NewRecorder(s RevisionStore, notifier ChangeNotifier) *Recorder {
 func (r *Recorder) WithClock(now func() time.Time) *Recorder {
 	if now != nil {
 		r.now = now
-	}
-	return r
-}
-
-// WithMaxRevisions overrides the per-turn revision cap (used in tests).
-func (r *Recorder) WithMaxRevisions(limit int) *Recorder {
-	if limit >= 2 {
-		r.maxRevs = limit
 	}
 	return r
 }
@@ -141,24 +173,9 @@ func (r *Recorder) RecordSessionPlanPending(
 	if r == nil || r.store == nil || conversationID == "" || providerTurnID == "" || len(plan.Steps) == 0 {
 		return "", false, nil
 	}
-	turnKey := providerTurnID
-	if plan.SpansTurns {
-		turnKey = SpanningTurnKey
-	}
-
-	steps := make([]StepSnapshot, 0, len(plan.Steps))
-	for _, s := range plan.Steps {
-		steps = append(steps, StepSnapshot{
-			Text:   s.Text,
-			Status: StepStatus(s.Status),
-			Worked: s.Worked,
-		})
-	}
-	payload := storedPlanPayload{
-		Explanation: plan.Explanation,
-		Steps:       steps,
-	}
-	raw, err := json.Marshal(payload)
+	turnKey := turnKeyFor(providerTurnID, plan.SpansTurns)
+	steps := sessionSnapshots(plan.Steps)
+	raw, err := encodePlan(plan.Explanation, steps)
 	if err != nil {
 		return "", false, err
 	}
@@ -167,7 +184,7 @@ func (r *Recorder) RecordSessionPlanPending(
 		ctx,
 		conversationID,
 		turnKey,
-		string(raw),
+		raw,
 		r.now(),
 		r.maxRevs,
 		func(prevJSON string) bool {
@@ -185,12 +202,8 @@ func (r *Recorder) RecordSessionPlanPending(
 		return "", false, nil
 	}
 	// Resolve the owning session ID; if unknown, skip emitting an unusable planId.
-	if lookup, ok := r.store.(interface {
-		PlanvizConversationSessionID(context.Context, string) (string, bool, error)
-	}); ok {
-		if sid, found, err := lookup.PlanvizConversationSessionID(ctx, conversationID); err == nil && found && sid != "" {
-			return SessionPlanID(domain.SessionID(sid)), true, nil
-		}
+	if sid, found, err := r.store.PlanvizConversationSessionID(ctx, conversationID); err == nil && found && sid != "" {
+		return SessionPlanID(domain.SessionID(sid)), true, nil
 	}
 	return "", true, nil
 }
@@ -205,18 +218,14 @@ func (r *Recorder) RecordCrewPlan(
 	if r == nil || r.store == nil || jobID == "" || len(steps) == 0 {
 		return false, nil
 	}
-	payload := storedPlanPayload{
-		Explanation: explanation,
-		Steps:       steps,
-	}
-	raw, err := json.Marshal(payload)
+	raw, err := encodePlan(explanation, steps)
 	if err != nil {
 		return false, err
 	}
 	_, recorded, err := r.store.AppendPlanvizCrewRevision(
 		ctx,
 		jobID,
-		string(raw),
+		raw,
 		r.now(),
 		r.maxRevs,
 		func(prevJSON string) bool {
