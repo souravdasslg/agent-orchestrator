@@ -15,11 +15,13 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCodemapLiveEvents, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
+import { useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
+import { MapFocus } from "./MapFocus";
 import { MapHolo } from "./MapHolo";
 import { MapInspector, mergeUserLayerRule } from "./MapInspector";
 import { MapOverview } from "./MapOverview";
+import { MapPackages } from "./MapPackages";
 import "./map.css";
 
 export type MapTab = "overview" | "trace" | "data" | "changes";
@@ -89,6 +91,8 @@ export function MapShell({
 	const [crewJobId, setCrewJobId] = useState<string | null>(initialCrewJobId);
 
 	const overview = useCodemapOverview(projectId);
+	const groupQuery = useCodemapGroup(projectId, tab === "overview" && !focusedNode ? drilledGroup : null);
+	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
 	const updateRules = useCodemapUpdateRules(projectId);
 	useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
@@ -338,30 +342,71 @@ export function MapShell({
 				children(renderCtx)
 			) : overview.data ? (
 				<>
-					{tab === "overview" && holo ? (
-						<MapHolo
+					{tab === "overview" && focusedNode && nodeQuery.data ? (
+						<MapFocus
 							overview={overview.data}
-							selectedGroupId={selectedGroup}
-							onSelectGroup={setSelectedGroup}
-							onFlatten={() => setHolo(false)}
+							focus={nodeQuery.data}
+							onBackToOverview={() => {
+								setFocusedNode(null);
+								setDrilledGroup(null);
+							}}
+							onBackToGroup={(g) => {
+								setFocusedNode(null);
+								setDrilledGroup(g);
+							}}
+							onFocusNode={setFocusedNode}
+							onTraceFrom={(id) => {
+								setTraceFrom(id);
+								setFocusedNode(null);
+								setTab("trace");
+							}}
+							onOpenFile={openFile}
 						/>
+					) : tab === "overview" && drilledGroup && groupQuery.data ? (
+						<MapPackages
+							overview={overview.data}
+							groupData={groupQuery.data}
+							onBackToOverview={() => setDrilledGroup(null)}
+							onFocusNode={setFocusedNode}
+							onOpenFile={openFile}
+						/>
+					) : tab === "overview" && holo ? (
+						<>
+							<MapHolo
+								overview={overview.data}
+								selectedGroupId={selectedGroup}
+								onSelectGroup={setSelectedGroup}
+								onFlatten={() => setHolo(false)}
+							/>
+							<MapInspector
+								overview={overview.data}
+								selectedGroupId={selectedGroup}
+								onChangeLayer={(_groupId, glob, nextLayer) => {
+									updateRules.mutate(mergeUserLayerRule(overview.data?.rules, glob, nextLayer));
+								}}
+								onOpenPackages={(g) => setDrilledGroup(g)}
+								onOpenFile={openFile}
+							/>
+						</>
 					) : (
-						<MapOverview
-							overview={overview.data}
-							selectedGroupId={selectedGroup}
-							onSelectGroup={setSelectedGroup}
-							onOpenGroup={(g) => setDrilledGroup(g)}
-						/>
+						<>
+							<MapOverview
+								overview={overview.data}
+								selectedGroupId={selectedGroup}
+								onSelectGroup={setSelectedGroup}
+								onOpenGroup={(g) => setDrilledGroup(g)}
+							/>
+							<MapInspector
+								overview={overview.data}
+								selectedGroupId={selectedGroup}
+								onChangeLayer={(_groupId, glob, nextLayer) => {
+									updateRules.mutate(mergeUserLayerRule(overview.data?.rules, glob, nextLayer));
+								}}
+								onOpenPackages={(g) => setDrilledGroup(g)}
+								onOpenFile={openFile}
+							/>
+						</>
 					)}
-					<MapInspector
-						overview={overview.data}
-						selectedGroupId={selectedGroup}
-						onChangeLayer={(_groupId, glob, nextLayer) => {
-							updateRules.mutate(mergeUserLayerRule(overview.data?.rules, glob, nextLayer));
-						}}
-						onOpenPackages={(g) => setDrilledGroup(g)}
-						onOpenFile={openFile}
-					/>
 				</>
 			) : (
 				<div className="map-canvas full-width" data-testid="map-canvas-loading" />
