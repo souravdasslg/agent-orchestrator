@@ -1,18 +1,110 @@
 // Fork addition (Plans). Shared icons, status glyphs, source pills, mini bar,
-// and shared clock hook built on app-icons and SessionMarkerGlyph.
+// memoized live-duration leaves, and shared clock hook built on app-icons and SessionMarkerGlyph.
 
 import type { TFunction } from "i18next";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Bot, Check, FileText, Pencil, Terminal, Users } from "../app-icons";
 import { SESSION_MARKER_ICONS, SessionActivityGlyph } from "../SessionMarkerGlyph";
 import { useClockNowMs } from "../../lib/format-time";
-import type { PlanSource, PlanState, PlanStepStatus, PlanSummary } from "../../lib/plans/plans-types";
+import { formatPlanDurationMs } from "../../lib/plans/plans-duration";
+import type { PlanSource, PlanState, PlanStepStatus, PlanSummary, PlanTimedStep } from "../../lib/plans/plans-types";
 import { CrewFace } from "../crew/CrewFace";
 
 /** Shared module-level 1s clock (pauses automatically when hidden or disabled). */
 export function useVisibleNowMs(enabled: boolean): number {
 	return useClockNowMs(enabled, 1_000);
 }
+
+/**
+ * Isolated memoized leaf for one step's elapsed duration. Parses ISO timestamps
+ * once via useMemo and ticks on the 1s clock ONLY when the step is still running
+ * (startedAt present and endedAt absent) and no static nowMs override was passed.
+ */
+export const LiveStepDuration = memo(function LiveStepDuration({
+	startedAt,
+	endedAt,
+	nowMs,
+	format,
+	className,
+}: {
+	startedAt?: string | null;
+	endedAt?: string | null;
+	nowMs?: number;
+	format?: (duration: string) => string;
+	className?: string;
+}) {
+	const startMs = useMemo(() => (startedAt ? Date.parse(startedAt) : Number.NaN), [startedAt]);
+	const endMs = useMemo(() => (endedAt ? Date.parse(endedAt) : Number.NaN), [endedAt]);
+	const live = Number.isFinite(startMs) && !endedAt && nowMs === undefined;
+	const tickNow = useClockNowMs(live, 1_000);
+	if (!Number.isFinite(startMs)) return null;
+
+	let text = "";
+	if (endedAt) {
+		if (!Number.isFinite(endMs)) return null;
+		text = endMs <= startMs ? "—" : formatPlanDurationMs(endMs - startMs);
+	} else {
+		const cur = nowMs ?? tickNow;
+		text = formatPlanDurationMs(Math.max(0, cur - startMs));
+	}
+	if (!text) return null;
+	return <span className={className}>{format ? format(text) : text}</span>;
+});
+
+/**
+ * Isolated memoized leaf for a plan's total elapsed time. Pre-parses step
+ * timestamps once and subscribes to the 1s clock ONLY if a step is in progress.
+ */
+export const LivePlanElapsed = memo(function LivePlanElapsed({
+	steps,
+	nowMs,
+	className = "plans-num",
+	prefix,
+}: {
+	steps?: readonly PlanTimedStep[];
+	nowMs?: number;
+	className?: string;
+	prefix?: string;
+}) {
+	const parsed = useMemo(() => {
+		let fixedSec = 0;
+		const runningStarts: number[] = [];
+		for (const s of steps ?? []) {
+			if (s.dropped || s.status === "pending" || !s.startedAt) continue;
+			const st = Date.parse(s.startedAt);
+			if (!Number.isFinite(st)) continue;
+			if (s.endedAt) {
+				const en = Date.parse(s.endedAt);
+				if (Number.isFinite(en) && en > st) {
+					fixedSec += Math.max(1, Math.floor((en - st) / 1000));
+				}
+			} else {
+				runningStarts.push(st);
+			}
+		}
+		return { fixedSec, runningStarts };
+	}, [steps]);
+
+	const live = parsed.runningStarts.length > 0 && nowMs === undefined;
+	const tickNow = useClockNowMs(live, 1_000);
+	const cur = nowMs ?? tickNow;
+
+	let totalSec = parsed.fixedSec;
+	for (const st of parsed.runningStarts) {
+		if (cur > st) {
+			totalSec += Math.max(1, Math.floor((cur - st) / 1000));
+		}
+	}
+	if (totalSec <= 0) return null;
+	const formatted = formatPlanDurationMs(totalSec * 1000);
+	return (
+		<>
+			{prefix}
+			<span className={className}>{formatted}</span>
+		</>
+	);
+});
 
 export function PlanSpinner({ size = 14 }: { size?: number; strokeWidth?: number }) {
 	return (

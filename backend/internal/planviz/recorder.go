@@ -2,7 +2,11 @@ package planviz
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -84,21 +88,60 @@ type storedPlanPayload struct {
 }
 
 // Recorder writes deduplicated plan revisions to RevisionStore and emits change notifications.
+// It caches the last step digest per turn/job and conversation->session IDs in memory
+// so unchanged re-sends skip SQLite entirely.
 type Recorder struct {
 	store    RevisionStore
 	notifier ChangeNotifier
 	now      func() time.Time
 	maxRevs  int
+
+	cacheMu     sync.Mutex
+	lastDigest  map[string]string
+	convSession map[string]string
 }
 
 // NewRecorder builds a Recorder backed by store with an optional ChangeNotifier.
 func NewRecorder(s RevisionStore, notifier ChangeNotifier) *Recorder {
 	return &Recorder{
-		store:    s,
-		notifier: notifier,
-		now:      func() time.Time { return time.Now().UTC() },
-		maxRevs:  MaxRevisionsPerTurn,
+		store:       s,
+		notifier:    notifier,
+		now:         func() time.Time { return time.Now().UTC() },
+		maxRevs:     MaxRevisionsPerTurn,
+		lastDigest:  make(map[string]string),
+		convSession: make(map[string]string),
 	}
+}
+
+// PruneConversation removes cached digests and session mappings for an ended or deleted conversation.
+func (r *Recorder) PruneConversation(conversationID string) {
+	if r == nil || conversationID == "" {
+		return
+	}
+	prefix := "s:" + conversationID + "\x00"
+	r.cacheMu.Lock()
+	delete(r.convSession, conversationID)
+	for k := range r.lastDigest {
+		if strings.HasPrefix(k, prefix) {
+			delete(r.lastDigest, k)
+		}
+	}
+	r.cacheMu.Unlock()
+}
+
+func stepsDigest(steps []StepSnapshot) string {
+	h := sha256.New()
+	for _, s := range steps {
+		_, _ = h.Write([]byte(s.ID))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(strings.TrimSpace(s.Text)))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(s.Status))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(s.OwnerID))
+		_, _ = h.Write([]byte{'\n'})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // WithClock overrides the clock used for RecordedAt timestamps (used in tests).
@@ -175,6 +218,19 @@ func (r *Recorder) RecordSessionPlanPending(
 	}
 	turnKey := turnKeyFor(providerTurnID, plan.SpansTurns)
 	steps := sessionSnapshots(plan.Steps)
+	cacheKey := "s:" + conversationID + "\x00" + turnKey
+	digest := stepsDigest(steps)
+
+	// Inside a projection transaction that might roll back, skip the in-memory shortcut
+	// only if we aren't already certain the digest is committed; if already committed
+	// with the same digest, we can safely skip hitting SQLite at all.
+	r.cacheMu.Lock()
+	if r.lastDigest[cacheKey] == digest {
+		r.cacheMu.Unlock()
+		return "", false, nil
+	}
+	r.cacheMu.Unlock()
+
 	raw, err := encodePlan(plan.Explanation, steps)
 	if err != nil {
 		return "", false, err
@@ -198,11 +254,25 @@ func (r *Recorder) RecordSessionPlanPending(
 	if err != nil {
 		return "", false, err
 	}
+	if !store.InProjectionTx(ctx) {
+		r.cacheMu.Lock()
+		r.lastDigest[cacheKey] = digest
+		r.cacheMu.Unlock()
+	}
 	if !recorded {
 		return "", false, nil
 	}
-	// Resolve the owning session ID; if unknown, skip emitting an unusable planId.
+	// Resolve the owning session ID (cached); if unknown, skip emitting an unusable planId.
+	r.cacheMu.Lock()
+	cachedSID, hasCached := r.convSession[conversationID]
+	r.cacheMu.Unlock()
+	if hasCached && cachedSID != "" {
+		return SessionPlanID(domain.SessionID(cachedSID)), true, nil
+	}
 	if sid, found, err := r.store.PlanvizConversationSessionID(ctx, conversationID); err == nil && found && sid != "" {
+		r.cacheMu.Lock()
+		r.convSession[conversationID] = sid
+		r.cacheMu.Unlock()
 		return SessionPlanID(domain.SessionID(sid)), true, nil
 	}
 	return "", true, nil
@@ -218,6 +288,15 @@ func (r *Recorder) RecordCrewPlan(
 	if r == nil || r.store == nil || jobID == "" || len(steps) == 0 {
 		return false, nil
 	}
+	cacheKey := "c:" + jobID
+	digest := stepsDigest(steps)
+	r.cacheMu.Lock()
+	if r.lastDigest[cacheKey] == digest {
+		r.cacheMu.Unlock()
+		return false, nil
+	}
+	r.cacheMu.Unlock()
+
 	raw, err := encodePlan(explanation, steps)
 	if err != nil {
 		return false, err
@@ -239,6 +318,9 @@ func (r *Recorder) RecordCrewPlan(
 	if err != nil {
 		return false, err
 	}
+	r.cacheMu.Lock()
+	r.lastDigest[cacheKey] = digest
+	r.cacheMu.Unlock()
 	if recorded && r.notifier != nil {
 		r.notifier.Notify(CrewPlanID(jobID))
 	}

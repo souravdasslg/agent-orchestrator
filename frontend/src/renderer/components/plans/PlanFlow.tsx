@@ -2,13 +2,12 @@
 // laid out in columns by topological depth from blockedBy edges, with SVG bezier
 // connectors and graceful fallback to a plain list on cycles or missing IDs.
 
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { CornerDownRight, GitFork } from "../app-icons";
 import { useTranslation } from "react-i18next";
-import { formatStepDuration } from "../../lib/plans/plans-duration";
 import type { PlanEdge, PlanTimedStep } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
-import { PlanStepMark } from "./PlanGlyphs";
+import { LiveStepDuration, PlanStepMark } from "./PlanGlyphs";
 
 const NODE_W = 192;
 const NODE_H = 96;
@@ -23,7 +22,7 @@ export interface PlanFlowProps {
 	graphNote?: string;
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
-	nowMs: number;
+	nowMs?: number;
 }
 
 interface PositionedNode {
@@ -131,7 +130,7 @@ export function layoutTaskFlow(steps: PlanTimedStep[], edges: PlanEdge[]): {
 	return { nodes, byId, width, height, parallelCol, joinNode };
 }
 
-export function PlanFlow({
+export const PlanFlow = memo(function PlanFlow({
 	steps,
 	edges = [],
 	graphNote,
@@ -250,7 +249,6 @@ export function PlanFlow({
 
 				{layout.nodes.map((node) => {
 					const { step } = node;
-					const duration = formatStepDuration(step.startedAt, step.endedAt, nowMs);
 					const isSelected = selectedIndex === step.index;
 					return (
 						<button
@@ -268,7 +266,7 @@ export function PlanFlow({
 									<PlanStepMark status={step.status} size="sm" />
 								</span>
 								<span>#{node.id}</span>
-								{duration ? <span className="plans-num ml-auto">{duration}</span> : null}
+								<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} className="plans-num ml-auto" />
 							</div>
 							<div
 								className="mt-2 text-[13px] leading-[1.35]"
@@ -297,4 +295,4 @@ export function PlanFlow({
 			</div>
 		</div>
 	);
-}
+});

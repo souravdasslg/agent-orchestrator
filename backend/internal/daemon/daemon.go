@@ -521,7 +521,7 @@ func Run(buildVersion string) (retErr error) {
 	// observer they ask for early refreshes, so they hold a late-bound handle.
 	reviewRefresher := &scmReviewRefresher{}
 	planRecorder := planviz.NewRecorder(store, nil)
-	planSvc := planviz.NewService(store, planRecorder)
+	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster))
 	defer planSvc.Close()
 	chatSvc := chatsvc.New(chatsvc.Options{
 		PRChanged:           reviewRefresher.RequestSessionRefresh,
@@ -1525,7 +1525,7 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithPlanRecorder(planRecorder)), // Fork addition (Crew).
+		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret)), // Fork addition (Crew).
 		Plans:              planSvc,                                                                                                                                            // Fork addition (Plans).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{

@@ -447,6 +447,10 @@ export class PlansFake {
 		};
 	}
 
+	isStreamConnected(): boolean {
+		return true;
+	}
+
 	async approveCrewPlan(jobId: string): Promise<void> {
 		const id = jobId.startsWith("crew.") ? jobId : `crew.${jobId}`;
 		const plan = this.plans.get(id);

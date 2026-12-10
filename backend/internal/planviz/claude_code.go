@@ -401,6 +401,8 @@ func buildClaudeTaskPlan(
 	now time.Time,
 	budget *int,
 	tracker map[string]*taskStatusRecord,
+	cache *claudeScanCache,
+	seenTaskPaths map[string]struct{},
 	firstScan bool,
 ) (PlanDetail, bool) {
 	entries, err := os.ReadDir(dirPath)
@@ -420,21 +422,49 @@ func buildClaudeTaskPlan(
 			continue
 		}
 		fullPath := filepath.Join(dirPath, entry.Name())
+		statInfo, statErr := os.Lstat(fullPath)
+		if statErr != nil || statInfo.Mode()&os.ModeSymlink != 0 || !statInfo.Mode().IsRegular() || statInfo.Size() > MaxClaudeFileBytes {
+			continue
+		}
+		*budget--
+		if seenTaskPaths != nil {
+			seenTaskPaths[fullPath] = struct{}{}
+		}
+		if mt := statInfo.ModTime(); mt.After(newestMod) {
+			newestMod = mt
+		}
+		statKey := fileStatKey{modUnixNano: statInfo.ModTime().UTC().UnixNano(), size: statInfo.Size()}
+		if cache != nil {
+			if cached, hit := cache.tasks[fullPath]; hit && cached.key == statKey {
+				if cached.readErr {
+					readErrors++
+				} else {
+					tasks = append(tasks, cached.task)
+				}
+				continue
+			}
+		}
+
 		data, info, readAttempted, readErr := readBoundedRegularFile(fullPath)
 		if !readAttempted {
 			continue
 		}
-		*budget--
 		if info != nil && info.ModTime().After(newestMod) {
 			newestMod = info.ModTime()
 		}
 		if readErr != nil {
 			readErrors++
+			if cache != nil {
+				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+			}
 			continue
 		}
 		var task claudeTaskFile
 		if err := json.Unmarshal(data, &task); err != nil {
 			readErrors++
+			if cache != nil {
+				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+			}
 			continue
 		}
 		if strings.TrimSpace(task.ID) == "" {
@@ -442,7 +472,13 @@ func buildClaudeTaskPlan(
 		}
 		if strings.TrimSpace(task.Subject) == "" {
 			readErrors++
+			if cache != nil {
+				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+			}
 			continue
+		}
+		if cache != nil {
+			cache.tasks[fullPath] = cachedTaskEntry{key: statKey, task: task}
 		}
 		tasks = append(tasks, task)
 	}
@@ -630,10 +666,44 @@ func hasCycle(tasks []claudeTaskFile, edges []PlanEdge) bool {
 	return visited < len(tasks)
 }
 
+type fileStatKey struct {
+	modUnixNano int64
+	size        int64
+}
+
+type cachedPlanEntry struct {
+	key     fileStatKey
+	parsed  ParsedClaudePlan
+	readErr bool
+}
+
+type cachedTaskEntry struct {
+	key     fileStatKey
+	task    claudeTaskFile
+	readErr bool
+}
+
+// claudeScanCache avoids re-reading and re-parsing unchanged files across rescans
+// and caches session-id -> project-name lookups so only unknown IDs probe projects/.
+type claudeScanCache struct {
+	plans        map[string]cachedPlanEntry
+	tasks        map[string]cachedTaskEntry
+	projectNames map[string]string
+}
+
+func newClaudeScanCache() *claudeScanCache {
+	return &claudeScanCache{
+		plans:        make(map[string]cachedPlanEntry),
+		tasks:        make(map[string]cachedTaskEntry),
+		projectNames: make(map[string]string),
+	}
+}
+
 type claudePlanCandidate struct {
 	name    string
 	path    string
 	modTime time.Time
+	size    int64
 	older   bool
 }
 
@@ -672,6 +742,10 @@ func newestTaskJSONModTime(dirPath string) (time.Time, bool) {
 // filtered by modified time (24h active window) via os.Lstat before reading or counting.
 // Project names are looked up only for task lists that pass the filter.
 func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRecord, firstScan, includeOlder bool) map[string]PlanDetail {
+	return scanClaudeRootCached(root, now, tracker, nil, firstScan, includeOlder)
+}
+
+func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskStatusRecord, cache *claudeScanCache, firstScan, includeOlder bool) map[string]PlanDetail {
 	out := map[string]PlanDetail{}
 	if root == "" || !isDirNonSymlink(root) {
 		return out
@@ -679,6 +753,7 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 
 	// 1. Plan files: <root>/plans/*.md (own budget, filtered by mtime before reading/counting).
 	planBudget := MaxClaudeFilesPerScan
+	seenPlanPaths := make(map[string]struct{})
 	plansDir := filepath.Join(root, "plans")
 	if isDirNonSymlink(plansDir) {
 		if entries, err := os.ReadDir(plansDir); err == nil {
@@ -701,6 +776,7 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 					name:    entry.Name(),
 					path:    fullPath,
 					modTime: modTime,
+					size:    info.Size(),
 					older:   older,
 				})
 			}
@@ -725,18 +801,49 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 				if planBudget <= 0 {
 					break
 				}
-				data, info, readAttempted, readErr := readBoundedRegularFile(cand.path)
-				if !readAttempted {
+				if cand.size > MaxClaudeFileBytes {
 					continue
 				}
 				planBudget--
+				seenPlanPaths[cand.path] = struct{}{}
 				base := strings.TrimSuffix(cand.name, ".md")
 				planID := "cplan." + sanitizePlanSegment(base)
-				modTime := info.ModTime().UTC()
-				older := now.Sub(modTime) > ClaudeActiveWindow
+				modTime := cand.modTime
+				older := cand.older
 				displayPath := "~/.claude/plans/" + cand.name
+				statKey := fileStatKey{modUnixNano: modTime.UnixNano(), size: cand.size}
 
-				if readErr != nil {
+				var parsed ParsedClaudePlan
+				var hadReadErr bool
+				hit := false
+				if cache != nil {
+					if cached, ok := cache.plans[cand.path]; ok && cached.key == statKey {
+						parsed = cached.parsed
+						hadReadErr = cached.readErr
+						hit = true
+					}
+				}
+				if !hit {
+					data, info, readAttempted, readErr := readBoundedRegularFile(cand.path)
+					if !readAttempted {
+						continue
+					}
+					if info != nil {
+						modTime = info.ModTime().UTC()
+						older = now.Sub(modTime) > ClaudeActiveWindow
+						statKey = fileStatKey{modUnixNano: modTime.UnixNano(), size: info.Size()}
+					}
+					if readErr != nil {
+						hadReadErr = true
+					} else {
+						parsed = ParseClaudePlanMarkdown(base, string(data))
+					}
+					if cache != nil {
+						cache.plans[cand.path] = cachedPlanEntry{key: statKey, parsed: parsed, readErr: hadReadErr}
+					}
+				}
+
+				if hadReadErr {
 					out[planID] = PlanDetail{
 						PlanSummary: PlanSummary{
 							ID:        planID,
@@ -752,7 +859,6 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 					continue
 				}
 
-				parsed := ParseClaudePlanMarkdown(base, string(data))
 				state := StateIdle
 				switch {
 				case parsed.Total > 0 && parsed.Done == parsed.Total:
@@ -780,9 +886,17 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 			}
 		}
 	}
+	if cache != nil {
+		for p := range cache.plans {
+			if _, ok := seenPlanPaths[p]; !ok {
+				delete(cache.plans, p)
+			}
+		}
+	}
 
 	// 2. Task lists: <root>/tasks/<session-id>/*.json (own budget, mtime-filtered before reading/counting).
 	taskBudget := MaxClaudeFilesPerScan
+	seenTaskPaths := make(map[string]struct{})
 	tasksDir := filepath.Join(root, "tasks")
 	if isDirNonSymlink(tasksDir) {
 		if sessionDirs, err := os.ReadDir(tasksDir); err == nil {
@@ -824,12 +938,28 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 				return strings.Compare(a.sessionID, b.sessionID)
 			})
 
-			// Look up project names ONLY for task lists that passed the filter.
-			passingIDs := make([]string, 0, len(taskDirs))
+			// Look up project names ONLY for task lists not already cached.
+			var unknownIDs []string
+			projectNames := make(map[string]string, len(taskDirs))
 			for _, td := range taskDirs {
-				passingIDs = append(passingIDs, td.sessionID)
+				if cache != nil {
+					if name, known := cache.projectNames[td.sessionID]; known {
+						projectNames[td.sessionID] = name
+						continue
+					}
+				}
+				unknownIDs = append(unknownIDs, td.sessionID)
 			}
-			projectNames := lookupClaudeProjectNames(root, passingIDs)
+			if len(unknownIDs) > 0 {
+				resolved := lookupClaudeProjectNames(root, unknownIDs)
+				for _, id := range unknownIDs {
+					name := resolved[id]
+					projectNames[id] = name
+					if cache != nil && name != "" {
+						cache.projectNames[id] = name
+					}
+				}
+			}
 
 			for _, td := range taskDirs {
 				if taskBudget <= 0 {
@@ -842,11 +972,20 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 					now,
 					&taskBudget,
 					tracker,
+					cache,
+					seenTaskPaths,
 					firstScan,
 				)
 				if ok {
 					out[detail.ID] = detail
 				}
+			}
+		}
+	}
+	if cache != nil {
+		for p := range cache.tasks {
+			if _, ok := seenTaskPaths[p]; !ok {
+				delete(cache.tasks, p)
 			}
 		}
 	}

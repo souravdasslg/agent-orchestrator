@@ -1,18 +1,19 @@
 // Fork addition (Plans). Right 330px detail panel for the picked step or stage item.
 
 import type { TFunction } from "i18next";
+import { memo } from "react";
 import { Clapperboard, Columns3, MessageSquare, Users } from "../app-icons";
 import { useTranslation } from "react-i18next";
 import type { PlansNavTarget } from "../../../shared/plans-window";
-import { formatClockHHMM, formatClockHHMMSS, formatStepDuration } from "../../lib/plans/plans-duration";
+import { formatClockHHMM, formatClockHHMMSS } from "../../lib/plans/plans-duration";
 import type { PlanDetail as PlanDetailModel, PlanRevisionSummary, PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
-import { PlanFace, PlanPenIcon } from "./PlanGlyphs";
+import { LiveStepDuration, PlanFace, PlanPenIcon } from "./PlanGlyphs";
 
 export interface PlanDetailProps {
 	plan: PlanDetailModel;
 	selectedStep?: PlanTimedStep | null;
 	selectedStageItem?: PlanStageItem | null;
-	nowMs: number;
+	nowMs?: number;
 	onOpenTarget?: (target: PlansNavTarget) => void;
 }
 
@@ -55,7 +56,7 @@ function revisionDescription(rev: PlanRevisionSummary, idx: number, t: TFunction
 	return <span>{t("plans.detail.revUpdated")}</span>;
 }
 
-export function PlanDetail({
+export const PlanDetail = memo(function PlanDetail({
 	plan,
 	selectedStep,
 	selectedStageItem,
@@ -99,7 +100,6 @@ export function PlanDetail({
 
 	const step = selectedStep ?? plan.steps?.find((s) => s.status === "in_progress") ?? plan.steps?.[0] ?? null;
 	const activeTotal = plan.total || (plan.steps?.filter((s) => !s.dropped).length ?? 0);
-	const duration = step ? formatStepDuration(step.startedAt, step.endedAt, nowMs) : "";
 
 	return (
 		<aside className="plans-detail" data-testid="plan-detail">
@@ -148,11 +148,11 @@ export function PlanDetail({
 							</>
 						) : null}
 
-						{duration ? (
+						{step.startedAt ? (
 							<>
 								<dt>{step.status === "in_progress" ? t("plans.detail.runningFor") : t("plans.detail.duration")}</dt>
 								<dd style={step.status === "in_progress" ? { color: "var(--plans-working-text)" } : undefined}>
-									{duration}
+									<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} />
 								</dd>
 							</>
 						) : null}
@@ -271,4 +271,4 @@ export function PlanDetail({
 			) : null}
 		</aside>
 	);
-}
+});

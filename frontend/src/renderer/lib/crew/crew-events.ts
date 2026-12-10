@@ -3,7 +3,6 @@
 // tight 1.5s polling.
 
 import type { QueryClient } from "@tanstack/react-query";
-import { planDetailKey, planIdFor, PLANS_QUERY_ROOT } from "../plans/plans-keys";
 
 export const CREW_EVENT_TYPE = "crew_updated";
 
@@ -23,7 +22,6 @@ type CrewEventFrame = {
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
 export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
-	void queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT });
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */
@@ -60,8 +58,6 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 		}
 		if (jobId) {
 			void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "room", jobId] });
-			void queryClient.invalidateQueries({ queryKey: [...PLANS_QUERY_ROOT, "list"] });
-			void queryClient.invalidateQueries({ queryKey: planDetailKey(planIdFor("crew", jobId)) });
 		}
 	} catch {
 		invalidateAllCrewCaches(queryClient);

@@ -7,12 +7,15 @@ import (
 	"unicode"
 )
 
-// StepsEqual reports whether two step snapshots have the same trimmed texts and statuses.
+// StepsEqual reports whether two step snapshots have the same IDs, trimmed texts, statuses, and owners.
 func StepsEqual(a, b []StepSnapshot) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
+		if a[i].ID != b[i].ID {
+			return false
+		}
 		if strings.TrimSpace(a[i].Text) != strings.TrimSpace(b[i].Text) {
 			return false
 		}
@@ -27,6 +30,7 @@ func StepsEqual(a, b []StepSnapshot) bool {
 }
 
 type trackedStep struct {
+	id                string
 	text              string
 	status            StepStatus
 	worked            bool
@@ -161,6 +165,10 @@ var stopWords = map[string]struct{}{
 	"the": {}, "and": {}, "for": {}, "from": {}, "with": {},
 	"into": {}, "that": {}, "this": {}, "each": {}, "every": {},
 	"all": {}, "are": {}, "was": {}, "will": {}, "then": {},
+	"add": {}, "fix": {}, "run": {}, "set": {}, "get": {},
+	"use": {}, "new": {}, "try": {}, "make": {}, "check": {},
+	"update": {}, "write": {}, "build": {}, "read": {}, "create": {},
+	"remove": {}, "delete": {}, "move": {}, "clean": {},
 }
 
 func contentWords(s string) map[string]struct{} {
@@ -229,6 +237,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 		planHasStarted = false
 		for i, snap := range rev.Steps {
 			st := &trackedStep{
+				id:              snap.ID,
 				text:            strings.TrimSpace(snap.Text),
 				status:          StepPending,
 				addedAtRevision: revNum,
@@ -264,15 +273,48 @@ func StepTimes(revs []Revision) StepTimesResult {
 		prev := active
 		prevMatched := make([]bool, len(prev))
 		currMatched := make([]*trackedStep, len(rev.Steps))
-		textMatches := 0
+		directMatches := 0
 
-		// Pass 1: exact text match (trimmed, case preserved), preferring closest position.
+		// Pass 0: match by stable step ID first (used by crew tasks so renames keep timing).
 		for j, snap := range rev.Steps {
+			if snap.ID == "" {
+				continue
+			}
+			for i, p := range prev {
+				if prevMatched[i] || p.id == "" || p.id != snap.ID {
+					continue
+				}
+				prevMatched[i] = true
+				currMatched[j] = p
+				directMatches++
+				break
+			}
+			if currMatched[j] != nil {
+				continue
+			}
+			for dIdx, d := range dropped {
+				if d.id == "" || d.id != snap.ID {
+					continue
+				}
+				d.dropped = false
+				d.droppedAtRevision = 0
+				currMatched[j] = d
+				dropped = append(dropped[:dIdx], dropped[dIdx+1:]...)
+				directMatches++
+				break
+			}
+		}
+
+		// Pass 1: exact text match (trimmed, case preserved) for steps without stable IDs.
+		for j, snap := range rev.Steps {
+			if currMatched[j] != nil || snap.ID != "" {
+				continue
+			}
 			trimmed := strings.TrimSpace(snap.Text)
 			bestIdx := -1
 			bestDist := math.MaxInt
 			for i, p := range prev {
-				if prevMatched[i] || p.text != trimmed {
+				if prevMatched[i] || p.id != "" || p.text != trimmed {
 					continue
 				}
 				dist := i - j
@@ -287,39 +329,39 @@ func StepTimes(revs []Revision) StepTimesResult {
 			if bestIdx >= 0 {
 				prevMatched[bestIdx] = true
 				currMatched[j] = prev[bestIdx]
-				textMatches++
+				directMatches++
 			}
 		}
 
-		// Pass 1b: revive a previously dropped step if its exact text reappears.
+		// Pass 1b: revive a previously dropped ID-less step if its exact text reappears.
 		for j, snap := range rev.Steps {
-			if currMatched[j] != nil {
+			if currMatched[j] != nil || snap.ID != "" {
 				continue
 			}
 			trimmed := strings.TrimSpace(snap.Text)
 			for dIdx, d := range dropped {
-				if d.text != trimmed {
+				if d.id != "" || d.text != trimmed {
 					continue
 				}
 				d.dropped = false
 				d.droppedAtRevision = 0
 				currMatched[j] = d
 				dropped = append(dropped[:dIdx], dropped[dIdx+1:]...)
-				textMatches++
+				directMatches++
 				break
 			}
 		}
 
-		// When no step of the new list matches the old list by text, start a fresh list:
+		// When no step of the new list matches the old list by ID or text, start a fresh list:
 		// no dropped rows from the old list, and the strip starts at the new list.
-		if len(prev) > 0 && len(rev.Steps) > 0 && textMatches == 0 {
+		if len(prev) > 0 && len(rev.Steps) > 0 && directMatches == 0 {
 			initList(rev, revNum)
 			continue
 		}
 
-		// Pass 2: match reworded steps at the same position inside this list's rewrites.
+		// Pass 2: match reworded ID-less steps at the same position inside this list's rewrites.
 		for j, snap := range rev.Steps {
-			if currMatched[j] != nil || j >= len(prev) || prevMatched[j] {
+			if currMatched[j] != nil || snap.ID != "" || j >= len(prev) || prevMatched[j] || prev[j].id != "" {
 				continue
 			}
 			if isRewording(prev[j], snap) {
@@ -338,6 +380,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 			st := currMatched[j]
 			if st == nil {
 				st = &trackedStep{
+					id:              snap.ID,
 					text:            strings.TrimSpace(snap.Text),
 					status:          StepPending,
 					addedAtRevision: revNum,
@@ -395,6 +438,7 @@ func StepTimes(revs []Revision) StepTimesResult {
 	appendStep := func(st *trackedStep) {
 		out = append(out, TimedStep{
 			Index:             len(out) + 1,
+			TaskID:            st.id,
 			Text:              st.text,
 			Status:            st.status,
 			Worked:            st.worked,

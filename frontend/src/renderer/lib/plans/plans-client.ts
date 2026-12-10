@@ -21,9 +21,10 @@ import type {
 } from "./plans-types";
 
 export interface PlansClient {
-	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope }): Promise<PlanSummary[]>;
-	get(planId: string): Promise<PlanDetail>;
+	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope; signal?: AbortSignal }): Promise<PlanSummary[]>;
+	get(planId: string, opts?: { signal?: AbortSignal }): Promise<PlanDetail>;
 	subscribe(listener: (ev: PlanChangeEvent) => void, opts?: { source?: PlanSourceScope }): () => void;
+	isStreamConnected?(): boolean;
 }
 
 export function plansEngineFor(opts: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
@@ -70,15 +71,17 @@ export const daemonPlansClient: PlansClient = {
 					...(opts?.source ? { source: opts.source } : {}),
 				},
 			},
+			signal: opts?.signal,
 		});
 		if (error || !data) {
 			throw apiErrorException(error);
 		}
 		return (data.plans ?? []).map(mapSummary);
 	},
-	async get(planId) {
+	async get(planId, opts) {
 		const { data, error } = await apiClient.GET("/api/v1/plans/{planId}", {
 			params: { path: { planId } },
+			signal: opts?.signal,
 		});
 		if (error || !data) {
 			throw apiErrorException(error);
@@ -87,6 +90,9 @@ export const daemonPlansClient: PlansClient = {
 	},
 	subscribe(listener, opts) {
 		return sharedPlansEventStream.subscribe(listener, opts);
+	},
+	isStreamConnected() {
+		return sharedPlansEventStream.isConnected();
 	},
 };
 

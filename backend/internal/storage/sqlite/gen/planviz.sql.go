@@ -12,153 +12,6 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
 
-const countPlanvizCrewRevisions = `-- name: CountPlanvizCrewRevisions :one
-SELECT COUNT(*)
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-`
-
-func (q *Queries) CountPlanvizCrewRevisions(ctx context.Context, crewJobID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPlanvizCrewRevisions, crewJobID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countPlanvizRevisions = `-- name: CountPlanvizRevisions :one
-SELECT COUNT(*)
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-`
-
-type CountPlanvizRevisionsParams struct {
-	ConversationID string
-	ProviderTurnID string
-}
-
-func (q *Queries) CountPlanvizRevisions(ctx context.Context, arg CountPlanvizRevisionsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countPlanvizRevisions, arg.ConversationID, arg.ProviderTurnID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const cutoffPlanvizCrewRevision = `-- name: CutoffPlanvizCrewRevision :one
-SELECT revision
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-ORDER BY revision DESC
-LIMIT 1 OFFSET ?
-`
-
-type CutoffPlanvizCrewRevisionParams struct {
-	CrewJobID string
-	Offset    int64
-}
-
-func (q *Queries) CutoffPlanvizCrewRevision(ctx context.Context, arg CutoffPlanvizCrewRevisionParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, cutoffPlanvizCrewRevision, arg.CrewJobID, arg.Offset)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
-}
-
-const cutoffPlanvizRevision = `-- name: CutoffPlanvizRevision :one
-SELECT revision
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-ORDER BY revision DESC
-LIMIT 1 OFFSET ?
-`
-
-type CutoffPlanvizRevisionParams struct {
-	ConversationID string
-	ProviderTurnID string
-	Offset         int64
-}
-
-func (q *Queries) CutoffPlanvizRevision(ctx context.Context, arg CutoffPlanvizRevisionParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, cutoffPlanvizRevision, arg.ConversationID, arg.ProviderTurnID, arg.Offset)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
-}
-
-const deletePlanvizCrewMiddleRevisions = `-- name: DeletePlanvizCrewMiddleRevisions :exec
-DELETE FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-  AND revision > ? AND revision < ?
-`
-
-type DeletePlanvizCrewMiddleRevisionsParams struct {
-	CrewJobID  string
-	Revision   int64
-	Revision_2 int64
-}
-
-func (q *Queries) DeletePlanvizCrewMiddleRevisions(ctx context.Context, arg DeletePlanvizCrewMiddleRevisionsParams) error {
-	_, err := q.db.ExecContext(ctx, deletePlanvizCrewMiddleRevisions, arg.CrewJobID, arg.Revision, arg.Revision_2)
-	return err
-}
-
-const deletePlanvizMiddleRevisions = `-- name: DeletePlanvizMiddleRevisions :exec
-DELETE FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-  AND revision > ? AND revision < ?
-`
-
-type DeletePlanvizMiddleRevisionsParams struct {
-	ConversationID string
-	ProviderTurnID string
-	Revision       int64
-	Revision_2     int64
-}
-
-func (q *Queries) DeletePlanvizMiddleRevisions(ctx context.Context, arg DeletePlanvizMiddleRevisionsParams) error {
-	_, err := q.db.ExecContext(ctx, deletePlanvizMiddleRevisions,
-		arg.ConversationID,
-		arg.ProviderTurnID,
-		arg.Revision,
-		arg.Revision_2,
-	)
-	return err
-}
-
-const firstPlanvizCrewRevision = `-- name: FirstPlanvizCrewRevision :one
-SELECT revision
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-ORDER BY revision ASC
-LIMIT 1
-`
-
-func (q *Queries) FirstPlanvizCrewRevision(ctx context.Context, crewJobID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, firstPlanvizCrewRevision, crewJobID)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
-}
-
-const firstPlanvizRevision = `-- name: FirstPlanvizRevision :one
-SELECT revision
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-ORDER BY revision ASC
-LIMIT 1
-`
-
-type FirstPlanvizRevisionParams struct {
-	ConversationID string
-	ProviderTurnID string
-}
-
-func (q *Queries) FirstPlanvizRevision(ctx context.Context, arg FirstPlanvizRevisionParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, firstPlanvizRevision, arg.ConversationID, arg.ProviderTurnID)
-	var revision int64
-	err := row.Scan(&revision)
-	return revision, err
-}
-
 const insertPlanvizCrewRevision = `-- name: InsertPlanvizCrewRevision :exec
 INSERT INTO planviz_crew_revisions (crew_job_id, revision, plan_json, recorded_at)
 VALUES (?, ?, ?, ?)
@@ -487,4 +340,62 @@ func (q *Queries) PlanvizConversationSessionID(ctx context.Context, id string) (
 	var session_id *domain.SessionID
 	err := row.Scan(&session_id)
 	return session_id, err
+}
+
+const prunePlanvizCrewRevisions = `-- name: PrunePlanvizCrewRevisions :exec
+DELETE FROM planviz_crew_revisions
+WHERE planviz_crew_revisions.crew_job_id = ?1
+  AND planviz_crew_revisions.revision > (
+      SELECT MIN(r1.revision)
+      FROM planviz_crew_revisions r1
+      WHERE r1.crew_job_id = ?1
+  )
+  AND planviz_crew_revisions.revision NOT IN (
+      SELECT r2.revision
+      FROM planviz_crew_revisions r2
+      WHERE r2.crew_job_id = ?1
+      ORDER BY r2.revision DESC
+      LIMIT ?2
+  )
+`
+
+type PrunePlanvizCrewRevisionsParams struct {
+	CrewJobID string
+	KeepTail  int64
+}
+
+func (q *Queries) PrunePlanvizCrewRevisions(ctx context.Context, arg PrunePlanvizCrewRevisionsParams) error {
+	_, err := q.db.ExecContext(ctx, prunePlanvizCrewRevisions, arg.CrewJobID, arg.KeepTail)
+	return err
+}
+
+const prunePlanvizRevisions = `-- name: PrunePlanvizRevisions :exec
+DELETE FROM planviz_revisions
+WHERE planviz_revisions.conversation_id = ?1
+  AND planviz_revisions.provider_turn_id = ?2
+  AND planviz_revisions.revision > (
+      SELECT MIN(r1.revision)
+      FROM planviz_revisions r1
+      WHERE r1.conversation_id = ?1
+        AND r1.provider_turn_id = ?2
+  )
+  AND planviz_revisions.revision NOT IN (
+      SELECT r2.revision
+      FROM planviz_revisions r2
+      WHERE r2.conversation_id = ?1
+        AND r2.provider_turn_id = ?2
+      ORDER BY r2.revision DESC
+      LIMIT ?3
+  )
+`
+
+type PrunePlanvizRevisionsParams struct {
+	ConversationID string
+	ProviderTurnID string
+	KeepTail       int64
+}
+
+func (q *Queries) PrunePlanvizRevisions(ctx context.Context, arg PrunePlanvizRevisionsParams) error {
+	_, err := q.db.ExecContext(ctx, prunePlanvizRevisions, arg.ConversationID, arg.ProviderTurnID, arg.KeepTail)
+	return err
 }

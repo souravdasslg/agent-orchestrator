@@ -23,29 +23,24 @@ FROM conversations
 WHERE id = ?
 LIMIT 1;
 
--- name: CountPlanvizRevisions :one
-SELECT COUNT(*)
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?;
-
--- name: FirstPlanvizRevision :one
-SELECT revision
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-ORDER BY revision ASC
-LIMIT 1;
-
--- name: CutoffPlanvizRevision :one
-SELECT revision
-FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-ORDER BY revision DESC
-LIMIT 1 OFFSET ?;
-
--- name: DeletePlanvizMiddleRevisions :exec
+-- name: PrunePlanvizRevisions :exec
 DELETE FROM planviz_revisions
-WHERE conversation_id = ? AND provider_turn_id = ?
-  AND revision > ? AND revision < ?;
+WHERE planviz_revisions.conversation_id = sqlc.arg(conversation_id)
+  AND planviz_revisions.provider_turn_id = sqlc.arg(provider_turn_id)
+  AND planviz_revisions.revision > (
+      SELECT MIN(r1.revision)
+      FROM planviz_revisions r1
+      WHERE r1.conversation_id = sqlc.arg(conversation_id)
+        AND r1.provider_turn_id = sqlc.arg(provider_turn_id)
+  )
+  AND planviz_revisions.revision NOT IN (
+      SELECT r2.revision
+      FROM planviz_revisions r2
+      WHERE r2.conversation_id = sqlc.arg(conversation_id)
+        AND r2.provider_turn_id = sqlc.arg(provider_turn_id)
+      ORDER BY r2.revision DESC
+      LIMIT sqlc.arg(keep_tail)
+  );
 
 -- name: InsertPlanvizCrewRevision :exec
 INSERT INTO planviz_crew_revisions (crew_job_id, revision, plan_json, recorded_at)
@@ -64,29 +59,21 @@ WHERE crew_job_id = ?
 ORDER BY revision DESC
 LIMIT 1;
 
--- name: CountPlanvizCrewRevisions :one
-SELECT COUNT(*)
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?;
-
--- name: FirstPlanvizCrewRevision :one
-SELECT revision
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-ORDER BY revision ASC
-LIMIT 1;
-
--- name: CutoffPlanvizCrewRevision :one
-SELECT revision
-FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-ORDER BY revision DESC
-LIMIT 1 OFFSET ?;
-
--- name: DeletePlanvizCrewMiddleRevisions :exec
+-- name: PrunePlanvizCrewRevisions :exec
 DELETE FROM planviz_crew_revisions
-WHERE crew_job_id = ?
-  AND revision > ? AND revision < ?;
+WHERE planviz_crew_revisions.crew_job_id = sqlc.arg(crew_job_id)
+  AND planviz_crew_revisions.revision > (
+      SELECT MIN(r1.revision)
+      FROM planviz_crew_revisions r1
+      WHERE r1.crew_job_id = sqlc.arg(crew_job_id)
+  )
+  AND planviz_crew_revisions.revision NOT IN (
+      SELECT r2.revision
+      FROM planviz_crew_revisions r2
+      WHERE r2.crew_job_id = sqlc.arg(crew_job_id)
+      ORDER BY r2.revision DESC
+      LIMIT sqlc.arg(keep_tail)
+  );
 
 -- name: ListLatestPlanvizSessionRevisions :many
 SELECT

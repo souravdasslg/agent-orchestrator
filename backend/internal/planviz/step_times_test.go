@@ -437,3 +437,79 @@ func TestStepTimesBuiltOneStepAtATimeShowsNoNew(t *testing.T) {
 		t.Fatalf("step 3 (%q) added after work started should be marked New", res.Steps[3].Text)
 	}
 }
+
+func TestStepTimesRenamedCrewTaskWithStableIDKeepsTimes(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
+	t1 := t0.Add(90 * time.Second)
+
+	res := StepTimes([]Revision{
+		{
+			Revision:   1,
+			RecordedAt: t0,
+			Steps: []StepSnapshot{
+				{ID: "task-1", Text: "Draft schema", Status: StepInProgress, OwnerID: "builder"},
+				{ID: "task-2", Text: "Write tests", Status: StepPending, OwnerID: "qa"},
+			},
+		},
+		{
+			Revision:   2,
+			RecordedAt: t1,
+			Steps: []StepSnapshot{
+				// Completely different title, same stable task ID.
+				{ID: "task-1", Text: "Completely renamed migration work", Status: StepCompleted, OwnerID: "builder"},
+				{ID: "task-2", Text: "Write tests", Status: StepInProgress, OwnerID: "qa"},
+			},
+		},
+	})
+
+	if len(res.Steps) != 2 {
+		t.Fatalf("got %d steps, want 2 (renamed task with stable ID must not be dropped): %+v", len(res.Steps), res.Steps)
+	}
+	s0 := res.Steps[0]
+	if s0.TaskID != "task-1" || s0.Text != "Completely renamed migration work" || s0.IsNew || s0.Dropped {
+		t.Fatalf("renamed task 0 unexpected: %+v", s0)
+	}
+	if s0.StartedAt == nil || !s0.StartedAt.Equal(t0) || s0.EndedAt == nil || !s0.EndedAt.Equal(t1) {
+		t.Fatalf("renamed task 0 lost timing: (%v, %v), want (%v, %v)", s0.StartedAt, s0.EndedAt, t0, t1)
+	}
+}
+
+func TestStepTimesAddTestsVsAddDocsDoNotPair(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 14, 0, 0, 0, time.UTC)
+	t1 := t0.Add(60 * time.Second)
+
+	res := StepTimes([]Revision{
+		{
+			Revision:   1,
+			RecordedAt: t0,
+			Steps: []StepSnapshot{
+				{Text: "Build parser", Status: StepCompleted},
+				{Text: "Add tests", Status: StepPending},
+			},
+		},
+		{
+			Revision:   2,
+			RecordedAt: t1,
+			Steps: []StepSnapshot{
+				{Text: "Build parser", Status: StepCompleted},
+				{Text: "Add docs", Status: StepPending},
+			},
+		},
+	})
+
+	if len(res.Steps) != 3 {
+		t.Fatalf("Add tests vs Add docs must not pair up as a rewording; got %d steps: %+v", len(res.Steps), res.Steps)
+	}
+	var sawNewDocs, sawDroppedTests bool
+	for _, s := range res.Steps {
+		if s.Text == "Add docs" && s.IsNew {
+			sawNewDocs = true
+		}
+		if s.Text == "Add tests" && s.Dropped {
+			sawDroppedTests = true
+		}
+	}
+	if !sawNewDocs || !sawDroppedTests {
+		t.Fatalf("expected Add docs (New) + Add tests (Dropped), got %+v", res.Steps)
+	}
+}

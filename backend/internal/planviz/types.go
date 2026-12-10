@@ -41,6 +41,7 @@ const (
 
 // StepSnapshot is one step recorded inside a revision.
 type StepSnapshot struct {
+	ID         string     `json:"id,omitempty"`
 	Text       string     `json:"text"`
 	Status     StepStatus `json:"status"`
 	Worked     bool       `json:"worked,omitempty"`

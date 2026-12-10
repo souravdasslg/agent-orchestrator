@@ -8,7 +8,6 @@ CREATE TABLE planviz_revisions (
     recorded_at      TEXT    NOT NULL,
     PRIMARY KEY (conversation_id, provider_turn_id, revision)
 );
-CREATE INDEX idx_planviz_revisions_conv_recorded ON planviz_revisions (conversation_id, recorded_at DESC);
 
 CREATE TABLE planviz_crew_revisions (
     crew_job_id  TEXT    NOT NULL REFERENCES crew_jobs(id) ON DELETE CASCADE,
@@ -20,5 +19,4 @@ CREATE TABLE planviz_crew_revisions (
 
 -- +goose Down
 DROP TABLE IF EXISTS planviz_crew_revisions;
-DROP INDEX IF EXISTS idx_planviz_revisions_conv_recorded;
 DROP TABLE IF EXISTS planviz_revisions;

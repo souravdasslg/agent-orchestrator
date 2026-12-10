@@ -4,14 +4,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/cdc"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
+
+// CrewEventFeed delivers live CDC events (satisfied by *cdc.Broadcaster).
+type CrewEventFeed interface {
+	Subscribe(fn func(cdc.Event)) (unsubscribe func())
+}
 
 // ConversationSnapshotReader loads a single conversation's full snapshot for detail views.
 type ConversationSnapshotReader interface {
@@ -21,12 +29,17 @@ type ConversationSnapshotReader interface {
 // Service aggregates AO session plans, crew job plans, and Claude Code plans,
 // and streams live change notifications through Hub.
 type Service struct {
-	store     *store.Store
-	snapshots ConversationSnapshotReader
-	recorder  *Recorder
-	hub       *Hub
-	claude    *ClaudeWatcher
-	now       func() time.Time
+	store       *store.Store
+	snapshots   ConversationSnapshotReader
+	recorder    *Recorder
+	hub         *Hub
+	claude      *ClaudeWatcher
+	crewFeed    CrewEventFeed
+	now         func() time.Time
+	crewStop    func()
+	crewDone    chan struct{}
+	crewStateMu sync.Mutex
+	crewState   map[string]string
 }
 
 // ServiceOption configures optional Service settings (primarily for tests).
@@ -57,14 +70,23 @@ func WithSnapshotReader(r ConversationSnapshotReader) ServiceOption {
 	}
 }
 
+// WithCrewFeed subscribes the Plans service to CDC crew_updated events so crew
+// plan revisions and SSE notices fire automatically on every job/task/pen/seat/PR change.
+func WithCrewFeed(feed CrewEventFeed) ServiceOption {
+	return func(s *Service) {
+		s.crewFeed = feed
+	}
+}
+
 // NewService constructs a Plans service backed by store and recorder.
-// It links recorder and claude watcher changes into one SSE hub.
+// It links recorder, crew CDC updates, and claude watcher changes into one SSE hub.
 func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Service {
 	svc := &Service{
 		store:     s,
 		snapshots: s,
 		recorder:  recorder,
 		now:       func() time.Time { return time.Now().UTC() },
+		crewState: make(map[string]string),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -93,12 +115,130 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 	if svc.recorder != nil {
 		svc.recorder.SetNotifier(hub)
 	}
+	if svc.crewFeed != nil && svc.store != nil {
+		svc.startCrewSubscriber()
+	}
 	return svc
 }
 
-// Close shuts down background watchers cleanly.
+func (s *Service) startCrewSubscriber() {
+	jobCh := make(chan string, 64)
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	var stopOnce sync.Once
+
+	unsub := s.crewFeed.Subscribe(func(ev cdc.Event) {
+		if ev.Type != cdc.EventCrewUpdated {
+			return
+		}
+		var payload struct {
+			JobID string `json:"jobId"`
+		}
+		if err := json.Unmarshal(ev.Payload, &payload); err != nil || payload.JobID == "" {
+			return
+		}
+		select {
+		case jobCh <- payload.JobID:
+		default:
+		}
+	})
+
+	go func() {
+		defer close(doneCh)
+		for {
+			select {
+			case <-stopCh:
+				return
+			case jobID := <-jobCh:
+				s.handleCrewJobChanged(context.Background(), jobID)
+			}
+		}
+	}()
+
+	s.crewDone = doneCh
+	s.crewStop = func() {
+		stopOnce.Do(func() {
+			unsub()
+			close(stopCh)
+			<-doneCh
+		})
+	}
+}
+
+func crewJobVisibleSignature(job domain.CrewJob, steps []StepSnapshot) string {
+	var b strings.Builder
+	b.WriteString(string(job.Phase))
+	b.WriteByte('|')
+	b.WriteString(job.Pen)
+	b.WriteByte('|')
+	b.WriteString(job.PRURL)
+	b.WriteByte('|')
+	if job.Plan != nil {
+		b.WriteString(job.Plan.Summary)
+		if job.Plan.ApprovedAt != nil {
+			b.WriteByte('@')
+			b.WriteString(job.Plan.ApprovedAt.UTC().Format(time.RFC3339Nano))
+		}
+	}
+	for _, seat := range job.Seats {
+		fmt.Fprintf(&b, "|%s:%v", seat.MemberID, seat.Standby)
+	}
+	b.WriteByte('#')
+	b.WriteString(stepsDigest(steps))
+	return b.String()
+}
+
+func (s *Service) handleCrewJobChanged(ctx context.Context, jobID string) {
+	if s.store == nil || jobID == "" {
+		return
+	}
+	job, found, err := s.store.GetCrewJob(ctx, jobID)
+	if err != nil {
+		return
+	}
+	if !found {
+		s.crewStateMu.Lock()
+		_, existed := s.crewState[jobID]
+		delete(s.crewState, jobID)
+		s.crewStateMu.Unlock()
+		if existed && s.hub != nil {
+			s.hub.Notify(CrewPlanID(jobID))
+		}
+		return
+	}
+	members, err := s.loadCrewMembers(ctx, job.ProjectID)
+	if err != nil {
+		return
+	}
+	steps := CrewStepSnapshots(job, members)
+	explanation := ""
+	if job.Plan != nil {
+		explanation = job.Plan.Summary
+	}
+	var recorded bool
+	if s.recorder != nil && len(steps) > 0 {
+		recorded, _ = s.recorder.RecordCrewPlan(ctx, job.ID, explanation, steps)
+	}
+	sig := crewJobVisibleSignature(job, steps)
+	s.crewStateMu.Lock()
+	prevSig, seen := s.crewState[jobID]
+	changed := !seen || prevSig != sig
+	s.crewState[jobID] = sig
+	s.crewStateMu.Unlock()
+	if changed && !recorded && s.hub != nil {
+		s.hub.Notify(CrewPlanID(jobID))
+	}
+}
+
+// Close shuts down background watchers and CDC subscribers cleanly.
 func (s *Service) Close() {
-	if s != nil && s.claude != nil {
+	if s == nil {
+		return
+	}
+	if s.crewStop != nil {
+		s.crewStop()
+	}
+	if s.claude != nil {
 		s.claude.Stop()
 	}
 }

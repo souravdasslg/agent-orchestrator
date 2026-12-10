@@ -1,7 +1,6 @@
 package planviz
 
 import (
-	"context"
 	"slices"
 	"strings"
 	"time"
@@ -40,6 +39,7 @@ func CrewStepSnapshots(job domain.CrewJob, members []domain.CrewMember) []StepSn
 		out := make([]StepSnapshot, 0, len(tasks))
 		for _, t := range tasks {
 			snap := StepSnapshot{
+				ID:     t.ID,
 				Text:   t.Title,
 				Status: crewTaskStatus(t.State),
 			}
@@ -67,24 +67,6 @@ func CrewStepSnapshots(job domain.CrewJob, members []domain.CrewMember) []StepSn
 		return out
 	}
 	return nil
-}
-
-// RecordCrewJobPlan implements crew.CrewPlanRecorder on Recorder.
-func (r *Recorder) RecordCrewJobPlan(ctx context.Context, job domain.CrewJob, members []domain.CrewMember) {
-	if r == nil {
-		return
-	}
-	steps := CrewStepSnapshots(job, members)
-	explanation := ""
-	if job.Plan != nil {
-		explanation = job.Plan.Summary
-	}
-	recorded, _ := r.RecordCrewPlan(ctx, job.ID, explanation, steps)
-	// Phase transitions (e.g. awaiting_approval -> running) also notify subscribers
-	// even when the step list itself did not change.
-	if !recorded && r.notifier != nil && job.ID != "" {
-		r.notifier.Notify(CrewPlanID(job.ID))
-	}
 }
 
 // BuildCrewPlan assembles a full PlanDetail for a crew job from its durable state,

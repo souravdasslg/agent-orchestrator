@@ -9,13 +9,14 @@ import { Button } from "../ui/button";
 import type { PlansNavTarget } from "../../../shared/plans-window";
 import { useApproveCrewPlan } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
-import { formatClockHHMM, formatPlanDurationMs, formatShortAge, planElapsedMs } from "../../lib/plans/plans-duration";
+import { useClockNowMs } from "../../lib/format-time";
+import { formatClockHHMM, formatShortAge } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { dismissHoverCards } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
 import { PlanDetail } from "./PlanDetail";
 import { PlanFlow } from "./PlanFlow";
-import { PlanFaces, PlanSourcePill, planDisplayTitle, useVisibleNowMs } from "./PlanGlyphs";
+import { LivePlanElapsed, PlanFaces, PlanSourcePill, planDisplayTitle } from "./PlanGlyphs";
 import { PlanLanes } from "./PlanLanes";
 import { PlanList } from "./PlanList";
 import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanner } from "./PlanStates";
@@ -102,11 +103,9 @@ export function PlansPage({
 		}
 	}, [initialPlanId]);
 
-	const hasActiveRunning = useMemo(
-		() => Boolean(detail?.steps?.some((s) => s.status === "in_progress")) || plans.some((p) => p.state === "running"),
-		[detail, plans],
-	);
-	const nowMs = useVisibleNowMs(hasActiveRunning);
+	// Minute-level clock for list ages and "Revised Xm ago"; live 1s ticks are
+	// isolated inside memoized LiveStepDuration / LivePlanElapsed / PlanTimeStrip leaves.
+	const listNowMs = useClockNowMs(plans.length > 0, 60_000);
 	const approveMutation = useApproveCrewPlan();
 
 	const activePlans = plans.filter((p) => !p.older);
@@ -136,8 +135,6 @@ export function PlansPage({
 		setSelectedStepIdx(null);
 		setSelectedStageItem(null);
 	};
-
-	const totalElapsedMs = useMemo(() => planElapsedMs(detail?.steps, nowMs), [detail?.steps, nowMs]);
 
 	const showDetailPanel = Boolean(
 		detail &&
@@ -229,7 +226,7 @@ export function PlansPage({
 					onSelect={handleSelectPlan}
 					showOlder={showOlder}
 					onToggleOlder={() => setShowOlder((v) => !v)}
-					nowMs={nowMs}
+					nowMs={listNowMs}
 				/>
 
 				<div className="plans-canvas" data-testid="plans-canvas">
@@ -265,12 +262,7 @@ export function PlansPage({
 													<span>{t("plans.meta.runningParallel", { count: parallelRunningCount })}</span>
 												</>
 											) : null}
-											{totalElapsedMs > 0 ? (
-												<>
-													<span>·</span>
-													<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
-												</>
-											) : null}
+											<LivePlanElapsed steps={detail.steps} prefix=" · " />
 										</>
 									) : (
 										<>
@@ -281,12 +273,7 @@ export function PlansPage({
 													<span>{t("plans.meta.doneOfTotal", { done: detail.done, total: detail.total })}</span>
 												</>
 											) : null}
-											{totalElapsedMs > 0 ? (
-												<>
-													<span>·</span>
-													<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
-												</>
-											) : null}
+											<LivePlanElapsed steps={detail.steps} prefix=" · " />
 											{detail.source === "crew" && detail.approvedAt ? (
 												<>
 													<span>·</span>
@@ -300,7 +287,7 @@ export function PlansPage({
 											) : detail.updatedAt ? (
 												<>
 													<span>·</span>
-													<span>{t("plans.meta.revisedAgo", { age: formatShortAge(detail.updatedAt, nowMs) })}</span>
+													<span>{t("plans.meta.revisedAgo", { age: formatShortAge(detail.updatedAt, listNowMs) })}</span>
 												</>
 											) : null}
 										</>
@@ -325,7 +312,6 @@ export function PlansPage({
 									onSelectStep={(s) =>
 										setSelectedStepIdx((prev) => (prev === s.index ? null : s.index))
 									}
-									nowMs={nowMs}
 								/>
 							) : (
 								<>
@@ -370,7 +356,6 @@ export function PlansPage({
 												<PlanTimeStrip
 													steps={detail.steps}
 													startedAt={detail.startedAt}
-													nowMs={nowMs}
 												/>
 											) : null}
 
@@ -380,7 +365,6 @@ export function PlansPage({
 													handoffs={detail.handoffs}
 													selectedIndex={selectedStep?.index ?? null}
 													onSelectStep={(s) => setSelectedStepIdx(s.index)}
-													nowMs={nowMs}
 												/>
 											) : null}
 										</>
@@ -396,7 +380,6 @@ export function PlansPage({
 						plan={detail}
 						selectedStep={selectedStep}
 						selectedStageItem={selectedStageItem}
-						nowMs={nowMs}
 						onOpenTarget={onOpenTarget}
 					/>
 				) : null}

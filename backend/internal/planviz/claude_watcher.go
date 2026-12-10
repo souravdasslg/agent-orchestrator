@@ -39,6 +39,7 @@ type ClaudeWatcher struct {
 	doneCh      chan struct{}
 	plans        map[string]PlanDetail
 	tracker      map[string]*taskStatusRecord
+	scanCache    *claudeScanCache
 	watchedDirs  map[string]struct{}
 	scannedOnce  bool
 	includeOlder bool
@@ -83,6 +84,7 @@ func NewClaudeWatcher(root string, enabled bool, onChange func(planIDs []string)
 		onChange:    onChange,
 		plans:       map[string]PlanDetail{},
 		tracker:     map[string]*taskStatusRecord{},
+		scanCache:   newClaudeScanCache(),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -276,7 +278,7 @@ func (w *ClaudeWatcher) rescanOnce() {
 	trackerCopy := cloneTaskTracker(w.tracker)
 	w.mu.Unlock()
 
-	next := ScanClaudeRoot(w.root, now, trackerCopy, first, includeOlder)
+	next := scanClaudeRootCached(w.root, now, trackerCopy, w.scanCache, first, includeOlder)
 
 	// Prune task status records whose task list no longer exists in the scan.
 	liveSessions := make(map[string]struct{})
@@ -363,9 +365,12 @@ func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 		select {
 		case <-stopCh:
 			return
-		case _, ok := <-fsEvents:
+		case ev, ok := <-fsEvents:
 			if !ok {
 				fsEvents = nil
+				continue
+			}
+			if !w.isRelevantEventPath(ev.Name) {
 				continue
 			}
 			resetDebounce()
@@ -395,6 +400,18 @@ func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 			w.mu.Unlock()
 		}
 	}
+}
+
+func (w *ClaudeWatcher) isRelevantEventPath(p string) bool {
+	if p == "" {
+		return false
+	}
+	rel, err := filepath.Rel(w.root, filepath.Clean(p))
+	if err != nil {
+		return false
+	}
+	rel = filepath.ToSlash(rel)
+	return rel == "plans" || strings.HasPrefix(rel, "plans/") || rel == "tasks" || strings.HasPrefix(rel, "tasks/")
 }
 
 func (w *ClaudeWatcher) syncWatches(fsw *fsnotify.Watcher) {

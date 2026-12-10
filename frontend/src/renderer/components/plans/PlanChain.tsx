@@ -1,22 +1,22 @@
 // Fork addition (Plans). Vertical step chain with status markers, connectors,
 // crew owner faces & handoff lines, New/dropped badges, and selection state.
 
-import { Fragment } from "react";
+import { Fragment, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { formatClockHHMM, formatStepDuration } from "../../lib/plans/plans-duration";
+import { formatClockHHMM } from "../../lib/plans/plans-duration";
 import type { PlanHandoff, PlanTimedStep } from "../../lib/plans/plans-types";
-import { PlanFace, PlanPenIcon, PlanStepMark } from "./PlanGlyphs";
+import { LiveStepDuration, PlanFace, PlanPenIcon, PlanStepMark } from "./PlanGlyphs";
 
 export interface PlanChainProps {
 	steps: PlanTimedStep[];
 	handoffs?: PlanHandoff[];
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
-	nowMs: number;
+	nowMs?: number;
 	compact?: boolean;
 }
 
-export function PlanChain({
+export const PlanChain = memo(function PlanChain({
 	steps,
 	handoffs,
 	selectedIndex,
@@ -26,23 +26,19 @@ export function PlanChain({
 }: PlanChainProps) {
 	const { t } = useTranslation();
 
-	const handoffAfter = new Map<number, PlanHandoff>();
-	for (const h of handoffs ?? []) {
-		handoffAfter.set(h.afterStepIndex, h);
-	}
+	const handoffAfter = useMemo(() => {
+		const map = new Map<number, PlanHandoff>();
+		for (const h of handoffs ?? []) {
+			map.set(h.afterStepIndex, h);
+		}
+		return map;
+	}, [handoffs]);
 
 	return (
 		<div className="plans-chain" data-compact={compact ? "true" : undefined} data-testid="plan-chain">
 			{steps.map((step, idx) => {
 				const isLast = idx === steps.length - 1;
 				const isSelected = selectedIndex === step.index;
-				const duration = formatStepDuration(step.startedAt, step.endedAt, nowMs);
-				const timeDisplay =
-					step.status === "in_progress" && duration
-						? t("plans.step.now", { duration })
-						: step.status === "completed"
-							? duration
-							: "";
 				const handoff = !compact ? handoffAfter.get(step.index) : undefined;
 				const connKind =
 					step.status === "in_progress"
@@ -85,7 +81,18 @@ export function PlanChain({
 									</span>
 								) : null}
 							</span>
-							<span className="plans-node-tm">{timeDisplay}</span>
+							<span className="plans-node-tm">
+								{step.status === "in_progress" ? (
+									<LiveStepDuration
+										startedAt={step.startedAt}
+										endedAt={step.endedAt}
+										nowMs={nowMs}
+										format={(d) => t("plans.step.now", { duration: d })}
+									/>
+								) : step.status === "completed" ? (
+									<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} />
+								) : null}
+							</span>
 						</button>
 
 						{!isLast ? (
@@ -115,4 +122,4 @@ export function PlanChain({
 			})}
 		</div>
 	);
-}
+});
