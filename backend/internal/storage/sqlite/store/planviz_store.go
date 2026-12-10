@@ -1,0 +1,231 @@
+// Fork addition (Plans): revision history storage for AO session plans and crew job plans.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
+)
+
+// PlanvizRevisionRow is one stored plan snapshot with its revision number and timestamp.
+type PlanvizRevisionRow struct {
+	Revision   int
+	PlanJSON   string
+	RecordedAt time.Time
+}
+
+func parsePlanvizTime(raw string) time.Time {
+	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return t
+	}
+	if t, err := time.Parse(time.RFC3339, raw); err == nil {
+		return t
+	}
+	return time.Time{}
+}
+
+// AppendPlanvizRevision records a new revision for a conversation turn when isSame
+// reports that the plan changed since the latest stored revision. When the revision
+// count exceeds maxRevisions (>= 2), oldest middle revisions are pruned while the
+// first and trailing revisions are preserved.
+func (s *Store) AppendPlanvizRevision(
+	ctx context.Context,
+	conversationID, providerTurnID, planJSON string,
+	recordedAt time.Time,
+	maxRevisions int,
+	isSame func(prevJSON string) bool,
+) (int, bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	var revNum int
+	var recorded bool
+	err := s.inTx(ctx, "append planviz revision", func(q *gen.Queries) error {
+		latest, err := q.LatestPlanvizRevision(ctx, gen.LatestPlanvizRevisionParams{
+			ConversationID: conversationID,
+			ProviderTurnID: providerTurnID,
+		})
+		switch {
+		case err == nil:
+			if isSame != nil && isSame(latest.PlanJson) {
+				revNum = int(latest.Revision)
+				return nil
+			}
+			revNum = int(latest.Revision) + 1
+		case errors.Is(err, sql.ErrNoRows):
+			revNum = 1
+		default:
+			return err
+		}
+
+		if err := q.InsertPlanvizRevision(ctx, gen.InsertPlanvizRevisionParams{
+			ConversationID: conversationID,
+			ProviderTurnID: providerTurnID,
+			Revision:       int64(revNum),
+			PlanJson:       planJSON,
+			RecordedAt:     recordedAt.UTC().Format(time.RFC3339Nano),
+		}); err != nil {
+			return err
+		}
+		recorded = true
+
+		if maxRevisions >= 2 {
+			count, err := q.CountPlanvizRevisions(ctx, gen.CountPlanvizRevisionsParams{
+				ConversationID: conversationID,
+				ProviderTurnID: providerTurnID,
+			})
+			if err != nil {
+				return err
+			}
+			if count > int64(maxRevisions) {
+				first, err := q.FirstPlanvizRevision(ctx, gen.FirstPlanvizRevisionParams{
+					ConversationID: conversationID,
+					ProviderTurnID: providerTurnID,
+				})
+				if err != nil {
+					return err
+				}
+				cutoff, err := q.CutoffPlanvizRevision(ctx, gen.CutoffPlanvizRevisionParams{
+					ConversationID: conversationID,
+					ProviderTurnID: providerTurnID,
+					Offset:         int64(maxRevisions - 2),
+				})
+				if err != nil {
+					return err
+				}
+				if err := q.DeletePlanvizMiddleRevisions(ctx, gen.DeletePlanvizMiddleRevisionsParams{
+					ConversationID: conversationID,
+					ProviderTurnID: providerTurnID,
+					Revision:       first,
+					Revision_2:     cutoff,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return revNum, recorded, err
+}
+
+// ListPlanvizRevisions returns all stored revisions for a conversation turn in revision order.
+func (s *Store) ListPlanvizRevisions(ctx context.Context, conversationID, providerTurnID string) ([]PlanvizRevisionRow, error) {
+	rows, err := s.qr.ListPlanvizRevisions(ctx, gen.ListPlanvizRevisionsParams{
+		ConversationID: conversationID,
+		ProviderTurnID: providerTurnID,
+	})
+	if err != nil {
+		return nil, errors.Errorf("list planviz revisions for %s/%s: %w", conversationID, providerTurnID, err)
+	}
+	out := make([]PlanvizRevisionRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlanvizRevisionRow{
+			Revision:   int(r.Revision),
+			PlanJSON:   r.PlanJson,
+			RecordedAt: parsePlanvizTime(r.RecordedAt),
+		})
+	}
+	return out, nil
+}
+
+// LatestPlanvizTurnForConversation returns the most recently recorded turn key for a conversation.
+func (s *Store) LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, bool, error) {
+	turnID, err := s.qr.LatestPlanvizTurnForConversation(ctx, conversationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, errors.Errorf("latest planviz turn for %s: %w", conversationID, err)
+	}
+	return turnID, true, nil
+}
+
+// AppendPlanvizCrewRevision records a new revision for a crew job when isSame
+// reports that the job's task snapshot changed since the latest stored revision.
+func (s *Store) AppendPlanvizCrewRevision(
+	ctx context.Context,
+	crewJobID, planJSON string,
+	recordedAt time.Time,
+	maxRevisions int,
+	isSame func(prevJSON string) bool,
+) (int, bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+
+	var revNum int
+	var recorded bool
+	err := s.inTx(ctx, "append planviz crew revision", func(q *gen.Queries) error {
+		latest, err := q.LatestPlanvizCrewRevision(ctx, crewJobID)
+		switch {
+		case err == nil:
+			if isSame != nil && isSame(latest.PlanJson) {
+				revNum = int(latest.Revision)
+				return nil
+			}
+			revNum = int(latest.Revision) + 1
+		case errors.Is(err, sql.ErrNoRows):
+			revNum = 1
+		default:
+			return err
+		}
+
+		if err := q.InsertPlanvizCrewRevision(ctx, gen.InsertPlanvizCrewRevisionParams{
+			CrewJobID:  crewJobID,
+			Revision:   int64(revNum),
+			PlanJson:   planJSON,
+			RecordedAt: recordedAt.UTC().Format(time.RFC3339Nano),
+		}); err != nil {
+			return err
+		}
+		recorded = true
+
+		if maxRevisions >= 2 {
+			count, err := q.CountPlanvizCrewRevisions(ctx, crewJobID)
+			if err != nil {
+				return err
+			}
+			if count > int64(maxRevisions) {
+				first, err := q.FirstPlanvizCrewRevision(ctx, crewJobID)
+				if err != nil {
+					return err
+				}
+				cutoff, err := q.CutoffPlanvizCrewRevision(ctx, gen.CutoffPlanvizCrewRevisionParams{
+					CrewJobID: crewJobID,
+					Offset:    int64(maxRevisions - 2),
+				})
+				if err != nil {
+					return err
+				}
+				if err := q.DeletePlanvizCrewMiddleRevisions(ctx, gen.DeletePlanvizCrewMiddleRevisionsParams{
+					CrewJobID:  crewJobID,
+					Revision:   first,
+					Revision_2: cutoff,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return revNum, recorded, err
+}
+
+// ListPlanvizCrewRevisions returns all stored revisions for a crew job in revision order.
+func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]PlanvizRevisionRow, error) {
+	rows, err := s.qr.ListPlanvizCrewRevisions(ctx, crewJobID)
+	if err != nil {
+		return nil, errors.Errorf("list planviz crew revisions for %s: %w", crewJobID, err)
+	}
+	out := make([]PlanvizRevisionRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlanvizRevisionRow{
+			Revision:   int(r.Revision),
+			PlanJSON:   r.PlanJson,
+			RecordedAt: parsePlanvizTime(r.RecordedAt),
+		})
+	}
+	return out, nil
+}

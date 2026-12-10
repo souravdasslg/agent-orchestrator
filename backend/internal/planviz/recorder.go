@@ -1,0 +1,208 @@
+package planviz
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
+)
+
+// SpanningTurnKey is the provider_turn_id key used for plans that span turns
+// (such as Claude's task list) so revisions chain continuously across turns.
+const SpanningTurnKey = "__spanning__"
+
+// RevisionStore persists and reads plan revisions.
+type RevisionStore interface {
+	AppendPlanvizRevision(
+		ctx context.Context,
+		conversationID, providerTurnID, planJSON string,
+		recordedAt time.Time,
+		maxRevisions int,
+		isSame func(prevJSON string) bool,
+	) (int, bool, error)
+	ListPlanvizRevisions(ctx context.Context, conversationID, providerTurnID string) ([]store.PlanvizRevisionRow, error)
+	LatestPlanvizTurnForConversation(ctx context.Context, conversationID string) (string, bool, error)
+	AppendPlanvizCrewRevision(
+		ctx context.Context,
+		crewJobID, planJSON string,
+		recordedAt time.Time,
+		maxRevisions int,
+		isSame func(prevJSON string) bool,
+	) (int, bool, error)
+	ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]store.PlanvizRevisionRow, error)
+}
+
+// ChangeNotifier receives plan IDs whenever a recorded plan revision changes.
+type ChangeNotifier interface {
+	Notify(planID string)
+}
+
+type storedPlanPayload struct {
+	Explanation string         `json:"explanation,omitempty"`
+	Steps       []StepSnapshot `json:"steps"`
+}
+
+// Recorder writes deduplicated plan revisions to RevisionStore and emits change notifications.
+type Recorder struct {
+	store    RevisionStore
+	notifier ChangeNotifier
+	now      func() time.Time
+	maxRevs  int
+}
+
+// NewRecorder builds a Recorder backed by store with an optional ChangeNotifier.
+func NewRecorder(s RevisionStore, notifier ChangeNotifier) *Recorder {
+	return &Recorder{
+		store:    s,
+		notifier: notifier,
+		now:      func() time.Time { return time.Now().UTC() },
+		maxRevs:  MaxRevisionsPerTurn,
+	}
+}
+
+// WithClock overrides the clock used for RecordedAt timestamps (used in tests).
+func (r *Recorder) WithClock(now func() time.Time) *Recorder {
+	if now != nil {
+		r.now = now
+	}
+	return r
+}
+
+// WithMaxRevisions overrides the per-turn revision cap (used in tests).
+func (r *Recorder) WithMaxRevisions(limit int) *Recorder {
+	if limit >= 2 {
+		r.maxRevs = limit
+	}
+	return r
+}
+
+// SetNotifier updates the change notifier once the SSE hub is constructed.
+func (r *Recorder) SetNotifier(notifier ChangeNotifier) {
+	r.notifier = notifier
+}
+
+// SessionPlanID returns the URL-safe plan identifier for an AO session.
+func SessionPlanID(sessionID domain.SessionID) string {
+	return "session." + string(sessionID)
+}
+
+// CrewPlanID returns the URL-safe plan identifier for a crew job.
+func CrewPlanID(jobID string) string {
+	return "crew." + jobID
+}
+
+// RecordSessionPlan stores a new revision when the session plan's steps changed.
+func (r *Recorder) RecordSessionPlan(
+	ctx context.Context,
+	conversationID, providerTurnID string,
+	plan domain.ConversationPlan,
+) (bool, error) {
+	if r == nil || r.store == nil || conversationID == "" || providerTurnID == "" || len(plan.Steps) == 0 {
+		return false, nil
+	}
+	turnKey := providerTurnID
+	if plan.SpansTurns {
+		turnKey = SpanningTurnKey
+	}
+
+	steps := make([]StepSnapshot, 0, len(plan.Steps))
+	for _, s := range plan.Steps {
+		steps = append(steps, StepSnapshot{
+			Text:   s.Text,
+			Status: StepStatus(s.Status),
+			Worked: s.Worked,
+		})
+	}
+	payload := storedPlanPayload{
+		Explanation: plan.Explanation,
+		Steps:       steps,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+
+	_, recorded, err := r.store.AppendPlanvizRevision(
+		ctx,
+		conversationID,
+		turnKey,
+		string(raw),
+		r.now(),
+		r.maxRevs,
+		func(prevJSON string) bool {
+			var prev storedPlanPayload
+			if json.Unmarshal([]byte(prevJSON), &prev) != nil {
+				return false
+			}
+			return StepsEqual(prev.Steps, steps)
+		},
+	)
+	if err != nil {
+		return false, err
+	}
+	if recorded && r.notifier != nil {
+		r.notifier.Notify("conv." + conversationID)
+	}
+	return recorded, nil
+}
+
+// RecordCrewPlan stores a new revision when a crew job's task snapshot changed.
+func (r *Recorder) RecordCrewPlan(
+	ctx context.Context,
+	jobID string,
+	explanation string,
+	steps []StepSnapshot,
+) (bool, error) {
+	if r == nil || r.store == nil || jobID == "" || len(steps) == 0 {
+		return false, nil
+	}
+	payload := storedPlanPayload{
+		Explanation: explanation,
+		Steps:       steps,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	_, recorded, err := r.store.AppendPlanvizCrewRevision(
+		ctx,
+		jobID,
+		string(raw),
+		r.now(),
+		r.maxRevs,
+		func(prevJSON string) bool {
+			var prev storedPlanPayload
+			if json.Unmarshal([]byte(prevJSON), &prev) != nil {
+				return false
+			}
+			return StepsEqual(prev.Steps, steps)
+		},
+	)
+	if err != nil {
+		return false, err
+	}
+	if recorded && r.notifier != nil {
+		r.notifier.Notify(CrewPlanID(jobID))
+	}
+	return recorded, nil
+}
+
+// DecodeRevisions converts raw store revision rows into planviz Revision values.
+func DecodeRevisions(rows []store.PlanvizRevisionRow) []Revision {
+	out := make([]Revision, 0, len(rows))
+	for _, row := range rows {
+		var payload storedPlanPayload
+		if json.Unmarshal([]byte(row.PlanJSON), &payload) != nil {
+			continue
+		}
+		out = append(out, Revision{
+			Revision:    row.Revision,
+			RecordedAt:  row.RecordedAt,
+			Explanation: payload.Explanation,
+			Steps:       payload.Steps,
+		})
+	}
+	return out
+}
