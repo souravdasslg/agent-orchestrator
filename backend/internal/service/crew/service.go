@@ -109,12 +109,15 @@ type Service struct {
 	store          Store
 	sessions       Sessions
 	relay          Relay
+	namer          TaskNamer
+	bgCtx          context.Context
 	prRunner       PRRunner
 	prClaimer      PRClaimer
 	approvalSecret string
 	now            func() time.Time
 	newID          func(prefix string) string
 
+	namingWG    sync.WaitGroup
 	mu          sync.Mutex
 	rateBuckets map[string]*rateBucket
 	spawnLocks  map[string]*sync.Mutex

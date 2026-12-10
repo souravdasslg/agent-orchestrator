@@ -11,6 +11,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 )
 
 // crewApprovalSecretStdinEnv is a boolean marker ("1") telling the daemon that
@@ -60,4 +61,13 @@ func readDaemonStdin(r io.Reader) (browserStdin io.Reader, crewSecret string, er
 		}
 	}
 	return browserStdin, crewSecret, nil
+}
+
+// crewTaskNamer extracts a crew.TaskNamer from the daemon's session manager
+// when the concrete implementation supports RunBackgroundTask.
+func crewTaskNamer(candidate any) crewsvc.TaskNamer {
+	if namer, ok := candidate.(crewsvc.TaskNamer); ok {
+		return namer
+	}
+	return nil
 }

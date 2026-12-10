@@ -108,10 +108,15 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		preselectedNames = append(preselectedNames, fmt.Sprintf("%s (%s)", call.Member.Name, reason))
 	}
 
+	titleSource := domain.CrewJobTitleInput
+	if s.namer != nil {
+		titleSource = domain.CrewJobTitlePending
+	}
 	job := domain.CrewJob{
 		ID:             s.newID("job"),
 		ProjectID:      projectID,
 		Title:          title,
+		TitleSource:    titleSource,
 		InputText:      text,
 		InputLinks:     links,
 		Phase:          domain.CrewJobPhasePlanning,
@@ -153,7 +158,18 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		}
 	}
 
-	return s.GetJob(ctx, projectID, job.ID)
+	created, err := s.GetJob(ctx, projectID, job.ID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	if s.namer != nil {
+		captainSessionID := created.OwnerSessionID
+		if seat, ok := created.SeatFor(domain.CrewCaptainID); ok && seat.SessionID != "" {
+			captainSessionID = seat.SessionID
+		}
+		s.startJobNaming(created.ID, text, title, captainSessionID)
+	}
+	return created, nil
 }
 
 // ListJobs returns a project's crew jobs newest first with derived live seat states.
