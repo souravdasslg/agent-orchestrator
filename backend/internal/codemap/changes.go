@@ -1,0 +1,307 @@
+// Fork addition (Map): branch diff grouping and reverse-import blast radius computation.
+package codemap
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
+)
+
+// Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
+// and computes blast radius from stored import edges.
+func (s *Service) Changes(ctx context.Context, projectID, checkout, base string) (ChangesResponse, error) {
+	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	if err != nil {
+		return ChangesResponse{}, err
+	}
+	return ComputeChanges(ctx, entry.store, entry.checkoutPath, base)
+}
+
+// ComputeChanges calculates diff groups and blast radius directly against a Store and checkout root.
+func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesResponse, error) {
+	branch, _ := readGitHead(ctx, root)
+	resolvedBase := resolveBaseRef(ctx, root, base, branch)
+	commitsAhead := countCommitsAhead(ctx, root, resolvedBase)
+
+	rawDiff := runGitNumstat(ctx, root, resolvedBase)
+
+	filesList, _ := st.ListFiles(ctx)
+	fileByPath := make(map[string]FileRecord, len(filesList))
+	for _, f := range filesList {
+		fileByPath[f.Path] = f
+	}
+	rules, _ := st.ListLayerRules(ctx)
+	invModules := discoverGoModulesFast(root)
+
+	groupAgg := map[string]*ChangesGroup{}
+	changedPkgSet := map[string]bool{}
+	changedFileSet := map[string]bool{}
+	diffFiles := make([]ChangesFile, 0, len(rawDiff))
+	totalAdded, totalDeleted := 0, 0
+
+	for _, row := range rawDiff {
+		rel := filepath.ToSlash(row.path)
+		frec, known := fileByPath[rel]
+		grp := frec.GroupID
+		pkg := frec.Pkg
+		if !known {
+			lang, _, _ := classifyFileLanguage(rel)
+			modDir := ""
+			if lang == "go" {
+				for _, m := range invModules {
+					if m == "" || strings.HasPrefix(rel, m+"/") {
+						modDir = m
+						break
+					}
+				}
+			}
+			grp, pkg = GroupIDForPath(rel, lang, modDir)
+		}
+		layer, matchedGlob, _ := MatchLayerRule(grp, rules)
+		if matchedGlob == "" {
+			layer, _, _ = MatchLayerRule(rel, rules)
+		}
+
+		totalAdded += row.added
+		totalDeleted += row.deleted
+		diffFiles = append(diffFiles, ChangesFile{
+			Path:    rel,
+			GroupID: grp,
+			Pkg:     pkg,
+			Layer:   layer,
+			Added:   row.added,
+			Deleted: row.deleted,
+			Total:   row.added + row.deleted,
+		})
+		if pkg != "" {
+			changedPkgSet[pkg] = true
+		}
+		changedFileSet[rel] = true
+		if grp != "" {
+			cg, ok := groupAgg[grp]
+			if !ok {
+				cg = &ChangesGroup{
+					GroupID: grp,
+					Label:   shortGroupLabel(grp),
+					Layer:   layer,
+				}
+				groupAgg[grp] = cg
+			}
+			cg.Files++
+			cg.Added += row.added
+			cg.Deleted += row.deleted
+			cg.Total += row.added + row.deleted
+		}
+	}
+
+	// Compute reverse-import blast radius from stored import edges.
+	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
+	pkgNodes, _ := st.ListNodes(ctx, NodeKindPackage, "", "")
+	fileNodes, _ := st.ListNodes(ctx, NodeKindFile, "", "")
+	nodeGroup := map[string]string{}
+	nodePkg := map[string]string{}
+	for _, n := range pkgNodes {
+		nodeGroup[n.ID] = n.GroupID
+		nodePkg[n.ID] = n.Pkg
+	}
+	for _, n := range fileNodes {
+		nodeGroup[n.ID] = n.GroupID
+		nodePkg[n.ID] = n.Pkg
+	}
+
+	blastPkgSet := map[string]bool{}
+	blastGroupSet := map[string]bool{}
+	for _, e := range importEdges {
+		toPkg := strings.TrimPrefix(e.ToID, "pkg:")
+		toFile := strings.TrimPrefix(e.ToID, "file:")
+		if !changedPkgSet[toPkg] && !changedFileSet[toFile] {
+			continue
+		}
+		fromPkg := nodePkg[e.FromID]
+		if fromPkg == "" {
+			fromPkg = strings.TrimPrefix(e.FromID, "pkg:")
+		}
+		fromGrp := nodeGroup[e.FromID]
+		if fromPkg != "" && !changedPkgSet[fromPkg] {
+			blastPkgSet[fromPkg] = true
+		}
+		if fromGrp != "" && groupAgg[fromGrp] == nil {
+			blastGroupSet[fromGrp] = true
+		}
+	}
+
+	changedGroups := make([]ChangesGroup, 0, len(groupAgg))
+	for _, g := range groupAgg {
+		changedGroups = append(changedGroups, *g)
+	}
+	sort.Slice(changedGroups, func(i, j int) bool {
+		if changedGroups[i].Total != changedGroups[j].Total {
+			return changedGroups[i].Total > changedGroups[j].Total
+		}
+		return changedGroups[i].GroupID < changedGroups[j].GroupID
+	})
+
+	changedPackages := sortedKeys(changedPkgSet)
+	blastPackages := sortedKeys(blastPkgSet)
+	blastGroups := sortedKeys(blastGroupSet)
+
+	// Build concrete test commands covering changed Go/TS areas.
+	var testCmds []string
+	hasGo, hasTS := false, false
+	goTestDirs := map[string]bool{}
+	for _, f := range diffFiles {
+		if strings.HasSuffix(f.Path, ".go") {
+			hasGo = true
+			if f.Pkg != "" && f.Pkg != "(root)" {
+				goTestDirs["./"+f.Pkg] = true
+			}
+		}
+		if strings.HasSuffix(f.Path, ".ts") || strings.HasSuffix(f.Path, ".tsx") {
+			hasTS = true
+		}
+	}
+	if hasGo {
+		dirs := sortedKeys(goTestDirs)
+		if len(dirs) > 6 {
+			testCmds = append(testCmds, "cd backend && go test ./internal/...")
+		} else if len(dirs) > 0 {
+			testCmds = append(testCmds, "cd backend && go test "+strings.Join(dirs, " "))
+		}
+	}
+	if hasTS {
+		testCmds = append(testCmds, "cd frontend && npm run typecheck && npx vitest run")
+	}
+
+	return ChangesResponse{
+		Branch:            branch,
+		Base:              resolvedBase,
+		CommitsAhead:      commitsAhead,
+		FilesChanged:      len(diffFiles),
+		TotalAdded:        totalAdded,
+		TotalDeleted:      totalDeleted,
+		WorktreeName:      filepath.Base(root),
+		ChangedGroups:     changedGroups,
+		BlastRadiusGroups: blastGroups,
+		BlastRadiusPkgs:   blastPackages,
+		ChangedPackages:   changedPackages,
+		Files:             diffFiles,
+		TestCommands:      testCmds,
+	}, nil
+}
+
+type numstatRow struct {
+	path    string
+	added   int
+	deleted int
+}
+
+func resolveBaseRef(ctx context.Context, root, requested, branch string) string {
+	if strings.TrimSpace(requested) != "" {
+		return strings.TrimSpace(requested)
+	}
+	// Try upstream tracking ref first, then main, master, origin/main.
+	candidates := []string{"main", "master", "origin/main", "origin/master"}
+	if upCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); true {
+		upCmd.Dir = root
+		if out, err := upCmd.Output(); err == nil {
+			if up := strings.TrimSpace(string(out)); up != "" && up != branch {
+				candidates = append([]string{up}, candidates...)
+			}
+		}
+	}
+	for _, ref := range candidates {
+		if ref == branch {
+			continue
+		}
+		cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
+		cmd.Dir = root
+		if cmd.Run() == nil {
+			return ref
+		}
+	}
+	// Fallback to HEAD~1 if available, else HEAD.
+	cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD~1")
+	cmd.Dir = root
+	if cmd.Run() == nil {
+		return "HEAD~1"
+	}
+	return "HEAD"
+}
+
+func countCommitsAhead(ctx context.Context, root, base string) int {
+	if base == "" || base == "HEAD" {
+		return 0
+	}
+	cmd := process.CommandContext(ctx, "git", "rev-list", "--count", base+"..HEAD")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	return n
+}
+
+func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
+	merged := map[string]numstatRow{}
+	parseInto := func(args ...string) {
+		cmd := process.CommandContext(ctx, "git", args...)
+		cmd.Dir = root
+		out, err := cmd.Output()
+		if err != nil {
+			return
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+			if line == "" {
+				continue
+			}
+			fields := strings.Split(line, "\t")
+			if len(fields) < 3 {
+				continue
+			}
+			add, _ := strconv.Atoi(fields[0])
+			del, _ := strconv.Atoi(fields[1])
+			p := fields[2]
+			// Handle rename format "old => new"
+			if idx := strings.Index(p, " => "); idx >= 0 {
+				p = strings.Trim(p[idx+4:], "{}")
+			}
+			cur := merged[p]
+			cur.path = p
+			cur.added += add
+			cur.deleted += del
+			merged[p] = cur
+		}
+	}
+	if base != "" && base != "HEAD" {
+		parseInto("diff", "--numstat", base+"...HEAD")
+	}
+	// Also include uncommitted working-tree changes against HEAD.
+	parseInto("diff", "--numstat", "HEAD")
+
+	out := make([]numstatRow, 0, len(merged))
+	for _, r := range merged {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].path < out[j].path })
+	return out
+}
+
+func discoverGoModulesFast(root string) []string {
+	var mods []string
+	for _, rel := range []string{"backend/go.mod", "go.mod"} {
+		if info, err := os.Stat(filepath.Join(root, rel)); err == nil && !info.IsDir() {
+			dir := filepath.ToSlash(filepath.Dir(rel))
+			if dir == "." {
+				dir = ""
+			}
+			mods = append(mods, dir)
+		}
+	}
+	return mods
+}

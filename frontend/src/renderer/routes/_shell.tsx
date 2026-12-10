@@ -49,6 +49,7 @@ import { LeaveShareDialog } from "../components/LeaveShareDialog";
 import { useFinishUnfinishedMoves } from "../lib/move-finish";
 import { useStudioWindowRequests } from "../lib/studio/studio-routes";
 import { usePlansWindowRequests } from "../lib/plans/plans-window"; // Fork addition (Plans)
+import { useMapWindowRequests } from "../lib/map/map-routes"; // Fork addition (Map)
 import { Sidebar } from "../components/Sidebar";
 import { ShellSidebar } from "../components/shell/ShellSidebar"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
@@ -442,6 +443,7 @@ function ShellLayout() {
 	useSettingsPolling();
 	useStudioWindowRequests();
 	usePlansWindowRequests(); // Fork addition (Plans)
+	useMapWindowRequests();
 	const workspaceQuery = useWorkspaceQuery();
 	const workspaces = workspaceQuery.data ?? [];
 	const { hosts: remoteHosts, listed: remoteHostsListed, settled: remoteHostsSettled, retryNow: retryRemoteHostsNow } = useRemoteHosts();

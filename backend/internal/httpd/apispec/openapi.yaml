@@ -9028,6 +9028,578 @@ paths:
       summary: Atomically replace a project's display name and config
       tags:
       - projects
+  /api/v1/projects/{id}/codemap:
+    get:
+      operationId: getCodemapOverview
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapOverviewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: 'Read the codemap overview: layers, groups, rollups, outside systems,
+        and build state'
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/changes:
+    get:
+      operationId: getCodemapChanges
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      - in: query
+        name: base
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapChangesResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read changed packages and reverse-import blast radius against a base
+        ref
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/crew/{jobId}:
+    get:
+      operationId: getCodemapCrewOverlay
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapCrewOverlayResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read a crew job's member file marks and pen timeline for the codemap
+        overlay
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/data:
+    get:
+      operationId: getCodemapData
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapDataViewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read SQL tables, sqlc queries, and store callers
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/events:
+    get:
+      operationId: streamCodemapEvents
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Stream live codemap build progress and incremental update events
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/groups/{group}:
+    get:
+      operationId: getCodemapGroup
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: path
+        name: group
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapGroupPackagesResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Read packages and files inside one codemap group
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/nodes/{node}:
+    get:
+      operationId: getCodemapNode
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: path
+        name: node
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapNodeFocusResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Focus on one codemap symbol, file, or package with callers, calls,
+        and evidence
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/rebuild:
+    post:
+      operationId: rebuildCodemap
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapOverviewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Rebuild a project checkout's codemap from scratch while keeping user
+        rules
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/rules:
+    put:
+      operationId: putCodemapRules
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodemapUpdateRulesRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapOverviewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Replace user layer override rules and recompute rollups
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/search:
+    get:
+      operationId: searchCodemap
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: limit
+        schema:
+          type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapSearchResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Search codemap tables, queries, routes, symbols, and files
+      tags:
+      - projects
+  /api/v1/projects/{id}/codemap/trace:
+    get:
+      operationId: traceCodemap
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - in: query
+        name: checkout
+        schema:
+          type: string
+      - in: query
+        name: from
+        schema:
+          type: string
+      - in: query
+        name: to
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodemapTraceResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Trace a request end to end across layers from a starting symbol, route,
+        IPC, or table
+      tags:
+      - projects
   /api/v1/projects/{id}/config:
     put:
       operationId: setProjectConfig
@@ -27876,6 +28448,851 @@ components:
       required:
       - request
       - wouldShow
+      type: object
+    CodemapBuildProgress:
+      properties:
+        done:
+          type: integer
+        phase:
+          type: string
+        total:
+          type: integer
+      required:
+      - phase
+      - done
+      - total
+      type: object
+    CodemapChangesFile:
+      properties:
+        added:
+          type: integer
+        deleted:
+          type: integer
+        groupId:
+          type: string
+        layer:
+          type: string
+        path:
+          type: string
+        pkg:
+          type: string
+        total:
+          type: integer
+      required:
+      - path
+      - groupId
+      - pkg
+      - layer
+      - added
+      - deleted
+      - total
+      type: object
+    CodemapChangesGroup:
+      properties:
+        added:
+          type: integer
+        blastRadius:
+          type: boolean
+        deleted:
+          type: integer
+        files:
+          type: integer
+        groupId:
+          type: string
+        label:
+          type: string
+        layer:
+          type: string
+        total:
+          type: integer
+      required:
+      - groupId
+      - label
+      - layer
+      - files
+      - added
+      - deleted
+      - total
+      type: object
+    CodemapChangesResponse:
+      properties:
+        base:
+          type: string
+        blastRadiusGroups:
+          items:
+            type: string
+          type: array
+        blastRadiusPackages:
+          items:
+            type: string
+          type: array
+        branch:
+          type: string
+        changedGroups:
+          items:
+            $ref: '#/components/schemas/CodemapChangesGroup'
+          type: array
+        changedPackages:
+          items:
+            type: string
+          type: array
+        commitsAhead:
+          type: integer
+        files:
+          items:
+            $ref: '#/components/schemas/CodemapChangesFile'
+          type: array
+        filesChanged:
+          type: integer
+        testCommands:
+          items:
+            type: string
+          type: array
+        totalAdded:
+          type: integer
+        totalDeleted:
+          type: integer
+        worktreeName:
+          type: string
+      required:
+      - branch
+      - base
+      - commitsAhead
+      - filesChanged
+      - totalAdded
+      - totalDeleted
+      - worktreeName
+      - changedGroups
+      - blastRadiusGroups
+      - blastRadiusPackages
+      - changedPackages
+      - files
+      - testCommands
+      type: object
+    CodemapCrewMemberMark:
+      properties:
+        activeFile:
+          type: string
+        files:
+          items:
+            type: string
+          type: array
+        groups:
+          items:
+            type: string
+          type: array
+        memberId:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        sessionId:
+          type: string
+        status:
+          type: string
+      required:
+      - memberId
+      - name
+      - role
+      - status
+      - files
+      - groups
+      type: object
+    CodemapCrewOverlayResponse:
+      properties:
+        attributed:
+          type: boolean
+        attributionNote:
+          type: string
+        branch:
+          type: string
+        durationMinutes:
+          type: integer
+        jobId:
+          type: string
+        members:
+          items:
+            $ref: '#/components/schemas/CodemapCrewMemberMark'
+          type: array
+        penMemberId:
+          type: string
+        penMemberName:
+          type: string
+        phase:
+          type: string
+        timeline:
+          items:
+            $ref: '#/components/schemas/CodemapCrewPenSegment'
+          type: array
+        title:
+          type: string
+        totalFiles:
+          type: integer
+        unattributedFiles:
+          items:
+            type: string
+          type: array
+        unattributedGroups:
+          items:
+            type: string
+          type: array
+      required:
+      - jobId
+      - title
+      - branch
+      - phase
+      - durationMinutes
+      - totalFiles
+      - attributed
+      - members
+      - timeline
+      type: object
+    CodemapCrewPenSegment:
+      properties:
+        endMin:
+          type: integer
+        files:
+          items:
+            type: string
+          type: array
+        groups:
+          items:
+            type: string
+          type: array
+        memberId:
+          type: string
+        name:
+          type: string
+        startMin:
+          type: integer
+      required:
+      - memberId
+      - name
+      - startMin
+      - endMin
+      - files
+      - groups
+      type: object
+    CodemapDataQuerySummary:
+      properties:
+        filePath:
+          type: string
+        id:
+          type: string
+        isWrite:
+          type: boolean
+        line:
+          type: integer
+        name:
+          type: string
+        storeCaller:
+          type: string
+        storeFile:
+          type: string
+        storeLine:
+          type: integer
+        table:
+          type: string
+        verb:
+          type: string
+      required:
+      - id
+      - name
+      - verb
+      - isWrite
+      - table
+      - filePath
+      - line
+      type: object
+    CodemapDataTableSummary:
+      properties:
+        addedColumns:
+          type: integer
+        columns:
+          items:
+            type: string
+          type: array
+        filePath:
+          type: string
+        id:
+          type: string
+        line:
+          type: integer
+        name:
+          type: string
+        queries:
+          items:
+            $ref: '#/components/schemas/CodemapDataQuerySummary'
+          type: array
+        readCount:
+          type: integer
+        routes:
+          items:
+            type: string
+          type: array
+        writeCount:
+          type: integer
+      required:
+      - id
+      - name
+      - filePath
+      - line
+      - columns
+      - addedColumns
+      - readCount
+      - writeCount
+      - queries
+      - routes
+      type: object
+    CodemapDataViewResponse:
+      properties:
+        tables:
+          items:
+            $ref: '#/components/schemas/CodemapDataTableSummary'
+          type: array
+      required:
+      - tables
+      type: object
+    CodemapEvidenceRecord:
+      properties:
+        detail:
+          type: string
+        filePath:
+          type: string
+        line:
+          type: integer
+      required:
+      - filePath
+      - line
+      - detail
+      type: object
+    CodemapFileSummary:
+      properties:
+        lines:
+          type: integer
+        name:
+          type: string
+        path:
+          type: string
+      required:
+      - path
+      - name
+      - lines
+      type: object
+    CodemapFocusNeighbor:
+      properties:
+        evidence:
+          items:
+            $ref: '#/components/schemas/CodemapEvidenceRecord'
+          type: array
+        groupId:
+          type: string
+        kind:
+          type: string
+        layer:
+          type: string
+        line:
+          type: integer
+        name:
+          type: string
+        nodeId:
+          type: string
+        path:
+          type: string
+        pkg:
+          type: string
+        precision:
+          type: string
+      required:
+      - nodeId
+      - name
+      - path
+      - line
+      - layer
+      - groupId
+      - pkg
+      - kind
+      - precision
+      - evidence
+      type: object
+    CodemapFocusSnippetLine:
+      properties:
+        highlight:
+          type: boolean
+        line:
+          type: integer
+        text:
+          type: string
+      required:
+      - line
+      - text
+      type: object
+    CodemapGroupPackagesResponse:
+      properties:
+        above:
+          items:
+            type: string
+          type: array
+        below:
+          items:
+            type: string
+          type: array
+        groupId:
+          type: string
+        layer:
+          type: string
+        packages:
+          items:
+            $ref: '#/components/schemas/CodemapPackageSummary'
+          type: array
+        ruleGlob:
+          type: string
+        upwardEvidence:
+          items:
+            $ref: '#/components/schemas/CodemapEvidenceRecord'
+          type: array
+      required:
+      - groupId
+      - layer
+      - ruleGlob
+      - packages
+      - above
+      - below
+      - upwardEvidence
+      type: object
+    CodemapLayerDef:
+      properties:
+        color:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        order:
+          type: integer
+      required:
+      - id
+      - name
+      - color
+      - order
+      type: object
+    CodemapLayerRule:
+      properties:
+        glob:
+          type: string
+        layer:
+          type: string
+        origin:
+          type: string
+        priority:
+          type: integer
+      required:
+      - glob
+      - layer
+      - origin
+      - priority
+      type: object
+    CodemapNodeFocusResponse:
+      properties:
+        callers:
+          items:
+            $ref: '#/components/schemas/CodemapFocusNeighbor'
+          type: array
+        calls:
+          items:
+            $ref: '#/components/schemas/CodemapFocusNeighbor'
+          type: array
+        lines:
+          type: integer
+        node:
+          $ref: '#/components/schemas/CodemapNodeRecord'
+        reads:
+          items:
+            $ref: '#/components/schemas/CodemapDataQuerySummary'
+          type: array
+        snippet:
+          items:
+            $ref: '#/components/schemas/CodemapFocusSnippetLine'
+          type: array
+        writes:
+          items:
+            $ref: '#/components/schemas/CodemapDataQuerySummary'
+          type: array
+      required:
+      - node
+      - lines
+      - callers
+      - calls
+      - writes
+      - reads
+      - snippet
+      type: object
+    CodemapNodeRecord:
+      properties:
+        groupId:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        layer:
+          type: string
+        lineEnd:
+          type: integer
+        lineStart:
+          type: integer
+        metaJson:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        pkg:
+          type: string
+        precision:
+          type: string
+        source:
+          type: string
+      required:
+      - id
+      - kind
+      - name
+      - path
+      - lineStart
+      - lineEnd
+      - precision
+      - source
+      - pkg
+      - groupId
+      - layer
+      type: object
+    CodemapOutsideNode:
+      properties:
+        detail:
+          type: string
+        fromGroups:
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        name:
+          type: string
+      required:
+      - id
+      - name
+      - detail
+      - fromGroups
+      type: object
+    CodemapOverviewGroup:
+      properties:
+        changedFiles:
+          type: integer
+        files:
+          type: integer
+        id:
+          type: string
+        label:
+          type: string
+        layer:
+          type: string
+        lines:
+          type: integer
+        packages:
+          type: integer
+        refreshing:
+          type: boolean
+        ruleGlob:
+          type: string
+        ruleOrigin:
+          type: string
+        subtitle:
+          type: string
+      required:
+      - id
+      - label
+      - layer
+      - lines
+      - files
+      - packages
+      - ruleGlob
+      - ruleOrigin
+      type: object
+    CodemapOverviewResponse:
+      properties:
+        branch:
+          type: string
+        builtAt:
+          type: string
+        checkout:
+          type: string
+        commit:
+          type: string
+        error:
+          type: string
+        goImports:
+          type: integer
+        goPackages:
+          type: integer
+        groupedByFolder:
+          type: boolean
+        groups:
+          items:
+            $ref: '#/components/schemas/CodemapOverviewGroup'
+          type: array
+        layerRollups:
+          items:
+            $ref: '#/components/schemas/CodemapRollupRecord'
+          type: array
+        layers:
+          items:
+            $ref: '#/components/schemas/CodemapLayerDef'
+          type: array
+        outside:
+          items:
+            $ref: '#/components/schemas/CodemapOutsideNode'
+          type: array
+        progress:
+          $ref: '#/components/schemas/CodemapBuildProgress'
+        projectId:
+          type: string
+        projectName:
+          type: string
+        rollups:
+          items:
+            $ref: '#/components/schemas/CodemapRollupRecord'
+          type: array
+        routesCount:
+          type: integer
+        rules:
+          items:
+            $ref: '#/components/schemas/CodemapLayerRule'
+          type: array
+        status:
+          type: string
+        tablesCount:
+          type: integer
+        tsFiles:
+          type: integer
+        unreadFolders:
+          items:
+            $ref: '#/components/schemas/CodemapUnreadFolder'
+          type: array
+      required:
+      - projectId
+      - projectName
+      - checkout
+      - branch
+      - commit
+      - status
+      - goPackages
+      - tsFiles
+      - goImports
+      - routesCount
+      - tablesCount
+      - groupedByFolder
+      - layers
+      - groups
+      - rollups
+      - layerRollups
+      - outside
+      - unreadFolders
+      - rules
+      type: object
+    CodemapPackageSummary:
+      properties:
+        fileList:
+          items:
+            $ref: '#/components/schemas/CodemapFileSummary'
+          type: array
+        files:
+          type: integer
+        id:
+          type: string
+        importedBy:
+          items:
+            type: string
+          type: array
+        imports:
+          items:
+            type: string
+          type: array
+        lines:
+          type: integer
+        name:
+          type: string
+        pkg:
+          type: string
+        upward:
+          items:
+            type: string
+          type: array
+      required:
+      - id
+      - name
+      - pkg
+      - lines
+      - files
+      - fileList
+      - imports
+      - importedBy
+      - upward
+      type: object
+    CodemapRollupRecord:
+      properties:
+        count:
+          type: integer
+        fromId:
+          type: string
+        kind:
+          type: string
+        scope:
+          type: string
+        toId:
+          type: string
+        upward:
+          type: boolean
+      required:
+      - scope
+      - fromId
+      - toId
+      - kind
+      - count
+      - upward
+      type: object
+    CodemapSearchHit:
+      properties:
+        groupId:
+          type: string
+        kind:
+          type: string
+        layer:
+          type: string
+        lineStart:
+          type: integer
+        name:
+          type: string
+        nodeId:
+          type: string
+        path:
+          type: string
+        pkg:
+          type: string
+        rank:
+          format: double
+          type: number
+      required:
+      - nodeId
+      - kind
+      - name
+      - path
+      - lineStart
+      - pkg
+      - groupId
+      - layer
+      - rank
+      type: object
+    CodemapSearchResponse:
+      properties:
+        hits:
+          items:
+            $ref: '#/components/schemas/CodemapSearchHit'
+          type: array
+        query:
+          type: string
+      required:
+      - query
+      - hits
+      type: object
+    CodemapTraceHop:
+      properties:
+        edgeKind:
+          type: string
+        filePath:
+          type: string
+        label:
+          type: string
+        lane:
+          type: string
+        line:
+          type: integer
+        nodeId:
+          type: string
+        precision:
+          type: string
+        provenance:
+          type: string
+        shortLabel:
+          type: string
+        side:
+          type: boolean
+        step:
+          type: integer
+      required:
+      - step
+      - nodeId
+      - label
+      - shortLabel
+      - lane
+      - edgeKind
+      - provenance
+      - precision
+      - filePath
+      - line
+      type: object
+    CodemapTraceResponse:
+      properties:
+        copyText:
+          type: string
+        fileCount:
+          type: integer
+        from:
+          type: string
+        hops:
+          items:
+            $ref: '#/components/schemas/CodemapTraceHop'
+          type: array
+        languages:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        to:
+          type: string
+      required:
+      - name
+      - from
+      - languages
+      - fileCount
+      - hops
+      - copyText
+      type: object
+    CodemapUnreadFolder:
+      properties:
+        files:
+          type: integer
+        language:
+          type: string
+        lines:
+          type: integer
+        path:
+          type: string
+      required:
+      - path
+      - language
+      - files
+      - lines
+      type: object
+    CodemapUpdateRulesRequest:
+      properties:
+        rules:
+          items:
+            $ref: '#/components/schemas/CodemapLayerRule'
+          type: array
+      required:
+      - rules
       type: object
     CodewhaleLifecycleEvent:
       properties:

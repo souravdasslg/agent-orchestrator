@@ -1101,6 +1101,7 @@ func operations() []operation {
 	ops = append(ops, connectorOperations()...)
 	ops = append(ops, crewOperations()...)    // Fork addition (Crew).
 	ops = append(ops, planvizOperations()...) // Fork addition (Plans).
+	ops = append(ops, codemapOperations()...) // Fork addition (Map).
 	ops = append(ops, systemOperations()...)
 	ops = append(ops, computerUseOperations()...)
 	ops = append(ops, remoteComputerUseOperations()...)

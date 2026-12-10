@@ -371,6 +371,7 @@ export default defineConfig({
 				"artifact-snapshot": fileURLToPath(new URL("./artifact-snapshot.html", import.meta.url)),
 				studio: fileURLToPath(new URL("./studio.html", import.meta.url)), // Fork addition (Crew): the Studio window's page.
 				plans: fileURLToPath(new URL("./plans.html", import.meta.url)), // Fork addition (Plans): the Plans pop-out window's page.
+				map: fileURLToPath(new URL("./map.html", import.meta.url)), // Fork addition (Map): the Map window's page.
 			},
 		},
 	},

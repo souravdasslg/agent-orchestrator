@@ -53,6 +53,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserstream"
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/clienttz"
+	codemapsvc "github.com/aoagents/agent-orchestrator/backend/internal/codemap" // Fork addition (Map).
 	"github.com/aoagents/agent-orchestrator/backend/internal/codexops"
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
 	"github.com/aoagents/agent-orchestrator/backend/internal/daemon/supervisor"
@@ -1527,6 +1528,7 @@ func Run(buildVersion string) (retErr error) {
 		Connectors:         connectorSvc,
 		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
 		Plans:              planSvc,                                                                                                                                                                                            // Fork addition (Plans).
+		Codemap:            codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc),                                                                                                                                        // Fork addition (Map).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {

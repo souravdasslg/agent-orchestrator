@@ -513,6 +513,7 @@ const config: ForgeConfig = {
 				{ entry: "src/preload.ts", config: "vite.preload.config.ts", target: "preload" },
 				{ entry: "src/studio-preload.ts", config: "vite.preload.config.ts", target: "preload" },
 				{ entry: "src/plans-preload.ts", config: "vite.preload.config.ts", target: "preload" },
+				{ entry: "src/map-preload.ts", config: "vite.preload.config.ts", target: "preload" },
 				{ entry: "src/annotate-preload.ts", config: "vite.preload.config.ts", target: "preload" },
 				{ entry: "src/privacy-guide-preload.ts", config: "vite.preload.config.ts", target: "preload" },
 			],

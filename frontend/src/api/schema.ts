@@ -3266,6 +3266,193 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/codemap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the codemap overview: layers, groups, rollups, outside systems, and build state */
+        get: operations["getCodemapOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read changed packages and reverse-import blast radius against a base ref */
+        get: operations["getCodemapChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/crew/{jobId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a crew job's member file marks and pen timeline for the codemap overlay */
+        get: operations["getCodemapCrewOverlay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read SQL tables, sqlc queries, and store callers */
+        get: operations["getCodemapData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream live codemap build progress and incremental update events */
+        get: operations["streamCodemapEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read packages and files inside one codemap group */
+        get: operations["getCodemapGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/nodes/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Focus on one codemap symbol, file, or package with callers, calls, and evidence */
+        get: operations["getCodemapNode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rebuild a project checkout's codemap from scratch while keeping user rules */
+        post: operations["rebuildCodemap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace user layer override rules and recompute rollups */
+        put: operations["putCodemapRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search codemap tables, queries, routes, symbols, and files */
+        get: operations["searchCodemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/codemap/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trace a request end to end across layers from a starting symbol, route, IPC, or table */
+        get: operations["traceCodemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/config": {
         parameters: {
             query?: never;
@@ -9218,6 +9405,286 @@ export interface components {
             request: components["schemas"]["CloudSuggestionRequestView"];
             /** @description The app's last verdict for this session. It checks every gate again when it picks the request up. */
             wouldShow: boolean;
+        };
+        CodemapBuildProgress: {
+            done: number;
+            phase: string;
+            total: number;
+        };
+        CodemapChangesFile: {
+            added: number;
+            deleted: number;
+            groupId: string;
+            layer: string;
+            path: string;
+            pkg: string;
+            total: number;
+        };
+        CodemapChangesGroup: {
+            added: number;
+            blastRadius?: boolean;
+            deleted: number;
+            files: number;
+            groupId: string;
+            label: string;
+            layer: string;
+            total: number;
+        };
+        CodemapChangesResponse: {
+            base: string;
+            blastRadiusGroups: string[];
+            blastRadiusPackages: string[];
+            branch: string;
+            changedGroups: components["schemas"]["CodemapChangesGroup"][];
+            changedPackages: string[];
+            commitsAhead: number;
+            files: components["schemas"]["CodemapChangesFile"][];
+            filesChanged: number;
+            testCommands: string[];
+            totalAdded: number;
+            totalDeleted: number;
+            worktreeName: string;
+        };
+        CodemapCrewMemberMark: {
+            activeFile?: string;
+            files: string[];
+            groups: string[];
+            memberId: string;
+            name: string;
+            role: string;
+            sessionId?: string;
+            status: string;
+        };
+        CodemapCrewOverlayResponse: {
+            attributed: boolean;
+            attributionNote?: string;
+            branch: string;
+            durationMinutes: number;
+            jobId: string;
+            members: components["schemas"]["CodemapCrewMemberMark"][];
+            penMemberId?: string;
+            penMemberName?: string;
+            phase: string;
+            timeline: components["schemas"]["CodemapCrewPenSegment"][];
+            title: string;
+            totalFiles: number;
+            unattributedFiles?: string[];
+            unattributedGroups?: string[];
+        };
+        CodemapCrewPenSegment: {
+            endMin: number;
+            files: string[];
+            groups: string[];
+            memberId: string;
+            name: string;
+            startMin: number;
+        };
+        CodemapDataQuerySummary: {
+            filePath: string;
+            id: string;
+            isWrite: boolean;
+            line: number;
+            name: string;
+            storeCaller?: string;
+            storeFile?: string;
+            storeLine?: number;
+            table: string;
+            verb: string;
+        };
+        CodemapDataTableSummary: {
+            addedColumns: number;
+            columns: string[];
+            filePath: string;
+            id: string;
+            line: number;
+            name: string;
+            queries: components["schemas"]["CodemapDataQuerySummary"][];
+            readCount: number;
+            routes: string[];
+            writeCount: number;
+        };
+        CodemapDataViewResponse: {
+            tables: components["schemas"]["CodemapDataTableSummary"][];
+        };
+        CodemapEvidenceRecord: {
+            detail: string;
+            filePath: string;
+            line: number;
+        };
+        CodemapFileSummary: {
+            lines: number;
+            name: string;
+            path: string;
+        };
+        CodemapFocusNeighbor: {
+            evidence: components["schemas"]["CodemapEvidenceRecord"][];
+            groupId: string;
+            kind: string;
+            layer: string;
+            line: number;
+            name: string;
+            nodeId: string;
+            path: string;
+            pkg: string;
+            precision: string;
+        };
+        CodemapFocusSnippetLine: {
+            highlight?: boolean;
+            line: number;
+            text: string;
+        };
+        CodemapGroupPackagesResponse: {
+            above: string[];
+            below: string[];
+            groupId: string;
+            layer: string;
+            packages: components["schemas"]["CodemapPackageSummary"][];
+            ruleGlob: string;
+            upwardEvidence: components["schemas"]["CodemapEvidenceRecord"][];
+        };
+        CodemapLayerDef: {
+            color: string;
+            id: string;
+            name: string;
+            order: number;
+        };
+        CodemapLayerRule: {
+            glob: string;
+            layer: string;
+            origin: string;
+            priority: number;
+        };
+        CodemapNodeFocusResponse: {
+            callers: components["schemas"]["CodemapFocusNeighbor"][];
+            calls: components["schemas"]["CodemapFocusNeighbor"][];
+            lines: number;
+            node: components["schemas"]["CodemapNodeRecord"];
+            reads: components["schemas"]["CodemapDataQuerySummary"][];
+            snippet: components["schemas"]["CodemapFocusSnippetLine"][];
+            writes: components["schemas"]["CodemapDataQuerySummary"][];
+        };
+        CodemapNodeRecord: {
+            groupId: string;
+            id: string;
+            kind: string;
+            layer: string;
+            lineEnd: number;
+            lineStart: number;
+            metaJson?: string;
+            name: string;
+            path: string;
+            pkg: string;
+            precision: string;
+            source: string;
+        };
+        CodemapOutsideNode: {
+            detail: string;
+            fromGroups: string[];
+            id: string;
+            name: string;
+        };
+        CodemapOverviewGroup: {
+            changedFiles?: number;
+            files: number;
+            id: string;
+            label: string;
+            layer: string;
+            lines: number;
+            packages: number;
+            refreshing?: boolean;
+            ruleGlob: string;
+            ruleOrigin: string;
+            subtitle?: string;
+        };
+        CodemapOverviewResponse: {
+            branch: string;
+            builtAt?: string;
+            checkout: string;
+            commit: string;
+            error?: string;
+            goImports: number;
+            goPackages: number;
+            groupedByFolder: boolean;
+            groups: components["schemas"]["CodemapOverviewGroup"][];
+            layerRollups: components["schemas"]["CodemapRollupRecord"][];
+            layers: components["schemas"]["CodemapLayerDef"][];
+            outside: components["schemas"]["CodemapOutsideNode"][];
+            progress?: components["schemas"]["CodemapBuildProgress"];
+            projectId: string;
+            projectName: string;
+            rollups: components["schemas"]["CodemapRollupRecord"][];
+            routesCount: number;
+            rules: components["schemas"]["CodemapLayerRule"][];
+            status: string;
+            tablesCount: number;
+            tsFiles: number;
+            unreadFolders: components["schemas"]["CodemapUnreadFolder"][];
+        };
+        CodemapPackageSummary: {
+            fileList: components["schemas"]["CodemapFileSummary"][];
+            files: number;
+            id: string;
+            importedBy: string[];
+            imports: string[];
+            lines: number;
+            name: string;
+            pkg: string;
+            upward: string[];
+        };
+        CodemapRollupRecord: {
+            count: number;
+            fromId: string;
+            kind: string;
+            scope: string;
+            toId: string;
+            upward: boolean;
+        };
+        CodemapSearchHit: {
+            groupId: string;
+            kind: string;
+            layer: string;
+            lineStart: number;
+            name: string;
+            nodeId: string;
+            path: string;
+            pkg: string;
+            /** Format: double */
+            rank: number;
+        };
+        CodemapSearchResponse: {
+            hits: components["schemas"]["CodemapSearchHit"][];
+            query: string;
+        };
+        CodemapTraceHop: {
+            edgeKind: string;
+            filePath: string;
+            label: string;
+            lane: string;
+            line: number;
+            nodeId: string;
+            precision: string;
+            provenance: string;
+            shortLabel: string;
+            side?: boolean;
+            step: number;
+        };
+        CodemapTraceResponse: {
+            copyText: string;
+            fileCount: number;
+            from: string;
+            hops: components["schemas"]["CodemapTraceHop"][];
+            languages: string[];
+            name: string;
+            to?: string;
+        };
+        CodemapUnreadFolder: {
+            files: number;
+            language: string;
+            lines: number;
+            path: string;
+        };
+        CodemapUpdateRulesRequest: {
+            rules: components["schemas"]["CodemapLayerRule"][];
         };
         CodewhaleLifecycleEvent: {
             /** Format: date-time */
@@ -26354,6 +26821,670 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapOverview: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapOverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapChanges: {
+        parameters: {
+            query?: {
+                checkout?: string;
+                base?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapChangesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapCrewOverlay: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapCrewOverlayResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapData: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapDataViewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    streamCodemapEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapGroup: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapGroupPackagesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getCodemapNode: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                node: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapNodeFocusResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    rebuildCodemap: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapOverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    putCodemapRules: {
+        parameters: {
+            query?: {
+                checkout?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodemapUpdateRulesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapOverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    searchCodemap: {
+        parameters: {
+            query?: {
+                checkout?: string;
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapSearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    traceCodemap: {
+        parameters: {
+            query?: {
+                checkout?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodemapTraceResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };

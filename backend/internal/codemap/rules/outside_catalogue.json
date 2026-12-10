@@ -1,0 +1,45 @@
+[
+  {
+    "id": "outside:agent-clis",
+    "name": "Agent CLIs",
+    "detail": "agent harnesses",
+    "pathPrefixes": ["internal/adapters/agent/"]
+  },
+  {
+    "id": "outside:scm",
+    "name": "GitHub · GitLab",
+    "detail": "scm adapters",
+    "importPrefixes": ["github.com/google/go-github", "gitlab.com/gitlab-org"],
+    "pathPrefixes": ["internal/adapters/scm/github", "internal/adapters/scm/gitlab"]
+  },
+  {
+    "id": "outside:sqlite",
+    "name": "SQLite",
+    "detail": "modernc.org/sqlite",
+    "importPrefixes": ["modernc.org/sqlite", "better-sqlite3", "github.com/mattn/go-sqlite3"]
+  },
+  {
+    "id": "outside:mcp",
+    "name": "MCP clients",
+    "detail": "go-sdk",
+    "importPrefixes": ["github.com/modelcontextprotocol/go-sdk", "@modelcontextprotocol/sdk"]
+  },
+  {
+    "id": "outside:sentry",
+    "name": "Sentry",
+    "detail": "@sentry/electron",
+    "importPrefixes": ["@sentry/", "github.com/getsentry/sentry-go"]
+  },
+  {
+    "id": "outside:posthog",
+    "name": "PostHog",
+    "detail": "posthog-js",
+    "importPrefixes": ["posthog-js", "github.com/posthog/"]
+  },
+  {
+    "id": "outside:workos",
+    "name": "WorkOS",
+    "detail": "@workos-inc/node",
+    "importPrefixes": ["@workos-inc/", "github.com/workos/"]
+  }
+]
