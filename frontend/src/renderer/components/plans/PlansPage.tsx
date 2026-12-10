@@ -9,7 +9,9 @@ import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeco
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
 import { PlanDetail } from "./PlanDetail";
+import { PlanFlow } from "./PlanFlow";
 import { PlanFaces, PlanSourcePill, useVisibleNowMs } from "./PlanGlyphs";
+import { PlanLanes } from "./PlanLanes";
 import { PlanList } from "./PlanList";
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import "./plans.css";
@@ -111,7 +113,17 @@ export function PlansPage({
 		}, 0);
 	}, [detail, nowMs]);
 
-	const showDetailPanel = Boolean(detail && detail.source !== "claude_plan" && detail.source !== "claude_tasks");
+	const showDetailPanel = Boolean(
+		detail &&
+			((detail.source !== "claude_plan" && detail.source !== "claude_tasks") ||
+				(detail.source === "claude_plan" && selectedStageItem !== null) ||
+				(detail.source === "claude_tasks" && selectedStepIdx !== null)),
+	);
+
+	const parallelRunningCount = useMemo(
+		() => detail?.steps?.filter((s) => s.status === "in_progress").length ?? 0,
+		[detail],
+	);
 
 	return (
 		<div className="plans-root" data-testid="plans-page">
@@ -182,50 +194,106 @@ export function PlansPage({
 								</div>
 								<div className="plans-canvas-t2">
 									<PlanSourcePill source={detail.source} harness={detail.harness} />
-									{detail.projectName ? <span>{detail.projectName}</span> : null}
-									{detail.total > 0 ? (
+									{detail.source === "claude_plan" ? (
 										<>
+											{detail.filePath ? (
+												<span className="font-mono text-[11.5px]" style={{ color: "var(--plans-text-muted)" }}>
+													{detail.filePath}
+												</span>
+											) : null}
 											<span>·</span>
-											<span>{t("plans.meta.doneOfTotal", { done: detail.done, total: detail.total })}</span>
+											<span>{t("plans.meta.tickedOfTotal", { done: detail.done, total: detail.total })}</span>
+											<span>·</span>
+											<span>{t("plans.meta.readOnlyPlanFile")}</span>
 										</>
-									) : null}
-									{totalElapsedMs > 0 ? (
+									) : detail.source === "claude_tasks" ? (
 										<>
-											<span>·</span>
-											<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
+											<span>{t("plans.meta.taskListMeta", { done: detail.done, total: detail.total })}</span>
+											{parallelRunningCount >= 2 ? (
+												<>
+													<span>·</span>
+													<span>{t("plans.meta.runningParallel", { count: parallelRunningCount })}</span>
+												</>
+											) : null}
+											{totalElapsedMs > 0 ? (
+												<>
+													<span>·</span>
+													<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
+												</>
+											) : null}
 										</>
-									) : null}
-									{detail.source === "crew" && detail.approvedAt ? (
+									) : (
 										<>
-											<span>·</span>
-											<span>{t("plans.meta.approvedAt", { time: formatClockHHMM(detail.approvedAt) })}</span>
+											{detail.projectName ? <span>{detail.projectName}</span> : null}
+											{detail.total > 0 ? (
+												<>
+													<span>·</span>
+													<span>{t("plans.meta.doneOfTotal", { done: detail.done, total: detail.total })}</span>
+												</>
+											) : null}
+											{totalElapsedMs > 0 ? (
+												<>
+													<span>·</span>
+													<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
+												</>
+											) : null}
+											{detail.source === "crew" && detail.approvedAt ? (
+												<>
+													<span>·</span>
+													<span>{t("plans.meta.approvedAt", { time: formatClockHHMM(detail.approvedAt) })}</span>
+												</>
+											) : detail.updatedAt ? (
+												<>
+													<span>·</span>
+													<span>{t("plans.meta.revisedAgo", { age: formatShortAge(detail.updatedAt, nowMs) })}</span>
+												</>
+											) : null}
 										</>
-									) : detail.updatedAt ? (
-										<>
-											<span>·</span>
-											<span>{t("plans.meta.revisedAgo", { age: formatShortAge(detail.updatedAt, nowMs) })}</span>
-										</>
-									) : null}
+									)}
 								</div>
 							</div>
 
-							{detail.steps && detail.steps.length > 0 && detail.state !== "waiting" ? (
-								<PlanTimeStrip
-									steps={detail.steps}
-									startedAt={detail.startedAt}
+							{detail.source === "claude_plan" ? (
+								<PlanLanes
+									stages={detail.stages ?? []}
+									selectedIndex={selectedStageItem?.index ?? null}
+									onSelectItem={(item) =>
+										setSelectedStageItem((prev) => (prev?.index === item.index ? null : item))
+									}
+								/>
+							) : detail.source === "claude_tasks" ? (
+								<PlanFlow
+									steps={detail.steps ?? []}
+									edges={detail.edges}
+									cycleDetected={detail.cycleDetected}
+									graphNote={detail.graphNote}
+									selectedIndex={selectedStepIdx}
+									onSelectStep={(s) =>
+										setSelectedStepIdx((prev) => (prev === s.index ? null : s.index))
+									}
 									nowMs={nowMs}
 								/>
-							) : null}
+							) : (
+								<>
+									{detail.steps && detail.steps.length > 0 && detail.state !== "waiting" ? (
+										<PlanTimeStrip
+											steps={detail.steps}
+											startedAt={detail.startedAt}
+											nowMs={nowMs}
+										/>
+									) : null}
 
-							{detail.steps && detail.steps.length > 0 ? (
-								<PlanChain
-									steps={detail.steps}
-									handoffs={detail.handoffs}
-									selectedIndex={selectedStep?.index ?? null}
-									onSelectStep={(s) => setSelectedStepIdx(s.index)}
-									nowMs={nowMs}
-								/>
-							) : null}
+									{detail.steps && detail.steps.length > 0 ? (
+										<PlanChain
+											steps={detail.steps}
+											handoffs={detail.handoffs}
+											selectedIndex={selectedStep?.index ?? null}
+											onSelectStep={(s) => setSelectedStepIdx(s.index)}
+											nowMs={nowMs}
+										/>
+									) : null}
+								</>
+							)}
 						</>
 					) : null}
 				</div>

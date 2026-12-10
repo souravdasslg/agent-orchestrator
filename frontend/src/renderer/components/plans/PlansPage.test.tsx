@@ -75,4 +75,37 @@ describe("PlansPage", () => {
 			expect(screen.getByTestId("plan-row-cplan.older-migration")).toBeInTheDocument();
 		});
 	});
+
+	it("switches between crew chains, Claude Code plan lanes, and task flowcharts", async () => {
+		const onOpenRoom = vi.fn();
+		const onOpenStudio = vi.fn();
+		renderPlansPage({ onOpenRoom, onOpenStudio });
+
+		await waitFor(() => {
+			expect(screen.getByTestId("plan-row-crew.export-csv")).toBeInTheDocument();
+		});
+
+		// Crew job: handoff label, pen holder, standby Reviewer note, room note, Open the room.
+		fireEvent.click(screen.getByTestId("plan-row-crew.export-csv"));
+		await waitFor(() => {
+			expect(screen.getByTestId("plan-handoff-label")).toHaveTextContent("Captain handed the pen to Builder");
+		});
+		expect(screen.getByTestId("plan-step-2")).toHaveTextContent("Builder holds the pen");
+		expect(screen.getByTestId("plan-step-4")).toHaveTextContent("Reviewer is called at the end");
+		expect(screen.getByTestId("plan-detail")).toHaveTextContent("From the room");
+		fireEvent.click(screen.getByTestId("plans-open-room"));
+		expect(onOpenRoom).toHaveBeenCalledWith("ao-demo", "export-csv");
+
+		// Claude Code plan file: stage lanes.
+		fireEvent.click(screen.getByTestId("plan-row-cplan.release-checklist"));
+		await waitFor(() => {
+			expect(screen.getByTestId("plan-lanes")).toBeInTheDocument();
+		});
+
+		// Claude Code task list: flowchart with parallel nodes.
+		fireEvent.click(screen.getByTestId("plan-row-ctasks.workspace-build"));
+		await waitFor(() => {
+			expect(screen.getByTestId("plan-flow")).toBeInTheDocument();
+		});
+	});
 });
