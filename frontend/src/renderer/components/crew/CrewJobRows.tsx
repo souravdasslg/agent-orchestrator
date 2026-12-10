@@ -3,10 +3,11 @@
 // while automatic naming runs), and live status glyph or age; expanding opens a
 // tree of its members with faces and live session-backed states.
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronRight, LoaderCircle, Pencil } from "@/components/app-icons";
 import { SpinningIcon } from "@/components/app-icons";
+import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
@@ -17,10 +18,12 @@ import {
 	writeCrewJobExpanded,
 } from "../../lib/shell/crew-sidebar";
 import { cn } from "../../lib/utils";
+import { useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import { CrewFace } from "./CrewFace";
+import { CrewJobContextMenu, CrewJobHoverMenu, CrewJobRenameInput } from "./CrewJobMenu";
 import "./crew.css";
 
 const FALLBACK_LOOK = "violet.conductor";
@@ -102,16 +105,6 @@ export interface CrewJobRowProps {
 	activeSessionId?: string;
 	isFirstOpenJob?: boolean;
 	onOpenSession?: (sessionId: string) => void;
-	/** Render wrapper for job context menu / hover actions (Slice 7). */
-	renderJobRowWrapper?: (
-		job: CrewJob,
-		row: React.ReactNode,
-		actions: { openRoom: () => void; openCrewPage: () => void },
-	) => React.ReactNode;
-	/** Optional inline rename input rendered in place of the job title (Slice 7). */
-	renameSlot?: React.ReactNode;
-	/** Optional trailing hover trigger (⋮) overlaid on the right slot (Slice 7). */
-	hoverMenuTrigger?: React.ReactNode;
 }
 
 export function CrewJobRow({
@@ -121,14 +114,16 @@ export function CrewJobRow({
 	activeSessionId,
 	isFirstOpenJob = false,
 	onOpenSession,
-	renderJobRowWrapper,
-	renameSlot,
-	hoverMenuTrigger,
 }: CrewJobRowProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const expandMap = useCrewExpandMap();
 	const roomRoute = useActiveCrewRoom(job.projectId);
+	const renameJob = useRenameCrewJob();
+	const archiveJob = useArchiveCrewJob();
+	const showGlobalToast = useUiStore((s) => s.showGlobalToast);
+	const [renaming, setRenaming] = useState(false);
+	const [renameDraft, setRenameDraft] = useState(job.title);
 	const expanded = isCrewJobExpanded(job, expandMap);
 	const open = isOpenJob(job);
 	const isRoomActive = roomRoute.onRoom && (roomRoute.jobId === job.id || (!roomRoute.jobId && isFirstOpenJob));
@@ -159,6 +154,41 @@ export function CrewJobRow({
 	const openCrewPage = useCallback(() => {
 		void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } });
 	}, [job.projectId, navigate]);
+
+	const startRename = useCallback(() => {
+		setRenameDraft(job.title);
+		setRenaming(true);
+	}, [job.title]);
+
+	const cancelRename = useCallback(() => {
+		setRenaming(false);
+		setRenameDraft(job.title);
+	}, [job.title]);
+
+	const commitRename = useCallback(() => {
+		const trimmed = renameDraft.trim();
+		setRenaming(false);
+		if (!trimmed || trimmed === job.title) return;
+		void renameJob.mutateAsync({ jobId: job.id, title: trimmed }).catch(() => undefined);
+	}, [job.id, job.title, renameDraft, renameJob]);
+
+	const handleArchive = useCallback(() => {
+		void archiveJob.mutateAsync({ jobId: job.id, archived: true }).catch((err: unknown) => {
+			const code = (err as { code?: string } | undefined)?.code;
+			const msg =
+				code === "CREW_JOB_OPEN"
+					? t("crew.sidebar.archiveRefused", "Finish or cancel this job before archiving it.")
+					: err instanceof Error
+						? err.message
+						: t("crew.sidebar.archiveRefused", "Finish or cancel this job before archiving it.");
+			showGlobalToast(msg, "error");
+		});
+	}, [archiveJob, job.id, showGlobalToast, t]);
+
+	const menuActions = useMemo(
+		() => ({ openRoom, openCrewPage, startRename, archive: handleArchive }),
+		[openRoom, openCrewPage, startRename, handleArchive],
+	);
 
 	const toggleExpanded = useCallback(
 		(e: React.MouseEvent) => {
@@ -196,7 +226,7 @@ export function CrewJobRow({
 				/>
 			</button>
 
-			{renameSlot ? (
+			{renaming ? (
 				<div className="relative z-[2] ml-[6px] flex min-w-0 flex-1 items-center gap-[6px] pr-2">
 					<span className={cn("crew-job-faces", !open && "opacity-55")} aria-hidden="true">
 						{faceMembers.map(({ key, member }) => (
@@ -205,7 +235,13 @@ export function CrewJobRow({
 							</span>
 						))}
 					</span>
-					{renameSlot}
+					<CrewJobRenameInput
+						title={job.title}
+						draft={renameDraft}
+						onDraftChange={setRenameDraft}
+						onCommit={commitRename}
+						onCancel={cancelRename}
+					/>
 				</div>
 			) : (
 				<button
@@ -233,10 +269,7 @@ export function CrewJobRow({
 					</span>
 
 					<span
-						className={cn(
-							"shell-tabular flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)]",
-							hoverMenuTrigger && "group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0",
-						)}
+						className="shell-tabular flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)] group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0"
 						data-crew-job-end={job.id}
 					>
 						{jobGlyph === "input" ? (
@@ -250,9 +283,9 @@ export function CrewJobRow({
 				</button>
 			)}
 
-			{hoverMenuTrigger && !renameSlot ? (
+			{!renaming ? (
 				<div className="absolute right-1 z-[3] flex items-center opacity-0 group-hover/crewjob:opacity-100 group-focus-within/crewjob:opacity-100">
-					{hoverMenuTrigger}
+					<CrewJobHoverMenu job={job} actions={menuActions} />
 				</div>
 			) : null}
 		</div>
@@ -260,7 +293,9 @@ export function CrewJobRow({
 
 	return (
 		<div className="relative" data-crew-job-group={job.id}>
-			{renderJobRowWrapper ? renderJobRowWrapper(job, rowInner, { openRoom, openCrewPage }) : rowInner}
+			<CrewJobContextMenu job={job} actions={menuActions}>
+				{rowInner}
+			</CrewJobContextMenu>
 
 			{expanded && job.seats.length > 0 ? (
 				<div className="relative" data-crew-job-members={job.id}>
@@ -353,10 +388,6 @@ export function CrewJobRows({
 	activeSessionId,
 	firstOpenJobId,
 	onOpenSession,
-	renderJobRowWrapper,
-	renameJobId,
-	renameSlot,
-	renderHoverMenuTrigger,
 }: {
 	jobs: readonly CrewJob[];
 	members: readonly CrewMember[];
@@ -364,10 +395,6 @@ export function CrewJobRows({
 	activeSessionId?: string;
 	firstOpenJobId?: string;
 	onOpenSession?: (sessionId: string) => void;
-	renderJobRowWrapper?: CrewJobRowProps["renderJobRowWrapper"];
-	renameJobId?: string | null;
-	renameSlot?: React.ReactNode;
-	renderHoverMenuTrigger?: (job: CrewJob, actions: { openRoom: () => void; openCrewPage: () => void }) => React.ReactNode;
 }) {
 	if (jobs.length === 0) return null;
 	return (
@@ -381,16 +408,6 @@ export function CrewJobRows({
 					activeSessionId={activeSessionId}
 					isFirstOpenJob={firstOpenJobId === job.id}
 					onOpenSession={onOpenSession}
-					renderJobRowWrapper={renderJobRowWrapper}
-					renameSlot={renameJobId === job.id ? renameSlot : undefined}
-					hoverMenuTrigger={
-						renderHoverMenuTrigger
-							? renderHoverMenuTrigger(job, {
-									openRoom: () => undefined,
-									openCrewPage: () => undefined,
-								})
-							: undefined
-					}
 				/>
 			))}
 		</>

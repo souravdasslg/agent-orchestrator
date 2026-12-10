@@ -1,6 +1,9 @@
 // Fork addition (Crew): tests for sidebar CrewJobRow / CrewJobRows.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CrewClientContext } from "../../lib/crew/crew-client";
+import { createCrewFake } from "../../lib/crew/crew-fake";
 import { DEFAULT_CREW } from "../../lib/crew/crew-fixtures";
 import { CREW_JOB_EXPAND_KEY } from "../../lib/shell/crew-sidebar";
 import type { CrewJob } from "../../types/crew";
@@ -61,6 +64,18 @@ function makeLiveSession(id: string, overrides: Partial<WorkspaceSession> = {}):
 	} as WorkspaceSession;
 }
 
+function renderWithQuery(ui: React.ReactElement) {
+	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
+	const wrap = (node: React.ReactElement) => (
+		<QueryClientProvider client={qc}>
+			<CrewClientContext.Provider value={fake}>{node}</CrewClientContext.Provider>
+		</QueryClientProvider>
+	);
+	const res = render(wrap(ui));
+	return { ...res, rerender: (next: React.ReactElement) => res.rerender(wrap(next)) };
+}
+
 describe("CrewJobRow and CrewJobRows", () => {
 	beforeEach(() => {
 		navigate.mockClear();
@@ -72,7 +87,7 @@ describe("CrewJobRow and CrewJobRows", () => {
 	it("opens running jobs by default, closes done jobs by default, and remembers toggled choice", () => {
 		const openJob = makeJob({ id: "job-open", phase: "running", title: "Editor dark mode" });
 		const doneJob = makeJob({ id: "job-done", phase: "done", title: "Add a 404 page" });
-		const { rerender } = render(
+		const { rerender } = renderWithQuery(
 			<CrewJobRows jobs={[openJob, doneJob]} members={DEFAULT_CREW} sessionsById={new Map()} />,
 		);
 
@@ -99,7 +114,7 @@ describe("CrewJobRow and CrewJobRows", () => {
 			["s-cap", makeLiveSession("s-cap", { status: "needs_input", displayStatus: "Needs input" })],
 		]);
 		const onOpenSession = vi.fn();
-		render(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={sessions} onOpenSession={onOpenSession} />);
+		renderWithQuery(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={sessions} onOpenSession={onOpenSession} />);
 
 		const bldRow = document.querySelector('[data-crew-member-row="job-1:builder"]')!;
 		expect(bldRow.getAttribute("data-crew-member-state")).toBe("editing");
@@ -141,7 +156,7 @@ describe("CrewJobRow and CrewJobRows", () => {
 			title: "hey captain, login flickers",
 			titleSource: "pending",
 		});
-		const { rerender } = render(<CrewJobRow job={namingJob} members={DEFAULT_CREW} sessionsById={new Map()} />);
+		const { rerender } = renderWithQuery(<CrewJobRow job={namingJob} members={DEFAULT_CREW} sessionsById={new Map()} />);
 		expect(document.querySelector("[data-crew-naming-shimmer]")).not.toBeNull();
 		expect(document.querySelector('[data-crew-job-row="job-naming"]')?.getAttribute("data-active")).toBe("true");
 
@@ -158,5 +173,58 @@ describe("CrewJobRow and CrewJobRows", () => {
 			params: { projectId: "ao-demo" },
 			search: { job: "job-naming" },
 		});
+	});
+
+	it("opens the job menu with inline rename (Enter saves, Esc cancels) and shows Archive only on done/cancelled jobs", async () => {
+		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
+		const renameSpy = vi.spyOn(fake, "renameJob").mockResolvedValue(makeJob({ id: "job-done", phase: "done", title: "Renamed 404" }));
+		const archiveSpy = vi.spyOn(fake, "archiveJob").mockResolvedValue(makeJob({ id: "job-done", phase: "done", archivedAt: "2026-12-10T09:00:00Z" }));
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const openJob = makeJob({ id: "job-open", phase: "running", title: "Editor dark mode" });
+		const doneJob = makeJob({ id: "job-done", phase: "done", title: "Add a 404 page" });
+
+		render(
+			<QueryClientProvider client={qc}>
+				<CrewClientContext.Provider value={fake}>
+					<CrewJobRows jobs={[openJob, doneJob]} members={DEFAULT_CREW} sessionsById={new Map()} />
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		// Open job's ⋮ menu has Rename but NO Archive.
+		const openMenuBtn = document.querySelector('[data-crew-job-menu-trigger="job-open"]') as HTMLElement;
+		expect(openMenuBtn).not.toBeNull();
+		fireEvent.pointerDown(openMenuBtn, { button: 0, ctrlKey: false });
+		fireEvent.click(openMenuBtn);
+		await waitFor(() => expect(screen.getByRole("menuitem", { name: "Rename" })).toBeDefined());
+		expect(screen.queryByRole("menuitem", { name: "Archive" })).toBeNull();
+
+		// Clicking Rename enters inline edit; Esc cancels without calling renameJob.
+		fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+		const input = screen.getByRole("textbox") as HTMLInputElement;
+		expect(input.value).toBe("Editor dark mode");
+		fireEvent.change(input, { target: { value: "Changed" } });
+		fireEvent.keyDown(input, { key: "Escape" });
+		expect(renameSpy).not.toHaveBeenCalled();
+		expect(screen.queryByRole("textbox")).toBeNull();
+
+		// Done job's ⋮ menu has both Rename and Archive.
+		const doneMenuBtn = document.querySelector('[data-crew-job-menu-trigger="job-done"]') as HTMLElement;
+		fireEvent.pointerDown(doneMenuBtn, { button: 0, ctrlKey: false });
+		fireEvent.click(doneMenuBtn);
+		await waitFor(() => expect(screen.getByRole("menuitem", { name: "Archive" })).toBeDefined());
+		fireEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
+		const doneInput = screen.getByRole("textbox") as HTMLInputElement;
+		fireEvent.change(doneInput, { target: { value: "Renamed 404" } });
+		fireEvent.keyDown(doneInput, { key: "Enter" });
+		await waitFor(() => expect(renameSpy).toHaveBeenCalledWith("job-done", "Renamed 404"));
+
+		// Open menu again (re-query trigger after rename exited) and Archive.
+		const doneMenuBtnAfter = document.querySelector('[data-crew-job-menu-trigger="job-done"]') as HTMLElement;
+		fireEvent.pointerDown(doneMenuBtnAfter, { button: 0, ctrlKey: false });
+		fireEvent.click(doneMenuBtnAfter);
+		await waitFor(() => expect(screen.getByRole("menuitem", { name: "Archive" })).toBeDefined());
+		fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+		await waitFor(() => expect(archiveSpy).toHaveBeenCalledWith("job-done", true));
 	});
 });
