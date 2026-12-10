@@ -57,8 +57,9 @@ describe("PlansFake contract against schema.ts", () => {
 		expect(running.steps?.[0]?.status).toBe("in_progress");
 	});
 
-	it("selects sample engine in browser preview or dev override, daemon otherwise", () => {
+	it("selects sample engine in browser preview or dev override, daemon when asked or outside preview", () => {
 		expect(plansEngineFor({ preview: true, dev: false, asked: null })).toBe("sample");
+		expect(plansEngineFor({ preview: true, dev: true, asked: "daemon" })).toBe("daemon");
 		expect(plansEngineFor({ preview: false, dev: true, asked: null })).toBe("daemon");
 		expect(plansEngineFor({ preview: false, dev: true, asked: "sample" })).toBe("sample");
 		expect(plansEngineFor({ preview: false, dev: false, asked: "sample" })).toBe("daemon");

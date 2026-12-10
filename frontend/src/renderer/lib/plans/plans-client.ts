@@ -22,6 +22,7 @@ export interface PlansClient {
 }
 
 export function plansEngineFor(opts: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
+	if (opts.asked === "daemon") return "daemon";
 	if (opts.preview) return "sample";
 	if (opts.dev && opts.asked === "sample") return "sample";
 	return "daemon";

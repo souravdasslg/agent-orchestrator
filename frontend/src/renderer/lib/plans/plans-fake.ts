@@ -407,7 +407,16 @@ export class PlansFake {
 	}
 
 	async get(planId: string): Promise<PlanDetail> {
-		const found = this.plans.get(planId);
+		let found = this.plans.get(planId);
+		if (!found && planId.startsWith("session.")) {
+			const sid = planId.slice("session.".length);
+			for (const candidate of this.plans.values()) {
+				if (candidate.source === "session" && candidate.sessionId === sid) {
+					found = candidate;
+					break;
+				}
+			}
+		}
 		if (!found) {
 			throw new AoError("PLAN_NOT_FOUND", `Unknown plan "${planId}"`);
 		}
