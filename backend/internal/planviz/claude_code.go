@@ -75,15 +75,12 @@ func isRegularNonSymlink(path string) (os.FileInfo, bool) {
 }
 
 // isDirNonSymlink verifies via Lstat that path is a real directory (never a symlink).
-func isDirNonSymlink(path string) (os.FileInfo, bool) {
+func isDirNonSymlink(path string) bool {
 	info, err := os.Lstat(path)
 	if err != nil {
-		return nil, false
+		return false
 	}
-	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
-		return nil, false
-	}
-	return info, true
+	return info.Mode()&os.ModeSymlink == 0 && info.IsDir()
 }
 
 // readBoundedRegularFile reads up to MaxClaudeFileBytes from a regular non-symlink file.
@@ -151,7 +148,7 @@ func splitStageHeading(heading string) (title, subtitle string) {
 }
 
 // ParseClaudePlanMarkdown parses a Claude Code plan markdown file into title and stages.
-func ParseClaudePlanMarkdown(fallbackName string, content string) (title string, stages []PlanStage, done int, total int) {
+func ParseClaudePlanMarkdown(fallbackName, content string) (title string, stages []PlanStage, done, total int) {
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 0, 64*1024), MaxClaudeFileBytes)
 
@@ -283,7 +280,7 @@ type taskStatusRecord struct {
 func scanClaudeProjectNames(root string, budget *int) map[string]string {
 	result := map[string]string{}
 	projectsDir := filepath.Join(root, "projects")
-	if _, ok := isDirNonSymlink(projectsDir); !ok {
+	if !isDirNonSymlink(projectsDir) {
 		return result
 	}
 	slugs, err := os.ReadDir(projectsDir)
@@ -502,9 +499,10 @@ func buildClaudeTaskPlan(
 				rec = &taskStatusRecord{status: st}
 				tracker[key] = rec
 				if !firstScan {
-					if st == StepInProgress {
+					switch st {
+					case StepInProgress:
 						rec.startedAt = cloneTime(now)
-					} else if st == StepCompleted {
+					case StepCompleted:
 						rec.startedAt = cloneTime(now)
 						rec.endedAt = cloneTime(now)
 					}
@@ -656,14 +654,14 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 	if root == "" {
 		return out
 	}
-	if _, ok := isDirNonSymlink(root); !ok {
+	if !isDirNonSymlink(root) {
 		return out
 	}
 	budget := MaxClaudeFilesPerScan
 
 	// 1. Plan files: <root>/plans/*.md
 	plansDir := filepath.Join(root, "plans")
-	if _, ok := isDirNonSymlink(plansDir); ok {
+	if isDirNonSymlink(plansDir) {
 		if entries, err := os.ReadDir(plansDir); err == nil {
 			for _, entry := range entries {
 				if budget <= 0 {
@@ -745,7 +743,7 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 
 	// 2. Task lists: <root>/tasks/<session-id>/*.json
 	tasksDir := filepath.Join(root, "tasks")
-	if _, ok := isDirNonSymlink(tasksDir); ok && budget > 0 {
+	if isDirNonSymlink(tasksDir) && budget > 0 {
 		if sessionDirs, err := os.ReadDir(tasksDir); err == nil {
 			projectNames := scanClaudeProjectNames(root, &budget)
 			for _, sessEntry := range sessionDirs {
@@ -753,7 +751,7 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 					break
 				}
 				sessPath := filepath.Join(tasksDir, sessEntry.Name())
-				if _, ok := isDirNonSymlink(sessPath); !ok {
+				if !isDirNonSymlink(sessPath) {
 					continue
 				}
 				detail, ok := buildClaudeTaskPlan(

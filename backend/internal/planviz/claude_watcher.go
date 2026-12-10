@@ -29,15 +29,15 @@ type ClaudeWatcher struct {
 	now         func() time.Time
 	onChange    func(planIDs []string)
 
-	mu            sync.Mutex
-	running       bool
-	streams       int
-	lastAccess    time.Time
-	stopCh        chan struct{}
-	doneCh        chan struct{}
-	plans         map[string]PlanDetail
-	tracker       map[string]*taskStatusRecord
-	scannedOnce   bool
+	mu          sync.Mutex
+	running     bool
+	streams     int
+	lastAccess  time.Time
+	stopCh      chan struct{}
+	doneCh      chan struct{}
+	plans       map[string]PlanDetail
+	tracker     map[string]*taskStatusRecord
+	scannedOnce bool
 }
 
 // ClaudeWatcherOption customizes timings for tests.
@@ -236,7 +236,7 @@ func (w *ClaudeWatcher) rescanOnce() {
 	}
 }
 
-func (w *ClaudeWatcher) loop(stopCh chan struct{}, doneCh chan struct{}, readyCh chan struct{}) {
+func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 	defer close(doneCh)
 
 	fsw, err := fsnotify.NewWatcher()
@@ -326,14 +326,14 @@ func (w *ClaudeWatcher) loop(stopCh chan struct{}, doneCh chan struct{}, readyCh
 
 func (w *ClaudeWatcher) syncWatches(fsw *fsnotify.Watcher) {
 	addDir := func(p string) {
-		if _, ok := isDirNonSymlink(p); ok {
+		if isDirNonSymlink(p) {
 			_ = fsw.Add(p)
 		}
 	}
 	addDir(w.root)
 	addDir(filepath.Join(w.root, "plans"))
 	tasksDir := filepath.Join(w.root, "tasks")
-	if _, ok := isDirNonSymlink(tasksDir); ok {
+	if isDirNonSymlink(tasksDir) {
 		_ = fsw.Add(tasksDir)
 		if entries, err := os.ReadDir(tasksDir); err == nil {
 			for _, e := range entries {

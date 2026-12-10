@@ -235,13 +235,14 @@ func StepTimes(revs []Revision) StepTimesResult {
 			}
 			trimmed := strings.TrimSpace(snap.Text)
 			for dIdx, d := range dropped {
-				if d.text == trimmed {
-					d.dropped = false
-					d.droppedAtRevision = 0
-					currMatched[j] = d
-					dropped = append(dropped[:dIdx], dropped[dIdx+1:]...)
-					break
+				if d.text != trimmed {
+					continue
 				}
+				d.dropped = false
+				d.droppedAtRevision = 0
+				currMatched[j] = d
+				dropped = append(dropped[:dIdx], dropped[dIdx+1:]...)
+				break
 			}
 		}
 
@@ -351,4 +352,3 @@ func StepTimes(revs []Revision) StepTimesResult {
 		Revision:    lastRevNum,
 	}
 }
-

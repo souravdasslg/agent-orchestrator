@@ -9,6 +9,7 @@ const MaxRevisionsPerTurn = 200
 // StepStatus is where a single plan step stands.
 type StepStatus string
 
+// Step statuses for individual plan steps.
 const (
 	StepPending    StepStatus = "pending"
 	StepInProgress StepStatus = "in_progress"
@@ -19,6 +20,7 @@ const (
 // PlanSource names where a plan comes from.
 type PlanSource string
 
+// Plan source identifiers.
 const (
 	SourceSession     PlanSource = "session"
 	SourceCrew        PlanSource = "crew"
@@ -29,6 +31,7 @@ const (
 // PlanState is the high-level lifecycle state of a plan.
 type PlanState string
 
+// Plan lifecycle states.
 const (
 	StateWaiting  PlanState = "waiting"
 	StateRunning  PlanState = "running"
