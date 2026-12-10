@@ -161,7 +161,7 @@ func OpenStore(dataDir, projectID, checkoutPath string) (*Store, error) {
 
 // OpenStoreAtPath opens a codemap DB at an explicit path with a target schema version.
 func OpenStoreAtPath(dbPath string, targetVersion int) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o750); err != nil {
 		return nil, fmt.Errorf("create codemap dir: %w", err)
 	}
 	db, err := openStoreDB(dbPath, targetVersion)
@@ -287,15 +287,21 @@ func (s *Store) Reset(ctx context.Context, keepUserRules bool) error {
 	defer s.mu.Unlock()
 	var saved []LayerRule
 	if keepUserRules {
-		rows, err := s.db.QueryContext(ctx, `SELECT glob, layer, origin, priority FROM layer_rule WHERE origin = 'user'`)
-		if err == nil {
+		if err := func() error {
+			rows, err := s.db.QueryContext(ctx, `SELECT glob, layer, origin, priority FROM layer_rule WHERE origin = 'user'`)
+			if err != nil {
+				return nil
+			}
+			defer func() { _ = rows.Close() }()
 			for rows.Next() {
 				var r LayerRule
 				if scanErr := rows.Scan(&r.Glob, &r.Layer, &r.Origin, &r.Priority); scanErr == nil {
 					saved = append(saved, r)
 				}
 			}
-			_ = rows.Close()
+			return rows.Err()
+		}(); err != nil {
+			return err
 		}
 	}
 	if err := rebuildSchema(ctx, s.db, SchemaVersion); err != nil {
@@ -343,7 +349,7 @@ func (s *Store) FileHashes(ctx context.Context) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]string{}
 	for rows.Next() {
 		var p, h string
@@ -363,7 +369,7 @@ func (s *Store) ListFiles(ctx context.Context) ([]FileRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []FileRecord
 	for rows.Next() {
 		var f FileRecord
@@ -478,7 +484,7 @@ func insertFilesTx(ctx context.Context, tx *sql.Tx, files []FileRecord) error {
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	for _, f := range files {
 		parsed := 0
 		if f.Parsed {
@@ -521,7 +527,7 @@ func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord, freshFTS
 			for _, n := range dedup[i:end] {
 				args = append(args, n.ID)
 			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM codemap_fts WHERE node_id IN (`+placeholders+`)`, args...); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM codemap_fts WHERE node_id IN (`+placeholders+`)`, args...); err != nil { //nolint:gosec // placeholders are literal "?" tokens
 				return err
 			}
 		}
@@ -533,13 +539,13 @@ func insertNodesTx(ctx context.Context, tx *sql.Tx, nodes []NodeRecord, freshFTS
 	if err != nil {
 		return err
 	}
-	defer nodeStmt.Close()
+	defer func() { _ = nodeStmt.Close() }()
 
 	ftsStmt, err := tx.PrepareContext(ctx, `INSERT INTO codemap_fts (node_id, kind, name, path, pkg) VALUES (?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
-	defer ftsStmt.Close()
+	defer func() { _ = ftsStmt.Close() }()
 
 	for _, n := range dedup {
 		prec := string(n.Precision)
@@ -575,7 +581,7 @@ func insertEdgesTx(ctx context.Context, tx *sql.Tx, edges []EdgeRecord) error {
 	if err != nil {
 		return err
 	}
-	defer upsertStmt.Close()
+	defer func() { _ = upsertStmt.Close() }()
 
 	evStmt, err := tx.PrepareContext(ctx,
 		`INSERT INTO evidence (edge_id, file_path, line, detail) VALUES (?, ?, ?, ?)`,
@@ -583,7 +589,7 @@ func insertEdgesTx(ctx context.Context, tx *sql.Tx, edges []EdgeRecord) error {
 	if err != nil {
 		return err
 	}
-	defer evStmt.Close()
+	defer func() { _ = evStmt.Close() }()
 
 	for _, e := range edges {
 		cnt := e.Count
@@ -625,7 +631,7 @@ func (s *Store) ReplaceRollups(ctx context.Context, rollups []RollupRecord) erro
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	for _, r := range rollups {
 		up := 0
 		if r.Upward {
@@ -649,7 +655,7 @@ func (s *Store) ListRollups(ctx context.Context, scope string) ([]RollupRecord, 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []RollupRecord
 	for rows.Next() {
 		var r RollupRecord
@@ -683,7 +689,7 @@ func (s *Store) ReplaceLayerRules(ctx context.Context, origin LayerRuleOrigin, r
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	for _, r := range rules {
 		if _, err := stmt.ExecContext(ctx, r.Glob, r.Layer, string(origin), r.Priority); err != nil {
 			return err
@@ -715,7 +721,7 @@ func (s *Store) ListLayerRules(ctx context.Context) ([]LayerRule, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []LayerRule
 	for rows.Next() {
 		var r LayerRule
@@ -770,14 +776,14 @@ func (s *Store) ListNodes(ctx context.Context, kind NodeKind, groupID, pkg strin
 	}
 	query := `SELECT id, kind, name, path, line_start, line_end, precision, source, pkg, group_id, layer, meta_json FROM node`
 	if len(where) > 0 {
-		query += ` WHERE ` + strings.Join(where, ` AND `)
+		query += ` WHERE ` + strings.Join(where, ` AND `) //nolint:gosec // where clauses are static parameterized predicates
 	}
 	query += ` ORDER BY id`
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []NodeRecord
 	for rows.Next() {
 		var n NodeRecord
@@ -812,14 +818,14 @@ func (s *Store) ListEdges(ctx context.Context, fromID, toID string, kind EdgeKin
 	}
 	query := `SELECT id, kind, from_id, to_id, count, precision, source FROM edge`
 	if len(where) > 0 {
-		query += ` WHERE ` + strings.Join(where, ` AND `)
+		query += ` WHERE ` + strings.Join(where, ` AND `) //nolint:gosec // where clauses are static parameterized predicates
 	}
 	query += ` ORDER BY count DESC, id ASC`
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var edges []EdgeRecord
 	edgeIndex := map[int64]int{}
@@ -851,25 +857,29 @@ func (s *Store) ListEdges(ctx context.Context, fromID, toID string, kind EdgeKin
 			placeholders[i-start] = "?"
 			evArgs[i-start] = edges[i].ID
 		}
-		evRows, err := s.db.QueryContext(ctx,
-			`SELECT edge_id, file_path, line, detail FROM evidence WHERE edge_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY id`,
-			evArgs...,
-		)
-		if err != nil {
+		if err := func() error {
+			evRows, err := s.db.QueryContext(ctx,
+				`SELECT edge_id, file_path, line, detail FROM evidence WHERE edge_id IN (`+strings.Join(placeholders, ",")+`) ORDER BY id`, //nolint:gosec // placeholders are literal "?" tokens
+				evArgs...,
+			)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = evRows.Close() }()
+			for evRows.Next() {
+				var eid int64
+				var ev EvidenceRecord
+				if err := evRows.Scan(&eid, &ev.FilePath, &ev.Line, &ev.Detail); err != nil {
+					return err
+				}
+				if idx, ok := edgeIndex[eid]; ok {
+					edges[idx].Evidence = append(edges[idx].Evidence, ev)
+				}
+			}
+			return evRows.Err()
+		}(); err != nil {
 			return nil, err
 		}
-		for evRows.Next() {
-			var eid int64
-			var ev EvidenceRecord
-			if err := evRows.Scan(&eid, &ev.FilePath, &ev.Line, &ev.Detail); err != nil {
-				_ = evRows.Close()
-				return nil, err
-			}
-			if idx, ok := edgeIndex[eid]; ok {
-				edges[idx].Evidence = append(edges[idx].Evidence, ev)
-			}
-		}
-		_ = evRows.Close()
 	}
 	return edges, nil
 }
@@ -887,7 +897,7 @@ func (s *Store) UpdateNodeLayers(ctx context.Context, groupLayers map[string]str
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer func() { _ = stmt.Close() }()
 	for grp, layer := range groupLayers {
 		if _, err := stmt.ExecContext(ctx, layer, grp); err != nil {
 			return err
@@ -922,7 +932,7 @@ func (s *Store) Search(ctx context.Context, rawQuery string, limit int) ([]Searc
 		// Fallback to substring LIKE search if FTS query syntax is rejected.
 		return s.searchFallbackLocked(ctx, q, limit)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit
@@ -954,7 +964,7 @@ func (s *Store) searchFallbackLocked(ctx context.Context, q string, limit int) (
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var hits []SearchHit
 	for rows.Next() {
 		var h SearchHit

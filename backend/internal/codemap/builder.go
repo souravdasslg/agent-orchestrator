@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -24,6 +23,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/swift"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/rules"
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 // BuildProgress reports incremental progress while scanning and parsing a checkout.
@@ -87,11 +87,11 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 
 	// Separate entries by language for accurate progress reporting and rule inputs.
 	var (
-		goEntries     []InventoryEntry
-		tsEntries     []InventoryEntry
-		otherEntries  []InventoryEntry
-		sqlEntries    []InventoryEntry
-		fileRecords   = make([]FileRecord, 0, len(inv.Files))
+		goEntries    []InventoryEntry
+		tsEntries    []InventoryEntry
+		otherEntries []InventoryEntry
+		sqlEntries   []InventoryEntry
+		fileRecords  = make([]FileRecord, 0, len(inv.Files))
 	)
 	for _, entry := range inv.Files {
 		modDir := ""
@@ -236,7 +236,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	swiftIntra := swift.ResolveIntraModuleEdges(extractedFiles)
 
 	nodes, edges, stats := assembleGraph(
-		fileRecords, extractedFiles, inv, existingRules,
+		fileRecords, extractedFiles, existingRules,
 		tables, queries, storeCalls, chiRoutes, apiMatches, ipcChannels, outsideMatches, swiftIntra,
 	)
 
@@ -293,7 +293,6 @@ type graphBuildStats struct {
 func assembleGraph(
 	fileRecords []FileRecord,
 	extracted []registry.ExtractedFile,
-	inv *Inventory,
 	layerRules []LayerRule,
 	tables []rules.TableSchema,
 	queries []rules.SQLCQuery,
@@ -461,7 +460,7 @@ func assembleGraph(
 			if f.Language == "go" {
 				fromPkgID := "pkg:" + f.Package
 				toPkgID := "pkg:" + imp.Resolved
-				if goPkgImportSeen[f.Package+"->"+imp.Resolved] == false {
+				if !goPkgImportSeen[f.Package+"->"+imp.Resolved] {
 					goPkgImportSeen[f.Package+"->"+imp.Resolved] = true
 					stats.goImports++
 				}
@@ -798,12 +797,12 @@ func emitProgress(cb func(BuildProgress), p BuildProgress) {
 }
 
 func readGitHead(ctx context.Context, root string) (branch, commit string) {
-	bCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
+	bCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
 	bCmd.Dir = root
 	if out, err := bCmd.Output(); err == nil {
 		branch = strings.TrimSpace(string(out))
 	}
-	cCmd := exec.CommandContext(ctx, "git", "rev-parse", "--short", "HEAD")
+	cCmd := process.CommandContext(ctx, "git", "rev-parse", "--short", "HEAD")
 	cCmd.Dir = root
 	if out, err := cCmd.Output(); err == nil {
 		commit = strings.TrimSpace(string(out))

@@ -256,9 +256,7 @@ func (r *Resolver) Resolve(fromRelFile, specifier string) (string, bool) {
 			}
 			// Try from package root
 			pkgRoot := wsDir
-			if strings.HasSuffix(pkgRoot, "/src") {
-				pkgRoot = strings.TrimSuffix(pkgRoot, "/src")
-			}
+			pkgRoot = strings.TrimSuffix(pkgRoot, "/src")
 			joined = path.Clean(path.Join(pkgRoot, sub))
 			if target, ok := r.probeFile(joined); ok {
 				return target, false
@@ -329,7 +327,7 @@ func stripJSONCommentsAndTrailingCommas(src []byte) []byte {
 			}
 			if src[i+1] == '*' {
 				i += 2
-				for i+1 < len(src) && !(src[i] == '*' && src[i+1] == '/') {
+				for i+1 < len(src) && (src[i] != '*' || src[i+1] != '/') {
 					i++
 				}
 				i++

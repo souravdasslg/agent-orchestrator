@@ -3,11 +3,13 @@ package codemap
 
 import (
 	"context"
-	"os/exec"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 // Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
@@ -39,7 +41,7 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 	groupAgg := map[string]*ChangesGroup{}
 	changedPkgSet := map[string]bool{}
 	changedFileSet := map[string]bool{}
-	var diffFiles []ChangesFile
+	diffFiles := make([]ChangesFile, 0, len(rawDiff))
 	totalAdded, totalDeleted := 0, 0
 
 	for _, row := range rawDiff {
@@ -204,7 +206,7 @@ func resolveBaseRef(ctx context.Context, root, requested, branch string) string 
 	}
 	// Try upstream tracking ref first, then main, master, origin/main.
 	candidates := []string{"main", "master", "origin/main", "origin/master"}
-	if upCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); true {
+	if upCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); true {
 		upCmd.Dir = root
 		if out, err := upCmd.Output(); err == nil {
 			if up := strings.TrimSpace(string(out)); up != "" && up != branch {
@@ -216,14 +218,14 @@ func resolveBaseRef(ctx context.Context, root, requested, branch string) string 
 		if ref == branch {
 			continue
 		}
-		cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
+		cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
 		cmd.Dir = root
 		if cmd.Run() == nil {
 			return ref
 		}
 	}
 	// Fallback to HEAD~1 if available, else HEAD.
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD~1")
+	cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD~1")
 	cmd.Dir = root
 	if cmd.Run() == nil {
 		return "HEAD~1"
@@ -235,7 +237,7 @@ func countCommitsAhead(ctx context.Context, root, base string) int {
 	if base == "" || base == "HEAD" {
 		return 0
 	}
-	cmd := exec.CommandContext(ctx, "git", "rev-list", "--count", base+"..HEAD")
+	cmd := process.CommandContext(ctx, "git", "rev-list", "--count", base+"..HEAD")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -248,7 +250,7 @@ func countCommitsAhead(ctx context.Context, root, base string) int {
 func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 	merged := map[string]numstatRow{}
 	parseInto := func(args ...string) {
-		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd := process.CommandContext(ctx, "git", args...)
 		cmd.Dir = root
 		out, err := cmd.Output()
 		if err != nil {
@@ -293,7 +295,7 @@ func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 func discoverGoModulesFast(root string) []string {
 	var mods []string
 	for _, rel := range []string{"backend/go.mod", "go.mod"} {
-		if _, err := exec.Command("test", "-f", filepath.Join(root, rel)).CombinedOutput(); err == nil {
+		if info, err := os.Stat(filepath.Join(root, rel)); err == nil && !info.IsDir() {
 			dir := filepath.ToSlash(filepath.Dir(rel))
 			if dir == "." {
 				dir = ""

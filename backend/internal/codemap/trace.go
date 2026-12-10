@@ -210,7 +210,7 @@ func resolveTraceNode(ctx context.Context, st *Store, nodesByID map[string]NodeR
 	bestID := ""
 	bestRank := 99
 	for id, n := range nodesByID {
-		if strings.ToLower(n.Name) == qLow || strings.ToLower(id) == qLow {
+		if strings.EqualFold(n.Name, qLow) || strings.EqualFold(id, qLow) {
 			rk := traceKindPriority(n.Kind)
 			if rk < bestRank {
 				bestRank = rk
@@ -471,12 +471,13 @@ func bfsDeepestUpstream(targetID string, nodesByID map[string]NodeRecord, rev ma
 func downstreamScore(n NodeRecord, hops int) int {
 	lane := traceLaneOrder[traceLaneForNode(n)]
 	score := lane * 100
-	if n.Kind == NodeKindQuery {
+	switch n.Kind {
+	case NodeKindQuery:
 		score += 40
 		if strings.Contains(n.MetaJSON, `"isWrite":true`) {
 			score += 25
 		}
-	} else if n.Kind == NodeKindTable {
+	case NodeKindTable:
 		score += 20
 	}
 	return score - hops

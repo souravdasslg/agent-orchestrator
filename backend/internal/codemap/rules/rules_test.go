@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
@@ -82,7 +83,7 @@ func (c *CrewController) Register(r chi.Router) {
 	if len(routes) != 2 {
 		t.Fatalf("expected 2 routes, got %+v", routes)
 	}
-	if routes[0].Method != "POST" || routes[0].Handler != "CrewController.approvePlan" || routes[0].Line != 5 {
+	if routes[0].Method != http.MethodPost || routes[0].Handler != "CrewController.approvePlan" || routes[0].Line != 5 {
 		t.Fatalf("unexpected route[0]: %+v", routes[0])
 	}
 

@@ -19,12 +19,12 @@ type SQLCQuery struct {
 }
 
 var (
-	sqlcNameRe   = regexp.MustCompile(`^\s*--\s*name:\s*([A-Za-z_][A-Za-z0-9_]*)\s+(:[a-z]+)`)
-	sqlVerbRe    = regexp.MustCompile(`(?i)\b(SELECT|INSERT|UPDATE|DELETE)\b`)
-	insertTblRe  = regexp.MustCompile(`(?i)\bINSERT\s+(?:OR\s+[A-Z]+\s+)?INTO\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
-	updateTblRe  = regexp.MustCompile(`(?i)\bUPDATE\s+(?:OR\s+[A-Z]+\s+)?["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
-	deleteTblRe  = regexp.MustCompile(`(?i)\bDELETE\s+FROM\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
-	fromTblRe    = regexp.MustCompile(`(?i)\bFROM\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	sqlcNameRe  = regexp.MustCompile(`^\s*--\s*name:\s*([A-Za-z_][A-Za-z0-9_]*)\s+(:[a-z]+)`)
+	sqlVerbRe   = regexp.MustCompile(`(?i)\b(SELECT|INSERT|UPDATE|DELETE)\b`)
+	insertTblRe = regexp.MustCompile(`(?i)\bINSERT\s+(?:OR\s+[A-Z]+\s+)?INTO\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	updateTblRe = regexp.MustCompile(`(?i)\bUPDATE\s+(?:OR\s+[A-Z]+\s+)?["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	deleteTblRe = regexp.MustCompile(`(?i)\bDELETE\s+FROM\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
+	fromTblRe   = regexp.MustCompile(`(?i)\bFROM\s+["'` + "`" + `]?([A-Za-z_][A-Za-z0-9_]*)["'` + "`" + `]?`)
 )
 
 // ExtractSQLCQueries scans sqlc query files for named queries, verbs, and target tables.

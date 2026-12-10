@@ -39,15 +39,15 @@ type ExtractedCall struct {
 
 // ExtractedFile holds all AST facts extracted from one source file.
 type ExtractedFile struct {
-	Path      string
-	Language  string
-	Package   string
-	Module    string
-	Lines     int
-	Symbols   []ExtractedSymbol
-	Imports   []ExtractedImport
-	Calls     []ExtractedCall
-	ParseErr  string
+	Path     string
+	Language string
+	Package  string
+	Module   string
+	Lines    int
+	Symbols  []ExtractedSymbol
+	Imports  []ExtractedImport
+	Calls    []ExtractedCall
+	ParseErr string
 }
 
 var extToLang = map[string]string{}

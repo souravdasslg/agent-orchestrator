@@ -107,11 +107,11 @@ func ExtractSQLMigrations(files map[string][]byte) []TableSchema {
 					}
 					colSeen[name] = map[string]bool{}
 				}
-				open := strings.Count(noComment, "(")
-				close := strings.Count(noComment, ")")
-				if open > close {
+				openCount := strings.Count(noComment, "(")
+				closeCount := strings.Count(noComment, ")")
+				if openCount > closeCount {
 					inTable = name
-					parenDepth = open - close
+					parenDepth = openCount - closeCount
 				}
 				continue
 			}

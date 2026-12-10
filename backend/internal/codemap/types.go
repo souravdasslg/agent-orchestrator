@@ -4,6 +4,7 @@ package codemap
 // Precision marks how an edge or node fact was determined.
 type Precision string
 
+// Supported precision levels for codemap graph facts.
 const (
 	PrecisionResolved  Precision = "resolved"
 	PrecisionSyntactic Precision = "syntactic"
@@ -12,6 +13,7 @@ const (
 // NodeKind classifies nodes in the codemap graph.
 type NodeKind string
 
+// Supported codemap graph node kinds.
 const (
 	NodeKindFile     NodeKind = "file"
 	NodeKindPackage  NodeKind = "package"
@@ -27,6 +29,7 @@ const (
 // EdgeKind classifies directed edges in the codemap graph.
 type EdgeKind string
 
+// Supported codemap graph edge kinds.
 const (
 	EdgeKindImport  EdgeKind = "import"
 	EdgeKindCall    EdgeKind = "call"
@@ -42,6 +45,7 @@ const (
 // LayerRuleOrigin distinguishes user-defined rules from built-in defaults.
 type LayerRuleOrigin string
 
+// Supported layer rule origins.
 const (
 	LayerRuleDefault LayerRuleOrigin = "default"
 	LayerRuleUser    LayerRuleOrigin = "user"

@@ -131,7 +131,9 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 	}
 
 	// Parse only added + modified files.
-	toParse := append(added, modified...)
+	toParse := make([]InventoryEntry, 0, len(added)+len(modified))
+	toParse = append(toParse, added...)
+	toParse = append(toParse, modified...)
 	layerRules, err := st.ListLayerRules(ctx)
 	if err != nil {
 		return IncrementalResult{}, err

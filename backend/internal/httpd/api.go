@@ -78,7 +78,7 @@ type APIDeps struct {
 	Bots           controllers.BotService
 	BotFolders     controllers.BotFolderService
 	Connectors     controllers.ConnectorService
-	Crew           controllers.CrewService // Fork addition (Crew).
+	Crew           controllers.CrewService    // Fork addition (Crew).
 	Codemap        controllers.CodemapService // Fork addition (Map).
 	// Conversations is nil until a Chat driver is wired; the controller then
 	// answers 501 rather than panicking, matching the other optional surfaces.
@@ -219,7 +219,7 @@ type API struct {
 	bots          *controllers.BotsController
 	botFolders    *controllers.BotFoldersController
 	connectors    *controllers.ConnectorsController
-	crew          *controllers.CrewController // Fork addition (Crew).
+	crew          *controllers.CrewController    // Fork addition (Crew).
 	codemap       *controllers.CodemapController // Fork addition (Map).
 	conversations *controllers.ConversationsController
 	settings      *controllers.SettingsController
@@ -306,7 +306,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		bots:          &controllers.BotsController{Svc: deps.Bots},
 		botFolders:    &controllers.BotFoldersController{Svc: deps.BotFolders},
 		connectors:    &controllers.ConnectorsController{Svc: deps.Connectors},
-		crew:          &controllers.CrewController{Svc: deps.Crew}, // Fork addition (Crew).
+		crew:          &controllers.CrewController{Svc: deps.Crew},       // Fork addition (Crew).
 		codemap:       &controllers.CodemapController{Svc: deps.Codemap}, // Fork addition (Map).
 		conversations: &controllers.ConversationsController{Svc: deps.Conversations, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents},
 		settings:      &controllers.SettingsController{Svc: deps.Settings},
@@ -523,7 +523,7 @@ func (a *API) Register(root chi.Router) {
 			a.bots.Register(r)
 			a.botFolders.Register(r)
 			a.connectors.Register(r)
-			a.crew.Register(r) // Fork addition (Crew).
+			a.crew.Register(r)    // Fork addition (Crew).
 			a.codemap.Register(r) // Fork addition (Map).
 			a.conversations.Register(r)
 			a.settings.Register(r)

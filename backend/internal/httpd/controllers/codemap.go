@@ -59,40 +59,48 @@ func (c *CodemapController) RegisterStream(r chi.Router) {
 
 // --- OpenAPI params & DTOs ---
 
+// CodemapCheckoutQuery selects an optional worktree checkout path.
 type CodemapCheckoutQuery struct {
 	Checkout string `query:"checkout"`
 }
 
+// CodemapGroupParam identifies an overview group path parameter.
 type CodemapGroupParam struct {
 	Group string `path:"group"`
 }
 
+// CodemapNodeParam identifies a graph node path parameter.
 type CodemapNodeParam struct {
 	Node string `path:"node"`
 }
 
+// CodemapSearchQuery defines query parameters for FTS5 codemap search.
 type CodemapSearchQuery struct {
 	Checkout string `query:"checkout"`
 	Q        string `query:"q"`
 	Limit    int    `query:"limit"`
 }
 
+// CodemapTraceQuery defines query parameters for request trace lookup.
 type CodemapTraceQuery struct {
 	Checkout string `query:"checkout"`
 	From     string `query:"from"`
 	To       string `query:"to"`
 }
 
+// CodemapChangesQuery defines query parameters for branch diff and blast radius.
 type CodemapChangesQuery struct {
 	Checkout string `query:"checkout"`
 	Base     string `query:"base"`
 }
 
+// CodemapSearchResponse wraps ranked FTS5 search results.
 type CodemapSearchResponse struct {
 	Query string              `json:"query"`
 	Hits  []codemap.SearchHit `json:"hits"`
 }
 
+// CodemapUpdateRulesRequest replaces user-defined folder-to-layer rules.
 type CodemapUpdateRulesRequest struct {
 	Rules []codemap.LayerRule `json:"rules"`
 }

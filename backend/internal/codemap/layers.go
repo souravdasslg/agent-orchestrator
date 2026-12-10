@@ -36,7 +36,7 @@ var DefaultLayers = []LayerDef{
 func LayerOrder(layer string) int {
 	low := strings.ToLower(strings.TrimSpace(layer))
 	for _, l := range DefaultLayers {
-		if l.ID == low || strings.ToLower(l.Name) == low {
+		if l.ID == low || strings.EqualFold(l.Name, low) {
 			return l.Order
 		}
 	}
@@ -47,7 +47,7 @@ func LayerOrder(layer string) int {
 func NormalizeLayerID(layer string) string {
 	low := strings.ToLower(strings.TrimSpace(layer))
 	for _, l := range DefaultLayers {
-		if l.ID == low || strings.ToLower(l.Name) == low {
+		if l.ID == low || strings.EqualFold(l.Name, low) {
 			return l.ID
 		}
 	}
@@ -183,7 +183,7 @@ func matchFolderGlob(pattern, target string) bool {
 }
 
 // GroupIDForPath derives the overview group ID and package path for a repo-relative file path.
-func GroupIDForPath(relPath, lang string, goModDir string) (groupID, pkgPath string) {
+func GroupIDForPath(relPath, lang, goModDir string) (groupID, pkgPath string) {
 	slash := filepath.ToSlash(strings.TrimPrefix(relPath, "./"))
 	switch lang {
 	case "go":

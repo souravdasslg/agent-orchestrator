@@ -5,7 +5,6 @@ package codemap
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 // CrewStoreReader is the read-only subset of sqlite/store used by the crew overlay.
@@ -237,7 +237,7 @@ func readBranchCommitFiles(ctx context.Context, root, base string) []commitFiles
 	if base != "" && base != "HEAD" {
 		revRange = base + "..HEAD"
 	}
-	cmd := exec.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange)
+	cmd := process.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -271,7 +271,7 @@ func readUncommittedFiles(ctx context.Context, root string) []string {
 		{"diff", "--name-only", "HEAD"},
 		{"ls-files", "--others", "--exclude-standard"},
 	} {
-		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd := process.CommandContext(ctx, "git", args...)
 		cmd.Dir = root
 		out, err := cmd.Output()
 		if err != nil {
@@ -312,19 +312,20 @@ func buildPenTimeline(
 	}
 	var points []handoffPoint
 	for _, msg := range msgs {
-		if msg.Kind == domain.CrewMessageHandoff && msg.HandoffToID != "" {
-			mins := int(msg.CreatedAt.Sub(startTime).Minutes())
-			if mins < 0 {
-				mins = 0
-			}
-			if mins > durationMin {
-				mins = durationMin
-			}
-			if len(points) == 0 && msg.AuthorID != "" && mins > 0 {
-				points = append(points, handoffPoint{memberID: msg.AuthorID, atMin: 0})
-			}
-			points = append(points, handoffPoint{memberID: msg.HandoffToID, atMin: mins})
+		if msg.Kind != domain.CrewMessageHandoff || msg.HandoffToID == "" {
+			continue
 		}
+		mins := int(msg.CreatedAt.Sub(startTime).Minutes())
+		if mins < 0 {
+			mins = 0
+		}
+		if mins > durationMin {
+			mins = durationMin
+		}
+		if len(points) == 0 && msg.AuthorID != "" && mins > 0 {
+			points = append(points, handoffPoint{memberID: msg.AuthorID, atMin: 0})
+		}
+		points = append(points, handoffPoint{memberID: msg.HandoffToID, atMin: mins})
 	}
 	if len(points) == 0 && job.Pen != "" {
 		points = append(points, handoffPoint{memberID: job.Pen, atMin: 0})

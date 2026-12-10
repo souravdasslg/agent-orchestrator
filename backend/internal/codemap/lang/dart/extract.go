@@ -17,9 +17,9 @@ var parserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(Langu
 
 // Resolver maps Dart package:<name>/... and relative imports to repo-relative files.
 type Resolver struct {
-	root        string
-	packages    map[string]string // packageName -> repo-relative root dir (containing lib/)
-	knownFiles  map[string]bool
+	root       string
+	packages   map[string]string // packageName -> repo-relative root dir (containing lib/)
+	knownFiles map[string]bool
 }
 
 // NewResolver scans pubspec.yaml files in root and indexes known Dart files.
@@ -121,7 +121,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Lines:    countLines(src),
 	}
 
-	p := parserPool.Get().(*gotreesitter.Parser)
+	p, _ := parserPool.Get().(*gotreesitter.Parser)
 	defer parserPool.Put(p)
 
 	lang := Language()

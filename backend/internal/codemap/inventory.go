@@ -8,12 +8,12 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 // GoModuleInfo identifies a Go module inside a repository checkout.
@@ -161,7 +161,7 @@ func (inv *Inventory) MatchGoModule(relPath string) (GoModuleInfo, bool) {
 	return GoModuleInfo{}, false
 }
 
-func classifyFileLanguage(rel string) (lang string, parsed bool, keep bool) {
+func classifyFileLanguage(rel string) (lang string, parsed, keep bool) {
 	lower := strings.ToLower(rel)
 	if strings.HasSuffix(lower, ".d.ts") {
 		return "", false, false
@@ -222,7 +222,7 @@ func parseGoModPath(path string) string {
 }
 
 func listRepoFiles(ctx context.Context, absRoot string) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "git", "ls-files", "--cached", "--others", "--exclude-standard")
+	cmd := process.CommandContext(ctx, "git", "ls-files", "--cached", "--others", "--exclude-standard")
 	cmd.Dir = absRoot
 	if out, err := cmd.Output(); err == nil {
 		raw := strings.TrimSpace(string(out))
@@ -235,11 +235,11 @@ func listRepoFiles(ctx context.Context, absRoot string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			return nil
+			return nil //nolint:nilerr // continue walking past unreadable entries
 		}
 		rel, err := filepath.Rel(absRoot, path)
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // skip paths that cannot be relativized
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {

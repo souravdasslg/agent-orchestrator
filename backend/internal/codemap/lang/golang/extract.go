@@ -38,7 +38,7 @@ func ExtractFile(moduleRelDir, modulePath, relPath string, src []byte) (registry
 	for _, imp := range file.Imports {
 		rawPath := strings.Trim(imp.Path.Value, `"`)
 		line := fset.Position(imp.Pos()).Line
-		alias := ""
+		var alias string
 		if imp.Name != nil {
 			alias = imp.Name.Name
 		} else {

@@ -23,17 +23,17 @@ type CheckoutResolver interface {
 
 // OverviewGroup is one block rendered inside a layer band on the Overview screen.
 type OverviewGroup struct {
-	ID            string          `json:"id"`
-	Label         string          `json:"label"`
-	Layer         string          `json:"layer"`
-	Lines         int             `json:"lines"`
-	Files         int             `json:"files"`
-	Packages      int             `json:"packages"`
-	RuleGlob      string          `json:"ruleGlob"`
-	RuleOrigin    LayerRuleOrigin `json:"ruleOrigin"`
-	Subtitle      string          `json:"subtitle,omitempty"`
-	Refreshing    bool            `json:"refreshing,omitempty"`
-	ChangedFiles  int             `json:"changedFiles,omitempty"`
+	ID           string          `json:"id"`
+	Label        string          `json:"label"`
+	Layer        string          `json:"layer"`
+	Lines        int             `json:"lines"`
+	Files        int             `json:"files"`
+	Packages     int             `json:"packages"`
+	RuleGlob     string          `json:"ruleGlob"`
+	RuleOrigin   LayerRuleOrigin `json:"ruleOrigin"`
+	Subtitle     string          `json:"subtitle,omitempty"`
+	Refreshing   bool            `json:"refreshing,omitempty"`
+	ChangedFiles int             `json:"changedFiles,omitempty"`
 }
 
 // UnreadFolder summarizes a folder containing files in a language the map does not parse yet.
@@ -80,15 +80,15 @@ type OverviewResponse struct {
 
 // PackageSummary is one package block inside a drilled-down group (Map-Packages).
 type PackageSummary struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	Pkg       string        `json:"pkg"`
-	Lines     int           `json:"lines"`
-	Files     int           `json:"files"`
-	FileList  []FileSummary `json:"fileList"`
-	Imports   []string      `json:"imports"`
-	ImportedBy []string     `json:"importedBy"`
-	Upward    []string      `json:"upward"`
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Pkg        string        `json:"pkg"`
+	Lines      int           `json:"lines"`
+	Files      int           `json:"files"`
+	FileList   []FileSummary `json:"fileList"`
+	Imports    []string      `json:"imports"`
+	ImportedBy []string      `json:"importedBy"`
+	Upward     []string      `json:"upward"`
 }
 
 // FileSummary lists one file inside a package inspector.

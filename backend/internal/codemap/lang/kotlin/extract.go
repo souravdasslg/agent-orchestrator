@@ -110,7 +110,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Lines:    countLines(src),
 	}
 
-	p := parserPool.Get().(*gotreesitter.Parser)
+	p, _ := parserPool.Get().(*gotreesitter.Parser)
 	defer parserPool.Put(p)
 
 	lang := Language()
@@ -208,7 +208,7 @@ func walkKotlin(
 		}
 
 	case "call_expression":
-		if callee := extractKotlinCallee(n, lang, src); callee != "" {
+		if callee := extractKotlinCallee(n, src); callee != "" {
 			res.Calls = append(res.Calls, registry.ExtractedCall{
 				CallerSymbol: nextSym,
 				CalleeName:   callee,
@@ -252,7 +252,7 @@ func kotlinIdent(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) 
 	return ""
 }
 
-func extractKotlinCallee(n *gotreesitter.Node, lang *gotreesitter.Language, src []byte) string {
+func extractKotlinCallee(n *gotreesitter.Node, src []byte) string {
 	if n.NamedChildCount() == 0 {
 		return ""
 	}

@@ -16,8 +16,8 @@ import (
 )
 
 var (
-	parserPool    = sync.Pool{New: func() any { return gotreesitter.NewParser(Language()) }}
-	targetNameRe  = regexp.MustCompile(`\.(?:target|executableTarget|testTarget)\s*\(\s*name\s*:\s*"([^"]+)"`)
+	parserPool   = sync.Pool{New: func() any { return gotreesitter.NewParser(Language()) }}
+	targetNameRe = regexp.MustCompile(`\.(?:target|executableTarget|testTarget)\s*\(\s*name\s*:\s*"([^"]+)"`)
 )
 
 // Resolver tracks SwiftPM targets from Package.swift so module imports resolve locally.
@@ -88,7 +88,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Lines:    countLines(src),
 	}
 
-	p := parserPool.Get().(*gotreesitter.Parser)
+	p, _ := parserPool.Get().(*gotreesitter.Parser)
 	defer parserPool.Put(p)
 
 	lang := Language()

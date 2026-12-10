@@ -4,11 +4,13 @@ package codemap
 import (
 	"github.com/odvcencio/gotreesitter"
 
+	// Register allowed MIT/Apache language grammar packages via init().
 	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/dart"
 	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/kotlin"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/swift"
 	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 )
 
 // GrammarLanguage returns the registered gotreesitter language by name.

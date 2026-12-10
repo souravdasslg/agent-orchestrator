@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	tsParserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(LanguageTS()) }}
+	tsParserPool  = sync.Pool{New: func() any { return gotreesitter.NewParser(LanguageTS()) }}
 	tsxParserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(LanguageTSX()) }}
-	jsParserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(LanguageJS()) }}
+	jsParserPool  = sync.Pool{New: func() any { return gotreesitter.NewParser(LanguageJS()) }}
 )
 
 // ExtractFile parses one TS, TSX, or JS file and extracts symbols, resolved imports, and calls.
@@ -42,7 +42,7 @@ func ExtractFile(language, relPath string, src []byte, resolver *Resolver) (regi
 		lang = LanguageTS()
 	}
 
-	p := pool.Get().(*gotreesitter.Parser)
+	p, _ := pool.Get().(*gotreesitter.Parser)
 	defer pool.Put(p)
 
 	tree, err := p.Parse(src)

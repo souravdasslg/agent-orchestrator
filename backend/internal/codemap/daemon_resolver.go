@@ -74,13 +74,13 @@ func NewDaemonService(dataDir string, store any, sessions SessionWorkspaceLookup
 
 // ChangesFile records one changed file from git diff --numstat.
 type ChangesFile struct {
-	Path      string `json:"path"`
-	GroupID   string `json:"groupId"`
-	Pkg       string `json:"pkg"`
-	Layer     string `json:"layer"`
-	Added     int    `json:"added"`
-	Deleted   int    `json:"deleted"`
-	Total     int    `json:"total"`
+	Path    string `json:"path"`
+	GroupID string `json:"groupId"`
+	Pkg     string `json:"pkg"`
+	Layer   string `json:"layer"`
+	Added   int    `json:"added"`
+	Deleted int    `json:"deleted"`
+	Total   int    `json:"total"`
 }
 
 // ChangesGroup aggregates diff lines per overview group.
@@ -97,19 +97,19 @@ type ChangesGroup struct {
 
 // ChangesResponse is returned by GET /api/v1/projects/{id}/codemap/changes.
 type ChangesResponse struct {
-	Branch             string         `json:"branch"`
-	Base               string         `json:"base"`
-	CommitsAhead       int            `json:"commitsAhead"`
-	FilesChanged       int            `json:"filesChanged"`
-	TotalAdded         int            `json:"totalAdded"`
-	TotalDeleted       int            `json:"totalDeleted"`
-	WorktreeName       string         `json:"worktreeName"`
-	ChangedGroups      []ChangesGroup `json:"changedGroups"`
-	BlastRadiusGroups  []string       `json:"blastRadiusGroups"`
-	BlastRadiusPkgs    []string       `json:"blastRadiusPackages"`
-	ChangedPackages    []string       `json:"changedPackages"`
-	Files              []ChangesFile  `json:"files"`
-	TestCommands       []string       `json:"testCommands"`
+	Branch            string         `json:"branch"`
+	Base              string         `json:"base"`
+	CommitsAhead      int            `json:"commitsAhead"`
+	FilesChanged      int            `json:"filesChanged"`
+	TotalAdded        int            `json:"totalAdded"`
+	TotalDeleted      int            `json:"totalDeleted"`
+	WorktreeName      string         `json:"worktreeName"`
+	ChangedGroups     []ChangesGroup `json:"changedGroups"`
+	BlastRadiusGroups []string       `json:"blastRadiusGroups"`
+	BlastRadiusPkgs   []string       `json:"blastRadiusPackages"`
+	ChangedPackages   []string       `json:"changedPackages"`
+	Files             []ChangesFile  `json:"files"`
+	TestCommands      []string       `json:"testCommands"`
 }
 
 // TraceHop is one step along an end-to-end request trace.
@@ -152,28 +152,28 @@ type CrewMemberMark struct {
 
 // CrewPenSegment records one interval on the pen timeline scrubber.
 type CrewPenSegment struct {
-	MemberID  string `json:"memberId"`
-	Name      string `json:"name"`
-	StartMin  int    `json:"startMin"`
-	EndMin    int    `json:"endMin"`
-	Files     []string `json:"files"`
-	Groups    []string `json:"groups"`
+	MemberID string   `json:"memberId"`
+	Name     string   `json:"name"`
+	StartMin int      `json:"startMin"`
+	EndMin   int      `json:"endMin"`
+	Files    []string `json:"files"`
+	Groups   []string `json:"groups"`
 }
 
 // CrewOverlayResponse is returned by GET /api/v1/projects/{id}/codemap/crew/{jobId}.
 type CrewOverlayResponse struct {
-	JobID             string           `json:"jobId"`
-	Title             string           `json:"title"`
-	Branch            string           `json:"branch"`
-	Phase             string           `json:"phase"`
-	PenMemberID       string           `json:"penMemberId,omitempty"`
-	PenMemberName     string           `json:"penMemberName,omitempty"`
-	DurationMinutes   int              `json:"durationMinutes"`
-	TotalFiles        int              `json:"totalFiles"`
-	Attributed        bool             `json:"attributed"`
-	AttributionNote   string           `json:"attributionNote,omitempty"`
-	Members           []CrewMemberMark `json:"members"`
-	Timeline          []CrewPenSegment `json:"timeline"`
-	UnattributedFiles []string         `json:"unattributedFiles,omitempty"`
-	UnattributedGroups []string        `json:"unattributedGroups,omitempty"`
+	JobID              string           `json:"jobId"`
+	Title              string           `json:"title"`
+	Branch             string           `json:"branch"`
+	Phase              string           `json:"phase"`
+	PenMemberID        string           `json:"penMemberId,omitempty"`
+	PenMemberName      string           `json:"penMemberName,omitempty"`
+	DurationMinutes    int              `json:"durationMinutes"`
+	TotalFiles         int              `json:"totalFiles"`
+	Attributed         bool             `json:"attributed"`
+	AttributionNote    string           `json:"attributionNote,omitempty"`
+	Members            []CrewMemberMark `json:"members"`
+	Timeline           []CrewPenSegment `json:"timeline"`
+	UnattributedFiles  []string         `json:"unattributedFiles,omitempty"`
+	UnattributedGroups []string         `json:"unattributedGroups,omitempty"`
 }
