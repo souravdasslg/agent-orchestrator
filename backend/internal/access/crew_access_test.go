@@ -28,6 +28,7 @@ func TestAgentsMayReadTheCrewOnly(t *testing.T) {
 		{http.MethodPost, "/api/v1/projects/{id}/crew/{member}/start"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/approve"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel"},
+		{http.MethodPatch, "/api/v1/projects/{id}/crew/jobs/{jobId}"},
 		{http.MethodPost, "/api/v1/projects/{id}/crew/records/export"},
 		{http.MethodPut, "/api/v1/projects/{id}/crew/profile"},
 		{http.MethodPatch, "/api/v1/projects/{id}/crew/memory/{noteId}"},

@@ -102,6 +102,31 @@ func (c *CrewController) getJob(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
 }
 
+func (c *CrewController) updateJob(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "PATCH", "/api/v1/projects/{id}/crew/jobs/{jobId}")
+		return
+	}
+	who := access.CallerFrom(r.Context())
+	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", "Only the user can rename or archive a crew job", nil)
+		return
+	}
+	var req UpdateCrewJobRequest
+	if !decodeCrewBody(w, r, &req, false) {
+		return
+	}
+	job, err := c.Svc.UpdateJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.UpdateJobInput{
+		Title:    req.Title,
+		Archived: req.Archived,
+	})
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
 func (c *CrewController) submitPlan(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/plan")
@@ -433,10 +458,19 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 	for _, task := range job.Tasks {
 		tasks = append(tasks, crewTaskView(task))
 	}
+	titleSource := job.TitleSource
+	if titleSource == "" {
+		titleSource = domain.CrewJobTitleInput
+	}
+	archivedAt := ""
+	if job.ArchivedAt != nil && !job.ArchivedAt.IsZero() {
+		archivedAt = job.ArchivedAt.UTC().Format(time.RFC3339)
+	}
 	return CrewJobView{
 		ID:             job.ID,
 		ProjectID:      string(job.ProjectID),
 		Title:          job.Title,
+		TitleSource:    titleSource,
 		Input:          CrewJobInputView{Text: job.InputText, Links: links},
 		Phase:          job.Phase,
 		Plan:           plan,
@@ -449,6 +483,7 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 		PRNumber:       job.PRNumber,
 		Splits:         splits,
 		LatestSequence: job.LatestSequence,
+		ArchivedAt:     archivedAt,
 		CreatedAt:      job.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:      job.UpdatedAt.UTC().Format(time.RFC3339),
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -55,6 +56,12 @@ type TaskInput struct {
 	Title      string
 	AssigneeID string
 	State      domain.CrewTaskState
+}
+
+// UpdateJobInput carries user-initiated job rename and/or archive changes.
+type UpdateJobInput struct {
+	Title    *string
+	Archived *bool
 }
 
 // CreateJob creates a new crew job in planning phase, spawns the Captain (and PM
@@ -199,6 +206,46 @@ func (s *Service) GetJob(ctx context.Context, projectID domain.ProjectID, jobID 
 	}
 	s.hydrateDerivedJobSeats(ctx, &job)
 	return job, nil
+}
+
+// UpdateJob renames and/or archives/unarchives a crew job (user only).
+func (s *Service) UpdateJob(ctx context.Context, projectID domain.ProjectID, jobID string, input UpdateJobInput) (domain.CrewJob, error) {
+	job, err := s.GetJob(ctx, projectID, jobID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	var nextTitle string
+	if input.Title != nil {
+		validated, valErr := domain.ValidateCrewJobTitle(*input.Title)
+		if valErr != nil {
+			var invalid *domain.CrewError
+			if errors.As(valErr, &invalid) {
+				return domain.CrewJob{}, apierr.Invalid("CREW_JOB_TITLE_INVALID", invalid.Reason, nil)
+			}
+			return domain.CrewJob{}, apierr.Invalid("CREW_JOB_TITLE_INVALID", valErr.Error(), nil)
+		}
+		nextTitle = validated
+	}
+	if input.Archived != nil && *input.Archived && !domain.CanArchiveCrewJob(job.Phase) {
+		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_OPEN", "Only done or cancelled crew jobs can be archived", map[string]any{"phase": string(job.Phase)})
+	}
+	now := s.now()
+	if input.Title != nil {
+		if err := s.store.UpdateCrewJobTitle(ctx, job.ID, nextTitle, domain.CrewJobTitleUser, now); err != nil {
+			return domain.CrewJob{}, err
+		}
+	}
+	if input.Archived != nil {
+		var archivedAt *time.Time
+		if *input.Archived {
+			t := now
+			archivedAt = &t
+		}
+		if err := s.store.UpdateCrewJobArchivedAt(ctx, job.ID, archivedAt, now); err != nil {
+			return domain.CrewJob{}, err
+		}
+	}
+	return s.GetJob(ctx, projectID, job.ID)
 }
 
 // ProjectStatuses returns sidebar status summaries for the requested local projects.

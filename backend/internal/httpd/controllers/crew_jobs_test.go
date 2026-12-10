@@ -146,3 +146,78 @@ func TestCrewJobsAPI_ApprovalSecretAndLifecycle(t *testing.T) {
 		t.Fatalf("room after=1 = %d: %s", roomCode, roomBody)
 	}
 }
+
+func TestCrewJobsAPI_PatchRenameArchiveAndAgentRefusal(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	spawns := &apiCrewSpawns{store: st}
+	svc := crewsvc.New(st, spawns)
+	srv := newCrewRouter(svc)
+
+	// Create open job.
+	body, status := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs", `{"text":"Editor dark mode"}`, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("createJob = %d: %s", status, body)
+	}
+	var job controllers.CrewJobView
+	mustJSON(t, body, &job)
+	if job.TitleSource != domain.CrewJobTitleInput || job.ArchivedAt != "" {
+		t.Fatalf("initial DTO = titleSource:%q archivedAt:%q", job.TitleSource, job.ArchivedAt)
+	}
+	captainSession := job.Seats[0].SessionID
+	patchPath := "/api/v1/projects/mer/crew/jobs/" + job.ID
+
+	// Session caller is refused.
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"title":"Agent rename"}`, map[string]string{
+		caller.Header: captainSession,
+	})
+	if status != http.StatusForbidden || !strings.Contains(string(body), "CREW_USER_ONLY") {
+		t.Fatalf("agent patch = %d: %s", status, body)
+	}
+
+	// Blank title is refused.
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"title":"   "}`, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("blank title = %d: %s", status, body)
+	}
+
+	// Archive while open is refused with CREW_JOB_OPEN.
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"archived":true}`, nil)
+	if status != http.StatusConflict || !strings.Contains(string(body), "CREW_JOB_OPEN") {
+		t.Fatalf("archive open job = %d: %s", status, body)
+	}
+
+	// Rename succeeds and sets titleSource=user.
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"title":"  Dark mode toggle  "}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("rename = %d: %s", status, body)
+	}
+	mustJSON(t, body, &job)
+	if job.Title != "Dark mode toggle" || job.TitleSource != domain.CrewJobTitleUser {
+		t.Fatalf("after rename = %q (%q)", job.Title, job.TitleSource)
+	}
+
+	// Cancel job so it becomes closed, then archive succeeds.
+	body, status = doReqWithHeaders(t, srv, http.MethodPost, patchPath+"/cancel", `{}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("cancel = %d: %s", status, body)
+	}
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"archived":true}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("archive closed job = %d: %s", status, body)
+	}
+	mustJSON(t, body, &job)
+	if job.ArchivedAt == "" {
+		t.Fatalf("expected non-empty archivedAt after archive")
+	}
+
+	// Unarchive clears archivedAt.
+	body, status = doReqWithHeaders(t, srv, http.MethodPatch, patchPath, `{"archived":false}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("unarchive = %d: %s", status, body)
+	}
+	var unarchived controllers.CrewJobView
+	mustJSON(t, body, &unarchived)
+	if unarchived.ArchivedAt != "" {
+		t.Fatalf("expected empty archivedAt after unarchive, got %q", unarchived.ArchivedAt)
+	}
+}

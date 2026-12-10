@@ -9441,6 +9441,81 @@ paths:
       summary: Get one crew job with derived live seat states
       tags:
       - projects
+    patch:
+      operationId: updateCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ControllersUpdateCrewJobRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "413":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Request Entity Too Large
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Rename or archive/unarchive a crew job (user only)
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/approve:
     post:
       operationId: approveCrewPlan
@@ -29223,6 +29298,8 @@ components:
       type: object
     ControllersCrewJobView:
       properties:
+        archivedAt:
+          type: string
         branch:
           type: string
         createdAt:
@@ -29268,12 +29345,20 @@ components:
           type: array
         title:
           type: string
+        titleSource:
+          enum:
+          - pending
+          - input
+          - named
+          - user
+          type: string
         updatedAt:
           type: string
       required:
       - id
       - projectId
       - title
+      - titleSource
       - input
       - phase
       - seats
@@ -30902,6 +30987,18 @@ components:
           type: string
       required:
       - title
+      type: object
+    ControllersUpdateCrewJobRequest:
+      properties:
+        archived:
+          type:
+          - "null"
+          - boolean
+        title:
+          maxLength: 80
+          type:
+          - "null"
+          - string
       type: object
     ControllersUpdateCrewMemoryRequest:
       properties:
