@@ -14,6 +14,9 @@ func init() {
 	registry.RegisterGrammar("typescript", "typescript.bin", typescript.Language)
 	registry.RegisterGrammar("tsx", "tsx.bin", tsx.Language)
 	registry.RegisterGrammar("javascript", "javascript.bin", javascript.Language)
+	registry.RegisterExtensions("typescript", ".ts", ".mts", ".cts")
+	registry.RegisterExtensions("tsx", ".tsx", ".jsx")
+	registry.RegisterExtensions("javascript", ".js", ".mjs", ".cjs")
 }
 
 // LanguageTS returns the TypeScript gotreesitter grammar.

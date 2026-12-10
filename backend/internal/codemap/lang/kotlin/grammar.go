@@ -10,6 +10,7 @@ import (
 
 func init() {
 	registry.RegisterGrammar("kotlin", "kotlin.bin", kotlin.Language)
+	registry.RegisterExtensions("kotlin", ".kt", ".kts")
 }
 
 // Language returns the Kotlin gotreesitter grammar.

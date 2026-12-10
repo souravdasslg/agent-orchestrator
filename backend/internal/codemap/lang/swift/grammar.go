@@ -10,6 +10,7 @@ import (
 
 func init() {
 	registry.RegisterGrammar("swift", "swift.bin", swift.Language)
+	registry.RegisterExtensions("swift", ".swift")
 }
 
 // Language returns the Swift gotreesitter grammar.

@@ -10,6 +10,7 @@ import (
 
 func init() {
 	registry.RegisterGrammar("dart", "dart.bin", dart.Language)
+	registry.RegisterExtensions("dart", ".dart")
 }
 
 // Language returns the Dart gotreesitter grammar.
