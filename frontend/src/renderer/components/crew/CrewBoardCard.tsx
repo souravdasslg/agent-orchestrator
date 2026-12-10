@@ -18,6 +18,8 @@ import { formatTimeCompact } from "../../lib/format-time";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import type { SessionStatus, WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
 import { ProductExternalLink } from "../ProductExternalLink";
+import type { PlanSummary } from "../../lib/plans/plans-types";
+import { PlanCardGlance } from "../plans/PlanCardGlance";
 import { CrewFaceStack } from "./CrewFace";
 
 export interface CrewBoardCards {
@@ -43,7 +45,12 @@ function cardFields(job: CrewJob) {
 	} as const;
 }
 
-function useCrewBoardCardsLive(projectId: string | undefined, hostId: string | undefined, workspace: WorkspaceSummary | undefined): CrewBoardCards {
+function useCrewBoardCardsLive(
+	projectId: string | undefined,
+	hostId: string | undefined,
+	workspace: WorkspaceSummary | undefined,
+	boardPlans?: Map<string, PlanSummary>,
+): CrewBoardCards {
 	const runsJobs = useCrewClient().jobs !== undefined;
 	const enabled = runsJobs && Boolean(projectId) && !hostId && crewAvailable(workspace);
 	const jobs = useCrewJobs(projectId ?? "", enabled);
@@ -58,10 +65,10 @@ function useCrewBoardCardsLive(projectId: string | undefined, hostId: string | u
 			sessions: open.map((job) => ({ ...cardFields(job), workspaceId: workspace.id, workspaceName: workspace.name, kind: "worker", mode: "chat", runtimeConnected: false, prs: [] })),
 			render: (session) => {
 				const job = byCardId.get(session.id);
-				return job ? <CrewBoardCard job={job} members={crew} /> : null;
+				return job ? <CrewBoardCard job={job} members={crew} plan={boardPlans?.get(session.id)} /> : null;
 			},
 		};
-	}, [enabled, jobs.data, members.data, workspace]);
+	}, [enabled, jobs.data, members.data, workspace, boardPlans]);
 }
 
 /** The project's open crew jobs as board cards; empty when crews are off, the board is not a local project's, or its engine runs no jobs. */
@@ -72,7 +79,7 @@ export function withCrewCards(cards: CrewBoardCards, sessions: WorkspaceSession[
 	return cards.sessions.length > 0 ? [...cards.sessions, ...sessions] : sessions;
 }
 
-export function CrewBoardCard({ job, members }: { job: CrewJob; members: readonly CrewMember[] }) {
+export function CrewBoardCard({ job, members, plan }: { job: CrewJob; members: readonly CrewMember[]; plan?: PlanSummary }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const penHolder = job.pen ? members.find((member) => member.id === job.pen) : undefined;
@@ -81,6 +88,7 @@ export function CrewBoardCard({ job, members }: { job: CrewJob; members: readonl
 			<SessionCardView
 				branchIcon={<GitBranch aria-hidden="true" className="size-icon-2xs shrink-0" />}
 				externalLink={ProductExternalLink}
+				footer={plan ? <PlanCardGlance plan={plan} /> : undefined}
 				labels={{
 					formatTime: formatTimeCompact,
 					intakeIssue: (id) => t("shell.intakeIssue", { id }),
