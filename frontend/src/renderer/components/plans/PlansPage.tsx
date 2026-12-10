@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { PictureInPicture2, Pin } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { usePlan, usePlans } from "../../hooks/usePlans";
+import { useApproveCrewPlan, usePlan, usePlans } from "../../hooks/usePlans";
 import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeconds } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
@@ -13,6 +13,7 @@ import { PlanFlow } from "./PlanFlow";
 import { PlanFaces, PlanSourcePill, useVisibleNowMs } from "./PlanGlyphs";
 import { PlanLanes } from "./PlanLanes";
 import { PlanList } from "./PlanList";
+import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanner } from "./PlanStates";
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import "./plans.css";
 
@@ -76,6 +77,7 @@ export function PlansPage({
 		[detail, plans],
 	);
 	const nowMs = useVisibleNowMs(hasActiveRunning);
+	const approveMutation = useApproveCrewPlan();
 
 	const activePlans = plans.filter((p) => !p.older);
 	const runningCount = activePlans.filter((p) => p.state === "running").length;
@@ -115,6 +117,7 @@ export function PlansPage({
 
 	const showDetailPanel = Boolean(
 		detail &&
+			!(detail.state === "idle" && (detail.steps?.length ?? 0) === 0 && detail.source === "session") &&
 			((detail.source !== "claude_plan" && detail.source !== "claude_tasks") ||
 				(detail.source === "claude_plan" && selectedStageItem !== null) ||
 				(detail.source === "claude_tasks" && selectedStepIdx !== null)),
@@ -242,6 +245,11 @@ export function PlansPage({
 													<span>·</span>
 													<span>{t("plans.meta.approvedAt", { time: formatClockHHMM(detail.approvedAt) })}</span>
 												</>
+											) : detail.state === "finished" && detail.updatedAt ? (
+												<>
+													<span>·</span>
+													<span>{t("plans.meta.finishedAt", { time: formatClockHHMM(detail.updatedAt) })}</span>
+												</>
 											) : detail.updatedAt ? (
 												<>
 													<span>·</span>
@@ -275,23 +283,59 @@ export function PlansPage({
 								/>
 							) : (
 								<>
-									{detail.steps && detail.steps.length > 0 && detail.state !== "waiting" ? (
-										<PlanTimeStrip
-											steps={detail.steps}
-											startedAt={detail.startedAt}
-											nowMs={nowMs}
+									{detail.state === "waiting" ? (
+										<PlanWaitingBanner
+											plan={detail}
+											approving={approveMutation.isPending}
+											onApproveCrew={
+												detail.source === "crew" && detail.jobId && detail.projectId
+													? () =>
+															approveMutation.mutate({
+																jobId: detail.jobId ?? "",
+																projectId: detail.projectId ?? "",
+															})
+													: undefined
+											}
+											onChangeCrewPlan={
+												detail.source === "crew" && detail.jobId && detail.projectId && onOpenRoom
+													? () => onOpenRoom(detail.projectId ?? "", detail.jobId ?? "")
+													: undefined
+											}
+											onOpenSession={
+												detail.source === "session" && detail.sessionId && detail.projectId && onOpenSession
+													? () => onOpenSession(detail.projectId ?? "", detail.sessionId ?? "")
+													: undefined
+											}
 										/>
 									) : null}
 
-									{detail.steps && detail.steps.length > 0 ? (
-										<PlanChain
-											steps={detail.steps}
-											handoffs={detail.handoffs}
-											selectedIndex={selectedStep?.index ?? null}
-											onSelectStep={(s) => setSelectedStepIdx(s.index)}
-											nowMs={nowMs}
-										/>
-									) : null}
+									{detail.state === "finished" ? <PlanFinishedBanner plan={detail} /> : null}
+
+									{detail.state === "running" ? <PlanChangedBanner plan={detail} /> : null}
+
+									{detail.state === "idle" && (detail.steps?.length ?? 0) === 0 ? (
+										<PlanEmptyState plan={detail} onOpenSession={onOpenSession} />
+									) : (
+										<>
+											{detail.steps && detail.steps.length > 0 && detail.state === "running" ? (
+												<PlanTimeStrip
+													steps={detail.steps}
+													startedAt={detail.startedAt}
+													nowMs={nowMs}
+												/>
+											) : null}
+
+											{detail.steps && detail.steps.length > 0 ? (
+												<PlanChain
+													steps={detail.steps}
+													handoffs={detail.handoffs}
+													selectedIndex={selectedStep?.index ?? null}
+													onSelectStep={(s) => setSelectedStepIdx(s.index)}
+													nowMs={nowMs}
+												/>
+											) : null}
+										</>
+									)}
 								</>
 							)}
 						</>
