@@ -15,13 +15,15 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
+import { useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
+import { MapData } from "./MapData";
 import { MapFocus } from "./MapFocus";
 import { MapHolo } from "./MapHolo";
 import { MapInspector, mergeUserLayerRule } from "./MapInspector";
 import { MapOverview } from "./MapOverview";
 import { MapPackages } from "./MapPackages";
+import { MapSearch } from "./MapSearch";
 import "./map.css";
 
 export type MapTab = "overview" | "trace" | "data" | "changes";
@@ -88,11 +90,13 @@ export function MapShell({
 	const [drilledGroup, setDrilledGroup] = useState<string | null>(null);
 	const [focusedNode, setFocusedNode] = useState<string | null>(initialNode);
 	const [traceFrom, setTraceFrom] = useState("");
+	const [selectedTable, setSelectedTable] = useState<string | null>(null);
 	const [crewJobId, setCrewJobId] = useState<string | null>(initialCrewJobId);
 
 	const overview = useCodemapOverview(projectId);
 	const groupQuery = useCodemapGroup(projectId, tab === "overview" && !focusedNode ? drilledGroup : null);
 	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
+	const dataQuery = useCodemapData(projectId, tab === "data");
 	const updateRules = useCodemapUpdateRules(projectId);
 	useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
@@ -342,7 +346,18 @@ export function MapShell({
 				children(renderCtx)
 			) : overview.data ? (
 				<>
-					{tab === "overview" && focusedNode && nodeQuery.data ? (
+					{tab === "data" && dataQuery.data ? (
+						<MapData
+							overview={overview.data}
+							dataView={dataQuery.data}
+							initialTable={selectedTable}
+							onTraceFrom={(id) => {
+								setTraceFrom(id);
+								setTab("trace");
+							}}
+							onOpenFile={openFile}
+						/>
+					) : tab === "overview" && focusedNode && nodeQuery.data ? (
 						<MapFocus
 							overview={overview.data}
 							focus={nodeQuery.data}
@@ -407,6 +422,32 @@ export function MapShell({
 							/>
 						</>
 					)}
+					<MapSearch
+						projectId={projectId}
+						open={searchOpen}
+						onClose={() => setSearchOpen(false)}
+						onShowHit={(hit) => {
+							if (hit.kind === "table" || hit.kind === "query") {
+								setSelectedTable(hit.kind === "table" ? hit.name : null);
+								setTab("data");
+							} else if (hit.kind === "route") {
+								setTraceFrom(hit.nodeId);
+								setTab("trace");
+							} else if (hit.kind === "package") {
+								setTab("overview");
+								setFocusedNode(null);
+								setDrilledGroup(hit.groupId || null);
+							} else {
+								setTab("overview");
+								setFocusedNode(hit.nodeId);
+							}
+						}}
+						onOpenHit={(hit) => openFile(hit.path, hit.lineStart || 1)}
+						onTraceHit={(hit) => {
+							setTraceFrom(hit.nodeId);
+							setTab("trace");
+						}}
+					/>
 				</>
 			) : (
 				<div className="map-canvas full-width" data-testid="map-canvas-loading" />
