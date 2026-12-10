@@ -57,3 +57,14 @@ html[data-theme="light"] {
 .shell-card {
 	background: var(--shell-card);
 }
+
+/* Desktop macOS (windowed, sidebar open): ShellTitlebar sits directly below the
+ * traffic-light band so the logo aligns with the menu icons in the left corner.
+ * Reserve that toolbar row inside the expanded shell sidebar header. */
+html[data-ao-platform="darwin"]
+	.app-shell-root:not(.native-fullscreen)
+	[data-slot="sidebar"][data-state="expanded"]
+	[data-shell-sidebar="true"]
+	[data-slot="sidebar-header"] {
+	min-height: var(--size-toolbar);
+}

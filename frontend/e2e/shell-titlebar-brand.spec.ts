@@ -12,9 +12,21 @@ test("Builder HQ tile monogram and wordmark renders in the shell header and navi
 
 	await page.goto("/#/projects/ao-demo");
 	const brand = page.locator('button[aria-label="Go to home"]:visible').first();
+	const toggle = page.locator('[data-slot="titlebar-nav"] button[aria-label="Collapse sidebar"]');
+	const menuIcon = page.locator('[data-testid="shell-menu-home"] svg').first();
 	await expect(brand).toBeVisible();
+	await expect(toggle).toBeVisible();
+	await expect(menuIcon).toBeVisible();
 	await expect(brand).toContainText("Builder HQ");
 	await expect(brand.locator("svg").first()).toBeVisible();
+
+	const brandBox = await brand.boundingBox();
+	const toggleBox = await toggle.boundingBox();
+	const menuIconBox = await menuIcon.boundingBox();
+	expect(brandBox && toggleBox && menuIconBox).toBeTruthy();
+	// Logo sits first in the corner aligned with the menu icons, before the toggle.
+	expect(Math.abs(brandBox!.x - menuIconBox!.x)).toBeLessThanOrEqual(1);
+	expect(brandBox!.x + brandBox!.width).toBeLessThan(toggleBox!.x);
 
 	await brand.click();
 	await expect(page).toHaveURL(/#\/$/);
