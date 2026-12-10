@@ -93,6 +93,7 @@ export function projectCounts(workspace: WorkspaceSummary, crewJobs: readonly Cr
 		}
 	}
 	for (const job of crewJobs) {
+		if (job.archivedAt) continue;
 		if (isCrewJobWaitingOnUser(job)) {
 			needsYou += 1;
 		}
@@ -134,6 +135,7 @@ export function buildNeedsYouList(
 	for (const workspace of workspaces) {
 		const jobs = crewJobsByProject[workspace.id] ?? [];
 		for (const job of jobs) {
+			if (job.archivedAt) continue;
 			if (job.phase === "awaiting_approval") {
 				const ts = job.updatedAt || job.createdAt;
 				items.push({
@@ -217,7 +219,7 @@ export function buildRunningList(
 		const jobs = crewJobsByProject[workspace.id] ?? [];
 		const members = crewMembersByProject[workspace.id] ?? [];
 		for (const job of jobs) {
-			if (job.phase !== "running") continue;
+			if (job.archivedAt || job.phase !== "running") continue;
 			for (const seat of job.seats) {
 				if (seat.sessionId) claimedSessionIds.add(seat.sessionId);
 			}

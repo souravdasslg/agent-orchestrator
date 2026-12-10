@@ -1,0 +1,398 @@
+// Fork addition (Crew). Expandable crew job rows for the sidebar: each job sits
+// as its own row with chevron, two overlapping 16px faces, title (with shimmer
+// while automatic naming runs), and live status glyph or age; expanding opens a
+// tree of its members with faces and live session-backed states.
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import { Check, ChevronRight, LoaderCircle, Pencil } from "@/components/app-icons";
+import { SpinningIcon } from "@/components/app-icons";
+import { isOpenJob } from "../../lib/crew/crew-jobs";
+import { formatTimeTerse } from "../../lib/format-time";
+import { getSessionRowIndicator } from "../../lib/session-presentation";
+import {
+	getCrewJobExpandSnapshot,
+	isCrewJobExpanded,
+	subscribeCrewJobExpand,
+	writeCrewJobExpanded,
+} from "../../lib/shell/crew-sidebar";
+import { cn } from "../../lib/utils";
+import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
+import type { WorkspaceSession } from "../../types/workspace";
+import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
+import { CrewFace } from "./CrewFace";
+import "./crew.css";
+
+const FALLBACK_LOOK = "violet.conductor";
+
+const SERVER_EXPAND_MAP: Readonly<Record<string, boolean>> = Object.freeze({});
+
+function useCrewExpandMap(): Readonly<Record<string, boolean>> {
+	return useSyncExternalStore(
+		subscribeCrewJobExpand,
+		getCrewJobExpandSnapshot,
+		() => SERVER_EXPAND_MAP,
+	);
+}
+
+function useActiveCrewRoom(projectId: string): { onRoom: boolean; jobId: string | null } {
+	return useRouterState({
+		select: (state) => {
+			const onRoom = state.location.pathname === `/projects/${projectId}/crew`;
+			if (!onRoom) return { onRoom: false, jobId: null };
+			const search = state.location.search as { job?: unknown } | undefined;
+			if (search && typeof search.job === "string" && search.job) {
+				return { onRoom: true, jobId: search.job };
+			}
+			const raw = typeof state.location.searchStr === "string" ? state.location.searchStr : "";
+			const parsed = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw).get("job");
+			return { onRoom: true, jobId: parsed };
+		},
+	});
+}
+
+function memberForSeat(seat: CrewSeat, membersById: ReadonlyMap<string, CrewMember>): Pick<CrewMember, "look" | "name"> {
+	const found = membersById.get(seat.memberId);
+	if (found) return found;
+	return { look: FALLBACK_LOOK, name: seat.memberId };
+}
+
+type SeatVisualState = "editing" | "input" | "working" | "next" | "done" | "standby" | "idle";
+
+export function deriveMemberSidebarState(
+	job: CrewJob,
+	seat: CrewSeat,
+	liveSession: WorkspaceSession | undefined,
+): SeatVisualState {
+	const liveIndicator = liveSession ? getSessionRowIndicator(liveSession) : undefined;
+	const hasSession = Boolean(seat.sessionId && !seat.standby);
+	const isWorking = liveIndicator !== undefined ? liveIndicator === "working" : seat.state === "working";
+	const isWaitingOnYou = liveIndicator !== undefined ? liveIndicator === "input" : seat.waiting?.kind === "input";
+
+	if (isWaitingOnYou) return "input";
+	if (job.pen === seat.memberId && (isWorking || seat.state === "working")) return "editing";
+	if (isWorking) return "working";
+	if (seat.standby && !hasSession) return "standby";
+	if (seat.waiting?.kind === "pen") return "next";
+	if (seat.state === "done") return "done";
+	return "idle";
+}
+
+function deriveJobSidebarGlyph(
+	job: CrewJob,
+	sessionsById: ReadonlyMap<string, WorkspaceSession>,
+): "input" | "working" | "age" | "none" {
+	if (!isOpenJob(job)) return "age";
+	if (job.phase === "awaiting_approval") return "input";
+	let anyWorking = false;
+	for (const seat of job.seats) {
+		const live = seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
+		const st = deriveMemberSidebarState(job, seat, live);
+		if (st === "input") return "input";
+		if (st === "editing" || st === "working") anyWorking = true;
+	}
+	if (job.phase === "running" || anyWorking) return "working";
+	return "none";
+}
+
+export interface CrewJobRowProps {
+	job: CrewJob;
+	members: readonly CrewMember[];
+	sessionsById: ReadonlyMap<string, WorkspaceSession>;
+	activeSessionId?: string;
+	isFirstOpenJob?: boolean;
+	onOpenSession?: (sessionId: string) => void;
+	/** Render wrapper for job context menu / hover actions (Slice 7). */
+	renderJobRowWrapper?: (
+		job: CrewJob,
+		row: React.ReactNode,
+		actions: { openRoom: () => void; openCrewPage: () => void },
+	) => React.ReactNode;
+	/** Optional inline rename input rendered in place of the job title (Slice 7). */
+	renameSlot?: React.ReactNode;
+	/** Optional trailing hover trigger (⋮) overlaid on the right slot (Slice 7). */
+	hoverMenuTrigger?: React.ReactNode;
+}
+
+export function CrewJobRow({
+	job,
+	members,
+	sessionsById,
+	activeSessionId,
+	isFirstOpenJob = false,
+	onOpenSession,
+	renderJobRowWrapper,
+	renameSlot,
+	hoverMenuTrigger,
+}: CrewJobRowProps) {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const expandMap = useCrewExpandMap();
+	const roomRoute = useActiveCrewRoom(job.projectId);
+	const expanded = isCrewJobExpanded(job, expandMap);
+	const open = isOpenJob(job);
+	const isRoomActive = roomRoute.onRoom && (roomRoute.jobId === job.id || (!roomRoute.jobId && isFirstOpenJob));
+	const isNaming = job.titleSource === "pending";
+
+	const membersById = useMemo(() => {
+		const map = new Map<string, CrewMember>();
+		for (const member of members) map.set(member.id, member);
+		return map;
+	}, [members]);
+
+	const faceMembers = useMemo(() => {
+		const primary = job.seats.filter((s) => !s.standby);
+		const source = primary.length > 0 ? primary : job.seats;
+		return source.slice(0, 2).map((seat) => ({
+			key: seat.memberId,
+			member: memberForSeat(seat, membersById),
+		}));
+	}, [job.seats, membersById]);
+
+	const jobGlyph = deriveJobSidebarGlyph(job, sessionsById);
+	const age = formatTimeTerse(job.updatedAt || job.createdAt);
+
+	const openRoom = useCallback(() => {
+		void navigate({ to: "/projects/$projectId/crew", params: { projectId: job.projectId }, search: { job: job.id } });
+	}, [job.id, job.projectId, navigate]);
+
+	const openCrewPage = useCallback(() => {
+		void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } });
+	}, [job.projectId, navigate]);
+
+	const toggleExpanded = useCallback(
+		(e: React.MouseEvent) => {
+			e.stopPropagation();
+			writeCrewJobExpanded(job.id, !expanded);
+		},
+		[expanded, job.id],
+	);
+
+	const rowInner = (
+		<div
+			className={cn(
+				"group/crewjob relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-[7px]",
+				isRoomActive && "bg-[var(--color-interactive-active)]",
+			)}
+			data-crew-job-row={job.id}
+			data-crew-job-phase={job.phase}
+			data-crew-job-expanded={expanded ? "true" : "false"}
+			data-active={isRoomActive ? "true" : undefined}
+		>
+			{!isRoomActive ? <NavRowHighlight /> : null}
+			<button
+				type="button"
+				aria-label={expanded ? t("crew.sidebar.collapseJob", { title: job.title, defaultValue: "Collapse {{title}}" }) : t("crew.sidebar.expandJob", { title: job.title, defaultValue: "Expand {{title}}" })}
+				aria-expanded={expanded}
+				data-crew-job-chevron={job.id}
+				onClick={toggleExpanded}
+				className="relative z-[2] ml-[6px] grid size-[12px] shrink-0 place-items-center text-[var(--shell-faint)] hover:text-foreground"
+			>
+				<ChevronRight
+					size={12}
+					strokeWidth={2.6}
+					aria-hidden="true"
+					className={cn("transition-transform duration-150 motion-reduce:transition-none", expanded && "rotate-90")}
+				/>
+			</button>
+
+			{renameSlot ? (
+				<div className="relative z-[2] ml-[6px] flex min-w-0 flex-1 items-center gap-[6px] pr-2">
+					<span className={cn("crew-job-faces", !open && "opacity-55")} aria-hidden="true">
+						{faceMembers.map(({ key, member }) => (
+							<span key={key}>
+								<CrewFace member={member} size="xs" />
+							</span>
+						))}
+					</span>
+					{renameSlot}
+				</div>
+			) : (
+				<button
+					type="button"
+					aria-current={isRoomActive ? "page" : undefined}
+					data-crew-job-open={job.id}
+					onClick={openRoom}
+					className={cn(
+						NAV_ROW_HIGHLIGHT_HOST_CLASS,
+						"relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-[7px] pl-[6px] pr-2 text-left text-[12.5px] font-medium leading-none transition-none select-none",
+						open ? "text-foreground" : "text-muted-foreground",
+					)}
+				>
+					<span className={cn("crew-job-faces", !open && "opacity-55")} aria-hidden="true">
+						{faceMembers.map(({ key, member }) => (
+							<span key={key}>
+								<CrewFace member={member} size="xs" />
+							</span>
+						))}
+					</span>
+
+					<span className={cn("min-w-0 flex-1 truncate", isNaming && "font-[450] text-muted-foreground")}>
+						{job.title}
+						{isNaming ? <span className="crew-naming-shimmer" data-crew-naming-shimmer="" aria-hidden="true" /> : null}
+					</span>
+
+					<span
+						className={cn(
+							"shell-tabular flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)]",
+							hoverMenuTrigger && "group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0",
+						)}
+						data-crew-job-end={job.id}
+					>
+						{jobGlyph === "input" ? (
+							<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]" data-crew-job-glyph="input">?</span>
+						) : jobGlyph === "working" ? (
+							<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
+						) : jobGlyph === "age" ? (
+							<span data-crew-job-age="">{age}</span>
+						) : null}
+					</span>
+				</button>
+			)}
+
+			{hoverMenuTrigger && !renameSlot ? (
+				<div className="absolute right-1 z-[3] flex items-center opacity-0 group-hover/crewjob:opacity-100 group-focus-within/crewjob:opacity-100">
+					{hoverMenuTrigger}
+				</div>
+			) : null}
+		</div>
+	);
+
+	return (
+		<div className="relative" data-crew-job-group={job.id}>
+			{renderJobRowWrapper ? renderJobRowWrapper(job, rowInner, { openRoom, openCrewPage }) : rowInner}
+
+			{expanded && job.seats.length > 0 ? (
+				<div className="relative" data-crew-job-members={job.id}>
+					<span
+						aria-hidden="true"
+						className="pointer-events-none absolute bottom-[6px] left-[19px] top-0 w-px bg-[var(--crew-tree-line)]"
+					/>
+					{job.seats.map((seat) => {
+						const member = memberForSeat(seat, membersById);
+						const hasSession = Boolean(seat.sessionId && !seat.standby);
+						const liveSession = hasSession && seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
+						const visualState = deriveMemberSidebarState(job, seat, liveSession);
+						const memberActive = Boolean(hasSession && activeSessionId && seat.sessionId === activeSessionId);
+						const dimmed = visualState === "idle" || visualState === "standby";
+
+						const handleMemberClick = () => {
+							if (hasSession && seat.sessionId) {
+								if (onOpenSession) onOpenSession(seat.sessionId);
+								else void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: job.projectId, sessionId: seat.sessionId } });
+								return;
+							}
+							openRoom();
+						};
+
+						return (
+							<div
+								key={seat.memberId}
+								className={cn(
+									"relative mx-2 flex h-[26px] w-[calc(100%-16px)] items-center rounded-[7px]",
+									memberActive && "bg-[var(--color-interactive-active)]",
+								)}
+								data-crew-member-row={`${job.id}:${seat.memberId}`}
+								data-crew-member-state={visualState}
+								data-active={memberActive ? "true" : undefined}
+							>
+								<button
+									type="button"
+									aria-current={memberActive ? "page" : undefined}
+									onClick={handleMemberClick}
+									className={cn(
+										NAV_ROW_HIGHLIGHT_HOST_CLASS,
+										"relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-[7px] pl-[33px] pr-2 text-left text-[12.5px] font-[450] leading-none transition-none select-none",
+										memberActive
+											? "text-foreground"
+											: dimmed
+												? "text-muted-foreground"
+												: "text-[var(--shell-row-text,var(--foreground))]",
+									)}
+								>
+									{!memberActive ? <NavRowHighlight /> : null}
+									<span className={cn("relative z-[1] inline-flex shrink-0", visualState === "standby" && "opacity-65")}>
+										<CrewFace member={member} size="xs" />
+									</span>
+									<span className="relative z-[1] min-w-0 flex-1 truncate">{member.name}</span>
+									<span
+										className="relative z-[1] flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)]"
+										data-crew-member-status={visualState}
+									>
+										{visualState === "editing" ? (
+											<>
+												<Pencil size={12} strokeWidth={2.4} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
+												<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+											</>
+										) : visualState === "input" ? (
+											<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+										) : visualState === "working" ? (
+											<SpinningIcon icon={LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+										) : visualState === "next" ? (
+											<span>{t("crew.sidebar.next", "Next")}</span>
+										) : visualState === "done" ? (
+											<Check size={12} strokeWidth={2.6} aria-hidden="true" className="text-muted-foreground" data-crew-done-icon="" />
+										) : visualState === "standby" ? (
+											<span>{t("crew.sidebar.calledLast", "Called last")}</span>
+										) : null}
+									</span>
+								</button>
+							</div>
+						);
+					})}
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+export function CrewJobRows({
+	jobs,
+	members,
+	sessionsById,
+	activeSessionId,
+	firstOpenJobId,
+	onOpenSession,
+	renderJobRowWrapper,
+	renameJobId,
+	renameSlot,
+	renderHoverMenuTrigger,
+}: {
+	jobs: readonly CrewJob[];
+	members: readonly CrewMember[];
+	sessionsById: ReadonlyMap<string, WorkspaceSession>;
+	activeSessionId?: string;
+	firstOpenJobId?: string;
+	onOpenSession?: (sessionId: string) => void;
+	renderJobRowWrapper?: CrewJobRowProps["renderJobRowWrapper"];
+	renameJobId?: string | null;
+	renameSlot?: React.ReactNode;
+	renderHoverMenuTrigger?: (job: CrewJob, actions: { openRoom: () => void; openCrewPage: () => void }) => React.ReactNode;
+}) {
+	if (jobs.length === 0) return null;
+	return (
+		<>
+			{jobs.map((job) => (
+				<CrewJobRow
+					key={job.id}
+					job={job}
+					members={members}
+					sessionsById={sessionsById}
+					activeSessionId={activeSessionId}
+					isFirstOpenJob={firstOpenJobId === job.id}
+					onOpenSession={onOpenSession}
+					renderJobRowWrapper={renderJobRowWrapper}
+					renameSlot={renameJobId === job.id ? renameSlot : undefined}
+					hoverMenuTrigger={
+						renderHoverMenuTrigger
+							? renderHoverMenuTrigger(job, {
+									openRoom: () => undefined,
+									openCrewPage: () => undefined,
+								})
+							: undefined
+					}
+				/>
+			))}
+		</>
+	);
+}

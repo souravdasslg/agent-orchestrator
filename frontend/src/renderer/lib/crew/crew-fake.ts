@@ -162,10 +162,11 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 		let seat = state.job.seats.find((item) => item.memberId === memberId);
 		if (seat) Object.assign(seat, change);
 		else {
-			seat = { memberId, sessionId: `${state.job.projectId}-seat-${memberId}`, state: "idle", ...change };
+			const isStandby = Boolean(change.standby);
+			seat = { memberId, ...(isStandby ? {} : { sessionId: `${state.job.projectId}-seat-${memberId}` }), state: "idle", ...change };
 			state.job.seats.push(seat);
 		}
-		if (!seat.sessionId) seat.sessionId = `${state.job.projectId}-seat-${memberId}`;
+		if (!seat.standby && !seat.sessionId) seat.sessionId = `${state.job.projectId}-seat-${memberId}`;
 		if (change.state && change.state !== "working" && change.doing === undefined) delete seat.doing;
 		if (change.waiting === undefined && (change.state === "working" || change.state === "done" || change.state === "failed")) delete seat.waiting;
 	}
