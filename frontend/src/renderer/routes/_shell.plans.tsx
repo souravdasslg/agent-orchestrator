@@ -7,7 +7,7 @@ import { plansEnabled } from "../lib/plans/plans-flag";
 import { showCrewRoom, showSession, showStudio } from "../lib/studio/studio-routes";
 
 export const Route = createFileRoute("/_shell/plans")({
-	validateSearch: (search: Record<string, unknown>) => ({
+	validateSearch: (search: Record<string, unknown>): { plan?: string; project?: string } => ({
 		plan: typeof search.plan === "string" && search.plan ? search.plan : undefined,
 		project: typeof search.project === "string" && search.project ? search.project : undefined,
 	}),

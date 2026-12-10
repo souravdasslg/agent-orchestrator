@@ -9,12 +9,14 @@ import { ShellIcons } from "./shell-icons";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import "./shell.css";
 
-export type SidebarMenuItemId = "home" | "search" | "needs" | "automations" | "artifacts" | "threads" | "bots";
+export type SidebarMenuItemId = "home" | "search" | "needs" | "plans" | "automations" | "artifacts" | "threads" | "bots";
 
 export interface SidebarMenuProps {
 	activeItem: SidebarMenuItemId | "";
 	searchShortcut?: string;
 	needsYouCount: number;
+	plansEnabled?: boolean;
+	runningPlansCount?: number;
 	artifactsCount?: number;
 	threadsSupported?: boolean;
 	unreadThreadsCount?: number;
@@ -22,6 +24,7 @@ export interface SidebarMenuProps {
 	onHome: () => void;
 	onSearch: () => void;
 	onNeedsYou: () => void;
+	onPlans?: () => void;
 	onAutomations: () => void;
 	onArtifacts: () => void;
 	onThreads?: () => void;
@@ -72,6 +75,8 @@ export function SidebarMenu({
 	activeItem,
 	searchShortcut,
 	needsYouCount,
+	plansEnabled = false,
+	runningPlansCount = 0,
 	artifactsCount = 0,
 	threadsSupported = false,
 	unreadThreadsCount = 0,
@@ -79,6 +84,7 @@ export function SidebarMenu({
 	onHome,
 	onSearch,
 	onNeedsYou,
+	onPlans,
 	onAutomations,
 	onArtifacts,
 	onThreads,
@@ -121,6 +127,26 @@ export function SidebarMenu({
 				}
 				onClick={onNeedsYou}
 			/>
+			{plansEnabled && onPlans ? (
+				<MenuRow
+					id="plans"
+					active={activeItem === "plans"}
+					icon={<ShellIcons.ListChecks size={16} />}
+					label={t("plans.nav.label", "Plans")}
+					end={
+						runningPlansCount > 0 ? (
+							<span
+								className="shell-tabular inline-flex items-center gap-[3px] text-[12px] text-[var(--color-status-working)]"
+								data-testid="shell-menu-plans-count"
+							>
+								<ShellIcons.LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" />
+								{runningPlansCount}
+							</span>
+						) : undefined
+					}
+					onClick={onPlans}
+				/>
+			) : null}
 			<MenuRow
 				id="automations"
 				active={activeItem === "automations"}
