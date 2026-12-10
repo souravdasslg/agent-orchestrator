@@ -1,0 +1,248 @@
+// Fork addition (Plans). The Plans page: header with counts & Pop out,
+// grouped left list, center chain with time strip, and right step details.
+
+import { useEffect, useMemo, useState } from "react";
+import { PictureInPicture2, Pin } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { usePlan, usePlans } from "../../hooks/usePlans";
+import { formatClockHHMM, formatPlanDurationMs, formatShortAge, stepDurationSeconds } from "../../lib/plans/plans-duration";
+import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
+import { PlanChain } from "./PlanChain";
+import { PlanDetail } from "./PlanDetail";
+import { PlanFaces, PlanSourcePill, useVisibleNowMs } from "./PlanGlyphs";
+import { PlanList } from "./PlanList";
+import { PlanTimeStrip } from "./PlanTimeStrip";
+import "./plans.css";
+
+export interface PlansPageProps {
+	initialPlanId?: string;
+	projectId?: string;
+	mode?: "main" | "popout";
+	keepOnTop?: boolean;
+	onToggleKeepOnTop?: () => void;
+	onPopOut?: (planId?: string) => void;
+	onDockBack?: (planId?: string) => void;
+	onOpenSession?: (projectId: string, sessionId: string) => void;
+	onOpenBoard?: (projectId: string) => void;
+	onOpenRoom?: (projectId: string, jobId: string) => void;
+	onOpenStudio?: (projectId: string) => void;
+}
+
+export function PlansPage({
+	initialPlanId,
+	projectId,
+	mode = "main",
+	keepOnTop = false,
+	onToggleKeepOnTop,
+	onPopOut,
+	onDockBack,
+	onOpenSession,
+	onOpenBoard,
+	onOpenRoom,
+	onOpenStudio,
+}: PlansPageProps) {
+	const { t } = useTranslation();
+	const [showOlder, setShowOlder] = useState(false);
+	const [pickedId, setPickedId] = useState<string | undefined>(initialPlanId);
+	const [selectedStepIdx, setSelectedStepIdx] = useState<number | null>(null);
+	const [selectedStageItem, setSelectedStageItem] = useState<PlanStageItem | null>(null);
+
+	const listQuery = usePlans(projectId, { older: showOlder, enabled: true });
+	const plans = listQuery.data ?? [];
+
+	const selectedId = useMemo(() => {
+		if (pickedId && plans.some((p) => p.id === pickedId)) return pickedId;
+		if (initialPlanId && plans.some((p) => p.id === initialPlanId)) return initialPlanId;
+		const firstRunning = plans.find((p) => !p.older && p.state === "running");
+		return firstRunning?.id ?? plans[0]?.id;
+	}, [pickedId, initialPlanId, plans]);
+
+	const detailQuery = usePlan(selectedId, { enabled: Boolean(selectedId) });
+	const detail = detailQuery.data;
+
+	// Sync initialPlanId when navigating directly to a specific plan.
+	useEffect(() => {
+		if (initialPlanId) {
+			setPickedId(initialPlanId);
+			setSelectedStepIdx(null);
+			setSelectedStageItem(null);
+		}
+	}, [initialPlanId]);
+
+	const hasActiveRunning = useMemo(
+		() => Boolean(detail?.steps?.some((s) => s.status === "in_progress")) || plans.some((p) => p.state === "running"),
+		[detail, plans],
+	);
+	const nowMs = useVisibleNowMs(hasActiveRunning);
+
+	const activePlans = plans.filter((p) => !p.older);
+	const runningCount = activePlans.filter((p) => p.state === "running").length;
+	const waitingCount = activePlans.filter((p) => p.state === "waiting").length;
+
+	const headerStatus = useMemo(() => {
+		if (runningCount > 0 && waitingCount > 0) {
+			return t("plans.header.runningAndWaiting", { running: runningCount, waiting: waitingCount });
+		}
+		if (runningCount > 0) return t("plans.header.running", { count: runningCount });
+		if (waitingCount > 0) return t("plans.header.waiting", { count: waitingCount });
+		return t("plans.header.noneRunning");
+	}, [runningCount, waitingCount, t]);
+
+	const selectedStep: PlanTimedStep | null = useMemo(() => {
+		if (!detail?.steps || detail.steps.length === 0) return null;
+		if (selectedStepIdx !== null) {
+			const exact = detail.steps.find((s) => s.index === selectedStepIdx);
+			if (exact) return exact;
+		}
+		return detail.steps.find((s) => s.status === "in_progress") ?? detail.steps[0] ?? null;
+	}, [detail, selectedStepIdx]);
+
+	const handleSelectPlan = (id: string) => {
+		setPickedId(id);
+		setSelectedStepIdx(null);
+		setSelectedStageItem(null);
+	};
+
+	const totalElapsedMs = useMemo(() => {
+		if (!detail?.steps) return 0;
+		return detail.steps.reduce((acc, s) => {
+			if (s.dropped || s.status === "pending") return acc;
+			return acc + stepDurationSeconds(s.startedAt, s.endedAt, nowMs) * 1000;
+		}, 0);
+	}, [detail, nowMs]);
+
+	const showDetailPanel = Boolean(detail && detail.source !== "claude_plan" && detail.source !== "claude_tasks");
+
+	return (
+		<div className="plans-root" data-testid="plans-page">
+			<header className="plans-header">
+				<span className="plans-header-title">{t("plans.title")}</span>
+				<span className="plans-header-status" data-testid="plans-header-status">
+					{headerStatus}
+				</span>
+				<span className="flex-1" />
+				{mode === "popout" ? (
+					<>
+						{onToggleKeepOnTop ? (
+							<button
+								type="button"
+								className="plans-header-btn"
+								data-active={keepOnTop ? "true" : undefined}
+								data-testid="plans-keep-on-top"
+								onClick={onToggleKeepOnTop}
+							>
+								<Pin aria-hidden="true" size={13} strokeWidth={2.4} />
+								<span>{t("plans.header.keepOnTop")}</span>
+							</button>
+						) : null}
+						{onDockBack ? (
+							<button
+								type="button"
+								className="plans-header-btn"
+								data-testid="plans-dock-back"
+								onClick={() => onDockBack(selectedId)}
+							>
+								<PictureInPicture2 aria-hidden="true" size={13} strokeWidth={2.4} />
+								<span>{t("plans.header.dockBack")}</span>
+							</button>
+						) : null}
+					</>
+				) : onPopOut ? (
+					<button
+						type="button"
+						className="plans-header-btn"
+						data-testid="plans-pop-out"
+						onClick={() => onPopOut(selectedId)}
+					>
+						<PictureInPicture2 aria-hidden="true" size={13} strokeWidth={2.4} />
+						<span>{t("plans.header.popOut")}</span>
+					</button>
+				) : null}
+			</header>
+
+			<div className="plans-body">
+				<PlanList
+					plans={plans}
+					selectedId={selectedId}
+					onSelect={handleSelectPlan}
+					showOlder={showOlder}
+					onToggleOlder={() => setShowOlder((v) => !v)}
+					nowMs={nowMs}
+				/>
+
+				<div className="plans-canvas" data-testid="plans-canvas">
+					{detail ? (
+						<>
+							<div className="plans-canvas-hd">
+								<div className="plans-canvas-t1">
+									{detail.source === "crew" && detail.faces && detail.faces.length > 0 ? (
+										<PlanFaces faces={detail.faces} size={22} max={4} />
+									) : null}
+									<span>{detail.title}</span>
+								</div>
+								<div className="plans-canvas-t2">
+									<PlanSourcePill source={detail.source} harness={detail.harness} />
+									{detail.projectName ? <span>{detail.projectName}</span> : null}
+									{detail.total > 0 ? (
+										<>
+											<span>·</span>
+											<span>{t("plans.meta.doneOfTotal", { done: detail.done, total: detail.total })}</span>
+										</>
+									) : null}
+									{totalElapsedMs > 0 ? (
+										<>
+											<span>·</span>
+											<span className="plans-num">{formatPlanDurationMs(totalElapsedMs)}</span>
+										</>
+									) : null}
+									{detail.source === "crew" && detail.approvedAt ? (
+										<>
+											<span>·</span>
+											<span>{t("plans.meta.approvedAt", { time: formatClockHHMM(detail.approvedAt) })}</span>
+										</>
+									) : detail.updatedAt ? (
+										<>
+											<span>·</span>
+											<span>{t("plans.meta.revisedAgo", { age: formatShortAge(detail.updatedAt, nowMs) })}</span>
+										</>
+									) : null}
+								</div>
+							</div>
+
+							{detail.steps && detail.steps.length > 0 && detail.state !== "waiting" ? (
+								<PlanTimeStrip
+									steps={detail.steps}
+									startedAt={detail.startedAt}
+									nowMs={nowMs}
+								/>
+							) : null}
+
+							{detail.steps && detail.steps.length > 0 ? (
+								<PlanChain
+									steps={detail.steps}
+									handoffs={detail.handoffs}
+									selectedIndex={selectedStep?.index ?? null}
+									onSelectStep={(s) => setSelectedStepIdx(s.index)}
+									nowMs={nowMs}
+								/>
+							) : null}
+						</>
+					) : null}
+				</div>
+
+				{showDetailPanel && detail ? (
+					<PlanDetail
+						plan={detail}
+						selectedStep={selectedStep}
+						selectedStageItem={selectedStageItem}
+						nowMs={nowMs}
+						onOpenSession={onOpenSession}
+						onOpenBoard={onOpenBoard}
+						onOpenRoom={onOpenRoom}
+						onOpenStudio={onOpenStudio}
+					/>
+				) : null}
+			</div>
+		</div>
+	);
+}
