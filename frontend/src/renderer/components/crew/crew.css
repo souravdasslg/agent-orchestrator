@@ -17,6 +17,12 @@
 	--crew-shimmer-a: #262625;
 	--crew-shimmer-b: #3a3937;
 	--crew-crumb-bg: #1f1f1e;
+	--crew-ring-bg: #1a1a19;
+	--crew-ring-border: rgba(255, 255, 255, 0.08);
+	--crew-ring-lead: rgba(255, 255, 255, 0.22);
+	--crew-ring-dashed: rgba(255, 255, 255, 0.18);
+	--crew-ring-active: #60a5fa;
+	--crew-ring-active-bg: rgba(96, 165, 250, 0.1);
 }
 
 :root[data-theme="light"] {
@@ -24,6 +30,12 @@
 	--crew-shimmer-a: rgba(0, 0, 0, 0.08);
 	--crew-shimmer-b: rgba(0, 0, 0, 0.16);
 	--crew-crumb-bg: rgba(0, 0, 0, 0.06);
+	--crew-ring-bg: rgba(0, 0, 0, 0.04);
+	--crew-ring-border: rgba(0, 0, 0, 0.1);
+	--crew-ring-lead: rgba(0, 0, 0, 0.24);
+	--crew-ring-dashed: rgba(0, 0, 0, 0.2);
+	--crew-ring-active: #2563eb;
+	--crew-ring-active-bg: rgba(37, 99, 235, 0.1);
 }
 
 @keyframes crew-naming-shimmer {
