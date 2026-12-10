@@ -241,7 +241,7 @@ export function PlanFlow({
 						<CornerDownRight aria-hidden="true" size={12} strokeWidth={2.4} />
 						<span>
 							{t("plans.flow.waitsFor", {
-								ids: layout.joinNode.parents.map((p) => `#${p}`).join(" & "),
+								ids: layout.joinNode.parents.map((p) => `#${p}`).join(" and "),
 							})}
 						</span>
 					</div>

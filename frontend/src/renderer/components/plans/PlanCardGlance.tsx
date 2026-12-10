@@ -68,7 +68,11 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 	return (
 		<div
 			className="rounded-[10px] px-1 py-2.5"
-			style={{ width: 300, background: "var(--plans-surface-popover)" }}
+			style={{
+				width: 300,
+				background: "var(--plans-surface-popover)",
+				boxShadow: "0 12px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--plans-border-btn)",
+			}}
 			data-testid={`plan-card-hover-${plan.id}`}
 		>
 			<div className="px-3 pb-1 text-[12px]" style={{ color: "var(--plans-text-muted)" }}>
@@ -103,7 +107,7 @@ export function PlanCardGlance({ plan }: { plan: PlanSummary }) {
 		<HoverCard open={open} onOpenChange={setOpen}>
 			<HoverCardTrigger asChild>
 				<div
-					className="mt-2.5 px-0.5"
+					className="border-t border-border/50 px-3 pb-2.5 pt-2"
 					data-testid={`plan-card-glance-${plan.id}`}
 					onPointerEnter={() => setArmed(true)}
 					onFocus={() => setArmed(true)}

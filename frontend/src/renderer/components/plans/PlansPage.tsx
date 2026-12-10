@@ -130,7 +130,7 @@ export function PlansPage({
 
 	return (
 		<div className="plans-root" data-testid="plans-page">
-			<header className="plans-header">
+			<header className="plans-header" data-mode={mode}>
 				<span className="plans-header-title">{t("plans.title")}</span>
 				<span className="plans-header-status" data-testid="plans-header-status">
 					{headerStatus}

@@ -370,7 +370,7 @@ export class PlansFake {
 	private plans: Map<string, PlanDetail>;
 	private listeners = new Set<(ev: PlanChangeEvent) => void>();
 
-	constructor(initialNowMs = Date.UTC(2026, 11, 10, 14, 32, 28)) {
+	constructor(initialNowMs = Date.now()) {
 		this.nowMs = initialNowMs;
 		this.plans = new Map();
 		this.reset();

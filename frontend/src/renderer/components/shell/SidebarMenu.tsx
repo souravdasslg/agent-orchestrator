@@ -50,7 +50,7 @@ function MenuRow({ id, active, icon, label, end, onClick, testId }: MenuRowProps
 			aria-current={active ? "page" : undefined}
 			onClick={onClick}
 			className={cn(
-				NAV_ROW_HIGHLIGHT_HOST_CLASS,
+				!active && NAV_ROW_HIGHLIGHT_HOST_CLASS,
 				"group/menu-row relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-[7px] pl-[10px] pr-[8px] text-left text-[13px] font-medium leading-none transition-none select-none",
 				active ? "bg-[var(--color-interactive-active)] text-foreground" : "text-[var(--shell-row-text)]",
 			)}
