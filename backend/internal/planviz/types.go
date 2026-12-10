@@ -116,23 +116,23 @@ type RoomNote struct {
 
 // TimedStep is a step enriched with timing and revision lineage computed from revisions.
 type TimedStep struct {
-	Index             int        `json:"index"`
-	TaskID            string     `json:"taskId,omitempty"`
-	Text              string     `json:"text"`
+	Index             int         `json:"index"`
+	TaskID            string      `json:"taskId,omitempty"`
+	Text              string      `json:"text"`
 	Status            StepStatus  `json:"status" enum:"pending,in_progress,completed,dropped"`
 	Worked            bool        `json:"worked,omitempty"`
 	Owner             *MemberFace `json:"owner,omitempty"`
 	NextOwner         *MemberFace `json:"nextOwner,omitempty"`
-	PenHolder         bool       `json:"penHolder,omitempty"`
-	StandbyNote       string     `json:"standbyNote,omitempty"`
-	Note              string     `json:"note,omitempty"`
-	ActiveForm        string     `json:"activeForm,omitempty"`
-	StartedAt         *time.Time `json:"startedAt,omitempty"`
-	EndedAt           *time.Time `json:"endedAt,omitempty"`
-	AddedAtRevision   int        `json:"addedAtRevision"`
-	DroppedAtRevision int        `json:"droppedAtRevision,omitempty"`
-	IsNew             bool       `json:"isNew,omitempty"`
-	Dropped           bool       `json:"dropped,omitempty"`
+	PenHolder         bool        `json:"penHolder,omitempty"`
+	StandbyNote       string      `json:"standbyNote,omitempty"`
+	Note              string      `json:"note,omitempty"`
+	ActiveForm        string      `json:"activeForm,omitempty"`
+	StartedAt         *time.Time  `json:"startedAt,omitempty"`
+	EndedAt           *time.Time  `json:"endedAt,omitempty"`
+	AddedAtRevision   int         `json:"addedAtRevision"`
+	DroppedAtRevision int         `json:"droppedAtRevision,omitempty"`
+	IsNew             bool        `json:"isNew,omitempty"`
+	Dropped           bool        `json:"dropped,omitempty"`
 }
 
 // PlanSummary is one row returned by GET /api/v1/plans.
@@ -162,17 +162,17 @@ type PlanSummary struct {
 // PlanDetail is the full representation returned by GET /api/v1/plans/{planId}.
 type PlanDetail struct {
 	PlanSummary
-	Explanation   string            `json:"explanation,omitempty"`
-	ProposalText  string            `json:"proposalText,omitempty"`
-	ApprovedAt    *time.Time        `json:"approvedAt,omitempty"`
-	Steps         []TimedStep       `json:"steps,omitempty"`
-	Handoffs      []PlanHandoff     `json:"handoffs,omitempty"`
+	Explanation  string            `json:"explanation,omitempty"`
+	ProposalText string            `json:"proposalText,omitempty"`
+	ApprovedAt   *time.Time        `json:"approvedAt,omitempty"`
+	Steps        []TimedStep       `json:"steps,omitempty"`
+	Handoffs     []PlanHandoff     `json:"handoffs,omitempty"`
 	Stages       []PlanStage       `json:"stages,omitempty"`
 	Edges        []PlanEdge        `json:"edges,omitempty"`
 	GraphNote    string            `json:"graphNote,omitempty"`
 	RoomNote     *RoomNote         `json:"roomNote,omitempty"`
-	Revision      int               `json:"revision"`
-	Revisions     []RevisionSummary `json:"revisions,omitempty"`
+	Revision     int               `json:"revision"`
+	Revisions    []RevisionSummary `json:"revisions,omitempty"`
 }
 
 // RevisionSummary describes what changed in a single revision for the detail panel.

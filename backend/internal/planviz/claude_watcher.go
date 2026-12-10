@@ -21,22 +21,22 @@ const (
 // fsnotify + 300 ms debounce + 60 s safety rescan, stopping after idleTimeout
 // once all SSE streams close.
 type ClaudeWatcher struct {
-	root        string
-	enabled     bool
+	root             string
+	enabled          bool
 	debounce         time.Duration
 	rescan           time.Duration
 	idleTimeout      time.Duration
 	idlePollInterval time.Duration
-	now         func() time.Time
-	onChange    func(planIDs []string)
+	now              func() time.Time
+	onChange         func(planIDs []string)
 
-	mu          sync.Mutex
+	mu           sync.Mutex
 	scanMu       sync.Mutex
-	running     bool
-	streams     int
-	lastAccess  time.Time
-	stopCh      chan struct{}
-	doneCh      chan struct{}
+	running      bool
+	streams      int
+	lastAccess   time.Time
+	stopCh       chan struct{}
+	doneCh       chan struct{}
 	plans        map[string]PlanDetail
 	tracker      map[string]*taskStatusRecord
 	scanCache    *claudeScanCache

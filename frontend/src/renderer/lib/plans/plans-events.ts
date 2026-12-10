@@ -36,15 +36,15 @@ export interface PlansEventStreamTransport {
 }
 
 const defaultTransport: PlansEventStreamTransport = {
-	hasTrustedBase: hasTrustedApiBaseUrl,
-	getBaseUrl: getApiBaseUrl,
-	subscribeBaseUrl: subscribeApiBaseUrl,
+	hasTrustedBase: () => hasTrustedApiBaseUrl(),
+	getBaseUrl: () => getApiBaseUrl(),
+	subscribeBaseUrl: (listener) => subscribeApiBaseUrl(listener),
 	urlForStream: (baseUrl, scope) => {
 		const streamBase = baseUrl ? eventStreamBaseUrl(baseUrl) : "";
 		return `${streamBase}/api/v1/plans/events?source=${scope}`;
 	},
 	createEventSource: (url: string) => new EventSource(url) as unknown as EventSourceLike,
-	retryDelayMs: computeSseRetryDelayMs,
+	retryDelayMs: (failures) => computeSseRetryDelayMs(failures),
 };
 
 export class PlansEventStream {
