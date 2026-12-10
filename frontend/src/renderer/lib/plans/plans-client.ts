@@ -8,7 +8,6 @@ import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { sharedPlansEventStream } from "./plans-events";
-import { getSharedPlansFake } from "./plans-fake";
 import { readPlansEnginePref } from "./plans-flag";
 import type {
 	PlanChangeEvent,
@@ -27,11 +26,8 @@ export interface PlansClient {
 	isStreamConnected?(): boolean;
 }
 
-export function plansEngineFor(opts: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
-	if (opts.asked === "daemon") return "daemon";
-	if (opts.preview) return "sample";
-	if (opts.dev && opts.asked === "sample") return "sample";
-	return "daemon";
+export function plansEngineFor({ preview, dev, asked }: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
+	return preview || (dev && asked === "sample") ? "sample" : "daemon";
 }
 
 const PLAN_SOURCES = ["session", "crew", "claude_plan", "claude_tasks"] as const satisfies readonly PlanSource[];
@@ -96,14 +92,51 @@ export const daemonPlansClient: PlansClient = {
 	},
 };
 
-/** The app's default Plans engine, returning a stable singleton so hooks do not resubscribe on every render. */
-export function defaultPlansClient(): PlansClient {
-	const engine = plansEngineFor({
+// Lazy-load the sample fixtures so desktop daemon builds don't eagerly load preview data.
+let previewFakePromise: Promise<PlansClient> | null = null;
+function loadPreviewPlansFake(): Promise<PlansClient> {
+	if (!previewFakePromise) {
+		previewFakePromise = import("./plans-fake").then((mod) => mod.getSharedPlansFake());
+	}
+	return previewFakePromise;
+}
+
+export const previewPlansClient: PlansClient = {
+	async list(opts) {
+		return (await loadPreviewPlansFake()).list(opts);
+	},
+	async get(planId, opts) {
+		return (await loadPreviewPlansFake()).get(planId, opts);
+	},
+	subscribe(listener, opts) {
+		let disposed = false;
+		let innerUnsub: (() => void) | undefined;
+		void loadPreviewPlansFake().then((fake) => {
+			if (disposed) return;
+			innerUnsub = fake.subscribe(listener, opts);
+		});
+		return () => {
+			disposed = true;
+			innerUnsub?.();
+		};
+	},
+	isStreamConnected() {
+		return true;
+	},
+};
+
+/** The app's Plans engine, chosen once at load (same rule as crew-client.ts). */
+export const appPlansClient: PlansClient =
+	plansEngineFor({
 		preview: usesPreviewWorkspaceData,
 		dev: Boolean(import.meta.env.DEV),
 		asked: readPlansEnginePref(),
-	});
-	return engine === "sample" ? getSharedPlansFake() : daemonPlansClient;
+	}) === "sample"
+		? previewPlansClient
+		: daemonPlansClient;
+
+export function defaultPlansClient(): PlansClient {
+	return appPlansClient;
 }
 
 export const PlansClientContext = createContext<PlansClient | null>(null);

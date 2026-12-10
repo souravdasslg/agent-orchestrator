@@ -13,18 +13,18 @@ test.describe("Plans visualizer", () => {
 		const harness = await setupPlansE2E(page);
 		await page.goto("/");
 
-		// Sidebar Plans row shows running count and opens the Plans page.
+		// Sidebar Plans row shows AO-only running count (3) and opens the Plans page.
 		const plansNav = page.getByTestId("shell-menu-plans");
 		await expect(plansNav).toBeVisible();
-		await expect(page.getByTestId("shell-menu-plans-count")).toContainText("5");
+		await expect(page.getByTestId("shell-menu-plans-count")).toContainText("3");
 		await plansNav.click();
 
 		await expect(page.getByTestId("plans-page")).toBeVisible();
-		await expect(page.getByTestId("plan-row-session.dark-mode-toggle")).toBeVisible();
+		await expect(page.getByTestId("plan-row-session.ao-demo-1")).toBeVisible();
 		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "in_progress");
 
 		// Live SSE step transition: step 4 moves to completed and step 5 lights up.
-		await harness.stepPlan("session.dark-mode-toggle");
+		await harness.stepPlan("session.ao-demo-1");
 		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "completed");
 		await expect(page.getByTestId("plan-step-5")).toHaveAttribute("data-status", "in_progress");
 
@@ -47,7 +47,7 @@ test.describe("Plans visualizer", () => {
 		await expect(page.getByTestId("plan-flow-join-label")).toContainText("#3");
 
 		// Pick plan changed mid-run: New tag + struck-through dropped step.
-		await page.getByTestId("plan-row-session.rewrite-api-ref").click();
+		await page.getByTestId("plan-row-session.docs-site-1").click();
 		await expect(page.getByTestId("plan-state-changed")).toContainText("The agent changed its plan");
 		await expect(page.getByTestId("plan-step-3")).toContainText("New");
 		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "dropped");
@@ -88,14 +88,14 @@ test.describe("Plans visualizer", () => {
 
 		// 1. Board card glance & hover card.
 		await page.goto("/#/projects/ao-demo");
-		const glance = page.getByTestId("plan-card-glance-session.dark-mode-toggle");
+		const glance = page.getByTestId("plan-card-glance-session.ao-demo-1");
 		await expect(glance).toBeVisible();
 		await expect(glance).toContainText("Switch the editor colours with the theme");
 		await expect(glance).toContainText("3/7");
 
 		await glance.hover();
-		await expect(page.getByTestId("plan-card-hover-session.dark-mode-toggle")).toBeVisible({ timeout: 5_000 });
-		await expect(page.getByTestId("plan-card-hover-session.dark-mode-toggle")).toContainText("Plan · 3 of 7");
+		await expect(page.getByTestId("plan-card-hover-session.ao-demo-1")).toBeVisible({ timeout: 5_000 });
+		await expect(page.getByTestId("plan-card-hover-session.ao-demo-1")).toContainText("Plan · 3 of 7");
 
 		// 2. Session inspector Plan tab.
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-1");

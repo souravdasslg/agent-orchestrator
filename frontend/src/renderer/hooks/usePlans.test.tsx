@@ -65,7 +65,7 @@ describe("usePlans and usePlan", () => {
 		const { result, unmount } = renderHook(
 			() => ({
 				list: usePlans(undefined, { enabled: true }),
-				detail: usePlan("session.dark-mode-toggle", { enabled: true }),
+				detail: usePlan("session.ao-demo-1", { enabled: true }),
 			}),
 			{ wrapper },
 		);
@@ -81,8 +81,8 @@ describe("usePlans and usePlan", () => {
 
 		// Advance fake state and push SSE plans_changed.
 		act(() => {
-			fake.step("session.dark-mode-toggle");
-			sources[0].emit(PLANS_EVENT_TYPE, JSON.stringify({ planId: "session.dark-mode-toggle" }));
+			fake.step("session.ao-demo-1");
+			sources[0].emit(PLANS_EVENT_TYPE, JSON.stringify({ planId: "session.ao-demo-1" }));
 		});
 
 		await waitFor(() => {

@@ -54,7 +54,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 		},
 		// 2. Running: AO session (Claude) — primary board reference
 		{
-			id: "session.dark-mode-toggle",
+			id: "session.ao-demo-1",
 			source: "session",
 			title: "Dark mode toggle",
 			projectId: "ao-demo",
@@ -126,7 +126,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 		},
 		// 4. Running: Changed mid-run (Codex session)
 		{
-			id: "session.rewrite-api-ref",
+			id: "session.docs-site-1",
 			source: "session",
 			title: "Rewrite the API reference",
 			projectId: "docs-site",
@@ -249,7 +249,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 		},
 		// 7. Finished today: Codex session
 		{
-			id: "session.bump-react",
+			id: "session.ao-demo-4",
 			source: "session",
 			title: "Bump React to 19.2",
 			projectId: "ao-demo",
@@ -276,7 +276,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 		},
 		// 8. Finished today: Claude session
 		{
-			id: "session.add-404",
+			id: "session.notes-app-1",
 			source: "session",
 			title: "Add a 404 page",
 			projectId: "notes-app",
@@ -327,7 +327,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 		},
 		// 10. Idle session with no plan yet (accessible directly by ID for state testing)
 		{
-			id: "session.idle-demo",
+			id: "session.ao-demo-idle",
 			source: "session",
 			title: "Bump React to 19.2",
 			projectId: "ao-demo",
@@ -381,25 +381,25 @@ function recomputePlan(plan: PlanDetail): void {
 }
 
 export class PlansFake {
-	private nowMs: number;
+	private readonly clock: () => number;
 	private scenario: PlansFakeScenario = "default";
 	private plans: Map<string, PlanDetail>;
 	private listeners = new Set<(ev: PlanChangeEvent) => void>();
 
-	constructor(initialNowMs = Date.now()) {
-		this.nowMs = initialNowMs;
+	constructor(clock: () => number = () => Date.now()) {
+		this.clock = clock;
 		this.plans = new Map();
 		this.reset();
 	}
 
 	now(): number {
-		return this.nowMs;
+		return this.clock();
 	}
 
 	reset(): void {
 		this.plans.clear();
 		if (this.scenario !== "empty") {
-			for (const p of buildDefaultPlans(this.nowMs)) {
+			for (const p of buildDefaultPlans(this.clock())) {
 				this.plans.set(p.id, structuredClone(p));
 			}
 		}
@@ -414,7 +414,7 @@ export class PlansFake {
 	async list(opts?: { projectId?: string; older?: boolean; source?: "ao" | "all" }): Promise<PlanSummary[]> {
 		const out: PlanSummary[] = [];
 		for (const p of this.plans.values()) {
-			if (p.id === "session.idle-demo" && this.scenario !== "states") continue;
+			if (p.id === "session.ao-demo-idle" && this.scenario !== "states") continue;
 			if (p.older && !opts?.older) continue;
 			if (opts?.source === "ao" && p.source !== "session" && p.source !== "crew") continue;
 			if (opts?.projectId && p.projectId !== opts.projectId) continue;
@@ -424,16 +424,7 @@ export class PlansFake {
 	}
 
 	async get(planId: string): Promise<PlanDetail> {
-		let found = this.plans.get(planId);
-		if (!found && planId.startsWith("session.")) {
-			const sid = planId.slice("session.".length);
-			for (const candidate of this.plans.values()) {
-				if (candidate.source === "session" && candidate.sessionId === sid) {
-					found = candidate;
-					break;
-				}
-			}
-		}
+		const found = this.plans.get(planId);
 		if (!found) {
 			throw new AoError("PLAN_NOT_FOUND", `Unknown plan "${planId}"`);
 		}
@@ -455,8 +446,7 @@ export class PlansFake {
 		const id = jobId.startsWith("crew.") ? jobId : `crew.${jobId}`;
 		const plan = this.plans.get(id);
 		if (!plan || plan.source !== "crew" || plan.state !== "waiting") return;
-		this.nowMs += 5_000;
-		const nowIso = new Date(this.nowMs).toISOString();
+		const nowIso = new Date(this.clock()).toISOString();
 		plan.state = "running";
 		plan.approvedAt = nowIso;
 		plan.updatedAt = nowIso;
@@ -468,10 +458,9 @@ export class PlansFake {
 		this.emit(id);
 	}
 
-	/** Advances the fake clock by 30 seconds and completes the current step of the primary running session plan. */
-	step(planId = "session.dark-mode-toggle"): PlanDetail | null {
-		this.nowMs += 30_000;
-		const nowIso = new Date(this.nowMs).toISOString();
+	/** Completes the current step of the given plan using the real wall clock (never faster than real time). */
+	step(planId = "session.ao-demo-1"): PlanDetail | null {
+		const nowIso = new Date(this.clock()).toISOString();
 		const plan = this.plans.get(planId);
 		if (!plan || !plan.steps) {
 			this.emit("");

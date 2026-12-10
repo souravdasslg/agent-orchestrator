@@ -70,10 +70,21 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 			const withOlder = await fake.list({ older: true });
 			expect(withOlder.some((p) => p.id === "cplan.older-migration" && p.older)).toBe(true);
 
-			// Every plan and step must match runtime enums from openapi.yaml.
+			// Every plan and step must match runtime enums from openapi.yaml and the daemon's ID scheme.
 			for (const item of withOlder) {
 				expect(allowedSources.has(item.source)).toBe(true);
 				expect(allowedStates.has(item.state)).toBe(true);
+				if (item.source === "session") {
+					expect(item.sessionId).toBeTruthy();
+					expect(item.id).toBe(`session.${item.sessionId}`);
+				} else if (item.source === "crew") {
+					expect(item.jobId).toBeTruthy();
+					expect(item.id).toBe(`crew.${item.jobId}`);
+				} else if (item.source === "claude_plan") {
+					expect(item.id.startsWith("cplan.")).toBe(true);
+				} else if (item.source === "claude_tasks") {
+					expect(item.id.startsWith("ctasks.")).toBe(true);
+				}
 				for (const st of item.stepStates ?? []) {
 					expect(allowedStepStatuses.has(st)).toBe(true);
 				}
@@ -89,18 +100,24 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 		}
 	});
 
-	it("steps a running plan forward and emits change events", async () => {
+	it("steps a running plan forward using the real wall clock and emits change events", async () => {
 		const fake = new PlansFake();
 		const seen: string[] = [];
 		const unsub = fake.subscribe((ev) => seen.push(ev.planId));
 
-		const before = await fake.get("session.dark-mode-toggle");
+		const before = await fake.get("session.ao-demo-1");
 		expect(before.done).toBe(3);
 
-		const after = fake.step("session.dark-mode-toggle");
+		const beforeStepMs = Date.now();
+		const after = fake.step("session.ao-demo-1");
+		const afterStepMs = Date.now();
 		expect(after?.done).toBe(4);
 		expect(after?.revision).toBe(before.revision + 1);
-		expect(seen).toContain("session.dark-mode-toggle");
+		expect(seen).toContain("session.ao-demo-1");
+		// Clock stays anchored to real Date.now(), never leaping ahead into the future.
+		const updatedMs = Date.parse(after?.updatedAt ?? "");
+		expect(updatedMs).toBeGreaterThanOrEqual(beforeStepMs - 5);
+		expect(updatedMs).toBeLessThanOrEqual(afterStepMs + 5);
 
 		unsub();
 	});
@@ -116,9 +133,9 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 		expect(running.steps?.[0]?.status).toBe("in_progress");
 	});
 
-	it("selects sample engine in browser preview or dev override, daemon when asked or outside preview", () => {
+	it("selects sample engine in browser preview or dev override, daemon outside preview", () => {
 		expect(plansEngineFor({ preview: true, dev: false, asked: null })).toBe("sample");
-		expect(plansEngineFor({ preview: true, dev: true, asked: "daemon" })).toBe("daemon");
+		expect(plansEngineFor({ preview: true, dev: true, asked: "daemon" })).toBe("sample");
 		expect(plansEngineFor({ preview: false, dev: true, asked: null })).toBe("daemon");
 		expect(plansEngineFor({ preview: false, dev: true, asked: "sample" })).toBe("sample");
 		expect(plansEngineFor({ preview: false, dev: false, asked: "sample" })).toBe("daemon");

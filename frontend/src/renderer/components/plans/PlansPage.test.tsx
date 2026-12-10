@@ -40,7 +40,7 @@ describe("PlansPage", () => {
 		renderPlansPage({ onOpenTarget, onPopOut });
 
 		await waitFor(() => {
-			expect(screen.getByTestId("plan-row-session.dark-mode-toggle")).toBeInTheDocument();
+			expect(screen.getByTestId("plan-row-session.ao-demo-1")).toBeInTheDocument();
 			expect(screen.getByTestId("plan-time-strip")).toBeInTheDocument();
 			expect(screen.getByTestId("plan-chain")).toBeInTheDocument();
 		});
@@ -61,7 +61,7 @@ describe("PlansPage", () => {
 
 		// Pop out button forwards selected plan ID.
 		fireEvent.click(screen.getByTestId("plans-pop-out"));
-		expect(onPopOut).toHaveBeenCalledWith("session.dark-mode-toggle");
+		expect(onPopOut).toHaveBeenCalledWith("session.ao-demo-1");
 	});
 
 	it("reveals older Claude Code plans when Show older is clicked", async () => {

@@ -1,5 +1,5 @@
 import { formatTimeCompact as formatPortableTimeCompact } from "@aoagents/product-ui";
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { appI18n, type MessageKey } from "../i18n";
 
 const DAY_MS = 86_400_000;
@@ -71,18 +71,20 @@ function subscribeSharedClock(intervalMs: number, listener: () => void): () => v
 	};
 }
 
-const noopSubscribe = () => () => {};
+const noopUnsub = () => {};
 
 /**
  * Shared module-level clock read through useSyncExternalStore.
- * Pauses automatically when the document is hidden or enabled is false.
+ * Pauses automatically when the document is hidden or enabled is false, and
+ * always returns a stable cached snapshot so React never loops.
  */
 export function useClockNowMs(enabled: boolean, intervalMs = 1_000): number {
-	return useSyncExternalStore(
-		enabled ? (cb) => subscribeSharedClock(intervalMs, cb) : noopSubscribe,
-		() => (enabled ? getSharedClock(intervalMs).now : Date.now()),
-		() => Date.now(),
+	const subscribe = useCallback(
+		(cb: () => void) => (enabled ? subscribeSharedClock(intervalMs, cb) : noopUnsub),
+		[enabled, intervalMs],
 	);
+	const getSnapshot = useCallback(() => getSharedClock(intervalMs).now, [intervalMs]);
+	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /**

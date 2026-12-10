@@ -22,7 +22,7 @@ describe("PlanCardGlance", () => {
 		};
 		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const plans = await fake.list({ projectId: "ao-demo" });
-		const sessionPlan = plans.find((p) => p.id === "session.dark-mode-toggle")!;
+		const sessionPlan = plans.find((p) => p.id === "session.ao-demo-1")!;
 		const crewPlan = plans.find((p) => p.id === "crew.export-csv")!;
 
 		render(
@@ -36,7 +36,7 @@ describe("PlanCardGlance", () => {
 			</I18nextProvider>,
 		);
 
-		const sessionGlance = screen.getByTestId("plan-card-glance-session.dark-mode-toggle");
+		const sessionGlance = screen.getByTestId("plan-card-glance-session.ao-demo-1");
 		expect(sessionGlance).toHaveTextContent("Switch the editor colours with the theme");
 		expect(sessionGlance).toHaveTextContent("3/7");
 
@@ -47,7 +47,7 @@ describe("PlanCardGlance", () => {
 		// Hovering warms the plan detail fetch without throwing.
 		fireEvent.pointerEnter(sessionGlance);
 		await waitFor(() => {
-			expect(qc.getQueryData(["plans", "detail", "session.dark-mode-toggle"])).toBeTruthy();
+			expect(qc.getQueryData(["plans", "detail", "session.ao-demo-1"])).toBeTruthy();
 		});
 	});
 

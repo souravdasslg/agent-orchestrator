@@ -59,14 +59,14 @@ describe("PlanStates", () => {
 	});
 
 	it("shows finished banner for completed plans", async () => {
-		renderWithFake("session.bump-react");
+		renderWithFake("session.ao-demo-4");
 		await waitFor(() => {
 			expect(screen.getByTestId("plan-state-finished")).toHaveTextContent("All 6 steps done");
 		});
 	});
 
 	it("shows changed mid-run banner with New tag and struck-through dropped step", async () => {
-		renderWithFake("session.rewrite-api-ref");
+		renderWithFake("session.docs-site-1");
 		await waitFor(() => {
 			expect(screen.getByTestId("plan-state-changed")).toHaveTextContent("The agent changed its plan");
 		});

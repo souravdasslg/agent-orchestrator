@@ -11,7 +11,7 @@ import { PlanInspectorTab } from "./PlanInspectorTab";
 describe("PlanInspectorTab", () => {
 	it("renders compact strip, chain without numbers, revision header, and Open in Plans link", async () => {
 		const fake = new PlansFake();
-		const plan = await fake.get("session.dark-mode-toggle");
+		const plan = await fake.get("session.ao-demo-1");
 		const onOpenInPlans = vi.fn();
 
 		render(
@@ -26,6 +26,6 @@ describe("PlanInspectorTab", () => {
 		expect(screen.getByTestId("plan-step-4")).toHaveAttribute("data-status", "in_progress");
 
 		fireEvent.click(screen.getByTestId("plan-inspector-open-plans"));
-		expect(onOpenInPlans).toHaveBeenCalledWith("session.dark-mode-toggle");
+		expect(onOpenInPlans).toHaveBeenCalledWith("session.ao-demo-1");
 	});
 });

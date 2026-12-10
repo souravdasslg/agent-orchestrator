@@ -43,13 +43,14 @@ function buildTwentyPlans(baseMs: number): PlanDetail[] {
 	const iso = (offSec: number) => new Date(baseMs + offSec * 1000).toISOString();
 
 	for (let i = 1; i <= 5; i++) {
+		const sid = i === 1 ? "ao-demo-1" : `ao-soak-${i}`;
 		plans.push({
-			id: `session.soak-${i}`,
+			id: `session.${sid}`,
 			source: "session",
 			title: `Session plan ${i}`,
 			projectId: "ao-demo",
 			projectName: "ao-demo",
-			sessionId: i === 1 ? "ao-demo-1" : `ao-soak-${i}`,
+			sessionId: sid,
 			harness: i % 2 === 0 ? "codex" : "claude-code",
 			state: "running",
 			current: `Step 2 of session ${i}`,
@@ -89,7 +90,7 @@ function buildTwentyPlans(baseMs: number): PlanDetail[] {
 				{ id: "captain", name: "Captain", role: "captain", look: "violet.conductor" },
 				{ id: "builder", name: "Builder", role: "member", look: "amber.goggles" },
 			],
-			pen: { memberId: "builder", name: "Builder", look: "amber.goggles", since: iso(-120) },
+			pen: { id: "builder", name: "Builder", look: "amber.goggles", since: iso(-120) },
 			stepStates: ["completed", "in_progress", "pending", "pending"],
 			steps: [
 				{ index: 1, text: `Scope job ${i}`, status: "completed", owner: { id: "captain", name: "Captain", look: "violet.conductor" }, startedAt: iso(-240), endedAt: iso(-120), addedAtRevision: 1 },

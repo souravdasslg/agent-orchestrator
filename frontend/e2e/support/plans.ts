@@ -35,7 +35,6 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		localStorage.setItem("ao.shell", "1");
 		localStorage.setItem("ao.crew", "1");
 		localStorage.setItem("ao.plans", "1");
-		localStorage.setItem("ao.plans.engine", "daemon");
 
 		// Wrap installFakeAgent's EventSource so /api/v1/plans/events is controllable by specs.
 		const BaseES = window.EventSource;
@@ -138,15 +137,21 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		if (url.pathname === "/api/v1/plans") {
 			const project = url.searchParams.get("project") ?? undefined;
 			const older = url.searchParams.get("older") === "1";
+			const source = url.searchParams.get("source") === "ao" ? "ao" : "all";
 			listCount++;
 			if (customPlans) {
 				const plans = Array.from(customPlans.values())
-					.filter((p) => (!p.older || older) && (!project || p.projectId === project))
+					.filter(
+						(p) =>
+							(!p.older || older) &&
+							(!project || p.projectId === project) &&
+							(source !== "ao" || p.source === "session" || p.source === "crew"),
+					)
 					.map(({ steps: _s, stages: _st, edges: _e, handoffs: _h, revisions: _r, ...summary }) => summary);
 				await route.fulfill({ json: { plans } });
 				return;
 			}
-			const plans = await fake.list({ projectId: project, older });
+			const plans = await fake.list({ projectId: project, older, source });
 			await route.fulfill({ json: { plans } });
 			return;
 		}
@@ -156,16 +161,7 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		}
 		const planId = decodeURIComponent(url.pathname.split("/api/v1/plans/")[1] ?? "");
 		if (customPlans) {
-			let found = customPlans.get(planId);
-			if (!found && planId.startsWith("session.")) {
-				const sid = planId.slice("session.".length);
-				for (const p of customPlans.values()) {
-					if (p.source === "session" && p.sessionId === sid) {
-						found = p;
-						break;
-					}
-				}
-			}
+			const found = customPlans.get(planId);
 			if (!found) {
 				await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
 				return;
@@ -181,9 +177,31 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		}
 	});
 
+	await page.route("**/api/v1/projects/*/crew/jobs", async (route) => {
+		const url = new URL(route.request().url());
+		const parts = url.pathname.split("/");
+		const pid = parts[parts.length - 3] ?? projectId;
+		const list = await fake.list({ projectId: pid, source: "ao" });
+		const jobs = list
+			.filter((p) => p.source === "crew" && p.jobId)
+			.map((p) => ({
+				id: p.jobId!,
+				projectId: pid,
+				title: p.title,
+				inputText: p.title,
+				phase: p.state === "waiting" ? "awaiting_approval" : p.state === "finished" ? "done" : "running",
+				seats: [],
+				tasks: [],
+				createdAt: p.startedAt ?? new Date().toISOString(),
+				updatedAt: p.updatedAt ?? new Date().toISOString(),
+			}));
+		await route.fulfill({ json: { jobs } });
+	});
+
 	await page.route("**/api/v1/projects/*/crew/jobs/*/approve", async (route) => {
 		const parts = new URL(route.request().url()).pathname.split("/");
 		const jobId = parts[parts.length - 2] ?? "";
+		const pid = parts[parts.length - 5] ?? projectId;
 		if (customPlans) {
 			const p = customPlans.get(`crew.${jobId}`);
 			if (p) {
@@ -193,7 +211,19 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		} else {
 			await fake.approveCrewPlan(jobId);
 		}
-		await route.fulfill({ json: { ok: true } });
+		await route.fulfill({
+			json: {
+				id: jobId,
+				projectId: pid,
+				title: "Approved job",
+				inputText: "Approved job",
+				phase: "running",
+				seats: [],
+				tasks: [],
+				createdAt: new Date().toISOString(),
+				updatedAt: new Date().toISOString(),
+			},
+		});
 	});
 
 	return {
@@ -204,9 +234,10 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 				(window as unknown as { __aoPushPlanEvent?: (p: string) => void }).__aoPushPlanEvent?.(id);
 			}, planId);
 		},
-		async stepPlan(planId = "session.dark-mode-toggle") {
+		async stepPlan(planId = "session.ao-demo-1") {
 			fake.step(planId);
 			await page.evaluate((id) => {
+				(window as unknown as { __aoPlansFake?: { step(p?: string): unknown } }).__aoPlansFake?.step(id);
 				(window as unknown as { __aoPushPlanEvent?: (p: string) => void }).__aoPushPlanEvent?.(id);
 			}, planId);
 		},
