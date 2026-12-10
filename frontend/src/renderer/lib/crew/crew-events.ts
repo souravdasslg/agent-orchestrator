@@ -22,6 +22,7 @@ type CrewEventFrame = {
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
 export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
+	void queryClient.invalidateQueries({ queryKey: ["plans"] });
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */
@@ -58,6 +59,8 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 		}
 		if (jobId) {
 			void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "room", jobId] });
+			void queryClient.invalidateQueries({ queryKey: ["plans", "list"] });
+			void queryClient.invalidateQueries({ queryKey: ["plans", "detail", `crew.${jobId}`] });
 		}
 	} catch {
 		invalidateAllCrewCaches(queryClient);
