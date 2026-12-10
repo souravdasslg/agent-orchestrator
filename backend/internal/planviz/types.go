@@ -128,7 +128,7 @@ type TimedStep struct {
 	Index             int        `json:"index"`
 	TaskID            string     `json:"taskId,omitempty"`
 	Text              string     `json:"text"`
-	Status            StepStatus `json:"status"`
+	Status            StepStatus `json:"status" enum:"pending,in_progress,completed,dropped"`
 	Worked            bool       `json:"worked,omitempty"`
 	Owner             *StepOwner `json:"owner,omitempty"`
 	NextOwner         *StepOwner `json:"nextOwner,omitempty"`
@@ -147,7 +147,7 @@ type TimedStep struct {
 // PlanSummary is one row returned by GET /api/v1/plans.
 type PlanSummary struct {
 	ID          string       `json:"id"`
-	Source      PlanSource   `json:"source"`
+	Source      PlanSource   `json:"source" enum:"session,crew,claude_plan,claude_tasks"`
 	Title       string       `json:"title"`
 	ProjectID   string       `json:"projectId,omitempty"`
 	ProjectName string       `json:"projectName,omitempty"`
@@ -155,7 +155,7 @@ type PlanSummary struct {
 	JobID       string       `json:"jobId,omitempty"`
 	Harness     string       `json:"harness,omitempty"`
 	FilePath    string       `json:"filePath,omitempty"`
-	State       PlanState    `json:"state"`
+	State       PlanState    `json:"state" enum:"waiting,running,finished,idle"`
 	Current     string       `json:"current,omitempty"`
 	Done        int          `json:"done"`
 	Total       int          `json:"total"`

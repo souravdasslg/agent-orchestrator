@@ -25,7 +25,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 )
 
-func newPlansTestServer(t *testing.T) (*httptest.Server, *planviz.Service, string, *access.Registry) {
+func newPlansTestServer(t *testing.T) (*httptest.Server, *planviz.Service, *planviz.ChatStoreHook, domain.SessionID, *access.Registry) {
 	t.Helper()
 	st, _ := crewtest.NewStore(t)
 	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
@@ -58,12 +58,13 @@ func newPlansTestServer(t *testing.T) (*httptest.Server, *planviz.Service, strin
 		t.Fatal(err)
 	}
 
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	rec := planviz.NewRecorder(st, nil).WithClock(func() time.Time { return now })
 	watcher := planviz.NewClaudeWatcher(t.TempDir(), false, nil)
 	planSvc := planviz.NewService(st, rec, planviz.WithServiceClock(func() time.Time { return now }), planviz.WithClaudeWatcher(watcher))
 	t.Cleanup(planSvc.Close)
 
-	hook := planviz.WrapChatStore(st, rec, nil)
+	hook := planviz.WrapChatStore(st, rec, log)
 	if _, err := hook.SetTurnPlan(ctx, "conv-p1", "pt-1", domain.ConversationPlan{
 		Steps: []domain.ConversationPlanStep{
 			{Text: "Read tokens", Status: domain.PlanStepCompleted},
@@ -78,7 +79,6 @@ func newPlansTestServer(t *testing.T) (*httptest.Server, *planviz.Service, strin
 		t.Fatal(err)
 	}
 
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	srv := httptest.NewServer(httpd.NewRouterWithControl(
 		config.Config{},
 		log,
@@ -87,11 +87,12 @@ func newPlansTestServer(t *testing.T) (*httptest.Server, *planviz.Service, strin
 		httpd.ControlDeps{},
 	))
 	t.Cleanup(srv.Close)
-	return srv, planSvc, planviz.SessionPlanID(sess.ID), reg
+	return srv, planSvc, hook, sess.ID, reg
 }
 
 func TestPlansAPI_ListGetAndNotFound(t *testing.T) {
-	srv, _, wantPlanID, _ := newPlansTestServer(t)
+	srv, _, _, sessID, _ := newPlansTestServer(t)
+	wantPlanID := planviz.SessionPlanID(sessID)
 
 	body, status, _ := doRequest(t, srv, http.MethodGet, "/api/v1/plans", "")
 	if status != http.StatusOK {
@@ -120,12 +121,13 @@ func TestPlansAPI_ListGetAndNotFound(t *testing.T) {
 	assertErrorCode(t, body, status, http.StatusNotFound, "PLAN_NOT_FOUND")
 }
 
-func TestPlansAPI_StreamEmitsReadyAndPlansChanged(t *testing.T) {
-	srv, svc, _, _ := newPlansTestServer(t)
+func TestPlansAPI_StreamEmitsReadyAndPlansChangedFromChatSetTurnPlan(t *testing.T) {
+	srv, _, hook, sessID, _ := newPlansTestServer(t)
+	wantPlanID := planviz.SessionPlanID(sessID)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/plans/events", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/plans/events?source=ao", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,19 +168,39 @@ func TestPlansAPI_StreamEmitsReadyAndPlansChanged(t *testing.T) {
 		t.Fatalf("first event = %q, want ready", name)
 	}
 
-	svc.Hub().Notify("session.mer-plan-1")
+	// Drive the real chat projection -> ChatStoreHook.SetTurnPlan -> Recorder -> Hub -> SSE path.
+	projected, err := hook.ProjectProviderEvent(
+		ctx, "conv-p1", sessID, "gen-1", "ev-sse-plan", "plan/updated", `{}`,
+		time.Now().UTC(),
+		func(txCtx context.Context) error {
+			found, setErr := hook.SetTurnPlan(txCtx, "conv-p1", "pt-1", domain.ConversationPlan{
+				Steps: []domain.ConversationPlanStep{
+					{Text: "Read tokens", Status: domain.PlanStepCompleted},
+					{Text: "Add dark mode", Status: domain.PlanStepCompleted},
+				},
+			})
+			if setErr != nil || !found {
+				t.Fatalf("SetTurnPlan = (%v, %v)", found, setErr)
+			}
+			return nil
+		},
+	)
+	if err != nil || !projected {
+		t.Fatalf("ProjectProviderEvent = (%v, %v)", projected, err)
+	}
+
 	name, data := readEvent()
 	if name != "plans_changed" {
 		t.Fatalf("second event = %q, want plans_changed", name)
 	}
 	var payload planviz.Event
-	if err := json.Unmarshal([]byte(data), &payload); err != nil || payload.PlanID != "session.mer-plan-1" {
-		t.Fatalf("payload = %q (err=%v), want planId session.mer-plan-1", data, err)
+	if err := json.Unmarshal([]byte(data), &payload); err != nil || payload.PlanID != wantPlanID {
+		t.Fatalf("payload = %q (err=%v), want planId %s", data, err, wantPlanID)
 	}
 }
 
 func TestPlansAPI_RefusesAgentTokens(t *testing.T) {
-	srv, _, _, reg := newPlansTestServer(t)
+	srv, _, _, _, reg := newPlansTestServer(t)
 
 	_, secret, err := reg.Create("test-agent", access.Grant{
 		Level:    access.LevelOperate,

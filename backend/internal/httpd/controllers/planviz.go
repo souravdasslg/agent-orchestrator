@@ -33,12 +33,12 @@ type PlanIDParam struct {
 type PlansQuery struct {
 	Project string `query:"project" description:"Optional project ID filter"`
 	Older   string `query:"older" description:"Set to 1 to include Claude Code plans older than 24 hours"`
-	Source  string `query:"source" description:"Optional source scope: ao (AO plans only) or all (includes Claude Code)"`
+	Source  string `query:"source" enum:"ao,all" description:"Optional source scope: ao (AO plans only) or all (includes Claude Code)"`
 }
 
 // PlansEventsQuery holds optional scope for GET /api/v1/plans/events.
 type PlansEventsQuery struct {
-	Source string `query:"source" description:"Stream scope: ao (AO plans only) or all (holds Claude Code watcher open)"`
+	Source string `query:"source" enum:"ao,all" description:"Stream scope: ao (AO plans only) or all (holds Claude Code watcher open)"`
 }
 
 // ListPlansResponse is the response envelope for GET /api/v1/plans.

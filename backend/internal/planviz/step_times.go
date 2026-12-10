@@ -26,20 +26,6 @@ func StepsEqual(a, b []StepSnapshot) bool {
 	return true
 }
 
-// TrimRevisions caps revisions to at most limit entries, keeping the first revision
-// and the newest trailing revisions when over the limit.
-func TrimRevisions(revs []Revision, limit int) []Revision {
-	if limit < 2 || len(revs) <= limit {
-		out := make([]Revision, len(revs))
-		copy(out, revs)
-		return out
-	}
-	out := make([]Revision, 0, limit)
-	out = append(out, revs[0])
-	out = append(out, revs[len(revs)-(limit-1):]...)
-	return out
-}
-
 type trackedStep struct {
 	text              string
 	status            StepStatus

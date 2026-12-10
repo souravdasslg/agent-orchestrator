@@ -2,9 +2,14 @@ package planviz
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/sqlitetest"
@@ -185,5 +190,107 @@ func TestChatStoreHookRecordsOnSuccessAndSwallowsRecorderErrors(t *testing.T) {
 	})
 	if err != nil || !found {
 		t.Fatalf("SetTurnPlan with failing recorder = (%v, %v), want (true, nil)", found, err)
+	}
+}
+
+func TestStoreRevisionCap200PreservesFirstAndTrailing(t *testing.T) {
+	ctx := context.Background()
+	s := sqlitetest.MustOpen(t)
+	base := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+
+	if err := s.UpsertProject(ctx, domain.ProjectRecord{
+		ID: "proj-cap", Path: "/tmp/proj-cap", RegisteredAt: base,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.CreateSession(ctx, domain.SessionRecord{
+		ProjectID: "proj-cap", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode,
+		Mode: domain.SessionModeChat, CreatedAt: base, UpdatedAt: base,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateConversation(ctx, "conv-cap", domain.ConversationScopeSession, "proj-cap", sess.ID, base); err != nil {
+		t.Fatal(err)
+	}
+
+	now := base
+	rec := NewRecorder(s, nil).WithClock(func() time.Time { return now })
+	for i := 1; i <= 250; i++ {
+		now = base.Add(time.Duration(i) * time.Second)
+		recorded, err := rec.RecordSessionPlan(ctx, "conv-cap", "pt-cap", domain.ConversationPlan{
+			Steps: []domain.ConversationPlanStep{
+				{Text: fmt.Sprintf("Step %d", i), Status: domain.PlanStepInProgress},
+			},
+		})
+		if err != nil || !recorded {
+			t.Fatalf("rev %d: recorded=%v err=%v", i, recorded, err)
+		}
+	}
+
+	rows, err := s.ListPlanvizRevisions(ctx, "conv-cap", "pt-cap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != MaxRevisionsPerTurn {
+		t.Fatalf("stored revisions = %d, want %d", len(rows), MaxRevisionsPerTurn)
+	}
+	if rows[0].Revision != 1 || rows[1].Revision != 52 || rows[len(rows)-1].Revision != 250 {
+		t.Fatalf("kept revisions = [%d, %d, ..., %d], want [1, 52, ..., 250]",
+			rows[0].Revision, rows[1].Revision, rows[len(rows)-1].Revision)
+	}
+}
+
+func TestDeletingCrewJobCascadesPlanvizCrewRevisions(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	s := sqlitetest.MustOpenAt(t, dataDir)
+	now := time.Date(2026, 12, 10, 15, 0, 0, 0, time.UTC)
+
+	if err := s.UpsertProject(ctx, domain.ProjectRecord{
+		ID: "proj-cascade", Path: "/tmp/proj-cascade", RegisteredAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job := domain.CrewJob{
+		ID:        "job-cascade",
+		ProjectID: "proj-cascade",
+		Title:     "Cascade test",
+		InputText: "Delete me",
+		Phase:     domain.CrewJobPhaseRunning,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := s.CreateCrewJob(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := NewRecorder(s, nil).WithClock(func() time.Time { return now })
+	recorded, err := rec.RecordCrewPlan(ctx, job.ID, "Test", []StepSnapshot{
+		{Text: "Step 1", Status: StepInProgress},
+	})
+	if err != nil || !recorded {
+		t.Fatalf("RecordCrewPlan = (%v, %v)", recorded, err)
+	}
+	rows, err := s.ListPlanvizCrewRevisions(ctx, job.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("before delete: rows=%d err=%v", len(rows), err)
+	}
+
+	raw, err := sql.Open("sqlite", "file:"+filepath.Join(dataDir, "ao.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
+	if _, err := raw.ExecContext(ctx, `DELETE FROM crew_jobs WHERE id = ?`, job.ID); err != nil {
+		t.Fatalf("delete crew_jobs: %v", err)
+	}
+
+	after, err := s.ListPlanvizCrewRevisions(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 0 {
+		t.Fatalf("expected 0 planviz_crew_revisions after crew_jobs delete, got %d", len(after))
 	}
 }

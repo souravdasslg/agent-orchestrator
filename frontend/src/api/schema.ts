@@ -11981,11 +11981,13 @@ export interface components {
             revisions?: components["schemas"]["PlanRevisionSummary"][];
             roomNote?: components["schemas"]["PlanRoomNote"];
             sessionId?: string;
-            source: string;
+            /** @enum {string} */
+            source: "session" | "crew" | "claude_plan" | "claude_tasks";
             stages?: components["schemas"]["PlanStage"][];
             /** Format: date-time */
             startedAt?: null | string;
-            state: string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "finished" | "idle";
             stepStates?: string[];
             steps?: components["schemas"]["PlanTimedStep"][];
             title: string;
@@ -12067,10 +12069,12 @@ export interface components {
             projectName?: string;
             readError?: string;
             sessionId?: string;
-            source: string;
+            /** @enum {string} */
+            source: "session" | "crew" | "claude_plan" | "claude_tasks";
             /** Format: date-time */
             startedAt?: null | string;
-            state: string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "finished" | "idle";
             stepStates?: string[];
             title: string;
             total: number;
@@ -12093,7 +12097,8 @@ export interface components {
             standbyNote?: string;
             /** Format: date-time */
             startedAt?: null | string;
-            status: string;
+            /** @enum {string} */
+            status: "pending" | "in_progress" | "completed" | "dropped";
             taskId?: string;
             text: string;
             worked?: boolean;
@@ -25935,7 +25940,7 @@ export interface operations {
                 /** @description Set to 1 to include Claude Code plans older than 24 hours */
                 older?: string;
                 /** @description Optional source scope: ao (AO plans only) or all (includes Claude Code) */
-                source?: string;
+                source?: "ao" | "all";
             };
             header?: never;
             path?: never;
@@ -26034,7 +26039,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Stream scope: ao (AO plans only) or all (holds Claude Code watcher open) */
-                source?: string;
+                source?: "ao" | "all";
             };
             header?: never;
             path?: never;

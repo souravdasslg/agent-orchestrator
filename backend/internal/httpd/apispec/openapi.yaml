@@ -8707,6 +8707,9 @@ paths:
         schema:
           description: 'Optional source scope: ao (AO plans only) or all (includes
             Claude Code)'
+          enum:
+          - ao
+          - all
           type: string
       responses:
         "200":
@@ -8785,6 +8788,9 @@ paths:
         schema:
           description: 'Stream scope: ao (AO plans only) or all (holds Claude Code
             watcher open)'
+          enum:
+          - ao
+          - all
           type: string
       responses:
         "200":
@@ -35028,6 +35034,11 @@ components:
         sessionId:
           type: string
         source:
+          enum:
+          - session
+          - crew
+          - claude_plan
+          - claude_tasks
           type: string
         stages:
           items:
@@ -35039,6 +35050,11 @@ components:
           - "null"
           - string
         state:
+          enum:
+          - waiting
+          - running
+          - finished
+          - idle
           type: string
         stepStates:
           items:
@@ -35247,6 +35263,11 @@ components:
         sessionId:
           type: string
         source:
+          enum:
+          - session
+          - crew
+          - claude_plan
+          - claude_tasks
           type: string
         startedAt:
           format: date-time
@@ -35254,6 +35275,11 @@ components:
           - "null"
           - string
         state:
+          enum:
+          - waiting
+          - running
+          - finished
+          - idle
           type: string
         stepStates:
           items:
@@ -35311,6 +35337,11 @@ components:
           - "null"
           - string
         status:
+          enum:
+          - pending
+          - in_progress
+          - completed
+          - dropped
           type: string
         taskId:
           type: string

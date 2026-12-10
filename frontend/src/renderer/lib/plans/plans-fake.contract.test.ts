@@ -1,32 +1,91 @@
 // Fork addition (Plans). Contract check: verifies PlansFake outputs conform to
-// generated OpenAPI schema.ts shapes and exercises engine selection & stepping.
+// generated OpenAPI schema.ts shapes and runtime openapi.yaml enum values.
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../api/schema";
 import { plansEngineFor } from "./plans-client";
 import { formatPlanDurationMs, formatStepDuration } from "./plans-duration";
 import { PlansFake } from "./plans-fake";
 
-describe("PlansFake contract against schema.ts", () => {
-	it("produces list and detail shapes assignable to generated OpenAPI types", async () => {
-		const fake = new PlansFake();
-		const active = await fake.list();
-		const listEnvelope: components["schemas"]["ListPlansResponse"] = { plans: active };
-		expect(listEnvelope.plans.length).toBeGreaterThanOrEqual(7);
+function readOpenApiPropertyEnum(yamlText: string, schemaName: string, propName: string): string[] {
+	const lines = yamlText.split(/\r?\n/);
+	let inSchema = false;
+	let inProp = false;
+	let inEnum = false;
+	const values: string[] = [];
 
-		// Active list excludes older >24h Claude Code plans by default.
-		expect(active.some((p) => p.older)).toBe(false);
+	for (const line of lines) {
+		if (/^    [A-Za-z0-9_]+:$/.test(line)) {
+			if (inSchema) break;
+			inSchema = line === `    ${schemaName}:`;
+			continue;
+		}
+		if (!inSchema) continue;
+		if (/^        [A-Za-z0-9_]+:$/.test(line)) {
+			if (inProp) break;
+			inProp = line === `        ${propName}:`;
+			continue;
+		}
+		if (!inProp) continue;
+		if (line.trim() === "enum:") {
+			inEnum = true;
+			continue;
+		}
+		if (inEnum) {
+			const m = /^\s+- (.+)$/.exec(line);
+			if (m) {
+				values.push(m[1].trim().replace(/^["']|["']$/g, ""));
+			} else if (line.trim() !== "") {
+				break;
+			}
+		}
+	}
+	return values;
+}
 
-		const withOlder = await fake.list({ older: true });
-		expect(withOlder.some((p) => p.id === "cplan.older-migration" && p.older)).toBe(true);
+describe("PlansFake contract against schema.ts and openapi.yaml", () => {
+	it("produces list and detail shapes assignable to OpenAPI types with valid runtime enum values", async () => {
+		const specPath = path.resolve(process.cwd(), "../backend/internal/httpd/apispec/openapi.yaml");
+		const yamlText = readFileSync(specPath, "utf8");
+		const allowedSources = new Set(readOpenApiPropertyEnum(yamlText, "PlanSummary", "source"));
+		const allowedStates = new Set(readOpenApiPropertyEnum(yamlText, "PlanSummary", "state"));
+		const allowedStepStatuses = new Set(readOpenApiPropertyEnum(yamlText, "PlanTimedStep", "status"));
 
-		// Every plan in the list loads cleanly as a PlanDetailResponse.
-		for (const item of withOlder) {
-			const detail: components["schemas"]["PlanDetailResponse"] = await fake.get(item.id);
-			expect(detail.id).toBe(item.id);
-			expect(detail.source).toBe(item.source);
-			expect(detail.title).toBe(item.title);
-			expect(typeof detail.revision).toBe("number");
+		expect(allowedSources.size).toBeGreaterThanOrEqual(4);
+		expect(allowedStates.size).toBeGreaterThanOrEqual(4);
+		expect(allowedStepStatuses.size).toBeGreaterThanOrEqual(4);
+
+		for (const scenario of ["default", "states"] as const) {
+			const fake = new PlansFake();
+			fake.setScenario(scenario);
+			const active = await fake.list();
+			const listEnvelope: components["schemas"]["ListPlansResponse"] = { plans: active };
+			expect(listEnvelope.plans.length).toBeGreaterThanOrEqual(7);
+
+			// Active list excludes older >24h Claude Code plans by default.
+			expect(active.some((p) => p.older)).toBe(false);
+
+			const withOlder = await fake.list({ older: true });
+			expect(withOlder.some((p) => p.id === "cplan.older-migration" && p.older)).toBe(true);
+
+			// Every plan and step must match runtime enums from openapi.yaml.
+			for (const item of withOlder) {
+				expect(allowedSources.has(item.source)).toBe(true);
+				expect(allowedStates.has(item.state)).toBe(true);
+				for (const st of item.stepStates ?? []) {
+					expect(allowedStepStatuses.has(st)).toBe(true);
+				}
+				const detail: components["schemas"]["PlanDetailResponse"] = await fake.get(item.id);
+				expect(detail.id).toBe(item.id);
+				expect(allowedSources.has(detail.source)).toBe(true);
+				expect(allowedStates.has(detail.state)).toBe(true);
+				for (const step of detail.steps ?? []) {
+					expect(allowedStepStatuses.has(step.status)).toBe(true);
+				}
+				expect(typeof detail.revision).toBe("number");
+			}
 		}
 	});
 

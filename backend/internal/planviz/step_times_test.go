@@ -1,7 +1,6 @@
 package planviz
 
 import (
-	"fmt"
 	"testing"
 	"time"
 )
@@ -314,34 +313,6 @@ func TestStepTimesStraightToCompleted(t *testing.T) {
 	}
 	if !s.StartedAt.Equal(t1) || !s.EndedAt.Equal(t1) {
 		t.Fatalf("straight-to-completed times = (%v, %v), want both %v", s.StartedAt, s.EndedAt, t1)
-	}
-}
-
-func TestTrimRevisionsCap200(t *testing.T) {
-	base := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
-	revs := make([]Revision, 250)
-	for i := range revs {
-		revs[i] = Revision{
-			Revision:   i + 1,
-			RecordedAt: base.Add(time.Duration(i) * time.Second),
-			Steps: []StepSnapshot{
-				{Text: fmt.Sprintf("Step %d", i+1), Status: StepPending},
-			},
-		}
-	}
-
-	trimmed := TrimRevisions(revs, MaxRevisionsPerTurn)
-	if len(trimmed) != MaxRevisionsPerTurn {
-		t.Fatalf("got %d revisions, want %d", len(trimmed), MaxRevisionsPerTurn)
-	}
-	if trimmed[0].Revision != 1 {
-		t.Fatalf("first revision = %d, want 1", trimmed[0].Revision)
-	}
-	if trimmed[len(trimmed)-1].Revision != 250 {
-		t.Fatalf("last revision = %d, want 250", trimmed[len(trimmed)-1].Revision)
-	}
-	if trimmed[1].Revision != 52 {
-		t.Fatalf("second kept revision = %d, want 52", trimmed[1].Revision)
 	}
 }
 

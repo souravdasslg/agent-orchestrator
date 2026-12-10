@@ -167,3 +167,92 @@ func TestPlanvizRolledBackProjectionLeavesNoRevision(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 }
+
+func TestPlanvizChatParityThroughWrappedStore(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(*store.Store) chatsvc.Store
+	}{
+		{
+			name: "plain-store",
+			wrap: func(st *store.Store) chatsvc.Store { return st },
+		},
+		{
+			name: "planviz-wrapped-store",
+			wrap: func(st *store.Store) chatsvc.Store {
+				hub := planviz.NewHub(nil, nil)
+				rec := planviz.NewRecorder(st, hub)
+				return planviz.WrapChatStore(st, rec, nil)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarnessWithConversationAndStore(t, nil, tc.wrap)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			if _, err := h.svc.Send(ctx, testSession, ports.ChatUserMessage{
+				Text:   "inspect and fix",
+				Origin: domain.MessageOriginHuman,
+			}); err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+
+			plan := domain.ConversationPlan{Steps: []domain.ConversationPlanStep{
+				{Text: "Step 1", Status: domain.PlanStepInProgress},
+				{Text: "Step 2", Status: domain.PlanStepPending},
+			}}
+			h.conv.emit(
+				ports.ChatEvent{
+					Kind:           ports.ChatEventActivityStarted,
+					ProviderTurnID: "provider-turn-1",
+					ProviderItemID: "rs-parity",
+					ActivityKind:   domain.ActivityKindReasoning,
+					ActivityStatus: domain.ActivityStatusRunning,
+					Summary:        "Reasoning",
+				},
+				ports.ChatEvent{
+					Kind:           ports.ChatEventReasoningDelta,
+					ProviderItemID: "rs-parity",
+					Delta:          "Thinking...",
+				},
+				ports.ChatEvent{
+					Kind:           ports.ChatEventPlanUpdated,
+					ProviderTurnID: "provider-turn-1",
+					Plan:           &plan,
+					Summary:        "Plan 0/2",
+				},
+				ports.ChatEvent{
+					Kind:           ports.ChatEventActivityCompleted,
+					ProviderTurnID: "provider-turn-1",
+					ProviderItemID: "rs-parity",
+					ActivityKind:   domain.ActivityKindReasoning,
+					ActivityStatus: domain.ActivityStatusCompleted,
+					Summary:        "Reasoning",
+					Text:           "Done thinking",
+				},
+				ports.ChatEvent{
+					Kind:           ports.ChatEventMessageCompleted,
+					ProviderTurnID: "provider-turn-1",
+					ProviderItemID: "msg-parity",
+					Text:           "All set.",
+				},
+				ports.ChatEvent{
+					Kind:           ports.ChatEventTurnCompleted,
+					ProviderTurnID: "provider-turn-1",
+					TurnState:      domain.TurnStateCompleted,
+				},
+			)
+
+			snap := h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool {
+				return len(s.Turns) == 1 && s.Turns[0].State == domain.TurnStateCompleted
+			})
+			if snap.Turns[0].Plan == nil || len(snap.Turns[0].Plan.Steps) != 2 {
+				t.Fatalf("turn plan missing: %+v", snap.Turns[0].Plan)
+			}
+			if got := activityByItem(snap, "rs-parity").StreamedText; got != "Done thinking" {
+				t.Fatalf("reasoning text = %q, want Done thinking", got)
+			}
+		})
+	}
+}

@@ -133,6 +133,33 @@ func TestClaudeReaderTasksCyclesProjectNamesAndActiveFilter(t *testing.T) {
 	}
 }
 
+func snapshotTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	snap := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, _ os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		info, err := os.Lstat(p)
+		if err != nil {
+			return err
+		}
+		snap[rel] = fmt.Sprintf("mode=%v size=%d mtime=%d", info.Mode(), info.Size(), info.ModTime().UnixNano())
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("snapshotTree %s: %v", root, err)
+	}
+	return snap
+}
+
 func TestClaudeReaderSkipsSymlinksOversizeAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -151,19 +178,12 @@ func TestClaudeReaderSkipsSymlinksOversizeAndWritesNothing(t *testing.T) {
 	huge := "# Huge\n\n## Big\n- [ ] item\n" + strings.Repeat("x", MaxClaudeFileBytes+1024)
 	writeFileWithTime(t, filepath.Join(root, "plans", "huge.md"), huge, now)
 
-	// Valid small file.
+	// Valid plan file, task list, and project log under fake root.
 	writeFileWithTime(t, filepath.Join(root, "plans", "ok.md"), "# Safe\n\n## Run\n- [ ] Allowed\n", now)
+	writeFileWithTime(t, filepath.Join(root, "tasks", "sess-ro", "1.json"), `{"id":"1","subject":"Read only check","status":"in_progress","blockedBy":[]}`, now)
+	writeFileWithTime(t, filepath.Join(root, "projects", "-Users-dev-work-ro-app", "sess-ro.jsonl"), `{"never":"opened"}`, now)
 
-	// Make plans directory read-only to prove nothing is written under root.
-	if err := os.Chmod(filepath.Join(root, "plans"), 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "plans"), 0o755) })
-
-	entriesBefore, err := os.ReadDir(filepath.Join(root, "plans"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	before := snapshotTree(t, root)
 
 	scanned := ScanClaudeRoot(root, now, nil, true, false)
 	if _, leaked := scanned["cplan.link"]; leaked {
@@ -175,13 +195,26 @@ func TestClaudeReaderSkipsSymlinksOversizeAndWritesNothing(t *testing.T) {
 	if _, ok := scanned["cplan.ok"]; !ok {
 		t.Fatalf("expected safe plan file cplan.ok to be read")
 	}
-
-	entriesAfter, err := os.ReadDir(filepath.Join(root, "plans"))
-	if err != nil {
-		t.Fatal(err)
+	if _, ok := scanned["ctasks.sess-ro"]; !ok {
+		t.Fatalf("expected task list ctasks.sess-ro to be read")
 	}
-	if len(entriesBefore) != len(entriesAfter) {
-		t.Fatalf("entries under root changed: before=%d after=%d", len(entriesBefore), len(entriesAfter))
+
+	watcher := NewClaudeWatcher(root, true, nil, WithClaudeClock(func() time.Time { return now }))
+	_ = watcher.List(false)
+	_ = watcher.List(true)
+	_, _ = watcher.Get("cplan.ok")
+	_, _ = watcher.Get("ctasks.sess-ro")
+	watcher.rescanOnce()
+	watcher.Stop()
+
+	after := snapshotTree(t, root)
+	if len(before) != len(after) {
+		t.Fatalf("tree entry count changed: before=%d after=%d", len(before), len(after))
+	}
+	for rel, want := range before {
+		if got := after[rel]; got != want {
+			t.Fatalf("tree entry %q mutated: before=%q after=%q", rel, want, got)
+		}
 	}
 }
 
