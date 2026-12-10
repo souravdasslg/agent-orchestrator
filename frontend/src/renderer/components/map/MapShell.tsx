@@ -15,8 +15,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
+import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
+import { MapChanges } from "./MapChanges";
+import { MapCrew } from "./MapCrew";
 import { MapData } from "./MapData";
 import { MapFocus } from "./MapFocus";
 import { MapHolo } from "./MapHolo";
@@ -99,6 +101,8 @@ export function MapShell({
 	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
 	const dataQuery = useCodemapData(projectId, tab === "data");
 	const traceQuery = useCodemapTrace(projectId, traceFrom, "", tab === "trace");
+	const changesQuery = useCodemapChanges(projectId, "", tab === "changes" && !crewJobId);
+	const crewOverlayQuery = useCodemapCrewOverlay(projectId, crewJobId, tab === "changes" && Boolean(crewJobId));
 	const updateRules = useCodemapUpdateRules(projectId);
 	useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
@@ -348,7 +352,23 @@ export function MapShell({
 				children(renderCtx)
 			) : overview.data ? (
 				<>
-					{tab === "trace" && traceQuery.data ? (
+					{tab === "changes" && crewJobId && crewOverlayQuery.data ? (
+						<MapCrew
+							overview={overview.data}
+							crew={crewOverlayQuery.data}
+							onShowDiff={() => setCrewJobId(null)}
+							onOpenRoom={openRoom}
+							onOpenFile={openFile}
+						/>
+					) : tab === "changes" && changesQuery.data ? (
+						<MapChanges
+							overview={overview.data}
+							changes={changesQuery.data}
+							availableCrewJobId={initialCrewJobId}
+							onOpenCrewOverlay={(jid) => setCrewJobId(jid)}
+							onOpenFile={openFile}
+						/>
+					) : tab === "trace" && traceQuery.data ? (
 						<MapTrace
 							overview={overview.data}
 							trace={traceQuery.data}
