@@ -10,8 +10,8 @@ Work in progress. The first piece is the Crew page and room, running on sample d
 
 ## How it stays current
 
-`main` mirrors upstream and is never edited here. Our work lives on `crew/main`, which takes upstream changes in regularly. New features go in new files where possible, so those merges stay small.
+`main` is this fork's own line. Upstream's `main` is merged into it every few days, so its bug fixes keep arriving. New features go in new files where possible, and upstream's files get one-line hooks, so those merges stay small.
 
 ## Licence
 
-Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `crew/main`. The Orchestrator.inc name and logo belong to their owners; nothing this fork ships uses them as its own.
+Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `main`. The Orchestrator.inc name and logo belong to their owners; nothing this fork ships uses them as its own.
