@@ -308,6 +308,52 @@ func (q *Queries) ListCrewJobSeats(ctx context.Context, jobID string) ([]CrewJob
 	return items, nil
 }
 
+const listCrewJobSeatsByProject = `-- name: ListCrewJobSeatsByProject :many
+SELECT s.job_id, s.member_id, s.position, s.session_id, s.standby,
+       s.called_reason, s.done_note, s.completed_at, s.created_at,
+       s.split_branch, s.split_worktree_path, s.split_merged
+FROM crew_job_seats s
+JOIN crew_jobs j ON j.id = s.job_id
+WHERE j.project_id = ?
+ORDER BY s.job_id ASC, s.position ASC, s.created_at ASC
+`
+
+func (q *Queries) ListCrewJobSeatsByProject(ctx context.Context, projectID string) ([]CrewJobSeat, error) {
+	rows, err := q.db.QueryContext(ctx, listCrewJobSeatsByProject, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrewJobSeat{}
+	for rows.Next() {
+		var i CrewJobSeat
+		if err := rows.Scan(
+			&i.JobID,
+			&i.MemberID,
+			&i.Position,
+			&i.SessionID,
+			&i.Standby,
+			&i.CalledReason,
+			&i.DoneNote,
+			&i.CompletedAt,
+			&i.CreatedAt,
+			&i.SplitBranch,
+			&i.SplitWorktreePath,
+			&i.SplitMerged,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCrewJobsByProject = `-- name: ListCrewJobsByProject :many
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
@@ -424,6 +470,45 @@ ORDER BY position ASC, updated_at ASC
 
 func (q *Queries) ListCrewTasks(ctx context.Context, jobID string) ([]CrewTask, error) {
 	rows, err := q.db.QueryContext(ctx, listCrewTasks, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrewTask{}
+	for rows.Next() {
+		var i CrewTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.JobID,
+			&i.Position,
+			&i.Title,
+			&i.AssigneeID,
+			&i.State,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCrewTasksByProject = `-- name: ListCrewTasksByProject :many
+SELECT t.id, t.job_id, t.position, t.title, t.assignee_id, t.state, t.updated_at
+FROM crew_tasks t
+JOIN crew_jobs j ON j.id = t.job_id
+WHERE j.project_id = ?
+ORDER BY t.job_id ASC, t.position ASC, t.updated_at ASC
+`
+
+func (q *Queries) ListCrewTasksByProject(ctx context.Context, projectID string) ([]CrewTask, error) {
+	rows, err := q.db.QueryContext(ctx, listCrewTasksByProject, projectID)
 	if err != nil {
 		return nil, err
 	}

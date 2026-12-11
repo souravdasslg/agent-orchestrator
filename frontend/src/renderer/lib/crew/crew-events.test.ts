@@ -88,4 +88,15 @@ describe("crew-events", () => {
 		handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "unrelated-session" }) } as unknown as Event);
 		expect(invalidateQueries).not.toHaveBeenCalled();
 	});
+
+	it("deduplicates invalidations when multiple cached job queries match the same project", () => {
+		const { client, invalidateQueries } = mockQueryClient([
+			[["crew", "jobs", "mer", "active"], [{ id: "job-1", projectId: "mer", seats: [{ memberId: "builder", sessionId: "mer-seat-2" }] }]],
+			[["crew", "jobs", "mer", "all"], [{ id: "job-1", projectId: "mer", seats: [{ memberId: "builder", sessionId: "mer-seat-2" }] }]],
+		]);
+		handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "mer-seat-2" }) } as unknown as Event);
+		expect(invalidateQueries).toHaveBeenCalledTimes(2);
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "jobs", "mer"] });
+		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "status", "mer"] });
+	});
 });

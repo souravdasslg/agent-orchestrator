@@ -92,7 +92,7 @@ describe("CrewMemberHeader and useCrewMemberHeader", () => {
 
 		const ordinary = { id: "ordinary-session-1", title: "Bump deps", prs: [] } as unknown as WorkspaceSession;
 		const { result } = renderHook(() => useCrewMemberHeader(ordinary), { wrapper });
-		await new Promise((r) => setTimeout(r, 40));
+		await waitFor(() => expect(qc.isFetching()).toBe(0));
 		expect(result.current).toBeNull();
 	});
 

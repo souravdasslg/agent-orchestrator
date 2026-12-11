@@ -283,4 +283,18 @@ func TestCrewJobTitleSourceAndArchive(t *testing.T) {
 	if crewUpdates < 4 {
 		t.Fatalf("crew_updated events after title/archive updates = %d, want >= 4", crewUpdates)
 	}
+
+	// Atomic combined rename + archive update in a single transaction.
+	combinedTitle := "Combined rename and archive"
+	archTime := now.Add(10 * time.Minute)
+	if err := s.UpdateCrewJob(ctx, "job-named", &combinedTitle, domain.CrewJobTitleUser, true, &archTime, archTime); err != nil {
+		t.Fatalf("UpdateCrewJob: %v", err)
+	}
+	got, _, err = s.GetCrewJob(ctx, "job-named")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != combinedTitle || got.TitleSource != domain.CrewJobTitleUser || got.ArchivedAt == nil {
+		t.Fatalf("after atomic UpdateCrewJob: title=%q source=%q archivedAt=%v", got.Title, got.TitleSource, got.ArchivedAt)
+	}
 }

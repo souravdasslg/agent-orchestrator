@@ -123,7 +123,12 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 	for _, id := range mentions {
 		addTagged(id)
 	}
-	textMentionIDs, _ := domain.ExtractCrewMentions(text, crew)
+	textMentionIDs, mentionAll := domain.ExtractCrewMentions(text, crew)
+	if mentionAll {
+		for _, m := range crew {
+			addTagged(m.ID)
+		}
+	}
 	for _, id := range textMentionIDs {
 		addTagged(id)
 	}
@@ -268,20 +273,18 @@ func (s *Service) UpdateJob(ctx context.Context, projectID domain.ProjectID, job
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_OPEN", "Only done or cancelled crew jobs can be archived", map[string]any{"phase": string(job.Phase)})
 	}
 	now := s.now()
+	var titlePtr *string
 	if input.Title != nil {
-		if err := s.store.UpdateCrewJobTitle(ctx, job.ID, nextTitle, domain.CrewJobTitleUser, now); err != nil {
-			return domain.CrewJob{}, err
-		}
+		titlePtr = &nextTitle
 	}
-	if input.Archived != nil {
-		var archivedAt *time.Time
-		if *input.Archived {
-			t := now
-			archivedAt = &t
-		}
-		if err := s.store.UpdateCrewJobArchivedAt(ctx, job.ID, archivedAt, now); err != nil {
-			return domain.CrewJob{}, err
-		}
+	var archivedAt *time.Time
+	updateArchived := input.Archived != nil
+	if updateArchived && *input.Archived {
+		t := now
+		archivedAt = &t
+	}
+	if err := s.store.UpdateCrewJob(ctx, job.ID, titlePtr, domain.CrewJobTitleUser, updateArchived, archivedAt, now); err != nil {
+		return domain.CrewJob{}, err
 	}
 	return s.GetJob(ctx, projectID, job.ID)
 }

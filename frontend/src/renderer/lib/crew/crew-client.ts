@@ -116,6 +116,9 @@ function autoAdvanceMs(): number | null {
 	return readCrewPref("ao.crew.autoplay") === "0" ? null : 2_500;
 }
 
+import { notifyPreviewCrewPlanApproved, onPreviewCrewPlanApproved } from "./preview-approval-bus";
+export { onPreviewCrewPlanApproved };
+
 /** The preview's client: every call waits for the fake engine to load once. */
 export const previewCrewClient: CrewClient = {
 	listMembers: async (...args) => (await loadPreviewFake()).listMembers(...args),
@@ -130,31 +133,9 @@ export const previewCrewClient: CrewClient = {
 		renameJob: async (...args) => (await loadPreviewFake()).renameJob!(...args),
 		archiveJob: async (...args) => (await loadPreviewFake()).archiveJob!(...args),
 		approvePlan: async (jobId) => {
-			const plansFake = (globalThis as { __aoPlansFake?: { approveCrewPlan(id: string): Promise<void> } }).__aoPlansFake;
-			try {
-				const job = await (await loadPreviewFake()).approvePlan(jobId);
-				await plansFake?.approveCrewPlan(jobId);
-				return job;
-			} catch (err) {
-				if (plansFake) {
-					await plansFake.approveCrewPlan(jobId);
-					const now = new Date().toISOString();
-					return {
-						id: jobId,
-						projectId: "ao-demo",
-						title: jobId,
-						input: { text: jobId, links: [] },
-						branch: "",
-						latestSequence: 0,
-						phase: "running",
-						seats: [],
-						tasks: [],
-						createdAt: now,
-						updatedAt: now,
-					};
-				}
-				throw err;
-			}
+			const job = await (await loadPreviewFake()).approvePlan(jobId);
+			notifyPreviewCrewPlanApproved(jobId);
+			return job;
 		},
 		post: async (...args) => (await loadPreviewFake()).post(...args),
 		cancel: async (...args) => (await loadPreviewFake()).cancel!(...args),

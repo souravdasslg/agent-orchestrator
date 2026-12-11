@@ -42,6 +42,7 @@ type Store interface {
 	UpdateCrewJobTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) error
 	ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) (bool, error)
 	UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error
+	UpdateCrewJob(ctx context.Context, jobID string, title *string, source domain.CrewJobTitleSource, updateArchived bool, archivedAt *time.Time, now time.Time) error
 	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error
 	CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error)
 	AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error)

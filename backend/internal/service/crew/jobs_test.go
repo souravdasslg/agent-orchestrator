@@ -281,3 +281,25 @@ func TestCrewJobCreateMentionsAndDedup(t *testing.T) {
 		}
 	}
 }
+
+func TestCrewJobCreateAtAllMentionSeatsAllMembersAndRecordsMentions(t *testing.T) {
+	store, _ := crewtest.NewStore(t)
+	spawns := &jobSpawns{store: store}
+	svc := crewsvc.New(store, spawns)
+	ctx := context.Background()
+
+	job, err := svc.CreateJob(ctx, crewtest.Project, "Heads up @all let's coordinate this release")
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := svc.ListRoom(ctx, crewtest.Project, job.ID, 0)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("ListRoom = %+v, err=%v", msgs, err)
+	}
+	if len(msgs[0].Mentions) < 5 {
+		t.Fatalf("expected @all to record all default crew members in message #1, got %v", msgs[0].Mentions)
+	}
+	if len(job.Seats) < 5 {
+		t.Fatalf("expected @all to seat all default crew members, got %d seats", len(job.Seats))
+	}
+}

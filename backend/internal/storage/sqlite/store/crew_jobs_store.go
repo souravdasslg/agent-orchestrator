@@ -115,17 +115,33 @@ func (s *Store) GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, b
 
 // ListCrewJobs returns a project's crew jobs newest first, hydrated with seats and tasks.
 func (s *Store) ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error) {
-	rows, err := s.qr.ListCrewJobsByProject(ctx, string(projectID))
+	pid := string(projectID)
+	rows, err := s.qr.ListCrewJobsByProject(ctx, pid)
 	if err != nil {
 		return nil, errors.Errorf("list crew jobs for %s: %w", projectID, err)
 	}
+	if len(rows) == 0 {
+		return []domain.CrewJob{}, nil
+	}
+	allSeats, err := s.qr.ListCrewJobSeatsByProject(ctx, pid)
+	if err != nil {
+		return nil, errors.Errorf("list seats for project %s: %w", projectID, err)
+	}
+	allTasks, err := s.qr.ListCrewTasksByProject(ctx, pid)
+	if err != nil {
+		return nil, errors.Errorf("list tasks for project %s: %w", projectID, err)
+	}
+	seatsByJob := make(map[string][]gen.CrewJobSeat, len(rows))
+	for _, seat := range allSeats {
+		seatsByJob[seat.JobID] = append(seatsByJob[seat.JobID], seat)
+	}
+	tasksByJob := make(map[string][]gen.CrewTask, len(rows))
+	for _, task := range allTasks {
+		tasksByJob[task.JobID] = append(tasksByJob[task.JobID], task)
+	}
 	out := make([]domain.CrewJob, 0, len(rows))
 	for _, row := range rows {
-		job, err := s.hydrateCrewJob(ctx, row)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, job)
+		out = append(out, assembleCrewJob(row, seatsByJob[row.ID], tasksByJob[row.ID]))
 	}
 	return out, nil
 }
@@ -139,6 +155,10 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 	if err != nil {
 		return domain.CrewJob{}, errors.Errorf("list tasks for job %s: %w", row.ID, err)
 	}
+	return assembleCrewJob(row, seats, tasks), nil
+}
+
+func assembleCrewJob(row gen.CrewJob, seats []gen.CrewJobSeat, tasks []gen.CrewTask) domain.CrewJob {
 	var links []domain.CrewLink
 	if json.Unmarshal([]byte(row.InputLinksJson), &links) != nil {
 		links = nil
@@ -209,7 +229,7 @@ func (s *Store) hydrateCrewJob(ctx context.Context, row gen.CrewJob) (domain.Cre
 		ArchivedAt:     archivedAt,
 		CreatedAt:      parseCrewTime(row.CreatedAt),
 		UpdatedAt:      parseCrewTime(row.UpdatedAt),
-	}, nil
+	}
 }
 
 // UpdateCrewJobPlan stores a submitted plan, sets phase to awaiting_approval,
@@ -324,6 +344,39 @@ func (s *Store) UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archi
 		ArchivedAt: archived,
 		UpdatedAt:  formatCrewTime(now),
 		ID:         jobID,
+	})
+}
+
+// UpdateCrewJob atomically applies optional title and archive changes to a crew job in one transaction.
+func (s *Store) UpdateCrewJob(ctx context.Context, jobID string, title *string, source domain.CrewJobTitleSource, updateArchived bool, archivedAt *time.Time, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	stamp := formatCrewTime(now)
+	return s.inTx(ctx, "update crew job "+jobID, func(q *gen.Queries) error {
+		if title != nil {
+			if err := q.UpdateCrewJobTitle(ctx, gen.UpdateCrewJobTitleParams{
+				Title:       *title,
+				TitleSource: string(source),
+				UpdatedAt:   stamp,
+				ID:          jobID,
+			}); err != nil {
+				return err
+			}
+		}
+		if updateArchived {
+			var archived sql.NullString
+			if archivedAt != nil && !archivedAt.IsZero() {
+				archived = sql.NullString{String: formatCrewTime(*archivedAt), Valid: true}
+			}
+			if err := q.UpdateCrewJobArchivedAt(ctx, gen.UpdateCrewJobArchivedAtParams{
+				ArchivedAt: archived,
+				UpdatedAt:  stamp,
+				ID:         jobID,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

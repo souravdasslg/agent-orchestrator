@@ -46,12 +46,15 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 	}
 	if (!sessionId || typeof queryClient.getQueriesData !== "function") return;
 	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
+	const projectIds = new Set<string>();
 	for (const [queryKey, jobs] of entries) {
 		if (!Array.isArray(jobs)) continue;
 		const matches = jobs.some((job) => job.seats?.some((seat) => seat.sessionId === sessionId));
 		if (!matches) continue;
 		const projectId = typeof queryKey[2] === "string" ? queryKey[2] : undefined;
-		if (!projectId) continue;
+		if (projectId) projectIds.add(projectId);
+	}
+	for (const projectId of projectIds) {
 		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });
 		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "status", projectId] });
 	}

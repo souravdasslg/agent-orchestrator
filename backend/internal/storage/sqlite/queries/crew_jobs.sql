@@ -126,6 +126,15 @@ FROM crew_job_seats
 WHERE job_id = ?
 ORDER BY position ASC, created_at ASC;
 
+-- name: ListCrewJobSeatsByProject :many
+SELECT s.job_id, s.member_id, s.position, s.session_id, s.standby,
+       s.called_reason, s.done_note, s.completed_at, s.created_at,
+       s.split_branch, s.split_worktree_path, s.split_merged
+FROM crew_job_seats s
+JOIN crew_jobs j ON j.id = s.job_id
+WHERE j.project_id = ?
+ORDER BY s.job_id ASC, s.position ASC, s.created_at ASC;
+
 -- name: GetCrewJobSeatBySession :one
 SELECT job_id, member_id, position, session_id, standby,
        called_reason, done_note, completed_at, created_at,
@@ -179,6 +188,13 @@ SELECT id, job_id, position, title, assignee_id, state, updated_at
 FROM crew_tasks
 WHERE job_id = ?
 ORDER BY position ASC, updated_at ASC;
+
+-- name: ListCrewTasksByProject :many
+SELECT t.id, t.job_id, t.position, t.title, t.assignee_id, t.state, t.updated_at
+FROM crew_tasks t
+JOIN crew_jobs j ON j.id = t.job_id
+WHERE j.project_id = ?
+ORDER BY t.job_id ASC, t.position ASC, t.updated_at ASC;
 
 -- name: GetCrewTask :one
 SELECT id, job_id, position, title, assignee_id, state, updated_at

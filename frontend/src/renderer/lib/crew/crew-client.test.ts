@@ -1,6 +1,6 @@
 // Fork addition (Crew). Which crew engine the app's screens use.
 import { describe, expect, it } from "vitest";
-import { crewEngineFor } from "./crew-client";
+import { crewEngineFor, previewCrewClient } from "./crew-client";
 
 describe("the app's crew engine", () => {
 	it("is the sample crew in the browser preview, whose projects the daemon doesn't know", () => {
@@ -16,5 +16,9 @@ describe("the app's crew engine", () => {
 		expect(crewEngineFor({ preview: false, dev: true, asked: "sample" })).toBe("sample");
 		expect(crewEngineFor({ preview: false, dev: false, asked: "sample" })).toBe("daemon");
 		expect(crewEngineFor({ preview: false, dev: true, asked: "daemon" })).toBe("daemon");
+	});
+
+	it("propagates preview crew approval errors instead of fabricating a job", async () => {
+		await expect(previewCrewClient.jobs!.approvePlan("missing-job-id")).rejects.toThrow();
 	});
 });
