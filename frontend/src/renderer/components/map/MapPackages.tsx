@@ -1,10 +1,15 @@
 // Fork addition (Map): in-place group drill-down showing packages sized by lines,
 // callers above, dependencies below, and file-list inspector (matching map-packages.html).
-import { ChevronRight, Crosshair, ExternalLink, Tag } from "lucide-react";
+import { Crosshair } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronRight, ExternalLink, Tag } from "../app-icons";
 import type { CodemapGroupPackages, CodemapOverview } from "../../lib/map/map-client";
-import { formatLineCount, formatRelativeAge, layerColor } from "../../lib/map/layout";
+import { formatLineCount, layerColor, maxOf } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { MapStatusBar } from "./MapStatusBar";
+
+const PACKAGE_PAGE_SIZE = 80;
 
 export interface MapPackagesProps {
 	overview: CodemapOverview;
@@ -24,27 +29,29 @@ export function MapPackages({
 	const { t } = useTranslation();
 	const pkgs = groupData.packages ?? [];
 	const [selectedPkg, setSelectedPkg] = useState<string | null>(pkgs[0]?.pkg ?? null);
+	const [visibleCount, setVisibleCount] = useState(PACKAGE_PAGE_SIZE);
 
 	const activePkg = pkgs.find((p) => p.pkg === selectedPkg) ?? pkgs[0];
+	const visiblePkgs = pkgs.slice(0, visibleCount);
 	const color = layerColor(groupData.layer);
 	const layerName = overview.layers?.find((l) => l.id === groupData.layer)?.name ?? groupData.layer;
-	const maxPkgLines = Math.max(1, ...pkgs.map((p) => p.lines));
+	const maxPkgLines = maxOf(pkgs, (p) => p.lines, 1);
 	const maxSqrt = Math.sqrt(maxPkgLines);
 
 	const aboveChips = (groupData.above ?? []).slice(0, 6);
 	const belowChips = (activePkg?.imports ?? groupData.below ?? []).slice(0, 8);
 	const upwardSet = new Set(activePkg?.upward ?? []);
 	const fileList = activePkg?.fileList ?? [];
-	const maxFileLines = Math.max(1, ...fileList.map((f) => f.lines));
-
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
+	const maxFileLines = maxOf(fileList, (f) => f.lines, 1);
 
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-packages-canvas">
+			<MapPanZoomCanvas
+				testId="map-packages-canvas"
+				contentWidth={1080}
+				contentHeight={700}
+				overlay={<MapStatusBar overview={overview} legend={<span>{t("map.packages.escHint")}</span>} />}
+			>
 				{/* Breadcrumb */}
 				<div
 					style={{
@@ -141,6 +148,7 @@ export function MapPackages({
 
 				{/* Expanded group package grid */}
 				<div
+					data-map-scrollable="true"
 					style={{
 						position: "absolute",
 						left: 16,
@@ -175,7 +183,7 @@ export function MapPackages({
 					</div>
 
 					<div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignContent: "flex-start" }}>
-						{pkgs.map((p) => {
+						{visiblePkgs.map((p) => {
 							const isSel = activePkg?.pkg === p.pkg;
 							const w = Math.round(Math.max(96, Math.min(275, 96 + (Math.sqrt(Math.max(1, p.lines)) / maxSqrt) * 179)));
 							return (
@@ -213,6 +221,17 @@ export function MapPackages({
 								</button>
 							);
 						})}
+						{visibleCount < pkgs.length ? (
+							<button
+								type="button"
+								className="map-btn"
+								data-testid="map-packages-show-more"
+								onClick={() => setVisibleCount((c) => c + PACKAGE_PAGE_SIZE)}
+								style={{ height: 52 }}
+							>
+								+{pkgs.length - visibleCount} {t("map.search.group.packages").toLowerCase()}
+							</button>
+						) : null}
 					</div>
 				</div>
 
@@ -267,25 +286,7 @@ export function MapPackages({
 						);
 					})}
 				</div>
-
-				<footer className="map-status">
-					<span>
-						{t("map.overview.factsFrom")} <b>{branchRef}</b>
-					</span>
-					<span className="map-num">
-						<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-					</span>
-					<span className="map-num">
-						<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-					</span>
-					<span className="map-num">
-						<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-					</span>
-					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-					<span className="map-sp" />
-					<span>{t("map.packages.escHint")}</span>
-				</footer>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector for selected package */}
 			<aside className="map-insp" data-testid="map-packages-inspector">

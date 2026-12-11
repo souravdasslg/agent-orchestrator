@@ -1,7 +1,16 @@
-// Fork addition (Map): typed daemon API client and SSE event stream for codemap.
+// Fork addition (Map): typed daemon API client and resilient SSE event stream for codemap.
 import type { components } from "../../../api/schema";
-import { apiClient, getApiBaseUrl } from "../api-client";
+import {
+	apiClient,
+	eventStreamBaseUrl,
+	getApiBaseUrl,
+	hasTrustedApiBaseUrl,
+	subscribeApiBaseUrl,
+} from "../api-client";
 import { apiErrorException } from "../api-error-exception";
+
+const SSE_RECONNECT_BASE_MS = 1_000;
+const SSE_RECONNECT_MAX_MS = 30_000;
 
 export type CodemapOverview = components["schemas"]["CodemapOverviewResponse"];
 export type CodemapGroupPackages = components["schemas"]["CodemapGroupPackagesResponse"];
@@ -32,71 +41,79 @@ export interface CodemapLiveEvent {
 }
 
 export const codemapClient = {
-	async overview(projectId: string, checkout?: string): Promise<CodemapOverview> {
+	async overview(projectId: string, checkout?: string, signal?: AbortSignal): Promise<CodemapOverview> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap", {
 			params: { path: { id: projectId }, query: checkout ? { checkout } : {} },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async groupPackages(projectId: string, group: string, checkout?: string): Promise<CodemapGroupPackages> {
+	async groupPackages(projectId: string, group: string, checkout?: string, signal?: AbortSignal): Promise<CodemapGroupPackages> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/groups/{group}", {
 			params: { path: { id: projectId, group: encodeURIComponent(group) }, query: checkout ? { checkout } : {} },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async nodeFocus(projectId: string, node: string, checkout?: string): Promise<CodemapNodeFocus> {
+	async nodeFocus(projectId: string, node: string, checkout?: string, signal?: AbortSignal): Promise<CodemapNodeFocus> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/nodes/{node}", {
 			params: { path: { id: projectId, node: encodeURIComponent(node) }, query: checkout ? { checkout } : {} },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async dataView(projectId: string, checkout?: string): Promise<CodemapDataView> {
+	async dataView(projectId: string, checkout?: string, signal?: AbortSignal): Promise<CodemapDataView> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/data", {
 			params: { path: { id: projectId }, query: checkout ? { checkout } : {} },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async search(projectId: string, q: string, checkout?: string, limit = 30): Promise<CodemapSearchResponse> {
+	async search(projectId: string, q: string, checkout?: string, limit = 30, signal?: AbortSignal): Promise<CodemapSearchResponse> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/search", {
 			params: { path: { id: projectId }, query: { q, limit, ...(checkout ? { checkout } : {}) } },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async trace(projectId: string, from?: string, to?: string, checkout?: string): Promise<CodemapTrace> {
+	async trace(projectId: string, from?: string, to?: string, checkout?: string, signal?: AbortSignal): Promise<CodemapTrace> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/trace", {
 			params: {
 				path: { id: projectId },
 				query: { ...(from ? { from } : {}), ...(to ? { to } : {}), ...(checkout ? { checkout } : {}) },
 			},
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async changes(projectId: string, base?: string, checkout?: string): Promise<CodemapChanges> {
+	async changes(projectId: string, base?: string, checkout?: string, signal?: AbortSignal): Promise<CodemapChanges> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/changes", {
 			params: {
 				path: { id: projectId },
 				query: { ...(base ? { base } : {}), ...(checkout ? { checkout } : {}) },
 			},
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
 
-	async crewOverlay(projectId: string, jobId: string, checkout?: string): Promise<CodemapCrewOverlay> {
+	async crewOverlay(projectId: string, jobId: string, checkout?: string, signal?: AbortSignal): Promise<CodemapCrewOverlay> {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/codemap/crew/{jobId}", {
 			params: { path: { id: projectId, jobId }, query: checkout ? { checkout } : {} },
+			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
 		return data;
@@ -121,22 +138,63 @@ export const codemapClient = {
 
 	subscribeEvents(projectId: string, onEvent: (ev: CodemapLiveEvent) => void): () => void {
 		if (typeof EventSource === "undefined") return () => undefined;
-		const base = getApiBaseUrl();
-		const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/codemap/events`;
-		const es = new EventSource(url);
-		const handle = (raw: MessageEvent) => {
-			try {
-				const parsed = JSON.parse(String(raw.data)) as CodemapLiveEvent;
-				if (parsed && parsed.kind) onEvent(parsed);
-			} catch {
-				// Ignore malformed event payloads.
+		let closed = false;
+		let es: EventSource | null = null;
+		let retryTimer: ReturnType<typeof setTimeout> | null = null;
+		let attempt = 0;
+
+		const cleanupStream = () => {
+			if (retryTimer) {
+				clearTimeout(retryTimer);
+				retryTimer = null;
+			}
+			if (es) {
+				es.close();
+				es = null;
 			}
 		};
-		for (const name of ["progress", "refreshing", "updated", "error"] as const) {
-			es.addEventListener(name, handle as EventListener);
-		}
+
+		const connect = () => {
+			if (closed || !hasTrustedApiBaseUrl()) return;
+			cleanupStream();
+			const base = eventStreamBaseUrl(getApiBaseUrl());
+			const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/codemap/events`;
+			const next = new EventSource(url);
+			es = next;
+			const handle = (raw: MessageEvent) => {
+				try {
+					const parsed = JSON.parse(String(raw.data)) as CodemapLiveEvent;
+					if (parsed && parsed.kind) onEvent(parsed);
+				} catch {
+					// Ignore malformed event payloads.
+				}
+			};
+			next.addEventListener("ready", () => {
+				attempt = 0;
+			});
+			for (const name of ["progress", "refreshing", "updated", "error"] as const) {
+				next.addEventListener(name, handle as EventListener);
+			}
+			next.onerror = () => {
+				if (closed || es !== next) return;
+				next.close();
+				es = null;
+				const delay = Math.min(SSE_RECONNECT_MAX_MS, SSE_RECONNECT_BASE_MS * 2 ** attempt);
+				attempt = Math.min(attempt + 1, 6);
+				retryTimer = setTimeout(connect, delay);
+			};
+		};
+
+		const stopBaseSub = subscribeApiBaseUrl(() => {
+			attempt = 0;
+			connect();
+		});
+		connect();
+
 		return () => {
-			es.close();
+			closed = true;
+			stopBaseSub();
+			cleanupStream();
 		};
 	},
 };

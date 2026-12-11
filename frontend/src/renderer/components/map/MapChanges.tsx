@@ -1,9 +1,11 @@
 // Fork addition (Map): branch diff + blast-radius view matching map-changes.html.
-import { GitCommit, GitFork, ListChecks } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GitCommitHorizontal as GitCommit, GitFork, ListChecks } from "../app-icons";
 import type { CodemapChanges, CodemapOverview } from "../../lib/map/map-client";
-import { computeOverviewLayout, formatLineCount, formatRelativeAge } from "../../lib/map/layout";
+import { computeOverviewLayout, formatLineCount, maxOf } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { MapLayerBands, MapStatusBar } from "./MapStatusBar";
 
 export interface MapChangesProps {
 	overview: CodemapOverview;
@@ -31,35 +33,50 @@ export function MapChanges({
 		() => new Map((changes.changedGroups ?? []).map((g) => [g.groupId, g])),
 		[changes.changedGroups],
 	);
+	const firstFileByGroup = useMemo(() => {
+		const map = new Map<string, NonNullable<CodemapChanges["files"]>[number]>();
+		for (const f of changes.files ?? []) {
+			if (!map.has(f.groupId)) map.set(f.groupId, f);
+		}
+		return map;
+	}, [changes.files]);
 	const blastSet = useMemo(() => new Set(changes.blastRadiusGroups ?? []), [changes.blastRadiusGroups]);
 	const topChanged = (changes.changedGroups ?? []).slice(0, 8);
-	const maxLines = Math.max(1, ...topChanged.map((g) => g.total));
-
-	const branchRef =
-		changes.branch && overview.commit
-			? `${changes.branch} · ${overview.commit}`
-			: changes.branch || overview.branch || "";
+	const maxLines = maxOf(topChanged, (g) => g.total, 1);
 
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-changes-canvas">
+			<MapPanZoomCanvas
+				testId="map-changes-canvas"
+				contentWidth={layout.canvasWidth}
+				contentHeight={layout.canvasHeight}
+				overlay={
+					<MapStatusBar
+						overview={overview}
+						branchOverride={changes.branch || overview.branch}
+						legend={
+							<>
+								<span className="lg">
+									<i style={{ background: "var(--map-changed-border)" }} />
+									{t("map.changes.legendChanged")}
+								</span>
+								<span className="lg">
+									<i style={{ background: "repeating-linear-gradient(90deg, var(--map-text-canvas-secondary) 0 3px, transparent 3px 6px)" }} />
+									{t("map.changes.legendBlast")}
+								</span>
+							</>
+						}
+					/>
+				}
+			>
 				{/* Layer bands */}
-				{layout.bands.map((b) => (
-					<div key={b.layer.id} className="map-band" style={{ top: b.top, height: b.height }}>
-						<div className="bl">
-							<b>
-								<i style={{ background: b.layer.color }} />
-								{b.layer.name}
-							</b>
-						</div>
-					</div>
-				))}
+				<MapLayerBands bands={layout.bands} />
 
 				{/* Group blocks with changed / blast-radius / dim styling */}
 				{layout.blocks.map((b) => {
 					const ch = changedMap.get(b.group.id);
 					const isBlast = !ch && blastSet.has(b.group.id);
-					const firstFile = (changes.files ?? []).find((f) => f.groupId === b.group.id);
+					const firstFile = firstFileByGroup.get(b.group.id);
 					return (
 						<button
 							key={b.group.id}
@@ -74,14 +91,14 @@ export function MapChanges({
 								width: b.width,
 								height: b.height,
 								color: b.color,
-								borderColor: ch ? "#fff" : isBlast ? `${b.color}aa` : `${b.color}33`,
+								borderColor: ch ? "var(--map-changed-border)" : isBlast ? `${b.color}aa` : `${b.color}33`,
 								borderStyle: isBlast ? "dashed" : "solid",
 								background: ch
 									? `linear-gradient(${b.color}30, ${b.color}30), var(--map-bg-canvas)`
 									: isBlast
 										? `linear-gradient(${b.color}14, ${b.color}14), var(--map-bg-canvas)`
 										: "var(--map-bg-canvas)",
-								boxShadow: ch ? `0 0 0 1px #ffffffaa, 0 0 24px -4px ${b.color}` : undefined,
+								boxShadow: ch ? `0 0 0 1px var(--map-changed-glow), 0 0 24px -4px ${b.color}` : undefined,
 								opacity: ch || isBlast ? 1 : 0.4,
 							}}
 						>
@@ -100,32 +117,7 @@ export function MapChanges({
 						</button>
 					);
 				})}
-
-				<footer className="map-status">
-					<span>
-						{t("map.overview.factsFrom")} <b>{branchRef}</b>
-					</span>
-					<span className="map-num">
-						<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-					</span>
-					<span className="map-num">
-						<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-					</span>
-					<span className="map-num">
-						<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-					</span>
-					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-					<span className="map-sp" />
-					<span className="lg">
-						<i style={{ background: "#fff" }} />
-						{t("map.changes.legendChanged")}
-					</span>
-					<span className="lg">
-						<i style={{ background: "repeating-linear-gradient(90deg, #a7b4c3 0 3px, transparent 3px 6px)" }} />
-						{t("map.changes.legendBlast")}
-					</span>
-				</footer>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector */}
 			<aside className="map-insp" data-testid="map-changes-inspector">

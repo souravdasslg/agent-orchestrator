@@ -2,7 +2,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { MapShell, type MapTab } from "../components/map/MapShell";
 import { showCrewRoom } from "../lib/studio/studio-routes";
-import { showMap } from "../lib/map/map-routes";
 
 interface MapSearchParams {
 	tab?: MapTab;
@@ -32,7 +31,6 @@ function MapRoute() {
 			initialCrewJobId={job}
 			onExit={() => void navigate({ to: "/projects/$projectId", params: { projectId } })}
 			onOpenRoom={(jobId) => showCrewRoom(navigate, projectId, jobId)}
-			onSwitchProject={(id) => showMap(navigate, id)}
 		/>
 	);
 }

@@ -1,7 +1,7 @@
 // Fork addition (Map): Cmd+K FTS5 search modal matching map-search.html.
-import { FileCode, FileText, FolderTree, Route as RouteIcon, Search, Table as TableIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FileCode2 as FileCode, FileText, FolderTree, Route as RouteIcon, Search, Table2 as TableIcon } from "../app-icons";
 import type { CodemapSearchHit } from "../../lib/map/map-client";
 import { useCodemapSearch } from "../../lib/map/map-hooks";
 
@@ -56,10 +56,10 @@ export function MapSearch({
 	const flatHits = useMemo(() => grouped.flatMap((g) => g.items), [grouped]);
 
 	useEffect(() => {
-		if (open) {
-			setActiveIdx(0);
-			setTimeout(() => inputRef.current?.focus(), 0);
-		}
+		if (!open) return;
+		setActiveIdx(0);
+		const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
+		return () => window.clearTimeout(timer);
 	}, [open]);
 
 	useEffect(() => {
@@ -101,7 +101,7 @@ export function MapSearch({
 			}}
 		>
 			<div
-				style={{ position: "absolute", inset: 0, background: "rgba(8,12,18,0.55)" }}
+				style={{ position: "absolute", inset: 0, background: "var(--map-bg-scrim)" }}
 				onClick={onClose}
 			/>
 			<div
@@ -118,7 +118,7 @@ export function MapSearch({
 					borderRadius: 12,
 					background: "var(--map-bg-popover)",
 					border: "1px solid var(--map-border-popover)",
-					boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
+					boxShadow: "var(--map-shadow-card)",
 					overflow: "hidden",
 					zIndex: 9,
 				}}

@@ -1,4 +1,5 @@
 // Fork addition (Map): deterministic 2D band layout and 2.5D projection math for Overview and Holo views.
+import { formatTimeCompact } from "../format-time";
 import type { CodemapLayerDef, CodemapOverviewGroup, CodemapRollup } from "./map-client";
 
 export const LAYER_COLORS: Record<string, string> = {
@@ -16,6 +17,16 @@ export function layerColor(layerId: string): string {
 	return LAYER_COLORS[layerId.toLowerCase()] ?? "#c9ced6";
 }
 
+/** Iterative maximum avoiding Function.prototype.apply / spread call-stack limits on large repos. */
+export function maxOf<T>(items: readonly T[], pick: (item: T) => number, floor = 1): number {
+	let best = floor;
+	for (let i = 0; i < items.length; i++) {
+		const v = pick(items[i]!);
+		if (v > best) best = v;
+	}
+	return best;
+}
+
 export function formatLineCount(lines: number): string {
 	if (lines >= 1000) {
 		const k = lines / 1000;
@@ -25,15 +36,21 @@ export function formatLineCount(lines: number): string {
 	return String(lines);
 }
 
+/** Localized compact relative age using the app's shared i18n time formatter. */
 export function formatRelativeAge(iso?: string, nowMs = Date.now()): string {
-	if (!iso) return "just now";
-	const t = Date.parse(iso);
-	if (Number.isNaN(t)) return "just now";
-	const diffSec = Math.max(0, Math.floor((nowMs - t) / 1000));
-	if (diffSec < 60) return `${diffSec} s ago`;
-	const diffMin = Math.floor(diffSec / 60);
-	if (diffMin < 60) return `${diffMin} m ago`;
-	return `${Math.floor(diffMin / 60)} h ago`;
+	if (!iso) return formatTimeCompact(new Date(nowMs).toISOString(), { now: nowMs });
+	return formatTimeCompact(iso, { now: nowMs });
+}
+
+/** Picks a sensible default selected group for any repository (largest by lines, falling back to first). */
+export function selectDefaultGroup(groups: readonly CodemapOverviewGroup[]): string | null {
+	if (groups.length === 0) return null;
+	let best = groups[0]!;
+	for (let i = 1; i < groups.length; i++) {
+		const g = groups[i]!;
+		if (g.lines > best.lines) best = g;
+	}
+	return best.id;
 }
 
 export interface BandBox {
@@ -89,19 +106,25 @@ export function computeOverviewLayout(
 	rollups: readonly CodemapRollup[],
 	selectedGroupId: string | null,
 ): OverviewLayout {
-	const sortedLayers = [...layers].sort((a, b) => a.order - b.order);
+	const allSortedLayers = [...layers].sort((a, b) => a.order - b.order);
 	const groupsByLayer = new Map<string, CodemapOverviewGroup[]>();
 	for (const g of groups) {
 		const list = groupsByLayer.get(g.layer) ?? [];
 		list.push(g);
 		groupsByLayer.set(g.layer, list);
 	}
+	// Hide empty architectural bands (e.g. Desktop/Adapters on a mobile app) while keeping
+	// all layers available in the inspector's "Change" menu.
+	const sortedLayers =
+		groups.length > 0
+			? allSortedLayers.filter((layer) => (groupsByLayer.get(layer.id)?.length ?? 0) > 0)
+			: allSortedLayers;
 
 	const bands: BandBox[] = [];
 	const blocks: GroupBox[] = [];
 	const blockMap = new Map<string, GroupBox>();
 
-	const maxLines = Math.max(1, ...groups.map((g) => g.lines));
+	const maxLines = maxOf(groups, (g) => g.lines, 1);
 	const maxSqrt = Math.sqrt(maxLines);
 
 	sortedLayers.forEach((layer, idx) => {
@@ -161,9 +184,44 @@ export function computeOverviewLayout(
 		});
 	});
 
-	const maxCount = Math.max(1, ...rollups.map((r) => r.count));
-	const edges: EdgeCurve[] = [];
+	// Deduplicate rollups between visible blocks by (fromId, toId, kind) and bound background edges
+	// so large repos with thousands of rollups never flood the SVG DOM.
+	const deduped = new Map<string, CodemapRollup>();
 	for (const r of rollups) {
+		if (!blockMap.has(r.fromId) || !blockMap.has(r.toId)) continue;
+		const key = `${r.fromId}\0${r.toId}\0${r.kind}`;
+		const existing = deduped.get(key);
+		if (!existing) {
+			deduped.set(key, { ...r });
+		} else {
+			existing.count += r.count;
+			if (r.upward) existing.upward = true;
+		}
+	}
+	const visibleRollups = Array.from(deduped.values());
+	const MAX_RENDERED_EDGES = 160;
+	let chosenRollups = visibleRollups;
+	if (visibleRollups.length > MAX_RENDERED_EDGES) {
+		const priority: CodemapRollup[] = [];
+		const background: CodemapRollup[] = [];
+		for (const r of visibleRollups) {
+			const isSelected = selectedGroupId !== null && (r.fromId === selectedGroupId || r.toId === selectedGroupId);
+			if (isSelected || r.kind === "http") {
+				priority.push(r);
+			} else {
+				background.push(r);
+			}
+		}
+		priority.sort((a, b) => Number(b.upward) - Number(a.upward) || b.count - a.count);
+		background.sort((a, b) => Number(b.upward) - Number(a.upward) || b.count - a.count);
+		const keptPriority = priority.slice(0, MAX_RENDERED_EDGES);
+		const remaining = Math.max(0, MAX_RENDERED_EDGES - keptPriority.length);
+		chosenRollups = [...keptPriority, ...background.slice(0, remaining)];
+	}
+
+	const maxCount = maxOf(chosenRollups, (r) => r.count, 1);
+	const edges: EdgeCurve[] = [];
+	for (const r of chosenRollups) {
 		const from = blockMap.get(r.fromId);
 		const to = blockMap.get(r.toId);
 		if (!from || !to) continue;
@@ -253,7 +311,10 @@ export function computeHoloLayout(
 	selectedGroupId: string | null,
 	yawDeg: number,
 ): { plates: HoloPlate[]; nodes: HoloNode[]; beams: HoloBeam[] } {
-	const sortedLayers = [...layers].sort((a, b) => a.order - b.order);
+	const allSortedLayers = [...layers].sort((a, b) => a.order - b.order);
+	const populatedLayers = new Set(groups.map((g) => g.layer));
+	const sortedLayers =
+		groups.length > 0 ? allSortedLayers.filter((layer) => populatedLayers.has(layer.id)) : allSortedLayers;
 	const clampedYaw = Math.max(-24, Math.min(24, yawDeg));
 	const rad = (clampedYaw * Math.PI) / 180;
 	const skewX = Math.sin(rad) * 48;
@@ -269,7 +330,7 @@ export function computeHoloLayout(
 		}
 	}
 
-	const maxLines = Math.max(1, ...groups.map((g) => g.lines));
+	const maxLines = maxOf(groups, (g) => g.lines, 1);
 	const plates: HoloPlate[] = [];
 	const nodes: HoloNode[] = [];
 	const nodeMap = new Map<string, HoloNode>();

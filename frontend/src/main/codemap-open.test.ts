@@ -40,4 +40,35 @@ describe("codemap-open", () => {
 			}),
 		).rejects.toThrow("outside the project checkout");
 	});
+
+	it("handles Windows drive-letter case differences inside the checkout and still blocks escapes", async () => {
+		const launch = vi.fn().mockResolvedValue(undefined);
+		const deps = {
+			platform: "win32" as const,
+			env: { PATH: "C:\\Program Files\\VSCode\\bin" },
+			homeDir: "C:\\Users\\test",
+			readPreference: async () => "vscode" as const,
+			launch,
+			realPath: async (p: string) => {
+				if (p.toLowerCase() === "c:\\work\\repo") return "C:\\Work\\Repo";
+				if (p.toLowerCase().includes("escape")) return "c:\\work\\other\\secret.txt";
+				return "c:\\work\\repo\\src\\app.ts";
+			},
+			isExecutable: (p: string) => p.toLowerCase().endsWith("code.cmd") || p.toLowerCase().endsWith("code.exe"),
+			isDirectory: (p: string) => p.toLowerCase() === "c:\\work\\repo",
+		};
+		const opened = await openCodemapFileInEditor(deps, {
+			checkoutPath: "c:\\work\\repo",
+			filePath: "src\\app.ts",
+			line: 12,
+		});
+		expect(opened.editorId).toBe("vscode");
+		await expect(
+			openCodemapFileInEditor(deps, {
+				checkoutPath: "c:\\work\\repo",
+				filePath: "..\\escape\\secret.txt",
+				line: 1,
+			}),
+		).rejects.toThrow("outside the project checkout");
+	});
 });

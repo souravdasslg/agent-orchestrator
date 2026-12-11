@@ -52,6 +52,14 @@ type OutsideNode struct {
 	FromGroup []string `json:"fromGroups"`
 }
 
+// LanguageCount summarizes parsed files, packages, and internal imports for one language in the checkout.
+type LanguageCount struct {
+	Language string `json:"language"`
+	Files    int    `json:"files"`
+	Packages int    `json:"packages"`
+	Imports  int    `json:"imports"`
+}
+
 // OverviewResponse is returned by GET /api/v1/projects/{id}/codemap.
 type OverviewResponse struct {
 	ProjectID       string          `json:"projectId"`
@@ -66,6 +74,8 @@ type OverviewResponse struct {
 	GoPackages      int             `json:"goPackages"`
 	TSFiles         int             `json:"tsFiles"`
 	GoImports       int             `json:"goImports"`
+	TotalImports    int             `json:"totalImports"`
+	LanguageCounts  []LanguageCount `json:"languageCounts"`
 	RoutesCount     int             `json:"routesCount"`
 	TablesCount     int             `json:"tablesCount"`
 	GroupedByFolder bool            `json:"groupedByFolder"`
@@ -176,6 +186,8 @@ type DataViewResponse struct {
 
 type checkoutEntry struct {
 	mu            sync.Mutex
+	workMu        sync.Mutex // serializes store-mutating builds, refreshes, and rebuilds
+	wg            sync.WaitGroup
 	projectID     string
 	checkoutPath  string
 	store         *Store
@@ -184,7 +196,10 @@ type checkoutEntry struct {
 	progress      *BuildProgress
 	changedGroups map[string]int
 	cancelWatch   context.CancelFunc
+	workCtx       context.Context
+	cancelWork    context.CancelFunc
 	watchStarted  bool
+	closed        bool
 	buildDone     chan struct{}
 }
 
@@ -246,16 +261,27 @@ func (s *Service) Close() error {
 	var firstErr error
 	for _, e := range entries {
 		e.mu.Lock()
+		e.closed = true
 		if e.cancelWatch != nil {
 			e.cancelWatch()
 			e.cancelWatch = nil
 		}
+		if e.cancelWork != nil {
+			e.cancelWork()
+			e.cancelWork = nil
+		}
+		e.mu.Unlock()
+
+		// Wait for any in-flight build, rebuild, or incremental refresh before closing SQLite.
+		e.wg.Wait()
+		e.workMu.Lock()
 		if e.store != nil {
 			if err := e.store.Close(); err != nil && firstErr == nil {
 				firstErr = err
 			}
+			e.store = nil
 		}
-		e.mu.Unlock()
+		e.workMu.Unlock()
 	}
 	return firstErr
 }
@@ -282,12 +308,15 @@ func (s *Service) resolveEntry(ctx context.Context, projectID, checkout string, 
 			s.mu.Unlock()
 			return nil, "", openErr
 		}
+		workCtx, cancelWork := context.WithCancel(context.Background())
 		entry = &checkoutEntry{
 			projectID:     projectID,
 			checkoutPath:  checkoutPath,
 			store:         st,
 			status:        "idle",
 			changedGroups: map[string]int{},
+			workCtx:       workCtx,
+			cancelWork:    cancelWork,
 		}
 		// If already built on disk, mark ready immediately.
 		if _, hasBuilt, _ := st.GetMeta(ctx, "built_at"); hasBuilt {
@@ -305,6 +334,10 @@ func (s *Service) resolveEntry(ctx context.Context, projectID, checkout string, 
 
 func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEntry) {
 	entry.mu.Lock()
+	if entry.closed {
+		entry.mu.Unlock()
+		return
+	}
 	needBuild := entry.status == "idle" || entry.status == "error"
 	needWatch := !entry.watchStarted
 	var waitCh chan struct{}
@@ -313,21 +346,35 @@ func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEnt
 		entry.lastErr = ""
 		waitCh = make(chan struct{})
 		entry.buildDone = waitCh
+		entry.wg.Add(1)
 	} else if entry.status == "building" && entry.buildDone != nil {
 		waitCh = entry.buildDone
 	}
 	if needWatch {
 		entry.watchStarted = true
-		watchCtx, cancel := context.WithCancel(context.Background())
+		watchCtx, cancel := context.WithCancel(entry.workCtx)
 		entry.cancelWatch = cancel
 		_ = StartCheckoutWatcher(watchCtx, entry.checkoutPath, s.debounce, func(wctx context.Context) {
 			s.runIncrementalRefresh(wctx, entry)
 		})
 	}
+	workCtx := entry.workCtx
 	entry.mu.Unlock()
 
 	if needBuild {
-		s.runFullBuild(ctx, entry, waitCh)
+		defer entry.wg.Done()
+		buildCtx, cancel := context.WithCancel(workCtx)
+		go func() {
+			select {
+			case <-ctx.Done():
+				cancel()
+			case <-buildCtx.Done():
+			}
+		}()
+		entry.workMu.Lock()
+		s.runFullBuild(buildCtx, entry, waitCh)
+		entry.workMu.Unlock()
+		cancel()
 	} else if waitCh != nil {
 		select {
 		case <-waitCh:
@@ -342,7 +389,14 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 			close(doneCh)
 		}
 	}()
-	_, err := BuildFull(ctx, entry.store, entry.checkoutPath, func(p BuildProgress) {
+	entry.mu.Lock()
+	closed := entry.closed || entry.store == nil
+	st := entry.store
+	entry.mu.Unlock()
+	if closed {
+		return
+	}
+	_, err := BuildFull(ctx, st, entry.checkoutPath, func(p BuildProgress) {
 		entry.mu.Lock()
 		cp := p
 		entry.progress = &cp
@@ -373,7 +427,7 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 	entry.status = "ready"
 	entry.progress = nil
 	entry.changedGroups = map[string]int{}
-	builtAt, _, _ := entry.store.GetMeta(ctx, "built_at")
+	builtAt, _, _ := st.GetMeta(ctx, "built_at")
 	entry.mu.Unlock()
 
 	s.hub.Publish(Event{
@@ -386,14 +440,27 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 
 func (s *Service) runIncrementalRefresh(ctx context.Context, entry *checkoutEntry) {
 	entry.mu.Lock()
-	if entry.status == "building" || entry.status == "refreshing" {
+	if entry.closed || entry.status == "building" || entry.status == "refreshing" {
 		entry.mu.Unlock()
 		return
 	}
 	entry.status = "refreshing"
+	entry.wg.Add(1)
+	st := entry.store
+	entry.mu.Unlock()
+	defer entry.wg.Done()
+
+	entry.workMu.Lock()
+	defer entry.workMu.Unlock()
+	entry.mu.Lock()
+	if entry.closed || st == nil {
+		entry.status = "ready"
+		entry.mu.Unlock()
+		return
+	}
 	entry.mu.Unlock()
 
-	res, err := RefreshIncremental(ctx, entry.store, entry.checkoutPath, func(changed int, groups []string) {
+	res, err := RefreshIncremental(ctx, st, entry.checkoutPath, func(changed int, groups []string) {
 		entry.mu.Lock()
 		entry.changedGroups = map[string]int{}
 		for _, g := range groups {
@@ -419,7 +486,7 @@ func (s *Service) runIncrementalRefresh(ctx context.Context, entry *checkoutEntr
 		return
 	}
 	entry.status = "ready"
-	builtAt, _, _ := entry.store.GetMeta(ctx, "built_at")
+	builtAt, _, _ := st.GetMeta(ctx, "built_at")
 	entry.mu.Unlock()
 
 	if res.ChangedFiles > 0 {
@@ -440,17 +507,51 @@ func (s *Service) Rebuild(ctx context.Context, projectID, checkout string) (Over
 	if err != nil {
 		return OverviewResponse{}, err
 	}
-	if err := entry.store.Reset(ctx, true); err != nil {
-		return OverviewResponse{}, err
-	}
 	entry.mu.Lock()
+	if entry.closed {
+		entry.mu.Unlock()
+		return OverviewResponse{}, fmt.Errorf("codemap service closed")
+	}
+	entry.wg.Add(1)
+	workCtx := entry.workCtx
+	entry.mu.Unlock()
+	defer entry.wg.Done()
+
+	entry.workMu.Lock()
+	entry.mu.Lock()
+	if entry.closed || entry.store == nil {
+		entry.mu.Unlock()
+		entry.workMu.Unlock()
+		return OverviewResponse{}, fmt.Errorf("codemap service closed")
+	}
+	st := entry.store
 	entry.status = "building"
 	entry.lastErr = ""
 	doneCh := make(chan struct{})
 	entry.buildDone = doneCh
 	entry.mu.Unlock()
 
-	s.runFullBuild(ctx, entry, doneCh)
+	if err := st.Reset(ctx, true); err != nil {
+		close(doneCh)
+		entry.mu.Lock()
+		entry.status = "error"
+		entry.lastErr = err.Error()
+		entry.mu.Unlock()
+		entry.workMu.Unlock()
+		return OverviewResponse{}, err
+	}
+
+	buildCtx, cancel := context.WithCancel(workCtx)
+	go func() {
+		select {
+		case <-ctx.Done():
+			cancel()
+		case <-buildCtx.Done():
+		}
+	}()
+	s.runFullBuild(buildCtx, entry, doneCh)
+	cancel()
+	entry.workMu.Unlock()
 	return s.Overview(ctx, projectID, checkout)
 }
 
@@ -529,6 +630,17 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 	groupAgg := map[string]*OverviewGroup{}
 	groupPkgs := map[string]map[string]bool{}
 	unreadAgg := map[string]*UnreadFolder{}
+	langFiles := map[string]int{}
+	langPkgs := map[string]map[string]bool{}
+
+	normalizeCountLang := func(lang string) string {
+		switch lang {
+		case "tsx":
+			return "typescript"
+		default:
+			return lang
+		}
+	}
 
 	for _, f := range files {
 		if !f.Parsed {
@@ -545,6 +657,16 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 		}
 		if isTestFilePath(f.Path) || f.GroupID == "" {
 			continue
+		}
+		nlang := normalizeCountLang(f.Language)
+		if nlang != "" && nlang != "sql" {
+			langFiles[nlang]++
+			if langPkgs[nlang] == nil {
+				langPkgs[nlang] = map[string]bool{}
+			}
+			if f.Pkg != "" {
+				langPkgs[nlang][f.Pkg] = true
+			}
 		}
 		g, ok := groupAgg[f.GroupID]
 		if !ok {
@@ -649,6 +771,38 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 		return v
 	}
 
+	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
+	langImports := map[string]int{}
+	totalImports := 0
+	for _, e := range importEdges {
+		totalImports++
+		srcLang := e.Source
+		switch srcLang {
+		case "go/ast":
+			srcLang = "go"
+		case "tsx":
+			srcLang = "typescript"
+		}
+		if srcLang != "" {
+			langImports[srcLang]++
+		}
+	}
+	languageCounts := make([]LanguageCount, 0, len(langFiles))
+	for lang, cnt := range langFiles {
+		languageCounts = append(languageCounts, LanguageCount{
+			Language: lang,
+			Files:    cnt,
+			Packages: len(langPkgs[lang]),
+			Imports:  langImports[lang],
+		})
+	}
+	sort.Slice(languageCounts, func(i, j int) bool {
+		if languageCounts[i].Files != languageCounts[j].Files {
+			return languageCounts[i].Files > languageCounts[j].Files
+		}
+		return languageCounts[i].Language < languageCounts[j].Language
+	})
+
 	return OverviewResponse{
 		ProjectID:       projectID,
 		ProjectName:     projectName,
@@ -662,6 +816,8 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 		GoPackages:      metaInt("go_packages"),
 		TSFiles:         metaInt("ts_files"),
 		GoImports:       metaInt("go_imports"),
+		TotalImports:    totalImports,
+		LanguageCounts:  languageCounts,
 		RoutesCount:     metaInt("routes_count"),
 		TablesCount:     metaInt("tables_count"),
 		GroupedByFolder: metaStr("grouped_by_folder") == "true",
@@ -784,8 +940,26 @@ func (s *Service) NodeFocus(ctx context.Context, projectID, checkout, nodeID str
 	inEdges, _ := st.ListEdges(ctx, "", nodeID, "")
 	outEdges, _ := st.ListEdges(ctx, nodeID, "", "")
 
+	// Batch-load all neighbor nodes and one-hop query nodes instead of N+1 per-edge GetNode lookups.
+	neighborIDs := make([]string, 0, len(inEdges)+len(outEdges))
+	for _, e := range inEdges {
+		neighborIDs = append(neighborIDs, e.FromID)
+	}
+	nextQueryEdgesByCaller := make(map[string][]EdgeRecord, len(outEdges))
+	for _, e := range outEdges {
+		neighborIDs = append(neighborIDs, e.ToID)
+		nextEdges, _ := st.ListEdges(ctx, e.ToID, "", EdgeKindQuery)
+		if len(nextEdges) > 0 {
+			nextQueryEdgesByCaller[e.ToID] = nextEdges
+			for _, ne := range nextEdges {
+				neighborIDs = append(neighborIDs, ne.ToID)
+			}
+		}
+	}
+	nodesByID, _ := st.GetNodesByIDs(ctx, neighborIDs)
+
 	buildNeighbor := func(otherID string, e EdgeRecord) FocusNeighbor {
-		other, found, _ := st.GetNode(ctx, otherID)
+		other, found := nodesByID[otherID]
 		if !found {
 			return FocusNeighbor{NodeID: otherID, Name: otherID, Kind: e.Kind, Precision: e.Precision, Evidence: e.Evidence}
 		}
@@ -815,10 +989,8 @@ func (s *Service) NodeFocus(ctx context.Context, projectID, checkout, nodeID str
 	var writes, reads []DataQuerySummary
 	for _, e := range outEdges {
 		calls = append(calls, buildNeighbor(e.ToID, e))
-		// Follow one hop from store call -> query -> table so Focus shows "Writes through the store".
-		nextEdges, _ := st.ListEdges(ctx, e.ToID, "", EdgeKindQuery)
-		for _, ne := range nextEdges {
-			if qNode, found, _ := st.GetNode(ctx, ne.ToID); found && qNode.Kind == NodeKindQuery {
+		for _, ne := range nextQueryEdgesByCaller[e.ToID] {
+			if qNode, found := nodesByID[ne.ToID]; found && qNode.Kind == NodeKindQuery {
 				var meta struct {
 					Verb    string `json:"verb"`
 					IsWrite bool   `json:"isWrite"`
@@ -868,9 +1040,14 @@ func (s *Service) DataView(ctx context.Context, projectID, checkout string) (Dat
 	queryNodes, _ := st.ListNodes(ctx, NodeKindQuery, "", "")
 	storeEdges, _ := st.ListEdges(ctx, "", "", EdgeKindQuery)
 
+	callerIDs := make([]string, 0, len(storeEdges))
+	for _, e := range storeEdges {
+		callerIDs = append(callerIDs, e.FromID)
+	}
+	callersByID, _ := st.GetNodesByIDs(ctx, callerIDs)
 	queryToCaller := map[string]NodeRecord{}
 	for _, e := range storeEdges {
-		if caller, found, _ := st.GetNode(ctx, e.FromID); found {
+		if caller, found := callersByID[e.FromID]; found {
 			queryToCaller[e.ToID] = caller
 		}
 	}

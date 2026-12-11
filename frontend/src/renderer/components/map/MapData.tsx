@@ -1,10 +1,15 @@
 // Fork addition (Map): Data view showing SQL tables, sqlc queries, and Go store callers
 // with read/write lines and schema inspector (matching map-data.html).
-import { ExternalLink, FileCode, Route as RouteIcon, Table as TableIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ExternalLink, FileCode2 as FileCode, Route as RouteIcon, Table2 as TableIcon } from "../app-icons";
 import type { CodemapDataView, CodemapOverview } from "../../lib/map/map-client";
 import { formatRelativeAge } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { formatBranchRef } from "./MapStatusBar";
+
+const INITIAL_TABLE_COUNT = 7;
+const TABLE_PAGE_SIZE = 50;
 
 export interface MapDataProps {
 	overview: CodemapOverview;
@@ -20,10 +25,10 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 	const [selectedTableName, setSelectedTableName] = useState<string | null>(
 		initialTable ?? tables[0]?.name ?? null,
 	);
-	const [showAllTables, setShowAllTables] = useState(false);
+	const [visibleTableCount, setVisibleTableCount] = useState(INITIAL_TABLE_COUNT);
 
 	const activeTable = tables.find((tbl) => tbl.name === selectedTableName) ?? tables[0];
-	const visibleTables = showAllTables ? tables : tables.slice(0, 7);
+	const visibleTables = tables.slice(0, visibleTableCount);
 	const activeIdx = Math.max(
 		0,
 		visibleTables.findIndex((tbl) => tbl.name === activeTable?.name),
@@ -31,14 +36,38 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 	const activeTableCenterY = 82 + activeIdx * 82 + 29;
 	const queries = (activeTable?.queries ?? []).slice(0, 10);
 
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
+	const branchRef = formatBranchRef(overview.branch, overview.commit);
+
+	const contentHeight = Math.max(852, 82 + visibleTables.length * 82 + 80, 70 + queries.length * 54 + 80);
 
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-data-canvas">
+			<MapPanZoomCanvas
+				testId="map-data-canvas"
+				contentWidth={1080}
+				contentHeight={contentHeight}
+				overlay={
+					<footer className="map-status" style={{ whiteSpace: "nowrap" }}>
+						<span>
+							{t("map.overview.factsFrom")} <b>{branchRef}</b>
+						</span>
+						<span className="map-num">
+							<b>{tables.length.toLocaleString()}</b> {t("map.data.tables").toLowerCase()}
+						</span>
+						<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
+						<span className="map-sp" />
+						<span className="lg">
+							<i style={{ background: "var(--map-write)" }} />
+							{t("map.data.legendWrites")}
+						</span>
+						<span className="lg">
+							<i style={{ background: "repeating-linear-gradient(90deg, var(--map-read-line) 0 3px, transparent 3px 6px)" }} />
+							{t("map.data.legendReads")}
+						</span>
+						<span>{t("map.data.legendNote")}</span>
+					</footer>
+				}
+			>
 				{/* SVG connections */}
 				<svg className="map-lines" width={1080} height={852} viewBox="0 0 1080 852" aria-hidden="true">
 					{queries.map((q, idx) => {
@@ -48,7 +77,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 								<path
 									d={`M248 ${activeTableCenterY} C298 ${activeTableCenterY} 280 ${qy} 330 ${qy}`}
 									fill="none"
-									stroke={q.isWrite ? "var(--map-write)" : "rgba(200,215,235,0.5)"}
+									stroke={q.isWrite ? "var(--map-write)" : "var(--map-read-line)"}
 									strokeWidth={q.isWrite ? 2 : 1.2}
 									strokeDasharray={q.isWrite ? undefined : "3 3"}
 									strokeOpacity={0.8}
@@ -121,18 +150,18 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 					);
 				})}
 
-				{!showAllTables && tables.length > 7 ? (
+				{visibleTableCount < tables.length ? (
 					<button
 						type="button"
-						onClick={() => setShowAllTables(true)}
+						onClick={() => setVisibleTableCount((c) => c + TABLE_PAGE_SIZE)}
 						style={{
 							position: "absolute",
 							left: 28,
-							top: 656,
+							top: 82 + visibleTables.length * 82,
 							width: 220,
 							height: 40,
 							borderRadius: 8,
-							border: "1px dashed rgba(160,190,220,0.25)",
+							border: "1px dashed var(--map-border-outside)",
 							background: "transparent",
 							display: "flex",
 							alignItems: "center",
@@ -142,7 +171,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 							cursor: "pointer",
 						}}
 					>
-						{t("map.data.moreTables", { count: tables.length - 7 })}
+						{t("map.data.moreTables", { count: tables.length - visibleTableCount })}
 					</button>
 				) : null}
 
@@ -160,7 +189,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 							width: 300,
 							height: 42,
 							borderRadius: 7,
-							border: `1px solid ${q.isWrite ? "rgba(200,215,235,0.45)" : "rgba(200,215,235,0.2)"}`,
+							border: `1px solid ${q.isWrite ? "var(--map-border-unread)" : "var(--map-border-card)"}`,
 							background: "var(--map-bg-canvas)",
 							padding: "0 11px",
 							display: "flex",
@@ -175,7 +204,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 								{q.name}
 							</b>
 							<code style={{ font: "500 10px/1.3 var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-canvas-dim)" }}>
-								{q.filePath.split("/").pop()}:{q.line}
+								{(q.filePath ?? "").split("/").pop()}:{q.line}
 							</code>
 						</div>
 						<span style={{ fontSize: 10.5, fontWeight: 600, color: q.isWrite ? "var(--map-write)" : "var(--map-text-canvas-secondary)" }}>
@@ -218,27 +247,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 						</button>
 					) : null,
 				)}
-
-				<footer className="map-status" style={{ whiteSpace: "nowrap" }}>
-					<span>
-						{t("map.overview.factsFrom")} <b>{branchRef}</b>
-					</span>
-					<span className="map-num">
-						<b>{tables.length.toLocaleString()}</b> {t("map.data.tables").toLowerCase()}
-					</span>
-					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-					<span className="map-sp" />
-					<span className="lg">
-						<i style={{ background: "var(--map-write)" }} />
-						{t("map.data.legendWrites")}
-					</span>
-					<span className="lg">
-						<i style={{ background: "repeating-linear-gradient(90deg, rgba(200,215,235,0.6) 0 3px, transparent 3px 6px)" }} />
-						{t("map.data.legendReads")}
-					</span>
-					<span>{t("map.data.legendNote")}</span>
-				</footer>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector */}
 			<aside className="map-insp" data-testid="map-data-inspector">
@@ -256,7 +265,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 							<FileCode size={12} strokeWidth={2.6} aria-hidden="true" />
 							<span>{t("map.data.definedIn")}</span>
 							<code>
-								{activeTable.filePath.split("/").pop()}:{activeTable.line}
+								{(activeTable.filePath ?? "").split("/").pop()}:{activeTable.line}
 							</code>
 						</div>
 

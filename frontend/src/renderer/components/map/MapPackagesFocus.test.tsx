@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CodemapGroupPackages, CodemapNodeFocus, CodemapOverview } from "../../lib/map/map-client";
 import { MapFocus } from "./MapFocus";
 import { MapPackages } from "./MapPackages";
+import { MapErrorBoundary } from "./MapShell";
 
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (k: string, opts?: Record<string, unknown>) => (opts ? `${k}:${JSON.stringify(opts)}` : k) }),
@@ -19,6 +20,8 @@ const ov: CodemapOverview = {
 	goPackages: 291,
 	tsFiles: 1567,
 	goImports: 1574,
+	totalImports: 1574,
+	languageCounts: [],
 	routesCount: 672,
 	tablesCount: 97,
 	groupedByFolder: false,
@@ -149,5 +152,58 @@ describe("MapPackages and MapFocus", () => {
 		expect(onTrace).toHaveBeenCalledWith("sym:internal/service/crew:Service.ApprovePlan");
 		await user.click(screen.getByTestId("map-open-at-line-btn"));
 		expect(onOpenFile).toHaveBeenCalledWith("backend/internal/service/crew/jobs.go", 403);
+	});
+
+	it("paginates large package lists beyond 80 cards and reveals more on demand", async () => {
+		const user = userEvent.setup();
+		const bigGroup: CodemapGroupPackages = {
+			...groupData,
+			packages: Array.from({ length: 150 }, (_, i) => ({
+				id: `pkg:mod/p_${i}`,
+				name: `p_${i}`,
+				pkg: `mod/p_${i}`,
+				lines: 100 + i * 10,
+				files: 2,
+				fileList: [{ path: `mod/p_${i}/a.go`, name: "a.go", lines: 100 }],
+				imports: [],
+				importedBy: [],
+				upward: [],
+			})),
+		};
+		render(
+			<MapPackages
+				overview={ov}
+				groupData={bigGroup}
+				onBackToOverview={vi.fn()}
+				onFocusNode={vi.fn()}
+				onOpenFile={vi.fn()}
+			/>,
+		);
+		expect(screen.getAllByTestId(/^map-pkg-/)).toHaveLength(80);
+		await user.click(screen.getByTestId("map-packages-show-more"));
+		expect(screen.getAllByTestId(/^map-pkg-/)).toHaveLength(150);
+	});
+
+	it("catches render crashes inside MapErrorBoundary and recovers on reset", async () => {
+		const user = userEvent.setup();
+		const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		let shouldThrow = true;
+		function Boom() {
+			if (shouldThrow) throw new Error("boom");
+			return <div data-testid="map-recovered">ok</div>;
+		}
+		const onReset = vi.fn(() => {
+			shouldThrow = false;
+		});
+		render(
+			<MapErrorBoundary onReset={onReset}>
+				<Boom />
+			</MapErrorBoundary>,
+		);
+		expect(screen.getByTestId("map-error-boundary")).toBeTruthy();
+		await user.click(screen.getByTestId("map-error-reset"));
+		expect(onReset).toHaveBeenCalledTimes(1);
+		expect(screen.getByTestId("map-recovered")).toBeTruthy();
+		spy.mockRestore();
 	});
 });

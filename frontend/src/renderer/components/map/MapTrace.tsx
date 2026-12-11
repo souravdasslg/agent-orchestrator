@@ -1,9 +1,11 @@
 // Fork addition (Map): 6-lane end-to-end request trace view matching map-trace.html.
-import { Copy, ExternalLink, Play, Route as RouteIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Copy, ExternalLink, Play, Route as RouteIcon } from "../app-icons";
 import type { CodemapOverview, CodemapTrace, CodemapTraceHop } from "../../lib/map/map-client";
-import { formatRelativeAge, layerColor } from "../../lib/map/layout";
+import { layerColor } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { MapStatusBar } from "./MapStatusBar";
 
 export interface MapTraceProps {
 	overview: CodemapOverview;
@@ -92,11 +94,6 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 		setTimeout(() => setCopied(false), 1500);
 	};
 
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
-
 	const renderHopCard = (
 		h: CodemapTraceHop,
 		left: number,
@@ -133,15 +130,46 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 					{h.shortLabel || h.label}
 				</b>
 				<code style={{ font: "500 10.5px/1.2 var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-canvas-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-					{h.filePath.replace(/^(frontend\/src\/renderer\/|frontend\/src\/|backend\/internal\/)/, "")}:{h.line}
+					{(h.filePath ?? "").replace(/^(frontend\/src\/renderer\/|frontend\/src\/|backend\/internal\/)/, "")}:{h.line}
 				</code>
 			</button>
 		);
 	};
 
+	const contentHeight = Math.max(852, 112 + mainBoxes.length * 76 + 100);
+
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-trace-canvas">
+			<MapPanZoomCanvas
+				testId="map-trace-canvas"
+				contentWidth={1080}
+				contentHeight={contentHeight}
+				overlay={
+					<MapStatusBar
+						overview={overview}
+						legend={
+							<>
+								<span className="lg">
+									<i style={{ background: "var(--map-call-line)" }} />
+									{t("map.trace.legendCall")}
+								</span>
+								<span className="lg">
+									<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-entry) 0 4px, transparent 4px 7px)" }} />
+									{t("map.overview.legendHttp")}
+								</span>
+								<span className="lg">
+									<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-desktop) 0 2px, transparent 2px 5px)" }} />
+									{t("map.trace.legendIpc")}
+								</span>
+								<span className="lg">
+									<i style={{ background: "var(--map-layer-storage)" }} />
+									{t("map.trace.legendSql")}
+								</span>
+							</>
+						}
+					/>
+				}
+			>
 				{/* Header subtitle */}
 				<div style={{ position: "absolute", left: 16, top: 18, display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--map-text-canvas-secondary)" }}>
 					<RouteIcon size={15} strokeWidth={2.24} aria-hidden="true" />
@@ -237,40 +265,7 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 						{t("map.trace.empty")}
 					</div>
 				) : null}
-
-				<footer className="map-status">
-					<span>
-						{t("map.overview.factsFrom")} <b>{branchRef}</b>
-					</span>
-					<span className="map-num">
-						<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-					</span>
-					<span className="map-num">
-						<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-					</span>
-					<span className="map-num">
-						<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-					</span>
-					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-					<span className="map-sp" />
-					<span className="lg">
-						<i style={{ background: "var(--map-call-line)" }} />
-						{t("map.trace.legendCall")}
-					</span>
-					<span className="lg">
-						<i style={{ background: "repeating-linear-gradient(90deg, #62cf9c 0 4px, transparent 4px 7px)" }} />
-						{t("map.overview.legendHttp")}
-					</span>
-					<span className="lg">
-						<i style={{ background: "repeating-linear-gradient(90deg, #a993f5 0 2px, transparent 2px 5px)" }} />
-						{t("map.trace.legendIpc")}
-					</span>
-					<span className="lg">
-						<i style={{ background: "#8eabd2" }} />
-						{t("map.trace.legendSql")}
-					</span>
-				</footer>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector */}
 			<aside className="map-insp" data-testid="map-trace-inspector">
@@ -296,7 +291,7 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 				</div>
 				{hops.map((h) => {
 					const isSel = h.step === activeHop?.step;
-					const shortPath = h.filePath.replace(/^(frontend\/src\/renderer\/|frontend\/src\/|backend\/internal\/)/, "");
+					const shortPath = (h.filePath ?? "").replace(/^(frontend\/src\/renderer\/|frontend\/src\/|backend\/internal\/)/, "");
 					return (
 						<button
 							key={`insp-hop-${h.step}`}

@@ -115,12 +115,41 @@ func TestCodemapControllerRoutesThroughRealRouter(t *testing.T) {
 		t.Fatalf("GET search = %d body=%s", status, body)
 	}
 
-	// 6. GET trace, changes, crew overlay
-	for _, sub := range []string{"/trace?from=x", "/changes", "/crew/job-1"} {
-		_, status, _ = doRequest(t, srv, http.MethodGet, base+sub, "")
-		if status != http.StatusOK {
-			t.Fatalf("GET %s = %d", sub, status)
-		}
+	// 6. GET trace, changes, crew overlay (decode and assert response fields)
+	body, status, _ = doRequest(t, srv, http.MethodGet, base+"/trace?from=Run", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /trace = %d body=%s", status, body)
+	}
+	var traceResp codemap.TraceResponse
+	if err := json.Unmarshal(body, &traceResp); err != nil {
+		t.Fatalf("decode /trace: %v", err)
+	}
+	if traceResp.From == "" {
+		t.Fatalf("expected trace response from field to be populated: %+v", traceResp)
+	}
+
+	body, status, _ = doRequest(t, srv, http.MethodGet, base+"/changes", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /changes = %d body=%s", status, body)
+	}
+	var changesResp codemap.ChangesResponse
+	if err := json.Unmarshal(body, &changesResp); err != nil {
+		t.Fatalf("decode /changes: %v", err)
+	}
+	if changesResp.Base == "" && changesResp.Branch == "" {
+		t.Fatalf("expected branch or base in changes response: %+v", changesResp)
+	}
+
+	body, status, _ = doRequest(t, srv, http.MethodGet, base+"/crew/job-1", "")
+	if status != http.StatusOK {
+		t.Fatalf("GET /crew/job-1 = %d body=%s", status, body)
+	}
+	var crewResp codemap.CrewOverlayResponse
+	if err := json.Unmarshal(body, &crewResp); err != nil {
+		t.Fatalf("decode /crew/job-1: %v", err)
+	}
+	if crewResp.JobID != "job-1" {
+		t.Fatalf("expected crew overlay jobId=job-1, got %+v", crewResp)
 	}
 
 	// 7. PUT rules (valid + invalid JSON)

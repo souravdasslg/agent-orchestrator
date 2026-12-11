@@ -1,14 +1,11 @@
-// Fork addition (Map): registers the six allowed gotreesitter grammars.
+// Fork addition (Map): registers all bundled gotreesitter grammars via lang/all.
 package codemap
 
 import (
 	"github.com/odvcencio/gotreesitter"
 
-	// Register allowed MIT/Apache language grammar packages via init().
-	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/dart"
-	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/kotlin"
-	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/swift"
-	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
+	// Register allowed MIT/Apache language packs via init().
+	_ "github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/all"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 )

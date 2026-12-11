@@ -12,6 +12,7 @@ import (
 func init() {
 	codemapSchemas := map[string]string{
 		"CodemapOverviewResponse":              "CodemapOverviewResponse",
+		"CodemapLanguageCount":                 "CodemapLanguageCount",
 		"CodemapBuildProgress":                 "CodemapBuildProgress",
 		"CodemapLayerDef":                      "CodemapLayerDef",
 		"CodemapOverviewGroup":                 "CodemapOverviewGroup",

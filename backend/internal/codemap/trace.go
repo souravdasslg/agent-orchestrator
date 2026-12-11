@@ -9,6 +9,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 )
 
 var traceLaneOrder = map[string]int{
@@ -568,9 +570,6 @@ func formatShortHopLabel(n NodeRecord) string {
 }
 
 func shortIPCLabel(ch string) string {
-	if strings.Contains(strings.ToLower(ch), "approval") {
-		return "App-only secret"
-	}
 	return ch
 }
 
@@ -582,12 +581,8 @@ func languageLabel(n NodeRecord) string {
 		return "TypeScript"
 	case "sql", "sqlc", "sql-migration":
 		return "SQL"
-	case "swift":
-		return "Swift"
-	case "kotlin":
-		return "Kotlin"
 	default:
-		return ""
+		return registry.DisplayName(n.Source)
 	}
 }
 

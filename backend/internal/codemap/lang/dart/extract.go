@@ -17,20 +17,15 @@ var parserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(Langu
 
 // Resolver maps Dart package:<name>/... and relative imports to repo-relative files.
 type Resolver struct {
-	root       string
-	packages   map[string]string // packageName -> repo-relative root dir (containing lib/)
-	knownFiles map[string]bool
+	root     string
+	packages map[string]string // packageName -> repo-relative root dir (containing lib/)
 }
 
-// NewResolver scans pubspec.yaml files in root and indexes known Dart files.
-func NewResolver(root string, repoFiles []string) *Resolver {
+// NewResolver scans pubspec.yaml files in root for Dart package resolution.
+func NewResolver(root string, _ []string) *Resolver {
 	r := &Resolver{
-		root:       root,
-		packages:   map[string]string{},
-		knownFiles: make(map[string]bool, len(repoFiles)),
-	}
-	for _, f := range repoFiles {
-		r.knownFiles[filepath.ToSlash(f)] = true
+		root:     root,
+		packages: map[string]string{},
 	}
 	r.loadPubspecs()
 	return r
@@ -118,7 +113,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Path:     slashPath,
 		Language: "dart",
 		Package:  path.Dir(slashPath),
-		Lines:    countLines(src),
+		Lines:    registry.CountLines(src),
 	}
 
 	p, _ := parserPool.Get().(*gotreesitter.Parser)
@@ -341,20 +336,4 @@ func hasImportAtLine(imports []registry.ExtractedImport, uri string, line int) b
 		}
 	}
 	return false
-}
-
-func countLines(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-	n := 0
-	for _, b := range src {
-		if b == '\n' {
-			n++
-		}
-	}
-	if src[len(src)-1] != '\n' {
-		n++
-	}
-	return n
 }

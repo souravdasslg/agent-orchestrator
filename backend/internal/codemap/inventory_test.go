@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 )
 
 func TestScanInventoryHashesModulesAndUnsupportedLanguages(t *testing.T) {
@@ -57,5 +59,39 @@ func TestScanInventoryHashesModulesAndUnsupportedLanguages(t *testing.T) {
 	}
 	if got := byPath[".github/scripts/check.py"]; got.Language != "Python" || got.Parsed {
 		t.Fatalf("expected Python file as Parsed=false, got: %+v", got)
+	}
+}
+
+func TestIsTestFilePathCoversMultiLanguageConventions(t *testing.T) {
+	cases := []struct {
+		path string
+		want bool
+	}{
+		{"backend/internal/service/foo_test.go", true},
+		{"test/core/helper.ts", true},
+		{"tests/unit/billing.ts", true},
+		{"integration_test/app_flow.ts", true},
+		{"src/androidTest/app/Flow.ts", true},
+		{"lib/features/feed/feed_screen.ts", false},
+		{"lib/services/auth_service.go", false},
+	}
+	for _, pack := range registry.RegisteredPacks() {
+		for _, suffix := range pack.TestSuffixes {
+			cases = append(cases, struct {
+				path string
+				want bool
+			}{"src/pkg/sample" + suffix, true})
+		}
+		for _, ext := range pack.Extensions {
+			cases = append(cases, struct {
+				path string
+				want bool
+			}{"src/pkg/sample" + ext, false})
+		}
+	}
+	for _, tc := range cases {
+		if got := isTestFilePath(tc.path); got != tc.want {
+			t.Errorf("isTestFilePath(%q) = %v, want %v", tc.path, got, tc.want)
+		}
 	}
 }

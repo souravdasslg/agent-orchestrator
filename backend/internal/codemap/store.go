@@ -583,13 +583,11 @@ func insertEdgesTx(ctx context.Context, tx *sql.Tx, edges []EdgeRecord) error {
 	}
 	defer func() { _ = upsertStmt.Close() }()
 
-	evStmt, err := tx.PrepareContext(ctx,
-		`INSERT INTO evidence (edge_id, file_path, line, detail) VALUES (?, ?, ?, ?)`,
-	)
-	if err != nil {
-		return err
+	type pendingEvidence struct {
+		edgeID int64
+		ev     EvidenceRecord
 	}
-	defer func() { _ = evStmt.Close() }()
+	var allEvidence []pendingEvidence
 
 	for _, e := range edges {
 		cnt := e.Count
@@ -605,12 +603,84 @@ func insertEdgesTx(ctx context.Context, tx *sql.Tx, edges []EdgeRecord) error {
 			return err
 		}
 		for _, ev := range e.Evidence {
-			if _, err := evStmt.ExecContext(ctx, edgeID, ev.FilePath, ev.Line, ev.Detail); err != nil {
-				return err
+			allEvidence = append(allEvidence, pendingEvidence{edgeID: edgeID, ev: ev})
+		}
+	}
+
+	const evBatchSize = 100
+	for start := 0; start < len(allEvidence); start += evBatchSize {
+		end := min(start+evBatchSize, len(allEvidence))
+		batch := allEvidence[start:end]
+		var sb strings.Builder
+		sb.WriteString(`INSERT INTO evidence (edge_id, file_path, line, detail) VALUES `)
+		args := make([]any, 0, len(batch)*4)
+		for i, item := range batch {
+			if i > 0 {
+				sb.WriteString(",")
 			}
+			sb.WriteString("(?,?,?,?)")
+			args = append(args, item.edgeID, item.ev.FilePath, item.ev.Line, item.ev.Detail)
+		}
+		if _, err := tx.ExecContext(ctx, sb.String(), args...); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// GetNodesByIDs batch-fetches nodes matching ids in chunked IN queries to avoid N+1 lookups.
+func (s *Store) GetNodesByIDs(ctx context.Context, ids []string) (map[string]NodeRecord, error) {
+	out := make(map[string]NodeRecord, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	const chunkSize = 400
+	for start := 0; start < len(unique); start += chunkSize {
+		end := min(start+chunkSize, len(unique))
+		if err := s.queryNodesByIDsChunkLocked(ctx, unique[start:end], out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) queryNodesByIDsChunkLocked(ctx context.Context, chunk []string, out map[string]NodeRecord) error {
+	placeholders := strings.Repeat("?,", len(chunk))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, len(chunk))
+	for i, id := range chunk {
+		args[i] = id
+	}
+	// placeholders contains only literal "?,..." markers bound to parameterized args.
+	query := `SELECT id, kind, name, path, line_start, line_end, precision, source, pkg, group_id, layer, meta_json
+		 FROM node WHERE id IN (` + placeholders + `)` // #nosec G202 -- placeholder list contains only "?" literals
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var n NodeRecord
+		var kind, prec string
+		if err := rows.Scan(&n.ID, &kind, &n.Name, &n.Path, &n.LineStart, &n.LineEnd, &prec, &n.Source, &n.Pkg, &n.GroupID, &n.Layer, &n.MetaJSON); err != nil {
+			return err
+		}
+		n.Kind = NodeKind(kind)
+		n.Precision = Precision(prec)
+		out[n.ID] = n
+	}
+	return rows.Err()
 }
 
 // ReplaceRollups replaces all stored rollup rows atomically.

@@ -1,7 +1,7 @@
 // Fork addition (Map): Map state surfaces matching map-states.html:
 // first build progress card, live refreshing pill, not-read hatched folder block, and large-repo grouped banner.
-import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "../app-icons";
 import type { CodemapLiveEvent, CodemapOverview } from "../../lib/map/map-client";
 import { formatRelativeAge } from "../../lib/map/layout";
 
@@ -79,8 +79,8 @@ export function MapBuildingState({ projectName, overview, liveEvent }: MapBuildi
 					padding: "18px 20px",
 					borderRadius: 12,
 					background: "var(--map-bg-card)",
-					border: "1px solid rgba(160,190,220,0.18)",
-					boxShadow: "0 18px 40px rgba(0,0,0,0.45)",
+					border: "1px solid var(--map-border-card)",
+					boxShadow: "var(--map-shadow-card)",
 					display: "flex",
 					flexDirection: "column",
 					gap: 14,
@@ -97,7 +97,7 @@ export function MapBuildingState({ projectName, overview, liveEvent }: MapBuildi
 								{r.status}
 							</span>
 						</div>
-						<div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,0.07)" }}>
+						<div style={{ height: 5, borderRadius: 3, background: "var(--map-bg-progress-track)" }}>
 							<div style={{ height: "100%", width: `${Math.max(0, Math.min(100, r.pct))}%`, borderRadius: 3, background: r.color }} />
 						</div>
 					</div>
@@ -123,7 +123,7 @@ export function MapRefreshingPill({ builtAt }: { builtAt?: string }) {
 				height: 24,
 				padding: "0 10px",
 				borderRadius: 12,
-				background: "rgba(255,255,255,0.06)",
+				background: "var(--map-bg-pill-subtle)",
 				display: "flex",
 				alignItems: "center",
 				gap: 6,
@@ -138,53 +138,75 @@ export function MapRefreshingPill({ builtAt }: { builtAt?: string }) {
 	);
 }
 
-/** Hatched dashed folder cards for languages the map does not parse yet (never guesses imports). */
+/** Hatched dashed folder band inside the pannable canvas below active layer bands (matching Map-States). */
 export function MapUnreadFoldersStrip({
 	folders,
+	top,
 }: {
 	folders: NonNullable<CodemapOverview["unreadFolders"]>;
+	top: number;
 }) {
 	const { t } = useTranslation();
 	if (!folders || folders.length === 0) return null;
-	const top = folders.slice(0, 2);
+	const shown = folders.slice(0, 4);
 	return (
 		<div
+			className="map-band map-band-unread"
 			data-testid="map-state-unread"
-			style={{
-				position: "absolute",
-				right: 14,
-				bottom: 44,
-				width: 178,
-				display: "flex",
-				flexDirection: "column",
-				gap: 6,
-				zIndex: 3,
-			}}
+			style={{ top, height: 100 }}
 		>
-			{top.map((uf) => (
-				<div
-					key={`${uf.path}-${uf.language}`}
-					title={t("map.states.notReadNote")}
-					style={{
-						height: 48,
-						borderRadius: 7,
-						border: "1px dashed rgba(200,215,235,0.35)",
-						background: "repeating-linear-gradient(135deg, rgba(255,255,255,0.03) 0 6px, transparent 6px 12px)",
-						padding: "0 10px",
-						display: "flex",
-						flexDirection: "column",
-						justifyContent: "center",
-						gap: 4,
-					}}
-				>
-					<b style={{ fontSize: 11.5, color: "var(--map-text-canvas-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-						{uf.path}
-					</b>
-					<small style={{ fontSize: 10, color: "var(--map-text-canvas-dim)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-						{t("map.states.notRead", { lang: uf.language, count: uf.files })}
-					</small>
-				</div>
-			))}
+			<div className="bl">
+				<b>
+					<i style={{ background: "var(--map-border-unread)" }} />
+					{t("map.states.notReadHeading", "Not read")}
+				</b>
+				<small>{t("map.states.notReadNote")}</small>
+			</div>
+			<div
+				style={{
+					position: "absolute",
+					left: 162,
+					right: 12,
+					top: 24,
+					display: "flex",
+					alignItems: "center",
+					gap: 8,
+					overflow: "hidden",
+				}}
+			>
+				{shown.map((uf) => (
+					<div
+						key={`${uf.path}-${uf.language}`}
+						title={t("map.states.notReadNote")}
+						style={{
+							width: 196,
+							flex: "0 1 196px",
+							minWidth: 120,
+							height: 52,
+							borderRadius: 7,
+							border: "1px dashed var(--map-border-unread)",
+							background: "var(--map-bg-unread-hatch)",
+							padding: "0 11px",
+							display: "flex",
+							flexDirection: "column",
+							justifyContent: "center",
+							gap: 4,
+						}}
+					>
+						<b style={{ fontSize: 12, color: "var(--map-text-canvas-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+							{uf.path}
+						</b>
+						<small style={{ fontSize: 10.5, color: "var(--map-text-canvas-dim)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+							{t("map.states.notRead", { lang: uf.language, count: uf.files })}
+						</small>
+					</div>
+				))}
+				{folders.length > shown.length ? (
+					<span style={{ fontSize: 11, color: "var(--map-text-canvas-dim)", whiteSpace: "nowrap" }}>
+						+{folders.length - shown.length}
+					</span>
+				) : null}
+			</div>
 		</div>
 	);
 }
@@ -203,7 +225,7 @@ export function MapGroupedBanner() {
 				padding: "12px 14px",
 				borderRadius: 10,
 				background: "var(--map-bg-card)",
-				border: "1px solid rgba(160,190,220,0.18)",
+				border: "1px solid var(--map-border-card)",
 				fontSize: 12,
 				lineHeight: 1.5,
 				color: "var(--map-text-canvas-secondary)",

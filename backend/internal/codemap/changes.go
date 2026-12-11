@@ -3,14 +3,32 @@ package codemap
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
+
+func validateGitRef(ref string) error {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" {
+		return nil
+	}
+	if strings.HasPrefix(trimmed, "-") {
+		return fmt.Errorf("invalid git ref %q: cannot start with '-'", trimmed)
+	}
+	for _, r := range trimmed {
+		if r <= 0x20 || r == 0x7f {
+			return fmt.Errorf("invalid git ref %q: contains whitespace or control character", trimmed)
+		}
+	}
+	return nil
+}
 
 // Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
 // and computes blast radius from stored import edges.
@@ -24,8 +42,14 @@ func (s *Service) Changes(ctx context.Context, projectID, checkout, base string)
 
 // ComputeChanges calculates diff groups and blast radius directly against a Store and checkout root.
 func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesResponse, error) {
+	if err := validateGitRef(base); err != nil {
+		return ChangesResponse{}, err
+	}
 	branch, _ := readGitHead(ctx, root)
 	resolvedBase := resolveBaseRef(ctx, root, base, branch)
+	if err := validateGitRef(resolvedBase); err != nil {
+		return ChangesResponse{}, err
+	}
 	commitsAhead := countCommitsAhead(ctx, root, resolvedBase)
 
 	rawDiff := runGitNumstat(ctx, root, resolvedBase)
@@ -150,31 +174,63 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 	blastPackages := sortedKeys(blastPkgSet)
 	blastGroups := sortedKeys(blastGroupSet)
 
-	// Build concrete test commands covering changed Go/TS areas.
+	// Build project-aware test commands covering changed areas based on actual repository manifests.
 	var testCmds []string
 	hasGo, hasTS := false, false
 	goTestDirs := map[string]bool{}
+	changedExts := map[string]bool{}
 	for _, f := range diffFiles {
-		if strings.HasSuffix(f.Path, ".go") {
+		lower := strings.ToLower(f.Path)
+		ext := strings.ToLower(filepath.Ext(lower))
+		if ext != "" {
+			changedExts[ext] = true
+		}
+		switch {
+		case strings.HasSuffix(lower, ".go"):
 			hasGo = true
 			if f.Pkg != "" && f.Pkg != "(root)" {
 				goTestDirs["./"+f.Pkg] = true
 			}
-		}
-		if strings.HasSuffix(f.Path, ".ts") || strings.HasSuffix(f.Path, ".tsx") {
+		case strings.HasSuffix(lower, ".ts"), strings.HasSuffix(lower, ".tsx"):
 			hasTS = true
 		}
 	}
 	if hasGo {
+		goPrefix := ""
+		if len(invModules) > 0 && invModules[0] != "" {
+			goPrefix = "cd " + invModules[0] + " && "
+		}
 		dirs := sortedKeys(goTestDirs)
 		if len(dirs) > 6 {
-			testCmds = append(testCmds, "cd backend && go test ./internal/...")
+			testCmds = append(testCmds, goPrefix+"go test ./...")
 		} else if len(dirs) > 0 {
-			testCmds = append(testCmds, "cd backend && go test "+strings.Join(dirs, " "))
+			testCmds = append(testCmds, goPrefix+"go test "+strings.Join(dirs, " "))
 		}
 	}
 	if hasTS {
-		testCmds = append(testCmds, "cd frontend && npm run typecheck && npx vitest run")
+		if _, err := os.Stat(filepath.Join(root, "frontend", "package.json")); err == nil {
+			testCmds = append(testCmds, "cd frontend && npm run typecheck && npm test")
+		} else if _, err := os.Stat(filepath.Join(root, "package.json")); err == nil {
+			testCmds = append(testCmds, "npm test")
+		}
+	}
+	for _, pack := range registry.RegisteredPacks() {
+		if pack.MarkerFile == "" || pack.TestCommand == "" {
+			continue
+		}
+		matched := false
+		for _, ext := range pack.Extensions {
+			if changedExts[strings.ToLower(ext)] {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, pack.MarkerFile)); err == nil {
+			testCmds = append(testCmds, pack.TestCommand)
+		}
 	}
 
 	return ChangesResponse{
@@ -279,10 +335,10 @@ func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 		}
 	}
 	if base != "" && base != "HEAD" {
-		parseInto("diff", "--numstat", base+"...HEAD")
+		parseInto("diff", "--numstat", base+"...HEAD", "--")
 	}
 	// Also include uncommitted working-tree changes against HEAD.
-	parseInto("diff", "--numstat", "HEAD")
+	parseInto("diff", "--numstat", "HEAD", "--")
 
 	out := make([]numstatRow, 0, len(merged))
 	for _, r := range merged {

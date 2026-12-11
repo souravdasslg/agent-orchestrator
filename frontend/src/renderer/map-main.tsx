@@ -10,28 +10,11 @@ import "./styles.css";
 import { MapShell } from "./components/map/MapShell";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
-import { refreshDaemonStatus } from "./lib/daemon-status";
 import { mapBridge } from "./lib/map/map-window";
-import { readStoredNewDesktopUi } from "./lib/new-desktop-ui";
-import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./lib/theme";
-import { useLocaleStore } from "./stores/locale-store";
-import { mapHashQuery, mapProjectFromHash, mapWindowHash } from "../shared/map-window";
+import { bootstrapPopOutWindow } from "./lib/popout-window";
+import { mapHashQuery, mapProjectFromHash } from "../shared/map-window";
 
-const DAEMON_STATUS_POLL_MS = 5_000;
-
-function applyLook() {
-	applyDocumentTheme(resolveTheme(readStoredThemePreference()));
-	applyDocumentThemeStyle(readStoredThemeStyle());
-	if (readStoredNewDesktopUi()) document.documentElement.dataset.newDesktopUi = "true";
-	else delete document.documentElement.dataset.newDesktopUi;
-}
-
-applyLook();
-window.addEventListener("storage", applyLook);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyLook);
-void useLocaleStore.getState().load();
-void refreshDaemonStatus().catch(() => undefined);
-window.setInterval(() => void refreshDaemonStatus().catch(() => undefined), DAEMON_STATUS_POLL_MS);
+bootstrapPopOutWindow();
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false } } });
 
@@ -60,10 +43,6 @@ function MapPopoutWindow() {
 			initialCrewJobId={initialCrewJobId}
 			onOpenRoom={(jobId) => {
 				if (bridge) void bridge.openRoom(jobId ? { projectId, jobId } : { projectId });
-			}}
-			onSwitchProject={(id) => {
-				if (bridge) void bridge.popOut(id);
-				else window.location.hash = mapWindowHash(id);
 			}}
 		/>
 	);

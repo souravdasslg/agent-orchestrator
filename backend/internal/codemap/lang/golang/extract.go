@@ -21,7 +21,7 @@ func ExtractFile(moduleRelDir, modulePath, relPath string, src []byte) (registry
 		Path:     filepath.ToSlash(relPath),
 		Language: "go",
 		Module:   modulePath,
-		Lines:    countNewlines(src),
+		Lines:    registry.CountLines(src),
 	}
 	pkgRel := packageRelPath(moduleRelDir, relPath)
 	res.Package = pkgRel
@@ -372,20 +372,4 @@ func isGoBuiltin(name string) bool {
 		return true
 	}
 	return false
-}
-
-func countNewlines(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-	n := 0
-	for _, b := range src {
-		if b == '\n' {
-			n++
-		}
-	}
-	if src[len(src)-1] != '\n' {
-		n++
-	}
-	return n
 }

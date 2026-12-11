@@ -1,10 +1,10 @@
 // Fork addition (Map): right-hand 360px inspector for Overview & 2.5D views,
 // including layer-rule reassignment menu, Uses/Used-by bars, upward warning, and clickable evidence.
-import { ExternalLink, FolderTree, Tag } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ExternalLink, FolderTree, Tag } from "../app-icons";
 import type { CodemapLayerRule, CodemapOverview } from "../../lib/map/map-client";
-import { formatLineCount, layerColor } from "../../lib/map/layout";
+import { formatLineCount, layerColor, maxOf, selectDefaultGroup } from "../../lib/map/layout";
 
 export interface MapInspectorProps {
 	overview: CodemapOverview;
@@ -27,10 +27,28 @@ export function MapInspector({
 	const groups = overview.groups ?? [];
 	const layers = overview.layers ?? [];
 	const rollups = overview.rollups ?? [];
-	const group = groups.find((g) => g.id === selectedGroupId) ?? groups.find((g) => g.id === "internal/service") ?? groups[0];
+	const defaultGroupId = selectDefaultGroup(groups);
+	const group = groups.find((g) => g.id === selectedGroupId) ?? groups.find((g) => g.id === defaultGroupId) ?? groups[0];
 
 	const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups]);
 	const layerById = useMemo(() => new Map(layers.map((l) => [l.id, l])), [layers]);
+
+	useEffect(() => {
+		setMenuOpen(false);
+	}, [group?.id]);
+
+	useEffect(() => {
+		if (!menuOpen) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				setMenuOpen(false);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		return () => window.removeEventListener("keydown", onKeyDown, true);
+	}, [menuOpen]);
 
 	if (!group) {
 		return <aside className="map-insp" data-testid="map-inspector" />;
@@ -39,16 +57,35 @@ export function MapInspector({
 	const color = layerById.get(group.layer)?.color ?? layerColor(group.layer);
 	const layerName = layerById.get(group.layer)?.name ?? group.layer;
 
-	const uses = rollups
-		.filter((r) => r.fromId === group.id && r.kind === "import")
+	const usesMap = new Map<string, (typeof rollups)[number]>();
+	const usedByMap = new Map<string, (typeof rollups)[number]>();
+	for (const r of rollups) {
+		if (r.kind !== "import") continue;
+		if (r.fromId === group.id) {
+			const prev = usesMap.get(r.toId);
+			if (!prev) usesMap.set(r.toId, { ...r });
+			else {
+				prev.count += r.count;
+				if (r.upward) prev.upward = true;
+			}
+		}
+		if (r.toId === group.id) {
+			const prev = usedByMap.get(r.fromId);
+			if (!prev) usedByMap.set(r.fromId, { ...r });
+			else {
+				prev.count += r.count;
+				if (r.upward) prev.upward = true;
+			}
+		}
+	}
+	const uses = Array.from(usesMap.values())
 		.sort((a, b) => b.count - a.count)
 		.slice(0, 6);
-	const usedBy = rollups
-		.filter((r) => r.toId === group.id && r.kind === "import")
+	const usedBy = Array.from(usedByMap.values())
 		.sort((a, b) => b.count - a.count)
 		.slice(0, 4);
 
-	const maxBar = Math.max(1, ...uses.map((u) => u.count), ...usedBy.map((u) => u.count));
+	const maxBar = Math.max(maxOf(uses, (u) => u.count, 1), maxOf(usedBy, (u) => u.count, 1));
 	const upwardUses = uses.filter((u) => u.upward);
 	const ruleGlob = group.ruleGlob || `${group.id}/**`;
 
@@ -88,7 +125,7 @@ export function MapInspector({
 							borderRadius: 8,
 							background: "var(--map-bg-popover)",
 							border: "1px solid var(--map-border-popover)",
-							boxShadow: "0 12px 32px rgba(0,0,0,0.45)",
+							boxShadow: "var(--map-shadow-popover)",
 							padding: 4,
 							zIndex: 20,
 						}}
@@ -116,7 +153,8 @@ export function MapInspector({
 								}}
 								onClick={() => {
 									setMenuOpen(false);
-									onChangeLayer(group.id, `${group.id}/**`, l.id);
+									const targetGlob = group.ruleOrigin === "user" && group.ruleGlob ? group.ruleGlob : `${group.id}/**`;
+									onChangeLayer(group.id, targetGlob, l.id);
 								}}
 							>
 								<i style={{ width: 8, height: 8, borderRadius: 2, background: l.color, display: "block" }} />

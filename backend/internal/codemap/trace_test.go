@@ -122,4 +122,22 @@ export function PlanCard() {
 			t.Errorf("missing expected trace hop containing %q in %+v", want, res.Hops)
 		}
 	}
+
+	// Main hops must progress monotonically along architectural lanes.
+	laneRank := map[string]int{"renderer": 0, "desktop": 1, "entry": 2, "services": 3, "adapters": 4, "storage": 5, "database": 6}
+	prevRank := -1
+	for _, h := range res.Hops {
+		if h.Side {
+			continue
+		}
+		rank, ok := laneRank[h.Lane]
+		if !ok {
+			t.Errorf("unknown lane %q on hop %d", h.Lane, h.Step)
+			continue
+		}
+		if rank < prevRank {
+			t.Errorf("main hop %d (%s) regressed from lane rank %d to %d", h.Step, h.Label, prevRank, rank)
+		}
+		prevRank = rank
+	}
 }

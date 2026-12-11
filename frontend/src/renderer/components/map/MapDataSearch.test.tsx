@@ -35,6 +35,8 @@ const ov: CodemapOverview = {
 	goPackages: 291,
 	tsFiles: 1567,
 	goImports: 1574,
+	totalImports: 1574,
+	languageCounts: [],
 	routesCount: 672,
 	tablesCount: 97,
 	groupedByFolder: false,
@@ -115,5 +117,27 @@ describe("MapData and MapSearch", () => {
 		expect(screen.getByTestId("map-search-hit-table:crew_jobs")).toBeTruthy();
 		await user.keyboard("{ArrowDown}{Enter}");
 		expect(onShow).toHaveBeenCalledWith(expect.objectContaining({ nodeId: "query:UpdateCrewJobApproval" }));
+	});
+
+	it("paginates large table lists in chunks of 50 instead of rendering all at once", async () => {
+		const user = userEvent.setup();
+		const manyTables = Array.from({ length: 120 }, (_, i) => ({
+			id: `table:tbl_${i}`,
+			name: `tbl_${i}`,
+			filePath: `migrations/${i}.sql`,
+			line: 1,
+			columns: ["id"],
+			addedColumns: 0,
+			readCount: 1,
+			writeCount: 1,
+			routes: [],
+			queries: [],
+		}));
+		render(<MapData overview={ov} dataView={{ tables: manyTables }} onTraceFrom={vi.fn()} onOpenFile={vi.fn()} />);
+		expect(screen.getAllByTestId(/^map-table-/)).toHaveLength(7);
+		await user.click(screen.getByText(/map\.data\.moreTables/));
+		expect(screen.getAllByTestId(/^map-table-/)).toHaveLength(57);
+		await user.click(screen.getByText(/map\.data\.moreTables/));
+		expect(screen.getAllByTestId(/^map-table-/)).toHaveLength(107);
 	});
 });

@@ -32,24 +32,28 @@ var DefaultLayers = []LayerDef{
 	{ID: "core", Name: "Core", Color: "#c9ced6", Order: 6},
 }
 
-// LayerOrder returns the rank (0=top, 6=bottom) for a layer ID or display name.
-func LayerOrder(layer string) int {
+func lookupLayerDef(layer string) (LayerDef, bool) {
 	low := strings.ToLower(strings.TrimSpace(layer))
 	for _, l := range DefaultLayers {
 		if l.ID == low || strings.EqualFold(l.Name, low) {
-			return l.Order
+			return l, true
 		}
+	}
+	return LayerDef{}, false
+}
+
+// LayerOrder returns the rank (0=top, 6=bottom) for a layer ID or display name.
+func LayerOrder(layer string) int {
+	if l, ok := lookupLayerDef(layer); ok {
+		return l.Order
 	}
 	return 6
 }
 
 // NormalizeLayerID converts a layer ID or display name to its canonical layer ID.
 func NormalizeLayerID(layer string) string {
-	low := strings.ToLower(strings.TrimSpace(layer))
-	for _, l := range DefaultLayers {
-		if l.ID == low || strings.EqualFold(l.Name, low) {
-			return l.ID
-		}
+	if l, ok := lookupLayerDef(layer); ok {
+		return l.ID
 	}
 	return "core"
 }
@@ -69,6 +73,9 @@ func DefaultLayerRules() []LayerRule {
 		{Glob: "**/views/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
 		{Glob: "**/pages/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
 		{Glob: "**/screens/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
+		{Glob: "**/widgets/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
+		{Glob: "**/presentation/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
+		{Glob: "**/features/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
 		{Glob: "**/ui/**", Layer: "renderer", Origin: LayerRuleDefault, Priority: 25},
 
 		// Desktop / Electron layer
@@ -91,7 +98,9 @@ func DefaultLayerRules() []LayerRule {
 		{Glob: "**/httpd/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 35},
 		{Glob: "**/cli/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 35},
 		{Glob: "**/daemon/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 35},
-		{Glob: "**/controllers/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 30},
+		{Glob: "**/server/controllers/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 30},
+		{Glob: "**/api/controllers/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 30},
+		{Glob: "backend/**/controllers/**", Layer: "entry", Origin: LayerRuleDefault, Priority: 30},
 
 		// Services
 		{Glob: "internal/service/**", Layer: "services", Origin: LayerRuleDefault, Priority: 50},
@@ -368,7 +377,10 @@ func RecomputeRollups(ctx context.Context, st *Store) error {
 
 	// Also add HTTP rollup count (api client -> httpd) when routes exist.
 	routes, err := st.ListNodes(ctx, NodeKindRoute, "", "")
-	if err == nil && len(routes) > 0 {
+	if err != nil {
+		return err
+	}
+	if len(routes) > 0 {
 		rollups = append(rollups, RollupRecord{
 			Scope:  "group",
 			FromID: "api",

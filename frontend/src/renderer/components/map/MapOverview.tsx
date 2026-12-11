@@ -1,10 +1,12 @@
 // Fork addition (Map): 2D architectural overview canvas matching map-overview.html.
-import { Loader2 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "../app-icons";
 import type { CodemapOverview } from "../../lib/map/map-client";
-import { computeOverviewLayout, formatLineCount, formatRelativeAge } from "../../lib/map/layout";
+import { computeOverviewLayout, formatLineCount, selectDefaultGroup } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
 import { MapGroupedBanner, MapRefreshingPill, MapUnreadFoldersStrip } from "./MapStates";
+import { MapLayerBands, MapStatusBar } from "./MapStatusBar";
 
 export interface MapOverviewProps {
 	overview: CodemapOverview;
@@ -20,7 +22,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 	const rollups = overview.rollups ?? [];
 	const outside = overview.outside ?? [];
 
-	const activeGroupId = selectedGroupId ?? groups.find((g) => g.id === "internal/service")?.id ?? groups[0]?.id ?? null;
+	const activeGroupId = selectedGroupId ?? selectDefaultGroup(groups);
 
 	const connectedIds = useMemo(() => {
 		const set = new Set<string>();
@@ -38,26 +40,49 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 		[layers, groups, rollups, activeGroupId],
 	);
 
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
+	const unreadFolders = overview.unreadFolders ?? [];
+	const lastBandBottom =
+		layout.bands.length > 0
+			? layout.bands[layout.bands.length - 1]!.top + layout.bands[layout.bands.length - 1]!.height + 10
+			: 40;
+	const totalCanvasHeight = unreadFolders.length > 0 ? Math.max(layout.canvasHeight, lastBandBottom + 142) : layout.canvasHeight;
+
+	const overlayChrome = (
+		<>
+			{overview.status === "refreshing" ? <MapRefreshingPill builtAt={overview.builtAt} /> : null}
+			{overview.groupedByFolder ? <MapGroupedBanner /> : null}
+			<MapStatusBar
+				overview={overview}
+				testId="map-status-bar"
+				legend={
+					<>
+						<span className="lg">
+							<i style={{ background: "var(--map-text-canvas-secondary)" }} />
+							{t("map.overview.legendImports")}
+						</span>
+						<span className="lg">
+							<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-entry) 0 4px, transparent 4px 7px)" }} />
+							{t("map.overview.legendHttp")}
+						</span>
+						<span className="lg">
+							<i style={{ background: "var(--map-upward)" }} />
+							{t("map.overview.legendUpward")}
+						</span>
+					</>
+				}
+			/>
+		</>
+	);
 
 	return (
-		<div className="map-canvas" data-testid="map-overview-canvas">
-			{overview.status === "refreshing" ? <MapRefreshingPill builtAt={overview.builtAt} /> : null}
+		<MapPanZoomCanvas
+			testId="map-overview-canvas"
+			contentWidth={layout.canvasWidth}
+			contentHeight={totalCanvasHeight}
+			overlay={overlayChrome}
+		>
 			{/* Layer bands */}
-			{layout.bands.map((b) => (
-				<div key={b.layer.id} className="map-band" style={{ top: b.top, height: b.height }} data-layer-band={b.layer.id}>
-					<div className="bl">
-						<b>
-							<i style={{ background: b.layer.color }} />
-							{b.layer.name}
-						</b>
-						{b.subtitle ? <small>{b.subtitle}</small> : null}
-					</div>
-				</div>
-			))}
+			<MapLayerBands bands={layout.bands} showSubtitles />
 
 			{/* Rollup edges + count badges */}
 			<svg
@@ -95,7 +120,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 									textAnchor="middle"
 									fontSize="10.5"
 									fontWeight="600"
-									fill={e.rollup.upward ? "#ff6b6b" : "var(--map-text-canvas-primary)"}
+									fill={e.rollup.upward ? "var(--map-upward)" : "var(--map-text-canvas-primary)"}
 								>
 									{e.rollup.count}
 								</text>
@@ -105,15 +130,15 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 							<g>
 								<rect
 									x={e.badgeX + 14}
-									y={148}
+									y={Math.max(46, e.badgeY - 9)}
 									width={112}
 									height={18}
 									rx={5}
 									fill="var(--map-bg-canvas)"
-									stroke="#62cf9c"
+									stroke="var(--map-layer-entry)"
 									strokeOpacity={0.5}
 								/>
-								<text x={e.badgeX + 70} y={161} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--map-text-canvas-secondary)">
+								<text x={e.badgeX + 70} y={Math.max(59, e.badgeY + 4)} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--map-text-canvas-secondary)">
 									{t("map.overview.httpRoutes", { count: e.rollup.count })}
 								</text>
 							</g>
@@ -135,7 +160,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 							key={out.id}
 							d={`M${x1} ${y1} C${x1 + 60} ${y1} 820 ${targetY} ${x2} ${targetY}`}
 							fill="none"
-							stroke="rgba(200,215,235,0.4)"
+							stroke="var(--map-outside-line)"
 							strokeWidth={1}
 							strokeDasharray="2 3"
 							strokeOpacity={activeGroupId && out.fromGroups?.includes(activeGroupId) ? 0.75 : 0.22}
@@ -211,38 +236,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 				</>
 			) : null}
 
-			<MapUnreadFoldersStrip folders={overview.unreadFolders ?? []} />
-			{overview.groupedByFolder ? <MapGroupedBanner /> : null}
-
-			{/* Status bar */}
-			<footer className="map-status" data-testid="map-status-bar">
-				<span>
-					{t("map.overview.factsFrom")} <b>{branchRef}</b>
-				</span>
-				<span className="map-num">
-					<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-				</span>
-				<span className="map-num">
-					<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-				</span>
-				<span className="map-num">
-					<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-				</span>
-				<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-				<span className="map-sp" />
-				<span className="lg">
-					<i style={{ background: "var(--map-text-canvas-secondary)" }} />
-					{t("map.overview.legendImports")}
-				</span>
-				<span className="lg">
-					<i style={{ background: "repeating-linear-gradient(90deg, #62cf9c 0 4px, transparent 4px 7px)" }} />
-					{t("map.overview.legendHttp")}
-				</span>
-				<span className="lg">
-					<i style={{ background: "var(--map-upward)" }} />
-					{t("map.overview.legendUpward")}
-				</span>
-			</footer>
-		</div>
+			<MapUnreadFoldersStrip folders={unreadFolders} top={lastBandBottom} />
+		</MapPanZoomCanvas>
 	);
 }

@@ -25,7 +25,7 @@ func ExtractFile(language, relPath string, src []byte, resolver *Resolver) (regi
 		Path:     slashPath,
 		Language: language,
 		Package:  path.Dir(slashPath),
-		Lines:    countLines(src),
+		Lines:    registry.CountLines(src),
 	}
 
 	var pool *sync.Pool
@@ -520,20 +520,4 @@ func isJSMemberNoise(qual, callee string) bool {
 		return true
 	}
 	return false
-}
-
-func countLines(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-	n := 0
-	for _, b := range src {
-		if b == '\n' {
-			n++
-		}
-	}
-	if src[len(src)-1] != '\n' {
-		n++
-	}
-	return n
 }

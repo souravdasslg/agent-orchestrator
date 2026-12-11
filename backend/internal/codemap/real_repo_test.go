@@ -77,12 +77,18 @@ func TestRealRepoAO(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GroupPackages(internal/service) failed: %v", err)
 	}
+	if len(pkgs.Packages) == 0 {
+		t.Fatalf("expected non-empty packages for internal/service")
+	}
 	t.Logf("PACKAGES(internal/service): %d packages", len(pkgs.Packages))
 
 	// Verify Search for SessionService.
 	searchHits, err := svc.Search(ctx, "ao", "", "SessionService", 12)
 	if err != nil {
 		t.Fatalf("Search(SessionService) failed: %v", err)
+	}
+	if len(searchHits) == 0 {
+		t.Fatalf("expected at least one Search hit for SessionService")
 	}
 	t.Logf("SEARCH(SessionService): %d hits", len(searchHits))
 	for i, h := range searchHits {
@@ -92,20 +98,23 @@ func TestRealRepoAO(t *testing.T) {
 	}
 
 	// Focus on the first SessionService symbol hit.
-	var focusResp *codemap.NodeFocusResponse
-	if len(searchHits) > 0 {
-		fr, err := svc.NodeFocus(ctx, "ao", "", searchHits[0].NodeID)
-		if err != nil {
-			t.Fatalf("NodeFocus(%s) failed: %v", searchHits[0].NodeID, err)
-		}
-		focusResp = &fr
-		t.Logf("FOCUS(%s): callers=%d calls=%d writes=%d", fr.Node.Name, len(fr.Callers), len(fr.Calls), len(fr.Writes))
+	fr, err := svc.NodeFocus(ctx, "ao", "", searchHits[0].NodeID)
+	if err != nil {
+		t.Fatalf("NodeFocus(%s) failed: %v", searchHits[0].NodeID, err)
 	}
+	focusResp := &fr
+	if fr.Node.ID == "" {
+		t.Fatalf("expected focused node ID to be populated")
+	}
+	t.Logf("FOCUS(%s): callers=%d calls=%d writes=%d", fr.Node.Name, len(fr.Callers), len(fr.Calls), len(fr.Writes))
 
 	// Verify Data schema view.
 	dataResp, err := svc.DataView(ctx, "ao", "")
 	if err != nil {
 		t.Fatalf("DataView failed: %v", err)
+	}
+	if len(dataResp.Tables) == 0 {
+		t.Fatalf("expected non-empty SQL tables from DataView")
 	}
 	t.Logf("DATA: %d tables", len(dataResp.Tables))
 
@@ -113,6 +122,9 @@ func TestRealRepoAO(t *testing.T) {
 	planHits, err := svc.Search(ctx, "ao", "", "ApprovePlan", 12)
 	if err != nil {
 		t.Fatalf("Search(ApprovePlan) failed: %v", err)
+	}
+	if len(planHits) == 0 {
+		t.Fatalf("expected at least one Search hit for ApprovePlan")
 	}
 	t.Logf("SEARCH(ApprovePlan): %d hits", len(planHits))
 	for i, h := range planHits {
@@ -136,26 +148,29 @@ func TestRealRepoAO(t *testing.T) {
 			break
 		}
 	}
-	if traceFrom == "" && len(planHits) > 0 {
+	if traceFrom == "" {
 		traceFrom = planHits[0].NodeID
 	}
-	var traceResp *codemap.TraceResponse
-	if traceFrom != "" {
-		tr, err := svc.Trace(ctx, "ao", "", traceFrom, "")
-		if err != nil {
-			t.Fatalf("Trace(%s) failed: %v", traceFrom, err)
-		}
-		traceResp = &tr
-		t.Logf("TRACE(from=%s): %d hops", traceFrom, len(tr.Hops))
-		for _, h := range tr.Hops {
-			t.Logf("  HOP[%d] lane=%-10s %-32s %s:%d (%s, %s, side=%v)", h.Step, h.Lane, h.Label, h.FilePath, h.Line, h.EdgeKind, h.Provenance, h.Side)
-		}
+	tr, err := svc.Trace(ctx, "ao", "", traceFrom, "")
+	if err != nil {
+		t.Fatalf("Trace(%s) failed: %v", traceFrom, err)
+	}
+	if len(tr.Hops) < 3 {
+		t.Fatalf("expected >= 3 trace hops from %s, got %d", traceFrom, len(tr.Hops))
+	}
+	traceResp := &tr
+	t.Logf("TRACE(from=%s): %d hops", traceFrom, len(tr.Hops))
+	for _, h := range tr.Hops {
+		t.Logf("  HOP[%d] lane=%-10s %-32s %s:%d (%s, %s, side=%v)", h.Step, h.Lane, h.Label, h.FilePath, h.Line, h.EdgeKind, h.Provenance, h.Side)
 	}
 
 	// Verify Changes (against HEAD~5 so there are real changed files).
 	changesResp, err := svc.Changes(ctx, "ao", "", "HEAD~5")
 	if err != nil {
 		t.Fatalf("Changes(HEAD~5) failed: %v", err)
+	}
+	if changesResp.FilesChanged == 0 {
+		t.Fatalf("expected Changes(HEAD~5) to report at least 1 changed file")
 	}
 	t.Logf("CHANGES(HEAD~5): filesChanged=%d blastGroups=%d changedGroups=%d", changesResp.FilesChanged, len(changesResp.BlastRadiusGroups), len(changesResp.ChangedGroups))
 

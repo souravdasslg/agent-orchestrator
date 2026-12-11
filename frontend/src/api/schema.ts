@@ -9542,6 +9542,12 @@ export interface components {
             ruleGlob: string;
             upwardEvidence: components["schemas"]["CodemapEvidenceRecord"][];
         };
+        CodemapLanguageCount: {
+            files: number;
+            imports: number;
+            language: string;
+            packages: number;
+        };
         CodemapLayerDef: {
             color: string;
             id: string;
@@ -9606,6 +9612,7 @@ export interface components {
             goPackages: number;
             groupedByFolder: boolean;
             groups: components["schemas"]["CodemapOverviewGroup"][];
+            languageCounts: components["schemas"]["CodemapLanguageCount"][];
             layerRollups: components["schemas"]["CodemapRollupRecord"][];
             layers: components["schemas"]["CodemapLayerDef"][];
             outside: components["schemas"]["CodemapOutsideNode"][];
@@ -9617,6 +9624,7 @@ export interface components {
             rules: components["schemas"]["CodemapLayerRule"][];
             status: string;
             tablesCount: number;
+            totalImports: number;
             tsFiles: number;
             unreadFolders: components["schemas"]["CodemapUnreadFolder"][];
         };

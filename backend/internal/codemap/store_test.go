@@ -159,4 +159,16 @@ func TestStoreFactsRollupsRulesAndFTS5Search(t *testing.T) {
 	if err != nil || len(rulesAfter) != 1 || rulesAfter[0].Origin != LayerRuleUser {
 		t.Fatalf("expected user rule preserved after Reset, got %+v, %v", rulesAfter, err)
 	}
+
+	// Batch GetNodesByIDs returns requested nodes in one query.
+	if err := st.ReplaceAllFacts(ctx, nil, []NodeRecord{
+		{ID: "n:1", Kind: NodeKindSymbol, Name: "Alpha", Path: "a.go", LineStart: 1, Precision: PrecisionResolved},
+		{ID: "n:2", Kind: NodeKindSymbol, Name: "Beta", Path: "b.go", LineStart: 2, Precision: PrecisionResolved},
+	}, nil); err != nil {
+		t.Fatalf("ReplaceAllFacts: %v", err)
+	}
+	gotBatch, err := st.GetNodesByIDs(ctx, []string{"n:1", "n:2", "n:1", "missing"})
+	if err != nil || len(gotBatch) != 2 || gotBatch["n:1"].Name != "Alpha" || gotBatch["n:2"].Name != "Beta" {
+		t.Fatalf("GetNodesByIDs = %+v, %v", gotBatch, err)
+	}
 }

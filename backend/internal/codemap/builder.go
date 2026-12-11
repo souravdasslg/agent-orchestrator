@@ -3,6 +3,7 @@
 package codemap
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -16,11 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/dart"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/golang"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/kotlin"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/swift"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/rules"
 	"github.com/aoagents/agent-orchestrator/backend/internal/process"
@@ -81,9 +78,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 		allPaths = append(allPaths, f.Path)
 	}
 	tsResolver := typescript.NewResolver(inv.Root, allPaths)
-	dartResolver := dart.NewResolver(inv.Root, allPaths)
-	swiftResolver := swift.NewResolver(inv.Root)
-	kotlinResolver := kotlin.NewResolver(allPaths)
+	packExtractors := registry.NewPackExtractors(inv.Root, allPaths)
 
 	// Separate entries by language for accurate progress reporting and rule inputs.
 	var (
@@ -144,15 +139,14 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	// 1. Go files
 	emitProgress(onProgress, BuildProgress{Phase: "go", Done: 0, Total: len(goEntries)})
 	extractBatch(ctx, workers, goEntries, func(entry InventoryEntry) {
-		abs := filepath.Join(inv.Root, filepath.FromSlash(entry.Path))
-		src, readErr := os.ReadFile(abs)
+		src, readErr := readEntryBytes(inv.Root, entry)
 		if readErr != nil {
 			return
 		}
 		mod, _ := inv.MatchGoModule(entry.Path)
-		ext, _ := golang.ExtractFile(mod.RelDir, mod.ModulePath, entry.Path, src)
+		ext := extractSingleFile(entry, mod, src, tsResolver, packExtractors)
 		var rts []rules.ChiRoute
-		if strings.Contains(entry.Path, "httpd") || strings.Contains(entry.Path, "router") || strings.Contains(entry.Path, "controller") || strings.Contains(entry.Path, "routes") {
+		if bytes.Contains(src, []byte("chi.Router")) || strings.Contains(entry.Path, "httpd") || strings.Contains(entry.Path, "router") || strings.Contains(entry.Path, "controller") || strings.Contains(entry.Path, "routes") {
 			rts = rules.ExtractChiRoutes(entry.Path, ext.Package, src)
 		}
 		mu.Lock()
@@ -170,13 +164,16 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	// 2. TS/TSX/JS files
 	emitProgress(onProgress, BuildProgress{Phase: "ts", Done: 0, Total: len(tsEntries)})
 	extractBatch(ctx, workers, tsEntries, func(entry InventoryEntry) {
-		abs := filepath.Join(inv.Root, filepath.FromSlash(entry.Path))
-		src, readErr := os.ReadFile(abs)
+		src, readErr := readEntryBytes(inv.Root, entry)
 		if readErr != nil {
 			return
 		}
-		ext, _ := typescript.ExtractFile(entry.Language, entry.Path, src, tsResolver)
-		keepSource := strings.Contains(entry.Path, "preload") || strings.Contains(entry.Path, "/main/") || strings.HasSuffix(entry.Path, "/main.ts") || strings.Contains(entry.Path, "/shared/") || strings.Contains(entry.Path, "crew-daemon-client")
+		ext := extractSingleFile(entry, GoModuleInfo{}, src, tsResolver, packExtractors)
+		keepSource := bytes.Contains(src, []byte("ipcMain")) ||
+			bytes.Contains(src, []byte("ipcRenderer")) ||
+			bytes.Contains(src, []byte("contextBridge")) ||
+			bytes.Contains(src, []byte("_CHANNEL")) ||
+			bytes.Contains(src, []byte("window.ao"))
 		mu.Lock()
 		extractedFiles = append(extractedFiles, ext)
 		if keepSource {
@@ -189,24 +186,13 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 		}
 	})
 
-	// 3. Other supported languages (Dart, Swift, Kotlin)
+	// 3. Other registered language packs
 	extractBatch(ctx, workers, otherEntries, func(entry InventoryEntry) {
-		abs := filepath.Join(inv.Root, filepath.FromSlash(entry.Path))
-		src, readErr := os.ReadFile(abs)
+		src, readErr := readEntryBytes(inv.Root, entry)
 		if readErr != nil {
 			return
 		}
-		var ext registry.ExtractedFile
-		switch entry.Language {
-		case "dart":
-			ext, _ = dart.ExtractFile(entry.Path, src, dartResolver)
-		case "swift":
-			ext, _ = swift.ExtractFile(entry.Path, src, swiftResolver)
-		case "kotlin":
-			ext, _ = kotlin.ExtractFile(entry.Path, src, kotlinResolver)
-		default:
-			return
-		}
+		ext := extractSingleFile(entry, GoModuleInfo{}, src, tsResolver, packExtractors)
 		mu.Lock()
 		extractedFiles = append(extractedFiles, ext)
 		mu.Unlock()
@@ -218,8 +204,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 		if entry.IsTest {
 			continue
 		}
-		abs := filepath.Join(inv.Root, filepath.FromSlash(entry.Path))
-		if src, readErr := os.ReadFile(abs); readErr == nil {
+		if src, readErr := readEntryBytes(inv.Root, entry); readErr == nil {
 			sqlSources[entry.Path] = src
 		}
 	}
@@ -233,11 +218,11 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	apiMatches := rules.MatchAPIClientCalls(extractedFiles, chiRoutes)
 	ipcChannels := rules.ExtractElectronIPC(tsSources)
 	outsideMatches := rules.MatchOutsideSystems(extractedFiles)
-	swiftIntra := swift.ResolveIntraModuleEdges(extractedFiles)
+	packIntra := registry.CollectPostExtractEdges(extractedFiles)
 
 	nodes, edges, stats := assembleGraph(
 		fileRecords, extractedFiles, existingRules,
-		tables, queries, storeCalls, chiRoutes, apiMatches, ipcChannels, outsideMatches, swiftIntra,
+		tables, queries, storeCalls, chiRoutes, apiMatches, ipcChannels, outsideMatches, packIntra,
 	)
 
 	if err := st.ReplaceAllFacts(ctx, fileRecords, nodes, edges); err != nil {
@@ -283,6 +268,13 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	}, nil
 }
 
+func readEntryBytes(root string, entry InventoryEntry) ([]byte, error) {
+	if len(entry.Content) > 0 {
+		return entry.Content, nil
+	}
+	return os.ReadFile(filepath.Join(root, filepath.FromSlash(entry.Path)))
+}
+
 type graphBuildStats struct {
 	goPackages    int
 	tsFiles       int
@@ -301,7 +293,7 @@ func assembleGraph(
 	apiMatches []rules.APIClientMatch,
 	ipcChannels []rules.IPCChannel,
 	outsideMatches []rules.OutsideMatch,
-	swiftIntra []swift.IntraModuleEdge,
+	packIntra []registry.IntraModuleEdge,
 ) ([]NodeRecord, []EdgeRecord, graphBuildStats) {
 	nodeMap := map[string]NodeRecord{}
 	addNode := func(n NodeRecord) {
@@ -484,12 +476,12 @@ func assembleGraph(
 		}
 	}
 
-	// Swift intra-module syntactic edges
-	for _, se := range swiftIntra {
-		addEdge(EdgeKindImport, "file:"+se.FromFile, "file:"+se.ToFile, PrecisionSyntactic, "swift", EvidenceRecord{
-			FilePath: se.FromFile,
-			Line:     se.Line,
-			Detail:   "references " + se.Symbol,
+	// Language-pack intra-module syntactic edges
+	for _, pe := range packIntra {
+		addEdge(EdgeKindImport, "file:"+pe.FromFile, "file:"+pe.ToFile, PrecisionSyntactic, pe.Language, EvidenceRecord{
+			FilePath: pe.FromFile,
+			Line:     pe.Line,
+			Detail:   "references " + pe.Symbol,
 		})
 	}
 

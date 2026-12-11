@@ -4,7 +4,7 @@ import {
 	ChevronDown,
 	Database,
 	GitBranch,
-	GitCommit,
+	GitCommitHorizontal as GitCommit,
 	Layers,
 	LogOut,
 	PanelBottomClose,
@@ -12,8 +12,9 @@ import {
 	Pin,
 	Route as RouteIcon,
 	Search,
-} from "lucide-react";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+} from "../app-icons";
+import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
@@ -37,7 +38,6 @@ export interface MapShellProps {
 	mode: "main" | "window";
 	onExit?: () => void;
 	onOpenRoom?: (jobId?: string) => void;
-	onSwitchProject?: (projectId: string) => void;
 	initialTab?: MapTab;
 	initialHolo?: boolean;
 	initialSearchOpen?: boolean;
@@ -72,6 +72,105 @@ export interface MapShellRenderContext {
 
 const KEY_HINT_SEARCH = "⌘K";
 const KEY_HINT_ESC = "esc";
+
+export interface MapErrorBoundaryProps {
+	children: ReactNode;
+	onReset?: () => void;
+	resetTitle?: string;
+	resetLabel?: string;
+}
+
+interface MapErrorBoundaryState {
+	error: Error | null;
+}
+
+/** Explicit loading or error surface for a Map tab so it never silently falls back to Overview. */
+function MapTabPendingState({ error }: { error: unknown }) {
+	const msg = error instanceof Error ? error.message : error ? String(error) : null;
+	return (
+		<div className="map-canvas full-width" data-testid={msg ? "map-tab-error" : "map-tab-loading"}>
+			<div
+				style={{
+					position: "absolute",
+					left: "50%",
+					top: "45%",
+					transform: "translate(-50%, -50%)",
+					padding: "12px 16px",
+					borderRadius: 10,
+					background: "var(--map-bg-card)",
+					border: "1px solid var(--map-border-card)",
+					color: msg ? "var(--map-upward)" : "var(--map-text-canvas-secondary)",
+					fontSize: 12.5,
+				}}
+			>
+				{msg ?? "…"}
+			</div>
+		</div>
+	);
+}
+
+/** Isolates unexpected render errors inside Map subviews so the host window never blanks. */
+export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorBoundaryState> {
+	override state: MapErrorBoundaryState = { error: null };
+
+	static getDerivedStateFromError(error: Error): MapErrorBoundaryState {
+		return { error };
+	}
+
+	override componentDidCatch(_error: Error, _info: ErrorInfo) {
+		// Rendered safely by fallback UI below.
+	}
+
+	private handleReset = () => {
+		this.props.onReset?.();
+		this.setState({ error: null });
+	};
+
+	override render() {
+		if (this.state.error) {
+			return (
+				<div className="map-canvas full-width" data-testid="map-error-boundary">
+					<div
+						style={{
+							position: "absolute",
+							left: "50%",
+							top: "42%",
+							transform: "translate(-50%, -50%)",
+							width: 400,
+							maxWidth: "calc(100% - 32px)",
+							padding: "18px 20px",
+							borderRadius: 12,
+							background: "var(--map-bg-card)",
+							border: "1px solid var(--map-border-card)",
+							boxShadow: "var(--map-shadow-card)",
+							display: "flex",
+							flexDirection: "column",
+							gap: 12,
+						}}
+					>
+						<b style={{ fontSize: 14, color: "var(--map-text-canvas-primary)" }}>
+							{this.props.resetTitle ?? "The map hit an error"}
+						</b>
+						<small style={{ fontSize: 12, lineHeight: 1.45, color: "var(--map-text-canvas-secondary)" }}>
+							{this.state.error.message}
+						</small>
+						<div>
+							<button
+								type="button"
+								className="map-btn pri"
+								data-testid="map-error-reset"
+								onClick={this.handleReset}
+							>
+								{this.props.resetLabel ?? "Reset view"}
+							</button>
+						</div>
+					</div>
+				</div>
+			);
+		}
+		return this.props.children;
+	}
+}
 
 export function MapShell({
 	projectId,
@@ -142,6 +241,10 @@ export function MapShell({
 				return;
 			}
 			if (e.key === "Escape") {
+				if (e.defaultPrevented) return;
+				if (typeof document !== "undefined" && document.querySelector('[data-testid="map-layer-menu"]')) {
+					return;
+				}
 				if (searchOpen) {
 					e.preventDefault();
 					setSearchOpen(false);
@@ -197,7 +300,7 @@ export function MapShell({
 		openRoom,
 	};
 
-	return (
+	const screen = (
 		<div className="map-root" data-testid="map-screen" data-map-mode={mode}>
 			<header className="map-top" data-testid="map-topbar">
 				<button type="button" className="map-pill" data-testid="map-project-pill">
@@ -349,75 +452,111 @@ export function MapShell({
 				)}
 			</header>
 
-			{children ? (
-				children(renderCtx)
-			) : !overview.data || overview.data.status === "building" ? (
-				<MapBuildingState projectName={projectName} overview={overview.data} liveEvent={liveEvent} />
-			) : (
-				<>
-					{tab === "changes" && crewJobId && crewOverlayQuery.data ? (
-						<MapCrew
-							overview={overview.data}
-							crew={crewOverlayQuery.data}
-							onShowDiff={() => setCrewJobId(null)}
-							onOpenRoom={openRoom}
-							onOpenFile={openFile}
-						/>
-					) : tab === "changes" && changesQuery.data ? (
-						<MapChanges
-							overview={overview.data}
-							changes={changesQuery.data}
-							availableCrewJobId={initialCrewJobId}
-							onOpenCrewOverlay={(jid) => setCrewJobId(jid)}
-							onOpenFile={openFile}
-						/>
-					) : tab === "trace" && traceQuery.data ? (
-						<MapTrace
-							overview={overview.data}
-							trace={traceQuery.data}
-							onOpenSearch={() => setSearchOpen(true)}
-							onOpenFile={openFile}
-						/>
-					) : tab === "data" && dataQuery.data ? (
-						<MapData
-							overview={overview.data}
-							dataView={dataQuery.data}
-							initialTable={selectedTable}
-							onTraceFrom={(id) => {
-								setTraceFrom(id);
-								setTab("trace");
-							}}
-							onOpenFile={openFile}
-						/>
-					) : tab === "overview" && focusedNode && nodeQuery.data ? (
-						<MapFocus
-							overview={overview.data}
-							focus={nodeQuery.data}
-							onBackToOverview={() => {
-								setFocusedNode(null);
-								setDrilledGroup(null);
-							}}
-							onBackToGroup={(g) => {
-								setFocusedNode(null);
-								setDrilledGroup(g);
-							}}
-							onFocusNode={setFocusedNode}
-							onTraceFrom={(id) => {
-								setTraceFrom(id);
-								setFocusedNode(null);
-								setTab("trace");
-							}}
-							onOpenFile={openFile}
-						/>
-					) : tab === "overview" && drilledGroup && groupQuery.data ? (
-						<MapPackages
-							overview={overview.data}
-							groupData={groupQuery.data}
-							onBackToOverview={() => setDrilledGroup(null)}
-							onFocusNode={setFocusedNode}
-							onOpenFile={openFile}
-						/>
-					) : tab === "overview" && holo ? (
+			<MapErrorBoundary
+				resetTitle={t("map.states.errorTitle", "The map hit an error")}
+				resetLabel={t("map.states.resetView", "Reset view")}
+				onReset={() => {
+					setTab("overview");
+					setHolo(false);
+					setDrilledGroup(null);
+					setFocusedNode(null);
+					setCrewJobId(null);
+					setSearchOpen(false);
+				}}
+			>
+				{children ? (
+					children(renderCtx)
+				) : !overview.data || overview.data.status === "building" ? (
+					<MapBuildingState projectName={projectName} overview={overview.data} liveEvent={liveEvent} />
+				) : (
+					<>
+						{tab === "changes" && crewJobId ? (
+							crewOverlayQuery.data ? (
+								<MapCrew
+									overview={overview.data}
+									crew={crewOverlayQuery.data}
+									onShowDiff={() => setCrewJobId(null)}
+									onOpenRoom={openRoom}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={crewOverlayQuery.error} />
+							)
+						) : tab === "changes" ? (
+							changesQuery.data ? (
+								<MapChanges
+									overview={overview.data}
+									changes={changesQuery.data}
+									availableCrewJobId={initialCrewJobId}
+									onOpenCrewOverlay={(jid) => setCrewJobId(jid)}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={changesQuery.error} />
+							)
+						) : tab === "trace" ? (
+							traceQuery.data ? (
+								<MapTrace
+									overview={overview.data}
+									trace={traceQuery.data}
+									onOpenSearch={() => setSearchOpen(true)}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={traceQuery.error} />
+							)
+						) : tab === "data" ? (
+							dataQuery.data ? (
+								<MapData
+									overview={overview.data}
+									dataView={dataQuery.data}
+									initialTable={selectedTable}
+									onTraceFrom={(id) => {
+										setTraceFrom(id);
+										setTab("trace");
+									}}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={dataQuery.error} />
+							)
+						) : tab === "overview" && focusedNode ? (
+							nodeQuery.data ? (
+								<MapFocus
+									overview={overview.data}
+									focus={nodeQuery.data}
+									onBackToOverview={() => {
+										setFocusedNode(null);
+										setDrilledGroup(null);
+									}}
+									onBackToGroup={(g) => {
+										setFocusedNode(null);
+										setDrilledGroup(g);
+									}}
+									onFocusNode={setFocusedNode}
+									onTraceFrom={(id) => {
+										setTraceFrom(id);
+										setFocusedNode(null);
+										setTab("trace");
+									}}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={nodeQuery.error} />
+							)
+						) : tab === "overview" && drilledGroup ? (
+							groupQuery.data ? (
+								<MapPackages
+									overview={overview.data}
+									groupData={groupQuery.data}
+									onBackToOverview={() => setDrilledGroup(null)}
+									onFocusNode={setFocusedNode}
+									onOpenFile={openFile}
+								/>
+							) : (
+								<MapTabPendingState error={groupQuery.error} />
+							)
+						) : tab === "overview" && holo ? (
 						<>
 							<MapHolo
 								overview={overview.data}
@@ -482,6 +621,9 @@ export function MapShell({
 					/>
 				</>
 			)}
+			</MapErrorBoundary>
 		</div>
 	);
+
+	return mode === "main" && typeof document !== "undefined" ? createPortal(screen, document.body) : screen;
 }

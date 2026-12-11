@@ -2,10 +2,23 @@
 package registry
 
 import (
+	"bytes"
 	"sync"
 
 	"github.com/odvcencio/gotreesitter"
 )
+
+// CountLines returns the number of lines in src (0 for empty input).
+func CountLines(src []byte) int {
+	if len(src) == 0 {
+		return 0
+	}
+	n := bytes.Count(src, []byte{'\n'})
+	if src[len(src)-1] != '\n' {
+		n++
+	}
+	return n
+}
 
 type grammarEntry struct {
 	blobFile string

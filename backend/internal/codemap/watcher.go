@@ -13,11 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/dart"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/golang"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/kotlin"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
-	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/swift"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/rules"
 	"github.com/aoagents/agent-orchestrator/backend/internal/workspacewatch"
@@ -139,9 +136,23 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 		return IncrementalResult{}, err
 	}
 	tsResolver := typescript.NewResolver(inv.Root, allPaths)
-	dartResolver := dart.NewResolver(inv.Root, allPaths)
-	swiftResolver := swift.NewResolver(inv.Root)
-	kotlinResolver := kotlin.NewResolver(allPaths)
+	packExtractors := registry.NewPackExtractors(inv.Root, allPaths)
+
+	// Batch-check existing package nodes once before the parse loop.
+	candidatePkgIDs := make([]string, 0, len(toParse))
+	for _, entry := range toParse {
+		modDir := ""
+		if entry.Language == "go" {
+			if m, ok := inv.MatchGoModule(entry.Path); ok {
+				modDir = m.RelDir
+			}
+		}
+		_, pkg := GroupIDForPath(entry.Path, entry.Language, modDir)
+		if pkg != "" {
+			candidatePkgIDs = append(candidatePkgIDs, "pkg:"+pkg)
+		}
+	}
+	existingPkgNodes, _ := st.GetNodesByIDs(ctx, candidatePkgIDs)
 
 	for _, entry := range toParse {
 		if ctx.Err() != nil {
@@ -186,7 +197,7 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 			abs := filepath.Join(inv.Root, filepath.FromSlash(entry.Path))
 			src, readErr := os.ReadFile(abs)
 			if readErr == nil {
-				ext := extractSingleFile(entry, mod, src, tsResolver, dartResolver, swiftResolver, kotlinResolver)
+				ext := extractSingleFile(entry, mod, src, tsResolver, packExtractors)
 				for _, s := range ext.Symbols {
 					symID := symbolNodeID(ext.Language, ext.Package, ext.Path, s.Name)
 					metaBytes, _ := json.Marshal(map[string]any{"symbolKind": s.Kind, "signature": s.Signature, "exported": s.Exported})
@@ -233,9 +244,9 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 				}
 				// Ensure package node exists for newly added packages.
 				if pkg != "" {
-					if _, ok, _ := st.GetNode(ctx, "pkg:"+pkg); !ok {
+					if _, exists := existingPkgNodes["pkg:"+pkg]; !exists {
 						metaBytes, _ := json.Marshal(map[string]any{"files": 1, "lines": entry.Lines, "language": entry.Language})
-						nodes = append(nodes, NodeRecord{
+						pkgNode := NodeRecord{
 							ID:        "pkg:" + pkg,
 							Kind:      NodeKindPackage,
 							Name:      pkg,
@@ -248,7 +259,9 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 							GroupID:   grp,
 							Layer:     layer,
 							MetaJSON:  string(metaBytes),
-						})
+						}
+						nodes = append(nodes, pkgNode)
+						existingPkgNodes["pkg:"+pkg] = pkgNode
 					}
 				}
 				// Also extract outside system matches for changed file.
@@ -285,20 +298,40 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 	_ = st.SetMeta(ctx, "commit", commit)
 	_ = st.SetMeta(ctx, "built_at", time.Now().UTC().Format(time.RFC3339))
 
-	// Update file/package counts in meta.
+	// Update file, package, and import counts in meta so Overview stays consistent after incremental refreshes.
 	allFiles, _ := st.ListFiles(ctx)
 	goPkgs := map[string]bool{}
+	allPkgs := map[string]bool{}
 	tsCount := 0
 	for _, f := range allFiles {
-		if f.Language == "go" && !isTestFilePath(f.Path) {
+		if isTestFilePath(f.Path) {
+			continue
+		}
+		if f.Pkg != "" {
+			allPkgs[f.Pkg] = true
+		}
+		if f.Language == "go" {
 			goPkgs[f.Pkg] = true
 		}
-		if (f.Language == "typescript" || f.Language == "tsx") && strings.HasPrefix(f.Path, "frontend/src/") && !isTestFilePath(f.Path) {
+		if (f.Language == "typescript" || f.Language == "tsx") && strings.HasPrefix(f.Path, "frontend/src/") {
 			tsCount++
 		}
 	}
+	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
+	goImports := 0
+	for _, e := range importEdges {
+		if e.Source == "go/ast" {
+			goImports++
+		}
+	}
+	routes, _ := st.ListNodes(ctx, NodeKindRoute, "", "")
+	tables, _ := st.ListNodes(ctx, NodeKindTable, "", "")
 	_ = st.SetMeta(ctx, "go_packages", strconv.Itoa(len(goPkgs)))
 	_ = st.SetMeta(ctx, "ts_files", strconv.Itoa(tsCount))
+	_ = st.SetMeta(ctx, "go_imports", strconv.Itoa(goImports))
+	_ = st.SetMeta(ctx, "total_packages", strconv.Itoa(len(allPkgs)))
+	_ = st.SetMeta(ctx, "routes_count", strconv.Itoa(len(routes)))
+	_ = st.SetMeta(ctx, "tables_count", strconv.Itoa(len(tables)))
 
 	return IncrementalResult{
 		ChangedFiles:  totalChanged,
@@ -315,9 +348,7 @@ func extractSingleFile(
 	mod GoModuleInfo,
 	src []byte,
 	tsResolver *typescript.Resolver,
-	dartResolver *dart.Resolver,
-	swiftResolver *swift.Resolver,
-	kotlinResolver *kotlin.Resolver,
+	packExtractors map[string]registry.FileExtractor,
 ) registry.ExtractedFile {
 	switch entry.Language {
 	case "go":
@@ -326,16 +357,11 @@ func extractSingleFile(
 	case "typescript", "tsx", "javascript":
 		ext, _ := typescript.ExtractFile(entry.Language, entry.Path, src, tsResolver)
 		return ext
-	case "dart":
-		ext, _ := dart.ExtractFile(entry.Path, src, dartResolver)
-		return ext
-	case "swift":
-		ext, _ := swift.ExtractFile(entry.Path, src, swiftResolver)
-		return ext
-	case "kotlin":
-		ext, _ := kotlin.ExtractFile(entry.Path, src, kotlinResolver)
-		return ext
 	default:
+		if extractor, ok := packExtractors[entry.Language]; ok {
+			ext, _ := extractor.ExtractFile(entry.Path, src)
+			return ext
+		}
 		return registry.ExtractedFile{Path: entry.Path, Language: entry.Language}
 	}
 }

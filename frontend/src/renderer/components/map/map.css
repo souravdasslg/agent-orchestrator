@@ -24,6 +24,18 @@
 	--map-border-status: rgba(160, 190, 220, 0.08);
 	--map-border-outside: rgba(200, 215, 235, 0.28);
 	--map-border-popover: rgba(255, 255, 255, 0.1);
+	--map-border-card: rgba(160, 190, 220, 0.18);
+	--map-border-unread: rgba(200, 215, 235, 0.35);
+	--map-bg-unread-hatch: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0 6px, transparent 6px 12px);
+	--map-bg-pill-subtle: rgba(255, 255, 255, 0.06);
+	--map-bg-progress-track: rgba(255, 255, 255, 0.07);
+	--map-bg-scrim: rgba(8, 12, 18, 0.55);
+	--map-changed-border: #ffffff;
+	--map-changed-glow: rgba(255, 255, 255, 0.67);
+	--map-outside-line: rgba(200, 215, 235, 0.4);
+	--map-read-line: rgba(200, 215, 235, 0.5);
+	--map-shadow-card: 0 18px 40px rgba(0, 0, 0, 0.45);
+	--map-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
 
 	--map-text-primary: #f4f3f1;
 	--map-text-secondary: #d9d7d3;
@@ -51,7 +63,7 @@
 
 	position: fixed;
 	inset: 0;
-	z-index: 40;
+	z-index: var(--z-overlay, 60);
 	background: var(--map-bg-frame);
 	color: var(--map-text-primary);
 	font-family: var(--font-family-base, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
@@ -64,7 +76,6 @@
 }
 
 /* Light theme overrides when the app is in light mode */
-html:not(.dark) .map-root,
 html[data-theme="light"] .map-root {
 	--map-bg-frame: #f2f1ee;
 	--map-bg-chrome: #f7f6f3;
@@ -89,6 +100,18 @@ html[data-theme="light"] .map-root {
 	--map-border-status: rgba(30, 64, 105, 0.12);
 	--map-border-outside: rgba(30, 64, 105, 0.35);
 	--map-border-popover: rgba(20, 20, 19, 0.12);
+	--map-border-card: rgba(30, 64, 105, 0.18);
+	--map-border-unread: rgba(30, 64, 105, 0.35);
+	--map-bg-unread-hatch: repeating-linear-gradient(135deg, rgba(30, 64, 105, 0.05) 0 6px, transparent 6px 12px);
+	--map-bg-pill-subtle: rgba(30, 64, 105, 0.08);
+	--map-bg-progress-track: rgba(30, 64, 105, 0.12);
+	--map-bg-scrim: rgba(15, 23, 42, 0.28);
+	--map-changed-border: #132234;
+	--map-changed-glow: rgba(19, 34, 52, 0.35);
+	--map-outside-line: rgba(50, 75, 105, 0.45);
+	--map-read-line: rgba(50, 75, 105, 0.45);
+	--map-shadow-card: 0 14px 32px rgba(15, 23, 42, 0.14);
+	--map-shadow-popover: 0 12px 28px rgba(15, 23, 42, 0.14);
 
 	--map-text-primary: #181817;
 	--map-text-secondary: #302f2d;
@@ -113,15 +136,6 @@ html[data-theme="light"] .map-root {
 	--map-added: #15803d;
 	--map-call-line: #1d4ed8;
 	--map-muted-line: rgba(50, 75, 105, 0.35);
-}
-
-.map-spin {
-	animation: map-spin-keyframes 1s linear infinite;
-}
-
-@keyframes map-spin-keyframes {
-	from { transform: rotate(0deg); }
-	to { transform: rotate(360deg); }
 }
 
 .map-num {
@@ -271,6 +285,70 @@ html[data-ao-platform="darwin"] .map-top {
 		linear-gradient(90deg, var(--map-bg-grid) 1px, transparent 1px);
 	background-size: 24px 24px;
 	overflow: hidden;
+	cursor: grab;
+	touch-action: none;
+}
+
+.map-canvas.dragging {
+	cursor: grabbing;
+}
+
+.map-pan-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	will-change: transform;
+}
+
+.map-zoom-controls {
+	position: absolute;
+	right: 14px;
+	bottom: 42px;
+	z-index: 5;
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: 8px;
+	background: var(--map-bg-card);
+	border: 1px solid var(--map-border-card);
+	box-shadow: var(--map-shadow-popover);
+}
+
+.map-zoom-btn {
+	height: 24px;
+	min-width: 24px;
+	padding: 0 6px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--map-text-canvas-secondary);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.map-zoom-btn:hover {
+	background: var(--map-bg-pill-subtle);
+	color: var(--map-text-canvas-primary);
+}
+
+.map-zoom-pct {
+	min-width: 44px;
+	font-size: 11px;
+}
+
+.map-zoom-fit {
+	font-size: 11px;
+	padding: 0 7px;
+}
+
+.map-band-unread {
+	border-style: dashed;
+	border-color: var(--map-border-unread);
 }
 
 .map-canvas.full-width {

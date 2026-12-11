@@ -85,7 +85,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Language: "swift",
 		Package:  path.Dir(slashPath),
 		Module:   modName,
-		Lines:    countLines(src),
+		Lines:    registry.CountLines(src),
 	}
 
 	p, _ := parserPool.Get().(*gotreesitter.Parser)
@@ -303,20 +303,4 @@ func extractSwiftCallee(n *gotreesitter.Node, lang *gotreesitter.Language, src [
 		}
 		return txt
 	}
-}
-
-func countLines(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-	n := 0
-	for _, b := range src {
-		if b == '\n' {
-			n++
-		}
-	}
-	if src[len(src)-1] != '\n' {
-		n++
-	}
-	return n
 }

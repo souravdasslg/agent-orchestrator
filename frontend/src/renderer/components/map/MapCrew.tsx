@@ -1,10 +1,12 @@
 // Fork addition (Map): Crew job overlay with member marks, active pen pill,
 // and interactive timeline scrubber (matching map-crew.html).
-import { GitCommit, Pause, Pencil, Play } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GitCommitHorizontal as GitCommit, Pause, Pencil, Play } from "../app-icons";
 import type { CodemapCrewOverlay, CodemapOverview } from "../../lib/map/map-client";
 import { computeOverviewLayout, formatLineCount } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { MapLayerBands } from "./MapStatusBar";
 
 export interface MapCrewProps {
 	overview: CodemapOverview;
@@ -115,19 +117,98 @@ export function MapCrew({ overview, crew, onShowDiff, onOpenRoom, onOpenFile }: 
 	const penBlock = penGroupId ? layout.blockMap.get(penGroupId) : undefined;
 	const scrubPct = Math.min(100, Math.max(0, (currentMin / duration) * 100));
 
+	const scrubberOverlay = (
+		<div
+			className="map-status"
+			data-testid="map-crew-scrubber"
+			style={{ height: "auto", padding: "10px 16px 12px", flexDirection: "column", alignItems: "stretch", gap: 8 }}
+		>
+			<div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--map-text-canvas-dim)" }}>
+				<button
+					type="button"
+					data-testid="map-crew-play-btn"
+					onClick={() => {
+						if (currentMin >= duration) setCurrentMin(0);
+						setPlaying((p) => !p);
+					}}
+					style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--map-text-canvas-secondary)", display: "inline-flex" }}
+					aria-label={playing ? t("map.actions.pauseJob") : t("map.actions.playJob")}
+				>
+					{playing ? <Pause size={12} strokeWidth={2.6} /> : <Play size={12} strokeWidth={2.6} />}
+				</button>
+				<span style={{ color: "var(--map-text-canvas-primary)" }} className="map-num">
+					{t("map.crew.atMin", { min: currentMin })}
+				</span>
+				<span>{t("map.crew.livePen")}</span>
+				<span className="map-sp" />
+				{members.map((m, idx) => (
+					<span key={m.memberId} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+						<MemberBadge name={m.name} color={memberColor(idx)} size={14} />
+						{m.name}
+					</span>
+				))}
+			</div>
+
+			<div style={{ position: "relative", height: 14, display: "flex", alignItems: "center" }}>
+				<div style={{ position: "relative", width: "100%", height: 10, borderRadius: 5, overflow: "hidden", background: "var(--map-bg-pill-subtle)" }}>
+					{timeline.map((seg, idx) => {
+						const leftPct = (seg.startMin / duration) * 100;
+						const widthPct = Math.max(2, ((seg.endMin - seg.startMin) / duration) * 100);
+						const color = memberColor(memberIdxById.get(seg.memberId) ?? idx);
+						return (
+							<div
+								key={`${seg.memberId}-${idx}`}
+								style={{
+									position: "absolute",
+									left: `${leftPct}%`,
+									width: `${widthPct}%`,
+									top: 0,
+									bottom: 0,
+									background: `${color}55`,
+									borderRight: "1px solid var(--map-bg-canvas)",
+								}}
+							/>
+						);
+					})}
+				</div>
+				<i
+					style={{
+						position: "absolute",
+						left: `calc(${scrubPct}% - 1px)`,
+						width: 2,
+						height: 14,
+						background: "var(--map-changed-border)",
+						borderRadius: 1,
+						boxShadow: "0 0 6px var(--map-changed-glow)",
+						pointerEvents: "none",
+					}}
+				/>
+				<input
+					type="range"
+					min={0}
+					max={duration}
+					value={currentMin}
+					data-testid="map-crew-range"
+					aria-label={t("map.crew.livePen")}
+					onChange={(e) => {
+						setPlaying(false);
+						setCurrentMin(Number(e.target.value));
+					}}
+					style={{ position: "absolute", inset: 0, width: "100%", opacity: 0, cursor: "pointer" }}
+				/>
+			</div>
+		</div>
+	);
+
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-crew-canvas">
-				{layout.bands.map((b) => (
-					<div key={b.layer.id} className="map-band" style={{ top: b.top, height: b.height }}>
-						<div className="bl">
-							<b>
-								<i style={{ background: b.layer.color }} />
-								{b.layer.name}
-							</b>
-						</div>
-					</div>
-				))}
+			<MapPanZoomCanvas
+				testId="map-crew-canvas"
+				contentWidth={layout.canvasWidth}
+				contentHeight={layout.canvasHeight}
+				overlay={scrubberOverlay}
+			>
+				<MapLayerBands bands={layout.bands} />
 
 				{layout.blocks.map((b) => {
 					const faces = touchedByGroup.get(b.group.id);
@@ -181,103 +262,21 @@ export function MapCrew({ overview, crew, onShowDiff, onOpenRoom, onOpenFile }: 
 							height: 22,
 							padding: "0 8px",
 							borderRadius: 6,
-							background: "#2b2a1d",
-							border: "1px solid #ffd39a66",
+							background: "var(--map-write-bg)",
+							border: "1px solid var(--map-write)",
 							display: "flex",
 							alignItems: "center",
 							gap: 6,
 							fontSize: 11,
 							fontWeight: 600,
-							color: "#ffd39a",
+							color: "var(--map-write)",
 						}}
 					>
-						<Pencil size={11} strokeWidth={2.8} color="#ffd39a" aria-hidden="true" />
+						<Pencil size={11} strokeWidth={2.8} color="var(--map-write)" aria-hidden="true" />
 						{activePenMember.name} · {activePenMember.activeFile.split("/").pop()}
 					</div>
 				) : null}
-
-				{/* Interactive pen timeline scrubber */}
-				<div
-					className="map-status"
-					data-testid="map-crew-scrubber"
-					style={{ height: "auto", padding: "10px 16px 12px", flexDirection: "column", alignItems: "stretch", gap: 8 }}
-				>
-					<div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11.5, color: "var(--map-text-canvas-dim)" }}>
-						<button
-							type="button"
-							data-testid="map-crew-play-btn"
-							onClick={() => {
-								if (currentMin >= duration) setCurrentMin(0);
-								setPlaying((p) => !p);
-							}}
-							style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--map-text-canvas-secondary)", display: "inline-flex" }}
-							aria-label={playing ? t("map.actions.pauseJob") : t("map.actions.playJob")}
-						>
-							{playing ? <Pause size={12} strokeWidth={2.6} /> : <Play size={12} strokeWidth={2.6} />}
-						</button>
-						<span style={{ color: "var(--map-text-canvas-primary)" }} className="map-num">
-							{t("map.crew.atMin", { min: currentMin })}
-						</span>
-						<span>{t("map.crew.livePen")}</span>
-						<span className="map-sp" />
-						{members.map((m, idx) => (
-							<span key={m.memberId} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-								<MemberBadge name={m.name} color={memberColor(idx)} size={14} />
-								{m.name}
-							</span>
-						))}
-					</div>
-
-					<div style={{ position: "relative", height: 14, display: "flex", alignItems: "center" }}>
-						<div style={{ position: "relative", width: "100%", height: 10, borderRadius: 5, overflow: "hidden", background: "rgba(255,255,255,0.06)" }}>
-							{timeline.map((seg, idx) => {
-								const leftPct = (seg.startMin / duration) * 100;
-								const widthPct = Math.max(2, ((seg.endMin - seg.startMin) / duration) * 100);
-								const color = memberColor(memberIdxById.get(seg.memberId) ?? idx);
-								return (
-									<div
-										key={`${seg.memberId}-${idx}`}
-										style={{
-											position: "absolute",
-											left: `${leftPct}%`,
-											width: `${widthPct}%`,
-											top: 0,
-											bottom: 0,
-											background: `${color}55`,
-											borderRight: "1px solid var(--map-bg-canvas)",
-										}}
-									/>
-								);
-							})}
-						</div>
-						<i
-							style={{
-								position: "absolute",
-								left: `calc(${scrubPct}% - 1px)`,
-								width: 2,
-								height: 14,
-								background: "#fff",
-								borderRadius: 1,
-								boxShadow: "0 0 6px #fff",
-								pointerEvents: "none",
-							}}
-						/>
-						<input
-							type="range"
-							min={0}
-							max={duration}
-							value={currentMin}
-							data-testid="map-crew-range"
-							aria-label={t("map.crew.livePen")}
-							onChange={(e) => {
-								setPlaying(false);
-								setCurrentMin(Number(e.target.value));
-							}}
-							style={{ position: "absolute", inset: 0, width: "100%", opacity: 0, cursor: "pointer" }}
-						/>
-					</div>
-				</div>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector */}
 			<aside className="map-insp" data-testid="map-crew-inspector">

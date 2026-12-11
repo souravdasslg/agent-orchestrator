@@ -231,6 +231,17 @@ func TestSoakAO(t *testing.T) {
 		float64(startDBBytes)/(1024*1024), float64(endDBBytes)/(1024*1024), float64(maxDBBytes)/(1024*1024),
 		maxGoroutines, idleCPUPct, postIdleCPUPct,
 	)
+
+	// Guard against unbounded heap, SQLite, or goroutine growth across the soak.
+	if endHeapMB > startHeapMB+256 {
+		t.Fatalf("heap grew unexpectedly: start=%.1fMB end=%.1fMB", startHeapMB, endHeapMB)
+	}
+	if startDBBytes > 0 && endDBBytes > startDBBytes*3+8*1024*1024 {
+		t.Fatalf("SQLite DB grew unexpectedly: start=%dB end=%dB", startDBBytes, endDBBytes)
+	}
+	if maxGoroutines > 200 {
+		t.Fatalf("goroutine count exceeded ceiling: max=%d", maxGoroutines)
+	}
 }
 
 func drainEvents(ch <-chan codemap.Event) {

@@ -19,6 +19,8 @@ const ov: CodemapOverview = {
 	goPackages: 291,
 	tsFiles: 1567,
 	goImports: 1574,
+	totalImports: 1574,
+	languageCounts: [],
 	routesCount: 672,
 	tablesCount: 97,
 	groupedByFolder: false,

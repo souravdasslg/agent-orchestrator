@@ -1,10 +1,12 @@
 // Fork addition (Map): single-symbol Focus canvas with callers, grouped calls,
 // source snippet, and store table writes (matching map-focus.html).
-import { ChevronRight, ExternalLink, Route as RouteIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronRight, ExternalLink, Route as RouteIcon } from "../app-icons";
 import type { CodemapNodeFocus, CodemapOverview } from "../../lib/map/map-client";
-import { formatRelativeAge, layerColor } from "../../lib/map/layout";
+import { layerColor } from "../../lib/map/layout";
+import { MapPanZoomCanvas } from "./MapPanZoomCanvas";
+import { MapStatusBar } from "./MapStatusBar";
 
 export interface MapFocusProps {
 	overview: CodemapOverview;
@@ -61,11 +63,6 @@ export function MapFocus({
 		return Array.from(map.values()).slice(0, 5);
 	}, [calls]);
 
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
-
 	// Compute caller card Y and callee group card Y for crisp Bézier lines.
 	const callerStartY = Math.max(120, 375 - (callers.length * 90) / 2);
 	let rightY = 70;
@@ -78,7 +75,25 @@ export function MapFocus({
 
 	return (
 		<>
-			<div className="map-canvas" data-testid="map-focus-canvas">
+			<MapPanZoomCanvas
+				testId="map-focus-canvas"
+				contentWidth={1080}
+				contentHeight={Math.max(852, rightY + 80)}
+				overlay={
+					<MapStatusBar
+						overview={overview}
+						legend={
+							<>
+								<span className="lg">
+									<i style={{ background: "var(--map-text-canvas-secondary)" }} />
+									{t("map.trace.legendCall")}
+								</span>
+								<span>{t("map.focus.escHint")}</span>
+							</>
+						}
+					/>
+				}
+			>
 				{/* Breadcrumb */}
 				<div
 					style={{
@@ -109,7 +124,7 @@ export function MapFocus({
 								onClick={() => onBackToGroup(node.groupId)}
 								style={{ background: "none", border: "none", color: "var(--map-text-canvas-secondary)", fontWeight: 500, cursor: "pointer", padding: 0 }}
 							>
-								{node.pkg.replace(/^internal\//, "") || node.groupId}
+								{(node.pkg ?? "").replace(/^internal\//, "") || node.groupId}
 							</button>
 						</>
 					) : null}
@@ -208,7 +223,7 @@ export function MapFocus({
 					}}
 				>
 					<div style={{ fontSize: 11, color: "var(--map-text-canvas-dim)" }}>
-						{node.pkg.replace(/^internal\//, "")} · {metaObj.symbolKind || node.kind}
+						{(node.pkg ?? "").replace(/^internal\//, "")} · {metaObj.symbolKind || node.kind}
 					</div>
 					<b style={{ fontSize: 16, color: "var(--map-text-canvas-primary)", letterSpacing: -0.2 }}>{node.name}</b>
 					{metaObj.signature ? (
@@ -264,35 +279,13 @@ export function MapFocus({
 									{item.name}
 								</span>
 								<code style={{ font: "500 10.5px/1.3 var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-canvas-dim)" }}>
-									{item.path.split("/").pop()}:{item.line}
+									{(item.path ?? "").split("/").pop()}:{item.line}
 								</code>
 							</button>
 						))}
 					</div>
 				))}
-
-				<footer className="map-status">
-					<span>
-						{t("map.overview.factsFrom")} <b>{branchRef}</b>
-					</span>
-					<span className="map-num">
-						<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-					</span>
-					<span className="map-num">
-						<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-					</span>
-					<span className="map-num">
-						<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-					</span>
-					<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-					<span className="map-sp" />
-					<span className="lg">
-						<i style={{ background: "var(--map-text-canvas-secondary)" }} />
-						{t("map.trace.legendCall")}
-					</span>
-					<span>{t("map.focus.escHint")}</span>
-				</footer>
-			</div>
+			</MapPanZoomCanvas>
 
 			{/* Right Inspector */}
 			<aside className="map-insp" data-testid="map-focus-inspector">

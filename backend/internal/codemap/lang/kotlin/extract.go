@@ -16,26 +16,23 @@ var parserPool = sync.Pool{New: func() any { return gotreesitter.NewParser(Langu
 
 // Resolver maps Kotlin package/symbol imports to repo-relative files via source-set folders.
 type Resolver struct {
-	knownFiles map[string]bool
-	pkgToDir   map[string]string   // "com.lantern.core" -> "src/main/kotlin/com/lantern/core"
-	pkgFiles   map[string][]string // "com.lantern.core" -> list of files in that package
-	symToFile  map[string]string   // "com.lantern.core.Beacon" -> file path
+	pkgToDir  map[string]string   // "com.lantern.core" -> "src/main/kotlin/com/lantern/core"
+	pkgFiles  map[string][]string // "com.lantern.core" -> list of files in that package
+	symToFile map[string]string   // "com.lantern.core.Beacon" -> file path
 }
 
 // NewResolver indexes Kotlin source-set folders from the repo's file list.
 func NewResolver(repoFiles []string) *Resolver {
 	r := &Resolver{
-		knownFiles: make(map[string]bool, len(repoFiles)),
-		pkgToDir:   map[string]string{},
-		pkgFiles:   map[string][]string{},
-		symToFile:  map[string]string{},
+		pkgToDir:  map[string]string{},
+		pkgFiles:  map[string][]string{},
+		symToFile: map[string]string{},
 	}
 	for _, f := range repoFiles {
 		slash := filepath.ToSlash(f)
 		if !strings.HasSuffix(slash, ".kt") && !strings.HasSuffix(slash, ".kts") {
 			continue
 		}
-		r.knownFiles[slash] = true
 		if pkg := inferPackageFromSourceSet(slash); pkg != "" {
 			dir := path.Dir(slash)
 			r.pkgToDir[pkg] = dir
@@ -107,7 +104,7 @@ func ExtractFile(relPath string, src []byte, resolver *Resolver) (registry.Extra
 		Path:     slashPath,
 		Language: "kotlin",
 		Package:  inferPackageFromSourceSet(slashPath),
-		Lines:    countLines(src),
+		Lines:    registry.CountLines(src),
 	}
 
 	p, _ := parserPool.Get().(*gotreesitter.Parser)
@@ -274,20 +271,4 @@ func hasKotlinImport(imports []registry.ExtractedImport, raw string, line int) b
 		}
 	}
 	return false
-}
-
-func countLines(src []byte) int {
-	if len(src) == 0 {
-		return 0
-	}
-	n := 0
-	for _, b := range src {
-		if b == '\n' {
-			n++
-		}
-	}
-	if src[len(src)-1] != '\n' {
-		n++
-	}
-	return n
 }

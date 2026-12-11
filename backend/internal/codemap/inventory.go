@@ -2,7 +2,6 @@
 package codemap
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,11 +24,12 @@ type GoModuleInfo struct {
 // InventoryEntry is one discovered source or data file in the checkout.
 type InventoryEntry struct {
 	Path     string // slash-separated repo-relative path
-	Language string // "go", "typescript", "tsx", "javascript", "swift", "kotlin", "sql", or unsupported label like "python"
+	Language string // "go", "typescript", "tsx", "javascript", "sql", registered language pack ID, or unsupported label
 	Hash     string
 	Lines    int
 	Parsed   bool // true for languages the map extracts; false for recognized-but-unparsed languages
 	IsTest   bool
+	Content  []byte // retained during full build for parsed non-test files (bounded) to avoid double disk I/O
 }
 
 // Inventory holds the scanned files and detected Go modules for a checkout.
@@ -96,6 +96,8 @@ func ScanInventory(ctx context.Context, root string) (*Inventory, error) {
 
 	inv := &Inventory{Root: absRoot}
 	seen := make(map[string]bool, len(relPaths))
+	const maxRetainedBytes = 64 * 1024 * 1024
+	retainedBytes := 0
 
 	for _, rel := range relPaths {
 		rel = filepath.ToSlash(strings.TrimPrefix(rel, "./"))
@@ -130,13 +132,20 @@ func ScanInventory(ctx context.Context, root string) (*Inventory, error) {
 			continue
 		}
 		sum := sha256.Sum256(data)
+		isTest := isTestFilePath(rel)
+		var content []byte
+		if parsed && !isTest && retainedBytes+len(data) <= maxRetainedBytes {
+			content = data
+			retainedBytes += len(data)
+		}
 		inv.Files = append(inv.Files, InventoryEntry{
 			Path:     rel,
 			Language: lang,
 			Hash:     hex.EncodeToString(sum[:16]),
-			Lines:    countLines(data),
+			Lines:    registry.CountLines(data),
 			Parsed:   parsed,
-			IsTest:   isTestFilePath(rel),
+			IsTest:   isTest,
+			Content:  content,
 		})
 	}
 
@@ -183,28 +192,23 @@ func classifyFileLanguage(rel string) (lang string, parsed, keep bool) {
 }
 
 func isTestFilePath(rel string) bool {
-	lower := strings.ToLower(rel)
-	if strings.HasSuffix(lower, "_test.go") {
+	lower := strings.ToLower(filepath.ToSlash(strings.TrimPrefix(rel, "./")))
+	for _, seg := range strings.Split(lower, "/") {
+		switch seg {
+		case "test", "tests", "__tests__", "__mocks__", "testdata", "integration_test", "widget_test", "test_driver", "androidtest", "e2e", "uitests":
+			return true
+		}
+	}
+	base := filepath.Base(lower)
+	if strings.HasSuffix(base, "_test.go") ||
+		strings.HasSuffix(base, "_test.py") ||
+		registry.HasLanguageTestSuffix(base) {
 		return true
 	}
-	if strings.Contains(lower, ".test.") || strings.Contains(lower, ".spec.") {
-		return true
-	}
-	if strings.Contains(lower, "/__tests__/") || strings.Contains(lower, "/testdata/") {
+	if strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") {
 		return true
 	}
 	return false
-}
-
-func countLines(data []byte) int {
-	if len(data) == 0 {
-		return 0
-	}
-	n := bytes.Count(data, []byte{'\n'})
-	if data[len(data)-1] != '\n' {
-		n++
-	}
-	return n
 }
 
 func parseGoModPath(path string) string {

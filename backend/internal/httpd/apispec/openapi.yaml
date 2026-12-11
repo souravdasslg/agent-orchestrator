@@ -28861,6 +28861,22 @@ components:
       - below
       - upwardEvidence
       type: object
+    CodemapLanguageCount:
+      properties:
+        files:
+          type: integer
+        imports:
+          type: integer
+        language:
+          type: string
+        packages:
+          type: integer
+      required:
+      - language
+      - files
+      - packages
+      - imports
+      type: object
     CodemapLayerDef:
       properties:
         color:
@@ -29041,6 +29057,10 @@ components:
           items:
             $ref: '#/components/schemas/CodemapOverviewGroup'
           type: array
+        languageCounts:
+          items:
+            $ref: '#/components/schemas/CodemapLanguageCount'
+          type: array
         layerRollups:
           items:
             $ref: '#/components/schemas/CodemapRollupRecord'
@@ -29073,6 +29093,8 @@ components:
           type: string
         tablesCount:
           type: integer
+        totalImports:
+          type: integer
         tsFiles:
           type: integer
         unreadFolders:
@@ -29089,6 +29111,8 @@ components:
       - goPackages
       - tsFiles
       - goImports
+      - totalImports
+      - languageCounts
       - routesCount
       - tablesCount
       - groupedByFolder

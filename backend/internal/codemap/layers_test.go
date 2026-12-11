@@ -121,3 +121,16 @@ func TestLargeRepoTriggersFolderGrouping(t *testing.T) {
 		t.Fatalf("expected GroupedByFolder=true for 405 packages, got %+v", summary)
 	}
 }
+
+func TestDefaultLayerRulesDoNotPutFeatureControllersInEntryPoints(t *testing.T) {
+	rules := DefaultLayerRules()
+	if layer, _, _ := MatchLayerRule("lib/features/feed/controllers", rules); layer == "entry" {
+		t.Fatalf("feature UI controllers should not map to entry, got %q", layer)
+	}
+	if layer, _, _ := MatchLayerRule("lib/features/feed", rules); layer != "renderer" {
+		t.Fatalf("expected lib/features/feed -> renderer, got %q", layer)
+	}
+	if layer, _, _ := MatchLayerRule("internal/httpd/controllers", rules); layer != "entry" {
+		t.Fatalf("expected internal/httpd/controllers -> entry, got %q", layer)
+	}
+}

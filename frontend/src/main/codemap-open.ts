@@ -111,8 +111,11 @@ function defaultReadFileHead(candidatePath: string): string | undefined {
 	}
 }
 
-function isInside(api: typeof path.posix | typeof path.win32, root: string, target: string): boolean {
-	const rel = api.relative(root, target);
+function isInside(api: typeof path.posix | typeof path.win32, root: string, target: string, caseInsensitive: boolean): boolean {
+	const normRoot = caseInsensitive ? api.normalize(root).toLowerCase() : api.normalize(root);
+	const normTarget = caseInsensitive ? api.normalize(target).toLowerCase() : api.normalize(target);
+	if (normTarget === normRoot) return true;
+	const rel = api.relative(normRoot, normTarget);
 	return rel !== "" && !rel.startsWith("..") && !api.isAbsolute(rel);
 }
 
@@ -132,7 +135,7 @@ export async function openCodemapFileInEditor(
 	const realTarget = await deps.realPath(candidate).catch(() => {
 		throw new AoError("CODEMAP_OPEN_NOT_FOUND", `Path no longer exists: ${rawFile}`);
 	});
-	if (realTarget !== realRoot && !isInside(api, realRoot, realTarget)) {
+	if (!isInside(api, realRoot, realTarget, deps.platform === "win32")) {
 		throw new AoError("CODEMAP_OPEN_OUTSIDE_CHECKOUT", "Path is outside the project checkout");
 	}
 

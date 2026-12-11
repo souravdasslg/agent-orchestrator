@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { computeHoloLayout, computeOverviewLayout, formatLineCount } from "./layout";
+import { computeHoloLayout, computeOverviewLayout, formatLineCount, selectDefaultGroup } from "./layout";
 
 const sampleLayers = [
 	{ id: "renderer", name: "Renderer", color: "#5cc8e8", order: 0 },
@@ -45,5 +45,71 @@ describe("map layout", () => {
 		expect(holo.plates).toHaveLength(4);
 		expect(holo.nodes).toHaveLength(4);
 		expect(holo.beams.some((b) => b.color === "#ff6b6b")).toBe(true);
+	});
+
+	it("deduplicates and caps SVG rollup edges on large repos without overflowing the stack", () => {
+		const manyGroups = Array.from({ length: 450 }, (_, i) => {
+			const layer = sampleLayers[i % sampleLayers.length]!.id;
+			return {
+				id: `mod-${layer}-${i}`,
+				label: `mod_${i}`,
+				layer,
+				lines: 500 + ((i * 37) % 15000),
+				files: 10,
+				packages: 4,
+				ruleGlob: `mod-${layer}-${i}/**`,
+				ruleOrigin: "default" as const,
+			};
+		});
+		const top = sampleLayers.flatMap((l) =>
+			manyGroups.filter((g) => g.layer === l.id).sort((a, b) => b.lines - a.lines).slice(0, 6),
+		);
+		const manyRollups = Array.from({ length: 5000 }, (_, i) => {
+			const a = top[i % top.length]!;
+			const b = top[(i * 7 + 1) % top.length]!;
+			return {
+				scope: "group",
+				fromId: a.id,
+				toId: b.id === a.id ? top[(i + 1) % top.length]!.id : b.id,
+				kind: "import",
+				count: 1 + (i % 25),
+				upward: i % 13 === 0,
+			};
+		});
+		const layout = computeOverviewLayout(sampleLayers, manyGroups, manyRollups, top[0]!.id);
+		expect(layout.edges.length).toBeGreaterThan(0);
+		expect(layout.edges.length).toBeLessThanOrEqual(160);
+	});
+
+	it("hides empty layer bands in 2D and 2.5D when groups are present", () => {
+		const sevenLayers = [
+			{ id: "renderer", name: "Renderer", color: "#5cc8e8", order: 0 },
+			{ id: "desktop", name: "Desktop", color: "#a993f5", order: 1 },
+			{ id: "entry", name: "Entry points", color: "#62cf9c", order: 2 },
+			{ id: "services", name: "Services", color: "#f08cb0", order: 3 },
+			{ id: "adapters", name: "Adapters", color: "#d9bb8c", order: 4 },
+			{ id: "storage", name: "Storage", color: "#8eabd2", order: 5 },
+			{ id: "core", name: "Core", color: "#c9ced6", order: 6 },
+		];
+		const mobileGroups = [
+			{ id: "lib/features", label: "features", layer: "renderer", lines: 8200, files: 34, packages: 5, ruleGlob: "**/features/**", ruleOrigin: "default" as const },
+			{ id: "lib/services", label: "services", layer: "services", lines: 3400, files: 12, packages: 2, ruleGlob: "**/services/**", ruleOrigin: "default" as const },
+			{ id: "lib/core", label: "core", layer: "core", lines: 1900, files: 9, packages: 2, ruleGlob: "**/core/**", ruleOrigin: "default" as const },
+		];
+		const ov = computeOverviewLayout(sevenLayers, mobileGroups, [], "lib/features");
+		expect(ov.bands.map((b) => b.layer.id)).toEqual(["renderer", "services", "core"]);
+		const holo = computeHoloLayout(sevenLayers, mobileGroups, [], "lib/features", 0);
+		expect(holo.plates.map((p) => p.layer.id)).toEqual(["renderer", "services", "core"]);
+	});
+
+	it("selects the largest visible group as default regardless of repo naming", () => {
+		expect(selectDefaultGroup([])).toBeNull();
+		expect(
+			selectDefaultGroup([
+				{ id: "lib/core", label: "core", layer: "core", lines: 1200, files: 5, packages: 1, ruleGlob: "lib/core/**", ruleOrigin: "default" },
+				{ id: "lib/features", label: "features", layer: "renderer", lines: 9800, files: 40, packages: 4, ruleGlob: "lib/features/**", ruleOrigin: "default" },
+				{ id: "lib/data", label: "data", layer: "storage", lines: 3400, files: 12, packages: 2, ruleGlob: "lib/data/**", ruleOrigin: "default" },
+			]),
+		).toBe("lib/features");
 	});
 });

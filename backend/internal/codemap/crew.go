@@ -64,14 +64,20 @@ func ComputeCrewOverlay(
 		return CrewOverlayResponse{}, apierr.NotFound("CODEMAP_CREW_JOB_NOT_FOUND", fmt.Sprintf("Crew job %q not found", jobID))
 	}
 
-	roster, _ := reader.CrewMembers(ctx, domain.ProjectID(projectID))
+	roster, err := reader.CrewMembers(ctx, domain.ProjectID(projectID))
+	if err != nil {
+		return CrewOverlayResponse{}, err
+	}
 	memberInfo := map[string]domain.CrewMember{}
 	for _, m := range roster {
 		memberInfo[m.ID] = m
 	}
 
 	// Build file -> group map from stored codemap files.
-	filesList, _ := st.ListFiles(ctx)
+	filesList, err := st.ListFiles(ctx)
+	if err != nil {
+		return CrewOverlayResponse{}, err
+	}
 	fileToGroup := make(map[string]string, len(filesList))
 	for _, f := range filesList {
 		fileToGroup[f.Path] = f.GroupID
@@ -138,7 +144,10 @@ func ComputeCrewOverlay(
 	}
 
 	// Build pen timeline from room handoff messages + job timestamps.
-	msgs, _ := reader.ListCrewMessagesAfter(ctx, job.ID, 0)
+	msgs, err := reader.ListCrewMessagesAfter(ctx, job.ID, 0)
+	if err != nil {
+		return CrewOverlayResponse{}, err
+	}
 	startTime := job.CreatedAt
 	if startTime.IsZero() && len(msgs) > 0 {
 		startTime = msgs[0].CreatedAt

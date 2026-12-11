@@ -1,10 +1,11 @@
 // Fork addition (Map): 2.5D stacked layer plate view matching map-holo.html.
 // Uses CSS/SVG 2.5D isometric projection with flat upright labels and glowing vertical beams.
-import { Square } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Square } from "../app-icons";
 import type { CodemapOverview } from "../../lib/map/map-client";
-import { computeHoloLayout, formatRelativeAge } from "../../lib/map/layout";
+import { computeHoloLayout, selectDefaultGroup } from "../../lib/map/layout";
+import { MapStatusBar } from "./MapStatusBar";
 
 const KEY_HINT_FLATTEN = "2";
 
@@ -18,42 +19,52 @@ export interface MapHoloProps {
 export function MapHolo({ overview, selectedGroupId, onSelectGroup, onFlatten }: MapHoloProps) {
 	const { t } = useTranslation();
 	const [yaw, setYaw] = useState(0);
-	const dragRef = useRef<{ startX: number; startYaw: number } | null>(null);
+	const [dragging, setDragging] = useState(false);
+	const dragRef = useRef<{ pointerId: number; startX: number; startYaw: number } | null>(null);
 
 	const layers = overview.layers ?? [];
 	const groups = overview.groups ?? [];
 	const rollups = overview.rollups ?? [];
-	const activeGroupId = selectedGroupId ?? groups.find((g) => g.id === "internal/service")?.id ?? groups[0]?.id ?? null;
+	const activeGroupId = selectedGroupId ?? selectDefaultGroup(groups);
 
 	const holo = useMemo(
 		() => computeHoloLayout(layers, groups, rollups, activeGroupId, yaw),
 		[layers, groups, rollups, activeGroupId, yaw],
 	);
 
-	const branchRef =
-		overview.branch && overview.commit
-			? `${overview.branch} · ${overview.commit}`
-			: overview.branch || overview.commit || "";
-
 	return (
 		<div
 			className="map-canvas"
 			data-testid="map-holo-canvas"
-			style={{ cursor: dragRef.current ? "grabbing" : "grab" }}
+			style={{ cursor: dragging ? "grabbing" : "grab" }}
 			onPointerDown={(e) => {
 				if ((e.target as HTMLElement).closest("button")) return;
-				dragRef.current = { startX: e.clientX, startYaw: yaw };
+				dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startYaw: yaw };
+				setDragging(true);
+				try {
+					e.currentTarget.setPointerCapture?.(e.pointerId);
+				} catch {
+					// Ignore synthetic events in unit tests.
+				}
 			}}
 			onPointerMove={(e) => {
-				if (!dragRef.current) return;
+				if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return;
 				const dx = e.clientX - dragRef.current.startX;
 				setYaw(Math.max(-24, Math.min(24, dragRef.current.startYaw + dx * 0.12)));
 			}}
-			onPointerUp={() => {
+			onPointerUp={(e) => {
+				if (!dragRef.current || dragRef.current.pointerId !== e.pointerId) return;
 				dragRef.current = null;
+				setDragging(false);
+				try {
+					e.currentTarget.releasePointerCapture?.(e.pointerId);
+				} catch {
+					// Ignore synthetic events.
+				}
 			}}
-			onPointerLeave={() => {
+			onPointerCancel={() => {
 				dragRef.current = null;
+				setDragging(false);
 			}}
 		>
 			<div style={{ position: "absolute", left: 16, top: 18, fontSize: 12.5, color: "var(--map-text-canvas-dim)" }}>
@@ -65,7 +76,7 @@ export function MapHolo({ overview, selectedGroupId, onSelectGroup, onFlatten }:
 					type="button"
 					className="map-btn"
 					data-testid="map-holo-flatten"
-					style={{ background: "rgba(160,190,220,0.08)" }}
+					style={{ background: "var(--map-bg-pill-subtle)" }}
 					onClick={onFlatten}
 				>
 					<Square size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -172,34 +183,25 @@ export function MapHolo({ overview, selectedGroupId, onSelectGroup, onFlatten }:
 					</div>
 				))}
 
-			<footer className="map-status">
-				<span>
-					{t("map.overview.factsFrom")} <b>{branchRef}</b>
-				</span>
-				<span className="map-num">
-					<b>{overview.goPackages.toLocaleString()}</b> {t("map.overview.goPackages")}
-				</span>
-				<span className="map-num">
-					<b>{overview.tsFiles.toLocaleString()}</b> {t("map.overview.tsFiles")}
-				</span>
-				<span className="map-num">
-					<b>{overview.goImports.toLocaleString()}</b> {t("map.overview.goImports")}
-				</span>
-				<span>{t("map.overview.refreshedAgo", { age: formatRelativeAge(overview.builtAt) })}</span>
-				<span className="map-sp" />
-				<span className="lg">
-					<i style={{ background: "var(--map-text-canvas-secondary)" }} />
-					{t("map.overview.legendImports")}
-				</span>
-				<span className="lg">
-					<i style={{ background: "repeating-linear-gradient(90deg, #62cf9c 0 4px, transparent 4px 7px)" }} />
-					{t("map.overview.legendHttp")}
-				</span>
-				<span className="lg">
-					<i style={{ background: "var(--map-upward)" }} />
-					{t("map.overview.legendUpward")}
-				</span>
-			</footer>
+			<MapStatusBar
+				overview={overview}
+				legend={
+					<>
+						<span className="lg">
+							<i style={{ background: "var(--map-text-canvas-secondary)" }} />
+							{t("map.overview.legendImports")}
+						</span>
+						<span className="lg">
+							<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-entry) 0 4px, transparent 4px 7px)" }} />
+							{t("map.overview.legendHttp")}
+						</span>
+						<span className="lg">
+							<i style={{ background: "var(--map-upward)" }} />
+							{t("map.overview.legendUpward")}
+						</span>
+					</>
+				}
+			/>
 		</div>
 	);
 }

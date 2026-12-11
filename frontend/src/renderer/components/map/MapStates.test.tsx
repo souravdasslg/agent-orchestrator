@@ -19,6 +19,8 @@ const baseOverview: CodemapOverview = {
 	goPackages: 291,
 	tsFiles: 1567,
 	goImports: 1574,
+	totalImports: 1574,
+	languageCounts: [],
 	routesCount: 672,
 	tablesCount: 97,
 	groupedByFolder: true,
@@ -66,7 +68,11 @@ describe("MapStates", () => {
 			/>,
 		);
 		expect(screen.getByTestId("map-state-refreshing")).toBeTruthy();
-		expect(screen.getByTestId("map-state-unread")).toBeTruthy();
+		const unread = screen.getByTestId("map-state-unread");
+		expect(unread).toBeTruthy();
+		// Unread folders sit inside a canvas layer band below the active layers, not floating bottom-right.
+		expect(unread.className).toContain("map-band");
+		expect(screen.getByTestId("map-pan-layer").contains(unread)).toBe(true);
 		expect(screen.getByTestId("map-state-grouped")).toBeTruthy();
 		expect(screen.getByText(".github/scripts")).toBeTruthy();
 	});
