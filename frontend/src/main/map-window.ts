@@ -1,7 +1,7 @@
-// Fork addition (Map). The Map window: one pop-out BrowserWindow at most,
-// copying Studio's exact window lifecycle, bounds restore, and IPC security model.
+// Fork addition (Map). Single pop-out Map window in Electron main,
+// built on the shared popout-window shell.
 
-import { BrowserWindow, shell, type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
+import { type BaseWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import {
 	MAP_CHANGED_CHANNEL,
@@ -21,15 +21,13 @@ import {
 	type MapOpenRoomRequest,
 	type MapWindowState,
 } from "../shared/map-window";
-import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
 import { openCodemapFileInEditor, type CodemapOpenDeps } from "./codemap-open";
-import { isAllowedAppExternalURL } from "./external-open";
-import { captureWindowState, readWindowState, resolveRestoredWindowState, writeWindowState, type DisplayWorkArea } from "./window-state";
+import { createPopOutWindowShell } from "./popout-window";
+import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1440;
 const DEFAULT_HEIGHT = 900;
 const MIN_SIZE = { minWidth: 800, minHeight: 500 };
-const SHOW_FALLBACK_MS = 2_500;
 const MAX_ID_LENGTH = 256;
 const MAX_PATH_LENGTH = 4096;
 
@@ -106,18 +104,32 @@ function parseOpenRoomRequest(value: unknown): MapOpenRoomRequest {
 
 export function registerMapWindow(deps: MapWindowDeps): MapWindowController {
 	const platform = deps.platform ?? process.platform;
-	let win: BrowserWindow | null = null;
-	let firstShow: (() => void) | null = null;
 	let current: MapWindowState = NO_MAP_WINDOW;
+
+	const popOutShell = createPopOutWindowShell({
+		title: "Map",
+		defaultWidth: DEFAULT_WIDTH,
+		defaultHeight: DEFAULT_HEIGHT,
+		minSize: MIN_SIZE,
+		mainClosedErrorCode: "MAP_WINDOW_MAIN_CLOSED",
+		mainClosedErrorMessage: "Map window: the main window is not open",
+		preload: deps.preload,
+		stateDir: deps.stateDir,
+		displays: deps.displays,
+		isDev: deps.isDev,
+		backgroundColor: deps.backgroundColor,
+		mainWindow: deps.mainWindow,
+		mainShell: deps.mainShell,
+		focusMainWindow: deps.focusMainWindow,
+		shells: deps.shells,
+		platform,
+		onClosed: () => setState(NO_MAP_WINDOW),
+	});
 
 	function setState(next: MapWindowState): void {
 		if (next.projectId === current.projectId && next.keepOnTop === current.keepOnTop) return;
 		current = next;
-		const targets = new Set<WebContents>(deps.shells());
-		if (win && !win.isDestroyed()) targets.add(win.webContents);
-		for (const contents of targets) {
-			if (!contents.isDestroyed()) contents.send(MAP_CHANGED_CHANNEL, current);
-		}
+		popOutShell.broadcast(MAP_CHANGED_CHANNEL, current);
 	}
 
 	function pageUrl(projectId: string): string {
@@ -126,141 +138,47 @@ export function registerMapWindow(deps: MapWindowDeps): MapWindowController {
 		return url.href;
 	}
 
-	function bringForward(target: BrowserWindow): void {
-		if (target.isMinimized()) target.restore();
-		if (firstShow) firstShow();
-		else target.show();
-		target.focus();
-	}
-
-	function open(projectId: string): void {
-		const main = deps.mainWindow();
-		if (!main || main.isDestroyed()) throw new AoError("MAP_WINDOW_MAIN_CLOSED", "Map window: the main window is not open");
-		const restored = resolveRestoredWindowState(readWindowState(deps.stateDir), deps.displays(), MIN_SIZE);
-		const opened = new BrowserWindow({
-			title: "Map",
-			width: restored?.bounds.width ?? DEFAULT_WIDTH,
-			height: restored?.bounds.height ?? DEFAULT_HEIGHT,
-			...(restored ? { x: restored.bounds.x, y: restored.bounds.y } : {}),
-			...MIN_SIZE,
-			backgroundColor: deps.backgroundColor,
-			show: false,
-			...(platform === "darwin"
-				? {
-						titleBarStyle: "hiddenInset" as const,
-						trafficLightPosition: { x: MAC_WINDOW_BUTTON_X, y: MAC_TRAFFIC_LIGHT_ROW_HEIGHT / 2 - MAC_WINDOW_BUTTON_RADIUS },
-					}
-				: { autoHideMenuBar: true }),
-			webPreferences: {
-				preload: deps.preload,
-				sandbox: true,
-				contextIsolation: true,
-				nodeIntegration: false,
-				webviewTag: false,
-				devTools: deps.isDev,
-			},
-		});
-		win = opened;
-		const contents = opened.webContents;
-		if (platform !== "darwin") opened.removeMenu();
-		opened.on("page-title-updated", (event) => event.preventDefault());
-
-		contents.setWindowOpenHandler(({ url }) => {
-			if (isAllowedAppExternalURL(url)) void shell.openExternal(url).catch(() => undefined);
-			return { action: "deny" };
-		});
-		contents.on("will-navigate", (event, url) => {
-			if (url !== contents.getURL()) event.preventDefault();
-		});
-		contents.on("will-prevent-unload", (event) => event.preventDefault());
-
-		let shown = false;
-		const show = () => {
-			if (shown || win !== opened) return;
-			shown = true;
-			clearTimeout(fallback);
-			if (firstShow === show) firstShow = null;
-			opened.show();
-			if (restored?.maximized) opened.maximize();
-			if (restored?.fullscreen) opened.setFullScreen(true);
-		};
-		firstShow = show;
-		const fallback = setTimeout(show, SHOW_FALLBACK_MS);
-		opened.once("ready-to-show", show);
-
-		const closeWithMain = () => {
-			if (!opened.isDestroyed()) opened.close();
-		};
-		main.once("closed", closeWithMain);
-
-		const release = () => {
-			if (win !== opened) return;
-			win = null;
-			firstShow = null;
-			clearTimeout(fallback);
-			main.removeListener("closed", closeWithMain);
-			setState(NO_MAP_WINDOW);
-		};
-		opened.on("close", () => {
-			if (win === opened) writeWindowState(deps.stateDir, captureWindowState(opened));
-			release();
-		});
-		opened.once("closed", release);
-
-		setState({ projectId, keepOnTop: false });
-		void contents.loadURL(pageUrl(projectId)).catch(() => undefined);
-	}
-
 	function popOut(projectId: string): void {
+		const win = popOutShell.window();
 		if (!win) {
-			open(projectId);
+			popOutShell.open(pageUrl(projectId));
+			setState({ projectId, keepOnTop: false });
 			return;
 		}
 		if (current.projectId !== projectId) {
 			void win.webContents.loadURL(pageUrl(projectId)).catch(() => undefined);
 			setState({ ...current, projectId });
 		}
-		bringForward(win);
+		popOutShell.bringForward();
 	}
 
 	function dockBack(): Promise<void> {
-		const closing = win;
 		const projectId = current.projectId;
-		if (!closing || projectId === null) return Promise.resolve();
-		return new Promise((resolve) => {
-			closing.once("closed", () => {
-				const mainShell = deps.mainShell();
-				if (mainShell && !mainShell.isDestroyed()) {
-					mainShell.send(MAP_DOCKED_BACK_CHANNEL, projectId);
-					deps.focusMainWindow();
-				}
-				resolve();
-			});
-			closing.close();
+		if (projectId === null) return Promise.resolve();
+		return popOutShell.closeAndNotifyMain(() => {
+			const mainShell = deps.mainShell();
+			if (mainShell && !mainShell.isDestroyed()) {
+				mainShell.send(MAP_DOCKED_BACK_CHANNEL, projectId);
+			}
 		});
 	}
 
 	function focus(): void {
-		if (win) bringForward(win);
+		popOutShell.bringForward();
 	}
 
 	function setKeepOnTop(on: boolean): void {
-		if (!win) return;
-		win.setAlwaysOnTop(on, "floating");
+		if (!popOutShell.setKeepOnTop(on)) return;
 		setState({ ...current, keepOnTop: on });
 	}
 
 	function openRoom(request: MapOpenRoomRequest): void {
-		const mainShell = deps.mainShell();
-		if (!mainShell || mainShell.isDestroyed()) return;
-		mainShell.send(MAP_SHOW_ROOM_CHANNEL, request);
-		deps.focusMainWindow();
+		popOutShell.sendToMainShell(MAP_SHOW_ROOM_CHANNEL, request);
 	}
 
 	function assertAllowedSender(event: IpcMainInvokeEvent): void {
 		const sender = event.sender;
-		if (deps.isTrustedShell(sender)) return;
-		if (win && !win.isDestroyed() && win.webContents === sender) return;
+		if (deps.isTrustedShell(sender) || popOutShell.isPopOutWebContents(sender)) return;
 		throw new AoError("MAP_WINDOW_UNTRUSTED_SENDER", "Map window: untrusted sender");
 	}
 
@@ -304,6 +222,6 @@ export function registerMapWindow(deps: MapWindowDeps): MapWindowController {
 		setKeepOnTop,
 		openRoom,
 		state: () => current,
-		isMapWebContents: (sender) => win !== null && !win.isDestroyed() && win.webContents === sender,
+		isMapWebContents: (sender) => popOutShell.isPopOutWebContents(sender),
 	};
 }

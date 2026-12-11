@@ -7553,5 +7553,18 @@
 	"map.states.notRead": "{{lang}} · {{count}}ファイル · 未解析",
 	"map.states.notReadNote": "サイズ付きのフォルダとして表示します。推測しないためインポート線は描画しません。",
 	"map.states.groupedTitle": "フォルダごとにグループ化。",
-	"map.states.groupedBody": "各ブロックはフォルダです。開くとパッケージが表示されます。線は内部のインポート数を合算しています。"
+	"map.states.groupedBody": "各ブロックはフォルダです。開くとパッケージが表示されます。線は内部のインポート数を合算しています。",
+	"map.overview.languageFiles": "{{lang}} ファイル",
+	"map.states.notReadHeading": "未読み取り",
+	"map.states.errorTitle": "マップでエラーが発生しました",
+	"map.states.resetView": "表示をリセット",
+	"map.zoom.in": "拡大",
+	"map.zoom.out": "縮小",
+	"map.zoom.reset": "表示をリセット",
+	"map.zoom.fit": "画面に合わせる",
+	"map.zoom.fitShort": "全体",
+	"common.cancel": "キャンセル",
+	"common.delete": "削除",
+	"common.remove": "削除",
+	"common.save": "保存"
 }

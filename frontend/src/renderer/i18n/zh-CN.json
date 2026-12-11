@@ -7535,5 +7535,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} 个文件 · 未解析",
 	"map.states.notReadNote": "以文件夹和大小展示。地图不做猜测，因此不绘制其导入线。",
 	"map.states.groupedTitle": "已按文件夹分组。",
-	"map.states.groupedBody": "每个块代表一个文件夹；打开可查看内部包。块间连线汇总了内部导入数。"
+	"map.states.groupedBody": "每个块代表一个文件夹；打开可查看内部包。块间连线汇总了内部导入数。",
+	"map.overview.languageFiles": "{{lang}} 文件",
+	"map.states.notReadHeading": "未读取",
+	"map.states.errorTitle": "地图发生错误",
+	"map.states.resetView": "重置视图",
+	"map.zoom.in": "放大",
+	"map.zoom.out": "缩小",
+	"map.zoom.reset": "重置视图",
+	"map.zoom.fit": "适应窗口",
+	"map.zoom.fitShort": "适应",
+	"common.cancel": "取消",
+	"common.delete": "删除",
+	"common.remove": "移除",
+	"common.save": "保存"
 }

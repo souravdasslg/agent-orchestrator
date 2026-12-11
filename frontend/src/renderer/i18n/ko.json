@@ -7553,5 +7553,18 @@
 	"map.states.notRead": "{{lang}} · 파일 {{count}}개 · 미분석",
 	"map.states.notReadNote": "크기와 함께 폴더로 표시됩니다. 추측하지 않기 위해 임포트 선은 그리지 않습니다.",
 	"map.states.groupedTitle": "폴더별 그룹화.",
-	"map.states.groupedBody": "각 블록은 폴더이며 열면 패키지가 보입니다. 선은 내부 임포트 수를 합산합니다."
+	"map.states.groupedBody": "각 블록은 폴더이며 열면 패키지가 보입니다. 선은 내부 임포트 수를 합산합니다.",
+	"map.overview.languageFiles": "{{lang}} 파일",
+	"map.states.notReadHeading": "읽지 않음",
+	"map.states.errorTitle": "맵에서 오류가 발생했습니다",
+	"map.states.resetView": "보기 재설정",
+	"map.zoom.in": "확대",
+	"map.zoom.out": "축소",
+	"map.zoom.reset": "보기 재설정",
+	"map.zoom.fit": "화면에 맞추기",
+	"map.zoom.fitShort": "맞춤",
+	"common.cancel": "취소",
+	"common.delete": "삭제",
+	"common.remove": "제거",
+	"common.save": "저장"
 }

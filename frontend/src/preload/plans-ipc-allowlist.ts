@@ -18,6 +18,7 @@ import {
 	type PlansNavTarget,
 	type PlansWindowState,
 } from "../shared/plans-window";
+import { createPopOutIpcGuard, subscribePopOutChannel } from "./popout-ipc";
 
 export interface PlansBridgeIpc {
 	invoke(channel: string, ...args: unknown[]): Promise<unknown>;
@@ -45,50 +46,25 @@ export const PLANS_POPOUT_LISTEN_ALLOWLIST = [
 	"daemon:status",
 ] as const;
 
-const ALLOWED_INVOKE_SET = new Set<string>(PLANS_POPOUT_INVOKE_ALLOWLIST);
-const ALLOWED_LISTEN_SET = new Set<string>(PLANS_POPOUT_LISTEN_ALLOWLIST);
-
 export function createPlansIpcGuard(ipc: PlansBridgeIpc): PlansBridgeIpc {
-	return {
-		invoke(channel: string, ...args: unknown[]) {
-			if (!ALLOWED_INVOKE_SET.has(channel)) {
-				return Promise.reject(new AoError("PLANS_POPOUT_IPC_DENIED", `Plans pop-out IPC invoke channel not allowed: ${channel}`));
-			}
-			return ipc.invoke(channel, ...args);
-		},
-		on(channel: string, listener: (event: IpcRendererEvent, ...args: unknown[]) => void) {
-			if (!ALLOWED_LISTEN_SET.has(channel)) {
-				throw new AoError("PLANS_POPOUT_IPC_DENIED", `Plans pop-out IPC listen channel not allowed: ${channel}`);
-			}
-			ipc.on(channel, listener);
-		},
-		removeListener(channel: string, listener: (event: IpcRendererEvent, ...args: unknown[]) => void) {
-			if (!ALLOWED_LISTEN_SET.has(channel)) {
-				throw new AoError("PLANS_POPOUT_IPC_DENIED", `Plans pop-out IPC listen channel not allowed: ${channel}`);
-			}
-			ipc.removeListener(channel, listener);
-		},
-	};
+	return createPopOutIpcGuard(ipc, {
+		invokeAllowlist: PLANS_POPOUT_INVOKE_ALLOWLIST,
+		listenAllowlist: PLANS_POPOUT_LISTEN_ALLOWLIST,
+		errorCode: "PLANS_POPOUT_IPC_DENIED",
+		label: "Plans pop-out",
+	});
 }
 
 export function createPlansBridge(ipc: PlansBridgeIpc): AoPlansBridge {
-	const subscribe = <T,>(channel: string, listener: (payload: T) => void): (() => void) => {
-		const handler = (_event: IpcRendererEvent, payload: unknown) => {
-			listener(payload as T);
-		};
-		ipc.on(channel, handler);
-		return () => ipc.removeListener(channel, handler);
-	};
-
 	return {
 		popOut: (planId?: string) => ipc.invoke(PLANS_POP_OUT_CHANNEL, planId ?? "") as Promise<void>,
 		dockBack: (planId?: string) => ipc.invoke(PLANS_DOCK_BACK_CHANNEL, planId ?? "") as Promise<void>,
 		setKeepOnTop: (on: boolean) => ipc.invoke(PLANS_SET_KEEP_ON_TOP_CHANNEL, on) as Promise<void>,
 		state: () => ipc.invoke(PLANS_STATE_CHANNEL) as Promise<PlansWindowState>,
-		onChange: (listener) => subscribe<PlansWindowState>(PLANS_CHANGED_CHANNEL, listener),
-		onDockedBack: (listener) => subscribe<string | null>(PLANS_DOCKED_BACK_CHANNEL, listener),
+		onChange: (listener) => subscribePopOutChannel<PlansWindowState>(ipc, PLANS_CHANGED_CHANNEL, listener),
+		onDockedBack: (listener) => subscribePopOutChannel<string | null>(ipc, PLANS_DOCKED_BACK_CHANNEL, listener),
 		openTarget: (target: PlansNavTarget) => ipc.invoke(PLANS_OPEN_TARGET_CHANNEL, target) as Promise<void>,
-		onShowTarget: (listener) => subscribe<PlansNavTarget>(PLANS_SHOW_TARGET_CHANNEL, listener),
+		onShowTarget: (listener) => subscribePopOutChannel<PlansNavTarget>(ipc, PLANS_SHOW_TARGET_CHANNEL, listener),
 	};
 }
 

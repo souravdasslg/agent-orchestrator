@@ -7781,5 +7781,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} fichiers · non lu",
 	"map.states.notReadNote": "Affiché comme dossier avec sa taille. Ses imports ne sont pas tracés pour ne jamais deviner.",
 	"map.states.groupedTitle": "Groupé par dossier.",
-	"map.states.groupedBody": "Chaque bloc est un dossier ; ouvrez-en un pour voir ses paquets. Les lignes additionnent les imports internes."
+	"map.states.groupedBody": "Chaque bloc est un dossier ; ouvrez-en un pour voir ses paquets. Les lignes additionnent les imports internes.",
+	"map.overview.languageFiles": "fichiers {{lang}}",
+	"map.states.notReadHeading": "Non lu",
+	"map.states.errorTitle": "La carte a rencontré une erreur",
+	"map.states.resetView": "Réinitialiser la vue",
+	"map.zoom.in": "Zoomer",
+	"map.zoom.out": "Dézoomer",
+	"map.zoom.reset": "Réinitialiser la vue",
+	"map.zoom.fit": "Ajuster à la vue",
+	"map.zoom.fitShort": "Ajuster",
+	"common.cancel": "Annuler",
+	"common.delete": "Supprimer",
+	"common.remove": "Retirer",
+	"common.save": "Enregistrer"
 }

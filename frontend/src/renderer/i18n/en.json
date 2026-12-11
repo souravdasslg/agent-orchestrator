@@ -7533,5 +7533,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} files · not read",
 	"map.states.notReadNote": "Shown as a folder with its size. Its imports aren't drawn, so the map never guesses.",
 	"map.states.groupedTitle": "Grouped by folder.",
-	"map.states.groupedBody": "Each block is a folder; open one to see its packages. Lines between blocks add up the imports inside."
+	"map.states.groupedBody": "Each block is a folder; open one to see its packages. Lines between blocks add up the imports inside.",
+	"map.overview.languageFiles": "{{lang}} files",
+	"map.states.notReadHeading": "Not read",
+	"map.states.errorTitle": "The map hit an error",
+	"map.states.resetView": "Reset view",
+	"map.zoom.in": "Zoom in",
+	"map.zoom.out": "Zoom out",
+	"map.zoom.reset": "Reset view",
+	"map.zoom.fit": "Fit to view",
+	"map.zoom.fitShort": "Fit",
+	"common.cancel": "Cancel",
+	"common.delete": "Delete",
+	"common.remove": "Remove",
+	"common.save": "Save"
 }

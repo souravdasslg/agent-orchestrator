@@ -7781,5 +7781,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} arquivos · não lido",
 	"map.states.notReadNote": "Mostrado como pasta com seu tamanho. As importações não são desenhadas para não adivinhar.",
 	"map.states.groupedTitle": "Agrupado por pasta.",
-	"map.states.groupedBody": "Cada bloco é uma pasta; abra uma para ver seus pacotes. As linhas somam as importações internas."
+	"map.states.groupedBody": "Cada bloco é uma pasta; abra uma para ver seus pacotes. As linhas somam as importações internas.",
+	"map.overview.languageFiles": "arquivos {{lang}}",
+	"map.states.notReadHeading": "Não lido",
+	"map.states.errorTitle": "O mapa encontrou um erro",
+	"map.states.resetView": "Redefinir visualização",
+	"map.zoom.in": "Aumentar zoom",
+	"map.zoom.out": "Diminuir zoom",
+	"map.zoom.reset": "Redefinir visualização",
+	"map.zoom.fit": "Ajustar à tela",
+	"map.zoom.fitShort": "Ajustar",
+	"common.cancel": "Cancelar",
+	"common.delete": "Excluir",
+	"common.remove": "Remover",
+	"common.save": "Salvar"
 }

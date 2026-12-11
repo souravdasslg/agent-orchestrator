@@ -8001,5 +8001,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} файлов · не прочитано",
 	"map.states.notReadNote": "Показано как папка с размером. Импорты не рисуются без точного разбора.",
 	"map.states.groupedTitle": "Сгруппировано по папкам.",
-	"map.states.groupedBody": "Каждый блок — папка; откройте её, чтобы увидеть пакеты. Линии суммируют внутренние импорты."
+	"map.states.groupedBody": "Каждый блок — папка; откройте её, чтобы увидеть пакеты. Линии суммируют внутренние импорты.",
+	"map.overview.languageFiles": "файлов {{lang}}",
+	"map.states.notReadHeading": "Не прочитано",
+	"map.states.errorTitle": "В карте произошла ошибка",
+	"map.states.resetView": "Сбросить вид",
+	"map.zoom.in": "Приблизить",
+	"map.zoom.out": "Отдалить",
+	"map.zoom.reset": "Сбросить вид",
+	"map.zoom.fit": "Поместить в окно",
+	"map.zoom.fitShort": "Вместить",
+	"common.cancel": "Отмена",
+	"common.delete": "Удалить",
+	"common.remove": "Убрать",
+	"common.save": "Сохранить"
 }

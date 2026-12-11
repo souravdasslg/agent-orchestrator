@@ -89,12 +89,15 @@ test("shell header aligns logo with menu icons, pins toggle 8px inside sidebar r
 		.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0))
 		.toBeGreaterThan(Math.round(sidebarBox1!.width) + 20);
 
-	const sidebarBox2 = await sidebar.boundingBox();
-	const toggleBox2 = await toggle.boundingBox();
-	expect(sidebarBox2 && toggleBox2).toBeTruthy();
-	const sidebarRight2 = sidebarBox2!.x + sidebarBox2!.width;
-	const toggleRight2 = toggleBox2!.x + toggleBox2!.width;
-	expect(Math.abs(sidebarRight2 - toggleRight2 - 8)).toBeLessThanOrEqual(1);
+	// Poll the toggle's right edge until the header layout finishes catching up to the resize.
+	await expect
+		.poll(async () => {
+			const sb = await sidebar.boundingBox();
+			const tb = await toggle.boundingBox();
+			if (!sb || !tb) return Number.POSITIVE_INFINITY;
+			return Math.abs(sb.x + sb.width - (tb.x + tb.width) - 8);
+		})
+		.toBeLessThanOrEqual(1);
 
 	// Narrow to the minimum sidebar width (200px) and verify brand and toggle never overlap.
 	await page.evaluate(() => {
@@ -106,12 +109,15 @@ test("shell header aligns logo with menu icons, pins toggle 8px inside sidebar r
 	});
 	await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0)).toBeLessThanOrEqual(205);
 
-	const narrowSidebar = await sidebar.boundingBox();
-	const narrowBrand = await brand.boundingBox();
-	const narrowToggle = await toggle.boundingBox();
-	expect(narrowSidebar && narrowBrand && narrowToggle).toBeTruthy();
-	expect(narrowBrand!.x + narrowBrand!.width).toBeLessThanOrEqual(narrowToggle!.x);
-	expect(Math.abs(narrowSidebar!.x + narrowSidebar!.width - (narrowToggle!.x + narrowToggle!.width) - 8)).toBeLessThanOrEqual(1);
+	await expect
+		.poll(async () => {
+			const sb = await sidebar.boundingBox();
+			const bb = await brand.boundingBox();
+			const tb = await toggle.boundingBox();
+			if (!sb || !bb || !tb) return false;
+			return bb.x + bb.width <= tb.x && Math.abs(sb.x + sb.width - (tb.x + tb.width) - 8) <= 1;
+		})
+		.toBe(true);
 });
 
 test("shell header places logo and toggle below macOS traffic lights aligned with menu icons", async ({ page }) => {

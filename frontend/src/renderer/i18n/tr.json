@@ -7533,5 +7533,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} dosya · okunmadı",
 	"map.states.notReadNote": "Boyutuyla klasör olarak gösterilir. Harita tahmin yürütmediği için içe aktarmalar çizilmez.",
 	"map.states.groupedTitle": "Klasöre göre gruplandı.",
-	"map.states.groupedBody": "Her blok bir klasördür; paketlerini görmek için açın. Çizgiler içerideki içe aktarmaları toplar."
+	"map.states.groupedBody": "Her blok bir klasördür; paketlerini görmek için açın. Çizgiler içerideki içe aktarmaları toplar.",
+	"map.overview.languageFiles": "{{lang}} dosyaları",
+	"map.states.notReadHeading": "Okunmadı",
+	"map.states.errorTitle": "Haritada bir hata oluştu",
+	"map.states.resetView": "Görünümü sıfırla",
+	"map.zoom.in": "Yakınlaştır",
+	"map.zoom.out": "Uzaklaştır",
+	"map.zoom.reset": "Görünümü sıfırla",
+	"map.zoom.fit": "Ekrana sığdır",
+	"map.zoom.fitShort": "Sığdır",
+	"common.cancel": "İptal",
+	"common.delete": "Sil",
+	"common.remove": "Kaldır",
+	"common.save": "Kaydet"
 }

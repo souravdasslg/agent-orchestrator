@@ -3102,7 +3102,7 @@
 	"crew.settings.newName": "Neues Mitglied",
 	"crew.settings.name": "Name",
 	"crew.settings.does": "Was es tut",
-	"crew.settings.callWhenPlaceholder": "figma.com, design, screen",
+	"crew.settings.callWhenPlaceholder": "figma.com, Design, Ansicht",
 	"crew.settings.instructions": "Anweisungen",
 	"crew.settings.writes": "Ändert Dateien",
 	"crew.settings.writesHint": "Wer Dateien ändert, ist der Reihe nach dran, einer nach dem anderen",
@@ -7553,5 +7553,18 @@
 	"map.states.notRead": "{{lang}} · {{count}} Dateien · nicht gelesen",
 	"map.states.notReadNote": "Als Ordner mit Größe gezeigt. Importe werden nicht gezeichnet, da die Karte nicht rät.",
 	"map.states.groupedTitle": "Nach Ordner gruppiert.",
-	"map.states.groupedBody": "Jeder Block ist ein Ordner; öffne ihn für die Pakete. Linien summieren die inneren Importe."
+	"map.states.groupedBody": "Jeder Block ist ein Ordner; öffne ihn für die Pakete. Linien summieren die inneren Importe.",
+	"map.overview.languageFiles": "{{lang}}-Dateien",
+	"map.states.notReadHeading": "Nicht gelesen",
+	"map.states.errorTitle": "Fehler in der Karte",
+	"map.states.resetView": "Ansicht zurücksetzen",
+	"map.zoom.in": "Vergrößern",
+	"map.zoom.out": "Verkleinern",
+	"map.zoom.reset": "Ansicht zurücksetzen",
+	"map.zoom.fit": "An Ansicht anpassen",
+	"map.zoom.fitShort": "Einpassen",
+	"common.cancel": "Abbrechen",
+	"common.delete": "Löschen",
+	"common.remove": "Entfernen",
+	"common.save": "Speichern"
 }
