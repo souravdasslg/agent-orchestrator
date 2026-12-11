@@ -22,7 +22,7 @@
 // else. The logo is bundled at build time and embedded as a data URL; system
 // fonts stand in for Geist.
 
-import logoSvg from "../../assets/ao-logo.svg?raw";
+import logoSvg from "../../assets/fork/logo.svg?raw";
 
 export type AuthCallbackProvider = "cloud" | "claude-code" | "github" | "agy";
 

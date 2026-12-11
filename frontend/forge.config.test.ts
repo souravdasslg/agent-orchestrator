@@ -114,18 +114,18 @@ describe("native runtime resources", () => {
 
 	it("bundles both menu bar wake icon resolutions", () => {
 		expect(extraResourcesForPlatform("darwin")).toEqual(expect.arrayContaining([
-			"assets/trayAwakeIconTemplate.png",
-			"assets/trayAwakeIconTemplate@2x.png",
+			"assets/fork/trayAwakeIconTemplate.png",
+			"assets/fork/trayAwakeIconTemplate@2x.png",
 		]));
 	});
 
 	it("ships the Liquid Glass icon catalog only on macOS and names it in Info.plist", () => {
-		expect(extraResourcesForPlatform("darwin")).toContain("assets/Assets.car");
-		expect(extraResourcesForPlatform("linux")).not.toContain("assets/Assets.car");
-		expect(extraResourcesForPlatform("win32")).not.toContain("assets/Assets.car");
+		expect(extraResourcesForPlatform("darwin")).toContain("assets/fork/Assets.car");
+		expect(extraResourcesForPlatform("linux")).not.toContain("assets/fork/Assets.car");
+		expect(extraResourcesForPlatform("win32")).not.toContain("assets/fork/Assets.car");
 		expect(config.packagerConfig?.extendInfo).toMatchObject({ CFBundleIconName: "AppIcon" });
 		// The .icns stays as CFBundleIconFile for macOS before 26.
-		expect(config.packagerConfig?.icon).toBe("assets/icon");
+		expect(config.packagerConfig?.icon).toBe("assets/fork/icon");
 	});
 
 	it("bundles the wake coordinator only on macOS", () => {

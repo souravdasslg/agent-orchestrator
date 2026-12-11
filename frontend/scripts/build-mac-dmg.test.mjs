@@ -41,7 +41,7 @@ describe("app icon", () => {
 	}
 
 	it("is the volume icon", () => {
-		expect(path.relative(path.dirname(BACKGROUND_IMAGE), VOLUME_ICON)).toBe(path.join("..", "icon.icns"));
+		expect(path.relative(path.dirname(BACKGROUND_IMAGE), VOLUME_ICON)).toBe(path.join("..", "fork", "icon.icns"));
 	});
 
 	it("encodes its 16 and 32px sizes in the types Finder decodes", () => {

@@ -60,7 +60,7 @@ export const DMG_LAYOUT = Object.freeze({
 export const BACKGROUND_IMAGE = path.join(frontendDir, "assets/dmg/background.png");
 // Becomes .VolumeIcon.icns: the mounted volume shows the app icon in the window
 // title bar, Finder's sidebar and on the desktop instead of a generic disk.
-export const VOLUME_ICON = path.join(frontendDir, "assets/icon.icns");
+export const VOLUME_ICON = path.join(frontendDir, "assets/fork/icon.icns");
 
 /**
  * electron-builder `dmg` options for the install window. Spread into the dmg

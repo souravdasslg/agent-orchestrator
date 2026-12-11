@@ -126,14 +126,14 @@ export function extraResourcesForPlatform(platform: NodeJS.Platform): string[] {
 		...(platform === "darwin" ? ["update-helper", "wake-helper", "dictation-helper", "cloudflared", "assets/mac/en.lproj"] : []),
 		// macOS 26+ Liquid Glass app icon (CFBundleIconName below), precompiled
 		// from assets/brand/AO.icon by scripts/generate-brand-assets.swift.
-		...(platform === "darwin" ? ["assets/Assets.car"] : []),
+		...(platform === "darwin" ? ["assets/fork/Assets.car"] : []),
 		...(platform === "darwin" || platform === "linux" ? ["tmux"] : []),
-		"assets/icon.png",
-		"assets/icon.ico",
-		"assets/trayIconTemplate.png",
-		"assets/trayIconTemplate@2x.png",
-		"assets/trayAwakeIconTemplate.png",
-		"assets/trayAwakeIconTemplate@2x.png",
+		"assets/fork/icon.png",
+		"assets/fork/icon.ico",
+		"assets/fork/trayIconTemplate.png",
+		"assets/fork/trayIconTemplate@2x.png",
+		"assets/fork/trayAwakeIconTemplate.png",
+		"assets/fork/trayAwakeIconTemplate@2x.png",
 		"assets/trayAwakeIcon.LICENSE",
 		"app-update.yml",
 	];
@@ -229,7 +229,7 @@ const config: ForgeConfig = {
 		// Keep the .icon bundle out of assets/: packager compiles an
 		// assets/icon.icon itself, which fails on macOS 15 build hosts. The
 		// precompiled Assets.car ships as an extra resource instead.
-		icon: "assets/icon",
+		icon: "assets/fork/icon",
 		extraResource: extraResourcesForPlatform(process.platform),
 		afterCopyExtraResources: [(buildPath, _version, platform, _arch, callback) => {
 			if (platform !== "darwin") return callback();
@@ -415,7 +415,7 @@ const config: ForgeConfig = {
 				// Match the packaged binary name so the Start menu shortcut targets
 				// the real "agent-orchestrator.exe" (not "Agent Orchestrator.exe").
 				executableName: EXECUTABLE_NAME,
-				icon: "assets/icon.ico",
+				icon: "assets/fork/icon.ico",
 				// Keep the installer filename unchanged. electron-builder names it
 				// after productName by default.
 				nsis: { artifactName: "Agent Orchestrator Setup ${version}.${ext}" },
@@ -446,7 +446,7 @@ const config: ForgeConfig = {
 				appId: "dev.agent-orchestrator.desktop",
 				productName: "Orchestrator",
 				appImage: { artifactName: "Agent Orchestrator-${version}.${ext}" },
-				icon: "assets/icon.png",
+				icon: "assets/fork/icon.png",
 				category: LINUX_DESKTOP_MAIN_CATEGORY,
 				protocols: [AUTH_PROTOCOL, SESSION_PROTOCOL],
 			},
@@ -460,7 +460,7 @@ const config: ForgeConfig = {
 					// looks for the package name and fails with "could not find
 					// the Electron app binary". (Both are "agent-orchestrator".)
 					bin: EXECUTABLE_NAME,
-					icon: "assets/icon.png",
+					icon: "assets/fork/icon.png",
 					categories: LINUX_DESKTOP_CATEGORIES,
 					maintainer: appPackage.author,
 					homepage: "https://github.com/aoagents/agent-orchestrator",
@@ -472,7 +472,7 @@ const config: ForgeConfig = {
 			name: "@electron-forge/maker-rpm",
 			config: {
 				options: {
-					icon: "assets/icon.png",
+					icon: "assets/fork/icon.png",
 					categories: LINUX_DESKTOP_CATEGORIES,
 					// rpmbuild rejects a spec with an empty License field.
 					license: "MIT",
