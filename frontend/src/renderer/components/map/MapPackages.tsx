@@ -337,7 +337,7 @@ export function MapPackages({
 								data-testid="map-focus-symbol-btn"
 								onClick={() => onFocusNode(fileList[0] ? `file:${fileList[0].path}` : activePkg.id)}
 							>
-								<Crosshair size={13} strokeWidth={2.4} aria-hidden="true" />
+								<Crosshair className="size-icon-sm" strokeWidth={2.4} aria-hidden="true" />
 								{t("map.actions.focusSymbol")}
 							</button>
 							<button

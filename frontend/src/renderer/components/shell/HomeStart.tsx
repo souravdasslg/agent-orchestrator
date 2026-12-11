@@ -77,7 +77,7 @@ function StartCard({ icon, label, onClick }: { icon: ReactNode; label: string; o
 		<button
 			type="button"
 			onClick={onClick}
-			className="shell-card flex h-[50px] w-full items-center gap-3 rounded-[10px] px-4 text-left text-[13.5px] font-medium text-foreground transition-none hover:bg-accent"
+			className="shell-card flex h-[50px] w-full items-center gap-3 rounded-lg px-4 text-left text-sm font-medium text-foreground transition-none hover:bg-accent"
 		>
 			<span aria-hidden="true" className="shrink-0 text-muted-foreground">
 				{icon}
@@ -288,7 +288,7 @@ function HomeStartContent() {
 			/>
 			{cloudEnabled ? (
 				<StartCard
-					icon={<Cloud className="size-4" />}
+					icon={<Cloud className="size-icon-md" />}
 					label={t("createProject.cloudTitle", "New cloud project")}
 					onClick={() => requestSource("cloud")}
 				/>
@@ -314,8 +314,8 @@ function HomeStartContent() {
 				<div className="w-full max-w-[560px] pb-16 pt-[220px]" data-testid="shell-home-first-run">
 					<div className="mb-[28px] flex flex-col items-center gap-[14px] text-center">
 						<AOMascot className="size-[56px]" />
-						<h1 className="text-[17px] font-semibold text-foreground">{t("home.getStarted", "Get started")}</h1>
-						<p className="text-[13px] font-[450] text-muted-foreground">
+						<h1 className="text-heading-sm font-semibold text-foreground">{t("home.getStarted", "Get started")}</h1>
+						<p className="text-control font-[450] text-muted-foreground">
 							{t("shell.home.firstRunSubtitle", "Add a project and your agents have something to build.")}
 						</p>
 					</div>
@@ -324,7 +324,7 @@ function HomeStartContent() {
 						<button
 							type="button"
 							onClick={() => void aoBridge.app.openExternal(GITHUB_REPOSITORY_URL)}
-							className="inline-flex items-center gap-[5px] border-b border-dashed border-transparent pb-px text-[12px] text-[var(--shell-faint)] hover:border-current hover:text-muted-foreground"
+							className="inline-flex items-center gap-[5px] border-b border-dashed border-transparent pb-px text-xs text-[var(--shell-faint)] hover:border-current hover:text-muted-foreground"
 						>
 							<ShellIcons.Star size={12} />
 							<span>{t("shell.home.starUsGitHub", "Star us on GitHub")}</span>
@@ -335,11 +335,11 @@ function HomeStartContent() {
 				<div className="w-full max-w-[680px] pb-16 pt-[64px]">
 					{needsYouItems.length > 0 ? (
 						<section id="home-needs-you" aria-labelledby="home-needs-you-heading" data-testid="shell-home-needs-you">
-							<h2 id="home-needs-you-heading" className="mx-0.5 mb-[10px] flex items-baseline gap-2 text-[15px] font-semibold text-foreground">
+							<h2 id="home-needs-you-heading" className="mx-0.5 mb-[10px] flex items-baseline gap-2 text-subtitle font-semibold text-foreground">
 								<span>{t("shell.home.needsYou", "Needs you")}</span>
-								<span className="shell-tabular text-[13px] font-medium text-[var(--shell-faint)]">{needsYouItems.length}</span>
+								<span className="shell-tabular text-control font-medium text-[var(--shell-faint)]">{needsYouItems.length}</span>
 							</h2>
-							<div className="shell-card mb-[28px] overflow-hidden rounded-[10px]">
+							<div className="shell-card mb-[28px] overflow-hidden rounded-lg">
 								{needsYouItems.map((item, idx) => {
 									const members = crewMembersByProject[item.projectId] ?? [];
 									const faceMembers = (item.memberIds ?? [])
@@ -363,7 +363,7 @@ function HomeStartContent() {
 												{item.group === "crew_plan" && faceMembers.length > 0 ? (
 													<CrewFaceStack members={faceMembers} max={2} />
 												) : item.group === "input" ? (
-													<span className="text-[16px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+													<span className="text-subtitle font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 												) : item.group === "attention" ? (
 													<ShellIcons.CircleAlert size={16} className="text-[var(--color-status-exited)]" />
 												) : (
@@ -371,19 +371,19 @@ function HomeStartContent() {
 												)}
 											</span>
 											<div className="min-w-0 flex-1">
-												<div className="truncate text-[13.5px] font-medium text-foreground">{item.title}</div>
-												<div className="mt-[4px] truncate text-[12px] font-[450] text-muted-foreground">
+												<div className="truncate text-sm font-medium text-foreground">{item.title}</div>
+												<div className="mt-[4px] truncate text-xs font-[450] text-muted-foreground">
 													{`${item.projectName} · ${reasonText(item.reasonKey)}`}
 												</div>
 											</div>
-											<span className="shell-tabular w-7 shrink-0 text-right text-[11.5px] text-[var(--shell-faint)]">
+											<span className="shell-tabular w-7 shrink-0 text-right text-xs text-[var(--shell-faint)]">
 												{item.timestamp ? formatTimeTerse(item.timestamp) : ""}
 											</span>
 											<button
 												type="button"
 												onClick={() => openNeedsYouItem(item)}
 												className={cn(
-													"flex h-[28px] shrink-0 items-center rounded-[7px] px-3 text-[12.5px] font-medium transition-none",
+													"flex h-[28px] shrink-0 items-center rounded-md px-3 text-control font-medium transition-none",
 													item.action === "review_plan" ? "shell-btn-accent" : "shell-btn-secondary",
 												)}
 											>
@@ -398,11 +398,11 @@ function HomeStartContent() {
 
 					{runningItems.length > 0 ? (
 						<section aria-labelledby="home-running-heading" data-testid="shell-home-running">
-							<h2 id="home-running-heading" className="mx-0.5 mb-[10px] flex items-baseline gap-2 text-[15px] font-semibold text-foreground">
+							<h2 id="home-running-heading" className="mx-0.5 mb-[10px] flex items-baseline gap-2 text-subtitle font-semibold text-foreground">
 								<span>{t("shell.home.running", "Running")}</span>
-								<span className="shell-tabular text-[13px] font-medium text-[var(--shell-faint)]">{runningItems.length}</span>
+								<span className="shell-tabular text-control font-medium text-[var(--shell-faint)]">{runningItems.length}</span>
 							</h2>
-							<div className="shell-card mb-[28px] overflow-hidden rounded-[10px]">
+							<div className="shell-card mb-[28px] overflow-hidden rounded-lg">
 								{runningItems.map((item, idx) => {
 									const members = crewMembersByProject[item.projectId] ?? [];
 									const faceMembers = (item.memberIds ?? [])
@@ -426,14 +426,14 @@ function HomeStartContent() {
 											)}
 										>
 											<span className="grid w-[18px] shrink-0 place-items-center text-[var(--color-status-working)]">
-												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[15px] animate-spin motion-reduce:animate-none" />
+												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-md animate-spin motion-reduce:animate-none" />
 											</span>
-											<span className="min-w-0 flex-1 truncate text-[13.5px]">
+											<span className="min-w-0 flex-1 truncate text-sm">
 												<span className="font-medium text-foreground">{item.title}</span>
-												<span className="ml-2 text-[12px] font-[450] text-muted-foreground">{source}</span>
+												<span className="ml-2 text-xs font-[450] text-muted-foreground">{source}</span>
 											</span>
 											{faceMembers.length > 0 ? <CrewFaceStack members={faceMembers} max={3} /> : null}
-											<span className="shell-tabular w-7 shrink-0 text-right text-[11.5px] text-[var(--shell-faint)]">
+											<span className="shell-tabular w-7 shrink-0 text-right text-xs text-[var(--shell-faint)]">
 												{item.timestamp ? formatTimeTerse(item.timestamp) : ""}
 											</span>
 										</button>
@@ -444,7 +444,7 @@ function HomeStartContent() {
 					) : null}
 
 					<section aria-labelledby="home-start-heading">
-						<h2 id="home-start-heading" className="mx-0.5 mb-[10px] text-[15px] font-semibold text-foreground">
+						<h2 id="home-start-heading" className="mx-0.5 mb-[10px] text-subtitle font-semibold text-foreground">
 							{t("shell.home.startSomething", "Start something")}
 						</h2>
 						{startGrid}
@@ -454,13 +454,13 @@ function HomeStartContent() {
 
 					<section aria-labelledby="home-recent-heading" data-testid="shell-home-recent">
 						<div className="mx-0.5 mb-[10px] flex items-baseline gap-2">
-							<h2 id="home-recent-heading" className="text-[15px] font-semibold text-foreground">
+							<h2 id="home-recent-heading" className="text-subtitle font-semibold text-foreground">
 								{t("shell.home.recentProjects", "Recent projects")}
 							</h2>
 							<button
 								type="button"
 								onClick={() => void aoBridge.app.openExternal(GITHUB_REPOSITORY_URL)}
-								className="ml-auto inline-flex items-center gap-[5px] border-b border-dashed border-transparent pb-px text-[12px] font-medium text-[var(--shell-faint)] hover:border-current hover:text-muted-foreground"
+								className="ml-auto inline-flex items-center gap-[5px] border-b border-dashed border-transparent pb-px text-xs font-medium text-[var(--shell-faint)] hover:border-current hover:text-muted-foreground"
 							>
 								<ShellIcons.Star size={12} />
 								<span>{t("home.starUs", "Star us")}</span>
@@ -476,7 +476,7 @@ function HomeStartContent() {
 										onClick={() => openProject(project.id)}
 										className={cn(
 											NAV_ROW_HIGHLIGHT_HOST_CLASS,
-											"relative flex h-[36px] w-full items-center gap-3 rounded-[8px] pl-[14px] pr-3 text-left text-[13px] font-medium text-foreground transition-none",
+											"relative flex h-[36px] w-full items-center gap-3 rounded-md pl-[14px] pr-3 text-left text-control font-medium text-foreground transition-none",
 										)}
 									>
 										<NavRowHighlight className="bg-[var(--shell-card)]" />
@@ -490,10 +490,10 @@ function HomeStartContent() {
 											/>
 										</span>
 										<span className="relative z-[1] shrink-0">{project.name}</span>
-										<span className="relative z-[1] min-w-0 truncate font-mono text-[11.5px] font-normal text-[var(--shell-faint)]">
+										<span className="relative z-[1] min-w-0 truncate font-mono text-xs font-normal text-[var(--shell-faint)]">
 											{abbreviatePath(project.path)}
 										</span>
-										<span className="shell-tabular relative z-[1] ml-auto shrink-0 text-[11.5px] text-[var(--shell-faint)]">
+										<span className="shell-tabular relative z-[1] ml-auto shrink-0 text-xs text-[var(--shell-faint)]">
 											{ts ? formatTimeTerse(ts) : ""}
 										</span>
 									</button>

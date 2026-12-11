@@ -21,10 +21,10 @@ export function PlanEmptyState({
 			<div className="grid place-items-center" style={{ color: "var(--plans-text-faint)" }}>
 				<ListChecks aria-hidden="true" size={28} strokeWidth={1.3} />
 			</div>
-			<div className="mt-3 text-[13.5px] font-medium" style={{ color: "var(--plans-text)" }}>
+			<div className="mt-3 text-sm font-medium" style={{ color: "var(--plans-text)" }}>
 				{t("plans.state.noPlanTitle")}
 			</div>
-			<div className="mt-1.5 text-[12.5px] font-[450] leading-[1.45]" style={{ color: "var(--plans-text-muted)" }}>
+			<div className="mt-1.5 text-control font-[450] leading-[1.45]" style={{ color: "var(--plans-text-muted)" }}>
 				{t("plans.state.noPlanBody", { agent })}
 			</div>
 			{plan.source === "session" && plan.projectId && plan.sessionId && onOpenSession ? (

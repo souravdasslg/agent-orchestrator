@@ -106,7 +106,7 @@ export function CrewJobHoverMenu({
 					aria-label={t("crew.sidebar.jobActions", { title: job.title, defaultValue: "Actions for {{title}}" })}
 					data-crew-job-menu-trigger={job.id}
 					onClick={(e) => e.stopPropagation()}
-					className="grid size-5 place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+					className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					<ShellIcons.EllipsisVertical size={13} aria-hidden="true" />
 				</button>
@@ -168,7 +168,7 @@ export function CrewJobRenameInput({
 					onCancel();
 				}
 			}}
-			className="h-[22px] min-w-0 flex-1 rounded-[5px] bg-[var(--color-bg-primary)] px-1.5 text-[12.5px] font-medium text-foreground ring-1 ring-ring outline-none"
+			className="h-[22px] min-w-0 flex-1 rounded-sm bg-[var(--color-bg-primary)] px-1.5 text-control font-medium text-foreground ring-1 ring-ring outline-none"
 		/>
 	);
 }

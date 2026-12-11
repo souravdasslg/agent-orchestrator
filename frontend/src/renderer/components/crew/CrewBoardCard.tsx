@@ -86,7 +86,7 @@ export function CrewBoardCard({ job, members, plan }: { job: CrewJob; members: r
 	return (
 		<div data-crew-board-card={job.id}>
 			<SessionCardView
-				branchIcon={<GitBranch aria-hidden="true" className="size-icon-2xs shrink-0" />}
+				branchIcon={<GitBranch aria-hidden="true" className="size-icon-glyph shrink-0" />}
 				externalLink={ProductExternalLink}
 				footer={plan ? <PlanCardGlance plan={plan} /> : undefined}
 				labels={{

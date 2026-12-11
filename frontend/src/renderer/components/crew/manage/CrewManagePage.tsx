@@ -64,15 +64,15 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 				<header className="flex items-center gap-[14px]">
 					<CrewFaceStack members={members} max={6} />
 					<div className="min-w-0 flex-1">
-						<h1 className="truncate text-[19px] font-semibold leading-tight tracking-[-0.2px] text-foreground">
+						<h1 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
 							{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
 						</h1>
-						<p className="mt-1 text-[12.5px] font-[450] text-muted-foreground">{subtitle}</p>
+						<p className="mt-1 text-control font-[450] text-muted-foreground">{subtitle}</p>
 					</div>
 					<button
 						type="button"
 						onClick={() => setCopyOpen(true)}
-						className="inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+						className="inline-flex h-[28px] shrink-0 items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 					>
 						<ShellIcons.Copy size={13} />
 						<span>{t("crew.manage.copyButton", "Copy from another project")}</span>
@@ -91,13 +91,13 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 								data-testid={`crew-manage-tab-${item.id}`}
 								onClick={() => setTab(item.id)}
 								className={cn(
-									"-mb-px flex h-[34px] items-center gap-1.5 border-b-2 text-[13px] transition-none",
+									"-mb-px flex h-[34px] items-center gap-1.5 border-b-2 text-control transition-none",
 									active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
 								)}
 							>
 								<span>{item.label}</span>
 								{item.count !== undefined ? (
-									<span className="shell-tabular text-[12px] text-[var(--shell-faint)]">{item.count}</span>
+									<span className="shell-tabular text-xs text-[var(--shell-faint)]">{item.count}</span>
 								) : null}
 							</button>
 						);

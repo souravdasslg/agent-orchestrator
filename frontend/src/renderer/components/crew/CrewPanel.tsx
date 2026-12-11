@@ -67,7 +67,7 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 					<button
 						type="button"
 						onClick={onOpenCrewPage}
-						className="text-[12px] text-[var(--shell-faint,var(--color-text-passive))] hover:text-foreground"
+						className="text-xs text-[var(--shell-faint,var(--color-text-passive))] hover:text-foreground"
 					>
 						{t("crew.panel.crewPage", "Crew page")}
 					</button>
@@ -82,10 +82,10 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 							<li key={member.id} className={cn("flex min-h-[44px] items-center gap-2.5 px-1 py-1.5", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
 								<CrewFace member={member} size="sm" />
 								<div className="min-w-0 flex-1">
-									<p className="truncate text-[13px] font-medium leading-snug text-foreground">{member.name}</p>
+									<p className="truncate text-control font-medium leading-snug text-foreground">{member.name}</p>
 									{doing ? (
-										<p className="flex items-center gap-1 truncate text-[12px] leading-snug text-muted-foreground">
-											{editing ? <Pencil className="size-3 shrink-0 text-[var(--color-status-in-review)]" aria-hidden="true" /> : null}
+										<p className="flex items-center gap-1 truncate text-xs leading-snug text-muted-foreground">
+											{editing ? <Pencil className="size-icon-xs shrink-0 text-[var(--color-status-in-review)]" aria-hidden="true" /> : null}
 											<span className="truncate">{doing}</span>
 										</p>
 									) : null}
@@ -101,14 +101,14 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 					<div className="flex flex-col gap-2">
 						{groupedTasks.map((group) => (
 							<div key={group.key}>
-								<p className="px-1 pb-0.5 text-[11.5px] text-[var(--shell-faint,var(--color-text-passive))]">{group.label}</p>
+								<p className="px-1 pb-0.5 text-xs text-[var(--shell-faint,var(--color-text-passive))]">{group.label}</p>
 								<ul className="flex flex-col divide-y divide-border">
 									{group.items.map((task) => {
 										const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
 										return (
 											<li key={task.id} className="flex min-h-[30px] items-center gap-2.5 px-1 py-1" data-crew-task={task.state}>
 												<CrewStateGlyph state={TASK_GLYPH[task.state]} />
-												<span className={cn("min-w-0 flex-1 truncate text-[12.5px]", task.state === "done" ? "text-[var(--shell-faint,var(--color-text-passive))] line-through" : "text-[var(--shell-row-text,var(--foreground))]")}>{task.title}</span>
+												<span className={cn("min-w-0 flex-1 truncate text-control", task.state === "done" ? "text-[var(--shell-faint,var(--color-text-passive))] line-through" : "text-[var(--shell-row-text,var(--foreground))]")}>{task.title}</span>
 												{owner ? <CrewFace member={owner} size="xs" /> : null}
 											</li>
 										);
@@ -121,7 +121,7 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 			</InspectorSection>
 			<InspectorSection title={t("crew.panel.branch")} surface={false}>
 				<p className="flex items-center gap-1.5 px-1 py-1 font-mono text-xs text-muted-foreground">
-					<GitBranch aria-hidden="true" className="size-3 shrink-0" />
+					<GitBranch aria-hidden="true" className="size-icon-xs shrink-0" />
 					<span className="truncate">{job.branch}</span>
 				</p>
 			</InspectorSection>

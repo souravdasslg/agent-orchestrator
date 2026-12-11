@@ -107,7 +107,8 @@ test("start a crew job with QA tapped and @Designer typed, navigate tree & membe
 	await page.keyboard.type("hey captain, dark mode for the editor @");
 	const suggestMenu = page.locator("[data-composer-suggest-menu]");
 	await expect(suggestMenu).toBeVisible();
-	await expect(suggestMenu).toContainText("Crew");
+	// The menu draws rows only (no section titles); crew members come first.
+	await expect(suggestMenu.getByRole("option").first()).toContainText("Captain");
 	await suggestMenu.getByRole("option", { name: /Designer/ }).click();
 	await expect(page.locator('[data-crew-strip-member="designer"]')).toHaveAttribute("data-crew-strip-state", "on");
 

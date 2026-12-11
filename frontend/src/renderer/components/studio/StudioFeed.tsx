@@ -78,7 +78,7 @@ export function StudioFeed({
 		<div
 			data-testid={items.length > 0 ? "studio-feed" : "studio-feed-empty"}
 			aria-live="polite"
-			className="flex h-[36px] shrink-0 items-center gap-[18px] overflow-x-auto border-t border-border bg-background px-3.5 text-[12px] text-muted-foreground whitespace-nowrap"
+			className="flex h-[36px] shrink-0 items-center gap-[18px] overflow-x-auto border-t border-border bg-background px-3.5 text-xs text-muted-foreground whitespace-nowrap"
 		>
 			{items.map((item) => {
 				const member = item.memberId ? byId.get(item.memberId) : undefined;
@@ -94,7 +94,7 @@ export function StudioFeed({
 									: { kind: "job", jobId: item.jobId },
 							)
 						}
-						className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] px-1 py-0.5 text-left hover:bg-[var(--color-interactive-hover)] hover:text-foreground"
+						className="inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-[var(--color-interactive-hover)] hover:text-foreground"
 					>
 						{member ? <CrewFace member={member} size="xs" /> : null}
 						{item.authorName ? <strong className="font-medium text-[var(--shell-row-text)]">{item.authorName}</strong> : null}

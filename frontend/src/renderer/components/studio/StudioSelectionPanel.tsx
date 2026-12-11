@@ -164,8 +164,8 @@ export function StudioSelectionPanel({
 			<div className="flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
 				<CrewFace member={member} size="md" />
 				<div className="min-w-0 flex-1">
-					<div className="truncate text-[15px] font-semibold text-foreground">{member.name}</div>
-					<div className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] font-[450] text-muted-foreground">
+					<div className="truncate text-subtitle font-semibold text-foreground">{member.name}</div>
+					<div className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
 						{holdsPen ? <ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" /> : null}
 						<span className={cn(holdsPen && "text-[var(--shell-row-text)]")}>{statusText}</span>
 						{job ? <span className="truncate">{`· ${job.title}`}</span> : null}
@@ -176,7 +176,7 @@ export function StudioSelectionPanel({
 					type="button"
 					aria-label={t("common.close", "Close")}
 					onClick={onClose}
-					className="grid size-6 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+					className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					<ShellIcons.X size={16} />
 				</button>
@@ -200,7 +200,7 @@ export function StudioSelectionPanel({
 						data-testid={`studio-member-tab-${id}`}
 						onClick={() => setTab(id)}
 						className={cn(
-							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] transition-none",
+							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
 							tab === id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
 						)}
 					>
@@ -220,20 +220,20 @@ export function StudioSelectionPanel({
 						<>
 							<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
 								{memberMessages.length === 0 ? (
-									<p className="text-[12.5px] text-[var(--shell-faint)]">
+									<p className="text-control text-[var(--shell-faint)]">
 										{t("studio.panel.noMessages", { name: member.name, defaultValue: "No messages from {{name}} yet." })}
 									</p>
 								) : (
 									memberMessages.map((msg) => (
 										<div key={msg.id} className="flex flex-col gap-1">
-											<span className="text-[11.5px] text-muted-foreground">
+											<span className="text-xs text-muted-foreground">
 												{msg.author.kind === "user"
 													? t("studio.you", "You")
 													: msg.author.kind === "member"
 														? byId.get(msg.author.memberId)?.name ?? msg.author.memberId
 														: t("crew.panel.title", "Crew")}
 											</span>
-											<p className="text-[13px] font-[450] leading-relaxed text-foreground">{msg.text}</p>
+											<p className="text-control font-[450] leading-relaxed text-foreground">{msg.text}</p>
 										</div>
 									))
 								)}
@@ -245,7 +245,7 @@ export function StudioSelectionPanel({
 										placeholder={t("studio.panel.replyTo", { name: member.name, defaultValue: "Reply to {{name}}…" })}
 										value={replyDraft}
 										onChange={(e) => setReplyDraft(e.target.value)}
-										className="shell-card h-9 w-full rounded-[9px] px-3 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--shell-faint)] focus:ring-1 focus:ring-foreground"
+										className="shell-card h-9 w-full rounded-lg px-3 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--shell-faint)] focus:ring-1 focus:ring-foreground"
 									/>
 								</form>
 							) : null}
@@ -281,7 +281,7 @@ export function StudioSelectionPanel({
 						/>
 					) : (
 						<div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
-							<div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+							<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
 								<ShellIcons.GitBranch size={12} className="text-[var(--shell-faint)]" />
 								<span className="font-mono text-[var(--shell-row-text)]">{job?.branch ?? "—"}</span>
 							</div>
@@ -289,14 +289,14 @@ export function StudioSelectionPanel({
 								<button
 									type="button"
 									onClick={() => onOpenInApp(member, seat?.sessionId, job?.id)}
-									className="inline-flex h-7 w-fit items-center gap-1.5 rounded-[7px] bg-[var(--shell-card)] px-2.5 text-[12px] text-muted-foreground hover:text-foreground"
+									className="inline-flex h-7 w-fit items-center gap-1.5 rounded-md bg-[var(--shell-card)] px-2.5 text-xs text-muted-foreground hover:text-foreground"
 								>
 									<ShellIcons.Globe size={13} />
 									<span>{t("studio.popout.browserMainWindow", "Browser opens in the main window")}</span>
 									<ShellIcons.SquareArrowOutUpRight size={11} />
 								</button>
 							) : null}
-							<p className="text-[12.5px] text-[var(--shell-faint)]">
+							<p className="text-control text-[var(--shell-faint)]">
 								{t("studio.panel.codeNoSession", "Diffs, files, and checks appear here once the member's session runs on the job checkout.")}
 							</p>
 						</div>
@@ -307,14 +307,14 @@ export function StudioSelectionPanel({
 			{tab === "room" ? (
 				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3" data-testid="studio-member-room">
 					{roomMessages.length === 0 ? (
-						<p className="text-[12.5px] text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
+						<p className="text-control text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
 					) : (
 						<div className="flex flex-col gap-3">
 							{roomMessages.map((msg) => {
 								const author = msg.author.kind === "member" ? byId.get(msg.author.memberId) : undefined;
 								return (
 									<div key={msg.id} className="flex flex-col gap-1">
-										<div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+										<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
 											{author ? <CrewFace member={author} size="xs" /> : null}
 											<span className="font-medium text-[var(--shell-row-text)]">
 												{msg.author.kind === "user"
@@ -322,7 +322,7 @@ export function StudioSelectionPanel({
 													: author?.name ?? t("crew.panel.title", "Crew")}
 											</span>
 										</div>
-										<p className="text-[13px] font-[450] leading-relaxed text-foreground">{msg.text}</p>
+										<p className="text-control font-[450] leading-relaxed text-foreground">{msg.text}</p>
 									</div>
 								);
 							})}

@@ -39,10 +39,10 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 			role="group"
 			aria-label={t("crew.plan.waitingForYes")}
 			data-testid="crew-plan-dock"
-			className="elicitation-dock animate-in fade-in-0 slide-in-from-bottom-1 duration-moderate mb-2 flex flex-col overflow-hidden rounded-[12px] bg-[var(--shell-card,var(--card))] shadow-[0_0_0_1px_var(--border)]"
+			className="elicitation-dock animate-in fade-in-0 slide-in-from-bottom-1 duration-moderate mb-2 flex flex-col overflow-hidden rounded-lg bg-[var(--shell-card,var(--card))] shadow-[0_0_0_1px_var(--border)]"
 		>
 			<div className="flex flex-col gap-2.5 px-4 py-3.5">
-				<div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+				<div className="flex items-center gap-2 text-xs text-muted-foreground">
 					{captain ? (
 						<CrewFace member={captain} size="xs" />
 					) : (
@@ -52,7 +52,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 					)}
 					<span className="truncate">{t("crew.plan.waiting", { name: captainName })}</span>
 				</div>
-				{job?.title ? <p className="text-[14.5px] font-semibold leading-snug text-foreground">{job.title}</p> : null}
+				{job?.title ? <p className="text-sm font-semibold leading-snug text-foreground">{job.title}</p> : null}
 				{steps.length > 0 ? (
 					<ol className="m-0 flex list-none flex-col p-0" data-testid="crew-plan-steps">
 						{steps.map((step, idx) => {
@@ -60,8 +60,8 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 							const owner = ownerId ? members?.find((m) => m.id === ownerId) : undefined;
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
-								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-[13px] font-[450] text-[var(--shell-row-text,var(--foreground))]">
-									<span className="shell-tabular w-4 shrink-0 text-right text-[12px] text-[var(--shell-faint,var(--color-text-passive))]">{idx + 1}</span>
+								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]">
+									<span className="shell-tabular w-4 shrink-0 text-right text-xs text-[var(--shell-faint,var(--color-text-passive))]">{idx + 1}</span>
 									{owner ? <CrewFace member={owner} size="xs" /> : null}
 									<span className="min-w-0 flex-1 truncate">{step}</span>
 								</li>
@@ -76,7 +76,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 						type="button"
 						aria-expanded={changing}
 						onClick={() => setChanging((open) => !open)}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium transition-none"
+						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium transition-none"
 					>
 						{t("crew.plan.change")}
 					</button>
@@ -84,7 +84,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 						type="button"
 						disabled={approving}
 						onClick={onApprove}
-						className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium transition-none disabled:opacity-50"
+						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium transition-none disabled:opacity-50"
 					>
 						{t("crew.plan.approve")}
 					</button>

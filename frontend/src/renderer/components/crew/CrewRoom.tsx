@@ -263,7 +263,7 @@ function useMessageDecorator(messages: readonly CrewRoomMessage[], members: read
 					<div className="mt-1 flex flex-col gap-1.5" data-crew-footer="">
 						{handoffTo ? (
 							<p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-crew-handoff={handoffTo.id}>
-								<ArrowRight aria-hidden="true" className="size-3" />
+								<ArrowRight aria-hidden="true" className="size-icon-xs" />
 								{t("crew.room.handedTo")}
 								<CrewFace member={handoffTo} size="xs" />
 								<span className="text-foreground">{handoffTo.name}</span>
@@ -271,7 +271,7 @@ function useMessageDecorator(messages: readonly CrewRoomMessage[], members: read
 						) : null}
 						{approval ? (
 							<p className="flex items-center gap-2 text-control text-muted-foreground" data-crew-approval="">
-								<Check aria-hidden="true" className="size-3 text-success" />
+								<Check aria-hidden="true" className="size-icon-xs text-success" />
 								{t("crew.room.approved")}
 								<CrewTime at={approval.createdAt} />
 							</p>

@@ -102,16 +102,16 @@ export function CrewMemberHeader({
 				<span data-crew-member-header-face="" className="inline-flex shrink-0">
 					<CrewFace member={member} size="sm" />
 				</span>
-				<span className="shrink-0 text-[14px] font-semibold leading-none text-foreground">
+				<span className="shrink-0 text-sm font-semibold leading-none text-foreground">
 					{member.name}
 				</span>
-				<span className="flex min-w-0 items-center gap-[6px] truncate text-[12.5px] font-[450] leading-none text-muted-foreground">
+				<span className="flex min-w-0 items-center gap-[6px] truncate text-control font-[450] leading-none text-muted-foreground">
 					{state === "editing" ? (
 						<ShellIcons.Pencil size={12} aria-hidden="true" className="shrink-0 text-[var(--color-status-in-review)]" />
 					) : state === "input" ? (
-						<span aria-hidden="true" className="shrink-0 text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+						<span aria-hidden="true" className="shrink-0 text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 					) : state === "working" ? (
-						<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+						<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 					) : state === "done" ? (
 						<ShellIcons.Check size={12} aria-hidden="true" className="shrink-0 text-muted-foreground" />
 					) : null}
@@ -124,7 +124,7 @@ export function CrewMemberHeader({
 					type="button"
 					onClick={openRoom}
 					data-crew-open-room-chip=""
-					className="inline-flex h-[24px] items-center gap-[6px] rounded-[6px] bg-[var(--crew-crumb-bg)] pl-[4px] pr-[8px] text-[12px] font-medium leading-none text-muted-foreground transition-colors hover:text-foreground"
+					className="inline-flex h-[24px] items-center gap-[6px] rounded-sm bg-[var(--crew-crumb-bg)] pl-[4px] pr-[8px] text-xs font-medium leading-none text-muted-foreground transition-colors hover:text-foreground"
 				>
 					{roomFaces.length > 0 ? (
 						<span className="crew-job-faces [&>span]:shadow-[0_0_0_1.5px_var(--crew-crumb-bg)]" aria-hidden="true">

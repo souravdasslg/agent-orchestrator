@@ -55,7 +55,7 @@ function SessionRowGlyph({ session, active }: { session: WorkspaceSession; activ
 		return (
 			<span
 				data-shell-status="input"
-				className="flex size-[14px] shrink-0 items-center justify-center text-[13px] font-bold leading-none text-[var(--color-status-in-review)]"
+				className="flex size-[14px] shrink-0 items-center justify-center text-control font-bold leading-none text-[var(--color-status-in-review)]"
 			>
 				?
 			</span>
@@ -141,7 +141,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 	const rowButton = (
 		<div
 			className={cn(
-				"group/sess relative mx-2 flex h-[28px] w-[calc(100%-16px)] items-center rounded-[7px]",
+				"group/sess relative mx-2 flex h-[28px] w-[calc(100%-16px)] items-center rounded-md",
 				active && "bg-[var(--color-interactive-active)]",
 			)}
 			data-session-row={session.id}
@@ -158,7 +158,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 				onClick={onSelect}
 				className={cn(
 					NAV_ROW_HIGHLIGHT_HOST_CLASS,
-					"relative flex h-full min-w-0 flex-1 items-center rounded-[7px] pr-2 text-left text-[12.5px] font-[450] leading-none transition-none select-none",
+					"relative flex h-full min-w-0 flex-1 items-center rounded-md pr-2 text-left text-control font-[450] leading-none transition-none select-none",
 					standalone ? "gap-[11px] pl-[11px]" : "gap-2 pl-[34px]",
 					active ? "text-foreground" : isUrgent ? "text-[var(--shell-row-text)]" : "text-muted-foreground",
 				)}
@@ -170,7 +170,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 				<span className="relative z-[1] min-w-0 flex-1 truncate">{session.title || session.id}</span>
 				<span
 					className={cn(
-						"shell-tabular relative z-[1] shrink-0 text-[11px] text-[var(--shell-faint)]",
+						"shell-tabular relative z-[1] shrink-0 text-caption text-[var(--shell-faint)]",
 						(onPinToggle || onArchive) && "group-hover/sess:hidden group-focus-within/sess:hidden",
 					)}
 				>
@@ -187,7 +187,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 								e.stopPropagation();
 								onPinToggle(session);
 							}}
-							className="grid size-5 place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+							className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Pin size={12} />
 						</button>
@@ -200,7 +200,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 								e.stopPropagation();
 								onArchive(session);
 							}}
-							className="grid size-5 place-items-center rounded-[5px] text-muted-foreground hover:bg-accent hover:text-foreground"
+							className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Archive size={12} />
 						</button>
@@ -268,7 +268,7 @@ export function StandaloneSessionsSection({
 
 	return (
 		<section aria-label={t("shell.sessions.title", "Sessions")} className="mt-[14px]" data-testid="shell-sessions-section">
-			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-[12px] font-medium text-muted-foreground">
+			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-xs font-medium text-muted-foreground">
 				<span>{t("shell.sessions.title", "Sessions")}</span>
 				<Tooltip>
 					<TooltipTrigger asChild>
@@ -276,7 +276,7 @@ export function StandaloneSessionsSection({
 							type="button"
 							aria-label={t("shell.sessions.new", "New session")}
 							onClick={() => requestNewTask(STANDALONE_WORKSPACE_ID)}
-							className="grid size-5 place-items-center rounded-[5px] text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
+							className="grid size-5 place-items-center rounded-sm text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Plus size={14} />
 						</button>
@@ -299,7 +299,7 @@ export function StandaloneSessionsSection({
 				<button
 					type="button"
 					onClick={() => setExpanded(true)}
-					className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[36px] text-left text-[12.5px] font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
+					className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[36px] text-left text-control font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
 				>
 					{t("shell.showMoreCount", { count: hiddenCount, defaultValue: "Show {{count}} more" })}
 				</button>
@@ -308,10 +308,10 @@ export function StandaloneSessionsSection({
 				<button
 					type="button"
 					onClick={onOpenArchive}
-					className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center justify-between rounded-[7px] pl-[11px] pr-2 text-[12.5px] text-[var(--shell-faint)] hover:bg-[var(--color-interactive-hover)] hover:text-muted-foreground"
+					className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center justify-between rounded-md pl-[11px] pr-2 text-control text-[var(--shell-faint)] hover:bg-[var(--color-interactive-hover)] hover:text-muted-foreground"
 				>
 					<span>{t("shell.archivedSessions", "Archived sessions")}</span>
-					<span className="shell-tabular text-[11px]">{archivedCount}</span>
+					<span className="shell-tabular text-caption">{archivedCount}</span>
 				</button>
 			) : null}
 		</section>

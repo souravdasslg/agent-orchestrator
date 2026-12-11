@@ -14,7 +14,7 @@ export function CrewStateGlyph({ state }: { state: CrewSeatState }) {
 			{state === "working" ? <SessionActivityGlyph state="working" aria-hidden="true" /> : null}
 			{state === "waiting" ? <SessionMarkerIcon marker="input" aria-hidden="true" /> : null}
 			{state === "failed" ? <SessionMarkerIcon marker="attention" aria-hidden="true" /> : null}
-			{state === "done" ? <Check aria-hidden="true" className="size-3 text-muted-foreground" /> : null}
+			{state === "done" ? <Check aria-hidden="true" className="size-icon-xs text-muted-foreground" /> : null}
 			{state === "idle" ? <SessionActivityGlyph state="read" aria-hidden="true" /> : null}
 		</span>
 	);

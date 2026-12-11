@@ -1164,13 +1164,14 @@ export const ChatComposer = memo(function ChatComposer({
 		}
 		// A bare `@` is the tree; typing more searches files, sessions and the rest at once.
 		if (currentTrigger.query === "") {
-			return mentionTree(
+			const crewRows = levelFor(currentTrigger).length === 0 ? (mentionSource?.customSuggestions?.("") ?? []) : []; // Fork addition (Crew)
+			return [...crewRows, ...mentionTree(
 				{
 					filePaths,
 					sessions: references?.sessions ?? [],
 					pullRequests: references?.pullRequests ?? [],
 					artifacts: artifactCandidates,
-					people: mentionsOffered
+					people: mentionsOffered && !crewRows.length // Fork addition (Crew): crew rows stand in for People
 						? peopleRows(mentionSuggestions(mentionCandidates, "", mentionSelf, {
 							inSession: t("mention.section.inSession"),
 							teams: t("mention.section.teams"),
@@ -1190,7 +1191,7 @@ export const ChatComposer = memo(function ChatComposer({
 					sessionCount: (count) => t("composerMenu.sessionCount", { count }),
 					artifactCount: (count) => t("composerMenu.artifactCount", { count }),
 				},
-			);
+			)];
 		}
 		// A menu keeps the changed files it opened with: a list that arrives while
 		// it is open must not reorder the rows under the highlight.

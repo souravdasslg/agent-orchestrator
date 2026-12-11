@@ -79,7 +79,7 @@ export function CrewFaceStack({ members, max = 3, ringClassName = "ring-backgrou
 	return (
 		<span className="inline-flex shrink-0 items-center -space-x-1" aria-hidden="true">
 			{members.slice(0, max).map((member) => (
-				<span key={member.name} className={cn("inline-flex rounded-[6px] ring-2", ringClassName)}>
+				<span key={member.name} className={cn("inline-flex rounded-sm ring-2", ringClassName)}>
 					<CrewFace member={member} size="xs" />
 				</span>
 			))}

@@ -151,7 +151,7 @@ export function StudioCommandCard({
 					data-studio-cmd={item.id}
 					onClick={item.onClick}
 					className={cn(
-						"flex h-8 items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] font-medium transition-none disabled:opacity-50",
+						"flex h-8 items-center gap-2 rounded-md px-2.5 text-control font-medium transition-none disabled:opacity-50",
 						item.accent
 							? "shell-btn-accent"
 							: item.danger
@@ -164,7 +164,7 @@ export function StudioCommandCard({
 					</span>
 					<span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
 					{item.hotkey ? (
-						<span className={cn("text-[11px]", item.accent ? "text-white/75" : "text-[var(--shell-faint)]")}>
+						<span className={cn("text-caption", item.accent ? "text-white/75" : "text-[var(--shell-faint)]")}>
 							{item.hotkey}
 						</span>
 					) : null}

@@ -29,10 +29,11 @@ vi.mock("electron", () => ({
 
 await import("./studio-bridge");
 
+// Read once, right after the import: the runner may clear mock calls between tests.
+const exposed = electron.exposeInMainWorld.mock.calls.find(([key]) => key === "aoStudio")?.[1] as AoStudioBridge | undefined;
 const bridge = (): AoStudioBridge => {
-	const call = electron.exposeInMainWorld.mock.calls.find(([key]) => key === "aoStudio");
-	if (!call) throw new Error("window.aoStudio was not exposed");
-	return call[1] as AoStudioBridge;
+	if (!exposed) throw new Error("window.aoStudio was not exposed");
+	return exposed;
 };
 
 describe("window.aoStudio", () => {

@@ -388,7 +388,7 @@ export function StudioScreen({
 						style={noDragStyle}
 						data-testid="studio-needs-you-pill"
 						onClick={cycleNeedsYou}
-						className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[rgba(245,158,11,0.12)] px-2.5 text-[13px] font-medium text-[var(--color-status-in-review)] hover:bg-[rgba(245,158,11,0.2)]"
+						className="inline-flex h-[30px] items-center gap-1.5 rounded-md bg-[rgba(245,158,11,0.12)] px-2.5 text-control font-medium text-[var(--color-status-in-review)] hover:bg-[rgba(245,158,11,0.2)]"
 					>
 						<span className="font-bold">?</span>
 						<span>{t("studio.needsYouPill", { count: needsYouItems.length, defaultValue: "Needs you {{count}}" })}</span>
@@ -400,7 +400,7 @@ export function StudioScreen({
 
 				<div className="workspace-topbar-actions flex shrink-0 items-center gap-1.5" style={noDragStyle}>
 					<Button type="button" size="sm" variant="quiet" onClick={() => onOpenRoom(selectedJob?.id ?? job?.id)}>
-						<MessagesSquare className="size-3.5 text-muted-foreground" aria-hidden="true" />
+						<MessagesSquare className="size-icon-sm text-muted-foreground" aria-hidden="true" />
 						<span>{t("studio.openRoom")}</span>
 					</Button>
 					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} /> : <StudioWindowActions />}
@@ -626,10 +626,10 @@ function ProjectSwitcher({ projectId, members, onSwitch }: { projectId: string; 
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
-				<Button type="button" size="sm" variant="secondary" className="pointer-events-auto h-[30px] gap-2 rounded-[8px]" style={noDragStyle} aria-label={t("studio.switchProject", { name })}>
+				<Button type="button" size="sm" variant="secondary" className="pointer-events-auto h-[30px] gap-2 rounded-md" style={noDragStyle} aria-label={t("studio.switchProject", { name })}>
 					<CrewFaceStack members={members} max={3} />
 					<span className="max-w-64 truncate font-medium">{name}</span>
-					<ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+					<ChevronDown className="size-icon-sm text-muted-foreground" aria-hidden="true" />
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="start">
@@ -676,7 +676,7 @@ function RoomComposer({
 			<Input
 				ref={inputRef}
 				aria-label={placeholder}
-				className="h-[34px] flex-1 rounded-[9px]"
+				className="h-[34px] flex-1 rounded-lg"
 				onChange={(event) => setText(event.target.value)}
 				placeholder={placeholder}
 				value={text}

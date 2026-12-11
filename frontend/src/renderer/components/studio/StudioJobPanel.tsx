@@ -92,12 +92,12 @@ export function StudioJobPanel({
 			)}
 		>
 			<div className="flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
-				<span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-[var(--shell-card)] text-[var(--shell-row-text)]">
+				<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--shell-card)] text-[var(--shell-row-text)]">
 					<ShellIcons.MessagesSquare size={18} />
 				</span>
 				<div className="min-w-0 flex-1">
-					<div className="truncate text-[15px] font-semibold text-foreground">{job.title}</div>
-					<div className="mt-0.5 flex items-center gap-1.5 truncate text-[12px] font-[450] text-muted-foreground">
+					<div className="truncate text-subtitle font-semibold text-foreground">{job.title}</div>
+					<div className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
 						{job.phase === "running" ? (
 							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 						) : null}
@@ -117,7 +117,7 @@ export function StudioJobPanel({
 					type="button"
 					aria-label={t("common.close", "Close")}
 					onClick={onClose}
-					className="grid size-6 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+					className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 				>
 					<ShellIcons.X size={16} />
 				</button>
@@ -128,11 +128,11 @@ export function StudioJobPanel({
 				<button
 					type="button"
 					onClick={() => onOpenRoom(job.id)}
-					className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--shell-card)] px-2.5 text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
+					className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
 				>
 					<ShellIcons.MessagesSquare size={14} className="shrink-0 text-muted-foreground" />
 					<span className="min-w-0 flex-1 truncate text-left">{t("studio.openRoom", "Open the room")}</span>
-					<span className="text-[11px] text-[var(--shell-faint)]">R</span>
+					<span className="text-caption text-[var(--shell-faint)]">R</span>
 				</button>
 
 				{open && callableMembers.length > 0 ? (
@@ -141,11 +141,11 @@ export function StudioJobPanel({
 							<button
 								type="button"
 								disabled={callMember.isPending}
-								className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--shell-card)] px-2.5 text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground disabled:opacity-50"
+								className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground disabled:opacity-50"
 							>
 								<ShellIcons.AtSign size={14} className="shrink-0 text-muted-foreground" />
 								<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.callMember", "Call a member")}</span>
-								<span className="text-[11px] text-[var(--shell-faint)]">C</span>
+								<span className="text-caption text-[var(--shell-faint)]">C</span>
 							</button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
@@ -167,11 +167,11 @@ export function StudioJobPanel({
 					<button
 						type="button"
 						onClick={() => void aoBridge.app.openExternal(job.prUrl!)}
-						className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--shell-card)] px-2.5 text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
+						className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
 					>
 						<ShellIcons.GitPullRequest size={14} className="shrink-0 text-muted-foreground" />
 						<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.openPR", "Open PR")}</span>
-						<span className="text-[11px] text-[var(--shell-faint)]">G</span>
+						<span className="text-caption text-[var(--shell-faint)]">G</span>
 					</button>
 				) : null}
 
@@ -180,7 +180,7 @@ export function StudioJobPanel({
 						type="button"
 						disabled={cancelJob.isPending}
 						onClick={() => setConfirmCancel(true)}
-						className="flex h-8 items-center gap-2 rounded-[8px] bg-[var(--shell-card)] px-2.5 text-[12.5px] font-medium text-destructive shadow-[inset_0_0_0_1px_var(--border)] hover:bg-destructive/15 disabled:opacity-50"
+						className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-destructive shadow-[inset_0_0_0_1px_var(--border)] hover:bg-destructive/15 disabled:opacity-50"
 					>
 						<ShellIcons.CircleX size={14} className="shrink-0 text-destructive" />
 						<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.cancel", "Cancel job")}</span>
@@ -204,7 +204,7 @@ export function StudioJobPanel({
 						data-testid={`studio-job-tab-${id}`}
 						onClick={() => setTab(id)}
 						className={cn(
-							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-[12.5px] transition-none",
+							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
 							tab === id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
 						)}
 					>
@@ -222,7 +222,7 @@ export function StudioJobPanel({
 								<span
 									key={tk.id}
 									className={cn(
-										"h-1 flex-1 rounded-[2px]",
+										"h-1 flex-1 rounded-xs",
 										tk.state === "done"
 											? "bg-muted-foreground"
 											: tk.state === "in_progress"
@@ -252,7 +252,7 @@ export function StudioJobPanel({
 									};
 								})
 						).map((row) => (
-							<div key={row.id} className="flex min-h-[30px] items-center gap-2.5 text-[12.5px]">
+							<div key={row.id} className="flex min-h-[30px] items-center gap-2.5 text-control">
 								{row.owner ? <CrewFace member={row.owner} size="xs" /> : null}
 								<span
 									className={cn(
@@ -275,12 +275,12 @@ export function StudioJobPanel({
 
 					{penHolder ? (
 						<div className="mt-1 flex flex-col gap-1">
-							<span className="text-[12px] text-muted-foreground">{t("studio.job.pen", "Pen")}</span>
-							<div className="flex h-[30px] items-center gap-2.5 text-[12.5px]">
+							<span className="text-xs text-muted-foreground">{t("studio.job.pen", "Pen")}</span>
+							<div className="flex h-[30px] items-center gap-2.5 text-control">
 								<CrewFace member={penHolder} size="xs" />
 								<span className="flex-1 text-[var(--shell-row-text)]">{penHolder.name}</span>
 								{nextWriter ? (
-									<span className="text-[12px] text-[var(--shell-faint)]">
+									<span className="text-xs text-[var(--shell-faint)]">
 										{t("studio.job.nextWriter", { name: nextWriter.name, defaultValue: "{{name}} next" })}
 									</span>
 								) : null}
@@ -289,8 +289,8 @@ export function StudioJobPanel({
 					) : null}
 
 					<div className="mt-1 flex flex-col gap-1">
-						<span className="text-[12px] text-muted-foreground">{t("crew.panel.branch", "Branch")}</span>
-						<div className="flex h-[30px] items-center gap-2 text-[12px]">
+						<span className="text-xs text-muted-foreground">{t("crew.panel.branch", "Branch")}</span>
+						<div className="flex h-[30px] items-center gap-2 text-xs">
 							<ShellIcons.GitBranch size={13} className="shrink-0 text-[var(--shell-faint)]" />
 							<span className="min-w-0 flex-1 truncate font-mono text-[var(--shell-row-text)]">{job.branch}</span>
 						</div>
@@ -301,13 +301,13 @@ export function StudioJobPanel({
 			{tab === "room" ? (
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" data-testid="studio-job-room">
 					{roomMessages.length === 0 ? (
-						<p className="text-[12.5px] text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
+						<p className="text-control text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
 					) : (
 						roomMessages.map((msg) => {
 							const author = msg.author.kind === "member" ? byId.get(msg.author.memberId) : undefined;
 							return (
 								<div key={msg.id} className="flex flex-col gap-1">
-									<div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+									<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
 										{author ? <CrewFace member={author} size="xs" /> : null}
 										<span className="font-medium text-[var(--shell-row-text)]">
 											{msg.author.kind === "user"
@@ -315,7 +315,7 @@ export function StudioJobPanel({
 												: author?.name ?? t("crew.panel.title", "Crew")}
 										</span>
 									</div>
-									<p className="text-[13px] font-[450] leading-relaxed text-foreground">{msg.text}</p>
+									<p className="text-control font-[450] leading-relaxed text-foreground">{msg.text}</p>
 								</div>
 							);
 						})
@@ -349,8 +349,8 @@ export function StudioJobPanel({
 							}
 						/>
 					) : (
-						<div className="flex flex-col gap-2 px-4 py-3 text-[12.5px] text-[var(--shell-faint)]">
-							<div className="flex items-center gap-1.5 font-mono text-[12px] text-[var(--shell-row-text)]">
+						<div className="flex flex-col gap-2 px-4 py-3 text-control text-[var(--shell-faint)]">
+							<div className="flex items-center gap-1.5 font-mono text-xs text-[var(--shell-row-text)]">
 								<ShellIcons.GitBranch size={12} className="text-[var(--shell-faint)]" />
 								<span>{job.branch}</span>
 							</div>

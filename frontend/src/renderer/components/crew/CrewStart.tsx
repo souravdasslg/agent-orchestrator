@@ -173,7 +173,7 @@ function useCrewStartLive({
 		) : null,
 		hint: crew ? (
 			<p
-				className="mt-1 text-center text-[12px] font-[450] text-[var(--shell-faint,var(--color-text-passive))]"
+				className="mt-1 text-center text-xs font-[450] text-[var(--shell-faint,var(--color-text-passive))]"
 				data-testid="crew-start-hint"
 			>
 				{t(
@@ -245,7 +245,7 @@ function CrewSendToChip({ members, sendTo, onChoose }: { members: readonly CrewM
 	const crew = sendTo === "crew";
 	const options: Array<{ value: SendTo; icon: ReactNode; title: string; hint: string }> = [
 		{ value: "crew", icon: <CrewFaceStack members={members} ringClassName="ring-settings-menu" />, title: t("crew.room.chip"), hint: t("crew.start.crewHint") },
-		{ value: "agent", icon: <Bot className="size-4 text-muted-foreground" />, title: t("crew.start.oneAgent"), hint: t("crew.start.oneAgentHint") },
+		{ value: "agent", icon: <Bot className="size-icon-md text-muted-foreground" />, title: t("crew.start.oneAgent"), hint: t("crew.start.oneAgentHint") },
 	];
 	return (
 		<OptionMenu>
@@ -253,14 +253,14 @@ function CrewSendToChip({ members, sendTo, onChoose }: { members: readonly CrewM
 				aria-label={t("crew.start.sendTo")}
 				className={cn(
 					TRIGGER_CLASS,
-					"h-[26px] gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium",
+					"h-[26px] gap-1.5 rounded-md px-2.5 text-xs font-medium",
 					crew ? "bg-[var(--shell-surface-raised,var(--accent))] text-foreground shadow-[inset_0_0_0_1px_var(--border)]" : "text-muted-foreground",
 				)}
 				data-crew-send-to={sendTo}
 				data-testid="crew-start-chip"
 				variant="ghost"
 			>
-				{crew ? <CrewFaceStack members={members} ringClassName="ring-surface" /> : <Bot className="size-3.5 text-muted-foreground" aria-hidden="true" />}
+				{crew ? <CrewFaceStack members={members} ringClassName="ring-surface" /> : <Bot className="size-icon-sm text-muted-foreground" aria-hidden="true" />}
 				<span>{crew ? t("crew.room.chip") : t("crew.start.oneAgent")}</span>
 			</OptionMenuTrigger>
 			<OptionMenuContent align="start" className={cn(CHAT_MENU_CLASS, "w-80")}>

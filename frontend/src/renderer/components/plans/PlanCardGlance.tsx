@@ -61,7 +61,7 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 
 	return (
 		<div
-			className="rounded-[10px] px-1 py-2.5"
+			className="rounded-lg px-1 py-2.5"
 			style={{
 				width: 300,
 				background: "var(--plans-surface-popover)",
@@ -69,7 +69,7 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 			}}
 			data-testid={`plan-card-hover-${plan.id}`}
 		>
-			<div className="px-3 pb-1 text-[12px]" style={{ color: "var(--plans-text-muted)" }}>
+			<div className="px-3 pb-1 text-xs" style={{ color: "var(--plans-text-muted)" }}>
 				{header}
 			</div>
 			{detail?.steps && detail.steps.length > 0 ? (
@@ -109,7 +109,7 @@ export function PlanCardGlance({ plan }: { plan: PlanSummary }) {
 				>
 					<PlanMiniBar states={plan.stepStates} className="!mt-0" />
 					<div
-						className="mt-[7px] flex items-center gap-1.5 text-[12px] font-[450]"
+						className="mt-[7px] flex items-center gap-1.5 text-xs font-[450]"
 						style={{ color: "var(--plans-text-body)" }}
 					>
 						<span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
@@ -117,7 +117,7 @@ export function PlanCardGlance({ plan }: { plan: PlanSummary }) {
 							<span className="truncate">{stepLine}</span>
 						</span>
 						<span
-							className="plans-num shrink-0 text-[11.5px]"
+							className="plans-num shrink-0 text-xs"
 							style={{ color: "var(--plans-text-faint)" }}
 						>
 							{plan.done}/{plan.total}

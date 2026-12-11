@@ -244,7 +244,7 @@ export function PlansPage({
 									{detail.source === "claude_plan" ? (
 										<>
 											{detail.filePath ? (
-												<span className="font-mono text-[11.5px]" style={{ color: "var(--plans-text-muted)" }}>
+												<span className="font-mono text-xs" style={{ color: "var(--plans-text-muted)" }}>
 													{detail.filePath}
 												</span>
 											) : null}

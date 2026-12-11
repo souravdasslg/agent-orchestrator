@@ -104,7 +104,7 @@ export function PlanList({ plans, selectedId, onSelect, showOlder, onToggleOlder
 	return (
 		<aside className="plans-list" aria-label={t("plans.list.aria")} data-testid="plans-list">
 			{active.length === 0 && !showOlder ? (
-				<div className="px-4 py-6 text-[12.5px]" style={{ color: "var(--plans-text-muted)" }}>
+				<div className="px-4 py-6 text-control" style={{ color: "var(--plans-text-muted)" }}>
 					{t("plans.list.empty")}
 				</div>
 			) : null}

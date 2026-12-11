@@ -71,7 +71,7 @@ export const StudioRail = memo(function StudioRail({
 								aria-label={primaryJob.title}
 								onClick={() => onSelect({ kind: "job", jobId: primaryJob.id })}
 								className={cn(
-									"relative grid size-8 place-items-center rounded-[8px] text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",
+									"relative grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",
 									selection?.kind === "job" && selection.jobId === primaryJob.id && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
@@ -98,7 +98,7 @@ export const StudioRail = memo(function StudioRail({
 									onMouseEnter={() => onLocate(member.id)}
 									onMouseLeave={() => onLocate(null)}
 									className={cn(
-										"relative grid size-8 place-items-center rounded-[8px] hover:bg-[var(--color-interactive-hover)]",
+										"relative grid size-8 place-items-center rounded-md hover:bg-[var(--color-interactive-hover)]",
 										active && "bg-[var(--color-interactive-active)]",
 									)}
 								>
@@ -127,7 +127,7 @@ export const StudioRail = memo(function StudioRail({
 		>
 			{needsYou.length > 0 ? (
 				<div className="mb-3" data-testid="studio-rail-needs-you">
-					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
 						<span>{t("shell.home.needsYou", "Needs you")}</span>
 						<span className="shell-tabular font-semibold text-[var(--color-status-in-review)]">{needsYou.length}</span>
 					</div>
@@ -144,13 +144,13 @@ export const StudioRail = memo(function StudioRail({
 								onMouseEnter={() => onLocate(item.memberId)}
 								onMouseLeave={() => onLocate(null)}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
 									active && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
 								{member ? <CrewFace member={member} size="xs" /> : null}
 								<span className="min-w-0 flex-1 truncate">{item.title}</span>
-								<span className="shell-tabular shrink-0 text-[11.5px] text-[var(--shell-faint)]">
+								<span className="shell-tabular shrink-0 text-xs text-[var(--shell-faint)]">
 									{item.timestamp ? formatTimeTerse(item.timestamp) : ""}
 								</span>
 							</button>
@@ -159,12 +159,12 @@ export const StudioRail = memo(function StudioRail({
 				</div>
 			) : null}
 
-			<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+			<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
 				<span>{t("studio.rail.conversations", "Conversations")}</span>
 			</div>
 
 			{openJobs.length === 0 ? (
-				<p className="px-3.5 py-1.5 text-[12px] text-[var(--shell-faint)]">
+				<p className="px-3.5 py-1.5 text-xs text-[var(--shell-faint)]">
 					{t("studio.rail.noOpenJobs", "No open jobs right now.")}
 				</p>
 			) : (
@@ -178,13 +178,13 @@ export const StudioRail = memo(function StudioRail({
 								data-studio-rail-job={job.id}
 								onClick={() => onSelect({ kind: "job", jobId: job.id })}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] font-medium text-foreground hover:bg-[var(--color-interactive-hover)]",
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control font-medium text-foreground hover:bg-[var(--color-interactive-hover)]",
 									jobActive && "bg-[var(--color-interactive-active)]",
 								)}
 							>
 								<ShellIcons.MessagesSquare size={15} className="shrink-0 text-muted-foreground" />
 								<span className="min-w-0 flex-1 truncate">{job.title}</span>
-								<span className="shrink-0 text-[11.5px] text-[var(--shell-faint)]">
+								<span className="shrink-0 text-xs text-[var(--shell-faint)]">
 									{job.phase === "planning"
 										? t("studio.planning", "Planning")
 										: job.phase === "awaiting_approval"
@@ -211,20 +211,20 @@ export const StudioRail = memo(function StudioRail({
 										onMouseEnter={() => onLocate(member.id)}
 										onMouseLeave={() => onLocate(null)}
 										className={cn(
-											"mx-1.5 flex h-[30px] w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] pl-[26px] pr-2 text-left text-[12.5px] text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+											"mx-1.5 flex h-[30px] w-[calc(100%-12px)] items-center gap-[9px] rounded-md pl-[26px] pr-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
 											memberActive && "bg-[var(--color-interactive-active)] text-foreground",
 										)}
 									>
 										<CrewFace member={member} size="xs" />
 										<span className="min-w-0 flex-1 truncate">{member.name}</span>
 										{waiting ? (
-											<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+											<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 										) : holdsPen ? (
 											<ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" />
 										) : seat.state === "working" ? (
 											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 will-change-transform animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 										) : seat.state === "done" ? (
-											<span className="text-[11.5px] text-[var(--shell-faint)]">{t("crew.panel.tasksDone", "Done")}</span>
+											<span className="text-xs text-[var(--shell-faint)]">{t("crew.panel.tasksDone", "Done")}</span>
 										) : null}
 									</button>
 								);
@@ -236,7 +236,7 @@ export const StudioRail = memo(function StudioRail({
 
 			{idleMembers.length > 0 ? (
 				<div className="mt-3">
-					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-[12px] text-muted-foreground">
+					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
 						<span>{t("studio.rail.idle", "Idle")}</span>
 						<span className="shell-tabular text-[var(--shell-faint)]">{idleMembers.length}</span>
 					</div>
@@ -252,14 +252,14 @@ export const StudioRail = memo(function StudioRail({
 								onMouseEnter={() => onLocate(member.id)}
 								onMouseLeave={() => onLocate(null)}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-[7px] px-2 text-left text-[13px] text-muted-foreground hover:bg-[var(--color-interactive-hover)]",
+									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-muted-foreground hover:bg-[var(--color-interactive-hover)]",
 									active && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
 								<CrewFace member={member} size="xs" />
 								<span className="min-w-0 flex-1 truncate">{member.name}</span>
 								{standbyJob ? (
-									<span className="shrink-0 text-[11.5px] text-[var(--shell-faint)]">{t("studio.calledLast", "Called last")}</span>
+									<span className="shrink-0 text-xs text-[var(--shell-faint)]">{t("studio.calledLast", "Called last")}</span>
 								) : null}
 							</button>
 						);

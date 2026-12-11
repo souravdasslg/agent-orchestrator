@@ -51,7 +51,7 @@ function MenuRow({ id, active, icon, label, end, onClick, testId }: MenuRowProps
 			onClick={onClick}
 			className={cn(
 				!active && NAV_ROW_HIGHLIGHT_HOST_CLASS,
-				"group/menu-row relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-[7px] pl-[10px] pr-[8px] text-left text-[13px] font-medium leading-none transition-none select-none",
+				"group/menu-row relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-md pl-[10px] pr-[8px] text-left text-control font-medium leading-none transition-none select-none",
 				active ? "bg-[var(--color-interactive-active)] text-foreground" : "text-[var(--shell-row-text)]",
 			)}
 		>
@@ -66,7 +66,7 @@ function MenuRow({ id, active, icon, label, end, onClick, testId }: MenuRowProps
 				{icon}
 			</span>
 			<span className="relative z-[1] min-w-0 flex-1 truncate">{label}</span>
-			{end ? <span className="relative z-[1] flex shrink-0 items-center gap-2 text-[12px]">{end}</span> : null}
+			{end ? <span className="relative z-[1] flex shrink-0 items-center gap-2 text-xs">{end}</span> : null}
 		</button>
 	);
 }
@@ -108,7 +108,7 @@ export function SidebarMenu({
 				label={t("shell.menu.search", "Search")}
 				end={
 					searchShortcut ? (
-						<span className="text-[11.5px] tracking-[0.5px] text-[var(--shell-faint)]">{searchShortcut}</span>
+						<span className="text-xs tracking-[0.5px] text-[var(--shell-faint)]">{searchShortcut}</span>
 					) : undefined
 				}
 				onClick={onSearch}
@@ -120,7 +120,7 @@ export function SidebarMenu({
 				label={t("shell.menu.needsYou", "Needs you")}
 				end={
 					needsYouCount > 0 ? (
-						<span className="shell-tabular text-[12px] font-semibold text-[var(--color-status-in-review)]">
+						<span className="shell-tabular text-xs font-semibold text-[var(--color-status-in-review)]">
 							{needsYouCount}
 						</span>
 					) : undefined
@@ -136,7 +136,7 @@ export function SidebarMenu({
 					end={
 						runningPlansCount > 0 ? (
 							<span
-								className="shell-tabular inline-flex items-center gap-[3px] text-[12px] text-[var(--color-status-working)]"
+								className="shell-tabular inline-flex items-center gap-[3px] text-xs text-[var(--color-status-working)]"
 								data-testid="shell-menu-plans-count"
 							>
 								<ShellIcons.LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" />
@@ -161,7 +161,7 @@ export function SidebarMenu({
 				label={t("shell.menu.artifacts", "Artifacts")}
 				end={
 					artifactsCount > 0 ? (
-						<span className="shell-tabular text-[12px] text-[var(--shell-faint)]">{artifactsCount}</span>
+						<span className="shell-tabular text-xs text-[var(--shell-faint)]">{artifactsCount}</span>
 					) : undefined
 				}
 				onClick={onArtifacts}
@@ -174,7 +174,7 @@ export function SidebarMenu({
 					label={t("shell.menu.threads", "Threads")}
 					end={
 						unreadThreadsCount > 0 ? (
-							<span className="shell-tabular text-[12px] text-[var(--shell-faint)]">{unreadThreadsCount}</span>
+							<span className="shell-tabular text-xs text-[var(--shell-faint)]">{unreadThreadsCount}</span>
 						) : undefined
 					}
 					onClick={onThreads}

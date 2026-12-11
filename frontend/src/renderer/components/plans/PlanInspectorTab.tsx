@@ -32,7 +32,7 @@ export function PlanInspectorTab({
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto pt-4" data-testid="plan-inspector-tab">
 			<div
-				className="flex items-center justify-between px-4 text-[12.5px]"
+				className="flex items-center justify-between px-4 text-control"
 				style={{ color: "var(--plans-text-muted)" }}
 				data-testid="plan-inspector-summary"
 			>
@@ -56,7 +56,7 @@ export function PlanInspectorTab({
 				<div className="px-4 pb-4 pt-1">
 					<button
 						type="button"
-						className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-[12px] cursor-pointer hover:underline"
+						className="inline-flex items-center gap-1.5 bg-transparent border-0 p-0 text-xs hover:underline"
 						style={{ color: "var(--plans-text-faint)" }}
 						data-testid="plan-inspector-open-plans"
 						onClick={() => onOpenInPlans(plan.id)}

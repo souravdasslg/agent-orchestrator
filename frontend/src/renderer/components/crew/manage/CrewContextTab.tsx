@@ -63,13 +63,13 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 	return (
 		<div data-testid="crew-manage-context">
 			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-[12.5px] font-[450] text-muted-foreground">
+				<span className="flex-1 text-control font-[450] text-muted-foreground">
 					{t("crew.manage.contextHint", "Pinned for every job. Members are told about these at start and read what's relevant.")}
 				</span>
 				<button
 					type="button"
 					onClick={() => setEditing({ index: null, kind: "file", item: { kind: "file", title: "", target: "", note: "" } })}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 				>
 					<ShellIcons.FilePlus size={13} />
 					<span>{t("crew.manage.addFile", "Add file")}</span>
@@ -77,7 +77,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 				<button
 					type="button"
 					onClick={() => setEditing({ index: null, kind: "link", item: { kind: "link", title: "", target: "", note: "" } })}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 				>
 					<ShellIcons.Link size={13} />
 					<span>{t("crew.manage.addLink", "Add link")}</span>
@@ -85,7 +85,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 			</div>
 
 			{error ? (
-				<p role="alert" className="mb-3 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+				<p role="alert" className="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
 					{error}
 				</p>
 			) : null}
@@ -106,11 +106,11 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 			) : null}
 
 			{profile.context.length === 0 ? (
-				<p className="shell-card rounded-[10px] px-4 py-6 text-center text-[13px] text-[var(--shell-faint)]">
+				<p className="shell-card rounded-lg px-4 py-6 text-center text-control text-[var(--shell-faint)]">
 					{t("crew.manage.contextEmpty", "No pinned files or links yet.")}
 				</p>
 			) : (
-				<div className="shell-card overflow-hidden rounded-[10px]">
+				<div className="shell-card overflow-hidden rounded-lg">
 					{profile.context.map((item, idx) => (
 						<div
 							key={item.id}
@@ -130,13 +130,13 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 							<span className="cursor-grab text-[var(--shell-faint)]" aria-hidden="true">
 								<ShellIcons.GripVertical size={14} />
 							</span>
-							<span className="grid size-7 shrink-0 place-items-center rounded-[7px] bg-[var(--shell-surface-raised,var(--accent))] text-muted-foreground">
+							<span className="grid size-7 shrink-0 place-items-center rounded-md bg-[var(--shell-surface-raised,var(--accent))] text-muted-foreground">
 								{contextIcon(item)}
 							</span>
 							<div className="min-w-0 flex-1">
-								<div className="truncate text-[13.5px] font-medium text-foreground">{item.title}</div>
-								<div className="mt-1 truncate text-[12px] font-[450] text-muted-foreground">
-									<span className="font-mono text-[11.5px] text-[var(--shell-faint)]">{item.target}</span>
+								<div className="truncate text-sm font-medium text-foreground">{item.title}</div>
+								<div className="mt-1 truncate text-xs font-[450] text-muted-foreground">
+									<span className="font-mono text-xs text-[var(--shell-faint)]">{item.target}</span>
 									{item.note ? ` · ${item.note}` : ""}
 								</div>
 							</div>
@@ -145,7 +145,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 									<button
 										type="button"
 										aria-label={t("crew.manage.contextActions", { title: item.title, defaultValue: "Actions for {{title}}" })}
-										className="grid size-6 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+										className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 									>
 										<ShellIcons.Ellipsis size={14} />
 									</button>
@@ -209,11 +209,11 @@ function ContextItemForm({
 		<form
 			onSubmit={submit}
 			data-testid="crew-context-form"
-			className="shell-card mb-3 flex flex-col gap-3 rounded-[10px] p-4 shadow-[0_0_0_1px_var(--border)]"
+			className="shell-card mb-3 flex flex-col gap-3 rounded-lg p-4 shadow-[0_0_0_1px_var(--border)]"
 		>
 			<div className="grid grid-cols-2 gap-3">
 				<div>
-					<label htmlFor="crew-ctx-title" className="mb-1 block text-[12px] text-muted-foreground">
+					<label htmlFor="crew-ctx-title" className="mb-1 block text-xs text-muted-foreground">
 						{t("crew.manage.contextTitleLabel", "Title")}
 					</label>
 					<input
@@ -227,11 +227,11 @@ function ContextItemForm({
 								? t("crew.manage.contextFileTitlePlaceholder", "Architecture notes")
 								: t("crew.manage.contextLinkTitlePlaceholder", "Editor designs")
 						}
-						className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+						className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
 					/>
 				</div>
 				<div>
-					<label htmlFor="crew-ctx-target" className="mb-1 block text-[12px] text-muted-foreground">
+					<label htmlFor="crew-ctx-target" className="mb-1 block text-xs text-muted-foreground">
 						{kind === "file" ? t("crew.manage.contextPathLabel", "Repo path") : t("crew.manage.contextUrlLabel", "URL")}
 					</label>
 					<input
@@ -245,12 +245,12 @@ function ContextItemForm({
 								? t("crew.manage.contextPathPlaceholder", "docs/architecture.md")
 								: t("crew.manage.contextUrlPlaceholder", "https://figma.com/design/...")
 						}
-						className="h-8 w-full rounded-[8px] bg-background px-2.5 font-mono text-[12px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+						className="h-8 w-full rounded-md bg-background px-2.5 font-mono text-xs text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
 					/>
 				</div>
 			</div>
 			<div>
-				<label htmlFor="crew-ctx-note" className="mb-1 block text-[12px] text-muted-foreground">
+				<label htmlFor="crew-ctx-note" className="mb-1 block text-xs text-muted-foreground">
 					{t("crew.manage.contextNoteLabel", "Note (optional)")}
 				</label>
 				<input
@@ -259,14 +259,14 @@ function ContextItemForm({
 					onChange={(e) => setNote(e.target.value)}
 					maxLength={300}
 					placeholder={t("crew.manage.contextNotePlaceholder", "Why members should read this")}
-					className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+					className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
 				/>
 			</div>
 			<div className="flex justify-end gap-2">
-				<button type="button" onClick={onCancel} className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium">
+				<button type="button" onClick={onCancel} className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium">
 					{t("common.cancel", "Cancel")}
 				</button>
-				<button type="submit" disabled={saving || !title.trim() || !target.trim()} className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium disabled:opacity-50">
+				<button type="submit" disabled={saving || !title.trim() || !target.trim()} className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50">
 					{t("common.save", "Save")}
 				</button>
 			</div>

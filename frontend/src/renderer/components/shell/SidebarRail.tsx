@@ -54,7 +54,7 @@ function RailSquare({
 					data-active={active ? "true" : undefined}
 					onClick={onClick}
 					className={cn(
-						"relative mx-auto mb-0.5 grid size-8 place-items-center rounded-[7px] transition-none select-none",
+						"relative mx-auto mb-0.5 grid size-8 place-items-center rounded-md transition-none select-none",
 						active
 							? "bg-[var(--color-interactive-active)] text-foreground"
 							: "text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",

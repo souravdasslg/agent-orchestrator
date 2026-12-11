@@ -60,13 +60,13 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 	return (
 		<div data-testid="crew-manage-members">
 			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-[12.5px] font-[450] text-muted-foreground">
+				<span className="flex-1 text-control font-[450] text-muted-foreground">
 					{t("crew.manage.membersHint", "Each member's instructions apply on this project only.")}
 				</span>
 				<button
 					type="button"
 					onClick={() => setImportOpen(true)}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 				>
 					<ShellIcons.Download size={13} />
 					<span>{t("crew.settings.import", "Import")}</span>
@@ -74,7 +74,7 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 				<button
 					type="button"
 					onClick={() => setEditing(makeNewMember(members, t("crew.settings.newName", "New member")))}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 				>
 					<ShellIcons.Plus size={13} />
 					<span>{t("crew.settings.add", "Add member")}</span>
@@ -82,12 +82,12 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 			</div>
 
 			{error ? (
-				<p role="alert" className="mb-3 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+				<p role="alert" className="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
 					{error}
 				</p>
 			) : null}
 
-			<div className="shell-card overflow-hidden rounded-[10px]">
+			<div className="shell-card overflow-hidden rounded-lg">
 				{members.map((member, idx) => {
 					const calledFor =
 						member.role === "captain"
@@ -106,8 +106,8 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 						>
 							<CrewFace member={member} size="md" />
 							<div className="min-w-0 flex-1">
-								<div className="truncate text-[13.5px] font-medium text-foreground">{member.name}</div>
-								<div className="mt-1 truncate text-[12px] font-[450] text-muted-foreground">
+								<div className="truncate text-sm font-medium text-foreground">{member.name}</div>
+								<div className="mt-1 truncate text-xs font-[450] text-muted-foreground">
 									<span>{member.description || ""}</span>
 									<span className="text-[var(--shell-faint)]">
 										{member.description ? " · " : ""}
@@ -115,7 +115,7 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 									</span>
 								</div>
 							</div>
-							<span className="w-[52px] shrink-0 text-right text-[12px] text-muted-foreground group-hover/member:hidden group-focus-within/member:hidden">
+							<span className="w-[52px] shrink-0 text-right text-xs text-muted-foreground group-hover/member:hidden group-focus-within/member:hidden">
 								{member.access === "writes"
 									? t("crew.manage.writes", "Writes")
 									: t("crew.manage.reads", "Reads")}
@@ -124,7 +124,7 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 								<button
 									type="button"
 									onClick={() => setEditing(member)}
-									className="inline-flex h-[28px] items-center rounded-[7px] px-[11px] text-[12.5px] font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+									className="inline-flex h-[28px] items-center rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
 								>
 									{t("crew.settings.edit", "Edit")}
 								</button>
@@ -133,7 +133,7 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 										type="button"
 										aria-label={t("crew.manage.removeMember", { name: member.name, defaultValue: "Remove {{name}}" })}
 										onClick={() => removeMember(member.id)}
-										className="grid size-7 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-destructive"
+										className="grid size-7 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-destructive"
 									>
 										<ShellIcons.Trash2 size={14} />
 									</button>
@@ -230,21 +230,21 @@ function CrewMemberDrawer({
 			>
 				<div className="flex items-center gap-2.5">
 					<CrewFace member={{ ...member, look }} size="md" />
-					<h2 className="flex-1 truncate text-[15.5px] font-semibold text-foreground">
+					<h2 className="flex-1 truncate text-subtitle font-semibold text-foreground">
 						{name.trim() || t("crew.settings.newName", "New member")}
 					</h2>
 					<button
 						type="button"
 						aria-label={t("common.close", "Close")}
 						onClick={onCancel}
-						className="grid size-7 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+						className="grid size-7 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 					>
 						<ShellIcons.X size={16} />
 					</button>
 				</div>
 
 				<div className="mt-4">
-					<label className="mb-1.5 block text-[12px] text-muted-foreground">{t("crew.manage.look", "Look")}</label>
+					<label className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.look", "Look")}</label>
 					<div className="flex gap-2">
 						{LOOK_PRESETS.map((preset) => (
 							<button
@@ -254,7 +254,7 @@ function CrewMemberDrawer({
 								aria-pressed={look === preset}
 								onClick={() => setLook(preset)}
 								className={cn(
-									"grid size-[34px] place-items-center rounded-[9px]",
+									"grid size-[34px] place-items-center rounded-lg",
 									look === preset && "ring-2 ring-foreground",
 								)}
 							>
@@ -265,7 +265,7 @@ function CrewMemberDrawer({
 				</div>
 
 				<div className="mt-4">
-					<label htmlFor="crew-drawer-name" className="mb-1.5 block text-[12px] text-muted-foreground">
+					<label htmlFor="crew-drawer-name" className="mb-1.5 block text-xs text-muted-foreground">
 						{t("crew.manage.name", "Name")}
 					</label>
 					<input
@@ -274,12 +274,12 @@ function CrewMemberDrawer({
 						onChange={(e) => setName(e.target.value)}
 						maxLength={40}
 						required
-						className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
+						className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
 					/>
 				</div>
 
 				<div className="mt-4">
-					<label htmlFor="crew-drawer-desc" className="mb-1.5 block text-[12px] text-muted-foreground">
+					<label htmlFor="crew-drawer-desc" className="mb-1.5 block text-xs text-muted-foreground">
 						{t("crew.manage.whatIDo", "What I do")}
 					</label>
 					<input
@@ -287,14 +287,14 @@ function CrewMemberDrawer({
 						value={description}
 						onChange={(e) => setDescription(e.target.value)}
 						maxLength={200}
-						className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
+						className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
 					/>
 				</div>
 
 				{member.role !== "captain" ? (
 					<>
 						<div className="mt-4">
-							<label htmlFor="crew-drawer-hints" className="mb-1.5 block text-[12px] text-muted-foreground">
+							<label htmlFor="crew-drawer-hints" className="mb-1.5 block text-xs text-muted-foreground">
 								{t("crew.settings.calledFor", "Called for")}
 							</label>
 							<input
@@ -302,18 +302,18 @@ function CrewMemberDrawer({
 								value={hintsText}
 								onChange={(e) => setHintsText(e.target.value)}
 								placeholder={t("crew.settings.callWhenPlaceholder", "figma.com, design, screen")}
-								className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
+								className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
 							/>
 						</div>
 
 						<div className="mt-4">
-							<span className="mb-1.5 block text-[12px] text-muted-foreground">{t("crew.manage.access", "Access")}</span>
-							<div className="inline-flex rounded-[8px] bg-background p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
+							<span className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.access", "Access")}</span>
+							<div className="inline-flex rounded-md bg-background p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
 								<button
 									type="button"
 									onClick={() => setAccess("writes")}
 									className={cn(
-										"inline-flex h-6 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px]",
+										"inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs",
 										access === "writes" ? "bg-accent text-foreground" : "text-muted-foreground",
 									)}
 								>
@@ -324,7 +324,7 @@ function CrewMemberDrawer({
 									type="button"
 									onClick={() => setAccess("reads")}
 									className={cn(
-										"inline-flex h-6 items-center gap-1.5 rounded-[6px] px-2.5 text-[12px]",
+										"inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs",
 										access === "reads" ? "bg-accent text-foreground" : "text-muted-foreground",
 									)}
 								>
@@ -337,7 +337,7 @@ function CrewMemberDrawer({
 				) : null}
 
 				<div className="mt-4 flex-1">
-					<label htmlFor="crew-drawer-instructions" className="mb-1.5 block text-[12px] text-muted-foreground">
+					<label htmlFor="crew-drawer-instructions" className="mb-1.5 block text-xs text-muted-foreground">
 						{t("crew.manage.memberInstructions", "Instructions on this project")}
 					</label>
 					<textarea
@@ -346,7 +346,7 @@ function CrewMemberDrawer({
 						onChange={(e) => setInstructions(e.target.value)}
 						rows={7}
 						maxLength={20000}
-						className="shell-card min-h-[150px] w-full resize-y rounded-[10px] p-3 text-[12.5px] leading-relaxed text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
+						className="shell-card min-h-[150px] w-full resize-y rounded-lg p-3 text-control leading-relaxed text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
 					/>
 				</div>
 
@@ -354,14 +354,14 @@ function CrewMemberDrawer({
 					<button
 						type="button"
 						onClick={onCancel}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium"
+						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium"
 					>
 						{t("common.cancel", "Cancel")}
 					</button>
 					<button
 						type="submit"
 						disabled={saving || !name.trim()}
-						className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium disabled:opacity-50"
+						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
 					>
 						{t("common.save", "Save")}
 					</button>
@@ -401,17 +401,17 @@ function CrewImportModal({
 
 	return (
 		<div className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-import-modal">
-			<div className="w-[520px] max-w-[92vw] rounded-[14px] bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
-				<h2 className="text-[15.5px] font-semibold text-foreground">
+			<div className="w-[520px] max-w-[92vw] rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
+				<h2 className="text-subtitle font-semibold text-foreground">
 					{t("crew.manage.importTitle", "Import from .claude/agents")}
 				</h2>
-				<p className="mt-1.5 text-[12.5px] leading-snug text-muted-foreground">
+				<p className="mt-1.5 text-control leading-snug text-muted-foreground">
 					{t("crew.manage.importLead", "Agent files found in this repo. Each becomes a crew member with its own instructions.")}
 				</p>
 
 				<div className="mt-3 flex max-h-64 flex-col gap-1.5 overflow-y-auto">
 					{files.length === 0 ? (
-						<p className="py-4 text-[12.5px] text-[var(--shell-faint)]">
+						<p className="py-4 text-control text-[var(--shell-faint)]">
 							{t("crew.settings.importNone", "No agent files found in .claude/agents.")}
 						</p>
 					) : (
@@ -422,8 +422,8 @@ function CrewImportModal({
 								<label
 									key={file.path}
 									className={cn(
-										"flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5 hover:bg-[var(--color-interactive-hover)]",
-										disabled && "cursor-not-allowed opacity-50",
+										"flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-[var(--color-interactive-hover)]",
+										disabled && " opacity-50",
 									)}
 								>
 									<input
@@ -434,9 +434,9 @@ function CrewImportModal({
 										className="size-4 accent-[var(--shell-action-accent)]"
 									/>
 									<span className="min-w-0 flex-1">
-										<span className="block truncate text-[13px] text-[var(--shell-row-text)]">{file.name}</span>
+										<span className="block truncate text-control text-[var(--shell-row-text)]">{file.name}</span>
 										{file.description ? (
-											<span className="block truncate text-[12px] text-[var(--shell-faint)]">{file.description}</span>
+											<span className="block truncate text-xs text-[var(--shell-faint)]">{file.description}</span>
 										) : null}
 									</span>
 								</label>
@@ -449,7 +449,7 @@ function CrewImportModal({
 					<button
 						type="button"
 						onClick={onClose}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium"
+						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium"
 					>
 						{t("common.cancel", "Cancel")}
 					</button>
@@ -457,7 +457,7 @@ function CrewImportModal({
 						type="button"
 						disabled={importing || selected.size === 0}
 						onClick={() => void onImport([...selected])}
-						className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium disabled:opacity-50"
+						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
 					>
 						{t("crew.manage.importCount", { count: selected.size, defaultValue: "Import {{count}}" })}
 					</button>

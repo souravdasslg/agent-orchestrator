@@ -223,7 +223,7 @@ export const PlanFlow = memo(function PlanFlow({
 
 				{layout.parallelCol ? (
 					<div
-						className="absolute flex items-center gap-1.5 text-[11.5px]"
+						className="absolute flex items-center gap-1.5 text-xs"
 						style={{ left: layout.parallelCol.x, top: layout.parallelCol.y, color: "var(--plans-text-muted)" }}
 						data-testid="plan-flow-parallel-label"
 					>
@@ -234,7 +234,7 @@ export const PlanFlow = memo(function PlanFlow({
 
 				{layout.joinNode ? (
 					<div
-						className="absolute flex items-center gap-1.5 text-[11.5px]"
+						className="absolute flex items-center gap-1.5 text-xs"
 						style={{ left: layout.joinNode.x + 2, top: layout.joinNode.y - 30, color: "var(--plans-text-muted)" }}
 						data-testid="plan-flow-join-label"
 					>
@@ -261,7 +261,7 @@ export const PlanFlow = memo(function PlanFlow({
 							style={{ left: node.x, top: node.y }}
 							onClick={() => onSelectStep?.(step)}
 						>
-							<div className="flex items-center gap-1.5 text-[11px]" style={{ color: "var(--plans-text-faint)" }}>
+							<div className="flex items-center gap-1.5 text-caption" style={{ color: "var(--plans-text-faint)" }}>
 								<span className="inline-grid place-items-center" aria-hidden="true">
 									<PlanStepMark status={step.status} size="sm" />
 								</span>
@@ -269,7 +269,7 @@ export const PlanFlow = memo(function PlanFlow({
 								<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} className="plans-num ml-auto" />
 							</div>
 							<div
-								className="mt-2 text-[13px] leading-[1.35]"
+								className="mt-2 text-control leading-[1.35]"
 								style={{
 									fontWeight: step.status === "in_progress" ? 500 : 450,
 									color: step.status === "completed" ? "var(--plans-text-muted)" : "var(--plans-text)",
@@ -278,7 +278,7 @@ export const PlanFlow = memo(function PlanFlow({
 								{step.text}
 							</div>
 							{step.status === "in_progress" && step.activeForm ? (
-								<div className="mt-1.5 text-[11.5px] font-[450]" style={{ color: "var(--plans-working-text)" }}>
+								<div className="mt-1.5 text-xs font-[450]" style={{ color: "var(--plans-working-text)" }}>
 									{step.activeForm}
 								</div>
 							) : null}
@@ -288,7 +288,7 @@ export const PlanFlow = memo(function PlanFlow({
 			</div>
 
 			<div
-				className="mt-3 max-w-[820px] pl-7 text-[12px] font-[450] leading-[1.5]"
+				className="mt-3 max-w-[820px] pl-7 text-xs font-[450] leading-[1.5]"
 				style={{ color: "var(--plans-text-faint)" }}
 			>
 				{t("plans.flow.legend")}

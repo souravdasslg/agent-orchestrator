@@ -35,7 +35,7 @@ export function BrandWordmark({ className, onClick }: { className?: string; onCl
 			aria-label={name}
 			data-brand-label=""
 			className={cn(
-				"inline-flex min-w-0 items-center gap-[7px] text-[15.5px] font-semibold leading-none tracking-[-0.45px] text-foreground",
+				"inline-flex min-w-0 items-center gap-[7px] text-subtitle font-semibold leading-none tracking-[-0.45px] text-foreground",
 				className,
 			)}
 		>

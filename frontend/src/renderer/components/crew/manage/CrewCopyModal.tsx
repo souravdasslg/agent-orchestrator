@@ -53,11 +53,11 @@ export function CrewCopyModal({
 
 	return (
 		<div className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-copy-modal">
-			<div className="w-[520px] max-w-[92vw] rounded-[14px] bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
-				<h2 className="text-[15.5px] font-semibold text-foreground">
+			<div className="w-[520px] max-w-[92vw] rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
+				<h2 className="text-subtitle font-semibold text-foreground">
 					{t("crew.manage.copyTitle", { name: projectName, defaultValue: "Copy a crew into {{name}}" })}
 				</h2>
-				<p className="mt-1.5 text-[12.5px] leading-snug text-muted-foreground">
+				<p className="mt-1.5 text-control leading-snug text-muted-foreground">
 					{t("crew.manage.copyLead", {
 						name: projectName,
 						defaultValue: "Replaces what {{name}} has now for the parts you pick. Memory stays with each project.",
@@ -65,20 +65,20 @@ export function CrewCopyModal({
 				</p>
 
 				{candidates.length === 0 ? (
-					<p className="mt-4 text-[13px] text-[var(--shell-faint)]">
+					<p className="mt-4 text-control text-[var(--shell-faint)]">
 						{t("crew.manage.copyNoOtherProjects", "Add another local project first to copy its crew.")}
 					</p>
 				) : (
 					<>
 						<div className="mt-4">
-							<label htmlFor="crew-copy-from" className="mb-1.5 block text-[12px] text-muted-foreground">
+							<label htmlFor="crew-copy-from" className="mb-1.5 block text-xs text-muted-foreground">
 								{t("crew.manage.copyFrom", "From")}
 							</label>
 							<select
 								id="crew-copy-from"
 								value={fromProjectId}
 								onChange={(e) => setFromProjectId(e.target.value)}
-								className="h-8 w-full rounded-[8px] bg-background px-2.5 text-[13px] text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+								className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
 							>
 								{candidates.map((w) => (
 									<option key={w.id} value={w.id}>
@@ -89,7 +89,7 @@ export function CrewCopyModal({
 						</div>
 
 						<div className="mt-3.5 flex flex-col">
-							<label className="flex h-9 cursor-pointer items-center gap-2.5 text-[13px] text-[var(--shell-row-text)]">
+							<label className="flex h-9 items-center gap-2.5 text-control text-[var(--shell-row-text)]">
 								<input
 									type="checkbox"
 									checked={copyMembers}
@@ -97,11 +97,11 @@ export function CrewCopyModal({
 									className="size-4 accent-[var(--shell-action-accent)]"
 								/>
 								<span>{t("crew.manage.membersTab", "Members")}</span>
-								<span className="ml-auto text-[12px] text-[var(--shell-faint)]">
+								<span className="ml-auto text-xs text-[var(--shell-faint)]">
 									{t("crew.manage.memberCount", { count: srcMembers.length, defaultValue: "{{count}} members" })}
 								</span>
 							</label>
-							<label className="flex h-9 cursor-pointer items-center gap-2.5 text-[13px] text-[var(--shell-row-text)]">
+							<label className="flex h-9 items-center gap-2.5 text-control text-[var(--shell-row-text)]">
 								<input
 									type="checkbox"
 									checked={copyRules}
@@ -109,14 +109,14 @@ export function CrewCopyModal({
 									className="size-4 accent-[var(--shell-action-accent)]"
 								/>
 								<span>{t("crew.manage.rulesTab", "Rules")}</span>
-								<span className="ml-auto text-[12px] text-[var(--shell-faint)]">
+								<span className="ml-auto text-xs text-[var(--shell-faint)]">
 									{t("crew.manage.charCount", {
 										count: srcProfile?.instructions.length ?? 0,
 										defaultValue: "{{count}} characters",
 									})}
 								</span>
 							</label>
-							<label className="flex h-9 cursor-pointer items-center gap-2.5 text-[13px] text-[var(--shell-row-text)]">
+							<label className="flex h-9 items-center gap-2.5 text-control text-[var(--shell-row-text)]">
 								<input
 									type="checkbox"
 									checked={copyContext}
@@ -124,7 +124,7 @@ export function CrewCopyModal({
 									className="size-4 accent-[var(--shell-action-accent)]"
 								/>
 								<span>{t("crew.manage.contextTab", "Context")}</span>
-								<span className="ml-auto text-[12px] text-[var(--shell-faint)]">
+								<span className="ml-auto text-xs text-[var(--shell-faint)]">
 									{t("crew.manage.pinnedCount", {
 										count: srcProfile?.context.length ?? 0,
 										defaultValue: "{{count}} pinned items",
@@ -136,7 +136,7 @@ export function CrewCopyModal({
 				)}
 
 				{error ? (
-					<p role="alert" className="mt-3 rounded-[8px] border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+					<p role="alert" className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
 						{error}
 					</p>
 				) : null}
@@ -145,7 +145,7 @@ export function CrewCopyModal({
 					<button
 						type="button"
 						onClick={onClose}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium"
+						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium"
 					>
 						{t("common.cancel", "Cancel")}
 					</button>
@@ -153,7 +153,7 @@ export function CrewCopyModal({
 						type="button"
 						disabled={!canSubmit}
 						onClick={() => void handleSubmit()}
-						className="shell-btn-accent flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium disabled:opacity-50"
+						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
 					>
 						{t("crew.manage.copyAction", "Copy crew")}
 					</button>

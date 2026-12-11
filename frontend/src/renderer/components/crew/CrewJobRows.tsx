@@ -205,7 +205,7 @@ export function CrewJobRow({
 	const rowInner = (
 		<div
 			className={cn(
-				"group/crewjob relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-[7px]",
+				"group/crewjob relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-md",
 				isRoomActive && "bg-[var(--color-interactive-active)]",
 			)}
 			data-crew-job-row={job.id}
@@ -223,10 +223,9 @@ export function CrewJobRow({
 				className="relative z-[2] ml-[6px] grid size-[12px] shrink-0 place-items-center text-[var(--shell-faint)] hover:text-foreground"
 			>
 				<ChevronRight
-					size={12}
 					strokeWidth={2.6}
 					aria-hidden="true"
-					className={cn("transition-transform duration-150 motion-reduce:transition-none", expanded && "rotate-90")}
+					className={cn("size-icon-xs transition-transform duration-150 motion-reduce:transition-none", expanded && "rotate-90")}
 				/>
 			</button>
 
@@ -255,7 +254,7 @@ export function CrewJobRow({
 					onClick={openRoom}
 					className={cn(
 						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-[7px] pl-[6px] pr-2 text-left text-[12.5px] font-medium leading-none transition-none select-none",
+						"relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-md pl-[6px] pr-2 text-left text-control font-medium leading-none transition-none select-none",
 						open ? "text-foreground" : "text-muted-foreground",
 					)}
 				>
@@ -273,13 +272,13 @@ export function CrewJobRow({
 					</span>
 
 					<span
-						className="shell-tabular flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)] group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0"
+						className="shell-tabular flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)] group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0"
 						data-crew-job-end={job.id}
 					>
 						{jobGlyph === "input" ? (
-							<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]" data-crew-job-glyph="input">?</span>
+							<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]" data-crew-job-glyph="input">?</span>
 						) : jobGlyph === "working" ? (
-							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
+							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
 						) : jobGlyph === "age" ? (
 							<span data-crew-job-age="">{age}</span>
 						) : null}
@@ -328,7 +327,7 @@ export function CrewJobRow({
 							<div
 								key={seat.memberId}
 								className={cn(
-									"relative mx-2 flex h-[26px] w-[calc(100%-16px)] items-center rounded-[7px]",
+									"relative mx-2 flex h-[26px] w-[calc(100%-16px)] items-center rounded-md",
 									memberActive && "bg-[var(--color-interactive-active)]",
 								)}
 								data-crew-member-row={`${job.id}:${seat.memberId}`}
@@ -341,7 +340,7 @@ export function CrewJobRow({
 									onClick={handleMemberClick}
 									className={cn(
 										NAV_ROW_HIGHLIGHT_HOST_CLASS,
-										"relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-[7px] pl-[33px] pr-2 text-left text-[12.5px] font-[450] leading-none transition-none select-none",
+										"relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-[33px] pr-2 text-left text-control font-[450] leading-none transition-none select-none",
 										memberActive
 											? "text-foreground"
 											: dimmed
@@ -355,18 +354,18 @@ export function CrewJobRow({
 									</span>
 									<span className="relative z-[1] min-w-0 flex-1 truncate">{member.name}</span>
 									<span
-										className="relative z-[1] flex shrink-0 items-center gap-[5px] text-[11px] text-[var(--shell-faint)]"
+										className="relative z-[1] flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)]"
 										data-crew-member-status={visualState}
 									>
 										{visualState === "editing" ? (
 											<>
 												<ShellIcons.Pencil size={12} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
-												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
 											</>
 										) : visualState === "input" ? (
-											<span className="text-[13px] font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+											<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 										) : visualState === "working" ? (
-											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-3 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
 										) : visualState === "next" ? (
 											<span>{t("crew.sidebar.next", "Next")}</span>
 										) : visualState === "done" ? (

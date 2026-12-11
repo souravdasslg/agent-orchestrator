@@ -178,7 +178,7 @@ export function ProjectRows({
 
 	return (
 		<section aria-label={t("shell.projects.title", "Projects")} className="mt-[14px]" data-testid="shell-projects-section">
-			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-[12px] font-medium text-muted-foreground">
+			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-xs font-medium text-muted-foreground">
 				<span>{t("shell.projects.title", "Projects")}</span>
 				<Tooltip>
 					<TooltipTrigger asChild>
@@ -188,7 +188,7 @@ export function ProjectRows({
 							data-telemetry-id="sidebar.new_project"
 							aria-label={t("shell.newProject")}
 							onClick={onAddProject}
-							className="grid size-5 place-items-center rounded-[5px] text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
+							className="grid size-5 place-items-center rounded-sm text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Plus size={14} />
 						</button>
@@ -198,7 +198,7 @@ export function ProjectRows({
 			</div>
 
 			{workspaceError ? (
-				<p className="px-4 py-2 text-[12px] text-[var(--shell-faint)]">{t("shell.couldNotLoadProjects", "Could not load projects")}</p>
+				<p className="px-4 py-2 text-xs text-[var(--shell-faint)]">{t("shell.couldNotLoadProjects", "Could not load projects")}</p>
 			) : orderedProjects.length === 0 ? (
 				<button
 					type="button"
@@ -206,7 +206,7 @@ export function ProjectRows({
 					onClick={onAddProject}
 					className={cn(
 						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-[7px] pl-[10px] pr-2 text-left text-[13px] font-medium text-muted-foreground",
+						"relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-md pl-[10px] pr-2 text-left text-control font-medium text-muted-foreground",
 					)}
 				>
 					<NavRowHighlight />
@@ -239,7 +239,7 @@ export function ProjectRows({
 						<button
 							type="button"
 							onClick={() => setShowAllProjects(true)}
-							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[36px] text-left text-[12.5px] text-[var(--shell-faint)] hover:text-muted-foreground"
+							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[36px] text-left text-control text-[var(--shell-faint)] hover:text-muted-foreground"
 						>
 							{t("shell.showMoreCount", { count: hiddenProjects, defaultValue: "Show {{count}} more" })}
 						</button>
@@ -370,7 +370,7 @@ function ProjectRowItem({
 				<ContextMenuTrigger asChild>
 			<div
 				className={cn(
-					"group/proj relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-[7px]",
+					"group/proj relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-md",
 					active && "bg-[var(--color-interactive-active)]",
 				)}
 			>
@@ -383,7 +383,7 @@ function ProjectRowItem({
 					}}
 					className={cn(
 						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative flex h-full min-w-0 flex-1 items-center gap-[10px] rounded-[7px] pl-[10px] pr-2 text-left text-[13px] font-medium leading-none text-foreground transition-none select-none",
+						"relative flex h-full min-w-0 flex-1 items-center gap-[10px] rounded-md pl-[10px] pr-2 text-left text-control font-medium leading-none text-foreground transition-none select-none",
 					)}
 				>
 					{!active ? <NavRowHighlight /> : null}
@@ -395,11 +395,11 @@ function ProjectRowItem({
 					{/* Plain figures at rest; swapped in-place for hover actions so the label never moves. */}
 					<span
 						data-testid={`shell-project-counts-${workspace.id}`}
-						className="relative z-[1] flex shrink-0 items-center gap-[9px] text-[12px] group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"
+						className="relative z-[1] flex shrink-0 items-center gap-[9px] text-xs group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"
 					>
 						{counts.needsYou > 0 ? (
 							<span className="shell-tabular flex items-center gap-[3px] font-semibold text-[var(--color-status-in-review)]">
-								<span className="text-[13px] font-bold leading-none">?</span>
+								<span className="text-control font-bold leading-none">?</span>
 								{counts.needsYou}
 							</span>
 						) : null}
@@ -423,7 +423,7 @@ function ProjectRowItem({
 									e.stopPropagation();
 									onOpenBoard();
 								}}
-								className="grid size-6 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+								className="grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
 								<ShellIcons.SquareKanban size={14} />
 							</button>
@@ -439,7 +439,7 @@ function ProjectRowItem({
 									e.stopPropagation();
 									onOpenOrchestrator();
 								}}
-								className="grid size-6 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+								className="grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
 								<ShellIcons.Bot size={14} />
 							</button>
@@ -453,7 +453,7 @@ function ProjectRowItem({
 								data-telemetry-id="sidebar.project_menu"
 								aria-label={t("shell.projectActions", { name: workspace.name })}
 								onClick={(e) => e.stopPropagation()}
-								className="grid size-6 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+								className="grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 							>
 								<ShellIcons.EllipsisVertical size={14} />
 							</button>
@@ -466,17 +466,17 @@ function ProjectRowItem({
 							>
 								<ShellIcons.SquarePen size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.projectMenu.newTask", "New task")}</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">N</span>
+								<span className="text-xs text-[var(--shell-faint)]">N</span>
 							</DropdownMenuItem>
 							<DropdownMenuItem onSelect={onOpenOrchestrator} className="flex items-center gap-2.5">
 								<ShellIcons.Bot size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.projectMenu.openOrchestrator", "Open orchestrator")}</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">O</span>
+								<span className="text-xs text-[var(--shell-faint)]">O</span>
 							</DropdownMenuItem>
 							<DropdownMenuItem onSelect={onOpenBoard} className="flex items-center gap-2.5">
 								<ShellIcons.SquareKanban size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.projectMenu.openBoard", "Open board")}</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">D</span>
+								<span className="text-xs text-[var(--shell-faint)]">D</span>
 							</DropdownMenuItem>
 							{canCrew ? (
 								<DropdownMenuItem
@@ -485,7 +485,7 @@ function ProjectRowItem({
 								>
 									<ShellIcons.Users size={14} className="text-muted-foreground" />
 									<span className="flex-1">{t("shell.projectMenu.crew", "Crew")}</span>
-									<span className="text-[11.5px] text-[var(--shell-faint)]">R</span>
+									<span className="text-xs text-[var(--shell-faint)]">R</span>
 								</DropdownMenuItem>
 							) : null}
 							<DropdownMenuItem
@@ -495,7 +495,7 @@ function ProjectRowItem({
 								<ShellIcons.Archive size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.archivedSessions", "Archived sessions")}</span>
 								{archivedCount > 0 ? (
-									<span className="shell-tabular text-[11.5px] text-[var(--shell-faint)]">{archivedCount}</span>
+									<span className="shell-tabular text-xs text-[var(--shell-faint)]">{archivedCount}</span>
 								) : null}
 							</DropdownMenuItem>
 							<DropdownMenuSeparator />
@@ -507,7 +507,7 @@ function ProjectRowItem({
 							>
 								<ShellIcons.Copy size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.projectMenu.copyPath", "Copy path")}</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">C</span>
+								<span className="text-xs text-[var(--shell-faint)]">C</span>
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onSelect={() => setProjectPinned(workspace.id, !pinned)}
@@ -517,7 +517,7 @@ function ProjectRowItem({
 								<span className="flex-1">
 									{pinned ? t("shell.projectMenu.unpin", "Unpin") : t("shell.projectMenu.pinToTop", "Pin to top")}
 								</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">P</span>
+								<span className="text-xs text-[var(--shell-faint)]">P</span>
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onSelect={() => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId })}
@@ -525,7 +525,7 @@ function ProjectRowItem({
 							>
 								<ShellIcons.Settings size={14} className="text-muted-foreground" />
 								<span className="flex-1">{t("shell.projectMenu.settings", "Project settings")}</span>
-								<span className="text-[11.5px] text-[var(--shell-faint)]">S</span>
+								<span className="text-xs text-[var(--shell-faint)]">S</span>
 							</DropdownMenuItem>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem
@@ -596,7 +596,7 @@ function ProjectRowItem({
 						<button
 							type="button"
 							onClick={() => setShowAllSessions(true)}
-							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[50px] text-left text-[12.5px] font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
+							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[50px] text-left text-control font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
 						>
 							{t("shell.showMoreCount", { count: hiddenEntries, defaultValue: "Show {{count}} more" })}
 						</button>

@@ -200,12 +200,12 @@ export function CrewStartStrip({
 							if (!lead) onToggleMember(member);
 						}}
 						className={cn(
-							"flex w-[72px] flex-col items-center gap-[6px] rounded-lg text-center text-[12px] font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
+							"flex w-[72px] flex-col items-center gap-[6px] rounded-lg text-center text-xs font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
 							lead
 								? "cursor-default text-muted-foreground"
 								: active
-									? "cursor-pointer text-foreground"
-									: "cursor-pointer text-muted-foreground opacity-55 hover:opacity-85",
+									? " text-foreground"
+									: " text-muted-foreground opacity-55 hover:opacity-85",
 						)}
 					>
 						<span
@@ -221,7 +221,7 @@ export function CrewStartStrip({
 							<CrewFace member={member} className="size-[30px]" />
 						</span>
 						<span className="max-w-full truncate">{member.name}</span>
-						<span className="-mt-[3px] text-[10.5px] font-normal text-[var(--shell-faint,var(--color-text-passive))]">
+						<span className="-mt-[3px] text-caption font-normal text-[var(--shell-faint,var(--color-text-passive))]">
 							{roleLabel}
 						</span>
 					</button>
@@ -233,9 +233,9 @@ export function CrewStartStrip({
 					type="button"
 					data-crew-strip-overflow="true"
 					onClick={onOpenMentionMenu}
-					className="flex w-[72px] cursor-pointer flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-[12px] font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					className="flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				>
-					<span className="grid size-[40px] place-items-center rounded-full bg-[var(--crew-ring-bg)] text-[12px] font-semibold text-muted-foreground shadow-[0_0_0_1px_var(--crew-ring-border)]">
+					<span className="grid size-[40px] place-items-center rounded-full bg-[var(--crew-ring-bg)] text-xs font-semibold text-muted-foreground shadow-[0_0_0_1px_var(--crew-ring-border)]">
 						+{overflow}
 					</span>
 					<span>{t("crew.start.more", "More")}</span>
@@ -247,10 +247,10 @@ export function CrewStartStrip({
 				type="button"
 				data-crew-strip-add="true"
 				onClick={onOpenCrewPage}
-				className="flex w-[72px] cursor-pointer flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-[12px] font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				className="flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			>
 				<span className="grid size-[40px] place-items-center rounded-full border border-dashed border-[var(--crew-ring-dashed)] bg-transparent shadow-[0_0_0_1px_var(--crew-ring-border)]">
-					<Plus size={16} strokeWidth={2.25} aria-hidden="true" className="text-[var(--shell-faint,var(--color-text-passive))]" />
+					<Plus strokeWidth={2.25} aria-hidden="true" className="size-icon-md text-[var(--shell-faint,var(--color-text-passive))]" />
 				</span>
 				<span>{t("crew.start.add", "Add")}</span>
 				<span aria-hidden="true" className="-mt-[3px] h-[10.5px]" />

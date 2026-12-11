@@ -46,7 +46,7 @@ export function CrewRulesTab({ projectId, profile }: { projectId: string; profil
 	return (
 		<div data-testid="crew-manage-rules">
 			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-[12.5px] font-[450] text-muted-foreground">
+				<span className="flex-1 text-control font-[450] text-muted-foreground">
 					{t("crew.manage.rulesHint", "Every member gets these on this project, before their own instructions.")}
 				</span>
 			</div>
@@ -60,14 +60,14 @@ export function CrewRulesTab({ projectId, profile }: { projectId: string; profil
 				}}
 				maxLength={MAX_RULES}
 				placeholder={t("crew.manage.rulesPlaceholder", "Add house rules every crew member should follow on this project…")}
-				className="shell-card min-h-[280px] w-full resize-y rounded-[10px] px-4 py-3.5 text-[13px] font-[450] leading-[1.6] text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
+				className="shell-card min-h-[280px] w-full resize-y rounded-lg px-4 py-3.5 text-control font-[450] leading-[1.6] text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
 			/>
 
 			{error ? (
 				<p role="alert" className="mt-2 text-xs text-destructive">{error}</p>
 			) : null}
 
-			<div className="mt-2.5 flex items-center gap-2 text-[12px] text-[var(--shell-faint)]">
+			<div className="mt-2.5 flex items-center gap-2 text-xs text-[var(--shell-faint)]">
 				<span className="shell-tabular" data-testid="crew-rules-count">
 					{`${charCount.toLocaleString()} / ${MAX_RULES.toLocaleString()}`}
 				</span>
@@ -81,7 +81,7 @@ export function CrewRulesTab({ projectId, profile }: { projectId: string; profil
 					type="button"
 					disabled={save.isPending || (!dirty && !error)}
 					onClick={() => void handleSave()}
-					className="shell-btn-accent ml-2.5 flex h-[28px] items-center rounded-[7px] px-3 text-[12.5px] font-medium disabled:opacity-50"
+					className="shell-btn-accent ml-2.5 flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
 				>
 					{t("crew.manage.saveRules", "Save rules")}
 				</button>

@@ -57,25 +57,25 @@ export function CrewProjectSettings({
 
 	return (
 		<div className="flex flex-col gap-2.5" data-testid="crew-settings">
-			<div className="shell-card flex min-h-[76px] items-center gap-3.5 rounded-[10px] px-[14px] py-3">
+			<div className="shell-card flex min-h-[76px] items-center gap-3.5 rounded-lg px-[14px] py-3">
 				<CrewFaceStack members={members} max={6} />
 				<div className="min-w-0 flex-1">
-					<div className="text-[13.5px] font-medium text-foreground">
+					<div className="text-sm font-medium text-foreground">
 						{t("crew.manage.memberCount", { count: members.length, defaultValue: "{{count}} members" })}
 					</div>
-					<div className="mt-1 truncate text-[12px] font-[450] text-muted-foreground">
+					<div className="mt-1 truncate text-xs font-[450] text-muted-foreground">
 						{summaryParts.join(" · ")}
 					</div>
 				</div>
 				<button
 					type="button"
 					onClick={openCrewPage}
-					className="shell-btn-accent flex h-[28px] shrink-0 items-center rounded-[7px] px-3 text-[12.5px] font-medium"
+					className="shell-btn-accent flex h-[28px] shrink-0 items-center rounded-md px-3 text-control font-medium"
 				>
 					{t("crew.manage.openCrewPage", "Open crew page")}
 				</button>
 			</div>
-			<p className="text-[12px] font-[450] text-[var(--shell-faint)]">
+			<p className="text-xs font-[450] text-[var(--shell-faint)]">
 				{t("crew.manage.settingsSummaryHint", "Members, rules, context and memory are managed on the crew page.")}
 			</p>
 		</div>

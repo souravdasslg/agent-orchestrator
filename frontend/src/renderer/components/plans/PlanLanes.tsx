@@ -23,7 +23,7 @@ export function PlanLanes({ stages, selectedIndex, onSelectItem }: PlanLanesProp
 						<div className="plans-lane" data-testid={`plan-lane-${stageIdx}`}>
 							<div className="plans-lane-title">{stage.title}</div>
 							<div className="plans-lane-sub">{stage.subtitle ?? ""}</div>
-							<div className="plans-num mb-2 mt-1 flex items-center gap-1.5 text-[11px]" style={{ color: "var(--plans-text-faint)" }}>
+							<div className="plans-num mb-2 mt-1 flex items-center gap-1.5 text-caption" style={{ color: "var(--plans-text-faint)" }}>
 								<PlanMiniBar states={miniStates} className="!mt-0 flex-1" />
 								<span>
 									{stage.done}/{stage.total}

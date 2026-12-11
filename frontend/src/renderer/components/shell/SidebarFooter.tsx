@@ -139,7 +139,7 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 					onClick={onOpenSettings}
 					className={cn(
 						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative flex h-full min-w-0 flex-1 items-center gap-[10px] rounded-[7px] pl-[10px] pr-2 text-left text-[13px] font-medium text-[var(--shell-row-text)] transition-none select-none",
+						"relative flex h-full min-w-0 flex-1 items-center gap-[10px] rounded-md pl-[10px] pr-2 text-left text-control font-medium text-[var(--shell-row-text)] transition-none select-none",
 					)}
 				>
 					<NavRowHighlight />
@@ -155,9 +155,9 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 								data-testid="shell-usage-meter"
 								onClick={onOpenUsage}
 								aria-label={meterTooltip}
-								className="flex h-6 shrink-0 items-center gap-[6px] rounded-[6px] px-1.5 text-[11px] text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
+								className="flex h-6 shrink-0 items-center gap-[6px] rounded-sm px-1.5 text-caption text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
 							>
-								<span className="block h-[4px] w-[34px] overflow-hidden rounded-[2px] bg-[var(--shell-meter-track)]">
+								<span className="block h-[4px] w-[34px] overflow-hidden rounded-xs bg-[var(--shell-meter-track)]">
 									<span
 										className={cn("block h-full", meter.tone ?? "bg-muted-foreground")}
 										style={{ width: `${meter.percent}%` }}
@@ -176,12 +176,12 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 							type="button"
 							data-testid="shell-footer-more"
 							aria-label={t("shell.footer.more", "More options")}
-							className="relative grid size-6 shrink-0 place-items-center rounded-[6px] text-muted-foreground hover:bg-accent hover:text-foreground"
+							className="relative grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Ellipsis size={14} />
 							{awakeAlert ? (
 								<TriangleAlert
-									className="absolute -right-0.5 -top-0.5 size-2.5 fill-background text-error"
+									className="absolute -right-0.5 -top-0.5 size-icon-glyph fill-background text-error"
 									strokeWidth={2.5}
 									aria-hidden="true"
 								/>
@@ -190,7 +190,7 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end" side="top" className="w-48">
 						<DropdownMenuItem onSelect={onOpenUsage} className="flex items-center gap-2">
-							<Gauge className="size-3.5 text-muted-foreground" aria-hidden="true" />
+							<Gauge className="size-icon-sm text-muted-foreground" aria-hidden="true" />
 							<span>{t("shell.usage", "Usage")}</span>
 						</DropdownMenuItem>
 						<AwakeMenuItem stay={stayAwake} />
