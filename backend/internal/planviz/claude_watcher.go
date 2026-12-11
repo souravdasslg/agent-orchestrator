@@ -266,7 +266,7 @@ func cloneTaskTracker(src map[string]*taskStatusRecord) map[string]*taskStatusRe
 	return cp
 }
 
-func (w *ClaudeWatcher) rescanOnce() {
+func (w *ClaudeWatcher) rescanOnce() []string {
 	// Serialize rescans separately from w.mu so List/Get/Running never block on disk I/O.
 	w.scanMu.Lock()
 	defer w.scanMu.Unlock()
@@ -278,7 +278,7 @@ func (w *ClaudeWatcher) rescanOnce() {
 	trackerCopy := cloneTaskTracker(w.tracker)
 	w.mu.Unlock()
 
-	next := scanClaudeRootCached(w.root, now, trackerCopy, w.scanCache, first, includeOlder)
+	next, activeTaskDirs := scanClaudeRootWithActiveDirs(w.root, now, trackerCopy, w.scanCache, first, includeOlder)
 
 	// Prune task status records whose task list no longer exists in the scan.
 	liveSessions := make(map[string]struct{})
@@ -306,6 +306,7 @@ func (w *ClaudeWatcher) rescanOnce() {
 	if !first && len(changed) > 0 && cb != nil {
 		cb(changed)
 	}
+	return activeTaskDirs
 }
 
 func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
@@ -380,15 +381,15 @@ func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 			}
 		case <-debounceCh:
 			debounceCh = nil
+			activeDirs := w.rescanOnce()
 			if fsw != nil {
-				w.syncWatches(fsw)
+				w.syncWatchesWithDirs(fsw, activeDirs)
 			}
-			w.rescanOnce()
 		case <-rescanTicker.C:
+			activeDirs := w.rescanOnce()
 			if fsw != nil {
-				w.syncWatches(fsw)
+				w.syncWatchesWithDirs(fsw, activeDirs)
 			}
-			w.rescanOnce()
 		case <-idleTicker.C:
 			w.mu.Lock()
 			idle := w.streams == 0 && w.now().Sub(w.lastAccess) >= w.idleTimeout
@@ -415,6 +416,10 @@ func (w *ClaudeWatcher) isRelevantEventPath(p string) bool {
 }
 
 func (w *ClaudeWatcher) syncWatches(fsw *fsnotify.Watcher) {
+	w.syncWatchesWithDirs(fsw, nil)
+}
+
+func (w *ClaudeWatcher) syncWatchesWithDirs(fsw *fsnotify.Watcher, scannedActiveTaskDirs []string) {
 	now := w.now()
 	desired := map[string]struct{}{}
 	addIfDir := func(p string) {
@@ -427,7 +432,11 @@ func (w *ClaudeWatcher) syncWatches(fsw *fsnotify.Watcher) {
 	tasksDir := filepath.Join(w.root, "tasks")
 	if isDirNonSymlink(tasksDir) {
 		desired[tasksDir] = struct{}{}
-		if entries, err := os.ReadDir(tasksDir); err == nil {
+		if scannedActiveTaskDirs != nil {
+			for _, sub := range scannedActiveTaskDirs {
+				desired[sub] = struct{}{}
+			}
+		} else if entries, err := os.ReadDir(tasksDir); err == nil {
 			for _, e := range entries {
 				sub := filepath.Join(tasksDir, e.Name())
 				if !isDirNonSymlink(sub) {

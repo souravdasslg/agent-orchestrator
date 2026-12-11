@@ -3,6 +3,7 @@
 // and React context.
 
 import { createContext, useContext } from "react";
+import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import type { components } from "../../../api/schema";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
@@ -34,26 +35,29 @@ const PLAN_SOURCES = ["session", "crew", "claude_plan", "claude_tasks"] as const
 const PLAN_STATES = ["waiting", "running", "finished", "idle"] as const satisfies readonly PlanState[];
 const PLAN_STEP_STATUSES = ["pending", "in_progress", "completed", "dropped"] as const satisfies readonly PlanStepStatus[];
 
-function oneOf<T extends string>(raw: string, allowed: readonly T[], fallback: T): T {
-	return (allowed as readonly string[]).includes(raw) ? (raw as T) : fallback;
+export function requireOneOf<T extends string>(field: string, raw: string, allowed: readonly T[]): T {
+	if ((allowed as readonly string[]).includes(raw)) {
+		return raw as T;
+	}
+	throw new AoError("PLANS_INVALID_ENUM", `Unexpected plans ${field}: ${raw}`);
 }
 
-function mapSummary(raw: components["schemas"]["PlanSummary"]): PlanSummary {
+export function mapPlanSummary(raw: components["schemas"]["PlanSummary"]): PlanSummary {
 	return {
 		...raw,
-		source: oneOf(raw.source, PLAN_SOURCES, "session"),
-		state: oneOf(raw.state, PLAN_STATES, "idle"),
-		stepStates: raw.stepStates?.map((s) => oneOf(s, PLAN_STEP_STATUSES, "pending")),
+		source: requireOneOf("source", raw.source, PLAN_SOURCES),
+		state: requireOneOf("state", raw.state, PLAN_STATES),
+		stepStates: raw.stepStates?.map((s) => requireOneOf("stepStatus", s, PLAN_STEP_STATUSES)),
 	};
 }
 
-function mapDetail(raw: components["schemas"]["PlanDetailResponse"]): PlanDetail {
+export function mapPlanDetail(raw: components["schemas"]["PlanDetailResponse"]): PlanDetail {
 	return {
 		...raw,
-		source: oneOf(raw.source, PLAN_SOURCES, "session"),
-		state: oneOf(raw.state, PLAN_STATES, "idle"),
-		stepStates: raw.stepStates?.map((s) => oneOf(s, PLAN_STEP_STATUSES, "pending")),
-		steps: raw.steps?.map((s) => ({ ...s, status: oneOf(s.status, PLAN_STEP_STATUSES, "pending") })),
+		source: requireOneOf("source", raw.source, PLAN_SOURCES),
+		state: requireOneOf("state", raw.state, PLAN_STATES),
+		stepStates: raw.stepStates?.map((s) => requireOneOf("stepStatus", s, PLAN_STEP_STATUSES)),
+		steps: raw.steps?.map((s) => ({ ...s, status: requireOneOf("stepStatus", s.status, PLAN_STEP_STATUSES) })),
 	};
 }
 
@@ -72,8 +76,9 @@ export const daemonPlansClient: PlansClient = {
 		if (error || !data) {
 			throw apiErrorException(error);
 		}
-		return (data.plans ?? []).map(mapSummary);
+		return (data.plans ?? []).map(mapPlanSummary);
 	},
+
 	async get(planId, opts) {
 		const { data, error } = await apiClient.GET("/api/v1/plans/{planId}", {
 			params: { path: { planId } },
@@ -82,7 +87,7 @@ export const daemonPlansClient: PlansClient = {
 		if (error || !data) {
 			throw apiErrorException(error);
 		}
-		return mapDetail(data);
+		return mapPlanDetail(data);
 	},
 	subscribe(listener, opts) {
 		return sharedPlansEventStream.subscribe(listener, opts);

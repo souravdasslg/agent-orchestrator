@@ -62,14 +62,6 @@ export function formatClock(iso?: string | null, withSeconds = false): string {
 	return `${hh}:${mm}:${ss}`;
 }
 
-export function formatClockHHMM(iso?: string | null): string {
-	return formatClock(iso, false);
-}
-
-export function formatClockHHMMSS(iso?: string | null): string {
-	return formatClock(iso, true);
-}
-
 export function formatShortAge(iso?: string | null, nowMs = Date.now()): string {
 	if (!iso) return "";
 	return formatTimeTerse(iso, nowMs);

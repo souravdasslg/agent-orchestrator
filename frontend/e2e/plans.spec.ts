@@ -53,7 +53,7 @@ test.describe("Plans visualizer", () => {
 		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "dropped");
 
 		// Pick waiting crew plan and click Approve plan inline.
-		await page.getByTestId("plan-row-crew.dark-mode-editor").click();
+		await page.getByTestId("plan-row-crew.job-1").click();
 		await expect(page.getByTestId("plan-state-waiting")).toBeVisible();
 		await page.getByTestId("plans-approve-plan").click();
 		await expect(page.getByTestId("plan-state-waiting")).toHaveCount(0);

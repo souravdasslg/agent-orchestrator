@@ -3,6 +3,7 @@
 // steppable clock exposed at window.__aoPlansFake.
 
 import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
+import { onPreviewCrewPlanApproved } from "../crew/preview-approval-bus";
 import type { PlanChangeEvent, PlanDetail, PlanMemberFace, PlanSummary } from "./plans-types";
 
 const FACE_CAPTAIN: PlanMemberFace = { id: "captain", name: "Captain", role: "captain", look: "violet.conductor" };
@@ -25,14 +26,14 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 	const handoffAt = crewStart + (3 * 60 + 20) * 1000;
 
 	return [
-		// 1. Waiting for you (Crew job)
+		// 1. Waiting for you (Crew job, matching crew-fake's seeded "job-1" on ao-demo)
 		{
-			id: "crew.dark-mode-editor",
+			id: "crew.job-1",
 			source: "crew",
 			title: "Dark mode for the editor",
 			projectId: "ao-demo",
 			projectName: "ao-demo",
-			jobId: "dark-mode-editor",
+			jobId: "job-1",
 			state: "waiting",
 			current: "",
 			done: 0,
@@ -346,28 +347,21 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 }
 
 function toSummary(d: PlanDetail): PlanSummary {
-	return {
-		id: d.id,
-		source: d.source,
-		title: d.title,
-		projectId: d.projectId,
-		projectName: d.projectName,
-		sessionId: d.sessionId,
-		jobId: d.jobId,
-		harness: d.harness,
-		filePath: d.filePath,
-		state: d.state,
-		current: d.current,
-		done: d.done,
-		total: d.total,
-		startedAt: d.startedAt,
-		updatedAt: d.updatedAt,
-		faces: d.faces,
-		pen: d.pen,
-		stepStates: d.stepStates,
-		readError: d.readError,
-		older: d.older,
-	};
+	const {
+		approvedAt: _approvedAt,
+		edges: _edges,
+		explanation: _explanation,
+		graphNote: _graphNote,
+		handoffs: _handoffs,
+		proposalText: _proposalText,
+		revision: _revision,
+		revisions: _revisions,
+		roomNote: _roomNote,
+		stages: _stages,
+		steps: _steps,
+		...summary
+	} = d;
+	return summary;
 }
 
 function recomputePlan(plan: PlanDetail): void {
@@ -404,6 +398,19 @@ export class PlansFake {
 			}
 		}
 		this.emit("");
+	}
+
+	loadPlans(details: readonly PlanDetail[]): void {
+		this.plans.clear();
+		for (const p of details) {
+			this.plans.set(p.id, structuredClone(p));
+		}
+		this.emit("");
+	}
+
+	upsertPlan(detail: PlanDetail): void {
+		this.plans.set(detail.id, structuredClone(detail));
+		this.emit(detail.id);
 	}
 
 	setScenario(scenario: PlansFakeScenario): void {
@@ -509,6 +516,9 @@ let singletonFake: PlansFake | null = null;
 export function getSharedPlansFake(): PlansFake {
 	if (!singletonFake) {
 		singletonFake = new PlansFake();
+		onPreviewCrewPlanApproved((jobId) => {
+			void singletonFake?.approveCrewPlan(jobId);
+		});
 		if (typeof window !== "undefined") {
 			(window as unknown as { __aoPlansFake?: PlansFake }).__aoPlansFake = singletonFake;
 		}

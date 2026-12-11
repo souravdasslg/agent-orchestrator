@@ -9,6 +9,7 @@ import { installFakeAgent } from "./fake-bridge";
 export interface PlansRouteHarness {
 	fake: PlansFake;
 	listRequests: () => number;
+	syncCustomPlans: () => Promise<void>;
 	pushChange: (planId: string) => Promise<void>;
 	stepPlan: (planId?: string) => Promise<void>;
 	setDetail: (detail: PlanDetail) => void;
@@ -229,10 +230,26 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 	return {
 		fake,
 		listRequests: () => listCount,
+		async syncCustomPlans() {
+			if (!customPlans) return;
+			const all = Array.from(customPlans.values());
+			await page.evaluate((details) => {
+				(window as unknown as { __aoPlansFake?: { loadPlans(d: unknown[]): void } }).__aoPlansFake?.loadPlans(details);
+			}, all);
+		},
 		async pushChange(planId: string) {
-			await page.evaluate((id) => {
-				(window as unknown as { __aoPushPlanEvent?: (p: string) => void }).__aoPushPlanEvent?.(id);
-			}, planId);
+			const detail = customPlans?.get(planId);
+			await page.evaluate(
+				({ id, nextDetail }) => {
+					if (nextDetail) {
+						(window as unknown as { __aoPlansFake?: { upsertPlan(d: unknown): void } }).__aoPlansFake?.upsertPlan(
+							nextDetail,
+						);
+					}
+					(window as unknown as { __aoPushPlanEvent?: (p: string) => void }).__aoPushPlanEvent?.(id);
+				},
+				{ id: planId, nextDetail: detail },
+			);
 		},
 		async stepPlan(planId = "session.ao-demo-1") {
 			fake.step(planId);

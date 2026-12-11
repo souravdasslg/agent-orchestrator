@@ -455,7 +455,7 @@ func buildClaudeTaskPlan(
 		if readErr != nil {
 			readErrors++
 			if cache != nil {
-				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+				delete(cache.tasks, fullPath)
 			}
 			continue
 		}
@@ -463,7 +463,7 @@ func buildClaudeTaskPlan(
 		if err := json.Unmarshal(data, &task); err != nil {
 			readErrors++
 			if cache != nil {
-				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+				delete(cache.tasks, fullPath)
 			}
 			continue
 		}
@@ -473,7 +473,7 @@ func buildClaudeTaskPlan(
 		if strings.TrimSpace(task.Subject) == "" {
 			readErrors++
 			if cache != nil {
-				cache.tasks[fullPath] = cachedTaskEntry{key: statKey, readErr: true}
+				delete(cache.tasks, fullPath)
 			}
 			continue
 		}
@@ -746,9 +746,14 @@ func ScanClaudeRoot(root string, now time.Time, tracker map[string]*taskStatusRe
 }
 
 func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskStatusRecord, cache *claudeScanCache, firstScan, includeOlder bool) map[string]PlanDetail {
+	out, _ := scanClaudeRootWithActiveDirs(root, now, tracker, cache, firstScan, includeOlder)
+	return out
+}
+
+func scanClaudeRootWithActiveDirs(root string, now time.Time, tracker map[string]*taskStatusRecord, cache *claudeScanCache, firstScan, includeOlder bool) (map[string]PlanDetail, []string) {
 	out := map[string]PlanDetail{}
 	if root == "" || !isDirNonSymlink(root) {
-		return out
+		return out, nil
 	}
 
 	// 1. Plan files: <root>/plans/*.md (own budget, filtered by mtime before reading/counting).
@@ -835,11 +840,14 @@ func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskSt
 					}
 					if readErr != nil {
 						hadReadErr = true
+						if cache != nil {
+							delete(cache.plans, cand.path)
+						}
 					} else {
 						parsed = ParseClaudePlanMarkdown(base, string(data))
-					}
-					if cache != nil {
-						cache.plans[cand.path] = cachedPlanEntry{key: statKey, parsed: parsed, readErr: hadReadErr}
+						if cache != nil {
+							cache.plans[cand.path] = cachedPlanEntry{key: statKey, parsed: parsed}
+						}
 					}
 				}
 
@@ -897,6 +905,8 @@ func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskSt
 	// 2. Task lists: <root>/tasks/<session-id>/*.json (own budget, mtime-filtered before reading/counting).
 	taskBudget := MaxClaudeFilesPerScan
 	seenTaskPaths := make(map[string]struct{})
+	seenTaskSessions := make(map[string]struct{})
+	activeTaskDirs := []string{}
 	tasksDir := filepath.Join(root, "tasks")
 	if isDirNonSymlink(tasksDir) {
 		if sessionDirs, err := os.ReadDir(tasksDir); err == nil {
@@ -906,11 +916,18 @@ func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskSt
 				if !isDirNonSymlink(sessPath) {
 					continue
 				}
+				seenTaskSessions[sessEntry.Name()] = struct{}{}
 				newestMod, hasJSON := newestTaskJSONModTime(sessPath)
 				if !hasJSON {
+					if info, err := os.Lstat(sessPath); err == nil && now.Sub(info.ModTime().UTC()) <= ClaudeActiveWindow {
+						activeTaskDirs = append(activeTaskDirs, sessPath)
+					}
 					continue
 				}
 				older := now.Sub(newestMod) > ClaudeActiveWindow
+				if !older {
+					activeTaskDirs = append(activeTaskDirs, sessPath)
+				}
 				if older && !includeOlder {
 					continue
 				}
@@ -988,7 +1005,12 @@ func scanClaudeRootCached(root string, now time.Time, tracker map[string]*taskSt
 				delete(cache.tasks, p)
 			}
 		}
+		for sid := range cache.projectNames {
+			if _, ok := seenTaskSessions[sid]; !ok {
+				delete(cache.projectNames, sid)
+			}
+		}
 	}
 
-	return out
+	return out, activeTaskDirs
 }

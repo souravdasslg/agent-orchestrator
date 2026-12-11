@@ -5,7 +5,7 @@
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useClockNowMs } from "../../lib/format-time";
-import { formatClockHHMM, formatPlanDurationMs } from "../../lib/plans/plans-duration";
+import { formatClock, formatPlanDurationMs } from "../../lib/plans/plans-duration";
 import type { PlanTimedStep } from "../../lib/plans/plans-types";
 
 export interface PlanTimeStripProps {
@@ -32,7 +32,7 @@ export const PlanTimeStrip = memo(function PlanTimeStrip({
 				endMs: step.endedAt ? Date.parse(step.endedAt) : Number.NaN,
 			}));
 		const hasLive = active.some((a) => Number.isFinite(a.startMs) && !a.step.endedAt);
-		const startLabel = formatClockHHMM(startedAt ?? active[0]?.step.startedAt);
+		const startLabel = formatClock(startedAt ?? active[0]?.step.startedAt);
 		return { active, hasLive, startLabel };
 	}, [steps, startedAt]);
 

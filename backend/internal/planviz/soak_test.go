@@ -96,10 +96,16 @@ func TestPlanvizRecorderAndWatcherSoak(t *testing.T) {
 		writeFileWithTime(t, p, fmt.Sprintf("# Plan %d\n\n## Stage 1\n- [ ] Task %d\n", i, i), now)
 	}
 
+	changedCh := make(chan []string, 64)
 	w := NewClaudeWatcher(
 		claudeRoot,
 		true,
-		nil,
+		func(ids []string) {
+			select {
+			case changedCh <- ids:
+			default:
+			}
+		},
 		WithClaudeClock(func() time.Time { return now }),
 		WithClaudeTimings(30*time.Millisecond, 10*time.Second, 2*time.Second),
 	)
@@ -109,12 +115,21 @@ func TestPlanvizRecorderAndWatcherSoak(t *testing.T) {
 		t.Fatalf("initial watcher count = %d, want 1..%d", len(initial), MaxClaudeFilesPerScan)
 	}
 
-	// Mutate a batch of files while watcher is active.
+	// Mutate a batch of files while watcher is active and verify the watcher observes the updates.
 	for i := 0; i < 50; i++ {
 		p := filepath.Join(claudeRoot, "plans", fmt.Sprintf("plan-%03d.md", i))
 		writeFileWithTime(t, p, fmt.Sprintf("# Plan %d\n\n## Stage 1\n- [x] Task %d\n", i, i), now.Add(time.Minute))
 	}
-	time.Sleep(120 * time.Millisecond)
+	select {
+	case <-changedCh:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("watcher never emitted a change callback after mutating 50 plan files")
+	}
+	// Verify updated checklist state is reflected in the cached plan.
+	updated, found := w.Get("cplan.plan-000")
+	if !found || updated.Done != 1 {
+		t.Fatalf("watcher did not reflect updated plan-000 after mutation: found=%v done=%d", found, updated.Done)
+	}
 
 	w.ReleaseStream()
 	w.Stop()

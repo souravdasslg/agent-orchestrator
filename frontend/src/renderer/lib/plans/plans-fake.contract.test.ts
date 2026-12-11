@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../api/schema";
-import { defaultPlansClient, plansEngineFor } from "./plans-client";
+import { defaultPlansClient, mapPlanSummary, plansEngineFor } from "./plans-client";
 import { formatPlanDurationMs, formatStepDuration } from "./plans-duration";
 import { getSharedPlansFake, PlansFake } from "./plans-fake";
 
@@ -124,11 +124,11 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 
 	it("approves a waiting crew plan and moves it to running", async () => {
 		const fake = new PlansFake();
-		const waiting = await fake.get("crew.dark-mode-editor");
+		const waiting = await fake.get("crew.job-1");
 		expect(waiting.state).toBe("waiting");
 
-		await fake.approveCrewPlan("dark-mode-editor");
-		const running = await fake.get("crew.dark-mode-editor");
+		await fake.approveCrewPlan("job-1");
+		const running = await fake.get("crew.job-1");
 		expect(running.state).toBe("running");
 		expect(running.steps?.[0]?.status).toBe("in_progress");
 	});
@@ -151,5 +151,19 @@ describe("PlansFake contract against schema.ts and openapi.yaml", () => {
 	it("returns a stable singleton sample client reference across calls", () => {
 		expect(getSharedPlansFake()).toBe(getSharedPlansFake());
 		expect(defaultPlansClient()).toBe(defaultPlansClient());
+	});
+
+	it("surfaces unknown plan enum values instead of silently normalizing them", () => {
+		expect(() =>
+			mapPlanSummary({
+				id: "session.bad",
+				source: "unknown_source" as "session",
+				title: "Bad",
+				state: "running",
+				done: 0,
+				total: 1,
+				older: false,
+			}),
+		).toThrow(/Unexpected plans source: unknown_source/);
 	});
 });

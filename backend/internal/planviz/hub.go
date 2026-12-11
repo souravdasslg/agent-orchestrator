@@ -3,6 +3,8 @@ package planviz
 import (
 	"sync"
 	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/livehub"
 )
 
 // Event is pushed over GET /api/v1/plans/events whenever a plan changes.
@@ -12,9 +14,8 @@ type Event struct {
 
 // Hub fans out plan change events to live SSE subscribers without blocking writers.
 type Hub struct {
+	core          *livehub.Hub[Event]
 	mu            sync.Mutex
-	nextID        uint64
-	subs          map[uint64]chan Event
 	onSubscribe   func()
 	onUnsubscribe func()
 	delayed       map[string]struct{}
@@ -24,7 +25,7 @@ type Hub struct {
 // NewHub creates a plan event hub with optional subscriber lifecycle callbacks.
 func NewHub(onSubscribe, onUnsubscribe func()) *Hub {
 	return &Hub{
-		subs:          map[uint64]chan Event{},
+		core:          livehub.New[Event](64),
 		onSubscribe:   onSubscribe,
 		onUnsubscribe: onUnsubscribe,
 	}
@@ -39,17 +40,14 @@ func (h *Hub) Subscribe() (<-chan Event, func()) {
 // the Plans page and pop-out), the hub invokes onSubscribe/onUnsubscribe so external
 // readers like the Claude Code watcher stay active only while those views are open.
 func (h *Hub) SubscribeWithExternal(holdExternal bool) (<-chan Event, func()) {
-	ch := make(chan Event, 64)
-	h.mu.Lock()
-	h.nextID++
-	id := h.nextID
-	h.subs[id] = ch
-	var onSub func()
+	ch, coreUnsub := h.core.Subscribe(nil)
+	var onSub, onUnsub func()
 	if holdExternal {
+		h.mu.Lock()
 		onSub = h.onSubscribe
+		onUnsub = h.onUnsubscribe
+		h.mu.Unlock()
 	}
-	h.mu.Unlock()
-
 	if onSub != nil {
 		onSub()
 	}
@@ -57,16 +55,7 @@ func (h *Hub) SubscribeWithExternal(holdExternal bool) (<-chan Event, func()) {
 	var once sync.Once
 	return ch, func() {
 		once.Do(func() {
-			h.mu.Lock()
-			if c, ok := h.subs[id]; ok {
-				delete(h.subs, id)
-				close(c)
-			}
-			var onUnsub func()
-			if holdExternal {
-				onUnsub = h.onUnsubscribe
-			}
-			h.mu.Unlock()
+			coreUnsub()
 			if onUnsub != nil {
 				onUnsub()
 			}
@@ -80,10 +69,7 @@ func (h *Hub) Notify(planID string) {
 	if h == nil || planID == "" {
 		return
 	}
-	ev := Event{PlanID: planID}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.broadcastLocked(ev)
+	h.core.Publish(Event{PlanID: planID})
 }
 
 // NotifyDelayed coalesces planID and broadcasts it after delay. Used as a fallback
@@ -113,25 +99,8 @@ func (h *Hub) flushDelayed() {
 	pending := h.delayed
 	h.delayed = nil
 	h.delayedTimer = nil
-	for planID := range pending {
-		h.broadcastLocked(Event{PlanID: planID})
-	}
 	h.mu.Unlock()
-}
-
-func (h *Hub) broadcastLocked(ev Event) {
-	for _, ch := range h.subs {
-		select {
-		case ch <- ev:
-		default:
-			select {
-			case <-ch:
-			default:
-			}
-			select {
-			case ch <- ev:
-			default:
-			}
-		}
+	for planID := range pending {
+		h.core.Publish(Event{PlanID: planID})
 	}
 }

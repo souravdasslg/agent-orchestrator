@@ -10,7 +10,7 @@ import type { PlansNavTarget } from "../../../shared/plans-window";
 import { useApproveCrewPlan } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
 import { useClockNowMs } from "../../lib/format-time";
-import { formatClockHHMM, formatShortAge } from "../../lib/plans/plans-duration";
+import { formatClock, formatShortAge } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { dismissHoverCards } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
@@ -277,12 +277,12 @@ export function PlansPage({
 											{detail.source === "crew" && detail.approvedAt ? (
 												<>
 													<span>·</span>
-													<span>{t("plans.meta.approvedAt", { time: formatClockHHMM(detail.approvedAt) })}</span>
+													<span>{t("plans.meta.approvedAt", { time: formatClock(detail.approvedAt) })}</span>
 												</>
 											) : detail.state === "finished" && detail.updatedAt ? (
 												<>
 													<span>·</span>
-													<span>{t("plans.meta.finishedAt", { time: formatClockHHMM(detail.updatedAt) })}</span>
+													<span>{t("plans.meta.finishedAt", { time: formatClock(detail.updatedAt) })}</span>
 												</>
 											) : detail.updatedAt ? (
 												<>

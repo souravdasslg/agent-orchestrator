@@ -287,7 +287,12 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 		if err != nil {
 			return nil, err
 		}
-		latestRevs, err := s.store.ListLatestPlanvizSessionRevisions(ctx)
+		var latestRevs []store.PlanvizSessionLatestRow
+		if projectID != "" {
+			latestRevs, err = s.store.ListLatestPlanvizSessionRevisionsByProject(ctx, domain.ProjectID(projectID))
+		} else {
+			latestRevs, err = s.store.ListLatestPlanvizSessionRevisions(ctx)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -352,14 +357,14 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			pid := domain.ProjectID(p.ID)
 			jobs, err := s.store.ListCrewJobs(ctx, pid)
 			if err != nil {
-				continue
+				return nil, err
 			}
 			if len(jobs) == 0 {
 				continue
 			}
 			members, err := s.loadCrewMembers(ctx, pid)
 			if err != nil {
-				continue
+				return nil, err
 			}
 			for _, job := range jobs {
 				if job.Phase == domain.CrewJobPhaseCancelled {

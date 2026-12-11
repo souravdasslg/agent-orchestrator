@@ -44,7 +44,7 @@ function renderWithFake(initialPlanId?: string, scenario: "default" | "states" =
 
 describe("PlanStates", () => {
 	it("shows waiting banner and approves a crew plan inline", async () => {
-		renderWithFake("crew.dark-mode-editor");
+		renderWithFake("crew.job-1");
 
 		await waitFor(() => {
 			expect(screen.getByTestId("plan-state-waiting")).toBeInTheDocument();

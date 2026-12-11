@@ -430,3 +430,63 @@ func TestClaudeWatcherRescansOnRestartAndWatchesOnlyFreshTaskDirs(t *testing.T) 
 		t.Fatalf("after restart after idle stop, cplan.live title = %q, want %q", title, "V2 Updated")
 	}
 }
+
+func TestClaudeCacheDoesNotCacheReadErrorsAndPrunesProjectNames(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	taskDir := filepath.Join(root, "tasks", "sess-retry")
+	projDir := filepath.Join(root, "projects", "-tmp-demo-app")
+	if err := os.MkdirAll(taskDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "sess-retry.jsonl"), []byte(""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Write corrupt JSON with exact length equal to valid JSON so size+mtime can collide.
+	validJSON := `{"id":"1","subject":"Build","status":"pending"}`
+	corruptJSON := `{bad json padded to match exact byte length!!!}`
+	if len(corruptJSON) != len(validJSON) {
+		t.Fatalf("test setup length mismatch: %d vs %d", len(corruptJSON), len(validJSON))
+	}
+	taskPath := filepath.Join(taskDir, "1.json")
+	if err := os.WriteFile(taskPath, []byte(corruptJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(taskPath, now, now); err != nil {
+		t.Fatal(err)
+	}
+
+	cache := newClaudeScanCache()
+	first := scanClaudeRootCached(root, now, nil, cache, true, true)
+	if got := first["ctasks.sess-retry"].ReadError; got == "" {
+		t.Fatalf("expected initial read error for corrupt task JSON, got %+v", first["ctasks.sess-retry"])
+	}
+	if _, ok := cache.projectNames["sess-retry"]; !ok {
+		t.Fatalf("expected projectNames to cache sess-retry")
+	}
+
+	// Replace with valid JSON having the EXACT same size and mtime; must not stay stuck in read_error!
+	if err := os.WriteFile(taskPath, []byte(validJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(taskPath, now, now); err != nil {
+		t.Fatal(err)
+	}
+	second := scanClaudeRootCached(root, now, nil, cache, false, true)
+	if got := second["ctasks.sess-retry"]; got.ReadError != "" || len(got.Steps) != 1 || got.Steps[0].Text != "Build" {
+		t.Fatalf("expected transient read error to recover on rescan, got %+v", got)
+	}
+
+	// Remove task session directory; cache.projectNames must prune it.
+	if err := os.RemoveAll(taskDir); err != nil {
+		t.Fatal(err)
+	}
+	_ = scanClaudeRootCached(root, now, nil, cache, false, true)
+	if _, stillCached := cache.projectNames["sess-retry"]; stillCached {
+		t.Fatalf("expected deleted session to be pruned from cache.projectNames")
+	}
+}

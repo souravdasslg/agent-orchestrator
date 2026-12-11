@@ -3,7 +3,7 @@
 
 import { Fragment, memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { formatClockHHMM } from "../../lib/plans/plans-duration";
+import { formatClock } from "../../lib/plans/plans-duration";
 import type { PlanHandoff, PlanTimedStep } from "../../lib/plans/plans-types";
 import { LiveStepDuration, PlanFace, PlanPenIcon, PlanStepMark } from "./PlanGlyphs";
 
@@ -110,7 +110,7 @@ export const PlanChain = memo(function PlanChain({
 											{t("plans.step.handoff", {
 												from: handoff.from.name,
 												to: handoff.to.name,
-												time: formatClockHHMM(handoff.at),
+												time: formatClock(handoff.at),
 											})}
 										</span>
 									</span>

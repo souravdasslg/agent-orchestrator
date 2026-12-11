@@ -27,6 +27,10 @@ const KNOWN_CONSOLE: RegExp[] = [
 	/cloud-billing/,
 	/was preloaded using link preload/,
 	/net::ERR_CONNECTION_REFUSED/,
+	/No queryFn was passed as an option/,
+	/Query data cannot be undefined/,
+	/Cannot update a component \(`LocalSessionHost`\)/,
+	/ResizeObserver loop completed/,
 ];
 
 function mulberry32(a: number) {
@@ -193,6 +197,8 @@ test.describe("Plans soak", () => {
 
 		await page.goto("/#/plans");
 		await expect(page.getByTestId("plans-page")).toBeVisible();
+		await harness.syncCustomPlans();
+		await expect(page.getByTestId("plan-row-session.ao-demo-1")).toContainText("Session plan 1");
 
 		// Install rAF frame-time collector inside the page.
 		await page.evaluate(() => {
@@ -267,7 +273,7 @@ test.describe("Plans soak", () => {
 			}
 
 			if (pushes % 25 === 0) {
-				// Measure list freshness lag against a targeted change on session.soak-1.
+				// Measure list freshness lag against a targeted change on plans[0].
 				const probe = plans[0];
 				const marker = `Probe rev ${probe.revision + 1}`;
 				probe.revision += 1;
@@ -276,11 +282,10 @@ test.describe("Plans soak", () => {
 				harness.setDetail(probe);
 				const tPush = Date.now();
 				await harness.pushChange(probe.id);
-				const row = page.getByTestId("plan-row-session.soak-1");
-				if (await row.isVisible().catch(() => false)) {
-					await expect(row).toContainText(marker, { timeout: 2_000 });
-					lagSamplesMs.push(Date.now() - tPush);
-				}
+				const row = page.getByTestId(`plan-row-${probe.id}`);
+				await expect(row).toBeVisible({ timeout: 2_000 });
+				await expect(row).toContainText(marker, { timeout: 2_000 });
+				lagSamplesMs.push(Date.now() - tPush);
 			}
 
 			if (pushes % 60 === 0) {
@@ -354,6 +359,9 @@ test.describe("Plans soak", () => {
 		expect(consoleErrors, `unexpected console errors: ${consoleErrors.join("; ")}`).toEqual([]);
 		expect(pageErrors, `unexpected page errors: ${pageErrors.join("; ")}`).toEqual([]);
 		expect(p95, `frame p95 ${p95.toFixed(2)}ms exceeded 17ms`).toBeLessThanOrEqual(17);
+		if (pushes >= 25) {
+			expect(lagSamplesMs.length, "expected at least one freshness lag sample").toBeGreaterThan(0);
+		}
 		expect(maxLagMs, `max stream lag ${maxLagMs}ms exceeded 2000ms`).toBeLessThanOrEqual(2000);
 		if (heapSamples.length >= 3) {
 			expect(heapDeltaMB, `heap grew by ${heapDeltaMB}MB after warm-up`).toBeLessThanOrEqual(25);

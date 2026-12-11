@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
@@ -219,6 +220,36 @@ type PlanvizOpenTurnRow struct {
 	ProviderTurnID string
 }
 
+func mapLatestPlanvizSessionRow(
+	conversationID string,
+	sessionID *domain.SessionID,
+	providerTurnID string,
+	revision int64,
+	planJSON, recordedAt string,
+	startedAtRaw interface{},
+) PlanvizSessionLatestRow {
+	var sid string
+	if sessionID != nil {
+		sid = string(*sessionID)
+	}
+	var startedAt time.Time
+	switch v := startedAtRaw.(type) {
+	case string:
+		startedAt = parseCrewTime(v)
+	case []byte:
+		startedAt = parseCrewTime(string(v))
+	}
+	return PlanvizSessionLatestRow{
+		ConversationID: conversationID,
+		SessionID:      sid,
+		ProviderTurnID: providerTurnID,
+		Revision:       int(revision),
+		PlanJSON:       planJSON,
+		RecordedAt:     parseCrewTime(recordedAt),
+		StartedAt:      startedAt,
+	}
+}
+
 // ListLatestPlanvizSessionRevisions returns the newest stored plan revision for every
 // conversation that has at least one recorded revision.
 func (s *Store) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]PlanvizSessionLatestRow, error) {
@@ -228,26 +259,28 @@ func (s *Store) ListLatestPlanvizSessionRevisions(ctx context.Context) ([]Planvi
 	}
 	out := make([]PlanvizSessionLatestRow, 0, len(rows))
 	for _, r := range rows {
-		var sid string
-		if r.SessionID != nil {
-			sid = string(*r.SessionID)
-		}
-		var startedAt time.Time
-		switch v := r.StartedAt.(type) {
-		case string:
-			startedAt = parseCrewTime(v)
-		case []byte:
-			startedAt = parseCrewTime(string(v))
-		}
-		out = append(out, PlanvizSessionLatestRow{
-			ConversationID: r.ConversationID,
-			SessionID:      sid,
-			ProviderTurnID: r.ProviderTurnID,
-			Revision:       int(r.Revision),
-			PlanJSON:       r.PlanJson,
-			RecordedAt:     parseCrewTime(r.RecordedAt),
-			StartedAt:      startedAt,
-		})
+		out = append(out, mapLatestPlanvizSessionRow(
+			r.ConversationID, r.SessionID, r.ProviderTurnID,
+			r.Revision, r.PlanJson, r.RecordedAt, r.StartedAt,
+		))
+	}
+	return out, nil
+}
+
+// ListLatestPlanvizSessionRevisionsByProject returns the newest stored plan revision
+// for conversations belonging to one project.
+func (s *Store) ListLatestPlanvizSessionRevisionsByProject(ctx context.Context, projectID domain.ProjectID) ([]PlanvizSessionLatestRow, error) {
+	pid := projectID
+	rows, err := s.conversationReader(ctx).ListLatestPlanvizSessionRevisionsByProject(ctx, &pid)
+	if err != nil {
+		return nil, errors.Errorf("list latest planviz session revisions for %s: %w", projectID, err)
+	}
+	out := make([]PlanvizSessionLatestRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, mapLatestPlanvizSessionRow(
+			r.ConversationID, r.SessionID, r.ProviderTurnID,
+			r.Revision, r.PlanJson, r.RecordedAt, r.StartedAt,
+		))
 	}
 	return out, nil
 }

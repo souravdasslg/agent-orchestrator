@@ -5,7 +5,7 @@ import { memo } from "react";
 import { Clapperboard, Columns3, MessageSquare, Users } from "../app-icons";
 import { useTranslation } from "react-i18next";
 import type { PlansNavTarget } from "../../../shared/plans-window";
-import { formatClockHHMM, formatClockHHMMSS } from "../../lib/plans/plans-duration";
+import { formatClock } from "../../lib/plans/plans-duration";
 import type { PlanDetail as PlanDetailModel, PlanRevisionSummary, PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { LiveStepDuration, PlanFace, PlanPenIcon } from "./PlanGlyphs";
 
@@ -82,7 +82,7 @@ export const PlanDetail = memo(function PlanDetail({
 					{plan.updatedAt ? (
 						<>
 							<dt>{t("plans.detail.fileUpdated")}</dt>
-							<dd>{formatClockHHMM(plan.updatedAt)}</dd>
+							<dd>{formatClock(plan.updatedAt)}</dd>
 						</>
 					) : null}
 				</dl>
@@ -134,7 +134,7 @@ export const PlanDetail = memo(function PlanDetail({
 									<PlanPenIcon size={12} />
 									<span>
 										{plan.pen.since
-											? t("plans.detail.penSince", { name: plan.pen.name, time: formatClockHHMM(plan.pen.since) })
+											? t("plans.detail.penSince", { name: plan.pen.name, time: formatClock(plan.pen.since) })
 											: plan.pen.name}
 									</span>
 								</dd>
@@ -144,7 +144,7 @@ export const PlanDetail = memo(function PlanDetail({
 						{plan.source !== "crew" && step.startedAt ? (
 							<>
 								<dt>{t("plans.detail.started")}</dt>
-								<dd>{formatClockHHMMSS(step.startedAt)}</dd>
+								<dd>{formatClock(step.startedAt, true)}</dd>
 							</>
 						) : null}
 
@@ -215,7 +215,7 @@ export const PlanDetail = memo(function PlanDetail({
 							<div key={rev.revision} className="plans-rev-row">
 								<span className="plans-rev-n">{t("plans.detail.revLabel", { revision: rev.revision })}</span>
 								{revisionDescription(rev, idx, t)}
-								<span className="plans-rev-w">{formatClockHHMM(rev.recordedAt)}</span>
+								<span className="plans-rev-w">{formatClock(rev.recordedAt)}</span>
 							</div>
 						))}
 					</div>
