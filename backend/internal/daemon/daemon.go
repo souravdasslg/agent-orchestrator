@@ -399,6 +399,7 @@ func Run(buildVersion string) (retErr error) {
 		}()
 	}
 	startGitHubLoginResolver(ctx, cfg, telemetryIdentity, log)
+	startHelperErrorDrain(ctx, cfg.DataDir, telemetryPolicy)
 	cdcPipe, err := startCDC(ctx, store, log)
 	if err != nil {
 		return err
@@ -467,6 +468,17 @@ func Run(buildVersion string) (retErr error) {
 	}
 
 	webhooks := webhook.NewDispatcher(cfg.DataDir, hostIdentity.HostID, log)
+	webhooks.SetOwners(func(ctx context.Context, id string) string {
+		rec, ok, err := store.GetSession(ctx, domain.SessionID(id))
+		if err != nil || !ok {
+			return ""
+		}
+		return rec.OwnerID
+	})
+	hostClient := newHostClient()
+	webhooks.SetBotActive(func(ctx context.Context, keyID string) bool {
+		return botKeyActive(ctx, hostClient, cfg.CloudControlPlaneURL, hostIdentity.HostID, keyID, mobilebridge.Path(cfg.DataDir))
+	})
 	webhookEvents, stopWebhookEvents := notificationHub.Subscribe("")
 	lcStack := startLifecycle(ctx, cfg.DataDir, store, runtimeAdapter, lifecycleMessenger, notificationWriter, webhooks, telemetrySink, agents, log, cdcPipe.sessionChanges())
 	steps.done(stepLifecycleSetup)
@@ -524,8 +536,10 @@ func Run(buildVersion string) (retErr error) {
 	planRecorder := planviz.NewRecorder(store, nil)
 	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster))
 	defer planSvc.Close()
+	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{
 		PRChanged:           reviewRefresher.RequestSessionRefresh,
+		PRCreated:           createdPRs.ClaimCreatedPRs,
 		Store:               planviz.WrapChatStore(store, planRecorder, log),
 		Sessions:            store,
 		Renders:             attachmentstore.New(cfg.DataDir),
@@ -754,6 +768,7 @@ func Run(buildVersion string) (retErr error) {
 		}
 		return errors.Errorf("wire session service: %w", err)
 	}
+	createdPRs.Bind(sessionSvc)
 	lcStack.StartActivityObserver(wiredSessMgr.SessionRuntimeEnv)
 	// The runtime reaper also observes reviewers serving an in-progress review
 	// run; the review engine reduces each pass into run transitions. Its first
@@ -851,14 +866,14 @@ func Run(buildVersion string) (retErr error) {
 		agentSvc.WarmModelCatalogs(ctx)
 	}
 	if runner, ok := sessMgr.(interface {
-		RunPromptSuggestionTask(context.Context, domain.SessionID, string, string, string) (string, error)
+		RunBackgroundTask(context.Context, domain.SessionID, string, string) (string, error)
 	}); ok {
-		chatSvc.SetPromptSuggestionRunner(func(requestCtx context.Context, id domain.SessionID, turnID, systemPrompt, prompt string) (string, error) {
+		chatSvc.SetPromptSuggestionRunner(func(requestCtx context.Context, id domain.SessionID, _, systemPrompt, prompt string) (string, error) {
 			taskCtx, cancel := context.WithCancel(requestCtx)
 			stopOnShutdown := context.AfterFunc(ctx, cancel)
 			defer stopOnShutdown()
 			defer cancel()
-			return runner.RunPromptSuggestionTask(taskCtx, id, turnID, systemPrompt, prompt)
+			return runner.RunBackgroundTask(taskCtx, id, systemPrompt, prompt)
 		})
 	}
 	if fenced, ok := sessMgr.(interface{ SetPersistentHostReconcileDone(<-chan struct{}) }); ok {
@@ -1310,6 +1325,7 @@ func Run(buildVersion string) (retErr error) {
 			Stacker:       prReader,
 			HeadChecks:    prReader,
 			Queuer:        prReader,
+			AdminMerge:    prReader,
 			Details:       store,
 			Lifecycle:     lcStack.LCM,
 			Logger:        log,
@@ -1553,6 +1569,7 @@ func Run(buildVersion string) (retErr error) {
 		Events:             cdcPipe.Broadcaster,
 		Activity:           hookActivity,
 		PRRefresh:          reviewRefresher,
+		CreatedPRs:         createdPRs,
 		NativeSessions:     nativeSessions,
 		TerminalReplies:    agents,
 		UsageHooks:         usageHooks,
@@ -2041,6 +2058,9 @@ func (d reportSemanticDelivery) Submit(ctx context.Context, id domain.SessionID,
 	}
 	if errors.Is(err, sessionmanager.ErrPromptSubmissionUnobserved) || (err != nil && strings.Contains(err.Error(), "prompt submission was not observed")) {
 		return errors.Errorf("%w: %w", reportsvc.ErrUnacknowledgedDelivery, err)
+	}
+	if errors.Is(err, sessionmanager.ErrSemanticAcceptanceUnsupported) {
+		return errors.Errorf("%w: %w", reportsvc.ErrReportDeliveryModeUnsupported, err)
 	}
 	return err
 }

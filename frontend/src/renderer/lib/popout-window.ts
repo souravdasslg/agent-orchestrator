@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import { refreshDaemonStatus } from "./daemon-status";
-import { readStoredNewDesktopUi } from "./new-desktop-ui";
+import { applyNewDesktopUi } from "./new-desktop-ui";
 import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./theme";
 import { useLocaleStore } from "../stores/locale-store";
 
@@ -70,8 +70,7 @@ export function bootstrapPopOutWindow(pollMs = 5_000): void {
 	const applyLook = () => {
 		applyDocumentTheme(resolveTheme(readStoredThemePreference()));
 		applyDocumentThemeStyle(readStoredThemeStyle());
-		if (readStoredNewDesktopUi()) document.documentElement.dataset.newDesktopUi = "true";
-		else delete document.documentElement.dataset.newDesktopUi;
+		applyNewDesktopUi();
 	};
 	applyLook();
 	window.addEventListener("storage", applyLook);

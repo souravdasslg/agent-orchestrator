@@ -671,6 +671,21 @@ describe("CreateProjectFlow droppedPath", () => {
 		expect(screen.queryByRole("button", { name: "Open a workspace" })).not.toBeInTheDocument();
 	});
 
+	it("opens for a drop still pending at mount and reports it handled", async () => {
+		const onDroppedPathHandled = vi.fn();
+		render(
+			<CreateProjectFlow
+				mode="choose"
+				{...noop}
+				droppedPath={{ nonce: 3, path: "/dropped/while-hidden" }}
+				onDroppedPathHandled={onDroppedPathHandled}
+			/>,
+		);
+
+		expect(await screen.findByRole("button", { name: "Open a local folder" })).toBeInTheDocument();
+		expect(onDroppedPathHandled).toHaveBeenCalledWith(3);
+	});
+
 	it("opens the mode picker without invoking the native folder chooser", async () => {
 		const { rerender } = render(<CreateProjectFlow mode="choose" {...noop} droppedPath={null} />);
 
@@ -1276,7 +1291,7 @@ describe("CreateProjectFlow project import validation", () => {
 		expect(screen.getByText("Importing a workspace requires at least one direct child Git repository that already has a commit and an origin remote. You can import this folder as a project instead.")).toBeInTheDocument();
 		expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
 		expect(screen.getByRole("button", { name: "Import as project" })).toBeInTheDocument();
-		expect(screen.getByRole("button", { name: "Go Back" })).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
 		expect(useUiStore.getState().globalToast).toBeNull();
 		expect(screen.getByRole("dialog", { name: "Import workspace" })).not.toHaveClass("modal-shake");
 	});

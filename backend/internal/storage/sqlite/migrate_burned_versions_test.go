@@ -331,6 +331,10 @@ var shippedMigrations = map[int64]string{
 	20261205130000000: "20261205130000000_usage_browser_tool_switch.sql",
 	20261206130229175: "20261206130229175_sessions_cdc_preserved_updated_at.sql",
 	20261208040937534: "20261208040937534_crew.sql",                        // Fork addition (Crew).
+	20261208094931183: "20261208094931183_session_owner.sql",
+	20261208095001276: "20261208095001276_report_target_session.sql",
+	20261208165929682: "20261208165929682_queued_turn_provider_switch.sql",
+	20261208193803682: "20261208193803682_usage_bindings_cdc_state_guard.sql",
 	20261209100840264: "20261209100840264_crew_jobs_room_records.sql",      // Fork addition (Crew).
 	20261209114600323: "20261209114600323_crew_shared_pen_pr_split.sql",    // Fork addition (Crew).
 	20261209161108283: "20261209161108283_crew_profile_context_memory.sql", // Fork addition (Crew).

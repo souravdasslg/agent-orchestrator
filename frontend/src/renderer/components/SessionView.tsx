@@ -83,7 +83,7 @@ import { CHAT_EVENTS_SAFETY_POLL_MS, CloudSessionChatSurface } from "./chat/Clou
 import { useCloudOpening } from "../lib/cloud-opening";
 import { ReviewerChatSurface } from "./chat/ReviewerChatSurface";
 import { CloudReviewerChatSurface } from "./chat/CloudReviewerChatSurface";
-import { SessionInspectorRail, initialInspectorSize, inspectorSizing, sizingGeometryEqual, INSPECTOR_SPRING_MS, INSPECTOR_SPRING_EASING, type InspectorSizing } from "./SessionInspectorRail";
+import { SessionInspectorRail, initialInspectorSize, inspectorSizing, sizingGeometryEqual, INSPECTOR_SPRING_MS, type InspectorSizing } from "./SessionInspectorRail";
 import { SessionFileExplorer } from "./SessionFileExplorer";
 import { CloudSuggestionSessionBanner } from "./cloud-suggestions/CloudSuggestionSessionBanner";
 import { FilesTopbarHostContext } from "./files-topbar-host";
@@ -98,7 +98,7 @@ import type { ChatDraftBoundaryKind } from "../../shared/chat-draft-risk";
 import { SessionFileTab } from "./SessionFileTabs";
 import { SessionFileWorkspace } from "./SessionFileWorkspace";
 import { SessionFilesPopOut } from "./SessionFilesPopOut";
-import { sessionBrowserUnavailable } from "../lib/artifact-preview";
+import { sessionBrowserUnavailable, warmSessionArtifactPreviews } from "../lib/artifact-preview";
 import { SessionBrowserPopOut } from "./SessionBrowserPopOut";
 import { inspectorPanelDef, InspectorPanelVisibleContext, SessionInspector } from "./SessionInspector";
 import { useSessionCrewView } from "./crew/CrewSessionTab"; // Fork addition (Crew)
@@ -132,6 +132,8 @@ import { SessionTopbarHost, SessionTopbarScope } from "./SessionTopbarPortal";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { useAgentAccountLabel } from "../hooks/useAgentAccounts";
+import { cloudAgentAccountName, useCloudAgentAccounts } from "../hooks/useCloudAgentAccounts";
+import { useIsCloudSessionCreator } from "../hooks/useCloudAgentSwitch";
 import { useBrowserView } from "../hooks/useBrowserView";
 import { useFileAnnotation } from "../hooks/useFileAnnotation";
 import {
@@ -180,8 +182,11 @@ import { clientForSessionHost } from "../lib/host-clients";
 import { useHostConnection } from "../hooks/useHostConnection";
 import { sessionReviewsQueryKey } from "../lib/session-reviews";
 import { HOST_UNREACHABLE_CODES, sessionUiKey } from "../lib/hosts";
-import { resolveSessionWorkspacePath, sessionWorkspaceFilesQueryOptions } from "../hooks/useSessionWorkspaceFiles";
+import { localFileDetailFromInspect, resolveSessionWorkspacePath, sessionLocalFileQueryKey, sessionWorkspaceFilesQueryOptions, type WorkspaceFilesResponse } from "../hooks/useSessionWorkspaceFiles";
 import { isAbsoluteFileReference, matchWorkspaceFilePath, normalizeWorkspaceFileReference } from "../lib/workspace-file-path";
+import { isKnownTextFilePath, isUnpreviewableBinaryPath } from "../../shared/local-file";
+import { fileMediaKind } from "../lib/file-media";
+import { openLocalFileInDefaultApp } from "../lib/open-default-app";
 import { markFileViewerPerformance } from "../lib/file-viewer-performance";
 import { filesProjectKind } from "../lib/files-review-selection";
 import { aoBridge } from "../lib/bridge";
@@ -217,7 +222,6 @@ import { inspectorIsOpen, useResolvedTheme, useUiStore, type InspectorView } fro
 import { localComputerUseSessionId, pollsComputerUseTimeline, useComputerUseTimeline } from "../hooks/useComputerUseTimeline";
 import { useComputerUseRunsElsewhere } from "../hooks/useComputerUseRunsElsewhere";
 import { useSettings } from "../hooks/useSettings";
-import { newDesktopUiEnabled } from "../lib/new-desktop-ui";
 import { useSideChatTab, useSideChatsAvailable } from "../lib/side-chats";
 import {
 	INSPECTOR_SEPARATOR_RESERVE_PX,
@@ -445,7 +449,7 @@ function InspectorToggleButton({ uiSessionId, showBrowserUnseen, onToggle }: { u
 					variant="quiet"
 				>
 					<span className="relative inline-flex">
-						<PanelRight className="size-icon-md" aria-hidden="true" />
+						<PanelRight className="size-icon-sm" aria-hidden="true" />
 						{showBrowserUnseen && !isOpen ? (
 							<span
 								aria-hidden="true"
@@ -663,7 +667,7 @@ function CloudInterfaceSwitchLoader({ target, agent }: { target: "chat" | "tui";
 	return (
 		<div className="absolute inset-0 z-chrome grid place-items-center bg-background" data-testid="cloud-interface-switch-loader-screen" data-startup-cover="">
 			<div role="status" aria-live="polite" aria-label={label} className="flex flex-col items-center gap-3 text-muted-foreground">
-				<Loader2 aria-hidden="true" className="size-6 animate-spin" />
+				<Loader2 aria-hidden="true" className="size-icon-display animate-spin" />
 				<span className="text-sm">{label}</span>
 			</div>
 		</div>
@@ -789,10 +793,19 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	const filesKind = session ? filesProjectKind(session, sessionWorkspaceKind) : undefined;
 	const interfaceContext = hostId ?? (session ? session.cloud ?? null : cloudOrgId && projectId ? { orgId: cloudOrgId } : undefined);
 	const interfaceUi = useSessionInterfaceSwitch(sessionId, session, interfaceContext);
-	const accountLabel = useAgentAccountLabel(Boolean(interfaceUi.accountMoveTarget), hostId);
-	const accountSwitchingLabel = interfaceUi.accountMoveTarget
-		? t("settings.agentAccounts.switching", { email: accountLabel(interfaceUi.accountMoveTarget) })
-		: undefined;
+	const accountLabel = useAgentAccountLabel(Boolean(interfaceUi.accountMoveTarget && !session?.cloud), hostId);
+	// A Cloud session's accounts are its creator's: they name the target, as a
+	// local session's do; anyone else sees that the account is changing.
+	const cloudCreator = useIsCloudSessionCreator(session?.cloud ? session : undefined);
+	const cloudAccounts = useCloudAgentAccounts(Boolean(interfaceUi.accountMoveTarget && session?.cloud && cloudCreator));
+	const cloudMoveAccount = session?.cloud && cloudCreator ? cloudAccounts.data?.find((account) => account.id === interfaceUi.accountMoveTarget) : undefined;
+	const accountSwitchingLabel = !interfaceUi.accountMoveTarget
+		? undefined
+		: !session?.cloud
+			? t("settings.agentAccounts.switching", { email: accountLabel(interfaceUi.accountMoveTarget) })
+			: cloudMoveAccount
+				? t("settings.agentAccounts.switching", { email: cloudAgentAccountName(cloudMoveAccount, t) })
+				: t("settings.agentAccounts.switchingAccount");
 	// Reading a cloud session counts as using it, so it is not idle-paused
 	// under someone who is watching the agent work.
 	useCloudSessionPresence(session?.cloud?.orgId, session?.cloud ? session.id : undefined, Boolean(session?.cloud));
@@ -961,10 +974,6 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	useLayoutEffect(() => {
 		setBrowserPanelVisible(inspectorView === "browser" && inspectorPanelVisibleRef.current);
 	}, [inspectorView]);
-	// The rail itself runs SHELL_SPRING (SessionInspectorRail); these timings are
-	// for the top bar chrome that follows it in CSS, on Interface v2 the left
-	// sidebar's drawer.
-	const newDesktopUi = useUiStore(newDesktopUiEnabled);
 	const [terminalTarget, setTerminalTarget] = useState<TerminalTarget>({ kind: "worker" });
 	const [reviewerChatId, setReviewerChatId] = useState<string | null>(null);
 	const [browserPopOutState, setBrowserPopOutState] = useState<BrowserPopOutState>({
@@ -1176,7 +1185,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	// Paused because the free hour is used, or its wake was refused for it: the
 	// free-hour-used card says so under the topbar, and nothing is starting.
 	const freeCloudReason = useFreeCloudUsedSession(session, hostId);
-	const showLifecycleLoader = !freeCloudReason && !startupFailure && !chatStartingInPlace && ((!session && cloudSessionResolving) || (hasConnectedOnce
+	// The account handoff owns restart progress while the current surface stays visible.
+	const showLifecycleLoader = !interfaceUi.accountMoveTarget && !freeCloudReason && !startupFailure && !chatStartingInPlace && ((!session && cloudSessionResolving) || (hasConnectedOnce
 		? (cloudReconnecting || workspaceRestarting)
 		: (cloudReconnecting || (cloudStage != null && !isCloudPausedStage(cloudStage) && !sessionReady))));
 	const loaderVisibleLongEnoughRef = useRef("");
@@ -1188,7 +1198,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		const timer = window.setTimeout(() => { loaderVisibleLongEnoughRef.current = sessionId; }, 200);
 		return () => window.clearTimeout(timer);
 	}, [sessionId, showLifecycleLoader]);
-	const showCompletedLoader = !showLifecycleLoader && sessionReady && loaderVisibleLongEnoughRef.current === sessionId && !completionDismissed;
+	const showCompletedLoader = !interfaceUi.accountMoveTarget && !showLifecycleLoader && sessionReady && loaderVisibleLongEnoughRef.current === sessionId && !completionDismissed;
 	useEffect(() => {
 		if (!showCompletedLoader) return;
 		const timer = window.setTimeout(() => setCompletionDismissed(true), 360);
@@ -2015,7 +2025,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 						type="button"
 						variant="quiet"
 					>
-						<Plus aria-hidden="true" className="size-icon-md" />
+						<Plus aria-hidden="true" className="size-icon-sm" />
 					</Button>
 				</TooltipTrigger>
 				<TooltipContent shortcut={newTerminalError ? undefined : "new-shell-terminal"} side="bottom">
@@ -2124,12 +2134,10 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 				: undefined;
 	const previewUrl = session?.previewUrl?.trim() || undefined;
 	const previewRevision = session?.previewRevision;
-	const [inspectorLauncherOpen, setInspectorLauncherOpen] = useState(false);
-	const [inspectorLauncherDismissSignal, setInspectorLauncherDismissSignal] = useState(0);
 	const browserSlotVisible = Boolean(
 		session &&
 			hasInspector &&
-			(browserPoppedOut || (browserPanelVisible && inspectorView === "browser" && !inspectorLauncherOpen)),
+			(browserPoppedOut || (browserPanelVisible && inspectorView === "browser")),
 	);
 	useEffect(() => {
 		if (hostId && remoteBase && browserSlotVisible) void remoteSessionQuery.refetch();
@@ -3012,6 +3020,81 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		};
 	}, [hostId, sessionId]);
 
+	const canOpenLocalDesktopFile = !hostId && !session?.cloud && Boolean(window.ao?.localFile);
+
+	const openLocalDesktopFile = useCallback(
+		async (reference: string, options: FileOpenOptions | undefined, originKey: string, toastOnError = true): Promise<boolean> => {
+			try {
+				const inspected = await aoBridge.localFile.inspect({ sessionId, path: reference });
+				if (activeSessionKeyRef.current !== originKey) return true;
+				if (inspected.kind === "media" || (inspected.kind === "text" && !inspected.truncated)) {
+					queryClient.setQueryData(
+						sessionLocalFileQueryKey(sessionId, inspected.path),
+						localFileDetailFromInspect(sessionId, inspected),
+					);
+					openCenterFile(inspected.path, { ...options, mode: "file", source: { kind: "local" } });
+					return true;
+				}
+				await openLocalFileInDefaultApp({ sessionId, path: inspected.path });
+				return true;
+			} catch (error) {
+				if (activeSessionKeyRef.current !== originKey) return true;
+				if (toastOnError) {
+					showGlobalToast(
+						t("files.error.loadFile"),
+						error instanceof Error && error.message.trim() ? error.message : reference,
+						"error",
+					);
+				}
+				return false;
+			}
+		},
+		[openCenterFile, queryClient, sessionId, showGlobalToast, t],
+	);
+
+	const maybeOpenWorkspaceBinaryInDefaultApp = useCallback(
+		async (relativePath: string, manifestBinary: boolean | undefined, options: FileOpenOptions | undefined, originKey: string): Promise<boolean> => {
+			if (!canOpenLocalDesktopFile || options?.mode === "diff" || fileMediaKind(relativePath)) return false;
+			if (manifestBinary === false && !isUnpreviewableBinaryPath(relativePath)) return false;
+			if (manifestBinary === undefined && !isUnpreviewableBinaryPath(relativePath) && isKnownTextFilePath(relativePath)) return false;
+			try {
+				const inspected = await aoBridge.localFile.inspect({ sessionId, path: relativePath });
+				if (activeSessionKeyRef.current !== originKey) return true;
+				if (inspected.kind === "binary" || inspected.kind === "directory") {
+					await openLocalFileInDefaultApp({ sessionId, path: relativePath });
+					return true;
+				}
+			} catch {
+				if (activeSessionKeyRef.current !== originKey) return true;
+				// Let the workspace file pane report missing or unreadable workspace files.
+			}
+			return false;
+		},
+		[canOpenLocalDesktopFile, sessionId],
+	);
+
+	const handleOpenFileDefault = useLatestCallback(
+		async (rawPath: string) => {
+			if (!canOpenLocalDesktopFile) return;
+			const originKey = `${hostId ?? ""}:${sessionId}`;
+			const reference = normalizeWorkspaceFileReference(rawPath);
+			if (isAbsoluteFileReference(reference)) {
+				await openLocalFileInDefaultApp({ sessionId, path: reference });
+				return;
+			}
+			let target = reference;
+			try {
+				const data = await fetchWorkspaceFiles();
+				if (activeSessionKeyRef.current !== originKey) return;
+				target = matchWorkspaceFilePath(rawPath, data.files ?? []);
+			} catch {
+				if (activeSessionKeyRef.current !== originKey) return;
+				// Fall back to opening the relative reference directly; openLocalFileInDefaultApp reports errors.
+			}
+			await openLocalFileInDefaultApp({ sessionId, path: target });
+		},
+	);
+
 	// Only links and review actions call these, never a render: a permanent
 	// identity keeps the memoized inspector and chat links from redrawing each
 	// time SessionView does.
@@ -3022,7 +3105,11 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			if (!isAbsoluteFileReference(reference)) {
 				const data = await fetchWorkspaceFiles();
 				if (activeSessionKeyRef.current !== originKey) return;
-				openCenterFile(matchWorkspaceFilePath(rawPath, data.files ?? []), options);
+				const matched = matchWorkspaceFilePath(rawPath, data.files ?? []);
+				const manifestEntry = data.files?.find((entry) => entry.path === matched);
+				if (await maybeOpenWorkspaceBinaryInDefaultApp(matched, manifestEntry?.binary, options, originKey)) return;
+				if (activeSessionKeyRef.current !== originKey) return;
+				openCenterFile(matched, options);
 				return;
 			}
 			// The renderer is never told where a session's worktree lives, so the
@@ -3030,6 +3117,12 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			const resolved = await resolveSessionWorkspacePath(sessionId, reference, hostId);
 			if (activeSessionKeyRef.current !== originKey) return;
 			if (resolved?.kind === "workspace") {
+				const cachedFiles = queryClient.getQueryData<WorkspaceFilesResponse>(
+					sessionWorkspaceFilesQueryOptions(sessionId, t("files.error.loadWorkspace"), hostId).queryKey,
+				)?.files;
+				const manifestEntry = cachedFiles?.find((entry) => entry.path === resolved.path);
+				if (await maybeOpenWorkspaceBinaryInDefaultApp(resolved.path, manifestEntry?.binary, options, originKey)) return;
+				if (activeSessionKeyRef.current !== originKey) return;
 				openCenterFile(resolved.path, options);
 				return;
 			}
@@ -3039,9 +3132,14 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			}
 			if (resolved?.kind === "artifact" && await revealResolvedArtifact(resolved.path)) return;
 			if (activeSessionKeyRef.current !== originKey) return;
+			if (resolved?.kind === "artifact" && canOpenLocalDesktopFile && await openLocalDesktopFile(reference, options, originKey, false)) return;
+			if (activeSessionKeyRef.current !== originKey) return;
 			if (resolved?.kind === "outside") {
-				// The Files panel serves only the worktree, so a tab could only say it
-				// cannot open this. Say that without leaving a dead tab behind.
+				if (canOpenLocalDesktopFile) {
+					await openLocalDesktopFile(reference, options, originKey);
+					return;
+				}
+				// Remote/cloud/web clients cannot read arbitrary paths off the host.
 				showGlobalToast(t("files.error.outsideWorkspace"), reference);
 				return;
 			}
@@ -3051,6 +3149,15 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			openCenterFile(reference, options);
 		},
 	);
+
+	const sessionForPrewarmRef = useRef(session);
+	sessionForPrewarmRef.current = session;
+	const sessionArtifactFiles = session?.artifactFiles;
+	const sessionOutputType = session?.outputType;
+	useEffect(() => {
+		if (!sessionArtifactFiles?.length) return;
+		warmSessionArtifactPreviews(sessionForPrewarmRef.current, queryClient, hostId);
+	}, [hostId, queryClient, session?.id, sessionArtifactFiles, sessionOutputType]);
 
 	const handleOpenFiles = useCallback(() => {
 		markFileViewerPerformance("files-click");
@@ -3511,17 +3618,14 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		"toggle-diff",
 		() => {
 			if (browserOnly) return;
-			// The New tab launcher covers the selected view, so Files under it is not on screen.
 			const showingDiff =
 				inspectorIsOpen(useUiStore.getState().inspectorSessions, uiSessionId) &&
-				!inspectorLauncherOpen &&
 				inspectorView === "files" &&
 				(useUiStore.getState().inspectorSessions[uiSessionId]?.filesChangedOnly ?? true);
 			if (showingDiff) {
 				setInspectorOpenForSession(uiSessionId, false);
 				return;
 			}
-			if (inspectorLauncherOpen) setInspectorLauncherDismissSignal((n) => n + 1);
 			prepareFilesInspector();
 		},
 		hasInspector,
@@ -3662,8 +3766,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 							sizing.maxPercent,
 							sizing.chatMinWidth,
 						),
-						"--session-inspector-motion-duration": newDesktopUi ? "var(--duration-shell)" : `${INSPECTOR_SPRING_MS}ms`,
-						"--session-inspector-motion-easing": newDesktopUi ? "var(--ease-drawer)" : INSPECTOR_SPRING_EASING,
+						"--session-inspector-motion-duration": "var(--duration-shell)",
+						"--session-inspector-motion-easing": "var(--ease-drawer)",
 					} as CSSProperties
 				}
 			>
@@ -3729,6 +3833,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 									controllerTransitioning={interfaceUi.controllerTransitioning}
 									headerActions={sessionHeaderActions}
 									newWorkDisabled={interfaceUi.newWorkDisabled}
+									accountMoving={Boolean(interfaceUi.accountMoveTarget)}
+									accountMoveQueues={false /* Cloud acceptance during account moves is unverified. */}
 									onConversationWorkChange={interfaceUi.onConversationWorkChange}
 									onOpenFiles={browserOnly ? undefined : prepareFilesInspector}
 									onOpenFile={openCenterFile}
@@ -3824,6 +3930,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 									}
 									onOpenFiles={browserOnly ? undefined : handleOpenFiles}
 									onOpenFile={handleOpenFile}
+									onOpenFileDefault={canOpenLocalDesktopFile ? handleOpenFileDefault : undefined}
 									onOpenArtifact={hasInspector ? handleOpenArtifact : undefined}
 									onOpenFileAnnotation={handleOpenFileAnnotation}
 									onOpenLinkInBrowser={browserView.openLink}
@@ -4135,8 +4242,6 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 							onOpenReviewerChat={selectReviewerChat}
 							onWorkerMessageSent={showChatSurface || reviewerChatId ? selectSessionTerminal : undefined}
 							onToggleBrowserPopOut={handleToggleBrowserPopOut}
-							onLauncherOpenChange={setInspectorLauncherOpen}
-							launcherDismissSignal={inspectorLauncherDismissSignal}
 							onViewChange={transitionInspectorView}
 							view={inspectorView}
 							browserView={hostId || inspectorView === "browser" ? browserView : undefined}

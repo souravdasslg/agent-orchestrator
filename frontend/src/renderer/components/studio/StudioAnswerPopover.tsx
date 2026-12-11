@@ -13,7 +13,7 @@ import { cn } from "../../lib/utils";
 import { activeTurn, type ConversationActivity } from "../../types/conversation";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import { sessionIsActive } from "../../types/workspace";
-import { latestPendingInteraction } from "../chat/ChatWorkspace";
+import { latestPendingInteraction, providerLive } from "../chat/ChatWorkspace";
 import { CrewFace } from "../crew/CrewFace";
 import { ShellIcons } from "../shell/shell-icons";
 import { FRAME } from "./floor/floor-stage";
@@ -222,7 +222,7 @@ export function LiveStudioAnswerPopover({
 	const ax = Math.round(bx * fit);
 	const ay = Math.round(by * fit);
 
-	const pending = snap ? latestPendingInteraction(snap.items ?? [], "user_input", currentTurn) : undefined;
+	const pending = snap ? latestPendingInteraction(snap.items ?? [], "user_input", currentTurn, providerLive(snap)) : undefined;
 	const extracted = extractPromptAndOptions(pending);
 	const question =
 		extracted.question ||

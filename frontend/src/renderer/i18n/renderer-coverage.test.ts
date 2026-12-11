@@ -39,6 +39,8 @@ const approvedLiterals: Record<string, readonly string[]> = {
 	"components/RemoteDirectoryPicker.tsx": ["/home/you/code"],
 	"components/SessionInspector.tsx": ["PR #"],
 	"components/Sidebar.tsx": ["Builder HQ", "daemon"],
+	// Left sidebar v2 carries the same brand name and hidden daemon-status marker.
+	"components/SidebarV2.tsx": ["Builder HQ", "daemon"],
 	"components/TitlebarNav.tsx": ["Builder HQ"],
 	"components/WindowTitlebar.tsx": [
 		"Alt+F4",

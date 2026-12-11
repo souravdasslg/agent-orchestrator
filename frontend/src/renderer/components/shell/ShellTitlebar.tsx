@@ -13,7 +13,6 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppShortcutId } from "../../../shared/shortcuts";
-import { newDesktopUiEnabled } from "../../lib/new-desktop-ui";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { sidebarIsVisible, useUiStore } from "../../stores/ui-store";
 import { BuildInfoTooltip } from "../BuildInfoTooltip";
@@ -58,25 +57,19 @@ export function ShellTitlebar({
 	const showBrand = isSidebarOpen;
 	const arrowsVisible = !showBrand;
 
-	const newDesktopUi = useUiStore(newDesktopUiEnabled);
-	useEffect(() => {
-		if (newDesktopUi) return;
-		if (showBrand) window.dispatchEvent(new Event("resize"));
-	}, [newDesktopUi, showBrand, isFullScreen, zoomFactor]);
-
 	const brandNudged = useRef(false);
 	useEffect(() => {
-		if (!newDesktopUi || !showBrand || brandNudged.current) return;
+		if (!showBrand || brandNudged.current) return;
 		brandNudged.current = true;
 		window.dispatchEvent(new Event("resize"));
-	}, [newDesktopUi, showBrand]);
+	}, [showBrand]);
 
 	const chromeKey = `${isFullScreen}:${zoomFactor}`;
 	const lastChromeKey = useRef(chromeKey);
 	useEffect(() => {
 		if (lastChromeKey.current === chromeKey) return;
 		lastChromeKey.current = chromeKey;
-		if (newDesktopUi && showBrand) window.dispatchEvent(new Event("resize"));
+		if (showBrand) window.dispatchEvent(new Event("resize"));
 		// showBrand is read, not a trigger: a sidebar toggle must not nudge.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [chromeKey]);

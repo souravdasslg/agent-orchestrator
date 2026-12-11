@@ -15,6 +15,7 @@ import { Route as ShellUsageRouteImport } from './routes/_shell.usage'
 import { Route as ShellThreadsRouteImport } from './routes/_shell.threads'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
 import { Route as ShellSessionsRouteImport } from './routes/_shell.sessions'
+import { Route as ShellPullRequestsRouteImport } from './routes/_shell.pull-requests'
 import { Route as ShellPlansRouteImport } from './routes/_shell.plans'
 import { Route as ShellNewRouteImport } from './routes/_shell.new'
 import { Route as ShellAutomationsRouteImport } from './routes/_shell.automations'
@@ -60,6 +61,11 @@ const ShellSettingsRoute = ShellSettingsRouteImport.update({
 const ShellSessionsRoute = ShellSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellPullRequestsRoute = ShellPullRequestsRouteImport.update({
+  id: '/pull-requests',
+  path: '/pull-requests',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellPlansRoute = ShellPlansRouteImport.update({
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/automations': typeof ShellAutomationsRoute
   '/new': typeof ShellNewRoute
   '/plans': typeof ShellPlansRoute
+  '/pull-requests': typeof ShellPullRequestsRoute
   '/sessions': typeof ShellSessionsRouteWithChildren
   '/settings': typeof ShellSettingsRoute
   '/threads': typeof ShellThreadsRoute
@@ -186,6 +193,7 @@ export interface FileRoutesByTo {
   '/automations': typeof ShellAutomationsRoute
   '/new': typeof ShellNewRoute
   '/plans': typeof ShellPlansRoute
+  '/pull-requests': typeof ShellPullRequestsRoute
   '/settings': typeof ShellSettingsRoute
   '/threads': typeof ShellThreadsRoute
   '/usage': typeof ShellUsageRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/_shell/automations': typeof ShellAutomationsRoute
   '/_shell/new': typeof ShellNewRoute
   '/_shell/plans': typeof ShellPlansRoute
+  '/_shell/pull-requests': typeof ShellPullRequestsRoute
   '/_shell/sessions': typeof ShellSessionsRouteWithChildren
   '/_shell/settings': typeof ShellSettingsRoute
   '/_shell/threads': typeof ShellThreadsRoute
@@ -238,6 +247,7 @@ export interface FileRouteTypes {
     | '/automations'
     | '/new'
     | '/plans'
+    | '/pull-requests'
     | '/sessions'
     | '/settings'
     | '/threads'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/automations'
     | '/new'
     | '/plans'
+    | '/pull-requests'
     | '/settings'
     | '/threads'
     | '/usage'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/_shell/automations'
     | '/_shell/new'
     | '/_shell/plans'
+    | '/_shell/pull-requests'
     | '/_shell/sessions'
     | '/_shell/settings'
     | '/_shell/threads'
@@ -351,6 +363,13 @@ declare module '@tanstack/react-router' {
       path: '/sessions'
       fullPath: '/sessions'
       preLoaderRoute: typeof ShellSessionsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/pull-requests': {
+      id: '/_shell/pull-requests'
+      path: '/pull-requests'
+      fullPath: '/pull-requests'
+      preLoaderRoute: typeof ShellPullRequestsRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/plans': {
@@ -494,6 +513,7 @@ interface ShellRouteChildren {
   ShellAutomationsRoute: typeof ShellAutomationsRoute
   ShellNewRoute: typeof ShellNewRoute
   ShellPlansRoute: typeof ShellPlansRoute
+  ShellPullRequestsRoute: typeof ShellPullRequestsRoute
   ShellSessionsRoute: typeof ShellSessionsRouteWithChildren
   ShellSettingsRoute: typeof ShellSettingsRoute
   ShellThreadsRoute: typeof ShellThreadsRoute
@@ -517,6 +537,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellAutomationsRoute: ShellAutomationsRoute,
   ShellNewRoute: ShellNewRoute,
   ShellPlansRoute: ShellPlansRoute,
+  ShellPullRequestsRoute: ShellPullRequestsRoute,
   ShellSessionsRoute: ShellSessionsRouteWithChildren,
   ShellSettingsRoute: ShellSettingsRoute,
   ShellThreadsRoute: ShellThreadsRoute,
