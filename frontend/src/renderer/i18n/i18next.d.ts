@@ -1,5 +1,5 @@
 import "i18next";
-import en from "./en.json";
+import type { enMessages } from "./messages";
 
 declare module "i18next" {
 	interface CustomTypeOptions {
@@ -7,7 +7,7 @@ declare module "i18next" {
 		returnNull: false;
 		keySeparator: false;
 		resources: {
-			translation: typeof en;
+			translation: typeof enMessages;
 		};
 	}
 }

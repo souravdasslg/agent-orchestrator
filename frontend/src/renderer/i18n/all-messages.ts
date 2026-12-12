@@ -14,17 +14,18 @@ import type { AppLocale } from "./locales";
 import { DEFAULT_LOCALE } from "./locales";
 import { createAppI18n, type TranslationCatalogs } from "./instance";
 import { enMessages, type MessageCatalog } from "./messages";
+const forkCatalogs = import.meta.glob<Record<string, string | string[]>>("./fork/*.json", { eager: true, import: "default" });
 
 export { enMessages };
-export const zhCNMessages = zhCN;
-export const jaMessages = ja;
-export const koMessages = ko;
-export const esMessages = es;
-export const frMessages = fr;
-export const deMessages = de;
-export const ptBRMessages = ptBR;
-export const ruMessages = ru;
-export const trMessages = tr;
+export const zhCNMessages = { ...zhCN, ...forkCatalogs["./fork/zh-CN.json"] };
+export const jaMessages = { ...ja, ...forkCatalogs["./fork/ja.json"] };
+export const koMessages = { ...ko, ...forkCatalogs["./fork/ko.json"] };
+export const esMessages = { ...es, ...forkCatalogs["./fork/es.json"] };
+export const frMessages = { ...fr, ...forkCatalogs["./fork/fr.json"] };
+export const deMessages = { ...de, ...forkCatalogs["./fork/de.json"] };
+export const ptBRMessages = { ...ptBR, ...forkCatalogs["./fork/pt-BR.json"] };
+export const ruMessages = { ...ru, ...forkCatalogs["./fork/ru.json"] };
+export const trMessages = { ...tr, ...forkCatalogs["./fork/tr.json"] };
 
 export const appCatalogs: TranslationCatalogs = {
 	en: enMessages,

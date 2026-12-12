@@ -29,7 +29,7 @@ const KEYS = [
 
 const catalogs = {};
 for (const locale of LOCALES) {
-	const messages = JSON.parse(readFileSync(join(frontend, "src/renderer/i18n", `${locale}.json`), "utf8"));
+	const messages = { ...JSON.parse(readFileSync(join(frontend, "src/renderer/i18n", `${locale}.json`), "utf8")), ...JSON.parse(readFileSync(join(frontend, "src/renderer/i18n/fork", `${locale}.json`), "utf8")) };
 	catalogs[locale] = {};
 	for (const key of KEYS) {
 		if (typeof messages[key] !== "string") throw new Error(`${locale}.json is missing "${key}"`);

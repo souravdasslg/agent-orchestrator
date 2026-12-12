@@ -3,7 +3,7 @@
 // fixed words when their boards say them, one bubble per member, over a tag
 // or beside it as the boards set them, cut to the boards' widest bubble.
 import { beforeAll, describe, expect, it } from "vitest";
-import en from "../../i18n/en.json";
+import { enMessages as en } from "../../i18n/messages";
 import type { CrewRoomMessage } from "../../types/crew";
 import { BOARD_CREW, darkModeJob, exportCsvRunning, exportCsvShipped, floorJob, message, playbackOf, stubTextWidth } from "../../test/studio-fixtures";
 import art from "./floor-art.json";

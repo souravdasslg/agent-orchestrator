@@ -1,4 +1,5 @@
 import en from "./en.json";
+import fork from "./fork/en.json";
 
 // Only English is bundled into the startup graph; it is the fallback and the
 // source of the key types. Other locales load on demand (instance.ts
@@ -6,7 +7,7 @@ import en from "./en.json";
 // all-messages.ts, which must stay out of runtime code.
 
 /** English is the source-of-truth catalog; keys are typed from it. */
-export const enMessages = en;
+export const enMessages = { ...en, ...fork };
 
 export type MessageKey = {
 	[K in keyof typeof enMessages]: typeof enMessages[K] extends string ? K : never;
