@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { I18nextProvider } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
+import "./fork/fork.css";
 import { preloadMarkdownFonts } from "./hooks/useMarkdownFontsReady";
 import { installFocusVisibleWithin } from "./lib/focus-visible-within";
 import { installWindowActivityState } from "./lib/window-activity";

@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import "./styles.css";
+import "./fork/fork.css";
 import { ArtifactThumbnail } from "./components/ArtifactThumbnail";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { preloadMarkdownFonts } from "./hooks/useMarkdownFontsReady";

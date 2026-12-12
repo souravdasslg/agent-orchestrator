@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import "./styles.css";
+import "./fork/fork.css";
 import { PlansPage } from "./components/plans/PlansPage";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
