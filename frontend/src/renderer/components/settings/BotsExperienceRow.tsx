@@ -11,10 +11,14 @@ import { forkHidesBots } from "../../lib/shell/shell-flags";
  * window agrees. Off hides every bot surface; bots and their data are kept.
  */
 export function BotsExperienceRow() {
+	if (forkHidesBots()) return null;
+	return <BotsExperienceRowInner />;
+}
+
+function BotsExperienceRowInner() {
 	const { t } = useTranslation();
 	const { settings } = useSettings();
 	const { update, saving, error } = useUpdateBotsExperience();
-	if (forkHidesBots()) return null;
 	return (
 		<SettingsRow
 			label={t("settings.botsExperience")}

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRegistry } from "./hook-surface.mjs";
+import { findBrandTextMisses } from "./fork-check.mjs";
 
 const toolRoot = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -225,33 +226,7 @@ function collectFromRepo(options) {
 		}
 	}
 
-	const brandMisses = [];
-	const brandTablePath = resolve(repoDir, "frontend/src/renderer/fork/brand-text.json");
-	if (existsSync(brandTablePath)) {
-		const entries = JSON.parse(readFileSync(brandTablePath, "utf8"));
-		const byFile = new Map();
-		for (const entry of entries) {
-			const list = byFile.get(entry.file) ?? [];
-			list.push(entry);
-			byFile.set(entry.file, list);
-		}
-		for (const [file, group] of byFile) {
-			const fullPath = resolve(repoDir, "frontend", file);
-			if (!existsSync(fullPath)) {
-				brandMisses.push(`${file}: file missing`);
-				continue;
-			}
-			let content = readFileSync(fullPath, "utf8");
-			for (const { from, to, count } of group) {
-				const parts = content.split(from);
-				if (parts.length - 1 !== count) {
-					brandMisses.push(`${file}: ${JSON.stringify(from)} expected ${count}, found ${parts.length - 1}`);
-				} else {
-					content = parts.join(to);
-				}
-			}
-		}
-	}
+	const { misses: brandMisses } = findBrandTextMisses(resolve(repoDir, "frontend"));
 
 	const localeIssues = [];
 	const splitScript = resolve(toolRoot, "scripts/fork/split-locales.mjs");

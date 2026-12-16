@@ -151,10 +151,12 @@ function subscribe(listener: () => void): () => void {
 
 const getSnapshot = () => snapshot;
 
+const noopSubscribe = () => () => {};
+
 export function useCloudSession(): UseCloudSessionResult {
   const hidden = forkHidesCloud();
   const configured = !hidden && isCloudSignInConfigured();
-  const { session, status } = useSyncExternalStore(subscribe, getSnapshot);
+  const { session, status } = useSyncExternalStore(hidden ? noopSubscribe : subscribe, getSnapshot);
 
   // A mount reads the session again (main refreshes a stale token on a read),
   // unless a read is in flight or finished within SESSION_REUSE_MS.

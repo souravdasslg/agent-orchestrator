@@ -123,10 +123,7 @@ fi
 
 # 3. Merge upstream with rerere enabled.
 MERGE_OUT="$TMP_DIR/merge.out"
-MERGE_CLEAN=1
-if ! git -C "$WORK_DIR" -c rerere.enabled=true -c rerere.autoupdate=true merge --no-commit --no-ff "$UPSTREAM_SHA" >"$MERGE_OUT" 2>&1; then
-	MERGE_CLEAN=0
-fi
+git -C "$WORK_DIR" -c rerere.enabled=true -c rerere.autoupdate=true merge --no-commit --no-ff "$UPSTREAM_SHA" >"$MERGE_OUT" 2>&1 || true
 cat "$MERGE_OUT"
 
 is_unmerged() {

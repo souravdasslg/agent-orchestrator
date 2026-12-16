@@ -62,7 +62,7 @@ try {
 	git(["config", "user.email", "replay@example.invalid"]);
 	git(["config", "commit.gpgsign", "false"]);
 
-	// Create a branch at BASE_SHA with the locale overlay applied (matching 0.1)
+	// Create a branch at BASE_SHA with fork keys moved into the locale overlay
 	// so upstream locale files equal the merge base of BASE_SHA and UPSTREAM_SHA.
 	const baseMb = git(["merge-base", BASE_SHA, UPSTREAM_SHA]);
 	git(["checkout", "-b", "base-with-overlay", BASE_SHA]);
