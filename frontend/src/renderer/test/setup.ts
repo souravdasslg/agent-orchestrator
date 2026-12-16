@@ -44,7 +44,8 @@ if (typeof window !== "undefined") {
 			if (appI18n.hasResourceBundle(code, "translation")) continue;
 			const catalogPath = nodePath.join(i18nDir, `${code}.json`);
 			if (!nodeFs.existsSync(catalogPath)) continue;
-			const catalog = JSON.parse(nodeFs.readFileSync(catalogPath, "utf8")) as Record<string, string | string[]>;
+			const forkPath = nodePath.join(i18nDir, "fork", `${code}.json`);
+			const catalog = { ...JSON.parse(nodeFs.readFileSync(catalogPath, "utf8")), ...(nodeFs.existsSync(forkPath) ? JSON.parse(nodeFs.readFileSync(forkPath, "utf8")) : {}) } as Record<string, string | string[]>;
 			appI18n.addResourceBundle(code, "translation", catalog, true, true);
 		}
 	};

@@ -45,6 +45,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
 | `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +10/-10 |
 | `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +21/-18 |
+| `frontend/makers/maker-dmg.test.ts` | Expect Builder HQ DMG volume title | +1/-1 |
 | `frontend/native/dictation-helper/Info.plist` | Set dictation helper display name and privacy prompts to Builder HQ | +4/-4 |
 | `frontend/native/dictation-helper/main.swift` | Use Builder HQ in dictation permission prompts | +2/-2 |
 | `frontend/native/update-helper/UpdateProgressState.swift` | Use Builder HQ in update recovery messages | +2/-2 |
@@ -111,6 +112,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +10/-1 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
+| `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +2/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
