@@ -28,6 +28,7 @@ and holds no AO state.
 ## Design system
 
 Always read [`DESIGN.md`](DESIGN.md) before making any visual or UI decision.
+Fork screens follow `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md`.
 `DESIGN.md` is the current design standard and review guide. Use the approved,
 repo-local reference files listed in its "Reference implementation map". Do not
 infer a visual rule from another screen just because that screen exists today.

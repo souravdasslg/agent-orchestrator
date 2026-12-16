@@ -125,6 +125,7 @@ Default to **`Tests kept: none`** when verification proof is enough:
 ## Hard rules and boundaries
 
 - **UI follows `DESIGN.md`. These parts are hard rules, not taste, and CI fails on the first four and on dialog composition** (`frontend/src/renderer/design-system-guard.test.ts`; see `DESIGN.md` "Hard rules, checked by CI"):
+  - **Fork screens** follow `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md`.
   - **Text strength:** only `text-foreground`, `text-muted-foreground` or `text-passive`. Never an opacity step (`text-muted-foreground/60`), and never `opacity-*` on a label or icon; `opacity-*` is for disabled, pending and dragging states only.
   - **Type size:** `text-caption` (11), `text-xs`/`text-label` (12), `text-control` (13), `text-sm`/`text-body` (14); titles `text-subtitle` (16), `text-heading-sm` (18), `text-heading` (22). Never `text-[Npx]`, a half-step, or a new font-size token.
   - **Icon size:** `size-icon-xs` (12), `size-icon-sm` (14, the default for rows, menus and tabs), `size-icon-md` (16, icon buttons and the top bar), `size-icon-lg` (18). Never `size-4`, `h-3 w-3` or `size={16}` on an icon, and never `[&_svg]:size-4`.
