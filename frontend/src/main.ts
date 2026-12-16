@@ -363,11 +363,13 @@ process.stderr.on("error", ignoreStdStreamError);
 // The name shown in window titles, the menu bar, the dock, and the About panel.
 // Packaged bundle and installer filenames are unchanged.
 const APP_DISPLAY_NAME = "Orchestrator.inc";
+const VISIBLE_APP_NAME = process.env.VITE_AO_SHELL === "1" ? "Builder HQ" : APP_DISPLAY_NAME;
 
 // Must run before app ready so the About panel and default-menu role labels use it.
 // Unpackaged runs get a distinct name so the dev window, dock menu, and About
 // panel never impersonate the installed app (#3642).
 app.setName(app.isPackaged ? APP_DISPLAY_NAME : `${APP_DISPLAY_NAME} (dev)`);
+app.setAboutPanelOptions({ applicationName: app.isPackaged ? VISIBLE_APP_NAME : `${VISIBLE_APP_NAME} (dev)` });
 
 // An unsigned dev Electron is a new app to macOS whenever its binary changes, so Chromium's
 // keychain-held cookie key prompted on start. Dev runs use the stand-in key; packaged keep the keychain.
@@ -1200,11 +1202,12 @@ function applyAppMenuAvailability(next: AppMenuAvailability): void {
 }
 
 function installMacAppMenu(): void {
+	const visibleAppName = app.isPackaged ? VISIBLE_APP_NAME : `${VISIBLE_APP_NAME} (dev)`;
 	Menu.setApplicationMenu(
 		Menu.buildFromTemplate(
 			buildMacAppMenuTemplate(() => {
 				void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-			}, { appName: app.name, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: appMenuCommands }),
+			}, { appName: visibleAppName, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: appMenuCommands }),
 		),
 	);
 }
@@ -1350,7 +1353,7 @@ async function createWindowInternal(): Promise<void> {
 		...(restoredWindowState ? { x: restoredWindowState.bounds.x, y: restoredWindowState.bounds.y } : {}),
 		minWidth: 960,
 		minHeight: 640,
-		title: app.isPackaged ? APP_DISPLAY_NAME : `${APP_DISPLAY_NAME} (dev)`,
+		title: app.isPackaged ? VISIBLE_APP_NAME : `${VISIBLE_APP_NAME} (dev)`,
 		icon: windowIconPath(),
 		backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK,
 		// Shown once the renderer has loaded (showWhenRendererLoaded below), so the
@@ -4087,8 +4090,8 @@ ipcMain.handle("menu:action", (event, action: string) => {
 		case "help.about":
 			void dialog.showMessageBox(win, {
 				type: "info",
-				title: `About ${APP_DISPLAY_NAME}`,
-				message: APP_DISPLAY_NAME,
+				title: `About ${VISIBLE_APP_NAME}`,
+				message: VISIBLE_APP_NAME,
 				detail: `Version ${app.getVersion()}`,
 				buttons: ["OK"],
 			});
