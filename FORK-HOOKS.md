@@ -1,0 +1,88 @@
+# Fork hooks in upstream files
+
+Every upstream-owned file modified on this fork is registered here. `scripts/fork/hook-surface.mjs` fails if any upstream file differs from the merge base without an entry in this table.
+
+| File | Purpose | Lines |
+|---|---|---|
+| `README.md` | Fork notice at top of README | +2/-0 |
+| `backend/go.mod` | Add gotreesitter dependency for code map | +1/-0 |
+| `backend/go.sum` | Checksum for gotreesitter dependency | +2/-0 |
+| `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook | +5/-0 |
+| `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
+| `backend/internal/cli/root.go` | Register `ao crew` subcommand | +1/-0 |
+| `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +15/-2 |
+| `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +14/-0 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +14862/-9823 |
+| `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +3/-0 |
+| `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
+| `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
+| `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
+| `backend/internal/service/chat/file_snapshot.go` | Disable file rollback on shared crew checkouts | +7/-1 |
+| `backend/internal/service/chat/find_message_text.go` | Allow member-scoped attachment paths | +2/-2 |
+| `backend/internal/service/chat/session_fork.go` | Allow member-scoped attachment paths on fork | +1/-1 |
+| `backend/internal/service/report/service.go` | Guard report creation on crew jobs | +3/-0 |
+| `backend/internal/service/session/claim_pr.go` | Restrict PR claim to crew captain | +3/-0 |
+| `backend/internal/service/session/move.go` | Refuse moving shared crew checkout sessions | +3/-0 |
+| `backend/internal/service/usage/collector.go` | Skip git stats when multiple crew sessions share a workspace | +1/-1 |
+| `backend/internal/session_manager/chat_spawn.go` | Apply crew read-only env on chat spawn | +4/-0 |
+| `backend/internal/session_manager/chat_spawn_async.go` | Skip setup steps when joining a shared crew checkout | +2/-2 |
+| `backend/internal/session_manager/manager.go` | Validate shared checkout join and crew lifecycle hooks | +25/-3 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +155/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +6/-0 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +30/-0 |
+| `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
+| `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
+| `frontend/forge.config.test.ts` | Expect fork icon and tray assets in extra resources | +6/-6 |
+| `frontend/forge.config.ts` | Point app and tray icon resources to `assets/fork/` | +15/-12 |
+| `frontend/package-lock.json` | Lockfile entries for fork frontend dependencies | +191/-14 |
+| `frontend/package.json` | Add three and react-three-fiber dependencies | +3/-0 |
+| `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +1/-1 |
+| `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +1/-1 |
+| `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +12/-2 |
+| `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
+| `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
+| `frontend/src/preload.ts` | Register Studio, Plans, Map and crew preload bridges | +4/-0 |
+| `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
+| `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
+| `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip and composer handle | +13/-7 |
+| `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
+| `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew and Plan inspector panels | +17/-3 |
+| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan views to session inspector | +6/-0 |
+| `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards and Plan glance footer on board | +15/-4 |
+| `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards | +4/-1 |
+| `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog | +6/-0 |
+| `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
+| `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
+| `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
+| `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
+| `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
+| `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata on timeline messages | +5/-0 |
+| `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +9/-4 |
+| `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar in `@` suggest menu | +5/-2 |
+| `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
+| `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +1/-1 |
+| `frontend/src/renderer/global.d.ts` | Declare `VITE_AO_CREW` env flag type | +2/-0 |
+| `frontend/src/renderer/i18n/all-messages.ts` | Merge fork locale overlays into eager test catalogs | +10/-9 |
+| `frontend/src/renderer/i18n/i18next.d.ts` | Type i18next translation keys from merged `enMessages` | +2/-2 |
+| `frontend/src/renderer/i18n/instance.test.ts` | Verify Crew copy across all 10 locales | +35/-0 |
+| `frontend/src/renderer/i18n/instance.ts` | Merge fork locale overlays in lazy locale loaders | +10/-9 |
+| `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +2/-1 |
+| `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
+| `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
+| `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
+| `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
+| `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
+| `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
+| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +109/-0 |
+| `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
+| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +10/-1 |
+| `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
+| `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +2/-1 |
+| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
+| `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
+| `package.json` | Add `fork:check` root script | +2/-1 |
+| `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew` and `plan` inspector panel types | +9/-1 |
