@@ -13,8 +13,13 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook | +5/-0 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
-| `backend/internal/cli/root.go` | Register `ao crew` subcommand | +1/-0 |
+| `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +5/-3 |
+| `backend/internal/cli/serve.go` | Use `fork.Name` in `ao serve` descriptions and banner | +7/-6 |
+| `backend/internal/cli/serve_test.go` | Match `fork.Name` in serve lock error assertion | +1/-1 |
+| `backend/internal/cli/service.go` | Use `fork.Name` in `ao service` status and unit description | +7/-6 |
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
+| `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +10/-9 |
+| `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
 | `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +15/-2 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +14/-0 |
 | `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +14862/-9823 |

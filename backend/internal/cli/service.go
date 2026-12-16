@@ -26,6 +26,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
 	"github.com/aoagents/agent-orchestrator/backend/internal/datadirlock"
+	"github.com/aoagents/agent-orchestrator/backend/internal/fork"
 )
 
 const (
@@ -103,7 +104,7 @@ func newServiceCommand(ctx *commandContext) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "service",
 		Short: "Keep `ao serve` running across reboots",
-		Long: "Keep the Orchestrator daemon running across logins and reboots, with no sudo.\n\n" +
+		Long: "Keep the " + fork.Name + " daemon running across logins and reboots, with no sudo.\n\n" +
 			"macOS: a launchd user agent in ~/Library/LaunchAgents.\n" +
 			"Linux: a systemd --user unit in ~/.config/systemd/user. It runs while you are logged out\n" +
 			"only with lingering (`loginctl enable-linger`); install and status report it.\n" +
@@ -189,11 +190,11 @@ func writeServiceStatus(w io.Writer, st serviceStatus, asJSON bool, action strin
 	var b strings.Builder
 	switch action {
 	case "installed":
-		fmt.Fprintf(&b, "Orchestrator service installed (%s %s)\n", st.Manager, st.Name)
+		fmt.Fprintf(&b, "%s service installed (%s %s)\n", fork.Name, st.Manager, st.Name)
 	case "uninstalled":
-		fmt.Fprintf(&b, "Orchestrator service uninstalled (%s %s)\n", st.Manager, st.Name)
+		fmt.Fprintf(&b, "%s service uninstalled (%s %s)\n", fork.Name, st.Manager, st.Name)
 	default:
-		fmt.Fprintf(&b, "Orchestrator service (%s %s)\n", st.Manager, st.Name)
+		fmt.Fprintf(&b, "%s service (%s %s)\n", fork.Name, st.Manager, st.Name)
 	}
 	fmt.Fprintf(&b, "  file: %s\n  installed: %t\n  loaded: %t\n", st.File, st.Installed, st.Loaded)
 	if st.Enabled != nil {
@@ -375,7 +376,7 @@ func renderLaunchdPlist(spec serviceSpec) string {
 func renderSystemdUnit(spec serviceSpec) string {
 	var b strings.Builder
 	b.WriteString("# " + serviceMarker + "\n")
-	b.WriteString("[Unit]\nDescription=Orchestrator daemon (ao serve)\n\n[Service]\nType=simple\n")
+	b.WriteString("[Unit]\nDescription=" + fork.Name + " daemon (ao serve)\n\n[Service]\nType=simple\n")
 	quoted := make([]string, len(spec.Args))
 	for i, a := range spec.Args {
 		quoted[i] = systemdQuote(strings.ReplaceAll(a, "$", "$$"))
@@ -955,7 +956,7 @@ func refuseSelfHostedConflict(spec serviceSpec) error {
 	if spec.Manager == serviceManagerSystemd {
 		remove = fmt.Sprintf("systemctl --user disable --now ao-self-hosted.service && rm %s", shellQuote(file))
 	}
-	return fmt.Errorf("this machine already keeps Orchestrator running with the self-hosted host service %s, on the same data dir %s; a second service would fight it. Keep using that service, or remove it first: %s", file, ours, remove)
+	return fmt.Errorf("this machine already keeps %s running with the self-hosted host service %s, on the same data dir %s; a second service would fight it. Keep using that service, or remove it first: %s", fork.Name, file, ours, remove)
 }
 
 // fillLinger records, for a systemd service, whether the user lingers and the

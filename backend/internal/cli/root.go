@@ -20,6 +20,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/agent/codex"
 	"github.com/aoagents/agent-orchestrator/backend/internal/daemon"
 	"github.com/aoagents/agent-orchestrator/backend/internal/datadirlock"
+	"github.com/aoagents/agent-orchestrator/backend/internal/fork"
 	aoprocess "github.com/aoagents/agent-orchestrator/backend/internal/process"
 	"github.com/aoagents/agent-orchestrator/backend/internal/processalive"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
@@ -292,8 +293,8 @@ func NewRootCommand(deps Deps) *cobra.Command {
 
 	root := &cobra.Command{
 		Use:   "ao",
-		Short: "Orchestrator",
-		Long: "Orchestrator manages the local daemon that supervises parallel coding-agent sessions.\n\n" +
+		Short: fork.Name,
+		Long: fork.Name + " manages the local daemon that supervises parallel coding-agent sessions.\n\n" +
 			"Start here:\n" +
 			"  ao setup --json                  Get this repository ready: daemon, agent, GitHub, project\n" +
 			"  ao task start \"<brief>\" --wait   Hand the project a task and confirm it started\n" +
@@ -525,7 +526,7 @@ func atMostOneArg(cmd *cobra.Command, args []string) error {
 func newDaemonCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:    "daemon",
-		Short:  "Run the Orchestrator backend daemon",
+		Short:  "Run the " + fork.Name + " backend daemon",
 		Hidden: true,
 		Args:   noArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
+	"github.com/aoagents/agent-orchestrator/backend/internal/fork"
 )
 
 // releaseRepo is the GitHub "owner/repo" that `ao start` fetches the desktop app
@@ -82,8 +83,8 @@ func newStartCommand(ctx *commandContext) *cobra.Command {
 	opts := startOptions{}
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "Fetch (if needed) and open the Orchestrator desktop app",
-		Long: "Fetch (if needed) and open the Orchestrator desktop app.\n\n" +
+		Short: "Fetch (if needed) and open the " + fork.Name + " desktop app",
+		Long: "Fetch (if needed) and open the " + fork.Name + " desktop app.\n\n" +
 			"The desktop app now owns the daemon, state, and updates. `ao start` no\n" +
 			"longer runs a daemon: it resolves the installed app (or downloads the\n" +
 			"latest release), opens it, and exits.",
@@ -193,7 +194,7 @@ func (c *commandContext) waitForDaemonReady(ctx context.Context, budget time.Dur
 // `ao start` that opened the app but left the daemon stopped is not silent.
 func printStartDaemonStatus(w io.Writer, st daemonStatus, waited time.Duration) {
 	if st.State == stateReady {
-		_, _ = fmt.Fprintf(w, "Orchestrator is running; its daemon is ready on port %d.\n", st.Port)
+		_, _ = fmt.Fprintf(w, "%s is running; its daemon is ready on port %d.\n", fork.Name, st.Port)
 		return
 	}
 	reason := string(st.State)
@@ -419,12 +420,12 @@ func (c *commandContext) registerLinuxProtocolHandler(
 	}
 	entry := fmt.Sprintf(`[Desktop Entry]
 Type=Application
-Name=Orchestrator
+Name=%s
 Exec=%s %%u
 Terminal=false
 NoDisplay=true
 MimeType=x-scheme-handler/ao-app;
-`, desktopExecPath(appPath))
+`, fork.Name, desktopExecPath(appPath))
 	target := filepath.Join(applicationsDir, linuxDesktopEntryName)
 	temporary := target + ".tmp"
 	if err := os.WriteFile(temporary, []byte(entry), 0o600); err != nil {
@@ -667,9 +668,9 @@ func (c *commandContext) download(ctx context.Context, w io.Writer, url, asset, 
 	// percentage is unknown and we report transferred bytes instead.
 	total := resp.ContentLength
 	if total > 0 {
-		_, _ = fmt.Fprintf(w, "Downloading Agent Orchestrator (%s, ~%s) from %s...\n", asset, humanBytes(total), releaseRepo)
+		_, _ = fmt.Fprintf(w, "Downloading %s (%s, ~%s) from %s...\n", fork.Name, asset, humanBytes(total), releaseRepo)
 	} else {
-		_, _ = fmt.Fprintf(w, "Downloading Agent Orchestrator (%s) from %s...\n", asset, releaseRepo)
+		_, _ = fmt.Fprintf(w, "Downloading %s (%s) from %s...\n", fork.Name, asset, releaseRepo)
 	}
 
 	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
@@ -857,13 +858,13 @@ func (c *commandContext) openApp(ctx context.Context, appPath, installedVia stri
 func (c *commandContext) printDeprecationNotice(w io.Writer, kind string) {
 	switch kind {
 	case "npm":
-		_, _ = fmt.Fprint(w, "Agent Orchestrator is now a desktop app, and the npm `ao` is just its launcher.\n"+
+		_, _ = fmt.Fprint(w, fork.Name+" is now a desktop app, and the npm `ao` is just its launcher.\n"+
 			"The app is distributed from the website and GitHub Releases; it owns the daemon and updates itself.\n"+
 			"You can keep running `ao start` to fetch (if needed) and open it.\n")
 	case "app":
-		_, _ = fmt.Fprint(w, "Opened the Orchestrator desktop app. It runs the daemon this `ao` talks to and updates itself.\n")
+		_, _ = fmt.Fprint(w, "Opened the "+fork.Name+" desktop app. It runs the daemon this `ao` talks to and updates itself.\n")
 	default:
-		_, _ = fmt.Fprint(w, "Opened the Orchestrator desktop app. It runs the daemon the `ao` CLI talks to and updates itself.\n")
+		_, _ = fmt.Fprint(w, "Opened the "+fork.Name+" desktop app. It runs the daemon the `ao` CLI talks to and updates itself.\n")
 	}
 }
 

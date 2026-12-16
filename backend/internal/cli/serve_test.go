@@ -162,7 +162,7 @@ func TestDaemonExitedErrorNamesDataDirLock(t *testing.T) {
 	}
 	exitErr := exec.Command("sh", "-c", "exit 75").Run()
 	err := daemonExitedError(exitErr, "/d", "/d/daemon.log")
-	if !strings.Contains(err.Error(), "another Orchestrator process holds the data dir /d") {
+	if !strings.Contains(err.Error(), "another Builder HQ process holds the data dir /d") {
 		t.Fatalf("err = %v", err)
 	}
 }

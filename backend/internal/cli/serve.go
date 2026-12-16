@@ -21,6 +21,7 @@ import (
 	telemetryadapter "github.com/aoagents/agent-orchestrator/backend/internal/adapters/telemetry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/config"
 	"github.com/aoagents/agent-orchestrator/backend/internal/daemon"
+	"github.com/aoagents/agent-orchestrator/backend/internal/fork"
 	"github.com/aoagents/agent-orchestrator/backend/internal/runfile"
 	"github.com/aoagents/agent-orchestrator/backend/internal/sessionenv"
 )
@@ -81,8 +82,8 @@ func newServeCommand(ctx *commandContext) *cobra.Command {
 	opts := serveOptions{timeout: defaultServeReadyTimeout}
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Run the Orchestrator daemon without the desktop app",
-		Long: "Run the Orchestrator daemon without the desktop app.\n\n" +
+		Short: "Run the " + fork.Name + " daemon without the desktop app",
+		Long: "Run the " + fork.Name + " daemon without the desktop app.\n\n" +
 			"If a daemon is already serving this data directory, serve reports it and exits 0.\n" +
 			"Otherwise it starts one in the background, waits until it is ready, and prints its URL.\n" +
 			"When the desktop app opens, it swaps in its own daemon on the same data directory, which keeps running after the app quits.\n\n" +
@@ -131,7 +132,7 @@ func writeServeResult(w io.Writer, res serveResult, asJSON bool) error {
 	if res.Reused {
 		verb = "already running"
 	}
-	_, err := fmt.Fprintf(w, "Orchestrator daemon %s at %s (pid %d)\n  data dir: %s\n  stop it with: ao stop\n", verb, res.URL, res.PID, res.DataDir)
+	_, err := fmt.Fprintf(w, "%s daemon %s at %s (pid %d)\n  data dir: %s\n  stop it with: ao stop\n", fork.Name, verb, res.URL, res.PID, res.DataDir)
 	return err
 }
 
@@ -247,7 +248,7 @@ func checkDaemonDataDir(st daemonStatus, dataDir string) error {
 	if st.workingDirectory == "" {
 		// Every daemon since v0.10.0 reports it; without it the data dir
 		// cannot be verified, and starting a second daemon is no safer.
-		return fmt.Errorf("the daemon in %s (pid %d, port %d) does not report its data dir, so serve cannot tell whether it serves %s; stop it with `ao stop` or update Orchestrator", st.RunFile, st.PID, st.Port, dataDir)
+		return fmt.Errorf("the daemon in %s (pid %d, port %d) does not report its data dir, so serve cannot tell whether it serves %s; stop it with `ao stop` or update %s", st.RunFile, st.PID, st.Port, dataDir, fork.Name)
 	}
 	if sameDir(st.workingDirectory, dataDir) {
 		return nil
@@ -660,7 +661,7 @@ func (e daemonStoppedError) Error() string {
 func daemonExitedError(exitErr error, dataDir, logPath string) error {
 	var ee *exec.ExitError
 	if errors.As(exitErr, &ee) && ee.ExitCode() == exitDataDirLocked {
-		return fmt.Errorf("daemon exited: another Orchestrator process holds the data dir %s; see %s", dataDir, logPath)
+		return fmt.Errorf("daemon exited: another %s process holds the data dir %s; see %s", fork.Name, dataDir, logPath)
 	}
 	if exitErr == nil {
 		return fmt.Errorf("daemon exited before it became ready; see %s", logPath)
@@ -750,7 +751,7 @@ func serveEnv(base []string, port int, optedOut bool, version string) []string {
 // serveAnalyticsNotice is printed once per state dir, the first time `ao serve`
 // starts a daemon that exports usage analytics. A headless or agent-driven
 // user never sees the app's "Share usage analytics" switch.
-const serveAnalyticsNotice = "Orchestrator shares anonymous usage analytics (never code, prompts or conversations). To turn them off, set DO_NOT_TRACK=1, or turn off Share usage analytics in the app's settings."
+const serveAnalyticsNotice = fork.Name + " shares anonymous usage analytics (never code, prompts or conversations). To turn them off, set DO_NOT_TRACK=1, or turn off Share usage analytics in the app's settings."
 
 // noteAnalyticsOnce prints serveAnalyticsNotice to errOut when env exports
 // analytics and the notice has not been shown for this state dir yet.

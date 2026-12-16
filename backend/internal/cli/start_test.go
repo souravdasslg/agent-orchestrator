@@ -292,7 +292,7 @@ func TestRegisterLinuxProtocolHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(entry)
-	if !strings.Contains(content, "\nName=Orchestrator\n") {
+	if !strings.Contains(content, "\nName=Builder HQ\n") {
 		t.Fatalf("desktop entry does not use the visible app name:\n%s", content)
 	}
 	if !strings.Contains(content, "\nNoDisplay=true\n") {
@@ -464,7 +464,7 @@ func TestDownload_NonTTYProgress(t *testing.T) {
 		t.Fatalf("non-TTY progress must not emit carriage returns, got %q", out)
 	}
 	// Start line: asset name, size, and repo are all present.
-	if !strings.Contains(out, "Downloading Agent Orchestrator (agent-orchestrator.zip, ") {
+	if !strings.Contains(out, "Downloading Builder HQ (agent-orchestrator.zip, ") {
 		t.Fatalf("missing start line in %q", out)
 	}
 	if !strings.Contains(out, "from owner/repo...") {
@@ -503,7 +503,7 @@ func TestDownload_NoContentLengthOmitsSize(t *testing.T) {
 	if strings.Contains(out, "~") {
 		t.Fatalf("size segment should be omitted without Content-Length, got %q", out)
 	}
-	if !strings.Contains(out, "Downloading Agent Orchestrator (asset.bin) from") {
+	if !strings.Contains(out, "Downloading Builder HQ (asset.bin) from") {
 		t.Fatalf("unexpected start line in %q", out)
 	}
 	if !strings.Contains(out, "Downloaded ") {
@@ -615,7 +615,7 @@ func TestWaitForDaemonReady(t *testing.T) {
 		}
 		var out bytes.Buffer
 		printStartDaemonStatus(&out, st, 30*time.Second)
-		if !strings.Contains(out.String(), "Orchestrator is running; its daemon is ready on port") {
+		if !strings.Contains(out.String(), "Builder HQ is running; its daemon is ready on port") {
 			t.Fatalf("ready message = %q", out.String())
 		}
 	})
@@ -695,7 +695,7 @@ func TestRunStart_FailedLaunchDoesNotSayOpened(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start failed: %v\nstderr=%s", err, errOut)
 	}
-	if strings.Contains(out, "Opened the Orchestrator desktop app") || !strings.Contains(out, "Could not open the app automatically") {
+	if strings.Contains(out, "Opened the Builder HQ desktop app") || !strings.Contains(out, "Could not open the app automatically") {
 		t.Fatalf("failed launch output = %q", out)
 	}
 }
