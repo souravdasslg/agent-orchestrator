@@ -1,0 +1,51 @@
+name: Fork Stable Release Alert
+
+on:
+  schedule:
+    - cron: "30 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  stable-alert:
+    if: github.repository != 'OrchestratorInc/agent-orchestrator'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+
+      - name: Fetch upstream stable tags
+        run: |
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/OrchestratorInc/agent-orchestrator.git
+          git fetch upstream --tags
+
+      - name: Open issues for new upstream stable releases
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+        run: |
+          node scripts/fork/stable-alert.mjs --main main --limit 3 --json > /tmp/stable-alerts.json
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { readFileSync, writeFileSync } from "node:fs";
+            const items = JSON.parse(readFileSync("/tmp/stable-alerts.json", "utf8"));
+            const existing = JSON.parse(
+              execFileSync("gh", ["issue", "list", "--state", "all", "--limit", "100", "--json", "title"], { encoding: "utf8" }),
+            ).map((i) => i.title);
+            for (const item of items) {
+              if (existing.some((t) => t.startsWith(`Upstream ${item.tag}:`))) continue;
+              const bodyPath = `/tmp/alert-${item.tag}.md`;
+              writeFileSync(bodyPath, item.body);
+              execFileSync("gh", ["issue", "create", "--title", item.title, "--body-file", bodyPath], { stdio: "inherit" });
+            }
+          '

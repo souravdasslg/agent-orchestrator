@@ -1,0 +1,94 @@
+name: Fork Upstream Sync
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync:
+    if: github.repository != 'OrchestratorInc/agent-orchestrator'
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN }}
+
+      - name: Set up Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: backend/go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+
+      - name: Configure git and remotes
+        run: |
+          git config user.name "Builder HQ Sync Bot"
+          git config user.email "builder-hq-sync[bot]@users.noreply.github.com"
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/OrchestratorInc/agent-orchestrator.git
+
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm --prefix frontend ci --ignore-scripts
+          npm --prefix packages/product-ui ci --ignore-scripts
+
+      - name: Run upstream sync
+        id: sync
+        run: |
+          DATE_STR="$(date +%Y-%m-%d)"
+          echo "date=${DATE_STR}" >> "$GITHUB_OUTPUT"
+          echo "branch=sync/${DATE_STR}" >> "$GITHUB_OUTPUT"
+          echo "report=fork/sync-reports/${DATE_STR}.md" >> "$GITHUB_OUTPUT"
+          set +e
+          bash scripts/fork/sync-upstream.sh --branch "sync/${DATE_STR}" --report "fork/sync-reports/${DATE_STR}.md"
+          STATUS=$?
+          set -e
+          echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, push, and open sync pull request
+        if: steps.sync.outputs.status == '0' || steps.sync.outputs.status == '1'
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+        run: |
+          BRANCH="${{ steps.sync.outputs.branch }}"
+          REPORT="${{ steps.sync.outputs.report }}"
+          DATE_STR="${{ steps.sync.outputs.date }}"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(sync): merge upstream main (${DATE_STR})"
+          fi
+          git push -u origin "$BRANCH" --force-with-lease
+          gh label create upstream-sync --description "Automated upstream sync pull request" --color "0E8A16" 2>/dev/null || true
+          EXISTING="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          TITLE="chore(sync): upstream main (${DATE_STR})"
+          if [ -n "$EXISTING" ]; then
+            gh pr edit "$EXISTING" --title "$TITLE" --body-file "$REPORT" --add-label upstream-sync
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$REPORT" --label upstream-sync
+          fi
+
+      - name: Open conflict issue when merge cannot finish
+        if: steps.sync.outputs.status == '2'
+        env:
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+        run: |
+          REPORT="${{ steps.sync.outputs.report }}"
+          DATE_STR="${{ steps.sync.outputs.date }}"
+          COUNT="$(git diff --name-only --diff-filter=U | wc -l | tr -d ' ')"
+          TITLE="Upstream sync conflict (${DATE_STR}): ${COUNT} file(s)"
+          gh label create upstream-sync --description "Automated upstream sync" --color "D93F0B" 2>/dev/null || true
+          gh issue create --title "$TITLE" --body-file "$REPORT" --label upstream-sync

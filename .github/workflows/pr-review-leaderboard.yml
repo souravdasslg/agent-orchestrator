@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   leaderboard:
+    if: github.repository == 'OrchestratorInc/agent-orchestrator'
     name: Post trailing 7-day review stats
     runs-on: ubuntu-latest
     steps:

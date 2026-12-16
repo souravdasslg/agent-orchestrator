@@ -4,6 +4,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 
 | File | Purpose | Lines |
 |---|---|---|
+| `.github/workflows/pr-review-leaderboard.yml` | Guard leaderboard job to upstream repository only | +1/-0 |
 | `README.md` | Fork notice at top of README | +2/-0 |
 | `backend/go.mod` | Add gotreesitter dependency for code map | +1/-0 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +2/-0 |
