@@ -16,6 +16,7 @@ import { DEFAULT_POSTHOG_HOST } from "./src/shared/posthog-config";
 import { parseTeamsFlag } from "./src/shared/teams-flag";
 import { devApiProxy } from "./vite.dev-api";
 import { sentrySourceMaps } from "./vite.sentry";
+import { forkBrandText } from "./src/renderer/fork/vite-brand-text";
 
 // Read once, when the renderer is built or served: a value that is neither
 // "on" nor "off" stops here instead of shipping a build that guessed.
@@ -391,7 +392,7 @@ export default defineConfig({
 	server: {
 		proxy: devApi.proxy,
 	},
-	plugins: [
+	plugins: [forkBrandText(),
 		TanStackRouterVite({
 			routesDirectory: "./src/renderer/routes",
 			generatedRouteTree: "./src/renderer/routeTree.gen.ts",

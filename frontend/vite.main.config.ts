@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { sentrySourceMaps } from "./vite.sentry";
+import { forkBrandText } from "./src/renderer/fork/vite-brand-text";
 
 const sentry = sentrySourceMaps();
 
@@ -12,7 +13,7 @@ export default defineConfig({
 	define: {
 		"process.env.AO_PUBLISHED_BUILD": JSON.stringify(process.env.AO_PUBLISHED_BUILD === "1" ? "1" : ""),
 	},
-	plugins: sentry.plugins,
+	plugins: [forkBrandText(), ...sentry.plugins],
 	build: {
 		sourcemap: sentry.sourcemap,
 		rollupOptions: {
