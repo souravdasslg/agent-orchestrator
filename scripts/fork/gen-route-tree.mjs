@@ -11,6 +11,7 @@ const fallbackPkg = resolve(toolRoot, "frontend/node_modules/@tanstack/router-ge
 const pkgPath = existsSync(localPkg) ? localPkg : fallbackPkg;
 
 const { Generator, getConfig } = await import(pathToFileURL(pkgPath).href);
+process.chdir(targetFrontend);
 const config = getConfig(
 	{
 		routesDirectory: "./src/renderer/routes",

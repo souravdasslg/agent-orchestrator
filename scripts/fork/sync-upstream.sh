@@ -188,7 +188,7 @@ if is_unmerged "$OPENAPI" || is_unmerged "$SCHEMA_TS"; then
 		API_OK=0
 	fi
 
-	for gf in "${SWAPPED_GO[@]}"; do
+	for gf in ${SWAPPED_GO[@]+"${SWAPPED_GO[@]}"}; do
 		cp "$BACKUP_DIR/$gf" "$WORK_DIR/$gf"
 	done
 
@@ -220,7 +220,7 @@ if is_unmerged "$ROUTE_TREE"; then
 		ROUTE_OK=0
 	fi
 
-	for rf in "${SWAPPED_ROUTES[@]}"; do
+	for rf in ${SWAPPED_ROUTES[@]+"${SWAPPED_ROUTES[@]}"}; do
 		cp "$BACKUP_DIR/$rf" "$WORK_DIR/$rf"
 	done
 

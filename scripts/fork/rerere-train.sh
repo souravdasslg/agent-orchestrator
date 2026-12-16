@@ -39,7 +39,9 @@ else
 			p2="$(git -C "$REPO_ROOT" rev-parse --verify "${sha}^2" 2>/dev/null || true)"
 			[ -n "$p2" ] || continue
 			if git -C "$REPO_ROOT" rev-parse --verify "$UPSTREAM_REF" >/dev/null 2>&1; then
-				if git -C "$REPO_ROOT" merge-base --is-ancestor "$p2" "$UPSTREAM_REF" 2>/dev/null; then
+				p1="$(git -C "$REPO_ROOT" rev-parse --verify "${sha}^1" 2>/dev/null || true)"
+				if git -C "$REPO_ROOT" merge-base --is-ancestor "$p2" "$UPSTREAM_REF" 2>/dev/null &&
+					! git -C "$REPO_ROOT" merge-base --is-ancestor "$p1" "$UPSTREAM_REF" 2>/dev/null; then
 					COMMITS+=("$sha")
 				fi
 			else

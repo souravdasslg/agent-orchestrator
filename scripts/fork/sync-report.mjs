@@ -276,7 +276,9 @@ function collectFromRepo(options) {
 			hookSurfaceSummary = out.trim().split("\n").pop() ?? "";
 		} catch (error) {
 			const lines = `${error.stdout ?? ""}\n${error.stderr ?? ""}`.trim().split("\n").filter(Boolean);
-			hookSurfaceSummary = lines.slice(-2).join(" | ");
+			const summaryLine = lines.find((l) => l.startsWith("hook-surface:"));
+			const errLine = lines.find((l) => l.includes("unregistered upstream file"));
+			hookSurfaceSummary = [summaryLine, errLine].filter(Boolean).join(" | ") || lines.slice(-2).join(" | ");
 		}
 	}
 
