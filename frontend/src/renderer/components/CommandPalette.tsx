@@ -83,6 +83,7 @@ import { PALETTE_SESSION_SEARCH_LIMIT, usePaletteSessionSearch, useSessionSearch
 import { useConnectedHosts } from "../hooks/useHostConnection";
 import { useMachineSearchRows } from "../hooks/useMachineSearchRows";
 import { useRemoteMachineSearch } from "../hooks/useRemoteMachineSearch";
+import { forkHidesCloud, forkHidesMobile } from "../lib/shell/shell-flags";
 import { machinesNotSearched } from "../lib/session-search-machines";
 import { sessionReviewsQueryOptions, type PRReviewState } from "../lib/session-reviews";
 import { spawnOrchestrator } from "../lib/spawn-orchestrator";
@@ -623,7 +624,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 				currentHostId: params.hostId,
 				restartingProjectIds,
 				reviewStatesBySessionId: reviewStatesForCommands,
-				cloudReady,
+				cloudReady: cloudReady && !forkHidesCloud(),
 			}, t),
 			...buildShortcutCommands(t, {
 				splitPanes,
@@ -639,7 +640,9 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 			...(isMac && stayAwake.supported
 				? [{ id: "global-stay-awake", group: "global" as const, title: t("awake.title"), icon: <Coffee aria-hidden="true" />, keywords: ["awake", "sleep", "caffeinate", "lid closed", "keep awake"], searchOnly: true, toggled: stayAwake.on, keepOpen: true, action: { kind: "run" as const, run: () => stayToggleRef.current() } }]
 				: []),
-			{ id: "global-connect-mobile", group: "global" as const, title: t("settings.connectMobile"), icon: <Smartphone aria-hidden="true" />, keywords: ["phone", "pair", "ios", "android", "qr code"], searchOnly: true, action: { kind: "run" as const, run: () => useUiStore.getState().openGlobalSettings("mobile", { startPairing: true }) } },
+			...(!forkHidesMobile()
+				? [{ id: "global-connect-mobile", group: "global" as const, title: t("settings.connectMobile"), icon: <Smartphone aria-hidden="true" />, keywords: ["phone", "pair", "ios", "android", "qr code"], searchOnly: true, action: { kind: "run" as const, run: () => useUiStore.getState().openGlobalSettings("mobile", { startPairing: true }) } }]
+				: []),
 			...(botsExperience
 				? [
 						{ id: "global-new-bot", group: "global" as const, title: t("bots.palette.new"), icon: <Bot aria-hidden="true" />, keywords: ["bot", "create", "agent"], action: { kind: "run" as const, run: () => void startBotRef.current() } },

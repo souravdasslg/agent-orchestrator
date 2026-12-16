@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { aoBridge } from "./bridge";
 import { noteCloudSession } from "./cloud-telemetry";
+import { forkHidesCloud } from "./shell/shell-flags";
 import type { CloudAccount } from "../../shared/cloud-account";
 
 export type { CloudAccount };
@@ -151,21 +152,27 @@ function subscribe(listener: () => void): () => void {
 const getSnapshot = () => snapshot;
 
 export function useCloudSession(): UseCloudSessionResult {
-  const configured = isCloudSignInConfigured();
+  const hidden = forkHidesCloud();
+  const configured = !hidden && isCloudSignInConfigured();
   const { session, status } = useSyncExternalStore(subscribe, getSnapshot);
 
   // A mount reads the session again (main refreshes a stale token on a read),
   // unless a read is in flight or finished within SESSION_REUSE_MS.
-  useEffect(readSession, []);
+  useEffect(() => {
+    if (!hidden) readSession();
+  }, [hidden]);
 
   const signIn = () => {
+    if (hidden) return;
     void aoBridge.cloud.signIn();
   };
 
   const signOut = async () => {
+    if (hidden) return;
     await aoBridge.cloud.signOut();
     publishChange(null);
   };
 
+  if (hidden) return { configured: false, session: null, status: "unauthenticated", signIn, signOut };
   return { configured, session, status, signIn, signOut };
 }

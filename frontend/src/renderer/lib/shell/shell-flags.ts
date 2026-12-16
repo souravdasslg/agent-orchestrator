@@ -1,8 +1,44 @@
 // Fork addition (Shell). Feature visibility flags for surfaces hidden in the
-// sharp-list shell while keeping their underlying routes and settings intact.
+// fork shell while keeping their underlying routes and settings intact when off.
+
+import type { GlobalSettingsSection } from "../../stores/ui-store";
+import { shellEnabled } from "./shell-flag";
 
 export const SHELL_FLAGS = {
 	showAccountAndSignIn: false,
 	showConnectMobile: false,
 	showCloudSuggestionBanner: false,
+	showBots: false,
+	showCommitAttribution: false,
 } as const;
+
+const HIDDEN_GLOBAL_SECTIONS = new Set<GlobalSettingsSection>([
+	"teams",
+	"notifications",
+	"apiKeys",
+	"billing",
+	"coder",
+	"compute",
+	"remoteHosts",
+	"mobile",
+]);
+
+export function forkHidesCloud(): boolean {
+	return shellEnabled() && !SHELL_FLAGS.showAccountAndSignIn;
+}
+
+export function forkHidesMobile(): boolean {
+	return shellEnabled() && !SHELL_FLAGS.showConnectMobile;
+}
+
+export function forkHidesBots(): boolean {
+	return shellEnabled() && !SHELL_FLAGS.showBots;
+}
+
+export function forkHidesAttribution(): boolean {
+	return shellEnabled() && !SHELL_FLAGS.showCommitAttribution;
+}
+
+export function forkHidesGlobalSettingsSection(section: GlobalSettingsSection): boolean {
+	return shellEnabled() && HIDDEN_GLOBAL_SECTIONS.has(section);
+}

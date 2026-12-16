@@ -4,6 +4,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./SettingsRow";
+import { forkHidesBots } from "../../lib/shell/shell-flags";
 
 /**
  * Developer Mode-only switch for bots, off by default. Daemon-owned so every
@@ -13,6 +14,7 @@ export function BotsExperienceRow() {
 	const { t } = useTranslation();
 	const { settings } = useSettings();
 	const { update, saving, error } = useUpdateBotsExperience();
+	if (forkHidesBots()) return null;
 	return (
 		<SettingsRow
 			label={t("settings.botsExperience")}

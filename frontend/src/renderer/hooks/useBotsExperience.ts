@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, apiErrorMessage } from "../lib/api-client";
 import { settingsQueryKey, useSettings } from "./useSettings";
+import { forkHidesBots } from "../lib/shell/shell-flags";
 
 /**
  * Whether the app shows bots (Settings, Advanced, "Bots Experience"). Every bot
@@ -11,8 +12,8 @@ import { settingsQueryKey, useSettings } from "./useSettings";
  * and is off (a surface that is not this machine's, such as a remote board).
  */
 export function useBotsExperience(enabled = true): boolean {
-	const { settings } = useSettings(undefined, enabled);
-	return enabled && settings?.botsExperience === true;
+	const { settings } = useSettings(undefined, enabled && !forkHidesBots());
+	return !forkHidesBots() && enabled && settings?.botsExperience === true;
 }
 
 /** Switches the Bots Experience. The daemon owns it, so every window agrees. */

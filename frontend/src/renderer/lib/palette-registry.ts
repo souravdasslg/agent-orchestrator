@@ -12,6 +12,7 @@ import { useUiStore, type ChatFollowUpMode, type ChatSendKeyMode } from "../stor
 import type { ThemePreference, ThemeStyle } from "./theme";
 import { THEMES } from "./theme-palettes";
 import type { TerminalClickMode } from "./terminal-mouse";
+import { forkHidesGlobalSettingsSection, forkHidesMobile } from "./shell/shell-flags";
 
 // What the palette can find by name beyond projects, sessions and PRs:
 // keyboard-shortcut actions and individual settings. Labels are the app's own
@@ -248,6 +249,7 @@ type SettingsVisibility = { developerMode: boolean; diagnostics: boolean; mac?: 
 
 /** Mirrors the settings catalog's and General page's visibility rules for the entries here. */
 function entryVisible(entry: SettingsEntry, { developerMode, diagnostics, mac = false, windows = false }: SettingsVisibility): boolean {
+	if (forkHidesGlobalSettingsSection(entry.section) && !(entry.id === "keep-awake" && forkHidesMobile())) return false;
 	if (entry.section === "diagnostics" && !(developerMode && diagnostics)) return false;
 	if (entry.when === "developerMode") return developerMode;
 	if (entry.when === "mac") return mac;
@@ -261,7 +263,8 @@ export function buildSettingsCommands(t: TFunction, visibility: SettingsVisibili
 		return page ? t(page.label) : undefined;
 	};
 	return SETTINGS_ENTRIES.filter((entry) => entryVisible(entry, visibility)).map((entry) => {
-		const isPage = entry.id === sectionLeadId(entry.section);
+		const section: GlobalSettingsSection = entry.id === "keep-awake" && forkHidesMobile() ? "general" : entry.section;
+		const isPage = entry.id === sectionLeadId(section);
 		const title = t(entry.label);
 		const prefs = visibility.prefs;
 		const toggle = prefs && entry.id in TOGGLES ? TOGGLES[entry.id as ToggleId] : undefined;
@@ -272,10 +275,10 @@ export function buildSettingsCommands(t: TFunction, visibility: SettingsVisibili
 			id: `setting:${entry.id}`,
 			group: "settings",
 			title,
-			subtitle: isPage ? undefined : pageLabel(entry.section),
+			subtitle: isPage ? undefined : pageLabel(section),
 			// A list's option names find the list ("nord" → Color theme ›), not each option.
 			keywords: isPage
-				? [...entry.keywords, ...(SECTION_KEYWORDS[entry.section] ?? [])]
+				? [...entry.keywords, ...(SECTION_KEYWORDS[section] ?? [])]
 				: choices ? [...entry.keywords, ...choices.options(t).map((option) => option.label)] : entry.keywords,
 			searchOnly: true,
 			...(toggle ? { toggled: on, keepOpen: true } : {}),
@@ -286,7 +289,7 @@ export function buildSettingsCommands(t: TFunction, visibility: SettingsVisibili
 				? { kind: "run", run: () => toggle(!on) }
 				: choice
 					? { kind: "open-view", view: { mode: "choices", menu: entry.id, title } }
-					: { kind: "open-settings-section", section: entry.section, ...(isPage ? {} : { focus: title }) },
+					: { kind: "open-settings-section", section, ...(isPage ? {} : { focus: title }) },
 		};
 	});
 }

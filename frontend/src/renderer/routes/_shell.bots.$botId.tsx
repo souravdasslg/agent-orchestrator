@@ -1,5 +1,6 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { BotChatView } from "../components/bots/BotChatView";
+import { forkHidesBots } from "../lib/shell/shell-flags";
 
 type BotSearch = { panel?: boolean };
 
@@ -13,6 +14,7 @@ function BotRoute() {
 	const { botId } = Route.useParams();
 	const { panel } = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
+	if (forkHidesBots()) return <Navigate to="/" replace />;
 	return (
 		<BotChatView
 			botId={botId}

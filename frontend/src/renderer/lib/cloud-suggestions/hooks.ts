@@ -15,6 +15,7 @@ import { DEFAULT_CLOUD_SUGGESTIONS_CONFIG } from "./config";
 import { emitSuggestionEvent } from "./emit";
 import { instanceKey, needsSignIn } from "./gates";
 import { useCloudSuggestionsStore, type SuggestionAnswer } from "./store";
+import { forkHidesCloud } from "../shell/shell-flags";
 import type { CloudSuggestion, CloudSuggestionSurface } from "./types";
 
 export type AcceptSurface = CloudSuggestionSurface | "session_header";
@@ -24,7 +25,7 @@ export type AcceptSurface = CloudSuggestionSurface | "session_header";
  * session it is drawn in. Null when nothing should show there.
  */
 export function useCloudSuggestion(surface: CloudSuggestionSurface, subjectSessionId?: string): CloudSuggestion | null {
-	return useCloudSuggestionsStore(
+	const suggestion = useCloudSuggestionsStore(
 		useCallback(
 			(state) =>
 				state.visible.find(
@@ -33,13 +34,14 @@ export function useCloudSuggestion(surface: CloudSuggestionSurface, subjectSessi
 			[surface, subjectSessionId],
 		),
 	);
+	return forkHidesCloud() ? null : suggestion;
 }
 
 /** Records the suggestion as shown once it is on screen (the first time only). */
 export function useMarkShown(suggestion: CloudSuggestion | null, surface: CloudSuggestionSurface): void {
 	const key = suggestion ? instanceKey(suggestion) : "";
 	useEffect(() => {
-		if (!suggestion) return;
+		if (!suggestion || forkHidesCloud()) return;
 		const store = useCloudSuggestionsStore.getState();
 		if (store.markShown(suggestion, Date.now())) emitSuggestionEvent("shown", suggestion, surface, store.signals);
 		// Keyed by the instance: a refreshed copy of the same suggestion is not a new showing.

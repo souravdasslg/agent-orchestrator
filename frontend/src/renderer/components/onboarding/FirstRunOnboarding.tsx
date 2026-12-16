@@ -65,6 +65,7 @@ import {
 import type { OnboardingMissing, OnboardingRunKind } from "../../lib/onboarding-telemetry-schema";
 import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
 import { useShell } from "../../lib/shell-context";
+import { forkHidesCloud } from "../../lib/shell/shell-flags";
 import { cn } from "../../lib/utils";
 import { useLocalSignInDialogStore } from "../../stores/local-signin-dialog-store";
 import { useUiStore } from "../../stores/ui-store";
@@ -379,7 +380,7 @@ function OnboardingFlow({ runKind, onFinish, onPersonMoved, onImportOpen }: {
 	const ghReady = toolsGate.requirements.find((requirement) => requirement.id === "gh")?.satisfied === true && ghAuth.data?.satisfied === true;
 	const agentReady = agentReadiness.data?.agents.some((agent) => agent.effectiveReadiness === "ready") ?? false;
 	const skips = (candidate: Step) =>
-		candidate === "signin" ? cloud.status === "authenticated"
+		candidate === "signin" ? cloud.status === "authenticated" || forkHidesCloud()
 		: candidate === "tools" ? ghReady && agentReady
 		// The defaults page is never passed over: the choices are the person's.
 		: false;

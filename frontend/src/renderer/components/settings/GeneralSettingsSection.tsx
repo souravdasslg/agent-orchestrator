@@ -31,6 +31,8 @@ import { freshMachineSimActive, setFreshMachineSim } from "../../lib/fresh-machi
 import { agentReadinessQueryKey } from "../../hooks/useAgentReadinessQuery";
 import { githubAuthRequirementQueryOptions, systemRequirementsQueryKey } from "../../hooks/useSystemRequirementsGate";
 import { BotsExperienceRow } from "./BotsExperienceRow";
+import { GeneralStayAwakeRow } from "../fork/GeneralStayAwakeRow";
+import { forkHidesAttribution, forkHidesMobile } from "../../lib/shell/shell-flags";
 import { useSettings, useUpdateCommitAttribution, useUpdateSessionInterface, useUpdateSessionRetention, useUpdateCanvas, useUpdateSkillSharing, useUpdateVersionRefresh } from "../../hooks/useSettings";
 import { useEditorPreference, useSetPreferredEditor } from "../../hooks/useEditorHandoff";
 import { OpenTargetIcon } from "../OpenTargetIcon";
@@ -565,6 +567,7 @@ export function GeneralSettingsSection({
 						}}
 					/>
 				</SettingsRow>
+				{forkHidesMobile() && <GeneralStayAwakeRow />}
 			</SettingsSection>
 
 			<DefaultCloudSandboxSection />
@@ -595,7 +598,7 @@ export function GeneralSettingsSection({
 				{developerMode && <LeftSidebarV2Row />}
 				{developerMode && <ProjectInstructionsRow />}
 				{developerMode && <ChromeAgentsRow />}
-				{developerMode && <CommitAttributionRow />}
+				{developerMode && !forkHidesAttribution() && <CommitAttributionRow />}
 				{developerMode && <BotsExperienceRow />}
 				{/* Dev builds only: IS_DEV folds to false in production, stripping the row. */}
 				{IS_DEV && developerMode && <SimulateNewMachineRow />}
