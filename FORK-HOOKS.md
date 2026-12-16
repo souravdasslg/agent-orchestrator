@@ -36,9 +36,16 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +6/-0 |
 | `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +30/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
+| `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
-| `frontend/forge.config.test.ts` | Expect fork icon and tray assets in extra resources | +6/-6 |
-| `frontend/forge.config.ts` | Point app and tray icon resources to `assets/fork/` | +15/-12 |
+| `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +10/-10 |
+| `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +21/-18 |
+| `frontend/native/dictation-helper/Info.plist` | Set dictation helper display name and privacy prompts to Builder HQ | +4/-4 |
+| `frontend/native/dictation-helper/main.swift` | Use Builder HQ in dictation permission prompts | +2/-2 |
+| `frontend/native/update-helper/UpdateProgressState.swift` | Use Builder HQ in update recovery messages | +2/-2 |
+| `frontend/native/update-helper/main.swift` | Use Builder HQ in update helper window title and labels | +8/-8 |
+| `frontend/native/wake-helper/WakeLowPower.swift` | Use Builder HQ in sudoers rule header comment | +1/-1 |
+| `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +3/-3 |
 | `frontend/package-lock.json` | Lockfile entries for fork frontend dependencies | +191/-14 |
 | `frontend/package.json` | Add three and react-three-fiber dependencies | +3/-0 |
 | `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +1/-1 |

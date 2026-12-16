@@ -5,9 +5,9 @@
 	<key>CFBundleIdentifier</key>
 	<string>dev.agent-orchestrator.desktop.dictation</string>
 	<key>CFBundleName</key>
-	<string>Orchestrator</string>
+	<string>Builder HQ</string>
 	<key>CFBundleDisplayName</key>
-	<string>Orchestrator</string>
+	<string>Builder HQ</string>
 	<key>CFBundleExecutable</key>
 	<string>Orchestrator</string>
 	<key>CFBundleIconFile</key>
@@ -22,8 +22,8 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Orchestrator uses the microphone to dictate messages.</string>
+	<string>Builder HQ uses the microphone to dictate messages.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Orchestrator turns your speech into message text.</string>
+	<string>Builder HQ turns your speech into message text.</string>
 </dict>
 </plist>

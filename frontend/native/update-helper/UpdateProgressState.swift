@@ -146,7 +146,7 @@ struct UpdateProgressState {
         if !parentAlive, let legacy, legacy.reopened(request), legacy.visibleWindow,
            legacy.bundleVersion == request.version { return .legacyComplete }
         return .recovery(parentAlive
-            ? "Orchestrator is taking longer than expected to close. The update will continue when Orchestrator has closed."
-            : "Orchestrator has not reopened yet. The installer may still be working. You can keep waiting or download the latest app.")
+            ? "Builder HQ is taking longer than expected to close. The update will continue when Builder HQ has closed."
+            : "Builder HQ has not reopened yet. The installer may still be working. You can keep waiting or download the latest app.")
     }
 }

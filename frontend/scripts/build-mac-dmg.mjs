@@ -39,7 +39,7 @@ export const APP_NAME = "Agent Orchestrator";
 export const APP_BUNDLE_NAME = `${APP_NAME}.app`;
 // The mounted volume: Finder's window title and sidebar entry. Nothing looks
 // it up by name.
-export const VOLUME_NAME = "Orchestrator";
+export const VOLUME_NAME = "Builder HQ";
 
 // Window and icon geometry in Finder points. Positions are icon centres. The
 // window is the window FRAME (Finder's title bar takes ~32pt of it), so the

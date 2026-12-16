@@ -67,7 +67,7 @@ describe("install window layout", () => {
 
 	it("passes the layout to electron-builder", () => {
 		expect(macDmgLayout()).toMatchObject({
-			title: "Orchestrator",
+			title: "Builder HQ",
 			background: BACKGROUND_IMAGE,
 			iconSize: DMG_LAYOUT.iconSize,
 			contents: [

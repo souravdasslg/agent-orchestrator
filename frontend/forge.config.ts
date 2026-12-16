@@ -35,9 +35,9 @@ const DEFAULT_RELEASE_REPO = "Untrivial-ai/agent-orchestrator";
 // shortcut/launcher at the SAME name. Drift here means a broken Start menu
 // shortcut on Windows (#2414) or "could not find the Electron app binary" on deb.
 const EXECUTABLE_NAME = "agent-orchestrator";
-export const WINDOWS_DISPLAY_NAME = "Orchestrator.inc";
+export const WINDOWS_DISPLAY_NAME = "Builder HQ";
 const AUTH_PROTOCOL = {
-	name: "Orchestrator authentication callback",
+	name: "Builder HQ authentication callback",
 	schemes: ["ao-app"],
 };
 const AUTH_PROTOCOL_MIME_TYPE = "x-scheme-handler/ao-app";
@@ -51,7 +51,7 @@ const LINUX_DESKTOP_MAIN_CATEGORY = "Development";
 const LINUX_DESKTOP_CATEGORIES = [LINUX_DESKTOP_MAIN_CATEGORY];
 // ao://sessions/{project}/{session} opens a session from outside the app.
 const SESSION_PROTOCOL = {
-	name: "Orchestrator session link",
+	name: "Builder HQ session link",
 	schemes: ["ao"],
 };
 const SESSION_PROTOCOL_MIME_TYPE = "x-scheme-handler/ao";
@@ -218,8 +218,8 @@ const config: ForgeConfig = {
 			// helper's own usage strings and its disclaim. Without the speech key
 			// it kills the helper. The microphone string also covers terminals and
 			// agents, which macOS attributes to this app.
-			NSSpeechRecognitionUsageDescription: "Orchestrator turns your speech into message text.",
-			NSMicrophoneUsageDescription: "Orchestrator uses the microphone for dictation and for tools you run in it.",
+			NSSpeechRecognitionUsageDescription: "Builder HQ turns your speech into message text.",
+			NSMicrophoneUsageDescription: "Builder HQ uses the microphone for dictation and for tools you run in it.",
 		},
 		protocols: [AUTH_PROTOCOL, SESSION_PROTOCOL],
 		appCategoryType: "public.app-category.developer-tools",
@@ -444,7 +444,7 @@ const config: ForgeConfig = {
 		new MakerAppImage(
 			{
 				appId: "dev.agent-orchestrator.desktop",
-				productName: "Orchestrator",
+				productName: "Builder HQ",
 				appImage: { artifactName: "Agent Orchestrator-${version}.${ext}" },
 				icon: "assets/fork/icon.png",
 				category: LINUX_DESKTOP_MAIN_CATEGORY,

@@ -383,7 +383,7 @@ describe("postMake artifact verification", () => {
 
 describe("Windows app labels", () => {
 	it("matches the installer display name without renaming the executable or bundle", async () => {
-		expect(WINDOWS_DISPLAY_NAME).toBe("Orchestrator.inc");
+		expect(WINDOWS_DISPLAY_NAME).toBe("Builder HQ");
 		expect(appPackage.author).toBe(WINDOWS_DISPLAY_NAME);
 		expect(config.packagerConfig?.win32metadata).toEqual({
 			FileDescription: WINDOWS_DISPLAY_NAME,
@@ -395,7 +395,7 @@ describe("Windows app labels", () => {
 		expect(windowsInstaller?.config.productName).toBe(WINDOWS_DISPLAY_NAME);
 		expect(windowsInstaller?.config.appId).toBe("dev.agent-orchestrator.desktop");
 		expect(appPackage.name).toBe("agent-orchestrator");
-		expect(appPackage.productName).toBe("Orchestrator");
+		expect(appPackage.productName).toBe("Builder HQ");
 		expect(config.packagerConfig?.executableName).toBe("agent-orchestrator");
 		expect(config.packagerConfig?.name).toBe("Agent Orchestrator");
 		expect(config.packagerConfig?.appBundleId).toBe("dev.agent-orchestrator.desktop");
@@ -433,11 +433,11 @@ describe("packaged authentication callback registration", () => {
 	it("declares ao-app and ao in the macOS bundle and Linux package metadata", () => {
 		expect(config.packagerConfig?.protocols).toEqual([
 			{
-				name: "Orchestrator authentication callback",
+				name: "Builder HQ authentication callback",
 				schemes: ["ao-app"],
 			},
 			{
-				name: "Orchestrator session link",
+				name: "Builder HQ session link",
 				schemes: ["ao"],
 			},
 		]);

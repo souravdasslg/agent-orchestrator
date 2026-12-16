@@ -171,11 +171,11 @@ Thread.detachNewThread {
 
 SFSpeechRecognizer.requestAuthorization { status in
 	guard status == .authorized else {
-		fail("Allow Speech Recognition for Orchestrator in System Settings > Privacy & Security.")
+		fail("Allow Speech Recognition for Builder HQ in System Settings > Privacy & Security.")
 	}
 	AVCaptureDevice.requestAccess(for: .audio) { granted in
 		guard granted else {
-			fail("Allow Microphone access for Orchestrator in System Settings > Privacy & Security.")
+			fail("Allow Microphone access for Builder HQ in System Settings > Privacy & Security.")
 		}
 		DispatchQueue.main.async { dictation.start() }
 	}
