@@ -1,6 +1,8 @@
 [
 	{ "file": "index.html", "from": "<title>Orchestrator</title>", "to": "<title>Builder HQ</title>", "count": 1 },
 	{ "file": "artifact-snapshot.html", "from": "<title>Orchestrator artifact snapshot</title>", "to": "<title>Builder HQ artifact snapshot</title>", "count": 1 },
+	{ "file": "src/main/tray.ts", "from": "from \"./tray-catalog.generated\";", "to": "from \"./tray-catalog-fork.generated\";", "count": 1 },
+	{ "file": "src/main/browser-default-profile-name.ts", "from": "from \"./tray-catalog.generated\";", "to": "from \"./tray-catalog-fork.generated\";", "count": 1 },
 	{ "file": "src/main/tray.ts", "from": ": \"Orchestrator\"", "to": ": \"Builder HQ\"", "count": 1 },
 	{ "file": "src/main/shared-artifact-window.ts", "from": "Shared artifact · Orchestrator", "to": "Shared artifact · Builder HQ", "count": 1 },
 	{ "file": "src/main/shared-artifact-window.ts", "from": "Could not load shared artifact · Orchestrator", "to": "Could not load shared artifact · Builder HQ", "count": 1 },
@@ -22,6 +24,7 @@
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "Unable to resolve Orchestrator browser tab", "to": "Unable to resolve Builder HQ browser tab", "count": 2 },
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "did not target Orchestrator tab", "to": "did not target Builder HQ tab", "count": 1 },
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "exceeded Orchestrator's size limit", "to": "exceeded Builder HQ's size limit", "count": 1 },
+	{ "file": "src/main/browser-host/agent-commands.ts", "from": "exceeded Orchestrator's size limit", "to": "exceeded Builder HQ's size limit", "count": 1 },
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "Orchestrator's browser automation component was not found", "to": "Builder HQ's browser automation component was not found", "count": 1 },
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "is not enabled in Orchestrator:", "to": "is not enabled in Builder HQ:", "count": 1 },
 	{ "file": "src/main/agent-browser-runtime.ts", "from": "is managed by Orchestrator:", "to": "is managed by Builder HQ:", "count": 1 },

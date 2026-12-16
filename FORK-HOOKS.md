@@ -61,8 +61,6 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |
-| `frontend/src/main/tray-catalog.generated.ts` | Generated tray catalog including Builder HQ brand overlay | +148/-0 |
-| `frontend/src/main/tray.ts` | Select Builder HQ tray catalog when `VITE_AO_SHELL=1` outside vitest | +3/-2 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map and crew preload bridges | +4/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
@@ -116,5 +114,5 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +2/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
-| `package.json` | Add `fork:check` root script | +2/-1 |
+| `package.json` | Add `fork:check` and `fork:brand-sweep` root scripts | +3/-1 |
 | `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew` and `plan` inspector panel types | +9/-1 |

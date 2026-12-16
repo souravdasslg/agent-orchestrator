@@ -34,7 +34,7 @@ it("replaces only exact matches in listed source and HTML", () => {
 	const plugin = brandText([entry("src/fixture.ts"), entry("index.html")], root, warn);
 	expect(plugin.transform?.("Upstream App; Upstream App", `${root}src/fixture.ts?query`)).toBe("Builder HQ; Builder HQ");
 	expect(plugin.transform?.("Upstream App", `${root}src/other.ts`)).toBeUndefined();
-	expect(plugin.transformIndexHtml?.("<title>Upstream App Upstream App</title>", { filename: `${root}index.html` })).toBe("<title>Builder HQ Builder HQ</title>");
+	expect(plugin.transformIndexHtml.handler("<title>Upstream App Upstream App</title>", { filename: `${root}index.html` })).toBe("<title>Builder HQ Builder HQ</title>");
 	expect(warn).not.toHaveBeenCalled();
 });
 
@@ -52,7 +52,7 @@ it("still matches every registered replacement", () => {
 		const filename = `${root}${file}`;
 		const source = readFileSync(filename, "utf8");
 		const result = file.endsWith(".html")
-			? plugin.transformIndexHtml?.(source, { filename })
+			? plugin.transformIndexHtml.handler(source, { filename })
 			: plugin.transform?.(source, filename);
 		expect(result, file).toBeDefined();
 		expect(result, file).not.toBe(source);

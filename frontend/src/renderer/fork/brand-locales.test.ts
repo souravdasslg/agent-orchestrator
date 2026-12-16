@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { forkTrayCatalogs, trayCatalogs } from "../../main/tray-catalog.generated";
+import { trayCatalogs as forkTrayCatalogs } from "../../main/tray-catalog-fork.generated";
+import { trayCatalogs } from "../../main/tray-catalog.generated";
 // @ts-expect-error plain ESM script without declaration file
 import { checkClassificationCoverage, LOCALES } from "../../../../scripts/fork/brand-locales.mjs";
 

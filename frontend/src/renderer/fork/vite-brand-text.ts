@@ -16,7 +16,7 @@ export function brandText(entries: readonly BrandEntry[], root: string, warn: (m
 		group.push(entry);
 		byFile.set(entry.file, group);
 	}
-	const transform = (source: string, filename: string): string | undefined => {
+	const apply = (source: string, filename: string): string | undefined => {
 		const file = relative(root, filename.split("?")[0]).replaceAll("\\", "/");
 		const group = byFile.get(file);
 		if (!group) return;
@@ -36,8 +36,11 @@ export function brandText(entries: readonly BrandEntry[], root: string, warn: (m
 	return {
 		name: "fork-brand-text",
 		enforce: "pre",
-		transform,
-		transformIndexHtml: (html: string, { filename }: { filename: string }) => transform(html, filename),
+		transform: (source: string, filename: string) => (filename.split("?")[0].endsWith(".html") ? undefined : apply(source, filename)),
+		transformIndexHtml: {
+			order: "pre" as const,
+			handler: (html: string, { filename }: { filename: string }) => apply(html, filename),
+		},
 	} satisfies Plugin;
 }
 
