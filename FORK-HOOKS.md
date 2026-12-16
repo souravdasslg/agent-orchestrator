@@ -7,7 +7,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `.github/workflows/pr-review-leaderboard.yml` | Guard leaderboard job to upstream repository only | +1/-0 |
 | `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
 | `CLAUDE.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
-| `README.md` | Fork notice at top of README | +2/-0 |
+| `README.md` | Builder HQ top header and Apache-2.0 upstream credit | +4/-2 |
 | `backend/go.mod` | Add gotreesitter dependency for code map | +1/-0 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +2/-0 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |

@@ -1,10 +1,10 @@
-> **This is an independent fork** that adds a crew of agents who work together. It is not the official app. See [FORK.md](FORK.md).
+> **Builder HQ** is an independent fork of [Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator) (Apache-2.0) that adds a crew of agents who work together. It is not the official app. See [FORK.md](FORK.md).
 
 <div align="center">
 
-<img src="docs/assets/readme/logo.png" alt="Orchestrator.inc logo" width="96" height="96" />
+<img src="frontend/assets/fork/logo.svg" alt="Builder HQ logo" width="96" height="96" />
 
-### Orchestrator.inc
+### Builder HQ
 
 <h4>Stop babysitting agents. Start merging real work.</h4>
 

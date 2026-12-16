@@ -1,6 +1,6 @@
-# About this fork
+# Builder HQ
 
-This is an independent fork of [Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator). It is not the official app and is not made or supported by Orchestrator.inc.
+Builder HQ is an independent fork of [Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator), licensed under Apache License 2.0. It is not the official app and is not made or supported by Orchestrator.inc.
 
 ## What it adds
 

@@ -16,6 +16,15 @@ it("documents staying in sync and fine-grained token scopes in FORK.md", () => {
 	expect(forkDoc).toContain("**Issues**: Read and write");
 });
 
+it("names Builder HQ and credits upstream Agent Orchestrator under Apache-2.0 at the top of README.md and FORK.md", () => {
+	for (const file of ["README.md", "FORK.md"]) {
+		const top = readFileSync(resolve(root, file), "utf8").split(/\r?\n/).slice(0, 10).join("\n");
+		expect(top, file).toContain("Builder HQ");
+		expect(top, file).toContain("OrchestratorInc/agent-orchestrator");
+		expect(top, file).toMatch(/Apache/i);
+	}
+});
+
 it("points fork screens to DESIGN-BUILDER-HQ.md from AGENTS.md and CLAUDE.md", () => {
 	for (const file of ["AGENTS.md", "CLAUDE.md"]) {
 		const content = readFileSync(resolve(root, file), "utf8");
