@@ -48,6 +48,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +12/-2 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
+| `frontend/src/main/tray-catalog.generated.ts` | Generated tray catalog including Builder HQ brand overlay | +145/-0 |
+| `frontend/src/main/tray.ts` | Select Builder HQ tray catalog when `VITE_AO_SHELL=1` outside vitest | +3/-2 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map and crew preload bridges | +4/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |

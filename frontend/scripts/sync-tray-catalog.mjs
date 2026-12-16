@@ -28,18 +28,22 @@ const KEYS = [
 ];
 
 const catalogs = {};
+const forkCatalogs = {};
 for (const locale of LOCALES) {
 	const messages = { ...JSON.parse(readFileSync(join(frontend, "src/renderer/i18n", `${locale}.json`), "utf8")), ...JSON.parse(readFileSync(join(frontend, "src/renderer/i18n/fork", `${locale}.json`), "utf8")) };
-	catalogs[locale] = {};
-	for (const key of KEYS) {
-		if (typeof messages[key] !== "string") throw new Error(`${locale}.json is missing "${key}"`);
-		catalogs[locale][key] = messages[key];
-	}
-	// Locales with more plural categories than English (ru: few, many) carry the extra forms too.
-	for (const key of KEYS.filter((k) => k.endsWith("_other"))) {
-		const base = key.slice(0, -"_other".length);
-		for (const form of ["zero", "two", "few", "many"]) {
-			if (typeof messages[`${base}_${form}`] === "string") catalogs[locale][`${base}_${form}`] = messages[`${base}_${form}`];
+	const brandMessages = { ...messages, ...JSON.parse(readFileSync(join(frontend, "src/renderer/i18n/fork/brand", `${locale}.json`), "utf8")) };
+	for (const [target, source] of [[catalogs, messages], [forkCatalogs, brandMessages]]) {
+		target[locale] = {};
+		for (const key of KEYS) {
+			if (typeof source[key] !== "string") throw new Error(`${locale}.json is missing "${key}"`);
+			target[locale][key] = source[key];
+		}
+		// Locales with more plural categories than English (ru: few, many) carry the extra forms too.
+		for (const key of KEYS.filter((k) => k.endsWith("_other"))) {
+			const base = key.slice(0, -"_other".length);
+			for (const form of ["zero", "two", "few", "many"]) {
+				if (typeof source[`${base}_${form}`] === "string") target[locale][`${base}_${form}`] = source[`${base}_${form}`];
+			}
 		}
 	}
 }
@@ -52,6 +56,8 @@ export const TRAY_MESSAGE_KEYS = ${JSON.stringify(KEYS, null, "\t").replace(/\n/
 export type TrayMessageKey = (typeof TRAY_MESSAGE_KEYS)[number];
 
 export const trayCatalogs: Record<AppLocale, Record<TrayMessageKey, string> & Partial<Record<string, string>>> = ${JSON.stringify(catalogs, null, "\t")};
+
+export const forkTrayCatalogs: Record<AppLocale, Record<TrayMessageKey, string> & Partial<Record<string, string>>> = ${JSON.stringify(forkCatalogs, null, "\t")};
 `;
 writeFileSync(join(frontend, "src/main/tray-catalog.generated.ts"), body);
 console.log("wrote src/main/tray-catalog.generated.ts");

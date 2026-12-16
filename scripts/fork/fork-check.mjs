@@ -43,6 +43,7 @@ function checkBrandTextTable() {
 
 run(process.execPath, [resolve(root, "scripts/fork/hook-surface.mjs")]);
 run(process.execPath, [resolve(root, "scripts/fork/split-locales.mjs"), "--check"]);
+run(process.execPath, [resolve(root, "scripts/fork/brand-locales.mjs"), "--check"]);
 checkBrandTextTable();
 run("npx", ["--no-install", "vitest", "run", "src/renderer/fork"], frontendDir);
 if (replay) {

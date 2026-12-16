@@ -1,0 +1,1238 @@
+{
+	"chat.fileCard.patchTruncated": {
+		"class": "product"
+	},
+	"chat.connectors.fromOrchestrator": {
+		"class": "product"
+	},
+	"settings.harness.health.authContext": {
+		"class": "product"
+	},
+	"chat.controller.openElsewhereRecheck": {
+		"class": "product"
+	},
+	"scriptRun.cleanupNotRun": {
+		"class": "product"
+	},
+	"settings.compute.empty": {
+		"class": "hidden"
+	},
+	"settings.compute.signIn": {
+		"class": "hidden"
+	},
+	"settings.compute.deleteDescription": {
+		"class": "hidden"
+	},
+	"compute.failure.ao": {
+		"class": "hidden"
+	},
+	"settings.coder.description": {
+		"class": "hidden"
+	},
+	"settings.coder.signIn": {
+		"class": "hidden"
+	},
+	"settings.coder.tokenStep2": {
+		"class": "hidden"
+	},
+	"settings.coder.removeDescription": {
+		"class": "hidden"
+	},
+	"settings.coder.readyProbeHint": {
+		"class": "hidden"
+	},
+	"settings.coder.workspaceSetupHint": {
+		"class": "hidden"
+	},
+	"settings.coder.workingDirectoryHint": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.signIn": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.intakeDescription": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.workingDirectoryAOState": {
+		"class": "hidden"
+	},
+	"cloud.planLimit.freeCloudUsed": {
+		"class": "hidden"
+	},
+	"cloudFree.createRefusedMember": {
+		"class": "hidden"
+	},
+	"cloudFree.planFeature": {
+		"class": "hidden"
+	},
+	"cloud.lifecycle.startingAoWorker": {
+		"class": "hidden"
+	},
+	"cloud.startupError.retryTimedOut": {
+		"class": "hidden"
+	},
+	"cloud.startupError.stillRetrying": {
+		"class": "hidden"
+	},
+	"board.empty.body": {
+		"class": "concept"
+	},
+	"introChat.opening": {
+		"class": "product"
+	},
+	"introChat.prefill": {
+		"class": "product"
+	},
+	"firstRun.ariaLabel": {
+		"class": "product"
+	},
+	"firstRun.signInPerkCloud": {
+		"class": "hidden"
+	},
+	"firstRun.startBody": {
+		"class": "concept"
+	},
+	"firstRun.openOrchestrator": {
+		"class": "concept"
+	},
+	"firstRun.welcomeTitle": {
+		"class": "product"
+	},
+	"firstRun.defaultsTitle": {
+		"class": "product"
+	},
+	"firstRun.ghLoginBody": {
+		"class": "product"
+	},
+	"firstRun.ghBody": {
+		"class": "product"
+	},
+	"browser.signins.title": {
+		"class": "hidden"
+	},
+	"browser.runtimeRejected": {
+		"class": "product"
+	},
+	"browser.runtimeRejectedToken": {
+		"class": "product"
+	},
+	"browser.runtimeRejectedVersion": {
+		"class": "product"
+	},
+	"cloudLocalAuth.title": {
+		"class": "hidden"
+	},
+	"command.openOrchestrator": {
+		"class": "concept"
+	},
+	"command.orchestratorRestarting": {
+		"class": "concept"
+	},
+	"quitConfirm.title": {
+		"class": "product"
+	},
+	"quitConfirm.body": {
+		"class": "product"
+	},
+	"quitConfirm.bodyKeepsRunning": {
+		"class": "product"
+	},
+	"exitFeedback.disclosure": {
+		"class": "product"
+	},
+	"createProject.sandboxProvider.freestyle": {
+		"class": "hidden"
+	},
+	"createProject.cloneValidationKept": {
+		"class": "product"
+	},
+	"createProject.cloneDescription": {
+		"class": "product"
+	},
+	"createProject.cloneDestinationHelp": {
+		"class": "product"
+	},
+	"createProject.cloneWillCreate": {
+		"class": "product"
+	},
+	"createProject.cloudDescription": {
+		"class": "hidden"
+	},
+	"createProject.createGithubRepoDescription": {
+		"class": "product"
+	},
+	"createProject.createGithubRepoWithInitDescription": {
+		"class": "product"
+	},
+	"createProject.error.bareBody": {
+		"class": "product"
+	},
+	"createProject.error.unsupportedBody": {
+		"class": "product"
+	},
+	"createProject.gitSetupNotice": {
+		"class": "product"
+	},
+	"createProject.githubRepoReady": {
+		"class": "product"
+	},
+	"createProject.workspaceReposExcluded_one": {
+		"class": "product"
+	},
+	"createProject.workspaceReposExcluded_other": {
+		"class": "product"
+	},
+	"createProject.workspaceSetupApproval": {
+		"class": "product"
+	},
+	"createProject.projectHasChildRepos": {
+		"class": "product"
+	},
+	"createProject.projectImportApproval": {
+		"class": "product"
+	},
+	"createProject.projectImportBlocked": {
+		"class": "product"
+	},
+	"createProject.noGitHubRemote": {
+		"class": "product"
+	},
+	"createProject.projectSetupApproval": {
+		"class": "product"
+	},
+	"createProject.projectSetupRunning": {
+		"class": "product"
+	},
+	"createProject.projectSuggestWorkspace": {
+		"class": "product"
+	},
+	"createProject.importTitle": {
+		"class": "product"
+	},
+	"createProject.cloudSignInPrompt": {
+		"class": "hidden"
+	},
+	"createProject.orchestratorAgent": {
+		"class": "concept"
+	},
+	"terminal.sessionLoader.slow": {
+		"class": "product"
+	},
+	"daemon.hint.binaryMissing": {
+		"class": "product"
+	},
+	"daemon.message.schemaNewer": {
+		"class": "product"
+	},
+	"daemon.message.starting": {
+		"class": "product"
+	},
+	"daemon.title.binaryMissing": {
+		"class": "product"
+	},
+	"daemon.title.failed": {
+		"class": "product"
+	},
+	"daemon.title.identityMismatch": {
+		"class": "product"
+	},
+	"daemon.title.notConfigured": {
+		"class": "product"
+	},
+	"daemon.title.notReady": {
+		"class": "product"
+	},
+	"daemon.title.schemaNewer": {
+		"class": "product"
+	},
+	"daemon.title.unreachable": {
+		"class": "product"
+	},
+	"inspector.linkedPRInfo": {
+		"class": "product"
+	},
+	"inspector.resumeSavedConversationFailed": {
+		"class": "product"
+	},
+	"inspector.review.commentsEmptyNoPR": {
+		"class": "product"
+	},
+	"inspector.review.orchestrator": {
+		"class": "product"
+	},
+	"inspector.openInAOBrowser": {
+		"class": "product"
+	},
+	"link.openInAOBrowser": {
+		"class": "product"
+	},
+	"link.openInAO": {
+		"class": "product"
+	},
+	"inspector.viewInFileWorkInProgress": {
+		"class": "product"
+	},
+	"inspector.terminateOnMergeDescription": {
+		"class": "product"
+	},
+	"mobile.androidHint": {
+		"class": "hidden"
+	},
+	"mobile.iosStoreAria": {
+		"class": "hidden"
+	},
+	"mobile.androidSignupAria": {
+		"class": "hidden"
+	},
+	"mobile.keepAwake.lidReason.system_managed": {
+		"class": "product"
+	},
+	"mobile.keepAwake.lidReason.recovery_failed": {
+		"class": "product"
+	},
+	"mobile.keepAwake.lidReason.helper_missing": {
+		"class": "product"
+	},
+	"mobile.keepAwake.lidReason.helper_upgrade_required": {
+		"class": "product"
+	},
+	"mobile.devices.registryUnavailable": {
+		"class": "hidden"
+	},
+	"devices.scanBody": {
+		"class": "hidden"
+	},
+	"mobile.scanHint": {
+		"class": "hidden"
+	},
+	"mobile.iosHint": {
+		"class": "hidden"
+	},
+	"mobile.lan.step2": {
+		"class": "hidden"
+	},
+	"mobile.signInForFixedAddress": {
+		"class": "hidden"
+	},
+	"mobile.useTailscale.reason.unreachable": {
+		"class": "hidden"
+	},
+	"settings.cloudAgents.signIn": {
+		"class": "hidden"
+	},
+	"pr.openedVia": {
+		"class": "product"
+	},
+	"pr.merge.githubOnly": {
+		"class": "hidden"
+	},
+	"settings.cloudAgents.savedGitHubToken.hint": {
+		"class": "hidden"
+	},
+	"settings.cloudProvider.signIn": {
+		"class": "hidden"
+	},
+	"cliShadow.checkVersion": {
+		"class": "concept"
+	},
+	"cliShadow.checkVersionDescription": {
+		"class": "concept"
+	},
+	"cliShadow.titleOlder": {
+		"class": "concept"
+	},
+	"cliShadow.titleNewer": {
+		"class": "concept"
+	},
+	"cliShadow.titleDifferent": {
+		"class": "concept"
+	},
+	"cliShadow.scope": {
+		"class": "product"
+	},
+	"cliShadow.useAppAo": {
+		"class": "concept"
+	},
+	"cliShadow.confirmTitle": {
+		"class": "concept"
+	},
+	"cliShadow.confirmLink": {
+		"class": "concept"
+	},
+	"cliShadow.confirmFile": {
+		"class": "concept"
+	},
+	"cliShadow.replaceFailed": {
+		"class": "concept"
+	},
+	"settings.cliLink.label": {
+		"class": "concept"
+	},
+	"settings.cliLink.loading": {
+		"class": "concept"
+	},
+	"settings.cliLink.confirmLinkTitle": {
+		"class": "concept"
+	},
+	"settings.cliLink.confirmLinkDescription": {
+		"class": "concept"
+	},
+	"settings.cliLink.confirmUnlinkTitle": {
+		"class": "concept"
+	},
+	"settings.cliLink.confirmUnlinkDescription": {
+		"class": "product"
+	},
+	"settings.cliLink.missing": {
+		"class": "product"
+	},
+	"settings.cliLink.stale": {
+		"class": "product"
+	},
+	"settings.cliLink.foreign": {
+		"class": "product"
+	},
+	"settings.openOrchestratorOnProjectClick": {
+		"class": "concept"
+	},
+	"settings.openOrchestratorOnProjectClickHint": {
+		"class": "concept"
+	},
+	"projectClickNotice.title": {
+		"class": "concept"
+	},
+	"projectClickNotice.description": {
+		"class": "concept"
+	},
+	"projectClickNotice.previewLabel": {
+		"class": "concept"
+	},
+	"projectClickNotice.previewOrchestrator": {
+		"class": "concept"
+	},
+	"settings.analytics.description": {
+		"class": "product"
+	},
+	"settings.computerUse.driverDescription": {
+		"class": "product"
+	},
+	"settings.computerUse.appPermissions": {
+		"class": "product"
+	},
+	"settings.computerUse.nativeDescription": {
+		"class": "product"
+	},
+	"settings.computerUse.appPermissionsUnknown": {
+		"class": "product"
+	},
+	"settings.computerUse.appGuide.drag": {
+		"class": "product"
+	},
+	"settings.computerUse.appGuide.allowed": {
+		"class": "product"
+	},
+	"settings.computerUse.openAppPermissions": {
+		"class": "product"
+	},
+	"settings.computerUse.remoteActiveBody": {
+		"class": "hidden"
+	},
+	"settings.browserChrome.description": {
+		"class": "product"
+	},
+	"settings.browserChrome.loadStep2Mac": {
+		"class": "product"
+	},
+	"settings.browserChrome.loadStep2Other": {
+		"class": "product"
+	},
+	"settings.browserChrome.bundleMissing": {
+		"class": "product"
+	},
+	"settings.browserImport.description": {
+		"class": "product"
+	},
+	"settings.browserImport.sourceDatabaseUnavailable": {
+		"class": "product"
+	},
+	"settings.browserImport.safariAccessUnavailable": {
+		"class": "product"
+	},
+	"settings.browserImport.selectProfiles": {
+		"class": "product"
+	},
+	"settings.browserImport.historyDescription": {
+		"class": "product"
+	},
+	"settings.browserImport.merge": {
+		"class": "product"
+	},
+	"settings.browserImport.progress.importing": {
+		"class": "product"
+	},
+	"settings.browserImport.progress.keepOpen": {
+		"class": "product"
+	},
+	"settings.browserImport.warning.cookie-limit-truncated": {
+		"class": "product"
+	},
+	"settings.browserImport.warning.history-limit-truncated": {
+		"class": "product"
+	},
+	"settings.browserImport.warning.cookie-write-failed": {
+		"class": "product"
+	},
+	"settings.leftSidebarV2Hint": {
+		"class": "concept"
+	},
+	"settings.projectInstructionsHint": {
+		"class": "concept"
+	},
+	"settings.windowTranslucencyRestartHint": {
+		"class": "product"
+	},
+	"settings.harness.cloud.runsTested": {
+		"class": "hidden"
+	},
+	"settings.harness.cloud.runsNewer": {
+		"class": "hidden"
+	},
+	"settings.harness.cloud.installFailed": {
+		"class": "hidden"
+	},
+	"settings.harness.cloud.useTested": {
+		"class": "hidden"
+	},
+	"settings.harness.cloud.resetFailed": {
+		"class": "hidden"
+	},
+	"settings.skillSharing.description": {
+		"class": "product"
+	},
+	"settings.harness.endpoint.storageNote": {
+		"class": "product"
+	},
+	"settings.harness.verifyFailed": {
+		"class": "product"
+	},
+	"settings.models.orchestratorMode": {
+		"class": "concept"
+	},
+	"settings.models.orchestratorModel": {
+		"class": "concept"
+	},
+	"settings.models.cloudModelsFailed": {
+		"class": "hidden"
+	},
+	"settings.models.cloudModelsUnavailable": {
+		"class": "hidden"
+	},
+	"settings.project.coAuthorCommitsDescription": {
+		"class": "hidden"
+	},
+	"settings.project.coAuthorCommitsToggle": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.coAuthorCommitsUnsupported": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.intakeLabelUnsupported": {
+		"class": "hidden"
+	},
+	"settings.project.agentsRequired": {
+		"class": "concept"
+	},
+	"settings.project.defaultOrchestrator": {
+		"class": "concept"
+	},
+	"settings.project.intakeAssigneeHint": {
+		"class": "product"
+	},
+	"settings.project.orchestratorSandbox.label": {
+		"class": "hidden"
+	},
+	"settings.project.orchestratorSandbox.freestyle": {
+		"class": "hidden"
+	},
+	"settings.project.orchestratorSandbox.description": {
+		"class": "hidden"
+	},
+	"settings.project.sandbox.unsupported": {
+		"class": "hidden"
+	},
+	"settings.project.orchestratorStateUnavailable": {
+		"class": "concept"
+	},
+	"settings.project.orchestratorSettingsUnavailable": {
+		"class": "concept"
+	},
+	"settings.project.replaceOrchestratorFailed": {
+		"class": "concept"
+	},
+	"settings.project.restartFailed": {
+		"class": "concept"
+	},
+	"settings.project.workersRequestReviewDescription": {
+		"class": "product"
+	},
+	"settings.project.cloudCleanupUnsupported": {
+		"class": "hidden"
+	},
+	"settings.project.cloudVarKind": {
+		"class": "concept"
+	},
+	"settings.project.environmentHint": {
+		"class": "product"
+	},
+	"settings.project.selectOrchestrator": {
+		"class": "concept"
+	},
+	"shell.orchestrators": {
+		"class": "concept"
+	},
+	"shell.orchestratorsOptions": {
+		"class": "concept"
+	},
+	"shell.addOrchestrator": {
+		"class": "concept"
+	},
+	"shell.newOrchestrator": {
+		"class": "concept"
+	},
+	"shell.newOrchestratorFor": {
+		"class": "concept"
+	},
+	"shell.couldNotSpawn": {
+		"class": "concept"
+	},
+	"shell.openProjectOrchestrator": {
+		"class": "concept"
+	},
+	"shell.openOrchestrator": {
+		"class": "concept"
+	},
+	"shell.orchestrator": {
+		"class": "concept"
+	},
+	"shell.orchestratorBoard": {
+		"class": "concept"
+	},
+	"shell.orchestratorWithActivity": {
+		"class": "concept"
+	},
+	"shell.provisioning": {
+		"class": "concept"
+	},
+	"shell.removeProjectLead": {
+		"class": "product"
+	},
+	"shell.removeProjectOpenPrWarning_one": {
+		"class": "product"
+	},
+	"shell.removeProjectOpenPrWarning_other": {
+		"class": "product"
+	},
+	"shell.spawnOrchestrator": {
+		"class": "concept"
+	},
+	"shell.spawnOrchestratorLower": {
+		"class": "concept"
+	},
+	"shell.spawnProjectOrchestrator": {
+		"class": "concept"
+	},
+	"shell.updateOnThatComputer": {
+		"class": "hidden"
+	},
+	"shell.memoryBarDetail": {
+		"class": "product"
+	},
+	"shell.memoryLegendAO": {
+		"class": "product"
+	},
+	"shell.cpuGraphAO": {
+		"class": "product"
+	},
+	"shell.memoryRowOrchestrator": {
+		"class": "concept"
+	},
+	"shell.memoryAppUsageNoTotal": {
+		"class": "product"
+	},
+	"shell.memoryCategory.ao": {
+		"class": "product"
+	},
+	"shell.memoryCategoryHint.ao": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"de": "Eigener Host von Builder HQ für diese Sitzung"
+		}
+	},
+	"shell.memoryCategoryHint.app": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"de": "Desktop-Fenster von Builder HQ"
+		}
+	},
+	"shell.memoryGroupApp": {
+		"class": "product"
+	},
+	"shortcut.dialogDescription": {
+		"class": "product"
+	},
+	"shortcut.open-orchestrator": {
+		"class": "concept"
+	},
+	"startup.detailGhMissing": {
+		"class": "product"
+	},
+	"terminal.preparingOrchestrator": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"de": "Orchestrator-Terminal wird vorbereitet. Das kann einen Moment dauern, während Builder HQ den Workspace erstellt und den Agent startet.",
+			"tr": "Orchestrator terminali hazırlanıyor. Builder HQ çalışma alanını oluşturup aracıyı başlatırken bu biraz sürebilir."
+		}
+	},
+	"terminal.preparingWorker": {
+		"class": "product"
+	},
+	"tray.quit": {
+		"class": "product"
+	},
+	"tray.show": {
+		"class": "product"
+	},
+	"titlebar.about": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"ru": "О Builder HQ"
+		}
+	},
+	"restoreUnavailable.orchestratorBody": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"de": "Dieser Orchestrator hat keine gespeicherte Agent-Sitzung zum Fortsetzen. Sie können einen neuen Orchestrator erstellen; Builder HQ bewahrt Workspace-Daten, die nicht sicher bereinigt werden können.",
+			"tr": "Bu orchestrator aracısının sürdürülebilecek kayıtlı oturumu yok. Builder HQ güvenle temizleyemediği çalışma alanı verilerini korurken yeni bir orchestrator aracısı oluşturabilirsiniz."
+		}
+	},
+	"restoreUnavailable.movedAway": {
+		"class": "hidden"
+	},
+	"restoreUnavailable.createFailed": {
+		"class": "concept"
+	},
+	"restoreUnavailable.createOrchestrator": {
+		"class": "concept"
+	},
+	"restoreUnavailable.configureOrchestrator": {
+		"class": "concept"
+	},
+	"orchestratorReplacement.title": {
+		"class": "concept"
+	},
+	"orchestratorReplacement.fallback": {
+		"class": "concept"
+	},
+	"orchestratorReplacement.openCurrent": {
+		"class": "concept"
+	},
+	"orchestratorReplacement.morePending_one": {
+		"class": "concept"
+	},
+	"orchestratorReplacement.morePending_other": {
+		"class": "concept"
+	},
+	"settings.migration.description": {
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"de": "Projekte und Orchestrator-Sitzungen aus einer früheren Builder HQ-Installation importieren. Ihre alten Dateien werden nie verändert, und dies kann sicher mehrmals ausgeführt werden.",
+			"tr": "Önceki bir Builder HQ kurulumundan projeleri ve orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz."
+		}
+	},
+	"newTask.cloudAgentSignedOut": {
+		"class": "hidden"
+	},
+	"settings.models.orchestratorRole": {
+		"class": "concept"
+	},
+	"shell.signInToAOCloud": {
+		"class": "hidden"
+	},
+	"shell.signOutConfirmTitle": {
+		"class": "hidden"
+	},
+	"chat.action.unknown": {
+		"class": "concept"
+	},
+	"chat.action.performed_one": {
+		"class": "concept"
+	},
+	"chat.action.performed_other": {
+		"class": "concept"
+	},
+	"chat.action.performed": {
+		"class": "concept"
+	},
+	"artifacts.sharedSignIn": {
+		"class": "hidden"
+	},
+	"artifacts.share.pageFiles.unsupported": {
+		"class": "hidden"
+	},
+	"artifacts.share.pageFiles.hostOutdated": {
+		"class": "hidden"
+	},
+	"session.interfaceStartFallbackUnsupported": {
+		"class": "product"
+	},
+	"chat.draft.steerRestart": {
+		"class": "product"
+	},
+	"chat.draft.clearMessageFailed": {
+		"class": "product"
+	},
+	"chat.draft.steerUncertain": {
+		"class": "product"
+	},
+	"chat.draft.editRestart": {
+		"class": "product"
+	},
+	"chat.draft.clearEditFailed": {
+		"class": "product"
+	},
+	"chat.draft.editUncertain": {
+		"class": "product"
+	},
+	"chat.draftDiscard.pendingAttachments": {
+		"class": "product"
+	},
+	"chat.welcome.orchestratorFirstHeading": {
+		"class": "concept"
+	},
+	"coder.templateOptions.subtitle": {
+		"class": "hidden"
+	},
+	"coder.templateOptions.duplicateCloneWorkingFolder_one": {
+		"class": "hidden"
+	},
+	"coder.templateOptions.duplicateCloneWorkingFolder_other": {
+		"class": "hidden"
+	},
+	"remote.cloneDescription": {
+		"class": "hidden"
+	},
+	"remote.aoCloud": {
+		"class": "hidden"
+	},
+	"remote.setupHint": {
+		"class": "hidden"
+	},
+	"remote.hostIncompatible": {
+		"class": "hidden"
+	},
+	"remote.updateAO": {
+		"class": "hidden"
+	},
+	"remote.updateAppTitle": {
+		"class": "hidden"
+	},
+	"remote.hostNotDaemon": {
+		"class": "hidden"
+	},
+	"chat.automation.orchestratorReplaced": {
+		"class": "concept"
+	},
+	"settings.billing.signIn": {
+		"class": "hidden"
+	},
+	"settings.billing.paymentFailed": {
+		"class": "hidden"
+	},
+	"settings.billing.freeOrchestrator": {
+		"class": "hidden"
+	},
+	"settings.billing.runningDetail": {
+		"class": "hidden"
+	},
+	"settings.dataRetention.offline": {
+		"class": "hidden"
+	},
+	"settings.dataRetention.signedOut": {
+		"class": "hidden"
+	},
+	"settings.agentAccounts.removeDescription": {
+		"class": "product"
+	},
+	"settings.agentAccounts.removeApiKeyDescription": {
+		"class": "product"
+	},
+	"settings.agentAccounts.unsharedHelp": {
+		"class": "product"
+	},
+	"settings.agentAccounts.aoUsage": {
+		"class": "product"
+	},
+	"settings.agentAccounts.handoffDescription": {
+		"class": "product"
+	},
+	"settings.agentAccounts.stopAndMoveWorking": {
+		"class": "product"
+	},
+	"settings.agentAccounts.stopAndMoveDeciding": {
+		"class": "product"
+	},
+	"settings.agentAccounts.cloudRemoveDescription": {
+		"class": "hidden"
+	},
+	"usage.cloud.cursorNote": {
+		"class": "hidden"
+	},
+	"usage.plan.region": {
+		"class": "hidden"
+	},
+	"usage.plan.freeNote": {
+		"class": "hidden"
+	},
+	"usage.plan.banner.payment": {
+		"class": "hidden"
+	},
+	"usage.view.aoCloud": {
+		"class": "hidden"
+	},
+	"usage.cloudLimits.empty.body": {
+		"class": "hidden"
+	},
+	"usage.prices.description": {
+		"class": "product"
+	},
+	"usage.cloudLimits.title": {
+		"class": "hidden"
+	},
+	"sessionImport.resultExisting": {
+		"class": "product"
+	},
+	"sessionImport.alreadyImported": {
+		"class": "product"
+	},
+	"shareLink.placeholder": {
+		"class": "concept"
+	},
+	"shareLink.signInFirst": {
+		"class": "hidden"
+	},
+	"share.leaveUnsupported": {
+		"class": "hidden"
+	},
+	"share.general.anyoneOption": {
+		"class": "hidden"
+	},
+	"share.general.anyoneSessionWatch": {
+		"class": "hidden"
+	},
+	"share.general.anyoneSessionWrite": {
+		"class": "hidden"
+	},
+	"share.general.anyoneProjectWatch": {
+		"class": "hidden"
+	},
+	"share.general.anyoneProjectWrite": {
+		"class": "hidden"
+	},
+	"share.confirm.writeSession": {
+		"class": "hidden"
+	},
+	"share.confirm.writeProject": {
+		"class": "hidden"
+	},
+	"settings.harness.loginUi.nativeStalled": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.geminiShared": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.geminiSharedMore": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.nativeHint": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.envHint": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.hints.deepseek_api_key": {
+		"class": "product"
+	},
+	"settings.apiKeys.outsideAo": {
+		"class": "product"
+	},
+	"settings.apiKeys.savedWithdrawFailed": {
+		"class": "product"
+	},
+	"settings.apiKeys.removedWithdrawFailed": {
+		"class": "product"
+	},
+	"settings.harness.loginUi.unverified": {
+		"class": "product"
+	},
+	"newTask.sameAsOrchestrator": {
+		"class": "concept"
+	},
+	"newTask.cloudLegacyModels": {
+		"class": "hidden"
+	},
+	"newTask.cloudModelsFailed": {
+		"class": "hidden"
+	},
+	"newTask.cloudModelsUnavailable": {
+		"class": "hidden"
+	},
+	"createProject.placementCloudBenefit": {
+		"class": "hidden"
+	},
+	"automations.cloud.connectAgentHint": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.agent_provider_required": {
+		"class": "hidden"
+	},
+	"automations.cloud.runError.agent_provider_required": {
+		"class": "hidden"
+	},
+	"automations.cloud.runError.PLAN_REQUIRED": {
+		"class": "hidden"
+	},
+	"automations.cloud.rebindNotice": {
+		"class": "hidden"
+	},
+	"automations.cloud.turnOnRebinds": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.turnOnNeedsLogin": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.agentLoginRequired": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.repository_not_accessible": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.PLAN_REQUIRED": {
+		"class": "hidden"
+	},
+	"automations.cloud.error.save.SANDBOX_QUOTA_EXCEEDED": {
+		"class": "hidden"
+	},
+	"share.accessStartSessionsDescription": {
+		"class": "concept"
+	},
+	"teams.unavailable": {
+		"class": "hidden"
+	},
+	"teams.signIn": {
+		"class": "hidden"
+	},
+	"teams.pendingHint_one": {
+		"class": "hidden"
+	},
+	"teams.pendingHint_other": {
+		"class": "hidden"
+	},
+	"settings.commitAttribution": {
+		"class": "hidden"
+	},
+	"settings.commitAttributionHint": {
+		"class": "hidden"
+	},
+	"settings.project.attribution": {
+		"class": "hidden"
+	},
+	"settings.project.attributionCommitTrailer": {
+		"class": "hidden"
+	},
+	"settings.project.attributionCommitTrailerDescription": {
+		"class": "hidden"
+	},
+	"settings.project.attributionPRFooterDescription": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.invalidRequest": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.signedOut": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.importFailed": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.pushForbidden": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.branchExists": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.secretFiles": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.secretFilesMore": {
+		"class": "hidden"
+	},
+	"cloudWorkspace.pushError.workflowsRefused": {
+		"class": "hidden"
+	},
+	"search.machineNeedsUpdate": {
+		"class": "hidden"
+	},
+	"cloudRepos.problemReserved": {
+		"class": "hidden"
+	},
+	"settings.cloudProject.orchestratorInstructions": {
+		"class": "concept"
+	},
+	"settings.cloudProject.orchestratorInstructionsHint": {
+		"class": "concept"
+	},
+	"createProject.cloudSessionExpiredForConnect": {
+		"class": "hidden"
+	},
+	"createProject.connectRepositoryHint": {
+		"class": "product"
+	},
+	"settings.project.orchestratorInstructions": {
+		"class": "concept"
+	},
+	"settings.project.orchestratorInstructionsHint": {
+		"class": "concept"
+	},
+	"mention.orchestrator": {
+		"class": "concept"
+	},
+	"settings.apiKeys.empty": {
+		"class": "hidden"
+	},
+	"threads.signedOut": {
+		"class": "hidden"
+	},
+	"move.step.project": {
+		"class": "hidden"
+	},
+	"move.githubConnectNeeded": {
+		"class": "hidden"
+	},
+	"move.githubAppNeeded": {
+		"class": "hidden"
+	},
+	"move.githubAccessNeeded": {
+		"class": "hidden"
+	},
+	"move.conversationTooLarge": {
+		"class": "hidden"
+	},
+	"move.noCloudProject": {
+		"class": "hidden"
+	},
+	"move.signedOut": {
+		"class": "hidden"
+	},
+	"move.cloudNeedsUpdate": {
+		"class": "hidden"
+	},
+	"move.cloudAgentUnsupported": {
+		"class": "hidden"
+	},
+	"move.completeFailed": {
+		"class": "hidden"
+	},
+	"move.cloudAgentNotConnected": {
+		"class": "hidden"
+	},
+	"move.noDefaultBranch": {
+		"class": "hidden"
+	},
+	"move.finishGaveUp": {
+		"class": "hidden"
+	},
+	"move.agentStillRunning": {
+		"class": "hidden"
+	},
+	"cloudSuggest.settings.label.mac": {
+		"class": "hidden"
+	},
+	"cloudSuggest.settings.label.other": {
+		"class": "hidden"
+	},
+	"moveHere.sandboxUnreachable": {
+		"class": "hidden"
+	},
+	"moveHere.deleteFailed": {
+		"class": "hidden"
+	},
+	"moveHere.finishGaveUp": {
+		"class": "hidden"
+	},
+	"moveHere.finishOtherAccount": {
+		"class": "hidden"
+	},
+	"moveHere.exportRunning": {
+		"class": "hidden"
+	},
+	"move.warnInterface": {
+		"class": "hidden"
+	},
+	"move.sidecarTooLarge": {
+		"class": "hidden"
+	},
+	"moveHere.keptInUse": {
+		"class": "hidden"
+	},
+	"moveHere.finishKeptInUse": {
+		"class": "hidden"
+	},
+	"moveHere.transcriptNotCaptured": {
+		"class": "hidden"
+	},
+	"artifactComments.orchestratorUser": {
+		"class": "hidden"
+	},
+	"settings.passwords.dialogDescription": {
+		"class": "product"
+	},
+	"nudges.settings.label": {
+		"class": "hidden"
+	},
+	"move.signIn": {
+		"class": "hidden"
+	},
+	"move.githubNeeded": {
+		"class": "hidden"
+	},
+	"move.githubNeededAny": {
+		"class": "hidden"
+	},
+	"move.orgUnavailable": {
+		"class": "hidden"
+	},
+	"cloudError.unreachable": {
+		"class": "hidden"
+	},
+	"cloudError.forbidden": {
+		"class": "hidden"
+	},
+	"cloudError.notFound": {
+		"class": "hidden"
+	},
+	"cloudError.conflict": {
+		"class": "hidden"
+	},
+	"cloudError.rateLimited": {
+		"class": "hidden"
+	},
+	"cloudError.server": {
+		"class": "hidden"
+	}
+}

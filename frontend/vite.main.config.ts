@@ -12,6 +12,7 @@ export default defineConfig({
 	// copy never initializes Sentry (src/shared/sentry-config.ts).
 	define: {
 		"process.env.AO_PUBLISHED_BUILD": JSON.stringify(process.env.AO_PUBLISHED_BUILD === "1" ? "1" : ""),
+		"process.env.VITE_AO_SHELL": JSON.stringify(process.env.VITE_AO_SHELL === "1" ? "1" : ""),
 	},
 	plugins: [forkBrandText(), ...sentry.plugins],
 	build: {

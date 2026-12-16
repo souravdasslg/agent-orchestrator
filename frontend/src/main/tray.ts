@@ -4,7 +4,7 @@ import { app, Menu, nativeImage, Tray, type MenuItemConstructorOptions } from "e
 import { buildTrayIconWithLabel } from "./tray-badge";
 // A tray-only catalog: importing the renderer's catalogs put every locale file
 // (1.3 MB) into main.js. Regenerate with `node scripts/sync-tray-catalog.mjs`.
-import { trayCatalogs, type TrayMessageKey } from "./tray-catalog.generated";
+import { forkTrayCatalogs, trayCatalogs, type TrayMessageKey } from "./tray-catalog.generated";
 import type { AppLocale } from "../shared/ui-locale";
 
 type MessageKey = TrayMessageKey;
@@ -15,7 +15,8 @@ type PluralMessageKey = TrayMessageKey extends infer Key extends string
 	: never;
 
 function catalogFor(locale: AppLocale): Record<TrayMessageKey, string> & Partial<Record<string, string>> {
-	return trayCatalogs[locale] ?? trayCatalogs.en;
+	const active = process.env.VITE_AO_SHELL === "1" && !process.env.VITEST ? forkTrayCatalogs : trayCatalogs;
+	return active[locale] ?? active.en;
 }
 import type { TrayAttentionState, TrayAttentionZone, TrayOpenSessionTarget, TraySessionEntry } from "../shared/tray";
 
