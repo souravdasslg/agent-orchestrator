@@ -18,8 +18,9 @@ import {
 	type SessionHeaderInterfaceSwitch,
 } from "./SessionHeader";
 
-const { mockNavigate, mockOpenPR, mockOpenEditor, mockRenameJob, mockArchiveJob } = vi.hoisted(() => ({
+const { mockNavigate, mockRouterBack, mockOpenPR, mockOpenEditor, mockRenameJob, mockArchiveJob } = vi.hoisted(() => ({
 	mockNavigate: vi.fn(),
+	mockRouterBack: vi.fn(),
 	mockOpenPR: vi.fn(),
 	mockOpenEditor: vi.fn(async (_input?: unknown) => ({ id: "cursor", name: "Cursor", kind: "editor" })),
 	mockRenameJob: vi.fn(),
@@ -29,7 +30,7 @@ const { mockNavigate, mockOpenPR, mockOpenEditor, mockRenameJob, mockArchiveJob 
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => mockNavigate,
 	useRouter: () => ({
-		history: { canGoBack: () => true, back: vi.fn() },
+		history: { canGoBack: () => true, back: mockRouterBack },
 		navigate: mockNavigate,
 		state: { location: { pathname: "/projects/ao-demo/sessions/sess-1" } },
 	}),
@@ -145,6 +146,7 @@ function renderWithClient(ui: ReactNode, qc = makeClient()) {
 
 beforeEach(() => {
 	mockNavigate.mockReset();
+	mockRouterBack.mockReset();
 	mockOpenPR.mockReset();
 	mockOpenEditor.mockReset();
 	mockRenameJob.mockReset();
@@ -211,7 +213,7 @@ describe("deriveSessionHeaderStatus", () => {
 		});
 		expect(deriveSessionHeaderStatus(makeSession({ isTerminated: true }), t)).toEqual({
 			tone: "muted",
-			glyph: "none",
+			glyph: "archive",
 			label: "Archived",
 			showAge: false,
 		});
@@ -332,6 +334,69 @@ describe("SessionHeader", () => {
 		expect(screen.queryByTestId("session-header-model")).toBeNull();
 		expect(screen.getByTestId("session-mode-terminal")).toHaveAttribute("aria-pressed", "true");
 		expect(screen.getByTestId("session-mode-chat")).toBeDisabled();
+	});
+
+	it("renders archived banner under the header for archived sessions", () => {
+		renderWithClient(
+			<SessionHeader
+				session={makeSession({
+					isTerminated: true,
+					status: "terminated",
+					kanbanColumn: "archive",
+					prs: [
+						{
+							number: 142,
+							url: "https://github.com/example/ao-demo/pull/142",
+							state: "merged",
+							ci: "passing",
+							review: "approved",
+							mergeability: "clean",
+							reviewComments: false,
+							updatedAt: "2026-12-10T15:03:00Z",
+						},
+					],
+				})}
+				workspace={sampleWorkspace}
+				uiSessionId="sess-1"
+			/>,
+			makeClient(),
+		);
+		expect(screen.getByTestId("session-header-status")).toHaveTextContent("Archived");
+		expect(screen.getByTestId("session-archived-banner")).toBeInTheDocument();
+		expect(screen.getByTestId("session-archived-banner-message")).toHaveTextContent("Archived when #142 merged");
+	});
+
+	it("stops a running chat turn on first Escape and navigates back on second Escape", () => {
+		const onStop = vi.fn();
+		const { rerender } = renderWithClient(
+			<div>
+				<SessionHeader session={makeSession()} workspace={sampleWorkspace} uiSessionId="sess-1" />
+				<div data-chat-find-scope="">
+					<button type="button" data-telemetry-id="composer.stop" onClick={onStop}>
+						Stop turn
+					</button>
+				</div>
+			</div>,
+			makeClient(),
+		);
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onStop).toHaveBeenCalledTimes(1);
+		expect(mockRouterBack).not.toHaveBeenCalled();
+
+		rerender(
+			<QueryClientProvider client={makeClient()}>
+				<TooltipProvider>
+					<div>
+						<SessionHeader session={makeSession()} workspace={sampleWorkspace} uiSessionId="sess-1" />
+						<div data-chat-find-scope="" />
+					</div>
+				</TooltipProvider>
+			</QueryClientProvider>,
+		);
+
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(mockRouterBack).toHaveBeenCalledTimes(1);
 	});
 });
 

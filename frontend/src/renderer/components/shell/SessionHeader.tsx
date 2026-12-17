@@ -8,6 +8,7 @@ import type { TFunction } from "i18next";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
+	Archive,
 	Check,
 	CircleX,
 	Ellipsis,
@@ -27,6 +28,7 @@ import { conversationQueryKey } from "../../hooks/useConversation";
 import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
+import { queryShown } from "../../lib/dom-selectors";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { openPR } from "../../lib/pr-tabs";
 import { isSessionRowWorking } from "../../lib/session-presentation";
@@ -60,11 +62,13 @@ import {
 	ShellDropdownMenuScope,
 	useConfirmedSessionArchive,
 } from "./menus";
+import { SessionArchivedBanner } from "./SessionArchivedBanner";
 import { SessionCrumb } from "./SessionCrumb";
+import "./session-family.css";
 import "./session-header.css";
 
 export type SessionStatusTone = "accent" | "warn" | "hot" | "ok" | "muted";
-export type SessionStatusGlyph = "spin" | "question" | "fail" | "review" | "check" | "none";
+export type SessionStatusGlyph = "spin" | "question" | "fail" | "review" | "check" | "archive" | "none";
 
 export interface SessionHeaderStatusView {
 	tone: SessionStatusTone;
@@ -75,7 +79,7 @@ export interface SessionHeaderStatusView {
 
 export function deriveSessionHeaderStatus(session: WorkspaceSession, t: TFunction): SessionHeaderStatusView {
 	if (session.isTerminated === true || isArchivedSession(session) || session.displayStatus === "Terminated") {
-		return { tone: "muted", glyph: "none", label: t("shell.session.statusArchived"), showAge: false };
+		return { tone: "muted", glyph: "archive", label: t("shell.session.statusArchived"), showAge: false };
 	}
 
 	const need = classifySessionNeedsYou(session);
@@ -153,6 +157,8 @@ function StatusGlyph({ glyph }: { glyph: SessionStatusGlyph }) {
 			return <GitPullRequest className="size-icon-xs" aria-hidden="true" />;
 		case "check":
 			return <Check className="size-icon-xs" aria-hidden="true" />;
+		case "archive":
+			return <Archive className="size-icon-xs" aria-hidden="true" />;
 		case "none":
 			return null;
 	}
@@ -376,7 +382,14 @@ export function SessionHeader({
 	const archive = useConfirmedSessionArchive();
 	const model = useSessionModelName(session?.id, hostId);
 
-	usePageEscape({ enabled: Boolean(session) });
+	const dismissRunningTurn = useCallback((): boolean => {
+		const stopBtn = queryShown<HTMLButtonElement>('[data-chat-find-scope] [data-telemetry-id="composer.stop"]:not(:disabled)');
+		if (!stopBtn) return false;
+		stopBtn.click();
+		return true;
+	}, []);
+
+	usePageEscape({ enabled: Boolean(session), onDismissLayer: dismissRunningTurn });
 
 	const status = useMemo(
 		() => (session ? deriveSessionHeaderStatus(session, t) : null),
@@ -546,6 +559,8 @@ export function SessionHeader({
 					) : null}
 				</div>
 			</header>
+
+			<SessionArchivedBanner session={session} workspace={workspace} hostId={hostId} />
 
 			<ForkSessionRenameDialog open={renameOpen} onOpenChange={setRenameOpen} session={session} />
 			<SessionArchiveConfirmHost
