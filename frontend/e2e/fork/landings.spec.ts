@@ -29,22 +29,22 @@ test.describe("fork shell route landings", () => {
 		await page.goto("/#/archive");
 		await expect(page).toHaveURL(/#\/archive$/);
 		await expect(page.getByTestId("shell-archive")).toBeVisible();
-		await expect(page.getByText("Filtered to All projects")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("All projects");
 
 		await page.goto("/#/archive?project=ao-demo");
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
 
 		await page.goto("/#/sessions");
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "__standalone__");
-		await expect(page.getByText("Filtered to Quick sessions")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("Quick sessions");
 
 		await page.goto("/#/search?q=login");
 		await expect(page).toHaveURL(/#\/search\?q=login$/);
 		await expect(page.getByTestId("shell-search")).toHaveAttribute("data-search-query", "login");
-		await expect(page.getByText("Results for login")).toBeVisible();
+		await expect(page.getByTestId("search-results-input")).toHaveValue("login");
 
 		await page.goto("/#/projects/ao-demo/settings");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/settings$/);
@@ -182,7 +182,7 @@ test.describe("fork shell route landings", () => {
 		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
 		await page.getByRole("menuitem", { name: /^Archive/ }).click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
-		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
 
 		// Session row -> Session page (session row lights, project row does not).
 		await page.locator('[data-session-row="ao-demo-work"] button').first().click();
@@ -204,7 +204,7 @@ test.describe("fork shell route landings", () => {
 		// Quick sessions Archive -> Archive filtered to Quick sessions.
 		await page.getByTestId("shell-quick-archive").click();
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
-		await expect(page.getByText("Filtered to Quick sessions")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("Quick sessions");
 
 		// Strip Needs you count -> Needs you page.
 		await page.getByTestId("shell-strip-needs-you").click();
@@ -213,7 +213,7 @@ test.describe("fork shell route landings", () => {
 
 		// Esc from Needs you returns to Archive, then Cmd/Ctrl+Shift+J opens Needs you with first item open.
 		await page.keyboard.press("Escape");
-		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
 
 		const mod = process.platform === "darwin" ? "Meta" : "Control";
 		await page.keyboard.press(`${mod}+Shift+J`);
@@ -323,7 +323,7 @@ test.describe("fork shell route landings", () => {
 		await page.getByRole("button", { name: "Archive, 1" }).click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
 	});
 
 	test("lands from Command bar onto sessions, projects, Search results, Archive, and Details Checks to Pull request", async ({
@@ -856,6 +856,160 @@ test.describe("fork shell route landings", () => {
 		await expect(page.getByTestId("session-archived-restore")).toBeVisible();
 		await page.getByTestId("session-archived-back-to-board").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+	});
+
+	test("lands on filtered Archive from every entry point and on Search results from Command bar", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		const mod = process.platform === "darwin" ? "Meta" : "Control";
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+			localStorage.setItem("ao.sidebar.expanded-projects", JSON.stringify({ "ao-demo": true }));
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			expandProject: true,
+			workers: [
+				{
+					id: "ao-demo-live",
+					title: "Add CSV export",
+					mode: "chat",
+					provider: "codex",
+					branch: "feat/csv-export",
+					status: "working",
+					activity: "active",
+				},
+				{
+					id: "ao-demo-archived",
+					title: "Rename billing tables",
+					mode: "chat",
+					provider: "claude-code",
+					branch: "chore/rename-tables",
+					status: "terminated",
+					activity: "exited",
+				},
+			],
+		});
+		await page.addInitScript(() => {
+			const agent = window.__aoFakeAgent as unknown as {
+				snapshot: () => Array<{ id: string; name: string; path: string; kind?: string; standaloneAgent?: boolean; sessions: Array<Record<string, unknown>> }>;
+			};
+			const orig = agent.snapshot.bind(agent);
+			agent.snapshot = () => {
+				const workspaces = orig();
+				for (const ws of workspaces) {
+					for (const sess of ws.sessions) {
+						if (sess.id === "ao-demo-archived") {
+							sess.isTerminated = true;
+							sess.status = "terminated";
+							sess.kanbanColumn = "archive";
+						}
+					}
+				}
+				workspaces.push({
+					id: "__standalone__",
+					name: "Quick sessions",
+					path: "",
+					kind: "standalone",
+					standaloneAgent: true,
+					sessions: [
+						{
+							id: "quick-archived",
+							workspaceId: "__standalone__",
+							workspaceName: "Quick sessions",
+							title: "Draft release notes",
+							provider: "claude-code",
+							kind: "worker",
+							mode: "chat",
+							status: "terminated",
+							isTerminated: true,
+							kanbanColumn: "archive",
+							createdAt: "2026-12-15T10:00:00.000Z",
+							updatedAt: "2026-12-16T10:00:00.000Z",
+							prs: [],
+						},
+					],
+				});
+				return workspaces;
+			};
+		});
+		await page.route("**/api/v1/search/sessions**", (route) =>
+			route.fulfill({
+				json: {
+					coverage: { state: "ready", indexedDocs: 2, indexedSources: 1, pendingSources: 0, unavailableSources: 0, unsupportedSources: 0 },
+					group: "session",
+					limit: 50,
+					offset: 0,
+					query: "csv",
+					results: [],
+					sort: "relevance",
+					total: 0,
+				},
+			}),
+		);
+		await page.route("**/api/v1/search/index-status**", (route) =>
+			route.fulfill({
+				json: {
+					coverage: { state: "ready", indexedDocs: 2, indexedSources: 1, pendingSources: 0, unavailableSources: 0, unsupportedSources: 0 },
+				},
+			}),
+		);
+		await page.route("**/api/v1/conversations/search**", (route) => route.fulfill({ json: { results: [] } }));
+		await page.route("**/api/v1/sessions/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-live",
+						sessionId: "ao-demo-live",
+						harness: "codex",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: { results: [] } });
+		});
+
+		// Board footer Archive -> /archive?project=ao-demo; Esc returns to board.
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("board-archive-button")).toBeVisible({ timeout: 15_000 });
+		await page.getByTestId("board-archive-button").click();
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+		await expect(page.getByTestId("archive-card-ao-demo-archived")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Project context menu Archive -> /archive?project=ao-demo.
+		await page.locator('[data-project-open="ao-demo"]').click({ button: "right" });
+		await page.getByRole("menuitem", { name: /^Archive/ }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+
+		// Quick sessions Archive -> /archive?project=__standalone__.
+		await page.getByTestId("shell-quick-archive").click();
+		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
+		await expect(page.getByTestId("archive-card-quick-archived")).toBeVisible();
+
+		// Command bar Cmd+Enter -> /search?q=csv, clicking session lands on session page.
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+		await page.keyboard.press(`${mod}+k`);
+		const dialog = page.getByRole("dialog", { name: "Command bar" });
+		const input = dialog.getByPlaceholder("Search sessions, projects and commands");
+		await input.fill("csv");
+		await input.press(`${mod}+Enter`);
+		await expect(page).toHaveURL(/#\/search\?q=csv$/);
+		await expect(page.getByTestId("shell-menu-search")).toHaveAttribute("data-active", "true");
+		await page.locator('[data-search-row="session:ao-demo-live"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-live$/);
 	});
 
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {

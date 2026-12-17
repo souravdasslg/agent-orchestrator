@@ -323,7 +323,7 @@ test.describe("Project Board tab and empty project board", () => {
 		await footerButton.click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
 	});
 
 	test("renders four empty lanes on an empty project and starts a New session", async ({ page }) => {
