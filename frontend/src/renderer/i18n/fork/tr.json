@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · oturum %{{percent}}",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · oturum %{{percent}} · sıfırlama {{reset}}",
 	"shell.home.answer": "Yanıtla",
-	"shell.home.firstRun.dropHint": "Proje eklemek için bırakın",
 	"shell.home.firstRun.importRepoSub": "Herhangi bir GitHub veya Git URL’si",
 	"shell.home.firstRun.openLocalSub": "Bu bilgisayarda zaten bulunan bir proje",
 	"shell.home.firstRun.openLocalSubMac": "Bu Mac’te zaten bulunan bir proje",

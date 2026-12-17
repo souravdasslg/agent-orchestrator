@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · 会话 {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · 会话 {{percent}}% · 重置时间 {{reset}}",
 	"shell.home.answer": "回答",
-	"shell.home.firstRun.dropHint": "拖放以添加项目",
 	"shell.home.firstRun.importRepoSub": "任意 GitHub 或 Git URL",
 	"shell.home.firstRun.openLocalSub": "这台电脑上已有的项目",
 	"shell.home.firstRun.openLocalSubMac": "这台 Mac 上已有的项目",

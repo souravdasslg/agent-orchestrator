@@ -2,12 +2,13 @@
 // CI failure fixes on a session so it leaves Needs you immediately.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCloudCp } from "../../hooks/useCloudCp";
 import { workspaceQueryKeyForHost } from "../../hooks/useWorkspaceQuery";
 import { useUiStore } from "../../stores/ui-store";
 import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
+import { hasTrustedApiBaseUrl } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
 import { clientForSessionHost } from "../host-clients";
 import { sessionUiKey } from "../hosts";
@@ -37,11 +38,12 @@ export function useEnableAutoInjectCI() {
 	const queryClient = useQueryClient();
 	const { client: cloudClient } = useCloudCp();
 	const showGlobalToast = useUiStore((s) => s.showGlobalToast);
+	const pendingKeysRef = useRef<Set<string>>(new Set());
 	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
 
 	const mutation = useMutation({
 		mutationFn: async (target: EnableAutoInjectTarget) => {
-			if (usesPreviewWorkspaceData) return;
+			if (usesPreviewWorkspaceData && !hasTrustedApiBaseUrl()) return;
 			if (target.cloud) {
 				await cloudClient.setSessionAutoInjectCI(target.cloud.orgId, target.sessionId, true);
 				return;
@@ -58,19 +60,13 @@ export function useEnableAutoInjectCI() {
 			}
 		},
 		onMutate: async (target) => {
-			const key = sessionUiKey(target.sessionId, target.hostId);
-			setPendingKeys((current) => {
-				const next = new Set(current);
-				next.add(key);
-				return next;
-			});
 			const workspaceKey = workspaceQueryKeyForHost(target.hostId);
 			await queryClient.cancelQueries({ queryKey: workspaceKey });
 			const previous = queryClient.getQueryData<WorkspaceSummary[]>(workspaceKey);
 			queryClient.setQueryData<WorkspaceSummary[]>(workspaceKey, (current) =>
 				updateSessionAutoInjectCI(current, target.sessionId, true),
 			);
-			return { previous, workspaceKey, key };
+			return { previous, workspaceKey };
 		},
 		onError: (error, _target, context) => {
 			if (context?.previous) {
@@ -79,14 +75,12 @@ export function useEnableAutoInjectCI() {
 			const message = error instanceof Error ? error.message : t("shell.home.fixChecksError", { status: 0 });
 			showGlobalToast(t("shell.home.fixChecks"), message, "error");
 		},
-		onSettled: (_data, _error, _target, context) => {
+		onSettled: (_data, _error, target, context) => {
+			const key = sessionUiKey(target.sessionId, target.hostId);
+			if (pendingKeysRef.current.delete(key)) {
+				setPendingKeys(new Set(pendingKeysRef.current));
+			}
 			if (context) {
-				setPendingKeys((current) => {
-					if (!current.has(context.key)) return current;
-					const next = new Set(current);
-					next.delete(context.key);
-					return next;
-				});
 				void queryClient.invalidateQueries({ queryKey: context.workspaceKey });
 			}
 		},
@@ -95,7 +89,9 @@ export function useEnableAutoInjectCI() {
 	return {
 		enableForSession: (target: EnableAutoInjectTarget) => {
 			const key = sessionUiKey(target.sessionId, target.hostId);
-			if (pendingKeys.has(key)) return;
+			if (pendingKeysRef.current.has(key)) return;
+			pendingKeysRef.current.add(key);
+			setPendingKeys(new Set(pendingKeysRef.current));
 			mutation.mutate(target);
 		},
 		isPending: (sessionId: string, hostId?: string) => pendingKeys.has(sessionUiKey(sessionId, hostId)),

@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · 세션 {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · 세션 {{percent}}% · 초기화 {{reset}}",
 	"shell.home.answer": "답변",
-	"shell.home.firstRun.dropHint": "놓아서 프로젝트 추가",
 	"shell.home.firstRun.importRepoSub": "GitHub 또는 Git URL",
 	"shell.home.firstRun.openLocalSub": "이 컴퓨터에 있는 프로젝트",
 	"shell.home.firstRun.openLocalSubMac": "이 Mac에 있는 프로젝트",

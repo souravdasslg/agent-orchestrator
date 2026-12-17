@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
 import type { PlanSummary } from "../../lib/plans/plans-types";
+import { updateSessionAutoInjectCI } from "../../lib/shell/auto-inject-ci";
 import { useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { STANDALONE_PROJECT_KIND, STANDALONE_WORKSPACE_ID, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
@@ -607,6 +608,55 @@ describe("HomeStart", () => {
 			params: { projectId: "ao-demo" },
 			search: { job: "job-run" },
 		});
+	});
+
+	it("deduplicates concurrent Fix checks clicks and updates only the target session in cache", async () => {
+		let resolvePatch!: () => void;
+		mockPatch.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					resolvePatch = () =>
+						resolve({ data: {}, error: undefined, response: new Response(null, { status: 200 }) });
+				}),
+		);
+		const workspaces: WorkspaceSummary[] = [
+			{
+				id: "ao-demo",
+				name: "ao-demo",
+				kind: "single_repo",
+				path: "/Work/ao-demo",
+				sessions: [
+					makeSession({
+						id: "s-ci-off",
+						title: "Cache user avatars",
+						status: "ci_failed",
+						displayStatus: "CI failing",
+						autoInjectCI: false,
+					}),
+					makeSession({
+						id: "s-other",
+						title: "Other session",
+						autoInjectCI: false,
+					}),
+				],
+			} as WorkspaceSummary,
+		];
+
+		const updated = updateSessionAutoInjectCI(workspaces, "s-ci-off", true);
+		expect(updated?.[0]?.sessions.find((s) => s.id === "s-ci-off")?.autoInjectCI).toBe(true);
+		expect(updated?.[0]?.sessions.find((s) => s.id === "s-other")?.autoInjectCI).toBe(false);
+		expect(updateSessionAutoInjectCI(undefined, "s-ci-off", true)).toBeUndefined();
+
+		mockWorkspaces = workspaces;
+		renderHome();
+		const fixBtn = screen.getByRole("button", { name: "Fix checks" });
+		fireEvent.click(fixBtn);
+		fireEvent.click(fixBtn);
+		await waitFor(() => expect(mockPatch).toHaveBeenCalledTimes(1));
+		mockWorkspaces = updated ?? [];
+		resolvePatch();
+		await waitFor(() => expect(screen.queryByTestId("shell-home-needs-you")).toBeNull());
+		expect(mockPatch).toHaveBeenCalledTimes(1);
 	});
 
 	it("hides Needs you and Running sections when a project has only idle sessions", () => {

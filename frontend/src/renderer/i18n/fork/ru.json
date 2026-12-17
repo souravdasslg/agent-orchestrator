@@ -495,7 +495,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · сессия {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · сессия {{percent}}% · сброс {{reset}}",
 	"shell.home.answer": "Ответить",
-	"shell.home.firstRun.dropHint": "Перетащите, чтобы добавить проект",
 	"shell.home.firstRun.importRepoSub": "Любой URL GitHub или Git",
 	"shell.home.firstRun.openLocalSub": "Проект, уже находящийся на этом компьютере",
 	"shell.home.firstRun.openLocalSubMac": "Проект, уже находящийся на этом Mac",

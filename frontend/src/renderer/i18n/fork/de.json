@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · Sitzung {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · Sitzung {{percent}}% · Rücksetzung {{reset}}",
 	"shell.home.answer": "Antworten",
-	"shell.home.firstRun.dropHint": "Zum Hinzufügen hier ablegen",
 	"shell.home.firstRun.importRepoSub": "Jede GitHub- oder Git-URL",
 	"shell.home.firstRun.openLocalSub": "Ein Projekt auf diesem Computer",
 	"shell.home.firstRun.openLocalSubMac": "Ein Projekt auf diesem Mac",

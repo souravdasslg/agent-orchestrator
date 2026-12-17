@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · セッション {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · セッション {{percent}}% · リセット {{reset}}",
 	"shell.home.answer": "回答する",
-	"shell.home.firstRun.dropHint": "ドロップしてプロジェクトを追加",
 	"shell.home.firstRun.importRepoSub": "任意の GitHub または Git URL",
 	"shell.home.firstRun.openLocalSub": "このコンピューター上のプロジェクト",
 	"shell.home.firstRun.openLocalSubMac": "この Mac 上のプロジェクト",

@@ -494,7 +494,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · session {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · session {{percent}}% · réinitialisation {{reset}}",
 	"shell.home.answer": "Répondre",
-	"shell.home.firstRun.dropHint": "Déposez pour ajouter un projet",
 	"shell.home.firstRun.importRepoSub": "N’importe quelle URL GitHub ou Git",
 	"shell.home.firstRun.openLocalSub": "Un projet déjà sur cet ordinateur",
 	"shell.home.firstRun.openLocalSubMac": "Un projet déjà sur ce Mac",

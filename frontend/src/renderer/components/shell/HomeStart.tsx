@@ -4,8 +4,9 @@
 import type { ProjectSource } from "@aoagents/product-ui";
 import { useQueries } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { crewQueryRoot } from "../../hooks/useCrew";
 import { useEdgeFadeRef } from "../../hooks/useEdgeFade";
 import { usePlans } from "../../hooks/usePlans";
 import { useSystemRequirementsGate } from "../../hooks/useSystemRequirementsGate";
@@ -13,10 +14,11 @@ import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { useCrewClient } from "../../lib/crew/crew-client";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
-import { LOCAL_HOST } from "../../lib/hosts";
+import { LOCAL_HOST, sessionUiKey } from "../../lib/hosts";
 import { takeEarlierLaunchQuitIntroChat, useIntroChat } from "../../lib/intro-chat";
-import { sessionNavigateTarget } from "../../lib/navigate-to-session";
+import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { reportOnboardingStep } from "../../lib/onboarding-telemetry";
+import type { PlanSummary } from "../../lib/plans/plans-types";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import { isMacPlatform } from "../../lib/platform";
 import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
@@ -27,7 +29,7 @@ import { buildRunningList, type RunningItem } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { useUiStore } from "../../stores/ui-store";
 import type { CrewMember } from "../../types/crew";
-import { STANDALONE_PROJECT_KIND, STANDALONE_WORKSPACE_ID, type WorkspaceSession } from "../../types/workspace";
+import { STANDALONE_PROJECT_KIND, STANDALONE_WORKSPACE_ID, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
 import { AgentAvatar } from "../AgentAvatar";
 import { CreateProjectFlow } from "../CreateProjectFlow";
 import { CrewFace, type CrewFaceSize } from "../crew/CrewFace";
@@ -49,6 +51,20 @@ import { ShellIcons } from "./shell-icons";
 import "./home-start.css";
 
 const HOME_CLOCK_INTERVAL_MS = 30_000;
+const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
+const EMPTY_PLANS_MAP = new Map<string, PlanSummary>();
+
+function resolveCrewMembers(
+	crewMembersByProject: Readonly<Record<string, readonly CrewMember[]>>,
+	projectId: string,
+	memberIds: readonly string[] | undefined,
+): CrewMember[] {
+	const members = crewMembersByProject[projectId];
+	if (!members || !memberIds || memberIds.length === 0) return [];
+	return memberIds
+		.map((id) => members.find((member) => member.id === id))
+		.filter((member): member is CrewMember => Boolean(member));
+}
 
 function HomeCrewFaces({
 	members,
@@ -165,7 +181,7 @@ function HomeStartContent() {
 	const sourceNonceRef = useRef(0);
 	const [sourceSignal, setSourceSignal] = useState<{ source: ProjectSource; nonce: number } | null>(null);
 
-	const projects = workspaceQuery.data ?? [];
+	const projects = workspaceQuery.data ?? EMPTY_WORKSPACES;
 	const regularProjects = useMemo(
 		() => projects.filter((p) => p.kind !== STANDALONE_PROJECT_KIND && !p.standaloneAgent),
 		[projects],
@@ -190,22 +206,31 @@ function HomeStartContent() {
 			.map((project) => project.id);
 	}, [crewClient.jobs, crewJobsByProject, needsYouItems, regularProjects]);
 
-	const crewMembersQueries = useQueries({
+	const combineCrewMembers = useCallback(
+		(results: ReadonlyArray<{ data?: readonly CrewMember[] }>) => {
+			const entries: Array<readonly [string, readonly CrewMember[]]> = [];
+			crewMemberProjectIds.forEach((id, idx) => {
+				const data = results[idx]?.data;
+				if (data) entries.push([id, data] as const);
+			});
+			return entries;
+		},
+		[crewMemberProjectIds],
+	);
+
+	const crewMemberEntries = useQueries({
 		queries: crewMemberProjectIds.map((projectId) => ({
-			queryKey: ["crew", "members", projectId] as const,
+			queryKey: [...crewQueryRoot, "members", projectId] as const,
 			queryFn: () => crewClient.listMembers(projectId),
-			staleTime: 0,
 		})),
+		combine: combineCrewMembers,
 	});
 
 	const crewMembersByProject = useMemo(() => {
 		const map: Record<string, readonly CrewMember[]> = {};
-		crewMemberProjectIds.forEach((id, idx) => {
-			const data = crewMembersQueries[idx]?.data;
-			if (data) map[id] = data;
-		});
+		for (const [id, members] of crewMemberEntries) map[id] = members;
 		return map;
-	}, [crewMemberProjectIds, crewMembersQueries]);
+	}, [crewMemberEntries]);
 
 	const runningItems = useMemo(
 		() => buildRunningList(projects, crewJobsByProject, crewMembersByProject),
@@ -215,7 +240,7 @@ function HomeStartContent() {
 	const showPlans = plansEnabled() && !isFirstRun && runningItems.length > 0;
 	const plansQuery = usePlans(undefined, { enabled: showPlans, source: "ao" });
 	const activePlansByRunningId = useMemo(
-		() => (showPlans && plansQuery.data ? indexActivePlansByRunningId(plansQuery.data) : new Map()),
+		() => (showPlans && plansQuery.data ? indexActivePlansByRunningId(plansQuery.data) : EMPTY_PLANS_MAP),
 		[plansQuery.data, showPlans],
 	);
 
@@ -223,17 +248,16 @@ function HomeStartContent() {
 		const map = new Map<string, WorkspaceSession>();
 		for (const workspace of projects) {
 			for (const session of workspace.sessions) {
-				const hostId = session.hostId ?? workspace.hostId ?? "";
-				map.set(`${hostId}:${session.id}`, session);
+				map.set(sessionUiKey(session.id, session.hostId ?? workspace.hostId), session);
 			}
 		}
 		return map;
 	}, [projects]);
 
-	// Subscribes to the shared 30s clock while Home is visible with projects so
-	// both the time-of-day greeting and terse running ages stay fresh.
-	const clockTick = useClockNowMs(!isFirstRun, HOME_CLOCK_INTERVAL_MS);
-	void clockTick;
+	const existingProjectNames = useMemo(() => projects.map((project) => project.name), [projects]);
+	const existingProjectPaths = useMemo(() => projects.map((project) => project.path), [projects]);
+
+	useClockNowMs(!isFirstRun, HOME_CLOCK_INTERVAL_MS);
 	const now = Date.now();
 
 	const isDaemonReady = usesPreviewWorkspaceData || daemonStatus.state === "ready";
@@ -268,28 +292,16 @@ function HomeStartContent() {
 
 	const openExistingProject = (path: string) => {
 		const project = projects.find((candidate) => candidate.path === path);
-		if (project) void navigate({ to: "/projects/$projectId", params: { projectId: project.id } });
+		if (project) void navigate(projectNavigateTarget(project.id, project.hostId ?? LOCAL_HOST));
 	};
 
 	const openNeedsYouItem = (item: NeedsYouItem) => {
-		if (item.reasonKey === "planWaiting" && item.jobId) {
-			void navigate({
-				to: "/projects/$projectId/crew",
-				params: { projectId: item.projectId },
-				search: { job: item.jobId },
-			});
-			return;
-		}
-		if (item.jobId && item.memberIds?.[0]) {
+		if (item.jobId && item.reasonKey !== "planWaiting" && item.memberIds?.[0]) {
 			void navigate({
 				to: "/projects/$projectId/crew",
 				params: { projectId: item.projectId },
 				search: { job: item.jobId, member: item.memberIds[0] },
 			});
-			return;
-		}
-		if (item.sessionId) {
-			void navigate(sessionNavigateTarget(item.projectId, item.sessionId, item.hostId ?? LOCAL_HOST));
 			return;
 		}
 		if (item.jobId) {
@@ -298,12 +310,16 @@ function HomeStartContent() {
 				params: { projectId: item.projectId },
 				search: { job: item.jobId },
 			});
+			return;
+		}
+		if (item.sessionId) {
+			void navigate(sessionNavigateTarget(item.projectId, item.sessionId, item.hostId ?? LOCAL_HOST));
 		}
 	};
 
 	const handleNeedsYouAction = (item: NeedsYouItem) => {
 		if (item.reasonKey === "ciFailing" && item.sessionId) {
-			const session = sessionsByKey.get(`${item.hostId ?? ""}:${item.sessionId}`);
+			const session = sessionsByKey.get(sessionUiKey(item.sessionId, item.hostId));
 			enableAutoInject.enableForSession({
 				sessionId: item.sessionId,
 				hostId: item.hostId,
@@ -383,7 +399,7 @@ function HomeStartContent() {
 					<div className="bhq-home-fr-tiles">{startTiles(true)}</div>
 					<div className="bhq-home-fr-hint">
 						<ShellIcons.HardDriveDownload className="size-icon-xs" />
-						<span>{t("shell.home.firstRun.dropHint")}</span>
+						<span>{t("createProject.dropToAdd")}</span>
 					</div>
 				</div>
 			) : (
@@ -403,15 +419,12 @@ function HomeStartContent() {
 							</h2>
 							<BridgePanel faceClassName="bhq-home-list">
 								{needsYouItems.map((item, idx) => {
-									const members = crewMembersByProject[item.projectId] ?? [];
-									const faceMembers = (item.memberIds ?? [])
-										.map((id) => members.find((m) => m.id === id))
-										.filter((m): m is CrewMember => Boolean(m));
+									const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
 									const actionLabel = t(needsYouActionLabelKey(item));
 									const isFixing =
-										item.reasonKey === "ciFailing" &&
-										Boolean(item.sessionId) &&
-										enableAutoInject.isPending(item.sessionId!, item.hostId);
+										item.reasonKey === "ciFailing" && item.sessionId
+											? enableAutoInject.isPending(item.sessionId, item.hostId)
+											: false;
 									return (
 										<div key={item.id} className="bhq-home-nr" data-needs-you-row={item.id}>
 											<button
@@ -454,10 +467,7 @@ function HomeStartContent() {
 							</h2>
 							<BridgePanel faceClassName="bhq-home-list">
 								{runningItems.map((item) => {
-									const members = crewMembersByProject[item.projectId] ?? [];
-									const faceMembers = (item.memberIds ?? [])
-										.map((id) => members.find((m) => m.id === id))
-										.filter((m): m is CrewMember => Boolean(m));
+									const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
 									const source = item.penMemberName
 										? t("shell.home.projectMemberEditing", {
 												project: item.projectName,
@@ -522,8 +532,8 @@ function HomeStartContent() {
 			)}
 
 			<CreateProjectFlow
-				existingProjectNames={projects.map((project) => project.name)}
-				existingProjectPaths={projects.map((project) => project.path)}
+				existingProjectNames={existingProjectNames}
+				existingProjectPaths={existingProjectPaths}
 				mode="choose"
 				onCloneProject={cloneProject}
 				onCreateProject={createProject}

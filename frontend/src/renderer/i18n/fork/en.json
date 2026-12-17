@@ -493,7 +493,6 @@
 	"shell.footer.usageTooltip": "{{provider}} · session {{percent}}%",
 	"shell.footer.usageTooltipWithReset": "{{provider}} · session {{percent}}% · resets {{reset}}",
 	"shell.home.answer": "Answer",
-	"shell.home.firstRun.dropHint": "Drop to add project",
 	"shell.home.firstRun.importRepoSub": "Any GitHub or Git URL",
 	"shell.home.firstRun.openLocalSub": "A project already on this computer",
 	"shell.home.firstRun.openLocalSubMac": "A project already on this Mac",
