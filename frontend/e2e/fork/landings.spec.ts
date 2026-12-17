@@ -1,12 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
-import { openInspector } from "../support/open-inspector";
+
+async function openDetailsPanel(page: Page) {
+	const toggle = page.getByTestId("session-header-details-toggle");
+	await expect(toggle).toBeVisible({ timeout: 15_000 });
+	if ((await toggle.getAttribute("aria-pressed")) !== "true") {
+		await toggle.click();
+	}
+	const inspector = page.locator("#inspector");
+	await expect(inspector).toBeVisible({ timeout: 15_000 });
+	return inspector;
+}
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe("fork shell route landings", () => {
 	test("lands on Needs you, Archive, Search, and Project settings routes when shell is enabled", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -42,6 +53,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("exposes fork navigation and project tab shortcuts in the shortcut sheet", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -58,6 +70,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates from sidebar and strip entries to their exact destinations", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await installFakeAgent(page, {
 			projectId: "ao-demo",
 			projectName: "ao-demo",
@@ -103,6 +116,12 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 		await expect(page.locator('[data-project-open="ao-demo"]')).toHaveAttribute("data-active", "true");
 
+		// Project menu Archive -> Archive filtered to ao-demo.
+		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
+		await page.getByRole("menuitem", { name: /^Archive/ }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+
 		// Session row -> Session page (session row lights, project row does not).
 		await page.locator('[data-session-row="ao-demo-work"] button').first().click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
@@ -124,12 +143,6 @@ test.describe("fork shell route landings", () => {
 		await page.getByTestId("shell-quick-archive").click();
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
 		await expect(page.getByText("Filtered to Quick sessions")).toBeVisible();
-
-		// Project menu Archive -> Archive filtered to ao-demo.
-		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
-		await page.getByRole("menuitem", { name: /^Archive/ }).click();
-		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
-		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
 
 		// Strip Needs you count -> Needs you page.
 		await page.getByTestId("shell-strip-needs-you").click();
@@ -218,7 +231,7 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
 
 		// Details Checks tab lands on Pull request tab.
-		const inspector = await openInspector(page);
+		const inspector = await openDetailsPanel(page);
 		await inspector.getByRole("tab", { name: /Checks/ }).click();
 		await expect(inspector.getByTestId("details-checks-tab")).toBeVisible();
 		await inspector.getByTestId("details-checks-open-pr").click();
@@ -251,6 +264,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates across project tabs and lands back on Board from session breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 			localStorage.setItem("ao.crew", "1");
@@ -334,6 +348,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("lands Home from a Quick sessions breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 		});
@@ -397,6 +412,106 @@ test.describe("fork shell route landings", () => {
 
 		await page.getByTestId("session-crumb-parent").click();
 		await expect(page).toHaveURL(/#\/$/);
+	});
+
+	test("keeps an auto-archived session on screen with Restore and Back to board landings", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.sidebar.expanded-projects", JSON.stringify({ "ao-demo": true }));
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			expandProject: true,
+			workers: [
+				{
+					id: "ao-demo-merge",
+					title: "Fix login redirect",
+					mode: "chat",
+					provider: "claude-code",
+					branch: "fix/login-redirect",
+					status: "working",
+					activity: "active",
+				},
+			],
+		});
+		await page.addInitScript(() => {
+			const agent = window.__aoFakeAgent as unknown as {
+				snapshot: () => Array<{ id: string; sessions: Array<Record<string, unknown>> }>;
+				setStatus: (id: string, status: string, activity?: string) => void;
+				archiveNow?: () => void;
+			};
+			let archived = false;
+			const orig = agent.snapshot.bind(agent);
+			agent.snapshot = () => {
+				const workspaces = orig();
+				for (const ws of workspaces) {
+					for (const sess of ws.sessions) {
+						if (sess.id !== "ao-demo-merge") continue;
+						sess.terminateOnPrMerge = true;
+						if (archived) {
+							sess.isTerminated = true;
+							sess.status = "terminated";
+							sess.kanbanColumn = "archive";
+							sess.activity = { state: "exited", lastActivityAt: "2026-12-17T10:03:00.000Z" };
+							sess.updatedAt = "2026-12-17T10:03:00.000Z";
+							sess.prs = [
+								{
+									number: 142,
+									url: "https://github.com/org/ao-demo/pull/142",
+									state: "merged",
+									ci: "passing",
+									review: "approved",
+									mergeability: "clean",
+									reviewComments: false,
+									updatedAt: "2026-12-17T10:03:00.000Z",
+								},
+							];
+						}
+					}
+				}
+				return workspaces;
+			};
+			agent.archiveNow = () => {
+				archived = true;
+				agent.setStatus("ao-demo-merge", "terminated", "exited");
+			};
+		});
+		await page.route("**/api/v1/sessions/ao-demo-merge/**", (route) => {
+			const pathname = new URL(route.request().url()).pathname;
+			if (pathname.endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-merge",
+						sessionId: "ao-demo-merge",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		await page.goto("/#/projects/ao-demo/sessions/ao-demo-merge");
+		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
+		await page.evaluate(() => {
+			(window.__aoFakeAgent as unknown as { archiveNow?: () => void })?.archiveNow?.();
+		});
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-merge$/);
+		await expect(page.getByTestId("session-archived-banner")).toBeVisible({ timeout: 10_000 });
+		await expect(page.getByTestId("session-archived-banner-message")).toHaveText("Archived when #142 merged");
+		await expect(page.getByTestId("session-archived-restore")).toBeVisible();
+		await page.getByTestId("session-archived-back-to-board").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
