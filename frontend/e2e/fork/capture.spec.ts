@@ -865,6 +865,8 @@ const SHOTS: readonly CaptureShot[] = [
 		profile: "empty",
 		prepare: async (page) => {
 			await expect(page.getByTestId("board")).toBeVisible({ timeout: 15_000 });
+			await fakeCrew(page, (engine) => engine.setScenario("empty"));
+			await expect(page.getByTestId("shell-board-empty")).toBeVisible({ timeout: 10_000 });
 		},
 	},
 	{

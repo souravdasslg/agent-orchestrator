@@ -1,0 +1,334 @@
+/* Fork addition (Shell). Bridge styles for the Project Board tab and its empty state. */
+
+[data-shell-board="true"] .bhq-phd-toolbar {
+	padding: 14px 32px 0;
+	border-bottom: 0;
+	background: transparent;
+}
+
+.bhq-board-toolbar {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	width: 100%;
+}
+
+.bhq-board-filter {
+	width: 260px;
+	max-width: 100%;
+}
+
+.bhq-board-filter > label {
+	width: 100%;
+}
+
+.bhq-board-hints {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-left: auto;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-board-hint {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-testid="board-horizontal-scroll"] {
+	position: relative;
+	z-index: 1;
+	padding: 14px 32px 0;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-testid="board-horizontal-scroll"] > div {
+	gap: 16px;
+	border-color: transparent;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-testid="board-horizontal-scroll"] > div > div[aria-hidden="true"] {
+	display: none;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-testid="board-column"] {
+	border-left-width: 0;
+	border-right-width: 0;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-telemetry-zone="board.column_header"] {
+	position: relative;
+	height: 32px;
+	padding: 0;
+	gap: 9px;
+	margin-bottom: 12px;
+	border-bottom: 1px solid var(--bhq-line, var(--border));
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-telemetry-zone="board.column_header"] > span:nth-child(2) {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-telemetry-zone="board.column_header"] > span:last-child {
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-testid="board-column-swatch"] {
+	width: 6px;
+	height: 6px;
+	border-radius: 0;
+	flex: none;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-column="building"] [data-testid="board-column-swatch"] {
+	background-color: var(--bhq-accent, var(--color-status-working)) !important;
+	box-shadow: 0 0 8px var(--bhq-accent, var(--color-status-working));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-column="building"] [data-telemetry-zone="board.column_header"]::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: -1px;
+	width: 56px;
+	height: 1px;
+	background: var(--bhq-accent, var(--color-status-working));
+	box-shadow: 0 0 8px var(--bhq-accent, var(--color-status-working));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-column="validating"] [data-testid="board-column-swatch"],
+html[data-bhq] [data-shell-board="true"] [data-column="needs_review"] [data-testid="board-column-swatch"] {
+	background-color: transparent !important;
+	box-shadow: inset 0 0 0 1.3px var(--bhq-muted, var(--muted-foreground));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-column="ready"] [data-testid="board-column-swatch"] {
+	background-color: var(--bhq-ok, var(--color-status-ready)) !important;
+	box-shadow: 0 0 8px var(--bhq-ok, var(--color-status-ready));
+}
+
+html[data-bhq] [data-shell-board="true"] [data-telemetry-zone="board.column_body"] {
+	padding: 0 0 16px;
+}
+
+html[data-bhq] [data-shell-board="true"] [data-column="needs_review"] [data-crew-board-card] [data-slot="board-card"] {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-warn, var(--color-status-needs-you)) 55%, transparent);
+}
+
+/* Footer bar */
+.bhq-board-footer {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 0 32px;
+	border-top: 1px solid var(--bhq-line, var(--border));
+}
+
+.bhq-board-footer-count {
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+/* Empty project board */
+.bhq-board-empty {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.bhq-board-empty-lanes {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px;
+	padding: 22px 32px 32px;
+}
+
+.bhq-board-empty-lane {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.bhq-board-empty-lane-header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--bhq-fg2, var(--foreground));
+}
+
+.bhq-board-empty-lane-count {
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-board-empty-slot {
+	--bhq-slot-cut: 9px;
+	height: 86px;
+	margin-top: 8px;
+	clip-path: polygon(
+		var(--bhq-slot-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-slot-cut)),
+		calc(100% - var(--bhq-slot-cut)) 100%,
+		0 100%,
+		0 var(--bhq-slot-cut)
+	);
+	background: repeating-linear-gradient(
+		135deg,
+		transparent 0 7px,
+		color-mix(in srgb, var(--bhq-accent, var(--primary)) 3%, transparent) 7px 8px
+	);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-line, var(--border)) 70%, transparent);
+}
+
+.bhq-board-empty-slot[data-slot-depth="2"] {
+	background: repeating-linear-gradient(
+		135deg,
+		transparent 0 7px,
+		color-mix(in srgb, var(--bhq-accent, var(--primary)) 2%, transparent) 7px 8px
+	);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-line, var(--border)) 42%, transparent);
+}
+
+.bhq-board-empty-slot[data-slot-depth="3"] {
+	background: repeating-linear-gradient(
+		135deg,
+		transparent 0 7px,
+		color-mix(in srgb, var(--bhq-accent, var(--primary)) 1%, transparent) 7px 8px
+	);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-line, var(--border)) 22%, transparent);
+}
+
+.bhq-board-empty-center {
+	position: absolute;
+	left: 50%;
+	top: 44%;
+	transform: translate(-50%, -50%);
+	width: 460px;
+	max-width: calc(100% - 32px);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+.bhq-board-empty-panel {
+	width: 100%;
+	filter: var(--bhq-shadow-dialog, none);
+}
+
+.bhq-board-empty-face {
+	padding: 30px 32px 28px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.bhq-board-empty-emblem {
+	position: relative;
+	width: 64px;
+	height: 64px;
+	display: grid;
+	place-items: center;
+	color: var(--bhq-accent, var(--primary));
+}
+
+.bhq-board-empty-emblem::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	--bhq-emblem-cut: 12px;
+	clip-path: polygon(
+		var(--bhq-emblem-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-emblem-cut)),
+		calc(100% - var(--bhq-emblem-cut)) 100%,
+		0 100%,
+		0 var(--bhq-emblem-cut)
+	);
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 8%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent, var(--primary)) 45%, transparent);
+}
+
+.bhq-board-empty-emblem::after {
+	content: "";
+	position: absolute;
+	inset: -18px;
+	pointer-events: none;
+	background: radial-gradient(closest-side, color-mix(in srgb, var(--bhq-accent, var(--primary)) 18%, transparent), transparent);
+}
+
+.bhq-board-empty-emblem svg {
+	position: relative;
+	filter: drop-shadow(0 0 6px var(--bhq-accent, var(--primary)));
+}
+
+.bhq-board-empty-title {
+	margin: 20px 0 0;
+	font-size: 22px;
+	font-weight: 300;
+	line-height: 1.15;
+	letter-spacing: 0.2px;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-board-empty-body {
+	margin: 8px 0 0;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-board-empty-cta {
+	margin-top: 22px;
+	height: 38px;
+	padding-inline: 20px;
+	font-size: 14px;
+}
+
+.bhq-board-empty-shortcut {
+	margin-left: 6px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--bhq-accent-fg, var(--primary-foreground));
+}
+
+.bhq-board-empty-offer {
+	width: 100%;
+}

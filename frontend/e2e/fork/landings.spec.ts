@@ -148,6 +148,111 @@ test.describe("fork shell route landings", () => {
 		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
 	});
 
+	test("lands from Board session card, crew card, and Archive footer", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
+		await page.addInitScript(() => {
+			const now = "2026-12-10T10:00:00.000Z";
+			const agent = window.__aoFakeAgent;
+			if (!agent) return;
+			agent.snapshot = () => [
+				{
+					id: "ao-demo",
+					name: "ao-demo",
+					kind: "single_repo",
+					path: "/repos/ao-demo",
+					type: "main",
+					orchestratorAgent: "claude-code",
+					sessions: [
+						{
+							id: "ao-demo-work",
+							workspaceId: "ao-demo",
+							workspaceName: "ao-demo",
+							title: "Fix login redirect",
+							provider: "claude-code",
+							kind: "worker",
+							mode: "chat",
+							branch: "fix/login-redirect",
+							status: "working",
+							kanbanColumn: "building",
+							activity: { state: "active", lastActivityAt: now },
+							createdAt: now,
+							updatedAt: now,
+							prs: [],
+						},
+						{
+							id: "ao-demo-archived",
+							workspaceId: "ao-demo",
+							workspaceName: "ao-demo",
+							title: "Legacy cleanup",
+							provider: "claude-code",
+							kind: "worker",
+							mode: "chat",
+							branch: "chore/legacy",
+							status: "terminated",
+							isTerminated: true,
+							kanbanColumn: "archive",
+							createdAt: now,
+							updatedAt: now,
+							prs: [],
+						},
+					],
+				},
+			];
+		});
+		await page.route("**/api/v1/sessions/ao-demo-work/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-board-landing",
+						sessionId: "ao-demo-work",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+
+		// Board session card -> Session page.
+		await page.getByRole("region", { name: "Working sessions" }).getByText("Fix login redirect").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
+
+		// Back to board via session breadcrumb.
+		await page.getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board crew card -> Crew session page.
+		await page.getByRole("region", { name: "Your turn sessions" }).getByText("Dark mode for the editor").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=job-1$/);
+
+		// Back to board via crew session breadcrumb.
+		await page.getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board footer Archive -> Archive filtered to ao-demo.
+		await page.getByRole("button", { name: "Archive, 1" }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
+		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+	});
+
 	test("lands from Command bar onto sessions, projects, Search results, Archive, and Details Checks to Pull request", async ({
 		page,
 	}) => {

@@ -75,6 +75,9 @@ import { useStudioButton } from "./studio/StudioButton";
 import { useMapButton } from "./map/MapButton"; // Fork addition (Map)
 import { ProjectHeader } from "./shell/ProjectHeader"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { BridgeHorizon } from "./fork/BridgeHorizon"; // Fork addition (Shell)
+import { adaptShellBoardSessions, getShellBoardColumns, isFakeAgentActive, resolveShellShowProjectEmpty } from "../lib/shell/board-lanes"; // Fork addition (Shell)
+import { ShellBoardEmpty, ShellBoardFooter, ShellBoardToolbar } from "./shell/ShellBoardChrome"; // Fork addition (Shell)
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -95,10 +98,11 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const savedHost = hostId ? shell?.remoteHosts?.find((host) => host.hostId === hostId) : undefined;
 	const hostLabel = hostId ? labelForHost(hostId) ?? savedHost?.label ?? hostId : undefined;
 	const scopeKey = refKey({ host: hostId ?? LOCAL_HOST, id: projectId ?? "all" });
+	const shellOn = shellEnabled(); // Fork addition (Shell)
 	// Lanes follow the daemon's delivery order: building -> validating ->
 	// in review -> ready. The middle two are one review-feedback loop, split by
 	// whose turn it is.
-	const columns: KanbanColumnView[] = boardKanbanColumnOrder.map((column) => getKanbanColumnView(column, t));
+	const columns: KanbanColumnView[] = shellOn ? getShellBoardColumns(t) : boardKanbanColumnOrder.map((column) => getKanbanColumnView(column, t)); // Fork addition (Shell)
 	const localWorkspaceQuery = useWorkspaceQuery();
 	const remoteProjectQuery = useRemoteProjectQuery(hostId ?? "", projectId ?? "");
 	const all = localWorkspaceQuery.data ?? [];
@@ -108,8 +112,8 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const workspace = projectId ? workspaces[0] : undefined;
 	const boardPlans = useBoardPlansMap(projectId, hostId); // Fork addition (Plans)
 	const crewCards = useCrewBoardCards(projectId, hostId, workspace, boardPlans);
-	const studioButton = useStudioButton(projectId, hostId, workspace);
-	const mapButton = useMapButton(projectId, hostId, workspace); // Fork addition (Map)
+	const studioButton = useStudioButton(shellOn ? undefined : projectId, hostId, workspace); // Fork addition (Shell)
+	const mapButton = useMapButton(shellOn ? undefined : projectId, hostId, workspace); // Fork addition (Map)
 	// A Freestyle cloud project's orchestrator starts in place (see
 	// OrchestratorStartingChat); its session does not exist yet, so the
 	// project's provider decides, as the control plane's does.
@@ -125,7 +129,8 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const boardLabel = t("shell.board");
 	const liveSessions = workspaces.flatMap((workspace) => withoutBotSessions(workerSessions(workspace.sessions))).filter((session) => !session.needsResume || isArchivedSession(session));
 	const demoWorkspaceId = projectId ?? workspaces[0]?.id;
-	const sessions = !hostId && usesPreviewWorkspaceData && demoWorkspaceId && liveSessions.length === 0
+	const shellFakeAgent = shellOn && isFakeAgentActive(); // Fork addition (Shell)
+	const sessions = !hostId && usesPreviewWorkspaceData && !shellFakeAgent && demoWorkspaceId && liveSessions.length === 0
 		? demoBoardSessions(demoWorkspaceId)
 		: liveSessions;
 	const orchestrator = projectId ? newestActiveOrchestrator(workspaces[0]?.sessions ?? []) : undefined;
@@ -164,7 +169,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	useSessionShortcut("open-orchestrator", () => {
 		if (!projectId || projectId === STANDALONE_WORKSPACE_ID || isScratchpadWorkspace(workspace) || workspace?.shared) return;
 		projectActions.openOrchestrator();
-	}, !shellEnabled() && Boolean(projectId) && !projectActions.isSpawning && !isProvisioning); // Fork addition (Shell)
+	}, !shellOn && Boolean(projectId) && !projectActions.isSpawning && !isProvisioning); // Fork addition (Shell)
 	useSessionMenuAvailable(
 		"open-orchestrator",
 		Boolean(projectId) && projectId !== STANDALONE_WORKSPACE_ID && !isScratchpadWorkspace(workspace) && !workspace?.shared && !projectActions.isSpawning && !isProvisioning,
@@ -217,11 +222,13 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	const [shareTarget, setShareTarget] = useState<WorkspaceSession | null>(null);
 	const [shareOpen, setShareOpen] = useState(false);
 	const shareTargetWorkspace = shareTarget ? workspaces.find((candidate) => candidate.id === shareTarget.workspaceId) : undefined;
-	const boardSessions = withCrewCards(crewCards, activeSessions.map((session) =>
-		session.status === "no_signal" || session.displayStatus === "No signal"
-			? { ...session, kanbanColumn: "building" as const }
-			: session,
-	));
+	const boardSessions = useMemo(() => (shellOn // Fork addition (Shell)
+		? adaptShellBoardSessions({ workspaces, projectId, activeSessions, crewCards, demoWorkspaceId, demoSessions: sessions !== liveSessions ? sessions : undefined })
+		: withCrewCards(crewCards, activeSessions.map((session) =>
+			session.status === "no_signal" || session.displayStatus === "No signal"
+				? { ...session, kanbanColumn: "building" as const }
+				: session,
+		))), [shellOn, workspaces, projectId, activeSessions, crewCards, demoWorkspaceId, sessions, liveSessions]);
 	// Search narrows the cards already loaded for this board; lanes and their
 	// order are the grid's, so a match stays where it was. Each board scope
 	// starts unfiltered (the local project route keeps this component mounted).
@@ -269,13 +276,15 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		isSuccess: localWorkspaceQuery.isSuccess,
 		isError: localWorkspaceQuery.isError,
 		hasProjects: workspaces.length > 0,
-		hasWorkerSessions: liveSessions.length > 0 || crewCards.sessions.length > 0,
+		hasWorkerSessions: (shellOn ? activeSessions.length : liveSessions.length) > 0 || crewCards.sessions.length > 0, // Fork addition (Shell)
 	});
 	const showStartup = !hostId && presentation.showStartup;
 	const showWelcome = !hostId && presentation.showWelcome;
 	const showProjectEmpty = hostId
 		? connected && remoteProjectQuery.isSuccess && Boolean(workspace) && liveSessions.length === 0
-		: presentation.showProjectEmpty;
+		: shellFakeAgent // Fork addition (Shell)
+			? resolveShellShowProjectEmpty({ projectId, isLoaded: presentation.isLoaded, hasProjects: workspaces.length > 0, activeCount: activeSessions.length, crewCount: crewCards.sessions.length })
+			: presentation.showProjectEmpty;
 	// Memory and CPU monitoring is a developer tool: the light, the card chips
 	// and the window behind them only exist with Diagnostics on in Developer mode.
 	// They read this machine, so another machine's board shows none of them.
@@ -343,7 +352,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 		});
 	};
 
-	const search = <ToolbarSearch persistent inputRef={searchInputRef} label={t("board.search")} query={searchQuery} onQueryChange={setSearchQuery} shortcut="find-in-chat" />;
+	const search = <ToolbarSearch persistent inputRef={searchInputRef} label={shellOn ? t("shell.board.filter") : t("board.search")} query={searchQuery} onQueryChange={setSearchQuery} shortcut="find-in-chat" />; // Fork addition (Shell)
 	const actions = projectId && (!hostId || connected) ? (
 		<>
 			<ProjectTerminationFeedback projectId={projectId} hostId={hostId} />
@@ -376,9 +385,16 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	}
 
 	return (
-		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="board" data-telemetry-surface="board" ref={boardRef} data-host-id={hostId} data-project-id={projectId}>
-			{shellEnabled() && projectId && !showWelcome ? ( // Fork addition (Shell)
-				<ProjectHeader projectId={projectId} hostId={hostId} activeTab="board" toolbarSlot={search} />
+		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="board" data-telemetry-surface="board" data-shell-board={shellOn ? "true" : undefined} ref={boardRef} data-host-id={hostId} data-project-id={projectId}>
+			{shellOn ? <BridgeHorizon /> : null}
+			{shellOn && projectId && !showWelcome ? ( // Fork addition (Shell)
+				<ProjectHeader
+					projectId={projectId}
+					hostId={hostId}
+					activeTab="board"
+					quietPrimaryAction={showProjectEmpty}
+					toolbarSlot={showProjectEmpty ? undefined : <ShellBoardToolbar search={search} showLeadHint={!guest} />}
+				/>
 			) : (
 			<PageTopbar
 				data-telemetry-zone="board.topbar"
@@ -444,10 +460,18 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 				) : hostId && !workspace ? null : showWelcome ? (
 				<BoardWelcome />
 				) : showProjectEmpty ? (
-					<ProjectBoardEmpty
-						actions={guest ? null : <ProjectBoardActions actions={projectActions} placement="empty" />}
-						offer={projectId && !hostId ? <ProjectImportOffer className="mt-8 w-full text-left" projectId={projectId} /> : null}
-					/>
+					shellOn && projectId ? ( // Fork addition (Shell)
+						<ShellBoardEmpty
+							guest={guest}
+							onNewSession={() => projectActions.openNewTask()}
+							offer={projectId && !hostId ? <ProjectImportOffer className="mt-8 w-full text-left" projectId={projectId} /> : null}
+						/>
+					) : (
+						<ProjectBoardEmpty
+							actions={guest ? null : <ProjectBoardActions actions={projectActions} placement="empty" />}
+							offer={projectId && !hostId ? <ProjectImportOffer className="mt-8 w-full text-left" projectId={projectId} /> : null}
+						/>
+					)
 				) : searchMissed ? (
 					<div className="flex h-full min-h-0 flex-col items-center justify-center gap-1 px-4 pb-empty-offset-y text-center" data-testid="board-search-empty" data-telemetry-zone="board.empty">
 						<p className="text-control font-medium text-foreground" role="status">
@@ -486,6 +510,12 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 			</div>
 
 			{hasArchive ? (
+				shellOn && !hostId ? ( // Fork addition (Shell)
+					<ShellBoardFooter
+						archivedCount={archivedCount}
+						onOpenArchive={() => void navigate({ to: "/archive", search: projectId ? { project: projectId } : {} })}
+					/>
+				) : (
 				// Even 4px gap to the divider and the panel's bottom and left edges; the
 				// 30px button puts its text on the same line as the sidebar's Sign in.
 				<div className="flex shrink-0 items-center border-t border-border p-1" data-telemetry-zone="board.footer">
@@ -506,6 +536,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 						<span className="tabular-nums text-passive">{archivedCount}</span>
 					</Button>
 				</div>
+				)
 			) : null}
 			{showStartup ? <DaemonStartupLoader /> : null}
 			{shareTarget?.cloud ? (
