@@ -1,23 +1,20 @@
-// Fork addition (Crew). Context menu, hover ⋮ menu, and inline rename editor
-// for a crew job row in the sidebar. Matches polish-naming.html's menu layout.
+// Fork addition (Crew). Context menu, hover menu, and inline rename editor
+// for a crew session row in the sidebar.
 import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import type { CrewJob } from "../../types/crew";
+import { CrewSessionMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope } from "../shell/menus";
 import { ShellIcons } from "../shell/shell-icons";
 import {
 	ContextMenu,
 	ContextMenuContent,
-	ContextMenuItem,
-	ContextMenuSeparator,
 	ContextMenuTrigger,
 } from "../ui/context-menu";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 
@@ -30,60 +27,30 @@ export interface CrewJobMenuActions {
 	archive: () => void;
 }
 
-function CrewJobMenuItems({
-	canArchive,
-	actions,
-	Item,
-	Separator,
-}: {
-	canArchive: boolean;
-	actions: CrewJobMenuActions;
-	Item: typeof ContextMenuItem | typeof DropdownMenuItem;
-	Separator: typeof ContextMenuSeparator | typeof DropdownMenuSeparator;
-}) {
-	const { t } = useTranslation();
-	return (
-		<>
-			<Item onSelect={actions.openRoom} className="flex items-center gap-2.5">
-				<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.MessagesSquare size={14} /></span>
-				<span className="flex-1">{t("crew.sidebar.openRoom", "Open the room")}</span>
-			</Item>
-			<Item onSelect={actions.openCrewPage} className="flex items-center gap-2.5">
-				<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Users size={14} /></span>
-				<span className="flex-1">{t("crew.manage.openCrewPage", "Open crew page")}</span>
-			</Item>
-			<Item onSelect={actions.startRename} className="flex items-center gap-2.5">
-				<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Pencil size={14} /></span>
-				<span className="flex-1">{t("crew.sidebar.rename", "Rename")}</span>
-			</Item>
-			{canArchive ? (
-				<>
-					<Separator />
-					<Item onSelect={actions.archive} className="flex items-center gap-2.5">
-						<span className="inline-flex shrink-0 items-center text-muted-foreground" aria-hidden="true"><ShellIcons.Archive size={14} /></span>
-						<span className="flex-1">{t("crew.sidebar.archive", "Archive")}</span>
-					</Item>
-				</>
-			) : null}
-		</>
-	);
-}
-
 export function CrewJobContextMenu({
 	job,
+	isCurrentCrewSession = false,
 	actions,
 	children,
 }: {
 	job: CrewJob;
+	isCurrentCrewSession?: boolean;
 	actions: CrewJobMenuActions;
 	children: ReactNode;
 }) {
-	const canArchive = !isOpenJob(job);
+	const isFinished = !isOpenJob(job);
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-			<ContextMenuContent className="w-[228px]" data-crew-job-menu={job.id}>
-				<CrewJobMenuItems canArchive={canArchive} actions={actions} Item={ContextMenuItem} Separator={ContextMenuSeparator} />
+			<ContextMenuContent className={SHELL_MENU_WIDTH_CLASS} data-crew-job-menu={job.id}>
+				<CrewSessionMenuItems
+					isCurrentCrewSession={isCurrentCrewSession}
+					isFinished={isFinished}
+					onOpenSession={actions.openRoom}
+					onOpenCrewTab={actions.openCrewPage}
+					onRename={actions.startRename}
+					onArchive={actions.archive}
+				/>
 			</ContextMenuContent>
 		</ContextMenu>
 	);
@@ -91,13 +58,15 @@ export function CrewJobContextMenu({
 
 export function CrewJobHoverMenu({
 	job,
+	isCurrentCrewSession = false,
 	actions,
 }: {
 	job: CrewJob;
+	isCurrentCrewSession?: boolean;
 	actions: CrewJobMenuActions;
 }) {
 	const { t } = useTranslation();
-	const canArchive = !isOpenJob(job);
+	const isFinished = !isOpenJob(job);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
@@ -111,8 +80,17 @@ export function CrewJobHoverMenu({
 					<ShellIcons.EllipsisVertical size={13} aria-hidden="true" />
 				</button>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" side="right" className="w-[228px]" data-crew-job-menu={job.id}>
-				<CrewJobMenuItems canArchive={canArchive} actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+			<DropdownMenuContent align="end" side="right" className={SHELL_MENU_WIDTH_CLASS} data-crew-job-menu={job.id}>
+				<ShellDropdownMenuScope>
+					<CrewSessionMenuItems
+						isCurrentCrewSession={isCurrentCrewSession}
+						isFinished={isFinished}
+						onOpenSession={actions.openRoom}
+						onOpenCrewTab={actions.openCrewPage}
+						onRename={actions.startRename}
+						onArchive={actions.archive}
+					/>
+				</ShellDropdownMenuScope>
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

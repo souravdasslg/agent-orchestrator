@@ -13,7 +13,6 @@ import { usePlans } from "../../hooks/usePlans";
 import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
-import { useTerminateSession } from "../../hooks/useTerminateSession";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
 import { aoBridge } from "../../lib/bridge";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
@@ -43,6 +42,7 @@ import {
 } from "../ui/sidebar";
 import { useShellMaybe } from "../../lib/shell-context";
 import { BrandWordmark } from "./BrandMark";
+import { SessionArchiveConfirmHost, useConfirmedSessionArchive } from "./menus";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
 import { SidebarFooter } from "./SidebarFooter";
@@ -123,7 +123,12 @@ export function ShellSidebar({
 	const requestCreateProject = useUiStore((s) => s.requestCreateProject);
 	const pinSession = usePinSession();
 	const unpinSession = useUnpinSession();
-	const terminateSession = useTerminateSession();
+	const {
+		pendingSession: pendingArchiveSession,
+		requestArchive: handleArchiveSession,
+		cancelArchive,
+		confirmArchive,
+	} = useConfirmedSessionArchive();
 	const updateStatus = useUpdateStatus();
 	const userOverrides = useKeybindingsStore((s) => s.overrides);
 	const { artifacts: cloudArtifacts } = useCloudOffering();
@@ -257,13 +262,6 @@ export function ShellSidebar({
 			}
 		},
 		[pinSession, unpinSession],
-	);
-
-	const handleArchiveSession = useCallback(
-		(session: WorkspaceSession) => {
-			terminateSession.mutate(session);
-		},
-		[terminateSession],
 	);
 
 	return (
@@ -435,6 +433,11 @@ export function ShellSidebar({
 					return null;
 				}}
 			</CreateProjectFlow>
+			<SessionArchiveConfirmHost
+				session={pendingArchiveSession}
+				onCancel={cancelArchive}
+				onConfirm={confirmArchive}
+			/>
 		</>
 	);
 }

@@ -49,6 +49,9 @@ import { CardPRLinkContext, SessionCardLink } from "./PRCardLink";
 import { SessionArchiveDialog, type SessionArchiveChoice } from "./SessionArchiveDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SessionContextMenuItems } from "./SessionContextMenuItems";
+// Fork addition (Shell).
+import { shellEnabled } from "../lib/shell/shell-flag";
+import { ForkSessionMenuItems, SHELL_MENU_WIDTH_CLASS } from "./shell/menus";
 import { prefetchEditorHandoffState } from "../hooks/useEditorHandoff";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./ui/context-menu";
 import { Input } from "./ui/input";
@@ -485,6 +488,10 @@ function DesktopSessionCard({
 	);
 	const card = openPRFor ? <CardPRLinkContext.Provider value={openPRFor}>{sessionCard}</CardPRLinkContext.Provider> : sessionCard;
 	if (!interactive) return card;
+	const onMenuArchive = showTerminate ? () => {
+		clearTerminateSessionState(queryClient, session.id, session.hostId);
+		setConfirmOpen(true);
+	} : undefined;
 	return (
 		<>
 			<ContextMenu>
@@ -503,15 +510,11 @@ function DesktopSessionCard({
 						{card}
 					</div>
 				</ContextMenuTrigger>
-				<ContextMenuContent className="w-48">
-					<SessionContextMenuItems
-						onArchive={showTerminate ? () => {
-							clearTerminateSessionState(queryClient, session.id, session.hostId);
-							setConfirmOpen(true);
-						} : undefined}
-						onRename={() => setRenameOpen(true)}
-						session={session}
-					/>
+				{/* Fork addition (Shell). */}
+				<ContextMenuContent className={shellEnabled() ? SHELL_MENU_WIDTH_CLASS : "w-48"}>
+					{shellEnabled()
+						? <ForkSessionMenuItems onArchive={onMenuArchive} onOpen={onOpen} onRename={() => setRenameOpen(true)} session={session} />
+						: <SessionContextMenuItems onArchive={onMenuArchive} onRename={() => setRenameOpen(true)} session={session} />}
 				</ContextMenuContent>
 			</ContextMenu>
 			<SessionRenameDialog onOpenChange={setRenameOpen} open={renameOpen} session={session} />
