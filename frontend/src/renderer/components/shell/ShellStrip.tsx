@@ -6,6 +6,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/shortcuts";
+import { useSessionShortcut } from "../../hooks/useAppShortcut";
 import type { DaemonStatus } from "../../lib/daemon-status";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { isMacPlatform } from "../../lib/platform";
@@ -56,6 +57,11 @@ export function ShellStrip({ daemonState }: ShellStripProps = {}) {
 	const isSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
 	const shortcutLabel = useCommandPaletteShortcutLabel();
+
+	useSessionShortcut("go-needs-you", () => {
+		if (useUiStore.getState().isCommandPaletteOpen) return;
+		void router?.navigate({ to: "/needs-you" });
+	});
 
 	const effectiveDaemonState = daemonState ?? shell?.daemonStatus.state ?? (usesPreviewWorkspaceData ? "ready" : "stopped");
 	const daemonKind = stripDaemonStatus(effectiveDaemonState);
