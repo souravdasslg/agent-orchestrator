@@ -48,7 +48,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 				{ index: 1, text: "Read the Figma frame and post the dark palette", status: "pending", owner: FACE_DESIGNER, addedAtRevision: 1 },
 				{ index: 2, text: "Add a Dark theme setting and the editor colours", status: "pending", owner: FACE_BUILDER, addedAtRevision: 1 },
 				{ index: 3, text: "Check contrast and both themes", status: "pending", owner: FACE_QA, addedAtRevision: 1 },
-				{ index: 4, text: "Read the branch before the PR", status: "pending", owner: FACE_REVIEWER, standbyNote: "Reviewer is called at the end", addedAtRevision: 1 },
+				{ index: 4, text: "Read the branch before the PR", status: "pending", owner: FACE_REVIEWER, standbyNote: "Reviewer is called last", addedAtRevision: 1 },
 			],
 			revision: 1,
 			revisions: [{ revision: 1, recordedAt: isoAt(baseMs, -120), stepCount: 4, added: 0, dropped: 0 }],
@@ -108,7 +108,7 @@ function buildDefaultPlans(baseMs: number): PlanDetail[] {
 				{ index: 1, text: "Read the reports page and agree the CSV columns", status: "completed", owner: FACE_CAPTAIN, startedAt: isoAt(crewStart, 0), endedAt: isoAt(crewStart, 200), addedAtRevision: 1 },
 				{ index: 2, text: "Add the CSV writer and the Export button", status: "in_progress", owner: FACE_BUILDER, nextOwner: FACE_QA, penHolder: true, startedAt: isoAt(crewStart, 200), endedAt: null, addedAtRevision: 1 },
 				{ index: 3, text: "Test the export with empty and large reports", status: "pending", owner: FACE_QA, addedAtRevision: 1 },
-				{ index: 4, text: "Read the branch before the PR", status: "pending", owner: FACE_REVIEWER, standbyNote: "Reviewer is called at the end", addedAtRevision: 1 },
+				{ index: 4, text: "Read the branch before the PR", status: "pending", owner: FACE_REVIEWER, standbyNote: "Reviewer is called last", addedAtRevision: 1 },
 				{ index: 5, text: "Open the PR from crew/export-csv", status: "pending", owner: FACE_CAPTAIN, addedAtRevision: 1 },
 			],
 			handoffs: [

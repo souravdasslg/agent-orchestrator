@@ -2,11 +2,12 @@
 
 import type { TFunction } from "i18next";
 import { memo } from "react";
-import { Clapperboard, Columns3, MessageSquare, Users } from "../app-icons";
+import { Clapperboard, Columns3, MessageSquare, Users } from "@/components/app-icons";
 import { useTranslation } from "react-i18next";
 import type { PlansNavTarget } from "../../../shared/plans-window";
 import { formatClock } from "../../lib/plans/plans-duration";
 import type { PlanDetail as PlanDetailModel, PlanRevisionSummary, PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
+import { Button } from "../ui/button";
 import { LiveStepDuration, PlanFace, PlanPenIcon } from "./PlanGlyphs";
 
 export interface PlanDetailProps {
@@ -224,49 +225,51 @@ export const PlanDetail = memo(function PlanDetail({
 
 			{plan.source === "session" && plan.projectId && plan.sessionId && onOpenTarget ? (
 				<div className="plans-acts">
-					<button
+					<Button
 						type="button"
-						className="plans-btn"
-						data-variant="accent"
+						size="sm"
+						variant="primary"
 						data-testid="plans-open-session"
 						onClick={() => onOpenTarget({ kind: "session", projectId: plan.projectId!, sessionId: plan.sessionId! })}
 					>
-						<MessageSquare aria-hidden="true" size={13} strokeWidth={2.4} />
+						<MessageSquare aria-hidden="true" className="size-icon-sm" />
 						<span>{t("plans.action.openSession")}</span>
-					</button>
-					<button
+					</Button>
+					<Button
 						type="button"
-						className="plans-btn"
+						size="sm"
+						variant="secondary"
 						data-testid="plans-open-board"
 						onClick={() => onOpenTarget({ kind: "board", projectId: plan.projectId! })}
 					>
-						<Columns3 aria-hidden="true" size={13} strokeWidth={2.4} />
+						<Columns3 aria-hidden="true" className="size-icon-sm" />
 						<span>{t("plans.action.board")}</span>
-					</button>
+					</Button>
 				</div>
 			) : null}
 
 			{plan.source === "crew" && plan.projectId && plan.jobId && onOpenTarget ? (
 				<div className="plans-acts">
-					<button
+					<Button
 						type="button"
-						className="plans-btn"
-						data-variant="accent"
+						size="sm"
+						variant="primary"
 						data-testid="plans-open-room"
 						onClick={() => onOpenTarget({ kind: "room", projectId: plan.projectId!, jobId: plan.jobId! })}
 					>
-						<Users aria-hidden="true" size={13} strokeWidth={2.4} />
+						<Users aria-hidden="true" className="size-icon-sm" />
 						<span>{t("plans.action.openRoom")}</span>
-					</button>
-					<button
+					</Button>
+					<Button
 						type="button"
-						className="plans-btn"
+						size="sm"
+						variant="secondary"
 						data-testid="plans-open-studio"
 						onClick={() => onOpenTarget({ kind: "studio", projectId: plan.projectId! })}
 					>
-						<Clapperboard aria-hidden="true" size={13} strokeWidth={2.4} />
+						<Clapperboard aria-hidden="true" className="size-icon-sm" />
 						<span>{t("plans.action.studio")}</span>
-					</button>
+					</Button>
 				</div>
 			) : null}
 		</aside>

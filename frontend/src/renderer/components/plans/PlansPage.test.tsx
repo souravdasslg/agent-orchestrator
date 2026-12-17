@@ -86,14 +86,15 @@ describe("PlansPage", () => {
 			expect(screen.getByTestId("plan-row-crew.export-csv")).toBeInTheDocument();
 		});
 
-		// Crew job: handoff label, pen holder, standby Reviewer note, room note, Open the room.
+		// Crew job: handoff label, editing holder, standby Reviewer note, crew session note, Open crew session.
 		fireEvent.click(screen.getByTestId("plan-row-crew.export-csv"));
 		await waitFor(() => {
-			expect(screen.getByTestId("plan-handoff-label")).toHaveTextContent("Captain handed the pen to Builder");
+			expect(screen.getByTestId("plan-handoff-label")).toHaveTextContent("Captain handed over to Builder");
 		});
-		expect(screen.getByTestId("plan-step-2")).toHaveTextContent("Builder holds the pen");
-		expect(screen.getByTestId("plan-step-4")).toHaveTextContent("Reviewer is called at the end");
-		expect(screen.getByTestId("plan-detail")).toHaveTextContent("From the room");
+		expect(screen.getByTestId("plan-step-2")).toHaveTextContent("Builder is editing");
+		expect(screen.getByTestId("plan-step-4")).toHaveTextContent("Reviewer is called last");
+		expect(screen.getByTestId("plan-detail")).toHaveTextContent("From the crew session");
+		expect(screen.getByTestId("plans-open-room")).toHaveTextContent("Open crew session");
 		fireEvent.click(screen.getByTestId("plans-open-room"));
 		expect(onOpenTarget).toHaveBeenCalledWith({ kind: "room", projectId: "ao-demo", jobId: "export-csv" });
 
@@ -138,6 +139,29 @@ describe("PlansPage", () => {
 
 		fireEvent.keyDown(window, { key: "Escape" });
 		expect(onLeave).toHaveBeenCalledOnce();
+	});
+
+	it("groups plans into Waiting for you, Running, Finished today, and filters by project", async () => {
+		const onProjectChange = vi.fn();
+		renderPlansPage({
+			projects: [
+				{ id: "ao-demo", name: "ao-demo" },
+				{ id: "docs-site", name: "docs-site" },
+			],
+			onProjectChange,
+		});
+
+		await waitFor(() => {
+			expect(screen.getByTestId("plans-group-waiting")).toBeInTheDocument();
+			expect(screen.getByTestId("plans-group-running")).toBeInTheDocument();
+			expect(screen.getByTestId("plans-group-finished")).toBeInTheDocument();
+		});
+
+		expect(screen.getByTestId("plans-group-waiting")).toHaveTextContent("Waiting for you");
+		expect(screen.getByTestId("plans-group-waiting")).toHaveTextContent("ao-demo · Plan needs your yes");
+		expect(screen.getByTestId("plans-group-running")).toHaveTextContent("Running");
+		expect(screen.getByTestId("plans-group-finished")).toHaveTextContent("Finished today");
+		expect(screen.getByTestId("plans-project-filter")).toHaveTextContent("All projects");
 	});
 
 	it("renders +N added steps cleanly in Japanese without duplicating the number", async () => {

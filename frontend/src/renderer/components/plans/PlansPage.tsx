@@ -3,9 +3,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PanelBottomClose, PictureInPicture2, Pin } from "../app-icons";
-import { dragStyle, noDragStyle, PageTopbar, topbarTitleClass } from "../PageTopbar";
+import { PanelBottomClose, PictureInPicture2, Pin } from "@/components/app-icons";
+import { dragStyle, noDragStyle, topbarTitleClass } from "../PageTopbar";
+import { BridgeHorizon } from "../fork/BridgeHorizon";
 import { Button } from "../ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import type { PlansNavTarget } from "../../../shared/plans-window";
 import { useApproveCrewPlan } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
@@ -22,11 +24,20 @@ import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanne
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import "./plans.css";
 
+const ALL_PROJECTS_VALUE = "__all__";
+
+export interface PlansProjectOption {
+	id: string;
+	name: string;
+}
+
 export interface PlansPageProps {
 	initialPlanId?: string;
 	projectId?: string;
+	projects?: readonly PlansProjectOption[];
 	mode?: "main" | "popout";
 	keepOnTop?: boolean;
+	onProjectChange?: (projectId: string | undefined) => void;
 	onToggleKeepOnTop?: () => void;
 	onPopOut?: (planId?: string) => void;
 	onDockBack?: (planId?: string) => void;
@@ -36,8 +47,10 @@ export interface PlansPageProps {
 export function PlansPage({
 	initialPlanId,
 	projectId,
+	projects,
 	mode = "main",
 	keepOnTop = false,
+	onProjectChange,
 	onToggleKeepOnTop,
 	onPopOut,
 	onDockBack,
@@ -45,12 +58,56 @@ export function PlansPage({
 }: PlansPageProps) {
 	const { t } = useTranslation();
 	const [showOlder, setShowOlder] = useState(false);
+	const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>(projectId);
+	const [knownProjects, setKnownProjects] = useState<readonly PlansProjectOption[]>([]);
 	const [pickedId, setPickedId] = useState<string | undefined>(initialPlanId);
 	const [selectedStepIdx, setSelectedStepIdx] = useState<number | null>(null);
 	const [selectedStageItem, setSelectedStageItem] = useState<PlanStageItem | null>(null);
 
-	const listQuery = usePlans(projectId, { older: showOlder, enabled: true, source: "all" });
+	useEffect(() => {
+		setSelectedProjectId(projectId);
+	}, [projectId]);
+
+	const listQuery = usePlans(selectedProjectId, { older: showOlder, enabled: true, source: "all" });
 	const plans = listQuery.data ?? [];
+
+	useEffect(() => {
+		if (plans.length === 0) return;
+		setKnownProjects((prev) => {
+			const byId = new Map(prev.map((item) => [item.id, item.name]));
+			let changed = false;
+			for (const plan of plans) {
+				if (plan.projectId && !byId.has(plan.projectId)) {
+					byId.set(plan.projectId, plan.projectName || plan.projectId);
+					changed = true;
+				}
+			}
+			return changed ? [...byId.entries()].map(([id, name]) => ({ id, name })) : prev;
+		});
+	}, [plans]);
+
+	const projectOptions = useMemo(() => {
+		const byId = new Map<string, string>();
+		for (const item of projects ?? []) byId.set(item.id, item.name);
+		for (const item of knownProjects) {
+			if (!byId.has(item.id)) byId.set(item.id, item.name);
+		}
+		if (selectedProjectId && !byId.has(selectedProjectId)) {
+			byId.set(selectedProjectId, selectedProjectId);
+		}
+		return [...byId.entries()]
+			.map(([id, name]) => ({ id, name }))
+			.sort((a, b) => a.name.localeCompare(b.name));
+	}, [projects, knownProjects, selectedProjectId]);
+
+	const handleProjectSelect = (value: string) => {
+		const next = value === ALL_PROJECTS_VALUE ? undefined : value;
+		setSelectedProjectId(next);
+		setPickedId(undefined);
+		setSelectedStepIdx(null);
+		setSelectedStageItem(null);
+		onProjectChange?.(next);
+	};
 
 	const selectedId = useMemo(() => {
 		if (pickedId && plans.some((p) => p.id === pickedId)) return pickedId;
@@ -119,32 +176,51 @@ export function PlansPage({
 
 	return (
 		<div className="plans-root" data-testid="plans-page">
+			<BridgeHorizon />
 			{mode === "main" ? (
-				<PageTopbar
-					className="border-b border-border"
-					lead={
-						<span className="flex items-center gap-2.5">
-							<span className={topbarTitleClass}>{t("plans.title")}</span>
-							<span className="plans-header-status" data-testid="plans-header-status">
-								{headerStatus}
-							</span>
-						</span>
-					}
-					actions={
-						onPopOut ? (
+				<header className="plans-main-header" data-testid="plans-header">
+					<h1 className="plans-main-title">{t("plans.title")}</h1>
+					<span className="plans-header-status" data-bhq-readout="" data-testid="plans-header-status">
+						{headerStatus}
+					</span>
+					<span className="flex-1" />
+					<div className="flex items-center gap-2">
+						{projectOptions.length > 0 ? (
+							<Select
+								value={selectedProjectId ?? ALL_PROJECTS_VALUE}
+								onValueChange={handleProjectSelect}
+							>
+								<SelectTrigger
+									aria-label={t("plans.header.projectFilter")}
+									className="w-[160px]"
+									data-testid="plans-project-filter"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent align="end">
+									<SelectItem value={ALL_PROJECTS_VALUE}>{t("plans.header.allProjects")}</SelectItem>
+									{projectOptions.map((option) => (
+										<SelectItem key={option.id} value={option.id}>
+											{option.name}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						) : null}
+						{onPopOut ? (
 							<Button
 								type="button"
 								size="sm"
-								variant="quiet"
+								variant="secondary"
 								data-testid="plans-pop-out"
 								onClick={() => onPopOut(selectedId)}
 							>
-								<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
+								<PictureInPicture2 className="size-icon-sm" aria-hidden="true" />
 								<span>{t("studio.popOut")}</span>
 							</Button>
-						) : undefined
-					}
-				/>
+						) : null}
+					</div>
+				</header>
 			) : (
 				<header className="plans-header" data-mode="popout" style={dragStyle}>
 					<span className={topbarTitleClass}>{t("plans.title")}</span>
