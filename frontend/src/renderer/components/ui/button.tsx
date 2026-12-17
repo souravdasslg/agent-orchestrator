@@ -2,6 +2,7 @@ import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../../lib/utils";
+import { shellEnabled } from "../../lib/shell/shell-flag"; // Fork addition (Restyle)
 
 // The app's one action button. Rows, cards and tabs use `Pressable` instead.
 // See DESIGN.md → Buttons.
@@ -92,11 +93,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 	({ asChild = false, className, shape, size, variant, ...props }, ref) => {
 		const Comp = asChild ? Slot : "button";
 		const resolvedSize = variant === "link" ? "none" : size;
+		const shellAttrs = shellEnabled() ? { "data-slot": "button", "data-variant": variant ?? "primary", "data-size": resolvedSize ?? "default" } : undefined;
 		return (
 			<Comp
-				data-slot="button"
-				data-variant={variant ?? "primary"}
-				data-size={resolvedSize ?? "default"}
+				{...shellAttrs}
 				className={cn(buttonVariants({ variant, size: resolvedSize, shape, className }))}
 				ref={ref}
 				{...props}

@@ -1,5 +1,10 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../lib/shell/shell-flag", () => ({
+	shellEnabled: () => true,
+}));
+
 import { BridgeHorizon } from "../components/fork/BridgeHorizon";
 import { BridgePanel } from "../components/fork/BridgePanel";
 import { Badge } from "../components/ui/badge";

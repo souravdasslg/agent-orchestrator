@@ -188,7 +188,7 @@ export function ForkSettingsSidebarNav({
 			>
 				<ArrowLeft aria-hidden="true" className="size-icon-sm shrink-0" />
 				<span>{t("settings.bhq.back")}</span>
-				<kbd className="bhq-settings-kbd">esc</kbd>
+				<kbd className="bhq-settings-kbd">{"esc"}</kbd>
 			</Pressable>
 
 			<div className="bhq-settings-search-box">
@@ -301,7 +301,7 @@ export function ForkSettingsSidebarNav({
 									{t("settings.bhq.findOpen")}
 								</span>
 								<span>
-									<kbd className="bhq-settings-kcap">esc</kbd>
+									<kbd className="bhq-settings-kcap">{"esc"}</kbd>
 									{t("settings.bhq.findClear")}
 								</span>
 							</div>

@@ -183,7 +183,7 @@ export function UpdatesAndAboutSection() {
 
 						<div className="bhq-settings-gh">
 							<div data-bhq-section-label="">{t("settings.bhq.about.groupCredits")}</div>
-							<div className="bhq-settings-gr">Apache-2.0</div>
+							<div className="bhq-settings-gr">{"Apache-2.0"}</div>
 						</div>
 						<BridgePanel data-testid="settings-about-credits" faceClassName="bhq-settings-list-face">
 							<div className="settings-row-bar bhq-settings-rw">

@@ -974,7 +974,7 @@ export function NeedsYouPage() {
 								</>
 							) : null}
 							<span className="bhq-ny-hint">
-								<kbd className="bhq-ny-k">esc</kbd>
+								<kbd className="bhq-ny-k">{"esc"}</kbd>
 								<span>{t("shell.needsYou.hintBack")}</span>
 							</span>
 						</div>
