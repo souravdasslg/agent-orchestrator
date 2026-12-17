@@ -55,6 +55,8 @@ export interface ForkCommandBarMeta {
 	plansCount?: number;
 	pullRequestsCount?: number;
 	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
+	sessionsById?: ReadonlyMap<string, WorkspaceSession>;
+	crewJobsById?: ReadonlyMap<string, CrewJob>;
 	copyPath?: (path: string) => void;
 	nowMs?: number;
 }
@@ -686,6 +688,32 @@ export function sanitizeForkRegistryCommands(items: readonly CommandItem[], t: T
 	for (const item of items) {
 		if (HIDDEN_REGISTRY_IDS.has(item.id)) continue;
 		switch (item.id) {
+			case "shortcut:keyboard-shortcuts":
+				result.push({
+					...item,
+					title: t("shell.shortcuts.title"),
+					keywords: ["shortcuts", "keybindings", "hotkeys", "keys", "?"],
+				});
+				break;
+			case "shortcut:open-orchestrator":
+				result.push({
+					...item,
+					title: t("shell.menu.project.openLeadChat"),
+					keywords: ["lead", "lead chat"],
+				});
+				break;
+			case "shortcut:quick-open-file":
+				result.push({
+					...item,
+					title: t("shell.command.findFile"),
+				});
+				break;
+			case "shortcut:command-palette":
+				result.push({
+					...item,
+					title: t("shell.command.title"),
+				});
+				break;
 			case "shortcut:toggle-inspector":
 				result.push({
 					...item,

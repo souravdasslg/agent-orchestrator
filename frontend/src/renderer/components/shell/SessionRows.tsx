@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { conversationQueryKey, conversationQueryOptions, refreshLocalConversationOnce, refreshRemoteConversationOnce } from "../../hooks/useConversation";
 import { prefetchEditorHandoffState } from "../../hooks/useEditorHandoff";
 import { hasTrustedApiBaseUrl } from "../../lib/api-client";
+import { isDialogOrMenuOpen } from "../../lib/dom-selectors";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
 import { classifySessionNeedsYou, type NeedsYouReasonKey } from "../../lib/shell/needs-you";
@@ -150,6 +151,7 @@ export function SessionRowItem({
 	const hoverTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const menuPrefetchTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 	const [renameOpen, setRenameOpen] = useState(false);
+	const [previewOpen, setPreviewOpen] = useState(false);
 	const canPrefetchChat = session.mode === "chat" && !session.cloud && !active;
 	const canArchive = Boolean(onArchive) && session.isTerminated !== true && !session.cloud?.shared;
 
@@ -282,7 +284,12 @@ export function SessionRowItem({
 	return (
 		<>
 			<ContextMenu>
-				<HoverCard openDelay={450} closeDelay={100}>
+				<HoverCard
+					open={previewOpen}
+					onOpenChange={(next) => setPreviewOpen(next && !isDialogOrMenuOpen())}
+					openDelay={450}
+					closeDelay={100}
+				>
 					<ContextMenuTrigger asChild>
 						<HoverCardTrigger asChild>{rowButton}</HoverCardTrigger>
 					</ContextMenuTrigger>

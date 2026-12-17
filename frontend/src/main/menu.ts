@@ -1,5 +1,6 @@
 import type { MenuItemConstructorOptions } from "electron";
 import { APP_MENU_COMMAND_IDS, type AppMenuAvailability, type AppMenuCommandId } from "../shared/shortcuts";
+import { buildForkMacAppMenuTemplate, buildForkWindowsAppMenuTemplate, coerceForkAppMenuAvailability, isMainShellEnabled, type ForkAppMenuCommands } from "./fork/menu"; // Fork addition (Shell)
 
 /** Top bar commands for the macOS menu bar; the renderer owns what each one does. */
 export type AppMenuCommands = {
@@ -8,14 +9,16 @@ export type AppMenuCommands = {
 	run: (id: AppMenuCommandId, triggeredByAccelerator: boolean) => void;
 };
 
-type AppMenuOptions = {
+export type AppMenuOptions = {
 	allowShellDebugging?: boolean;
 	onReload?: (ignoreCache: boolean) => void;
-	commands?: AppMenuCommands;
+	commands?: AppMenuCommands | ForkAppMenuCommands;
+	shellEnabled?: boolean; // Fork addition (Shell)
 };
 
 /** Keeps only known commands, each as a strict boolean. Input comes over IPC. */
 export function coerceAppMenuAvailability(raw: unknown): AppMenuAvailability {
+	if (isMainShellEnabled()) return coerceForkAppMenuAvailability(raw) as AppMenuAvailability; // Fork addition (Shell)
 	const source = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
 	return Object.fromEntries(APP_MENU_COMMAND_IDS.map((id) => [id, source[id] === true]));
 }
@@ -104,6 +107,7 @@ export function buildMacAppMenuTemplate(
 	quit: { appName: string; onQuit: (fromShortcut: boolean) => void },
 	options: AppMenuOptions = {},
 ): MenuItemConstructorOptions[] {
+	if (options.shellEnabled ?? isMainShellEnabled()) return buildForkMacAppMenuTemplate(onToggleDevTools, quit, options); // Fork addition (Shell)
 	return [
 		{
 			role: "appMenu",
@@ -159,6 +163,7 @@ export function buildMacAppMenuTemplate(
 }
 
 export function buildWindowsAppMenuTemplate(onToggleDevTools?: () => void, options: AppMenuOptions = {}): MenuItemConstructorOptions[] {
+	if (options.shellEnabled ?? isMainShellEnabled()) return buildForkWindowsAppMenuTemplate(onToggleDevTools, options); // Fork addition (Shell)
 	const devtoolsItems: MenuItemConstructorOptions[] = onToggleDevTools
 		? [{
 			label: options.allowShellDebugging ? "Toggle DevTools" : "Toggle Browser Developer Tools",

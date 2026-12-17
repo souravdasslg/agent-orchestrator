@@ -1,5 +1,15 @@
-export { CrewSessionMenuItems, useCrewSessionMenuEntries, type CrewSessionMenuProps } from "./CrewSessionMenu";
-export { ProjectMenuItems, useProjectMenuEntries, type ProjectMenuProps } from "./ProjectMenu";
+export {
+	CrewSessionMenuItems,
+	useCrewSessionMenuEntries,
+	type CrewSessionMenuHeaderInfo,
+	type CrewSessionMenuProps,
+} from "./CrewSessionMenu";
+export {
+	ProjectMenuItems,
+	useProjectMenuEntries,
+	type ProjectMenuHeaderInfo,
+	type ProjectMenuProps,
+} from "./ProjectMenu";
 export {
 	ForkSessionMenuItems,
 	ForkSessionRenameDialog,
@@ -11,6 +21,8 @@ export {
 export {
 	SHELL_MENU_WIDTH_CLASS,
 	ShellDropdownMenuScope,
+	ShellMenuHeader,
+	ShellMenuScope,
 	shellMenuIcon,
 	toMenuEntries,
 	type SubmenuOverride,

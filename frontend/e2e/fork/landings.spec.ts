@@ -58,6 +58,68 @@ test.describe("fork shell route landings", () => {
 		}
 	});
 
+	test("lands via Go-to shortcuts, bare ? shortcut sheet to Settings > Shortcuts, and Command bar quick-switch", async ({
+		page,
+	}) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.plans", "1");
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			workers: [
+				{
+					id: "ao-demo-work",
+					title: "Fix login redirect",
+					status: "working",
+					activity: "active",
+					branch: "fix/login-redirect",
+				},
+			],
+		});
+		await page.route("**/api/v1/sessions/search*", (route) => route.fulfill({ json: { results: [] } }));
+		await page.route("**/api/v1/sessions/search/status*", (route) =>
+			route.fulfill({ json: { state: "ready", pendingSources: 0 } }),
+		);
+		await page.route("**/api/v1/chat/search*", (route) => route.fulfill({ json: { results: [] } }));
+
+		const mod = process.platform === "darwin" ? "Meta" : "Control";
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+
+		// Mod+Shift+J -> Needs you page.
+		await page.keyboard.press(`${mod}+Shift+J`);
+		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("shell-needs-you")).toBeVisible();
+
+		// Mod+Shift+0 -> Home.
+		await page.keyboard.press(`${mod}+Shift+0`);
+		await expect(page).toHaveURL(/#\/$/);
+		await expect(page.getByTestId("shell-home")).toBeVisible();
+
+		// Plans shortcut -> Plans page.
+		await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+L" : "Control+Alt+Shift+L");
+		await expect(page).toHaveURL(/#\/plans/);
+
+		// Bare ? -> Shortcut sheet -> Customize -> Settings > Shortcuts -> Esc returns to Plans.
+		await page.keyboard.press("?");
+		const sheet = page.getByTestId("fork-shortcuts-dialog");
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole("button", { name: "Customize" }).click();
+		await expect(page.locator('[data-section="keyboard-shortcuts"]')).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/plans/);
+
+		// Empty Command bar quick-switch -> Enter lands on top recent session.
+		await page.keyboard.press(`${mod}+k`);
+		await expect(page.getByRole("dialog", { name: "Command bar" })).toBeVisible();
+		await page.keyboard.press("Enter");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/(crew\?job=job-1|sessions\/ao-demo-work)/);
+	});
+
 	test("navigates from sidebar and strip entries to their exact destinations", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await installFakeAgent(page, {
@@ -331,6 +393,7 @@ test.describe("fork shell route landings", () => {
 		await expect(cmdBar).toBeVisible();
 		const input = cmdBar.getByPlaceholder("Search sessions, projects and commands");
 		await input.fill("Fix login redirect");
+		await expect(cmdBar.getByRole("option", { name: /^Fix login redirect/ }).first()).toHaveAttribute("aria-selected", "true");
 		await input.press("Enter");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
 
@@ -349,6 +412,7 @@ test.describe("fork shell route landings", () => {
 		const cmdProj = page.getByRole("dialog", { name: "Command bar" });
 		const projInput = cmdProj.getByPlaceholder("Search sessions, projects and commands");
 		await projInput.fill("demo");
+		await expect(cmdProj.getByRole("option", { name: /^ao-demo/ }).first()).toHaveAttribute("aria-selected", "true");
 		await projInput.press("Enter");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 
@@ -357,6 +421,7 @@ test.describe("fork shell route landings", () => {
 		const cmdArchive = page.getByRole("dialog", { name: "Command bar" });
 		const archiveInput = cmdArchive.getByPlaceholder("Search sessions, projects and commands");
 		await archiveInput.fill("Archive");
+		await expect(cmdArchive.getByRole("option", { name: /^Archive/ }).first()).toHaveAttribute("aria-selected", "true");
 		await archiveInput.press("Enter");
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");

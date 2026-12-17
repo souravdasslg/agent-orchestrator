@@ -377,6 +377,11 @@ function ProjectRowItem({
 	const hiddenEntries = Math.max(0, ordered.entries.length - listedEntries.length);
 
 	const projectMenuProps: ProjectMenuProps = {
+		header: {
+			name: workspace.name,
+			runningCount: counts.working,
+			needsYouCount: counts.needsYou,
+		},
 		pinned,
 		archivedCount,
 		canCrew,

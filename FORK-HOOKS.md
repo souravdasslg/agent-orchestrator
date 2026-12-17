@@ -65,15 +65,16 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, and dev icon | +65/-16 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
-| `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |
+| `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
 | `frontend/src/renderer/components/CenterPane.tsx` | Swap in fork `SessionCrumb` in leading topbar slot when shell is enabled | +3/-1 |
-| `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command and wire fork Command bar model, groups, routes, and ⌘↵ Show all results under shell flag | +82/-30 |
+| `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command and wire fork Command bar model, groups, Bridge row presentation, routes, and ⌘↵ Show all results under shell flag | +98/-35 |
 | `frontend/src/renderer/components/GlobalToast.tsx` | Add `data-slot="toast"` and tone attribute for Bridge toast styling | +4/-0 |
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
+| `frontend/src/renderer/components/KeyboardShortcutsDialog.tsx` | Delegate to `ForkKeyboardShortcutsDialog` with bare `?` trigger and Bridge sheet layout when shell is enabled | +8/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, New session header/labels under shell flag, composer handle, and hide MobileConnected when fork shell hides mobile | +29/-14 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |

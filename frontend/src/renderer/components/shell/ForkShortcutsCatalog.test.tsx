@@ -24,11 +24,13 @@ function BareKeyHarness({ onOpen, enabled = true }: { onOpen: () => void; enable
 
 describe("fork shortcuts in shortcut sheet and settings", () => {
 	beforeEach(() => {
+		vi.stubEnv("VITE_AO_SHELL", "1");
 		window.localStorage.setItem("ao.shell", "1");
 		vi.resetModules();
 	});
 
 	afterEach(() => {
+		vi.unstubAllEnvs();
 		window.localStorage.removeItem("ao.shell");
 		vi.resetModules();
 	});
@@ -56,12 +58,12 @@ describe("fork shortcuts in shortcut sheet and settings", () => {
 			expect(screen.getAllByText(label), `${id} (${label})`).toHaveLength(1);
 		}
 
-		const needsYouRow = screen.getByText("Needs you").closest("[cmdk-item]") as HTMLElement;
-		expect(within(needsYouRow).getByText("⇧⌘J")).toBeInTheDocument();
-		const homeRow = screen.getByText("Home").closest("[cmdk-item]") as HTMLElement;
-		expect(within(homeRow).getByText("⇧⌘0")).toBeInTheDocument();
-		const mapRow = screen.getByText("Map").closest("[cmdk-item]") as HTMLElement;
-		expect(within(mapRow).getByText("⌥⌘2")).toBeInTheDocument();
+		const needsYouRow = screen.getByText("Needs you").closest("[data-shortcut-row]") as HTMLElement;
+		expect(within(needsYouRow).getByText("Shift + Command + J")).toBeInTheDocument();
+		const homeRow = screen.getByText("Home").closest("[data-shortcut-row]") as HTMLElement;
+		expect(within(homeRow).getByText("Shift + Command + 0")).toBeInTheDocument();
+		const mapRow = screen.getByText("Map").closest("[data-shortcut-row]") as HTMLElement;
+		expect(within(mapRow).getByText("Option + Command + 2")).toBeInTheDocument();
 	});
 
 	it("lists every fork shortcut in Settings > Shortcuts and persists overrides", async () => {

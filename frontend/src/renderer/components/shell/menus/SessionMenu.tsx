@@ -5,7 +5,9 @@ import { useRestoreSession } from "../../../hooks/useRestoreSession";
 import { MAX_SESSION_DISPLAY_NAME_LEN } from "../../../hooks/useSessionRename";
 import { clearTerminateSessionState, useTerminateSession } from "../../../hooks/useTerminateSession";
 import { commitSessionRename } from "../../../lib/commit-session-rename";
+import { formatTimeTerse } from "../../../lib/format-time";
 import { buildSessionMenuModel } from "../../../lib/shell/menus";
+import { sessionTimestamp } from "../../../lib/shell/needs-you";
 import { useUiStore } from "../../../stores/ui-store";
 import { primaryPR, type WorkspaceSession } from "../../../types/workspace";
 import { ConfirmDialog } from "../../ConfirmDialog";
@@ -13,7 +15,8 @@ import { MenuEntries, type MenuEntry } from "../../menu-model";
 import { SessionArchiveDialog, type SessionArchiveChoice } from "../../SessionArchiveDialog";
 import { useSessionMenuEntries } from "../../SessionContextMenuItems";
 import { Input } from "../../ui/input";
-import { toMenuEntries, type SubmenuOverride } from "./ShellMenuEntries";
+import { ForkSessionStatusGlyph } from "../command-bar-icons";
+import { ShellMenuHeader, ShellMenuScope, toMenuEntries, type SubmenuOverride } from "./ShellMenuEntries";
 
 const ARCHIVE_UNDO_DURATION_MS = 8_000;
 
@@ -103,7 +106,19 @@ export function ForkSessionMenuItems({
 	session,
 	...options
 }: ForkSessionMenuOptions & { session: WorkspaceSession }) {
-	return <MenuEntries entries={useForkSessionMenuEntries(session, options)} />;
+	const entries = useForkSessionMenuEntries(session, options);
+	const ts = sessionTimestamp(session);
+	const age = ts ? formatTimeTerse(ts) : undefined;
+	return (
+		<ShellMenuScope>
+			<ShellMenuHeader
+				icon={<ForkSessionStatusGlyph session={session} />}
+				title={session.title || session.id}
+				meta={age}
+			/>
+			<MenuEntries entries={entries} />
+		</ShellMenuScope>
+	);
 }
 
 export function useConfirmedSessionArchive() {

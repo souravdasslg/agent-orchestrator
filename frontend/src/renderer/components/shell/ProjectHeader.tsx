@@ -183,6 +183,11 @@ export function ProjectHeader({
 
 	const projectMenuProps = useMemo<ProjectMenuProps>(
 		() => ({
+			header: {
+				name: projectName,
+				runningCount: counts?.running,
+				needsYouCount: counts?.needsYou,
+			},
 			pinned,
 			archivedCount,
 			canCrew,
@@ -203,12 +208,15 @@ export function ProjectHeader({
 			archivedCount,
 			canCrew,
 			copyToClipboard,
+			counts?.needsYou,
+			counts?.running,
 			guest,
 			handleLeadAction,
 			handleNewSession,
 			navigate,
 			pinned,
 			projectId,
+			projectName,
 			selectTab,
 			setProjectPinned,
 			shell?.removeProject,
