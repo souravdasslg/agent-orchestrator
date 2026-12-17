@@ -55,6 +55,85 @@ test.describe("fork shell route landings", () => {
 		}
 	});
 
+	test("navigates from sidebar and strip entries to their exact destinations", async ({ page }) => {
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			expandProject: true,
+			workers: [
+				{ id: "ao-demo-work", title: "Fix login redirect", status: "working", activity: "active" },
+				{ id: "ao-demo-ask", title: "Confirm retry limit", status: "needs_input", activity: "waiting_input" },
+			],
+		});
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+			localStorage.setItem("ao.sidebar.expanded-projects", JSON.stringify({ "ao-demo": true }));
+		});
+		await page.route("**/api/v1/projects/ao-demo", (route) =>
+			route.fulfill({
+				json: {
+					status: "ok",
+					project: { id: "ao-demo", name: "ao-demo", path: "/repos/ao-demo", kind: "single_repo", defaultBranch: "main", config: {} },
+				},
+			}),
+		);
+
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
+
+		// Needs you row -> Needs you page, and row lights.
+		await page.getByTestId("shell-menu-needs").click();
+		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("shell-menu-needs")).toHaveAttribute("data-active", "true");
+
+		// Pull requests row -> Pull requests page, and row lights.
+		await page.getByTestId("shell-menu-prs").click();
+		await expect(page).toHaveURL(/#\/pull-requests$/);
+		await expect(page.getByTestId("shell-menu-prs")).toHaveAttribute("data-active", "true");
+
+		// Search results page lights the Search row.
+		await page.goto("/#/search?q=login");
+		await expect(page.getByTestId("shell-menu-search")).toHaveAttribute("data-active", "true");
+
+		// Project row -> Board tab by default.
+		await page.locator('[data-project-open="ao-demo"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+		await expect(page.locator('[data-project-open="ao-demo"]')).toHaveAttribute("data-active", "true");
+
+		// Session row -> Session page (session row lights, project row does not).
+		await page.locator('[data-session-row="ao-demo-work"] button').first().click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
+		await expect(page.locator('[data-session-row="ao-demo-work"] button').first()).toHaveAttribute("data-active", "true");
+		await expect(page.locator('[data-project-open="ao-demo"]')).not.toHaveAttribute("data-active", "true");
+
+		// Crew session row -> Crew session room.
+		await page.locator('[data-crew-job-open="job-1"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=job-1$/);
+		await expect(page.getByTestId("crew-room")).toBeVisible();
+
+		// Crew member row -> Crew session page with that member selected.
+		await page.locator('[data-crew-member-row="job-1:captain"] button').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=job-1&member=captain$/);
+		await expect(page.getByTestId("crew-room")).toHaveAttribute("data-selected-member", "captain");
+		await expect(page.locator('[data-crew-member-row="job-1:captain"]')).toHaveAttribute("data-active", "true");
+
+		// Quick sessions Archive -> Archive filtered to Quick sessions.
+		await page.getByTestId("shell-quick-archive").click();
+		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
+		await expect(page.getByText("Filtered to Quick sessions")).toBeVisible();
+
+		// Project menu Archive -> Archive filtered to ao-demo.
+		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
+		await page.getByRole("menuitem", { name: /^Archive/ }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+		await expect(page.getByText("Filtered to ao-demo")).toBeVisible();
+
+		// Strip Needs you count -> Needs you page.
+		await page.getByTestId("shell-strip-needs-you").click();
+		await expect(page).toHaveURL(/#\/needs-you$/);
+	});
+
 	test("keeps upstream redirects and project settings modal shim when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
