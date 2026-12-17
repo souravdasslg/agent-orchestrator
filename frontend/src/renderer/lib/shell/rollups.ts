@@ -31,6 +31,7 @@ export interface RunningItem {
 	title: string;
 	projectId: string;
 	projectName: string;
+	provider?: string;
 	sessionId?: string;
 	hostId?: string;
 	jobId?: string;
@@ -115,6 +116,7 @@ export function buildRunningList(
 				title: session.title || session.id,
 				projectId: workspace.id,
 				projectName: workspace.name,
+				provider: session.provider,
 				sessionId: session.id,
 				hostId: session.hostId,
 				timestamp: ts,
