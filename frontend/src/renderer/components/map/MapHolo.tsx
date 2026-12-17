@@ -188,15 +188,15 @@ export function MapHolo({ overview, selectedGroupId, onSelectGroup, onFlatten }:
 				legend={
 					<>
 						<span className="lg">
-							<i style={{ background: "var(--map-text-canvas-secondary)" }} />
+							<i className="map-lg-imports" />
 							{t("map.overview.legendImports")}
 						</span>
 						<span className="lg">
-							<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-entry) 0 4px, transparent 4px 7px)" }} />
+							<i className="map-lg-http" />
 							{t("map.overview.legendHttp")}
 						</span>
 						<span className="lg">
-							<i style={{ background: "var(--map-upward)" }} />
+							<i className="map-lg-upward" />
 							{t("map.overview.legendUpward")}
 						</span>
 					</>

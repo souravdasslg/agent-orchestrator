@@ -1,5 +1,5 @@
 // Fork addition (Map): 2D architectural overview canvas matching map-overview.html.
-import { useMemo } from "react";
+import { type CSSProperties, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "../app-icons";
 import type { CodemapOverview } from "../../lib/map/map-client";
@@ -23,6 +23,10 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 	const outside = overview.outside ?? [];
 
 	const activeGroupId = selectedGroupId ?? selectDefaultGroup(groups);
+	const activeLayerId = useMemo(
+		() => groups.find((g) => g.id === activeGroupId)?.layer ?? null,
+		[activeGroupId, groups],
+	);
 
 	const connectedIds = useMemo(() => {
 		const set = new Set<string>();
@@ -57,15 +61,15 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 				legend={
 					<>
 						<span className="lg">
-							<i style={{ background: "var(--map-text-canvas-secondary)" }} />
+							<i className="map-lg-imports" />
 							{t("map.overview.legendImports")}
 						</span>
 						<span className="lg">
-							<i style={{ background: "repeating-linear-gradient(90deg, var(--map-layer-entry) 0 4px, transparent 4px 7px)" }} />
+							<i className="map-lg-http" />
 							{t("map.overview.legendHttp")}
 						</span>
 						<span className="lg">
-							<i style={{ background: "var(--map-upward)" }} />
+							<i className="map-lg-upward" />
 							{t("map.overview.legendUpward")}
 						</span>
 					</>
@@ -82,7 +86,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 			overlay={overlayChrome}
 		>
 			{/* Layer bands */}
-			<MapLayerBands bands={layout.bands} showSubtitles />
+			<MapLayerBands bands={layout.bands} showSubtitles selectedLayerId={activeLayerId} />
 
 			{/* Rollup edges + count badges */}
 			<svg
@@ -92,59 +96,83 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 				viewBox={`0 0 ${layout.canvasWidth} ${layout.canvasHeight}`}
 				aria-hidden="true"
 			>
-				{layout.edges.map((e, idx) => (
-					<g key={`${e.rollup.fromId}-${e.rollup.toId}-${e.rollup.kind}-${idx}`}>
-						<path
-							d={e.d}
-							fill="none"
-							stroke={e.color}
-							strokeWidth={e.strokeWidth}
-							strokeDasharray={e.dashed ? "5 4" : undefined}
-							strokeOpacity={e.highlighted ? 0.95 : 0.16}
-						/>
-						{e.highlighted && !e.dashed ? (
-							<g>
-								<rect
-									x={e.badgeX - 15}
-									y={e.badgeY - 9}
-									width={30}
-									height={18}
-									rx={5}
-									fill="var(--map-bg-canvas)"
-									stroke={e.color}
-									strokeOpacity={0.7}
-								/>
-								<text
-									x={e.badgeX}
-									y={e.badgeY + 4}
-									textAnchor="middle"
-									fontSize="10.5"
-									fontWeight="600"
-									fill={e.rollup.upward ? "var(--map-upward)" : "var(--map-text-canvas-primary)"}
-								>
-									{e.rollup.count}
-								</text>
-							</g>
-						) : null}
-						{e.dashed ? (
-							<g>
-								<rect
-									x={e.badgeX + 14}
-									y={Math.max(46, e.badgeY - 9)}
-									width={112}
-									height={18}
-									rx={5}
-									fill="var(--map-bg-canvas)"
-									stroke="var(--map-layer-entry)"
-									strokeOpacity={0.5}
-								/>
-								<text x={e.badgeX + 70} y={Math.max(59, e.badgeY + 4)} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--map-text-canvas-secondary)">
-									{t("map.overview.httpRoutes", { count: e.rollup.count })}
-								</text>
-							</g>
-						) : null}
-					</g>
-				))}
+				<defs>
+					<filter id="map-bridge-glow">
+						<feGaussianBlur stdDeviation="2.2" />
+						<feMerge>
+							<feMergeNode />
+							<feMergeNode in="SourceGraphic" />
+						</feMerge>
+					</filter>
+				</defs>
+				{layout.edges.map((e, idx) => {
+					const edgeKindClass = e.rollup.upward
+						? "map-edge-up"
+						: e.dashed
+							? "map-edge-http"
+							: e.highlighted
+								? "map-edge-sel"
+								: "map-edge-bg";
+					const badgeClass = e.rollup.upward
+						? "map-edge-badge map-edge-badge-up"
+						: e.dashed
+							? "map-edge-badge map-edge-badge-http"
+							: "map-edge-badge map-edge-badge-sel";
+					return (
+						<g key={`${e.rollup.fromId}-${e.rollup.toId}-${e.rollup.kind}-${idx}`}>
+							<path
+								d={e.d}
+								className={`map-edge ${edgeKindClass}`}
+								fill="none"
+								stroke={e.color}
+								strokeWidth={e.strokeWidth}
+								strokeDasharray={e.dashed ? "5 4" : undefined}
+								strokeOpacity={e.highlighted ? 0.95 : 0.16}
+							/>
+							{e.highlighted && !e.dashed ? (
+								<g className={badgeClass}>
+									<rect
+										x={e.badgeX - 15}
+										y={e.badgeY - 9}
+										width={30}
+										height={18}
+										rx={5}
+										fill="var(--map-bg-canvas)"
+										stroke={e.color}
+										strokeOpacity={0.7}
+									/>
+									<text
+										x={e.badgeX}
+										y={e.badgeY + 4}
+										textAnchor="middle"
+										fontSize="10.5"
+										fontWeight="600"
+										fill={e.rollup.upward ? "var(--map-upward)" : "var(--map-text-canvas-primary)"}
+									>
+										{e.rollup.count}
+									</text>
+								</g>
+							) : null}
+							{e.dashed ? (
+								<g className={badgeClass}>
+									<rect
+										x={e.badgeX + 14}
+										y={Math.max(46, e.badgeY - 9)}
+										width={112}
+										height={18}
+										rx={5}
+										fill="var(--map-bg-canvas)"
+										stroke="var(--map-layer-entry)"
+										strokeOpacity={0.5}
+									/>
+									<text x={e.badgeX + 70} y={Math.max(59, e.badgeY + 4)} textAnchor="middle" fontSize="10.5" fontWeight="600" fill="var(--map-text-canvas-secondary)">
+										{t("map.overview.httpRoutes", { count: e.rollup.count })}
+									</text>
+								</g>
+							) : null}
+						</g>
+					);
+				})}
 
 				{/* Outside system dashed lines */}
 				{outside.map((out, idx) => {
@@ -173,7 +201,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 			{layout.blocks.map((b) => {
 				const isSelected = b.group.id === activeGroupId;
 				const isConnected = connectedIds.size === 0 || connectedIds.has(b.group.id);
-				const cls = `map-blk${isSelected ? " sel" : isConnected ? "" : " dim"}`;
+				const cls = `map-blk${isSelected ? " sel" : isConnected ? " rel" : " dim"}`;
 				return (
 					<button
 						key={b.group.id}
@@ -181,17 +209,16 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 						className={cls}
 						data-testid={`map-group-${b.group.id}`}
 						data-group-id={b.group.id}
-						style={{
-							left: b.left,
-							top: b.top,
-							width: b.width,
-							height: b.height,
-							color: b.color,
-							borderColor: isSelected ? b.color : `${b.color}66`,
-							background: isSelected
-								? `linear-gradient(${b.color}2e, ${b.color}2e), var(--map-bg-canvas)`
-								: `linear-gradient(${b.color}14, ${b.color}14), var(--map-bg-canvas)`,
-						}}
+						data-map-state={isSelected ? "selected" : isConnected ? "related" : "dim"}
+						style={
+							{
+								left: b.left,
+								top: b.top,
+								width: b.width,
+								height: b.height,
+								"--map-blk-color": b.color,
+							} as CSSProperties
+						}
 						onClick={() => onSelectGroup(b.group.id)}
 						onDoubleClick={() => onOpenGroup(b.group.id)}
 					>
