@@ -1,0 +1,450 @@
+/* Fork addition (Crew). Bridge styles for New session (crew start) and Crew
+ * session (plan approval dock, member chat bar, working indicator, Details Crew
+ * panel). Scoped under html[data-bhq] with safe fallbacks. */
+
+.bhq-new-session-bar {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	display: flex;
+	align-items: center;
+	padding: 20px 28px 0;
+}
+
+.bhq-new-session-project-label {
+	margin-right: 4px;
+}
+
+.bhq-new-session-project-label,
+.bhq-who-works-label {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+	white-space: nowrap;
+}
+
+.bhq-who-works {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	flex: none;
+}
+
+.bhq-who-works-track {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	border-radius: var(--radius-control, 6px);
+}
+
+.bhq-who-works-option {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: var(--radius-xs, 4px);
+	background: transparent;
+	color: var(--bhq-muted, var(--muted-foreground));
+	font-size: var(--font-size-base, 13px);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.bhq-who-works-option:hover:not(:disabled) {
+	background: var(--bhq-hover, var(--color-interactive-hover));
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-who-works-option:active:not(:disabled) {
+	background: var(--bhq-active, var(--color-interactive-active));
+}
+
+.bhq-who-works-option:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, 0 0 0 2px var(--ring));
+}
+
+.bhq-who-works-option[data-active="true"] {
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 18%, transparent);
+	color: var(--bhq-fg, var(--foreground));
+	box-shadow: inset 0 -1px 0 var(--bhq-accent, var(--primary));
+}
+
+.bhq-who-works-option[data-active="true"] svg {
+	color: var(--bhq-accent, var(--primary));
+}
+
+html[data-bhq] .bhq-who-works-track,
+html[data-bhq] .bhq-who-works-option[data-active="true"],
+html[data-bhq] .bhq-crew-editing-bar,
+html[data-bhq] .bhq-crew-branch-plate {
+	--bhq-cut: var(--bhq-cut-control);
+	border-radius: 0;
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+html[data-bhq] .bhq-who-works-option[data-active="true"] {
+	--bhq-cut: var(--bhq-cut-menu);
+}
+
+/* ── Crew start face strip under Bridge ── */
+
+.bhq-crew-start-readout {
+	margin: 0 0 14px;
+	text-align: center;
+}
+
+html[data-bhq] .bhq-crew-tile {
+	opacity: 1;
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] .bhq-crew-tile:hover {
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] .bhq-crew-tile:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="lead"] {
+	color: var(--bhq-fg2);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="on"] {
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="dim"] .bhq-crew-tile-ring {
+	background: transparent;
+	box-shadow: 0 0 0 1px var(--bhq-line);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="lead"] .bhq-crew-tile-ring {
+	background: transparent;
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--bhq-accent) 40%, transparent);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="on"] .bhq-crew-tile-ring {
+	background: color-mix(in srgb, var(--bhq-accent) 12%, transparent);
+	box-shadow:
+		0 0 0 2px var(--bhq-accent),
+		0 0 18px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+}
+
+html[data-bhq] .bhq-crew-tile[data-crew-strip-state="on"] .bhq-crew-tile-role {
+	color: var(--bhq-accent-text);
+}
+
+html[data-bhq] .bhq-crew-tile-add-ring {
+	border: 1px dashed var(--faint-line);
+	box-shadow: none;
+	color: var(--bhq-faint);
+}
+
+/* ── Crew plan approval dock ── */
+
+.bhq-plan-dock-wrap {
+	margin-bottom: 12px;
+}
+
+.bhq-plan-dock-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px 20px;
+}
+
+.bhq-plan-dock-head {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-fg2, var(--muted-foreground));
+}
+
+.bhq-plan-dock-title {
+	margin: 0;
+	font-size: var(--font-size-heading-sm, 18px);
+	font-weight: 300;
+	line-height: 1.15;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-plan-steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+}
+
+.bhq-plan-step {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 34px;
+	padding: 4px 0;
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-plan-step + .bhq-plan-step {
+	border-top: 1px solid var(--bhq-line, var(--border));
+}
+
+.bhq-plan-step[data-standby="true"] {
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-plan-step-num {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+	width: 18px;
+	flex: none;
+}
+
+.bhq-plan-step-owner {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-faint, var(--color-text-passive));
+	flex: none;
+	white-space: nowrap;
+}
+
+.bhq-plan-dock-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding-top: 4px;
+}
+
+.bhq-plan-dock-note {
+	flex: 1;
+	min-width: 180px;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: var(--font-size-sm, 12px);
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+/* ── Crew session member chat bar & live working status ── */
+
+.bhq-crew-member-bar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 8px 20px 8px 28px;
+	border-bottom: 1px solid var(--bhq-line, var(--border));
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 6%, var(--bhq-bg-main, var(--background)));
+}
+
+.bhq-crew-working {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	margin: 0 0 8px 2px;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-accent-text, var(--color-status-working));
+}
+
+.bhq-crew-working-note {
+	color: var(--bhq-fg2, var(--muted-foreground));
+}
+
+/* ── Crew Details panel ── */
+
+.bhq-crew-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 10px 18px 16px;
+}
+
+.bhq-crew-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 6px;
+	font-size: var(--font-size-base, 13px);
+	font-weight: 600;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-crew-section-count {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-muted, var(--muted-foreground));
+	margin-left: 6px;
+}
+
+.bhq-crew-tab-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: var(--radius-xs, 4px);
+	background: transparent;
+	font-size: var(--font-size-sm, 12px);
+	font-weight: 500;
+	color: var(--bhq-muted, var(--muted-foreground));
+	transition: color 120ms ease, background-color 120ms ease;
+}
+
+.bhq-crew-tab-link:hover {
+	color: var(--bhq-fg, var(--foreground));
+	background: var(--bhq-hover, var(--color-interactive-hover));
+}
+
+.bhq-crew-tab-link:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, 0 0 0 2px var(--ring));
+}
+
+.bhq-crew-member-row {
+	position: relative;
+	display: flex;
+	width: 100%;
+	min-height: 46px;
+	align-items: center;
+	gap: 11px;
+	padding: 6px 6px;
+	border: 0;
+	border-radius: var(--radius-xs, 4px);
+	background: transparent;
+	text-align: left;
+	transition: background-color 120ms ease;
+}
+
+.bhq-crew-member-row:hover {
+	background: var(--bhq-hover, var(--color-interactive-hover));
+}
+
+.bhq-crew-member-row:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, 0 0 0 2px var(--ring));
+}
+
+.bhq-crew-member-row[data-selected="true"] {
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 12%, transparent);
+}
+
+.bhq-crew-member-row[data-selected="true"]::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 8px;
+	bottom: 8px;
+	width: 2px;
+	background: var(--bhq-accent, var(--primary));
+	box-shadow: 0 0 10px var(--bhq-accent, var(--primary));
+}
+
+.bhq-crew-member-sub {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	font-size: var(--font-size-sm, 12px);
+	line-height: 1.3;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-crew-member-row[data-crew-editing="true"] .bhq-crew-member-sub {
+	color: var(--bhq-accent-text, var(--color-status-working));
+}
+
+.bhq-crew-editing-bar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 6px 12px;
+	border-radius: var(--radius-control, 6px);
+	font-size: var(--font-size-base, 13px);
+}
+
+.bhq-crew-editing-bar[data-active="true"] {
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 9%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent, var(--primary)) 30%, transparent);
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-crew-editing-bar[data-active="false"] {
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-crew-task-tally {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-crew-task-tally strong {
+	font-weight: 500;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-crew-task-group-head {
+	margin: 8px 0 2px;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-crew-task-group-head[data-group="in_progress"] {
+	color: var(--bhq-accent-text, var(--color-status-working));
+}
+
+.bhq-crew-branch-plate {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 34px;
+	padding: 0 11px;
+	border-radius: var(--radius-control, 6px);
+	background: var(--bhq-code, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-sm, 12px);
+	font-weight: 500;
+	color: var(--bhq-fg, var(--foreground));
+}

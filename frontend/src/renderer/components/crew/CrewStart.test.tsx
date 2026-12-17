@@ -4,44 +4,67 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComposerMention } from "../../lib/cloud-mentions";
 import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake } from "../../lib/crew/crew-fake";
+import { STANDALONE_WORKSPACE_ID } from "../../types/workspace";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
-import { useCrewStart, type CrewStart } from "./CrewStart";
+import { CrewWhoWorksSwitch, useCrewStart, type CrewStart } from "./CrewStart";
+import { NewSessionHeader } from "./NewSessionHeader";
 
-const navigate = vi.fn();
-let workspaces: Array<Record<string, unknown>> = [];
+const hoisted = vi.hoisted(() => ({
+	navigate: vi.fn(),
+	routerBack: vi.fn(),
+	routerNavigate: vi.fn(),
+	canGoBack: false,
+	shellFlag: false,
+	workspaces: [] as Array<Record<string, unknown>>,
+}));
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
-vi.mock("../../hooks/useWorkspaceQuery", () => ({ workspaceQueryOptions: { queryKey: ["workspaces"], queryFn: () => Promise.resolve(workspaces) } }));
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => hoisted.navigate,
+	useRouter: () => ({
+		history: { canGoBack: () => hoisted.canGoBack, back: hoisted.routerBack },
+		navigate: hoisted.routerNavigate,
+		state: { location: { pathname: "/new" } },
+	}),
+}));
+vi.mock("../../hooks/useWorkspaceQuery", () => ({
+	workspaceQueryOptions: { queryKey: ["workspaces"], queryFn: () => Promise.resolve(hoisted.workspaces) },
+	useWorkspaceQuery: () => ({ data: hoisted.workspaces }),
+	useRemoteWorkspaces: () => ({ data: [] }),
+}));
 vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
+vi.mock("../../lib/shell/shell-flag", () => ({ shellEnabled: () => hoisted.shellFlag }));
 
 const PROJECT = "notes";
 const FIGMA = "Dark mode for the editor. Design: https://www.figma.com/design/EXAMPLE/editor?node-id=4-21";
 
 /** The start screen's slots, as NewChatPage fills them. */
 function Slots({
+	projectId = PROJECT,
 	report,
 	composerRef,
 	expose,
 }: {
+	projectId?: string;
 	report?: boolean;
 	composerRef: { current: ChatComposerHandle | null };
 	expose: (start: CrewStart | null) => void;
 }) {
-	const start = useCrewStart({ projectId: PROJECT, report, composerRef });
+	const start = useCrewStart({ projectId, report, composerRef });
 	expose(start);
-	if (!start?.chip) return <p data-testid="no-crew" />;
+	if (!start?.chip && !start?.notice) return <p data-testid="no-crew" />;
 	return (
 		<div>
 			{start.heading ? <h1 data-testid="crew-start-heading">{start.heading}</h1> : null}
 			{start.strip}
 			{start.chip}
+			{start.notice}
 			{start.hint}
 		</div>
 	);
 }
 
 /** The preview's fake runs jobs; withoutJobs is an engine like the daemon's today. */
-function renderStart(report?: boolean, withoutJobs = false) {
+function renderStart(report?: boolean, withoutJobs = false, projectId = PROJECT) {
 	const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
 	let current: CrewStart | null = null;
 	let draftText = "";
@@ -62,7 +85,7 @@ function renderStart(report?: boolean, withoutJobs = false) {
 	render(
 		<QueryClientProvider client={client}>
 			<CrewClientContext.Provider value={withoutJobs ? { ...fake, jobs: undefined } : fake}>
-				<Slots report={report} composerRef={composerRef} expose={(start) => { current = start; }} />
+				<Slots projectId={projectId} report={report} composerRef={composerRef} expose={(start) => { current = start; }} />
 			</CrewClientContext.Provider>
 		</QueryClientProvider>,
 	);
@@ -80,9 +103,13 @@ function type(start: () => CrewStart | null, text: string) {
 
 describe("the start screen's Crew strip and @crew", () => {
 	beforeEach(() => {
-		navigate.mockClear();
+		hoisted.navigate.mockClear();
+		hoisted.routerBack.mockClear();
+		hoisted.routerNavigate.mockClear();
+		hoisted.canGoBack = false;
+		hoisted.shellFlag = false;
 		localStorage.removeItem("ao.crew.sendTo");
-		workspaces = [{ id: PROJECT, name: "Notes", kind: "local" }];
+		hoisted.workspaces = [{ id: PROJECT, name: "Notes", kind: "local" }];
 	});
 
 	it("renders the crew heading, strip, and hint; keeps Captain and PM always lit; tapping tags and untags members", async () => {
@@ -114,7 +141,7 @@ describe("the start screen's Crew strip and @crew", () => {
 
 		// Add button opens the Crew page.
 		fireEvent.click(document.querySelector('[data-crew-strip-add="true"]')!);
-		expect(navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/crew/manage", params: { projectId: PROJECT } });
+		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/crew/manage", params: { projectId: PROJECT } });
 	});
 
 	it("lights rings on typed @mentions and callWhen hints, and lists crew first in @ suggestions with already in", async () => {
@@ -150,7 +177,7 @@ describe("the start screen's Crew strip and @crew", () => {
 		const [job] = await fake.listJobs(PROJECT);
 		expect(job.title).toBe("Dark mode for the editor");
 		expect(job.seats.some((s) => s.memberId === "qa")).toBe(true);
-		expect(navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/crew", params: { projectId: PROJECT }, search: { job: job.id } });
+		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/projects/$projectId/crew", params: { projectId: PROJECT }, search: { job: job.id } });
 	});
 
 	it("has the composer hold files, which can't go to the crew yet", async () => {
@@ -174,7 +201,7 @@ describe("the start screen's Crew strip and @crew", () => {
 	});
 
 	it("offers no chip and keeps the page's own send where the project can't have a crew", async () => {
-		workspaces = [{ id: PROJECT, name: "Notes", kind: "local", shared: true }];
+		hoisted.workspaces = [{ id: PROJECT, name: "Notes", kind: "local", shared: true }];
 		const { start } = renderStart();
 		expect(await screen.findByTestId("no-crew")).toBeTruthy();
 		expect(start()?.send).toBeUndefined();
@@ -190,5 +217,135 @@ describe("the start screen's Crew strip and @crew", () => {
 		const { start } = renderStart(true);
 		expect(await screen.findByTestId("no-crew")).toBeTruthy();
 		expect(start()).toBeNull();
+	});
+
+	it("renders the visible Who works switch, readout, and session-scoped descriptions when shell is enabled", async () => {
+		hoisted.shellFlag = true;
+		const { start } = renderStart();
+		const whoWorks = await screen.findByTestId("crew-who-works");
+		await waitFor(() => expect(whoWorks.dataset.crewAvailable).toBe("true"));
+		expect(whoWorks.dataset.crewSendTo).toBe("crew");
+		expect(start()?.chip).toBeNull();
+		expect(screen.getByTestId("crew-start-readout").textContent).toBe("captain plans first · nothing is built before your yes");
+		expect(screen.getByTestId("crew-who-works-crew").getAttribute("aria-pressed")).toBe("true");
+		expect(screen.getByTestId("crew-who-works-agent").getAttribute("aria-pressed")).toBe("false");
+
+		// Captain's @ suggestion uses session vocabulary rather than "job".
+		const suggestions = start()?.mentions?.customSuggestions?.("") ?? [];
+		const captain = suggestions.find((s) => s.label === "Captain");
+		expect(captain?.detail).toBe("Plans every session and asks for your yes");
+
+		// Switching to One agent updates heading to "New session" and hides the crew strip.
+		fireEvent.click(screen.getByTestId("crew-who-works-agent"));
+		expect(whoWorks.dataset.crewSendTo).toBe("agent");
+		expect(screen.getByTestId("crew-start-heading").textContent).toBe("New session");
+		expect(screen.queryByTestId("crew-start-strip")).toBeNull();
+		expect(start()?.send).toBeUndefined();
+
+		// Switching back to Crew restores strip and crew send.
+		fireEvent.click(screen.getByTestId("crew-who-works-crew"));
+		expect(whoWorks.dataset.crewSendTo).toBe("crew");
+		expect(screen.getByTestId("crew-start-strip")).toBeTruthy();
+		expect(start()?.send).toBeDefined();
+	});
+
+	it("shows One agent only in Who works for Quick sessions and non-crew projects when shell is enabled", async () => {
+		hoisted.shellFlag = true;
+		const { start } = renderStart(false, false, STANDALONE_WORKSPACE_ID);
+		const whoWorks = await screen.findByTestId("crew-who-works");
+		expect(whoWorks.dataset.crewAvailable).toBe("false");
+		expect(whoWorks.dataset.crewSendTo).toBe("agent");
+		expect(screen.getByTestId("crew-start-heading").textContent).toBe("New quick session");
+		expect(screen.getByTestId("crew-who-works-agent")).toBeTruthy();
+		expect(screen.queryByTestId("crew-who-works-crew")).toBeNull();
+		expect(start()?.send).toBeUndefined();
+	});
+
+	it("renders NewSessionHeader breadcrumbs for project and quick sessions and falls back Home on Esc with no history", () => {
+		hoisted.shellFlag = true;
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { rerender } = render(
+			<QueryClientProvider client={qc}>
+				<NewSessionHeader projectId={PROJECT} />
+			</QueryClientProvider>,
+		);
+		expect(screen.getByTestId("session-crumb-parent").textContent).toBe("Notes");
+		expect(screen.getByTestId("session-crumb-current").textContent).toBe("New session");
+		fireEvent.click(screen.getByTestId("session-crumb-parent"));
+		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/projects/$projectId", params: { projectId: PROJECT } });
+
+		// Esc with no router history navigates Home.
+		hoisted.canGoBack = false;
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(hoisted.routerNavigate).toHaveBeenCalledWith({ to: "/" });
+
+		// Quick session shows Quick sessions > New quick session.
+		rerender(
+			<QueryClientProvider client={qc}>
+				<NewSessionHeader projectId={STANDALONE_WORKSPACE_ID} />
+			</QueryClientProvider>,
+		);
+		expect(screen.getByTestId("session-crumb-parent").textContent).toBe("Quick sessions");
+		expect(screen.getByTestId("session-crumb-current").textContent).toBe("New quick session");
+		fireEvent.click(screen.getByTestId("session-crumb-parent"));
+		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/" });
+	});
+
+	it("toggles CrewWhoWorksSwitch directly between One agent and Crew", () => {
+		const onChoose = vi.fn();
+		render(<CrewWhoWorksSwitch crewAvailable sendTo="crew" onChoose={onChoose} />);
+		fireEvent.click(screen.getByTestId("crew-who-works-agent"));
+		expect(onChoose).toHaveBeenCalledWith("agent");
+	});
+
+	it("NewSessionHeader yields Escape when pending, when history exists, or when an overlay closes on Esc, and hides for report", () => {
+		hoisted.shellFlag = true;
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const { rerender } = render(
+			<QueryClientProvider client={qc}>
+				<NewSessionHeader projectId={PROJECT} pending />
+			</QueryClientProvider>,
+		);
+
+		// Pending launch absorbs Escape.
+		hoisted.canGoBack = false;
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(hoisted.routerNavigate).not.toHaveBeenCalled();
+
+		// History available defers to NewChatPage's history back.
+		rerender(
+			<QueryClientProvider client={qc}>
+				<NewSessionHeader projectId={PROJECT} pending={false} />
+			</QueryClientProvider>,
+		);
+		hoisted.canGoBack = true;
+		fireEvent.keyDown(window, { key: "Escape" });
+		expect(hoisted.routerNavigate).not.toHaveBeenCalled();
+
+		// Open overlay snapped during capture absorbs Escape even if dismissed before bubble.
+		hoisted.canGoBack = false;
+		const menu = document.createElement("div");
+		menu.setAttribute("data-slot", "dropdown-menu-content");
+		menu.setAttribute("data-state", "open");
+		document.body.appendChild(menu);
+		const dismissOnCapture = () => {
+			menu.setAttribute("data-state", "closed");
+		};
+		document.addEventListener("keydown", dismissOnCapture, true);
+		try {
+			fireEvent.keyDown(document.body, { key: "Escape" });
+		} finally {
+			document.removeEventListener("keydown", dismissOnCapture, true);
+			menu.remove();
+		}
+		expect(hoisted.routerNavigate).not.toHaveBeenCalled();
+
+		// Report mode renders no header.
+		rerender(
+			<QueryClientProvider client={qc}>
+				<NewSessionHeader projectId={PROJECT} report />
+			</QueryClientProvider>,
+		);
+		expect(screen.queryByTestId("new-session-header")).toBeNull();
 	});
 });

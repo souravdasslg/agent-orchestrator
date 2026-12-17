@@ -14,10 +14,13 @@ import type { ComposerMention } from "../../lib/cloud-mentions";
 import { mentionsIn } from "../../lib/crew/crew-match";
 import { readCrewPref, writeCrewPref } from "../../lib/crew/crew-prefs";
 import { whenCrew } from "../../lib/crew/crew-scope";
+import { writeLastProjectTab } from "../../lib/shell/project-tabs";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
-import { Bot } from "@/components/app-icons";
+import { Bot, Users } from "@/components/app-icons";
 import type { CrewMember } from "../../types/crew";
 import type { WorkspaceSummary } from "../../types/workspace";
+import { isQuickSessionWorkspace } from "../shell/SessionCrumb";
 import type { ChatComposerHandle, ComposerMentionSource } from "../chat/ChatComposer";
 import { CHAT_MENU_CLASS, TRIGGER_CLASS } from "../chat/TurnSettingsBar";
 import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuLabel, OptionMenuTrigger } from "../ui/option-menu";
@@ -29,6 +32,7 @@ import {
 	joiningMemberIds,
 	toggleMemberMentionInText,
 } from "./CrewStartStrip";
+import "./crew-session.css";
 
 type SendTo = "crew" | "agent";
 
@@ -94,6 +98,7 @@ function useCrewStartLive({
 }): CrewStart | null {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	const shellOn = shellEnabled();
 	const possible = !report && !hostId;
 	const enabled = useCrewJobsAvailable(projectId, possible) === true && possible;
 	const members = useCrewMembers(projectId, enabled).data ?? [];
@@ -127,8 +132,9 @@ function useCrewStartLive({
 	}, [composerRef, members, typed]);
 
 	const handleOpenCrewPage = useCallback(() => {
+		if (shellOn) writeLastProjectTab(projectId, "crew");
 		void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId } });
-	}, [navigate, projectId]);
+	}, [navigate, projectId, shellOn]);
 
 	const mentionSource = useMemo<ComposerMentionSource | undefined>(() => {
 		if (!crew) return undefined;
@@ -143,22 +149,29 @@ function useCrewStartLive({
 				return crewStartMentionSuggestions(members, joining, query, {
 					section: t("crew.panel.title", "Crew"),
 					alreadyIn: t("crew.start.alreadyIn", "already in"),
+					...(shellOn ? { captainDescription: t("crew.start.captainDescription") } : {}),
 				});
 			},
 		};
-	}, [crew, members, t, typed]);
+	}, [crew, members, shellOn, t, typed]);
 
-	if (!possible) return null;
+	if (report) return null;
+	if (!possible && !shellOn) return null;
 	const choose = (next: SendTo) => {
 		setSendTo(next);
 		writeCrewPref(SEND_TO_KEY, next);
 	};
 
+	const quickSession = isQuickSessionWorkspace(projectId);
 	const heading = crew
 		? projectName
 			? t("crew.start.heading", { project: projectName, defaultValue: "What should the crew build in {{project}}?" })
 			: t("crew.start.headingUnnamed", "What should the crew build?")
-		: undefined;
+		: shellOn
+			? quickSession
+				? t("crew.start.newQuickSessionTitle")
+				: t("crew.start.newSessionTitle")
+			: undefined;
 
 	return {
 		heading,
@@ -166,6 +179,7 @@ function useCrewStartLive({
 			<CrewStartStripSlot
 				members={members}
 				typed={typed}
+				readout={shellOn ? t("crew.start.readout") : undefined}
 				onToggleMember={handleToggleMember}
 				onOpenMentionMenu={handleOpenMentionMenu}
 				onOpenCrewPage={handleOpenCrewPage}
@@ -182,8 +196,10 @@ function useCrewStartLive({
 				)}
 			</p>
 		) : null,
-		chip: ready ? <CrewSendToChip members={members} sendTo={sendTo} onChoose={choose} /> : null,
-		notice: null,
+		chip: !shellOn && ready ? <CrewSendToChip members={members} sendTo={sendTo} onChoose={choose} /> : null,
+		notice: shellOn ? (
+			<CrewWhoWorksSwitch crewAvailable={ready} sendTo={ready ? sendTo : "agent"} onChoose={choose} />
+		) : null,
 		mentions: mentionSource,
 		onInput: typed.set,
 		send: crew
@@ -205,12 +221,14 @@ function useCrewStartLive({
 function CrewStartStripSlot({
 	members,
 	typed,
+	readout,
 	onToggleMember,
 	onOpenMentionMenu,
 	onOpenCrewPage,
 }: {
 	members: readonly CrewMember[];
 	typed: TypedText;
+	readout?: string;
 	onToggleMember: (member: CrewMember) => void;
 	onOpenMentionMenu: () => void;
 	onOpenCrewPage: () => void;
@@ -220,10 +238,63 @@ function CrewStartStripSlot({
 		<CrewStartStrip
 			members={members}
 			text={text}
+			readout={readout}
 			onToggleMember={onToggleMember}
 			onOpenMentionMenu={onOpenMentionMenu}
 			onOpenCrewPage={onOpenCrewPage}
 		/>
+	);
+}
+
+/** Visible "Who works: One agent | Crew" segmented switch rendered beside Project when the shell is enabled. */
+export function CrewWhoWorksSwitch({
+	crewAvailable,
+	sendTo,
+	onChoose,
+}: {
+	crewAvailable: boolean;
+	sendTo: SendTo;
+	onChoose: (next: SendTo) => void;
+}) {
+	const { t } = useTranslation();
+	const effectiveSendTo: SendTo = crewAvailable ? sendTo : "agent";
+	const crew = effectiveSendTo === "crew";
+
+	return (
+		<div
+			className="bhq-who-works"
+			data-testid="crew-who-works"
+			data-crew-send-to={effectiveSendTo}
+			data-crew-available={crewAvailable ? "true" : "false"}
+		>
+			<span className="bhq-who-works-label">{t("crew.start.whoWorks")}</span>
+			<div role="group" aria-label={t("crew.start.whoWorks")} className="bhq-who-works-track">
+				<button
+					type="button"
+					className="bhq-who-works-option"
+					data-testid="crew-who-works-agent"
+					data-active={!crew ? "true" : "false"}
+					aria-pressed={!crew}
+					onClick={() => onChoose("agent")}
+				>
+					<Bot className="size-icon-sm shrink-0" aria-hidden="true" />
+					<span>{t("crew.start.oneAgent")}</span>
+				</button>
+				{crewAvailable ? (
+					<button
+						type="button"
+						className="bhq-who-works-option"
+						data-testid="crew-who-works-crew"
+						data-active={crew ? "true" : "false"}
+						aria-pressed={crew}
+						onClick={() => onChoose("crew")}
+					>
+						<Users className="size-icon-sm shrink-0" aria-hidden="true" />
+						<span>{t("crew.room.chip")}</span>
+					</button>
+				) : null}
+			</div>
+		</div>
 	);
 }
 

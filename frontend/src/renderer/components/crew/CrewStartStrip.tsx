@@ -9,6 +9,7 @@ import type { CrewMember } from "../../types/crew";
 import type { Suggestion } from "../chat/composerSuggest";
 import { CrewFace } from "./CrewFace";
 import "./crew.css";
+import "./crew-session.css";
 
 const MAX_VISIBLE_IN_STRIP = 8;
 const VISIBLE_WITH_OVERFLOW = 7;
@@ -131,43 +132,60 @@ function removeMemberMentions(text: string, member: CrewMember): string {
 	return out.replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
 }
 
+const DEFAULT_CAPTAIN_JOB_DESCRIPTION = "Plans every job and asks for your yes";
+
 /** Builds the Crew section rows for the `@` menu (`polish-start-at.html`). */
 export function crewStartMentionSuggestions(
 	members: readonly CrewMember[],
 	joining: ReadonlySet<string>,
 	query: string,
-	labels: { section: string; alreadyIn: string },
+	labels: { section: string; alreadyIn: string; captainDescription?: string },
 ): Suggestion[] {
 	const needle = query.trim().toLowerCase();
 	const ordered = orderedStripMembers(members);
+	const describe = (member: CrewMember): string => {
+		if (
+			labels.captainDescription &&
+			member.role === "captain" &&
+			member.description.trim() === DEFAULT_CAPTAIN_JOB_DESCRIPTION
+		) {
+			return labels.captainDescription;
+		}
+		return member.description;
+	};
 	const matched = needle
 		? ordered.filter(
 				(m) =>
 					m.name.toLowerCase().includes(needle) ||
 					m.id.toLowerCase().includes(needle) ||
-					m.description.toLowerCase().includes(needle),
+					describe(m).toLowerCase().includes(needle),
 			)
 		: ordered;
-	return matched.map((member): Suggestion => ({
-		value: `person:${member.id}`,
-		label: member.name,
-		detail: member.description || undefined,
-		section: labels.section,
-		badge: joining.has(member.id) ? labels.alreadyIn : undefined,
-		crewLook: member.look,
-		mention: { kind: "person", id: member.id, name: member.name },
-	}));
+	return matched.map((member): Suggestion => {
+		const detail = describe(member);
+		return {
+			value: `person:${member.id}`,
+			label: member.name,
+			detail: detail || undefined,
+			section: labels.section,
+			badge: joining.has(member.id) ? labels.alreadyIn : undefined,
+			crewLook: member.look,
+			mention: { kind: "person", id: member.id, name: member.name },
+		};
+	});
 }
 
 export function CrewStartStrip({
 	members,
 	text,
+	readout,
 	onToggleMember,
 	onOpenMentionMenu,
 	onOpenCrewPage,
 }: {
 	members: readonly CrewMember[];
 	text: string;
+	readout?: string;
 	onToggleMember: (member: CrewMember) => void;
 	onOpenMentionMenu: () => void;
 	onOpenCrewPage: () => void;
@@ -179,82 +197,89 @@ export function CrewStartStrip({
 	const shown = overflow > 0 ? ordered.slice(0, VISIBLE_WITH_OVERFLOW) : ordered;
 
 	return (
-		<div
-			className="mb-[18px] flex flex-wrap items-start justify-center gap-[14px] transition-opacity duration-150 ease-out motion-reduce:transition-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:pointer-events-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:opacity-0"
-			data-testid="crew-start-strip"
-		>
-			{shown.map((member) => {
-				const lead = joining.leads.has(member.id);
-				const active = !lead && (joining.tagged.has(member.id) || joining.hinted.has(member.id));
-				const state = lead ? "lead" : active ? "on" : "dim";
-				const roleLabel = shortRoleForMember(member, t);
-				return (
-					<button
-						key={member.id}
-						type="button"
-						aria-pressed={lead ? true : active}
-						aria-disabled={lead ? true : undefined}
-						data-crew-strip-member={member.id}
-						data-crew-strip-state={state}
-						onClick={() => {
-							if (!lead) onToggleMember(member);
-						}}
-						className={cn(
-							"flex w-[72px] flex-col items-center gap-[6px] rounded-lg text-center text-xs font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
-							lead
-								? "cursor-default text-muted-foreground"
-								: active
-									? " text-foreground"
-									: " text-muted-foreground opacity-55 hover:opacity-85",
-						)}
-					>
-						<span
+		<div className="mb-[18px] flex flex-col items-center">
+			{readout ? (
+				<p className="bhq-crew-start-readout" data-bhq-readout="" data-testid="crew-start-readout">
+					{readout}
+				</p>
+			) : null}
+			<div
+				className="flex flex-wrap items-start justify-center gap-[14px] transition-opacity duration-150 ease-out motion-reduce:transition-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:pointer-events-none [[data-chat-composer-box]:has([data-composer-suggest-menu])_&]:opacity-0"
+				data-testid="crew-start-strip"
+			>
+				{shown.map((member) => {
+					const lead = joining.leads.has(member.id);
+					const active = !lead && (joining.tagged.has(member.id) || joining.hinted.has(member.id));
+					const state = lead ? "lead" : active ? "on" : "dim";
+					const roleLabel = shortRoleForMember(member, t);
+					return (
+						<button
+							key={member.id}
+							type="button"
+							aria-pressed={lead ? true : active}
+							aria-disabled={lead ? true : undefined}
+							data-crew-strip-member={member.id}
+							data-crew-strip-state={state}
+							onClick={() => {
+								if (!lead) onToggleMember(member);
+							}}
 							className={cn(
-								"grid size-[40px] place-items-center rounded-full transition-shadow",
-								active
-									? "bg-[var(--crew-ring-active-bg)] shadow-[0_0_0_2px_var(--crew-ring-active)]"
-									: lead
-										? "bg-[var(--crew-ring-bg)] shadow-[0_0_0_1px_var(--crew-ring-lead)]"
-										: "bg-[var(--crew-ring-bg)] shadow-[0_0_0_1px_var(--crew-ring-border)]",
+								"bhq-crew-tile flex w-[72px] flex-col items-center gap-[6px] rounded-lg text-center text-xs font-medium leading-none transition-opacity select-none outline-none focus-visible:ring-2 focus-visible:ring-ring",
+								lead
+									? "cursor-default text-muted-foreground"
+									: active
+										? " text-foreground"
+										: " text-muted-foreground opacity-55 hover:opacity-85",
 							)}
 						>
-							<CrewFace member={member} className="size-[30px]" />
-						</span>
-						<span className="max-w-full truncate">{member.name}</span>
-						<span className="-mt-[3px] text-caption font-normal text-[var(--shell-faint,var(--color-text-passive))]">
-							{roleLabel}
-						</span>
-					</button>
-				);
-			})}
+							<span
+								className={cn(
+									"bhq-crew-tile-ring grid size-[40px] place-items-center rounded-full transition-shadow",
+									active
+										? "bg-[var(--crew-ring-active-bg)] shadow-[0_0_0_2px_var(--crew-ring-active)]"
+										: lead
+											? "bg-[var(--crew-ring-bg)] shadow-[0_0_0_1px_var(--crew-ring-lead)]"
+											: "bg-[var(--crew-ring-bg)] shadow-[0_0_0_1px_var(--crew-ring-border)]",
+								)}
+							>
+								<CrewFace member={member} className="size-[30px]" />
+							</span>
+							<span className="max-w-full truncate">{member.name}</span>
+							<span className="bhq-crew-tile-role -mt-[3px] text-caption font-normal text-[var(--shell-faint,var(--color-text-passive))]">
+								{roleLabel}
+							</span>
+						</button>
+					);
+				})}
 
-			{overflow > 0 ? (
+				{overflow > 0 ? (
+					<button
+						type="button"
+						data-crew-strip-overflow="true"
+						onClick={onOpenMentionMenu}
+						className="bhq-crew-tile flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					>
+						<span className="bhq-crew-tile-ring grid size-[40px] place-items-center rounded-full bg-[var(--crew-ring-bg)] text-xs font-semibold text-muted-foreground shadow-[0_0_0_1px_var(--crew-ring-border)]">
+							+{overflow}
+						</span>
+						<span>{t("crew.start.more", "More")}</span>
+						<span aria-hidden="true" className="-mt-[3px] h-[10.5px]" />
+					</button>
+				) : null}
+
 				<button
 					type="button"
-					data-crew-strip-overflow="true"
-					onClick={onOpenMentionMenu}
-					className="flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					data-crew-strip-add="true"
+					onClick={onOpenCrewPage}
+					className="bhq-crew-tile flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
 				>
-					<span className="grid size-[40px] place-items-center rounded-full bg-[var(--crew-ring-bg)] text-xs font-semibold text-muted-foreground shadow-[0_0_0_1px_var(--crew-ring-border)]">
-						+{overflow}
+					<span className="bhq-crew-tile-add-ring grid size-[40px] place-items-center rounded-full border border-dashed border-[var(--crew-ring-dashed)] bg-transparent shadow-[0_0_0_1px_var(--crew-ring-border)]">
+						<Plus strokeWidth={2.25} aria-hidden="true" className="size-icon-md text-[var(--shell-faint,var(--color-text-passive))]" />
 					</span>
-					<span>{t("crew.start.more", "More")}</span>
+					<span>{t("crew.start.add", "Add")}</span>
 					<span aria-hidden="true" className="-mt-[3px] h-[10.5px]" />
 				</button>
-			) : null}
-
-			<button
-				type="button"
-				data-crew-strip-add="true"
-				onClick={onOpenCrewPage}
-				className="flex w-[72px] flex-col items-center gap-[6px] rounded-lg py-0.5 text-center text-xs font-medium leading-none text-muted-foreground opacity-55 transition-opacity hover:opacity-85 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			>
-				<span className="grid size-[40px] place-items-center rounded-full border border-dashed border-[var(--crew-ring-dashed)] bg-transparent shadow-[0_0_0_1px_var(--crew-ring-border)]">
-					<Plus strokeWidth={2.25} aria-hidden="true" className="size-icon-md text-[var(--shell-faint,var(--color-text-passive))]" />
-				</span>
-				<span>{t("crew.start.add", "Add")}</span>
-				<span aria-hidden="true" className="-mt-[3px] h-[10.5px]" />
-			</button>
+			</div>
 		</div>
 	);
 }
