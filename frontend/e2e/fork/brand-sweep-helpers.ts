@@ -20,6 +20,7 @@ export const ALLOWED_CONCEPT_PATTERNS = [
 	/\bOpen [^\n]+ orchestrator\b/g,
 	/\bSpawn [^\n]+ orchestrator\b/g,
 	/\bOrchestrator Browser Bridge\b/g,
+	/Builder HQ is built on the open-source Agent Orchestrator, under the Apache-2\.0 licen[cs]e\./g,
 ];
 
 const PRODUCT_NAME_PATTERN = /Agent Orchestrator|Orchestrator(?:\.inc)?|\bAO\b/;

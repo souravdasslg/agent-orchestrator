@@ -858,6 +858,71 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
+	test("returns to the originating session or board on Settings close and Escape, and resolves search hits", async ({
+		page,
+	}) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			workers: [
+				{
+					id: "ao-demo-work",
+					title: "Fix login redirect",
+					mode: "chat",
+					provider: "claude-code",
+					branch: "fix/login-redirect",
+					status: "working",
+					activity: "active",
+				},
+			],
+		});
+		await page.route("**/api/v1/sessions/ao-demo-work/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-settings-landing",
+						sessionId: "ao-demo-work",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		// Session -> Settings -> Esc lands back on the exact session.
+		await page.goto("/#/projects/ao-demo/sessions/ao-demo-work");
+		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
+		await page.locator('[data-telemetry-id="sidebar.settings"]').click();
+		await expect(page.getByTestId("fork-settings-section-appearance")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("fork-settings-section-appearance")).toHaveCount(0);
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
+
+		// Board -> Settings -> search "send" -> Sessions and chat -> Back to Builder HQ -> Board.
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+		await page.locator('[data-telemetry-id="sidebar.settings"]').click();
+		const search = page.getByTestId("fork-settings-search");
+		await search.fill("send");
+		await expect(page.getByTestId("fork-settings-search-results")).toBeVisible();
+		await search.press("Enter");
+		await expect(page.getByTestId("fork-settings-section-sessions")).toBeVisible();
+		await page.getByTestId("fork-settings-back").click();
+		await expect(page.getByTestId("fork-settings-section-sessions")).toHaveCount(0);
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+	});
+
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, {
@@ -917,5 +982,10 @@ test.describe("fork shell route landings", () => {
 		await expect(page.locator('[aria-label="Message the agent"]')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("new-session-header")).toHaveCount(0);
 		await expect(page.getByTestId("crew-who-works")).toHaveCount(0);
+
+		await page.goto("/#/settings");
+		await expect(page.getByTestId("settings-page")).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("settings-page")).not.toHaveAttribute("data-fork-settings", "true");
+		await expect(page.getByRole("button", { name: "General", exact: true })).toBeVisible();
 	});
 });
