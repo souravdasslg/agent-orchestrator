@@ -102,21 +102,26 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/i18next.d.ts` | Type i18next translation keys from merged `enMessages` | +2/-2 |
 | `frontend/src/renderer/i18n/instance.test.ts` | Verify Crew copy across all 10 locales | +35/-0 |
 | `frontend/src/renderer/i18n/instance.ts` | Merge fork locale overlays in lazy locale loaders | +3/-2 |
+| `frontend/src/renderer/i18n/key-maps.ts` | Merge fork shortcut i18n label keys into `shortcutLabelKeys` | +2/-0 |
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
+| `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets | +3/-1 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections and route Keep awake to General | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
-| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +109/-0 |
+| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +172/-0 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
+| `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
+| `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +13/-3 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
+| `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |

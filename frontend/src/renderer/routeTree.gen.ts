@@ -15,11 +15,14 @@ import { Route as ShellUsageRouteImport } from './routes/_shell.usage'
 import { Route as ShellThreadsRouteImport } from './routes/_shell.threads'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
 import { Route as ShellSessionsRouteImport } from './routes/_shell.sessions'
+import { Route as ShellSearchRouteImport } from './routes/_shell.search'
 import { Route as ShellPullRequestsRouteImport } from './routes/_shell.pull-requests'
 import { Route as ShellPlansRouteImport } from './routes/_shell.plans'
 import { Route as ShellNewRouteImport } from './routes/_shell.new'
+import { Route as ShellNeedsYouRouteImport } from './routes/_shell.needs-you'
 import { Route as ShellAutomationsRouteImport } from './routes/_shell.automations'
 import { Route as ShellArtifactsRouteImport } from './routes/_shell.artifacts'
+import { Route as ShellArchiveRouteImport } from './routes/_shell.archive'
 import { Route as ShellSessionsIndexRouteImport } from './routes/_shell.sessions.index'
 import { Route as ShellSessionsSessionIdRouteImport } from './routes/_shell.sessions.$sessionId'
 import { Route as ShellProjectsProjectIdRouteImport } from './routes/_shell.projects.$projectId'
@@ -63,6 +66,11 @@ const ShellSessionsRoute = ShellSessionsRouteImport.update({
   path: '/sessions',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellSearchRoute = ShellSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellPullRequestsRoute = ShellPullRequestsRouteImport.update({
   id: '/pull-requests',
   path: '/pull-requests',
@@ -78,6 +86,11 @@ const ShellNewRoute = ShellNewRouteImport.update({
   path: '/new',
   getParentRoute: () => ShellRoute,
 } as any)
+const ShellNeedsYouRoute = ShellNeedsYouRouteImport.update({
+  id: '/needs-you',
+  path: '/needs-you',
+  getParentRoute: () => ShellRoute,
+} as any)
 const ShellAutomationsRoute = ShellAutomationsRouteImport.update({
   id: '/automations',
   path: '/automations',
@@ -86,6 +99,11 @@ const ShellAutomationsRoute = ShellAutomationsRouteImport.update({
 const ShellArtifactsRoute = ShellArtifactsRouteImport.update({
   id: '/artifacts',
   path: '/artifacts',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellArchiveRoute = ShellArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellSessionsIndexRoute = ShellSessionsIndexRouteImport.update({
@@ -165,11 +183,14 @@ const ShellHostHostIdProjectProjectIdSessionSessionIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof ShellIndexRoute
+  '/archive': typeof ShellArchiveRoute
   '/artifacts': typeof ShellArtifactsRoute
   '/automations': typeof ShellAutomationsRoute
+  '/needs-you': typeof ShellNeedsYouRoute
   '/new': typeof ShellNewRoute
   '/plans': typeof ShellPlansRoute
   '/pull-requests': typeof ShellPullRequestsRoute
+  '/search': typeof ShellSearchRoute
   '/sessions': typeof ShellSessionsRouteWithChildren
   '/settings': typeof ShellSettingsRoute
   '/threads': typeof ShellThreadsRoute
@@ -189,11 +210,14 @@ export interface FileRoutesByFullPath {
   '/host/$hostId/project/$projectId/session/$sessionId': typeof ShellHostHostIdProjectProjectIdSessionSessionIdRoute
 }
 export interface FileRoutesByTo {
+  '/archive': typeof ShellArchiveRoute
   '/artifacts': typeof ShellArtifactsRoute
   '/automations': typeof ShellAutomationsRoute
+  '/needs-you': typeof ShellNeedsYouRoute
   '/new': typeof ShellNewRoute
   '/plans': typeof ShellPlansRoute
   '/pull-requests': typeof ShellPullRequestsRoute
+  '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
   '/threads': typeof ShellThreadsRoute
   '/usage': typeof ShellUsageRoute
@@ -215,11 +239,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_shell': typeof ShellRouteWithChildren
+  '/_shell/archive': typeof ShellArchiveRoute
   '/_shell/artifacts': typeof ShellArtifactsRoute
   '/_shell/automations': typeof ShellAutomationsRoute
+  '/_shell/needs-you': typeof ShellNeedsYouRoute
   '/_shell/new': typeof ShellNewRoute
   '/_shell/plans': typeof ShellPlansRoute
   '/_shell/pull-requests': typeof ShellPullRequestsRoute
+  '/_shell/search': typeof ShellSearchRoute
   '/_shell/sessions': typeof ShellSessionsRouteWithChildren
   '/_shell/settings': typeof ShellSettingsRoute
   '/_shell/threads': typeof ShellThreadsRoute
@@ -243,11 +270,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/archive'
     | '/artifacts'
     | '/automations'
+    | '/needs-you'
     | '/new'
     | '/plans'
     | '/pull-requests'
+    | '/search'
     | '/sessions'
     | '/settings'
     | '/threads'
@@ -267,11 +297,14 @@ export interface FileRouteTypes {
     | '/host/$hostId/project/$projectId/session/$sessionId'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/archive'
     | '/artifacts'
     | '/automations'
+    | '/needs-you'
     | '/new'
     | '/plans'
     | '/pull-requests'
+    | '/search'
     | '/settings'
     | '/threads'
     | '/usage'
@@ -292,11 +325,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_shell'
+    | '/_shell/archive'
     | '/_shell/artifacts'
     | '/_shell/automations'
+    | '/_shell/needs-you'
     | '/_shell/new'
     | '/_shell/plans'
     | '/_shell/pull-requests'
+    | '/_shell/search'
     | '/_shell/sessions'
     | '/_shell/settings'
     | '/_shell/threads'
@@ -365,6 +401,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSessionsRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/search': {
+      id: '/_shell/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof ShellSearchRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/pull-requests': {
       id: '/_shell/pull-requests'
       path: '/pull-requests'
@@ -386,6 +429,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellNewRouteImport
       parentRoute: typeof ShellRoute
     }
+    '/_shell/needs-you': {
+      id: '/_shell/needs-you'
+      path: '/needs-you'
+      fullPath: '/needs-you'
+      preLoaderRoute: typeof ShellNeedsYouRouteImport
+      parentRoute: typeof ShellRoute
+    }
     '/_shell/automations': {
       id: '/_shell/automations'
       path: '/automations'
@@ -398,6 +448,13 @@ declare module '@tanstack/react-router' {
       path: '/artifacts'
       fullPath: '/artifacts'
       preLoaderRoute: typeof ShellArtifactsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/archive': {
+      id: '/_shell/archive'
+      path: '/archive'
+      fullPath: '/archive'
+      preLoaderRoute: typeof ShellArchiveRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/sessions/': {
@@ -509,11 +566,14 @@ const ShellSessionsRouteWithChildren = ShellSessionsRoute._addFileChildren(
 )
 
 interface ShellRouteChildren {
+  ShellArchiveRoute: typeof ShellArchiveRoute
   ShellArtifactsRoute: typeof ShellArtifactsRoute
   ShellAutomationsRoute: typeof ShellAutomationsRoute
+  ShellNeedsYouRoute: typeof ShellNeedsYouRoute
   ShellNewRoute: typeof ShellNewRoute
   ShellPlansRoute: typeof ShellPlansRoute
   ShellPullRequestsRoute: typeof ShellPullRequestsRoute
+  ShellSearchRoute: typeof ShellSearchRoute
   ShellSessionsRoute: typeof ShellSessionsRouteWithChildren
   ShellSettingsRoute: typeof ShellSettingsRoute
   ShellThreadsRoute: typeof ShellThreadsRoute
@@ -533,11 +593,14 @@ interface ShellRouteChildren {
 }
 
 const ShellRouteChildren: ShellRouteChildren = {
+  ShellArchiveRoute: ShellArchiveRoute,
   ShellArtifactsRoute: ShellArtifactsRoute,
   ShellAutomationsRoute: ShellAutomationsRoute,
+  ShellNeedsYouRoute: ShellNeedsYouRoute,
   ShellNewRoute: ShellNewRoute,
   ShellPlansRoute: ShellPlansRoute,
   ShellPullRequestsRoute: ShellPullRequestsRoute,
+  ShellSearchRoute: ShellSearchRoute,
   ShellSessionsRoute: ShellSessionsRouteWithChildren,
   ShellSettingsRoute: ShellSettingsRoute,
   ShellThreadsRoute: ShellThreadsRoute,

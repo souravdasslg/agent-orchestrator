@@ -1,3 +1,5 @@
+import { activeForkShortcuts, forkDefaultShortcutBindings, forkDigitCodeMatches, isForkShortcutId, type ForkShortcutId } from "./fork-shortcuts"; // Fork addition (Shell)
+
 // Pure, platform-parameterized shortcut matchers shared by the main process
 // (Electron `before-input-event`) and any renderer code. Kept free of Electron
 // and DOM types so it is trivially unit-testable and usable on both sides.
@@ -88,7 +90,8 @@ export type AppShortcutId =
 	| "split-shell-terminal-down"
 	| "dictate"
 	| "open-orchestrator"
-	| "toggle-browser-devtools";
+	| "toggle-browser-devtools"
+	| ForkShortcutId; // Fork addition (Shell)
 
 export type ShortcutCategory = "General" | "Navigation" | "Session" | "Panels";
 
@@ -153,6 +156,7 @@ export const APP_SHORTCUTS: readonly ShortcutDefinition[] = [
 	{ id: "toggle-terminal", label: "Toggle terminal", category: "Panels" },
 	{ id: "toggle-diff", label: "Toggle diff", category: "Panels" },
 	{ id: "toggle-browser-devtools", label: "Toggle browser DevTools", category: "Panels" },
+	...activeForkShortcuts(), // Fork addition (Shell)
 ];
 
 const binding = (
@@ -168,6 +172,7 @@ const binding = (
 });
 
 export function defaultShortcutBindings(id: AppShortcutId, isMac: boolean): readonly ShortcutBinding[] {
+	if (isForkShortcutId(id)) return forkDefaultShortcutBindings(id, isMac); // Fork addition (Shell)
 	const primary = isMac ? { meta: true } : { ctrl: true };
 	switch (id) {
 		// A focused terminal keeps Ctrl+F for its own find bar
@@ -311,7 +316,7 @@ export function matchesShortcutBinding(chord: ShortcutChord, candidate: Shortcut
 		normalizedKey(candidate.code) === normalizedKey(chord.code) &&
 		codeFallbackApplies(chord.key, candidate.key);
 	return (
-		(keyMatches || codeMatches) &&
+		(keyMatches || codeMatches || forkDigitCodeMatches(chord, candidate)) && // Fork addition (Shell)
 		chord.ctrl === candidate.ctrl &&
 		chord.meta === candidate.meta &&
 		chord.shift === candidate.shift &&

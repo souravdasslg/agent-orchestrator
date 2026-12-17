@@ -1,4 +1,5 @@
 import type { AppShortcutId, ShortcutCategory } from "../../shared/shortcuts";
+import { forkShortcutLabelKeys } from "./fork/shortcut-labels"; // Fork addition (Shell)
 import type { MessageKey } from "./messages";
 
 /** Exhaustive mappings keep dynamic domain identifiers inside the typed catalog. */
@@ -35,6 +36,7 @@ export const shortcutLabelKeys: Record<AppShortcutId, MessageKey> = {
 	dictate: "shortcut.dictate",
 	"open-orchestrator": "shortcut.open-orchestrator",
 	"toggle-browser-devtools": "titlebar.devtools",
+	...forkShortcutLabelKeys, // Fork addition (Shell)
 };
 
 export const shortcutCategoryLabelKeys: Record<ShortcutCategory, MessageKey> = {
