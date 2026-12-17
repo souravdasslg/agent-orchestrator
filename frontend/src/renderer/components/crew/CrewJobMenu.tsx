@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
+import { formatTimeTerse } from "../../lib/format-time";
+import { isCrewSeatWaitingForInput } from "../../lib/shell/needs-you";
 import type { CrewJob } from "../../types/crew";
-import { CrewSessionMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope } from "../shell/menus";
+import { CrewSessionMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, type CrewSessionMenuHeaderInfo } from "../shell/menus";
 import { ShellIcons } from "../shell/shell-icons";
 import {
 	ContextMenu,
@@ -27,6 +29,17 @@ export interface CrewJobMenuActions {
 	archive: () => void;
 }
 
+function crewJobMenuHeader(job: CrewJob): CrewSessionMenuHeaderInfo {
+	const ts = job.updatedAt || job.createdAt;
+	const open = isOpenJob(job);
+	return {
+		title: job.title,
+		age: ts ? formatTimeTerse(ts) : undefined,
+		needsYou: open && (job.phase === "awaiting_approval" || job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))),
+		working: open && (job.phase === "planning" || job.phase === "running" || job.seats.some((seat) => seat.state === "working")),
+	};
+}
+
 export function CrewJobContextMenu({
 	job,
 	isCurrentCrewSession = false,
@@ -44,6 +57,7 @@ export function CrewJobContextMenu({
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent className={SHELL_MENU_WIDTH_CLASS} data-crew-job-menu={job.id}>
 				<CrewSessionMenuItems
+					header={crewJobMenuHeader(job)}
 					isCurrentCrewSession={isCurrentCrewSession}
 					isFinished={isFinished}
 					onOpenSession={actions.openRoom}
@@ -83,6 +97,7 @@ export function CrewJobHoverMenu({
 			<DropdownMenuContent align="end" side="right" className={SHELL_MENU_WIDTH_CLASS} data-crew-job-menu={job.id}>
 				<ShellDropdownMenuScope>
 					<CrewSessionMenuItems
+						header={crewJobMenuHeader(job)}
 						isCurrentCrewSession={isCurrentCrewSession}
 						isFinished={isFinished}
 						onOpenSession={actions.openRoom}

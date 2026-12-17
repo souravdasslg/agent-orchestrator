@@ -21,6 +21,7 @@ import {
 	useConfirmedSessionArchive,
 	type ProjectMenuProps,
 } from "./index";
+import { splitMenuShortcutCaps } from "./ShellMenuEntries";
 
 const { mockShellEnabled, mockTerminateMutate, mockRestoreSession } = vi.hoisted(() => ({
 	mockShellEnabled: vi.fn(() => true),
@@ -168,8 +169,10 @@ describe("ProjectMenuItems parity and accelerators", () => {
 		};
 	}
 
-	it("renders identical items, shortcuts, and order in right-click and dropdown menus", async () => {
-		const props = makeProps();
+	it("renders identical items, shortcuts, headers, and order in right-click and dropdown menus", async () => {
+		const props = makeProps({
+			header: { name: "ao-demo", runningCount: 2, needsYouCount: 3 },
+		});
 		renderInApp(
 			<>
 				<ContextMenu>
@@ -196,10 +199,18 @@ describe("ProjectMenuItems parity and accelerators", () => {
 		const user = userEvent.setup({ pointerEventsCheck: 0 });
 		fireEvent.contextMenu(screen.getByRole("button", { name: "Project row" }));
 		const contextRows = await settledMenuRows();
+		const contextHeader = screen.getByRole("menu").querySelector('[data-shell-menu-header="true"]');
+		expect(contextHeader?.textContent).toContain("ao-demo");
+		expect(contextHeader?.textContent).toContain("2 running");
+		expect(screen.getByRole("menu").querySelectorAll('[data-shell-menu-caps="true"] kbd').length).toBe(7);
+		expect(screen.getByRole("menu").querySelector('[data-shell-menu-stat="true"]')?.textContent).toBe("3");
 		fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
 		await user.click(screen.getByRole("button", { name: "Project actions" }));
 		const dropdownRows = await settledMenuRows();
+		const dropdownHeader = screen.getByRole("menu").querySelector('[data-shell-menu-header="true"]');
+		expect(dropdownHeader?.textContent).toContain("ao-demo");
+		expect(dropdownHeader?.textContent).toContain("2 running");
 
 		expect(dropdownRows).toEqual(contextRows);
 		expect(contextRows).toEqual([
@@ -274,6 +285,9 @@ describe("ForkSessionMenuItems parity and keybindings", () => {
 		const user = userEvent.setup({ pointerEventsCheck: 0 });
 		fireEvent.contextMenu(screen.getByRole("button", { name: "Session row" }));
 		const contextRows = await settledMenuRows();
+		const sessionHeader = screen.getByRole("menu").querySelector('[data-shell-menu-header="true"]');
+		expect(sessionHeader?.textContent).toContain("Fix login redirect");
+		expect(screen.getByRole("menu").querySelector('[data-shell-menu-stat="true"]')?.textContent).toBe("#142");
 		fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
 
 		await user.click(screen.getByRole("button", { name: "Session actions" }));
@@ -336,6 +350,18 @@ describe("ForkSessionMenuItems parity and keybindings", () => {
 
 		const archiveItem = await screen.findByRole("menuitem", { name: /^Archive/ });
 		expect(archiveItem.textContent).toContain("X");
+	});
+
+	it("splits macOS, Windows/Linux, and literal shortcut chords into keycaps without mangling multi-char or plus keys", () => {
+		expect(splitMenuShortcutCaps("N")).toEqual(["N"]);
+		expect(splitMenuShortcutCaps("↵")).toEqual(["↵"]);
+		expect(splitMenuShortcutCaps("F2")).toEqual(["F2"]);
+		expect(splitMenuShortcutCaps("⌘⇧A")).toEqual(["⌘", "⇧", "A"]);
+		expect(splitMenuShortcutCaps("⌘⇧Tab")).toEqual(["⌘", "⇧", "Tab"]);
+		expect(splitMenuShortcutCaps("⌘+")).toEqual(["⌘", "+"]);
+		expect(splitMenuShortcutCaps("Ctrl+Shift+A")).toEqual(["Ctrl", "Shift", "A"]);
+		expect(splitMenuShortcutCaps("Ctrl++")).toEqual(["Ctrl", "+"]);
+		expect(splitMenuShortcutCaps("Ctrl+Shift++")).toEqual(["Ctrl", "Shift", "+"]);
 	});
 });
 
