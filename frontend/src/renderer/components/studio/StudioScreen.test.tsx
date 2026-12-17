@@ -14,8 +14,13 @@ import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
 // The floor draws with WebGL, which jsdom has not: its own tests cover it.
 vi.mock("./floor/StudioFloor", () => ({ default: () => null }));
 
+let mockWorkspaces: Array<{ id: string; name: string; path?: string; sessions?: Array<Record<string, unknown>> }> = [
+	{ id: "notes", name: "Notes" },
+	{ id: "site", name: "Site" },
+];
+
 vi.mock("../../hooks/useWorkspaceQuery", () => ({
-	useWorkspaceQuery: () => ({ data: [{ id: "notes", name: "Notes" }, { id: "site", name: "Site" }] }),
+	useWorkspaceQuery: () => ({ data: mockWorkspaces }),
 }));
 
 const PROJECT = "notes";
@@ -59,6 +64,7 @@ function engine(scenario: CrewFakeScenario) {
 
 afterEach(() => {
 	delete window.aoStudio;
+	mockWorkspaces = [{ id: "notes", name: "Notes" }, { id: "site", name: "Site" }];
 });
 
 describe("Studio in the main window", () => {
@@ -230,6 +236,40 @@ describe("Studio in the main window", () => {
 		renderStudio({ ...fake, listMembers: async () => members, jobs: { ...fake.jobs, listJobs: async () => [onboarding], getRoom: async () => [] } } as CrewFake);
 		const list = await screen.findByRole("list", { name: "Who's on the floor" });
 		await waitFor(() => expect(list.textContent).toContain("Docs, Working, working from the sofa on Onboarding flow"));
+	});
+	it("derives Needs you from the shared selector across crew plans and project sessions", async () => {
+		const originalWidth = window.innerWidth;
+		Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+		try {
+			mockWorkspaces = [
+				{
+					id: PROJECT,
+					name: "Notes",
+					path: "/repos/notes",
+					sessions: [
+						{ id: "s-ci-off", workspaceId: PROJECT, workspaceName: "Notes", title: "Lint checks failed", provider: "codex", kind: "worker", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false, updatedAt: "2026-12-09T10:02:00Z", prs: [] },
+						{ id: "s-changes", workspaceId: PROJECT, workspaceName: "Notes", title: "Changes requested", provider: "codex", kind: "worker", status: "changes_requested", displayStatus: "Changes requested", kanbanColumn: "needs_review", updatedAt: "2026-12-09T10:01:00Z", prs: [] },
+						{ id: "s-approved", workspaceId: PROJECT, workspaceName: "Notes", title: "Ready PR", provider: "codex", kind: "worker", status: "approved", displayStatus: "Approved", kanbanColumn: "ready", updatedAt: "2026-12-09T10:01:00Z", prs: [] },
+					],
+				},
+				{ id: "site", name: "Site" },
+			];
+			const onOpenSession = vi.fn();
+			renderStudio(engine("awaiting"), { onOpenSession });
+
+			await waitFor(() => {
+				expect(screen.getByTestId("studio-needs-you-pill").textContent).toContain("Needs you 2");
+			});
+			const railNeeds = screen.getByTestId("studio-rail-needs-you");
+			expect(railNeeds.textContent).toContain("Lint checks failed");
+			expect(railNeeds.textContent).not.toContain("Changes requested");
+			expect(railNeeds.textContent).not.toContain("Ready PR");
+
+			fireEvent.click(within(railNeeds).getByRole("button", { name: /Lint checks failed/ }));
+			expect(onOpenSession).toHaveBeenCalledWith("s-ci-off");
+		} finally {
+			Object.defineProperty(window, "innerWidth", { value: originalWidth, configurable: true });
+		}
 	});
 });
 

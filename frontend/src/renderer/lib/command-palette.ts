@@ -34,6 +34,7 @@ import type { ReactNode } from "react";
 import type { ArtifactRow } from "./artifacts";
 import type { PickerArtifact } from "./artifact-picker";
 import type { MenuEntry } from "../components/menu-model";
+import type { ForkNavigateTarget } from "./shell/fork-routes"; // Fork addition (Shell)
 
 export type CommandGroupId =
 	| "session"
@@ -63,7 +64,8 @@ export type NavigateTarget =
 	| { to: "/projects/$projectId/sessions/$sessionId"; params: { projectId: string; sessionId: string } }
 	| { to: "/sessions/$sessionId"; params: { sessionId: string } }
 	| { to: "/host/$hostId/project/$projectId/session/$sessionId"; params: { hostId: string; projectId: string; sessionId: string } }
-	| { to: "/host/$hostId/session/$sessionId"; params: { hostId: string; sessionId: string } };
+	| { to: "/host/$hostId/session/$sessionId"; params: { hostId: string; sessionId: string } }
+	| ForkNavigateTarget; // Fork addition (Shell)
 
 export type WorkspaceFileSearchTarget = {
 	projectId: string;

@@ -13,13 +13,12 @@ import { usePlans } from "../../hooks/usePlans";
 import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
-import { useTerminateSession } from "../../hooks/useTerminateSession";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
 import { aoBridge } from "../../lib/bridge";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { plansEnabled } from "../../lib/plans/plans-flag";
-import { buildNeedsYouList, sidebarNeedsYouCount } from "../../lib/shell/rollups";
+import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { resumeOrchestrator, spawnOrchestrator } from "../../lib/spawn-orchestrator";
 import { cn } from "../../lib/utils";
 import { useKeybindingsStore } from "../../stores/keybindings-store";
@@ -43,6 +42,7 @@ import {
 } from "../ui/sidebar";
 import { useShellMaybe } from "../../lib/shell-context";
 import { BrandWordmark } from "./BrandMark";
+import { SessionArchiveConfirmHost, useConfirmedSessionArchive } from "./menus";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
 import { SidebarFooter } from "./SidebarFooter";
@@ -123,7 +123,12 @@ export function ShellSidebar({
 	const requestCreateProject = useUiStore((s) => s.requestCreateProject);
 	const pinSession = usePinSession();
 	const unpinSession = useUnpinSession();
-	const terminateSession = useTerminateSession();
+	const {
+		pendingSession: pendingArchiveSession,
+		requestArchive: handleArchiveSession,
+		cancelArchive,
+		confirmArchive,
+	} = useConfirmedSessionArchive();
 	const updateStatus = useUpdateStatus();
 	const userOverrides = useKeybindingsStore((s) => s.overrides);
 	const { artifacts: cloudArtifacts } = useCloudOffering();
@@ -173,8 +178,7 @@ export function ShellSidebar({
 		() => [...workspaces, ...(remoteWorkspaces ?? [])],
 		[workspaces, remoteWorkspaces],
 	);
-	const needsYouItems = useMemo(() => buildNeedsYouList(allWorkspaces), [allWorkspaces]);
-	const needsYouCount = useMemo(() => sidebarNeedsYouCount(needsYouItems), [needsYouItems]);
+	const { count: needsYouCount, crewJobsByProject } = useNeedsYouForWorkspaces(allWorkspaces);
 	const artifactsCount = useMemo(
 		() =>
 			artifactCount(
@@ -260,13 +264,6 @@ export function ShellSidebar({
 		[pinSession, unpinSession],
 	);
 
-	const handleArchiveSession = useCallback(
-		(session: WorkspaceSession) => {
-			terminateSession.mutate(session);
-		},
-		[terminateSession],
-	);
-
 	return (
 		<>
 			<SidebarRoot
@@ -310,6 +307,7 @@ export function ShellSidebar({
 							activeItem={activeMenuItem}
 							activeProjectId={params.projectId}
 							needsYouCount={needsYouCount}
+							crewJobsByProject={crewJobsByProject}
 							plansEnabled={showPlans}
 							runningPlansCount={runningPlansCount}
 							workspaces={workspaces}
@@ -435,6 +433,11 @@ export function ShellSidebar({
 					return null;
 				}}
 			</CreateProjectFlow>
+			<SessionArchiveConfirmHost
+				session={pendingArchiveSession}
+				onCancel={cancelArchive}
+				onConfirm={confirmArchive}
+			/>
 		</>
 	);
 }

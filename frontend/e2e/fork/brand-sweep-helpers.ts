@@ -1,24 +1,34 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 
+const i18nDir = resolve(process.cwd(), "src/renderer/i18n");
+const enCatalog = JSON.parse(readFileSync(resolve(i18nDir, "en.json"), "utf8")) as Record<string, string | string[]>;
+const brandKeys = JSON.parse(readFileSync(resolve(i18nDir, "fork/brand-keys.json"), "utf8")) as Record<
+	string,
+	{ class: "product" | "concept" | "hidden" }
+>;
+
+export const CONCEPT_STRINGS = Object.entries(brandKeys)
+	.filter(([, meta]) => meta.class === "concept")
+	.map(([key]) => String(enCatalog[key] ?? ""))
+	.filter((s) => s.length > 0 && !s.includes("{{"))
+	.sort((a, b) => b.length - a.length);
+
 export const ALLOWED_CONCEPT_PATTERNS = [
-	/\bOpen orchestrator on project click\b/gi,
-	/\bClicking a project in the sidebar opens its orchestrator instead of the board\b/gi,
-	/\bOpen orchestrator\b/gi,
-	/\bSpawn orchestrator\b/gi,
-	/\borchestrator agent\b/gi,
-	/\borchestrator session\b/gi,
-	/\borchestrator thread\b/gi,
-	/\borchestrator model\b/gi,
-	/\borchestrator mode\b/gi,
-	/\bOrchestrator\s*$/gm,
-	/\bthe orchestrator\b/gi,
-	/\bOrchestrators\b/g,
+	/\bNew orchestrator · [^\n]+/g,
+	/\bOpen [^\n]+ orchestrator\b/g,
+	/\bSpawn [^\n]+ orchestrator\b/g,
+	/\bOrchestrator Browser Bridge\b/g,
 ];
 
-const PRODUCT_NAME_PATTERN = /\bAgent Orchestrator\b|\bOrchestrator\.inc\b|\bOrchestrator\b|\bAO\b/;
+const PRODUCT_NAME_PATTERN = /Agent Orchestrator|Orchestrator(?:\.inc)?|\bAO\b/;
 
 export function findBrandLeaks(text: string): string[] {
 	let cleaned = text;
+	for (const concept of CONCEPT_STRINGS) {
+		cleaned = cleaned.split(concept).join("");
+	}
 	for (const pattern of ALLOWED_CONCEPT_PATTERNS) {
 		cleaned = cleaned.replace(pattern, "");
 	}

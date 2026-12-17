@@ -66,9 +66,9 @@ test("sharp-list sidebar menu, project counts, hover stability, project menu let
 
 	// Project menu shows letter shortcuts and no letter on Remove.
 	await projRow.getByRole("button", { name: "Project actions for ao-demo" }).click();
-	await expect(page.getByRole("menuitem", { name: /Open board/ })).toContainText("D");
-	await expect(page.getByRole("menuitem", { name: /New task/ })).toContainText("N");
-	await expect(page.getByRole("menuitem", { name: /Project settings/ })).toContainText("S");
+	await expect(page.getByRole("menuitem", { name: /Board/ })).toContainText("B");
+	await expect(page.getByRole("menuitem", { name: /New session/ })).toContainText("N");
+	await expect(page.getByRole("menuitem", { name: /Project settings/ })).toContainText(",");
 	const removeItem = page.getByRole("menuitem", { name: /Remove project/ });
 	await expect(removeItem).toBeVisible();
 	await page.keyboard.press("Escape");

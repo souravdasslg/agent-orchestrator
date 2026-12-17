@@ -2,6 +2,7 @@
 // folding to a 48px strip below 1280px), the refitting floor (art unchanged),
 // the 420px selection panel (Chat / Code / Room + Command card), one-line
 // activity feed, and targeted room composer.
+import { useRouter } from "@tanstack/react-router";
 import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,8 @@ import { mentionText } from "../../lib/cloud-mentions";
 import { isOpenJob, jobToOpen } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { isMacPlatform } from "../../lib/platform";
+import { selectNeedsYou } from "../../lib/shell/needs-you";
+import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
 import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import { buildFloor, type FloorModel, type FloorPerson } from "../../lib/studio/floor-model";
 import { type StudioSelection, useStudioSelectionStore } from "../../lib/studio/studio-selection";
@@ -93,6 +96,7 @@ export function StudioScreen({
 	renderFloorOverlay,
 }: StudioScreenProps) {
 	const { t } = useTranslation();
+	const workspaces = useWorkspaceQuery().data ?? [];
 	const jobs = useCrewJobs(projectId).data ?? [];
 	const members = useCrewMembers(projectId).data ?? [];
 	const floor = useFloor(jobs, members);
@@ -132,39 +136,52 @@ export function StudioScreen({
 	const job = jobToOpen(jobs);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
 
+	const projectWorkspace = useMemo(
+		() => workspaces.find((w) => w.id === projectId) ?? { id: projectId, name: projectId, path: "", sessions: [] },
+		[workspaces, projectId],
+	);
+
 	const needsYouItems = useMemo<StudioNeedsYouItem[]>(() => {
 		const byId = new Map(members.map((m) => [m.id, m]));
+		const selected = selectNeedsYou([projectWorkspace], { [projectId]: jobs });
 		const items: StudioNeedsYouItem[] = [];
-		for (const j of openJobs) {
-			if (j.phase === "awaiting_approval") {
+		for (const item of selected) {
+			if (item.group === "crew_plan" && item.jobId) {
 				items.push({
-					id: `plan:${j.id}`,
+					id: item.id,
 					kind: "plan",
-					jobId: j.id,
+					jobId: item.jobId,
 					memberId: "captain",
-					title: t("studio.needs.plan", { title: j.title, defaultValue: "Plan: {{title}}" }),
-					timestamp: j.updatedAt,
+					title: t("studio.needs.plan", { title: item.title, defaultValue: "Plan: {{title}}" }),
+					timestamp: item.timestamp,
 				});
-			}
-			for (const seat of j.seats) {
-				if (!seat.standby && (seat.waiting?.kind === "input" || (seat.state === "waiting" && j.phase === "running"))) {
-					const m = byId.get(seat.memberId);
-					items.push({
-						id: `q:${j.id}:${seat.memberId}`,
-						kind: "question",
-						jobId: j.id,
-						memberId: seat.memberId,
-						title: t("studio.needs.asks", { name: m?.name ?? seat.memberId, defaultValue: "{{name}} asks" }),
-						timestamp: j.updatedAt,
-					});
-				}
+			} else if (item.group === "input" && item.jobId && item.memberIds?.[0]) {
+				const memberId = item.memberIds[0];
+				const m = byId.get(memberId);
+				items.push({
+					id: item.id,
+					kind: "question",
+					jobId: item.jobId,
+					memberId,
+					sessionId: item.sessionId,
+					title: t("studio.needs.asks", { name: m?.name ?? memberId, defaultValue: "{{name}} asks" }),
+					timestamp: item.timestamp,
+				});
+			} else if (item.sessionId) {
+				items.push({
+					id: item.id,
+					kind: "session",
+					sessionId: item.sessionId,
+					title: item.title,
+					timestamp: item.timestamp,
+				});
 			}
 		}
 		return items;
-	}, [openJobs, members, t]);
+	}, [projectWorkspace, projectId, jobs, members, t]);
 
 	const waitingMemberIds = useMemo(
-		() => new Set(needsYouItems.filter((i) => i.kind === "question").map((i) => i.memberId)),
+		() => new Set(needsYouItems.filter((i) => i.kind === "question" && i.memberId).map((i) => i.memberId!)),
 		[needsYouItems],
 	);
 
@@ -202,14 +219,16 @@ export function StudioScreen({
 
 	const handleSelectNeedsYou = useCallback(
 		(item: StudioNeedsYouItem) => {
-			if (item.kind === "question") {
+			if (item.kind === "question" && item.memberId) {
 				clearSelection();
 				openPopover(item.memberId);
-			} else {
+			} else if (item.kind === "plan" && item.jobId) {
 				select({ kind: "job", jobId: item.jobId });
+			} else if (item.kind === "session" && item.sessionId) {
+				onOpenSession?.(item.sessionId);
 			}
 		},
-		[clearSelection, select, openPopover],
+		[clearSelection, select, openPopover, onOpenSession],
 	);
 
 	const cycleNeedsYou = useCallback(() => {
@@ -219,24 +238,16 @@ export function StudioScreen({
 		setNeedsCycleIdx(idx + 1);
 	}, [needsYouItems, needsCycleIdx, handleSelectNeedsYou]);
 
+	const router = useRouter({ warn: false });
+
 	// Keyboard shortcuts when focus is not in a text field.
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || isTyping(event.target)) return;
+			if (event.defaultPrevented || isEditableElement(event.target)) return;
 			if (event.key === "Escape") {
-				if (effectiveHasPopover) {
+				if (effectiveHasPopover && !isManagedOverlayOpen()) {
 					event.preventDefault();
 					closePopoverFn();
-					return;
-				}
-				if (effectiveHasSelection) {
-					event.preventDefault();
-					clearSelectionFn();
-					return;
-				}
-				if (mode === "main" && onExit) {
-					event.preventDefault();
-					onExit();
 				}
 				return;
 			}
@@ -363,12 +374,23 @@ export function StudioScreen({
 		[onOpenSession, onOpenRoom, job?.id],
 	);
 
+	usePageEscape({
+		enabled: mode === "main" || effectiveHasSelection,
+		onDismissLayer: () => {
+			if (!effectiveHasSelection) return false;
+			clearSelectionFn();
+			return true;
+		},
+		onNavigateBack: mode === "main" ? (router ? undefined : onExit) : () => undefined,
+	});
+
 	const screen = (
 		<div
 			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "relative flex h-screen flex-col bg-background"}
 			role={mode === "main" ? "dialog" : "main"}
 			aria-modal={mode === "main" ? true : undefined}
 			aria-label={t("studio.title")}
+			data-page-escape-root=""
 			data-testid="studio"
 			data-studio-mode={mode}
 			style={FLOOR_CSS_VARS}
@@ -553,10 +575,6 @@ function useFloor(jobs: readonly CrewJob[], members: readonly CrewMember[]): Flo
 		previous.current = next;
 		return next;
 	}, [jobs, members]);
-}
-
-function isTyping(target: EventTarget | null): boolean {
-	return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 }
 
 function IconAction({ label, pressed, onClick, children }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {

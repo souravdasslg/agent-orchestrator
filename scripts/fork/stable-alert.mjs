@@ -5,33 +5,33 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseRegistry } from "./hook-surface.mjs";
 
-export const RISK_WORDS = [
-	"fail closed",
-	"crash",
-	"leak",
-	"injection",
-	"auth",
-	"token",
-	"permission",
-	"sandbox",
-	"webhook",
-	"data loss",
-	"revert",
+export const RISK_RULES = [
+	{ label: "fail closed", re: /\bfail[- ]closed\b/i },
+	{ label: "data loss", re: /\bdata[- ]loss\b/i },
+	{ label: "crash", re: /\bcrash\w*/i },
+	{ label: "leak", re: /\bleak\w*/i },
+	{ label: "injection", re: /\binject\w*/i },
+	{ label: "auth", re: /\b(?:auth\w*|oauth\w*)/i },
+	{ label: "token", re: /\btoken\w*/i },
+	{ label: "permission", re: /\bpermission\w*/i },
+	{ label: "sandbox", re: /\bsandbox\w*/i },
+	{ label: "webhook", re: /\bwebhook\w*/i },
+	{ label: "revert", re: /\brevert\w*/i },
 ];
 
 const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/;
 const PR_RE = /\(#(\d+)\)/g;
 
 export function matchRiskWords(subject) {
-	const lower = subject.toLowerCase();
-	return RISK_WORDS.filter((word) => {
-		const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-		return new RegExp(`\\b${escaped}\\b`, "i").test(lower);
-	});
+	return RISK_RULES.filter((rule) => rule.re.test(subject)).map((rule) => rule.label);
 }
 
-function extractPrs(subject) {
+export function extractPrNumbers(subject) {
 	return [...subject.matchAll(PR_RE)].map((m) => m[1]);
+}
+
+function escapeInlineCode(text) {
+	return `\`${text.replaceAll("`", "'").replaceAll("|", "\\|")}\``;
 }
 
 export function analyzeStableTag({ repoDir, tag, prevTag, mainRef = "main", hooksFile }) {
@@ -44,7 +44,7 @@ export function analyzeStableTag({ repoDir, tag, prevTag, mainRef = "main", hook
 	const mainLog = git("log", "--format=%s", mainRef);
 	const mainPrs = new Set();
 	for (const line of mainLog.split("\n")) {
-		for (const pr of extractPrs(line)) mainPrs.add(pr);
+		for (const pr of extractPrNumbers(line)) mainPrs.add(pr);
 	}
 
 	const range = prevTag ? `${prevTag}..${tag}` : tag;
@@ -60,7 +60,7 @@ export function analyzeStableTag({ repoDir, tag, prevTag, mainRef = "main", hook
 			if (current) commits.push(current);
 			const [sha, ...rest] = line.slice("COMMIT:".length).split("\t");
 			const subject = rest.join("\t");
-			current = { sha, subject, prs: extractPrs(subject), files: [] };
+			current = { sha, subject, prs: extractPrNumbers(subject), files: [] };
 		} else if (line.trim() && current) {
 			current.files.push(line.trim());
 		}
@@ -70,7 +70,7 @@ export function analyzeStableTag({ repoDir, tag, prevTag, mainRef = "main", hook
 	const entries = commits
 		.filter((c) => c.prs.length > 0)
 		.map((c) => {
-			const inMain = c.prs.every((pr) => mainPrs.has(pr));
+			const inMain = c.prs.some((pr) => mainPrs.has(pr));
 			const hookedFiles = c.files.filter((f) => hooks.has(f));
 			const riskWords = matchRiskWords(c.subject);
 			return {
@@ -103,7 +103,7 @@ export function formatStableIssue(analysis) {
 		const flags = [];
 		if (e.riskWords.length > 0) flags.push(`risk: ${e.riskWords.join(", ")}`);
 		if (e.hookedFiles.length > 0) flags.push(`hooks: ${e.hookedFiles.join(", ")}`);
-		lines.push(`| ${status} | \`${e.sha.slice(0, 9)}\` | ${flags.join("; ") || "—"} | ${e.subject.replaceAll("|", "\\|")} |`);
+		lines.push(`| ${status} | \`${e.sha.slice(0, 9)}\` | ${flags.join("; ") || "—"} | ${escapeInlineCode(e.subject)} |`);
 	}
 	lines.push("");
 	return lines.join("\n");

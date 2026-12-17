@@ -12,7 +12,6 @@ import { usePlan, usePlans } from "../../hooks/usePlans";
 import { useClockNowMs } from "../../lib/format-time";
 import { formatClock, formatShortAge } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
-import { dismissHoverCards } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
 import { PlanDetail } from "./PlanDetail";
 import { PlanFlow } from "./PlanFlow";
@@ -22,37 +21,6 @@ import { PlanList } from "./PlanList";
 import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanner } from "./PlanStates";
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import "./plans.css";
-
-/**
- * Handles Escape on the Plans page: ignores events already handled or originating
- * inside typing fields/menus/dialogs; closes an open hover card without leaving
- * the page; otherwise invokes onLeave.
- */
-export function handlePlansEscapeKey(event: KeyboardEvent, onLeave: () => void): void {
-	if (event.key !== "Escape" || event.defaultPrevented) return;
-	const target = event.target instanceof HTMLElement ? event.target : null;
-	if (target) {
-		const tag = target.tagName;
-		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
-		if (target.closest("[role='menu'], [role='listbox'], [role='dialog']")) return;
-	}
-	if (typeof document !== "undefined") {
-		if (document.querySelector("[data-slot='hover-card-content'][data-state='open']")) {
-			event.preventDefault();
-			dismissHoverCards();
-			return;
-		}
-		if (
-			document.querySelector(
-				"[data-slot='popover-content'][data-state='open'], [data-slot='dropdown-menu-content'][data-state='open'], [role='menu'][data-state='open'], [role='dialog'][data-state='open']",
-			)
-		) {
-			return;
-		}
-	}
-	event.preventDefault();
-	onLeave();
-}
 
 export interface PlansPageProps {
 	initialPlanId?: string;

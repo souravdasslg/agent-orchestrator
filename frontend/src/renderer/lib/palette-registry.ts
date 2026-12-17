@@ -12,7 +12,7 @@ import { useUiStore, type ChatFollowUpMode, type ChatSendKeyMode } from "../stor
 import type { ThemePreference, ThemeStyle } from "./theme";
 import { THEMES } from "./theme-palettes";
 import type { TerminalClickMode } from "./terminal-mouse";
-import { forkHidesGlobalSettingsSection, forkHidesMobile } from "./shell/shell-flags";
+import { forkSettingsSection } from "./shell/shell-flags"; // Fork addition (Shell)
 
 // What the palette can find by name beyond projects, sessions and PRs:
 // keyboard-shortcut actions and individual settings. Labels are the app's own
@@ -249,7 +249,7 @@ type SettingsVisibility = { developerMode: boolean; diagnostics: boolean; mac?: 
 
 /** Mirrors the settings catalog's and General page's visibility rules for the entries here. */
 function entryVisible(entry: SettingsEntry, { developerMode, diagnostics, mac = false, windows = false }: SettingsVisibility): boolean {
-	if (forkHidesGlobalSettingsSection(entry.section) && !(entry.id === "keep-awake" && forkHidesMobile())) return false;
+	if (!forkSettingsSection(entry)) return false; // Fork addition (Shell)
 	if (entry.section === "diagnostics" && !(developerMode && diagnostics)) return false;
 	if (entry.when === "developerMode") return developerMode;
 	if (entry.when === "mac") return mac;
@@ -263,7 +263,7 @@ export function buildSettingsCommands(t: TFunction, visibility: SettingsVisibili
 		return page ? t(page.label) : undefined;
 	};
 	return SETTINGS_ENTRIES.filter((entry) => entryVisible(entry, visibility)).map((entry) => {
-		const section: GlobalSettingsSection = entry.id === "keep-awake" && forkHidesMobile() ? "general" : entry.section;
+		const section: GlobalSettingsSection = forkSettingsSection(entry) ?? entry.section; // Fork addition (Shell)
 		const isPage = entry.id === sectionLeadId(section);
 		const title = t(entry.label);
 		const prefs = visibility.prefs;

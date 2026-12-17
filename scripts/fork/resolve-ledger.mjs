@@ -4,29 +4,54 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const entryPattern = /^\s*(\d+)\s*:\s*"[^"]+"\s*,/;
+const entryPattern = /^\s*(\d+)\s*:\s*"([^"]+)"\s*,/;
+
+function collectEntries(block) {
+	const items = [];
+	let pendingComments = [];
+	for (const line of block.split(/\r?\n/)) {
+		if (!line.trim()) continue;
+		const m = line.match(entryPattern);
+		if (m) {
+			items.push({ version: BigInt(m[1]), filename: m[2], line, comments: pendingComments });
+			pendingComments = [];
+		} else {
+			pendingComments.push(line);
+		}
+	}
+	return { items, trailing: pendingComments };
+}
 
 export function resolveLedgerConflicts(source) {
-	const conflictRegex = /^<<<<<<<[^\n]*\n([\s\S]*?)^=======\n([\s\S]*?)^>>>>>>>[^\n]*(?:\n|$)/gm;
+	const conflictRegex = /^<<<<<<<[^\n]*\n([\s\S]*?)^(?:\|\|\|\|\|\|\|[^\n]*\n[\s\S]*?)?^=======\n([\s\S]*?)^>>>>>>>[^\n]*(?:\n|$)/gm;
 	let count = 0;
 	const resolved = source.replace(conflictRegex, (_match, ours, theirs) => {
 		count += 1;
-		const lines = [...ours.split(/\r?\n/), ...theirs.split(/\r?\n/)].filter((l) => l.trim().length > 0);
+		const left = collectEntries(ours);
+		const right = collectEntries(theirs);
 		const byVersion = new Map();
-		const other = [];
-		for (const line of lines) {
-			const m = line.match(entryPattern);
-			if (m) {
-				const version = BigInt(m[1]);
-				if (!byVersion.has(version)) byVersion.set(version, line);
+		for (const item of [...left.items, ...right.items]) {
+			const existing = byVersion.get(item.version);
+			if (existing) {
+				if (existing.filename !== item.filename) {
+					throw new Error(`Migration version ${item.version} conflicts: "${existing.filename}" vs "${item.filename}"`);
+				}
+				if (existing.comments.length === 0 && item.comments.length > 0) {
+					existing.comments = item.comments;
+				}
 			} else {
-				if (!other.includes(line)) other.push(line);
+				byVersion.set(item.version, { ...item });
 			}
 		}
-		const sorted = [...byVersion.entries()]
-			.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-			.map(([, line]) => line);
-		return `${[...other, ...sorted].join("\n")}\n`;
+		const sorted = [...byVersion.values()].sort((a, b) => (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
+		const out = [];
+		for (const item of sorted) {
+			out.push(...item.comments, item.line);
+		}
+		for (const line of [...left.trailing, ...right.trailing]) {
+			if (!out.includes(line)) out.push(line);
+		}
+		return `${out.join("\n")}\n`;
 	});
 	return { resolved, count };
 }

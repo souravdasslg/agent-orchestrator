@@ -5,18 +5,20 @@ set -euo pipefail
 # disposable worktree. Never modifies the caller's checked-out branch or tree.
 
 usage() {
-	echo "usage: rerere-train.sh [--ref <ref>] [--upstream <ref>] [<merge-sha>...]" >&2
+	echo "usage: rerere-train.sh [--ref <ref>] [--upstream <ref>] [--max <n>] [<merge-sha>...]" >&2
 	exit 2
 }
 
 REF="main"
 UPSTREAM_REF="upstream/main"
+MAX_MERGES=10
 EXPLICIT_COMMITS=()
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--ref) REF="${2:-}"; shift 2 ;;
 		--upstream) UPSTREAM_REF="${2:-}"; shift 2 ;;
+		--max) MAX_MERGES="${2:-10}"; shift 2 ;;
 		-h|--help) usage ;;
 		*) EXPLICIT_COMMITS+=("$1"); shift ;;
 	esac
@@ -54,6 +56,11 @@ fi
 if [ ${#COMMITS[@]} -eq 0 ]; then
 	echo "rerere-train: no upstream merge commits found"
 	exit 0
+fi
+
+if [ ${#EXPLICIT_COMMITS[@]} -eq 0 ] && [ "$MAX_MERGES" -gt 0 ] && [ ${#COMMITS[@]} -gt "$MAX_MERGES" ]; then
+	start=$(( ${#COMMITS[@]} - MAX_MERGES ))
+	COMMITS=("${COMMITS[@]:$start}")
 fi
 
 git -C "$REPO_ROOT" worktree add --detach "$TMP_WT" "${COMMITS[0]}^1" >/dev/null 2>&1

@@ -33,18 +33,15 @@ import { useCopyToClipboard } from "../SessionContextMenuItems";
 import {
 	ContextMenu,
 	ContextMenuContent,
-	ContextMenuItem,
-	ContextMenuSeparator,
 	ContextMenuTrigger,
 } from "../ui/context-menu";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, type ProjectMenuProps } from "./menus";
 import { SessionRowItem } from "./SessionRows";
 import { ShellIcons } from "./shell-icons";
 import "./shell.css";
@@ -358,6 +355,26 @@ function ProjectRowItem({
 	const listedEntries = showAllSessions ? combinedEntries : combinedEntries.slice(0, cap);
 	const hiddenEntries = Math.max(0, combinedEntries.length - listedEntries.length);
 
+	const projectMenuProps: ProjectMenuProps = {
+		pinned,
+		archivedCount,
+		canCrew,
+		hasPath: Boolean(workspace.path),
+		onNewSession: () => requestNewTask(workspace.id),
+		onOpenLeadChat: onOpenOrchestrator,
+		onOpenBoard,
+		onOpenMap: () => void navigate({ to: "/projects/$projectId/map", params: { projectId: workspace.id } }),
+		onOpenStudio: () => void navigate({ to: "/projects/$projectId/studio", params: { projectId: workspace.id } }),
+		onOpenCrew: () => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } }),
+		onOpenArchive: () => openArchive({ projectId: workspace.id, hostId: workspace.hostId }),
+		onCopyPath: () => {
+			if (workspace.path) copyToClipboard(workspace.path);
+		},
+		onTogglePin: () => setProjectPinned(workspace.id, !pinned),
+		onOpenSettings: () => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId }),
+		onRemoveProject: () => setConfirmRemove(true),
+	};
+
 	return (
 		<div
 			draggable
@@ -458,106 +475,17 @@ function ProjectRowItem({
 								<ShellIcons.EllipsisVertical size={14} />
 							</button>
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="start" side="right" className="w-[228px]">
-							<DropdownMenuItem
-								data-ao-target="new-session"
-								onSelect={() => requestNewTask(workspace.id)}
-								className="flex items-center gap-2.5"
-							>
-								<ShellIcons.SquarePen size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.projectMenu.newTask", "New task")}</span>
-								<span className="text-xs text-[var(--shell-faint)]">N</span>
-							</DropdownMenuItem>
-							<DropdownMenuItem onSelect={onOpenOrchestrator} className="flex items-center gap-2.5">
-								<ShellIcons.Bot size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.projectMenu.openOrchestrator", "Open orchestrator")}</span>
-								<span className="text-xs text-[var(--shell-faint)]">O</span>
-							</DropdownMenuItem>
-							<DropdownMenuItem onSelect={onOpenBoard} className="flex items-center gap-2.5">
-								<ShellIcons.SquareKanban size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.projectMenu.openBoard", "Open board")}</span>
-								<span className="text-xs text-[var(--shell-faint)]">D</span>
-							</DropdownMenuItem>
-							{canCrew ? (
-								<DropdownMenuItem
-									onSelect={() => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } })}
-									className="flex items-center gap-2.5"
-								>
-									<ShellIcons.Users size={14} className="text-muted-foreground" />
-									<span className="flex-1">{t("shell.projectMenu.crew", "Crew")}</span>
-									<span className="text-xs text-[var(--shell-faint)]">R</span>
-								</DropdownMenuItem>
-							) : null}
-							<DropdownMenuItem
-								onSelect={() => openArchive({ projectId: workspace.id, hostId: workspace.hostId })}
-								className="flex items-center gap-2.5"
-							>
-								<ShellIcons.Archive size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.archivedSessions", "Archived sessions")}</span>
-								{archivedCount > 0 ? (
-									<span className="shell-tabular text-xs text-[var(--shell-faint)]">{archivedCount}</span>
-								) : null}
-							</DropdownMenuItem>
-							<DropdownMenuSeparator />
-							<DropdownMenuItem
-								onSelect={() => {
-									if (workspace.path) copyToClipboard(workspace.path);
-								}}
-								className="flex items-center gap-2.5"
-							>
-								<ShellIcons.Copy size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.projectMenu.copyPath", "Copy path")}</span>
-								<span className="text-xs text-[var(--shell-faint)]">C</span>
-							</DropdownMenuItem>
-							<DropdownMenuItem
-								onSelect={() => setProjectPinned(workspace.id, !pinned)}
-								className="flex items-center gap-2.5"
-							>
-								<ShellIcons.Pin size={14} className="text-muted-foreground" />
-								<span className="flex-1">
-									{pinned ? t("shell.projectMenu.unpin", "Unpin") : t("shell.projectMenu.pinToTop", "Pin to top")}
-								</span>
-								<span className="text-xs text-[var(--shell-faint)]">P</span>
-							</DropdownMenuItem>
-							<DropdownMenuItem
-								onSelect={() => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId })}
-								className="flex items-center gap-2.5"
-							>
-								<ShellIcons.Settings size={14} className="text-muted-foreground" />
-								<span className="flex-1">{t("shell.projectMenu.settings", "Project settings")}</span>
-								<span className="text-xs text-[var(--shell-faint)]">S</span>
-							</DropdownMenuItem>
-							<DropdownMenuSeparator />
-							<DropdownMenuItem
-								onSelect={() => setConfirmRemove(true)}
-								className="flex items-center gap-2.5 text-destructive focus:text-destructive"
-							>
-								<ShellIcons.Trash2 size={14} className="text-destructive" />
-								<span className="flex-1">{t("shell.projectMenu.remove", "Remove project")}</span>
-							</DropdownMenuItem>
+						<DropdownMenuContent align="start" side="right" className={SHELL_MENU_WIDTH_CLASS}>
+							<ShellDropdownMenuScope>
+								<ProjectMenuItems {...projectMenuProps} />
+							</ShellDropdownMenuScope>
 						</DropdownMenuContent>
 					</DropdownMenu>
 				</div>
 			</div>
 				</ContextMenuTrigger>
-				<ContextMenuContent className="w-[228px]">
-					<ContextMenuItem onSelect={() => requestNewTask(workspace.id)} className="flex items-center gap-2.5">
-						<ShellIcons.SquarePen size={14} className="text-muted-foreground" />
-						<span className="flex-1">{t("shell.projectMenu.newTask", "New task")}</span>
-					</ContextMenuItem>
-					<ContextMenuItem onSelect={onOpenOrchestrator} className="flex items-center gap-2.5">
-						<ShellIcons.Bot size={14} className="text-muted-foreground" />
-						<span className="flex-1">{t("shell.projectMenu.openOrchestrator", "Open orchestrator")}</span>
-					</ContextMenuItem>
-					<ContextMenuItem onSelect={onOpenBoard} className="flex items-center gap-2.5">
-						<ShellIcons.SquareKanban size={14} className="text-muted-foreground" />
-						<span className="flex-1">{t("shell.projectMenu.openBoard", "Open board")}</span>
-					</ContextMenuItem>
-					<ContextMenuSeparator />
-					<ContextMenuItem onSelect={() => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId })} className="flex items-center gap-2.5">
-						<ShellIcons.Settings size={14} className="text-muted-foreground" />
-						<span className="flex-1">{t("shell.projectMenu.settings", "Project settings")}</span>
-					</ContextMenuItem>
+				<ContextMenuContent className={SHELL_MENU_WIDTH_CLASS}>
+					<ProjectMenuItems {...projectMenuProps} />
 				</ContextMenuContent>
 			</ContextMenu>
 

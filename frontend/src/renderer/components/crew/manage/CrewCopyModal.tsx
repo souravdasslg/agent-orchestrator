@@ -52,7 +52,7 @@ export function CrewCopyModal({
 	const canSubmit = Boolean(fromProjectId) && (copyMembers || copyRules || copyContext) && !copy.isPending;
 
 	return (
-		<div className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-copy-modal">
+		<div role="dialog" aria-modal="true" className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-copy-modal">
 			<div className="w-[520px] max-w-[92vw] rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
 				<h2 className="text-subtitle font-semibold text-foreground">
 					{t("crew.manage.copyTitle", { name: projectName, defaultValue: "Copy a crew into {{name}}" })}

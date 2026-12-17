@@ -53,8 +53,9 @@ import { usePlansWindowRequests } from "../lib/plans/plans-window"; // Fork addi
 import { useMapWindowRequests } from "../lib/map/map-routes"; // Fork addition (Map)
 import { Sidebar } from "../components/Sidebar";
 import { ShellSidebar } from "../components/shell/ShellSidebar"; // Fork addition (Shell)
+import { navigateNeedsYou } from "../lib/shell/needs-you-nav"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
-import { forkHidesBots, forkHidesCloud } from "../lib/shell/shell-flags"; // Fork addition (Shell)
+import { forkHidesCloud, forkHidesCloudSuggestions } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { SidebarV2 } from "../components/SidebarV2";
 import { useLeftSidebarV2Enabled } from "../lib/left-sidebar-v2";
 import type { CreateProjectInput } from "../components/CreateProjectFlow";
@@ -246,7 +247,7 @@ function ShellOutlet({ startingChat }: { startingChat: ReactNode }) {
 				{startingChat}
 			</div>
 			<SettingsPane />
-			<ShareLinkHost />
+			{!forkHidesCloud() && <ShareLinkHost />}
 		</>
 	);
 }
@@ -1451,8 +1452,8 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 		const target = index === undefined ? undefined : sidebarSessionOrder()[index];
 		if (target) openNavSession(target);
 	});
-	useAppShortcut("previous-attention-session", () => navigateSession(-1, true));
-	useAppShortcut("next-attention-session", () => navigateSession(1, true));
+	useAppShortcut("previous-attention-session", () => (shellEnabled() ? navigateNeedsYou(-1, { workspaces: workspacesRef.current, remoteWorkspaces: remoteWorkspacesRef.current, queryClient, router, routeParams, navigate, noItemsMessage: t("shortcut.noAttentionSessions") }) : navigateSession(-1, true))); // Fork addition (Shell)
+	useAppShortcut("next-attention-session", () => (shellEnabled() ? navigateNeedsYou(1, { workspaces: workspacesRef.current, remoteWorkspaces: remoteWorkspacesRef.current, queryClient, router, routeParams, navigate, noItemsMessage: t("shortcut.noAttentionSessions") }) : navigateSession(1, true))); // Fork addition (Shell)
 	useAppShortcut("history-back", () => {
 		// Settings covers the current route without adding a router history entry.
 		if (settingsPage) {
@@ -1793,7 +1794,7 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 				<NewTaskNavigator />
 				<FirstRunOnboarding />
 				<ProjectClickOrchestratorNotice />
-				{!forkHidesBots() && <BotOnboarding />}
+				<BotOnboarding />
 				<FirstTaskFunnel />
 				<ArchiveModalHost />
 				<GlobalToast />
@@ -1801,7 +1802,7 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 				{onboardingCoversShell ? null : <RestartToUpdateDialog />}
 				<SessionImportDialog />
 				<MoveSessionDialog />
-				{!forkHidesCloud() && <CloudSuggestionsHost />}
+				{!forkHidesCloudSuggestions() && <CloudSuggestionsHost />}
 				<LeaveShareDialog />
 				<UnfinishedMoves />
 				{quitConfirmDialog}
