@@ -1,23 +1,45 @@
 // Fork addition (Crew). Rules tab of the Crew page: per-project crew-wide
-// instructions textarea with 20,000-character counter and Save button.
+// instructions textarea with 20,000-character limit, Settings > Agents link,
+// and Save button.
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SlidersHorizontal } from "@/components/app-icons";
 import { useSaveCrewProfile } from "../../../hooks/useCrew";
 import { apiErrorMessage } from "../../../lib/api-client";
+import { shellEnabled } from "../../../lib/shell/shell-flag";
+import { useUiStore } from "../../../stores/ui-store";
 import type { CrewProfile } from "../../../types/crew";
+import { BridgePanel } from "../../fork/BridgePanel";
+import { Button } from "../../ui/button";
 
-const MAX_RULES = 20_000;
+export const MAX_CREW_RULES_CHARS = 20_000;
 
-export function CrewRulesTab({ projectId, profile }: { projectId: string; profile: CrewProfile }) {
+function clampCodepoints(value: string, max: number): string {
+	const chars = [...value];
+	return chars.length > max ? chars.slice(0, max).join("") : value;
+}
+
+export function CrewRulesTab({
+	projectId,
+	projectName,
+	profile,
+}: {
+	projectId: string;
+	projectName?: string;
+	profile: CrewProfile;
+}) {
 	const { t } = useTranslation();
+	const inShell = shellEnabled();
+	const openProjectSettings = useUiStore((s) => s.openProjectSettings);
 	const save = useSaveCrewProfile(projectId);
-	const [draft, setDraft] = useState(profile.instructions);
+	const [draft, setDraft] = useState(() => clampCodepoints(profile.instructions, MAX_CREW_RULES_CHARS));
+	const [focused, setFocused] = useState(false);
 	const [savedNotice, setSavedNotice] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
-		setDraft(profile.instructions);
+		setDraft(clampCodepoints(profile.instructions, MAX_CREW_RULES_CHARS));
 	}, [profile.instructions]);
 
 	const handleSave = async () => {
@@ -41,51 +63,78 @@ export function CrewRulesTab({ projectId, profile }: { projectId: string; profil
 	};
 
 	const charCount = [...draft].length;
+	const atLimit = charCount >= MAX_CREW_RULES_CHARS;
 	const dirty = draft !== profile.instructions;
 
 	return (
 		<div data-testid="crew-manage-rules">
-			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-control font-[450] text-muted-foreground">
-					{t("crew.manage.rulesHint", "Every member gets these on this project, before their own instructions.")}
+			<div className="bhq-crew-tb">
+				<span className="bhq-crew-hint">
+					{inShell
+						? t("crew.manage.rulesScopeHint", { project: projectName ?? projectId })
+						: t("crew.manage.rulesHint")}
 				</span>
+				{inShell ? (
+					<Button
+						type="button"
+						variant="quiet"
+						size="sm"
+						data-testid="crew-rules-open-settings-agents"
+						onClick={() => openProjectSettings(projectId, { section: "agents" })}
+					>
+						<SlidersHorizontal className="size-icon-sm" aria-hidden="true" />
+						<span>{t("crew.manage.openSettingsAgents")}</span>
+					</Button>
+				) : null}
 			</div>
 
-			<textarea
-				aria-label={t("crew.manage.rulesTab", "Rules")}
-				value={draft}
-				onChange={(e) => {
-					setDraft(e.target.value);
-					setSavedNotice(false);
-				}}
-				maxLength={MAX_RULES}
-				placeholder={t("crew.manage.rulesPlaceholder", "Add house rules every crew member should follow on this project…")}
-				className="shell-card min-h-[280px] w-full resize-y rounded-lg px-4 py-3.5 text-control font-[450] leading-[1.6] text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
-			/>
+			<BridgePanel tone={focused ? "on" : "default"} faceClassName="bhq-crew-rules-face">
+				<textarea
+					aria-label={t("crew.manage.rulesTab")}
+					value={draft}
+					onFocus={() => setFocused(true)}
+					onBlur={() => setFocused(false)}
+					onChange={(e) => {
+						setDraft(clampCodepoints(e.target.value, MAX_CREW_RULES_CHARS));
+						setSavedNotice(false);
+					}}
+					maxLength={MAX_CREW_RULES_CHARS}
+					placeholder={t("crew.manage.rulesPlaceholder")}
+					className="bhq-crew-rules-textarea"
+				/>
 
-			{error ? (
-				<p role="alert" className="mt-2 text-xs text-destructive">{error}</p>
-			) : null}
+				{error ? (
+					<p role="alert" className="px-5 pb-2 text-xs text-destructive">
+						{error}
+					</p>
+				) : null}
 
-			<div className="mt-2.5 flex items-center gap-2 text-xs text-[var(--shell-faint)]">
-				<span className="shell-tabular" data-testid="crew-rules-count">
-					{`${charCount.toLocaleString()} / ${MAX_RULES.toLocaleString()}`}
-				</span>
-				<span className="flex-1" />
-				<span>
-					{savedNotice
-						? t("crew.manage.rulesSaved", "Saved.")
-						: t("crew.manage.rulesNextStart", "Members pick up changes at their next start.")}
-				</span>
-				<button
-					type="button"
-					disabled={save.isPending || (!dirty && !error)}
-					onClick={() => void handleSave()}
-					className="shell-btn-accent ml-2.5 flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
-				>
-					{t("crew.manage.saveRules", "Save rules")}
-				</button>
-			</div>
+				<div className="bhq-crew-rules-ft">
+					<span
+						className="bhq-crew-rules-count"
+						data-testid="crew-rules-count"
+						data-at-limit={atLimit ? "true" : undefined}
+					>
+						{`${charCount.toLocaleString()} / ${MAX_CREW_RULES_CHARS.toLocaleString()}`}
+					</span>
+					<span className="bhq-crew-rules-say">
+						{savedNotice
+							? t("crew.manage.rulesSaved")
+							: atLimit
+								? t("crew.manage.rulesAtLimit")
+								: t("crew.manage.rulesNextStart")}
+					</span>
+					<Button
+						type="button"
+						variant="primary"
+						size="sm"
+						disabled={save.isPending || (!dirty && !error)}
+						onClick={() => void handleSave()}
+					>
+						{t("crew.manage.saveRules")}
+					</Button>
+				</div>
+			</BridgePanel>
 		</div>
 	);
 }
