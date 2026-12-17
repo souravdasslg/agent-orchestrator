@@ -1,56 +1,8 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
+import { assertNoBrandLeaks } from "./brand-sweep-helpers";
 
 test.use({ viewport: { width: 1440, height: 900 } });
-
-const i18nDir = resolve(process.cwd(), "src/renderer/i18n");
-const enCatalog = JSON.parse(readFileSync(resolve(i18nDir, "en.json"), "utf8")) as Record<string, string | string[]>;
-const brandKeys = JSON.parse(readFileSync(resolve(i18nDir, "fork/brand-keys.json"), "utf8")) as Record<
-	string,
-	{ class: "product" | "concept" | "hidden" }
->;
-
-const CONCEPT_STRINGS = Object.entries(brandKeys)
-	.filter(([, meta]) => meta.class === "concept")
-	.map(([key]) => String(enCatalog[key] ?? ""))
-	.filter((s) => s.length > 0 && !s.includes("{{"))
-	.sort((a, b) => b.length - a.length);
-
-const EXTRA_ALLOWED_PATTERNS = [
-	/\bNew orchestrator · [^\n]+/g,
-	/\bOpen [^\n]+ orchestrator\b/g,
-	/\bSpawn [^\n]+ orchestrator\b/g,
-	/\bOrchestrator Browser Bridge\b/g,
-];
-
-const PRODUCT_RE = /Agent Orchestrator|Orchestrator(?:\.inc)?|\bAO\b/;
-
-function findBrandLeaks(text: string): string[] {
-	let cleaned = text;
-	for (const concept of CONCEPT_STRINGS) {
-		cleaned = cleaned.split(concept).join("");
-	}
-	for (const pattern of EXTRA_ALLOWED_PATTERNS) {
-		cleaned = cleaned.replace(pattern, "");
-	}
-	const leaks: string[] = [];
-	for (const line of cleaned.split(/\r?\n/)) {
-		const trimmed = line.trim();
-		if (!trimmed) continue;
-		if (PRODUCT_RE.test(trimmed)) {
-			leaks.push(trimmed);
-		}
-	}
-	return leaks;
-}
-
-async function assertNoBrandLeaks(page: Page, surface: string) {
-	const text = await page.locator("body").innerText();
-	const leaks = findBrandLeaks(text);
-	expect(leaks, `Brand leaks on ${surface}:\n${leaks.join("\n")}`).toEqual([]);
-}
 
 test("walks every route, settings section, palette, and onboarding intro chat with no product-name leaks", async ({ page }) => {
 	await installFakeAgent(page, {
