@@ -1,4 +1,4 @@
-import type { InspectorPanel, InspectorTab, InspectorView } from "@aoagents/product-ui";
+import type { InspectorPanel, InspectorView } from "@aoagents/product-ui";
 import { inspectorViewKind } from "@aoagents/product-ui";
 import type { TFunction } from "i18next";
 import type { SessionPRSummary } from "../../../hooks/useSessionScmSummary";
@@ -141,19 +141,6 @@ export function buildDetailsTabs({
 	}
 
 	return tabs;
-}
-
-export function toInspectorTabs(items: readonly DetailsTabItem[], upstreamTabs: readonly InspectorTab[]): InspectorTab[] {
-	const icons = new Map(upstreamTabs.map((tab) => [inspectorViewKind(tab.id), tab.icon]));
-	return items.map((item) => ({
-		id: item.id,
-		label: item.label,
-		displayLabel: item.label,
-		icon: icons.get(item.kind) ?? null,
-		badge: item.badge,
-		closable: item.closable,
-		statusDotClassName: item.failingDot ? "bg-error" : undefined,
-	}));
 }
 
 export const DETAILS_DEFAULT_VISIBLE_TABS = 6;

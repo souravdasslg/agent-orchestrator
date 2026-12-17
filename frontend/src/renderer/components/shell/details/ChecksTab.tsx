@@ -236,9 +236,7 @@ export function ChecksTab({ session, prs, hostId, onOpenPullRequest }: ChecksTab
 	const listed = listedChecks(pr);
 	const checks = sortedChecks(listed.checks);
 	const decidingChecks = checks.filter((check) => checkTone[check.status].key !== "skipped");
-	const failedChecks = sortedChecks(
-		checks.filter((check) => check.status === "failed" || check.status === "cancelled"),
-	);
+	const failedChecks = checks.filter((check) => check.status === "failed" || check.status === "cancelled");
 	const countOf = (key: keyof CheckSegmentCounts) =>
 		decidingChecks.filter((check) => checkTone[check.status].key === key).length;
 	const counts: CheckSegmentCounts = {
@@ -263,7 +261,7 @@ export function ChecksTab({ session, prs, hostId, onOpenPullRequest }: ChecksTab
 
 	const foldGroups = FOLD_GROUPS.map((group) => ({
 		...group,
-		checks: sortedChecks(checks.filter((check) => group.states.includes(prCheckState[check.status]))),
+		checks: checks.filter((check) => group.states.includes(prCheckState[check.status])),
 	})).filter((group) => group.checks.length > 0);
 	const onlyPasses = failedChecks.length === 0 && foldGroups.every((group) => group.key !== "inProgress");
 	const shownFailed = failedChecks.slice(0, PR_CHECKS_SHOWN);

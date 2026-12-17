@@ -1057,7 +1057,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 
 	const navigateToTarget = useCallback(
 		(target: NavigateTarget) => {
-			if (shellMode && navigateForkTarget(navigate as never, target)) return; // Fork addition (Shell)
+			if (shellMode && navigateForkTarget(navigate, target)) return; // Fork addition (Shell)
 			switch (target.to) {
 				case "/":
 				case "/usage":

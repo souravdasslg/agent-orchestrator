@@ -19,7 +19,7 @@ import {
 import "./details.css";
 
 const ESTIMATED_TAB_WIDTH_PX = 64;
-const ADD_PANEL_RESERVE_PX = 112;
+const ADD_PANEL_RESERVE_PX = 88;
 const MORE_BUTTON_RESERVE_PX = 56;
 
 export interface DetailsTabStripProps {
@@ -50,16 +50,16 @@ export function DetailsTabStrip({
 	const [measuredWidth, setMeasuredWidth] = useState(0);
 
 	useEffect(() => {
+		if (!isVisible) return;
 		const element = barRef.current;
 		if (!element || typeof ResizeObserver === "undefined") return;
-		const measure = () => {
-			setMeasuredWidth(Math.round(element.getBoundingClientRect().width));
-		};
-		measure();
-		const observer = new ResizeObserver(measure);
+		const observer = new ResizeObserver((entries) => {
+			const entry = entries[0];
+			if (entry) setMeasuredWidth(Math.round(entry.contentRect.width));
+		});
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, []);
+	}, [isVisible]);
 
 	const fallbackCap = hasCrew ? DETAILS_CREW_DEFAULT_VISIBLE_TABS : DETAILS_DEFAULT_VISIBLE_TABS;
 	const capacityWithoutMore =

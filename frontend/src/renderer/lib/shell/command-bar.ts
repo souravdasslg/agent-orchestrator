@@ -1,6 +1,7 @@
 // Fork addition (Shell). Command bar model, ranking, unified menu integration,
 // vocabulary sanitization, and fork route navigation.
 
+import type { UseNavigateResult } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { appI18n } from "../../i18n";
 import type { CrewJob } from "../../types/crew";
@@ -32,15 +33,17 @@ import {
 } from "../command-palette";
 import { crewAvailable } from "../crew/crew-scope";
 import { formatTimeTerse } from "../format-time";
+import { sessionNavigateTarget as buildSessionTarget } from "../navigate-to-session";
 import { sessionBranchPresentation } from "../session-branch";
 import { importableProject } from "../session-import";
 import { getSessionStatusDotView } from "../session-presentation";
 import { isArchivedSession } from "../standalone-archive";
-import { isForkNavigateTarget } from "./fork-routes";
+import { isForkNavigateTarget, projectTabNavigateTarget } from "./fork-routes";
 import { buildProjectMenuModel } from "./menus";
 import {
 	classifySessionNeedsYou,
 	parseTimestampMs,
+	selectNeedsYou,
 	sessionTimestamp,
 	visibleProjectSessions,
 } from "./needs-you";
@@ -109,22 +112,7 @@ function isRegularProject(workspace: WorkspaceSummary): boolean {
 }
 
 function sessionNavigateTarget(workspace: WorkspaceSummary, session: WorkspaceSession): NavigateTarget {
-	if (workspace.hostId) {
-		if (workspace.id === STANDALONE_WORKSPACE_ID) {
-			return { to: "/host/$hostId/session/$sessionId", params: { hostId: workspace.hostId, sessionId: session.id } };
-		}
-		return {
-			to: "/host/$hostId/project/$projectId/session/$sessionId",
-			params: { hostId: workspace.hostId, projectId: workspace.id, sessionId: session.id },
-		};
-	}
-	if (workspace.id === STANDALONE_WORKSPACE_ID) {
-		return { to: "/sessions/$sessionId", params: { sessionId: session.id } };
-	}
-	return {
-		to: "/projects/$projectId/sessions/$sessionId",
-		params: { projectId: workspace.id, sessionId: session.id },
-	};
+	return buildSessionTarget(workspace.id, session.id, workspace.hostId);
 }
 
 function sessionDetailSubtitle(workspace: WorkspaceSummary, session: WorkspaceSession, needsYou: boolean, t: TFunction): string {
@@ -303,6 +291,9 @@ export function buildForkCommands(
 	type RankedSessionRow = { item: CommandItem; needsYou: boolean; at: number; index: number };
 	const rankedSessions: RankedSessionRow[] = [];
 	const claimedCrewSessionIds = new Set<string>();
+	const needsYouJobIds = new Set(
+		selectNeedsYou(workspaces, crewJobsByProject).flatMap((entry) => (entry.jobId ? [entry.jobId] : [])),
+	);
 	let rowOrder = 0;
 
 	for (const workspace of workspaces) {
@@ -312,9 +303,7 @@ export function buildForkCommands(
 			for (const seat of job.seats) {
 				if (seat.sessionId) claimedCrewSessionIds.add(seat.sessionId);
 			}
-			const needsYou =
-				job.phase === "awaiting_approval" ||
-				job.seats.some((seat) => !seat.standby && (seat.waiting?.kind === "input" || seat.state === "waiting"));
+			const needsYou = needsYouJobIds.has(job.id);
 			const ts = job.updatedAt || job.createdAt;
 			rankedSessions.push({
 				needsYou,
@@ -488,7 +477,7 @@ export function buildForkCommands(
 			shortcut: "project-tab-board",
 			keywords: ["board", "project", workspace.name],
 			searchOnly: true,
-			action: { kind: "navigate", target: { to: "/projects/$projectId", params: { projectId: workspace.id } } },
+			action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-board", workspace.id) },
 		});
 		if (canCrew) {
 			items.push({
@@ -499,10 +488,7 @@ export function buildForkCommands(
 				shortcut: "project-tab-map",
 				keywords: ["map", "code map", workspace.name],
 				searchOnly: true,
-				action: {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/map", params: { projectId: workspace.id } },
-				},
+				action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-map", workspace.id) },
 			});
 			items.push({
 				id: `fork-go-studio:${workspace.id}`,
@@ -512,10 +498,7 @@ export function buildForkCommands(
 				shortcut: "project-tab-studio",
 				keywords: ["studio", "crew floor", workspace.name],
 				searchOnly: true,
-				action: {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/studio", params: { projectId: workspace.id } },
-				},
+				action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-studio", workspace.id) },
 			});
 			items.push({
 				id: `fork-go-crew:${workspace.id}`,
@@ -525,10 +508,7 @@ export function buildForkCommands(
 				shortcut: "project-tab-crew",
 				keywords: ["crew", "members", "rules", "memory", workspace.name],
 				searchOnly: true,
-				action: {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } },
-				},
+				action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-crew", workspace.id) },
 			});
 		}
 		items.push({
@@ -551,10 +531,7 @@ export function buildForkCommands(
 			shortcut: "project-tab-settings",
 			keywords: ["settings", "project settings", "config", workspace.name],
 			searchOnly: true,
-			action: {
-				kind: "navigate",
-				target: { to: "/projects/$projectId/settings", params: { projectId: workspace.id } },
-			},
+			action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-settings", workspace.id) },
 		});
 	}
 
@@ -651,96 +628,57 @@ export function buildForkProjectActions(
 	const isStandalone = workspace.id === STANDALONE_WORKSPACE_ID;
 	const archivedCount = isStandalone ? 0 : workerSessions(workspace.sessions).filter(isArchivedSession).length;
 	const canCrew = crewAvailable(workspace);
+	const noop = () => undefined;
 	const model = buildProjectMenuModel({
 		pinned: ctx.isPinned,
 		archivedCount,
 		canCrew,
 		hasPath: Boolean(workspace.path && !workspace.hostId),
-		onNewSession: ctx.restarting ? undefined : () => undefined,
-		onOpenLeadChat: ctx.restarting ? undefined : () => undefined,
-		onOpenBoard: isStandalone ? undefined : () => undefined,
-		onOpenMap: canCrew ? () => undefined : undefined,
-		onOpenStudio: canCrew ? () => undefined : undefined,
-		onOpenCrew: canCrew ? () => undefined : undefined,
-		onOpenArchive: () => undefined,
+		onNewSession: ctx.restarting ? undefined : noop,
+		onOpenLeadChat: ctx.restarting ? undefined : noop,
+		onOpenBoard: isStandalone ? undefined : noop,
+		onOpenMap: canCrew ? noop : undefined,
+		onOpenStudio: canCrew ? noop : undefined,
+		onOpenCrew: canCrew ? noop : undefined,
+		onOpenArchive: noop,
 		onCopyPath: workspace.path && !workspace.hostId ? ctx.copyPath : undefined,
 		onTogglePin: ctx.canPin ? () => ctx.setPinned(!ctx.isPinned) : undefined,
-		onOpenSettings: isStandalone ? undefined : () => undefined,
+		onOpenSettings: isStandalone ? undefined : noop,
 		onRemoveProject: ctx.remove && !workspace.shared ? ctx.remove : undefined,
 	});
 
-	const items: CommandItem[] = [];
-	for (const entry of model) {
-		if (entry.kind !== "item") continue;
+	const actionSpecs: Record<string, { action?: CommandItem["action"]; shortcut?: CommandItem["shortcut"] }> = {
+		"project-new-session": { action: { kind: "open-new-task", projectId: workspace.id }, shortcut: "new-session" },
+		"project-open-lead": { action: { kind: "open-orchestrator", projectId: workspace.id }, shortcut: "open-orchestrator" },
+		"project-board": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-board", workspace.id) }, shortcut: "project-tab-board" },
+		"project-map": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-map", workspace.id) }, shortcut: "project-tab-map" },
+		"project-studio": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-studio", workspace.id) }, shortcut: "project-tab-studio" },
+		"project-crew": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-crew", workspace.id) }, shortcut: "project-tab-crew" },
+		"project-archive": { action: { kind: "navigate", target: { to: "/archive", search: { project: workspace.id } } } },
+		"project-copy-path": { action: { kind: "run", run: ctx.copyPath } },
+		"project-pin": { action: { kind: "run", run: () => ctx.setPinned(!ctx.isPinned) } },
+		"project-settings": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-settings", workspace.id) }, shortcut: "project-tab-settings" },
+		"project-remove": { action: ctx.remove ? { kind: "run", run: ctx.remove } : undefined },
+	};
+
+	return model.flatMap((entry): CommandItem[] => {
+		if (entry.kind !== "item") return [];
+		const spec = actionSpecs[entry.id];
 		const title =
 			entry.id === "project-open-lead" && !ctx.hasOrchestrator
 				? t("shell.command.startLead")
 				: t(entry.labelKey);
-		let action: CommandItem["action"];
-		let shortcut: CommandItem["shortcut"];
-		switch (entry.id) {
-			case "project-new-session":
-				action = { kind: "open-new-task", projectId: workspace.id };
-				shortcut = "new-session";
-				break;
-			case "project-open-lead":
-				action = { kind: "open-orchestrator", projectId: workspace.id };
-				shortcut = "open-orchestrator";
-				break;
-			case "project-board":
-				action = { kind: "navigate", target: { to: "/projects/$projectId", params: { projectId: workspace.id } } };
-				shortcut = "project-tab-board";
-				break;
-			case "project-map":
-				action = { kind: "navigate", target: { to: "/projects/$projectId/map", params: { projectId: workspace.id } } };
-				shortcut = "project-tab-map";
-				break;
-			case "project-studio":
-				action = {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/studio", params: { projectId: workspace.id } },
-				};
-				shortcut = "project-tab-studio";
-				break;
-			case "project-crew":
-				action = {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } },
-				};
-				shortcut = "project-tab-crew";
-				break;
-			case "project-archive":
-				action = { kind: "navigate", target: { to: "/archive", search: { project: workspace.id } } };
-				break;
-			case "project-copy-path":
-				action = { kind: "run", run: ctx.copyPath };
-				break;
-			case "project-pin":
-				action = { kind: "run", run: () => ctx.setPinned(!ctx.isPinned) };
-				break;
-			case "project-settings":
-				action = {
-					kind: "navigate",
-					target: { to: "/projects/$projectId/settings", params: { projectId: workspace.id } },
-				};
-				shortcut = "project-tab-settings";
-				break;
-			case "project-remove":
-				action = ctx.remove ? { kind: "run", run: ctx.remove } : undefined;
-				break;
-		}
-		items.push({
+		return [{
 			id: `project-action:${entry.id}`,
 			group: "current",
 			title,
-			shortcut,
+			shortcut: spec?.shortcut,
 			state: entry.count ? String(entry.count) : undefined,
-			disabled: !entry.enabled || !action,
+			disabled: !entry.enabled || !spec?.action,
 			disabledReason: !entry.enabled && entry.disabledReasonKey ? t(entry.disabledReasonKey) : undefined,
-			action,
-		});
-	}
-	return items;
+			action: spec?.action,
+		}];
+	});
 }
 
 export function sanitizeForkRegistryCommands(items: readonly CommandItem[], t: TFunction = appI18n.t): CommandItem[] {
@@ -1019,34 +957,33 @@ export function buildForkRootGroups(
 	return [...groups.slice(0, insertAt), searchGroup, ...groups.slice(insertAt)];
 }
 
-type RouterNavigate = (options: { to: string; params?: Record<string, string>; search?: Record<string, unknown> }) => unknown;
-
 export function navigateForkTarget(
-	navigate: RouterNavigate,
+	navigate: Pick<UseNavigateResult<string>, never> & ((options: never) => unknown) | ((options: { to: string; params?: Record<string, string>; search?: Record<string, unknown> }) => unknown),
 	target: NavigateTarget,
 ): boolean {
+	const go = navigate as (options: { to: string; params?: Record<string, string>; search?: Record<string, unknown> }) => unknown;
 	if (target.to === "/projects/$projectId/settings") {
-		void navigate({ to: target.to, params: target.params });
+		void go({ to: target.to, params: target.params });
 		return true;
 	}
 	if (!isForkNavigateTarget(target)) return false;
 	switch (target.to) {
 		case "/needs-you":
 		case "/pull-requests":
-			void navigate({ to: target.to });
+			void go({ to: target.to });
 			return true;
 		case "/plans":
 		case "/archive":
 		case "/search":
-			void navigate({ to: target.to, search: target.search ?? {} });
+			void go({ to: target.to, search: target.search ?? {} });
 			return true;
 		case "/projects/$projectId/map":
 		case "/projects/$projectId/crew":
-			void navigate({ to: target.to, params: target.params, search: target.search ?? {} });
+			void go({ to: target.to, params: target.params, search: target.search ?? {} });
 			return true;
 		case "/projects/$projectId/studio":
 		case "/projects/$projectId/crew/manage":
-			void navigate({ to: target.to, params: target.params });
+			void go({ to: target.to, params: target.params });
 			return true;
 	}
 }

@@ -888,7 +888,7 @@ export const SessionInspector = memo(function SessionInspector({
 			<SessionInspectorShellView
 				crewView={crewView}
 				planView={planView}
-				checksView={shellMode && session && sidebarPRs.length > 0 ? <ChecksTab hostId={hostId} onOpenPullRequest={(url) => setView(prSidebarView(url))} prs={sidebarPRs} session={session} /> : undefined} // Fork addition (Shell)
+				checksView={shellMode && session && sidebarPRs.length > 0 ? <ChecksTab hostId={hostId} key={sessionUiKey(session.id, hostId)} onOpenPullRequest={(url) => setView(prSidebarView(url))} prs={sidebarPRs} session={session} /> : undefined} // Fork addition (Shell)
 				customTopbar={detailsTabs ? <DetailsTabStrip activeView={view} hasCrew={crewView !== undefined} isVisible={isInspectorVisible} launcherTabs={launcherTabs} onOpenLauncherTab={openLauncherTab} onTabMenuOpenChange={setTabMenuOpen} onViewChange={setView} tabMenuOpen={tabMenuOpen} tabs={detailsTabs} /> : undefined} // Fork addition (Shell)
 				sideChatView={dockedSet.has("sideChat") ? undefined : panelNodes.sideChat}
 				subagentsView={dockedSet.has("subagents") ? undefined : panelNodes.subagents}
