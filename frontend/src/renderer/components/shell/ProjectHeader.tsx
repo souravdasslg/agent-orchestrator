@@ -61,6 +61,8 @@ export interface ProjectHeaderProps {
 	activeTab: ProjectTabId;
 	/** Compact single-row variant (defaults true on Map and Studio). */
 	compact?: boolean;
+	/** Renders the header New session button as secondary when another surface owns the view's primary CTA (for example, the empty board card). */
+	quietPrimaryAction?: boolean;
 	/** Optional toolbar row rendered directly below the header (for example, Board filter). */
 	toolbarSlot?: ReactNode;
 }
@@ -70,6 +72,7 @@ export function ProjectHeader({
 	hostId,
 	activeTab,
 	compact = activeTab === "map" || activeTab === "studio",
+	quietPrimaryAction = false,
 	toolbarSlot,
 }: ProjectHeaderProps) {
 	const { t } = useTranslation();
@@ -282,7 +285,7 @@ export function ProjectHeader({
 							<Button
 								type="button"
 								size="sm"
-								variant="primary"
+								variant={quietPrimaryAction ? "secondary" : "primary"}
 								data-testid="project-header-new-session"
 								data-ao-target="new-chat"
 								disabled={projectActions.isProjectRestarting || projectActions.isProvisioning}

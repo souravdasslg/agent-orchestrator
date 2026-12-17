@@ -80,7 +80,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels | +32/-7 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views and render fork `SessionHeader` when shell is enabled | +19/-2 |
-| `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, and fork `ProjectHeader` when shell is enabled | +22/-5 |
+| `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
 | `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +16/-10 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog | +6/-0 |
 | `frontend/src/renderer/components/ShareArtifactPopover.tsx` | Disable Cloud artifact publishing baseUrl when fork shell hides cloud | +2/-1 |
