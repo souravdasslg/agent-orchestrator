@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { projectAvatarKey, useProjectAvatars } from "../../hooks/useProjectAvatars";
 import { projectCounts } from "../../lib/shell/rollups";
 import { cn } from "../../lib/utils";
+import type { CrewJob } from "../../types/crew";
 import { STANDALONE_PROJECT_KIND, type WorkspaceSummary } from "../../types/workspace";
 import { ProjectIcon } from "../ProjectIcon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -19,6 +20,7 @@ export interface ShellSidebarRailProps {
 	activeItem: SidebarMenuItemId | "";
 	activeProjectId?: string;
 	needsYouCount: number;
+	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
 	plansEnabled?: boolean;
 	runningPlansCount?: number;
 	workspaces: WorkspaceSummary[];
@@ -82,6 +84,7 @@ export function ShellSidebarRail({
 	activeItem,
 	activeProjectId,
 	needsYouCount,
+	crewJobsByProject,
 	plansEnabled = false,
 	runningPlansCount = 0,
 	workspaces,
@@ -147,7 +150,7 @@ export function ShellSidebarRail({
 				{projects.length > 0 ? <div className="mx-3 my-2.5 h-px bg-border" /> : null}
 
 				{projects.map((workspace) => {
-					const counts = projectCounts(workspace);
+					const counts = projectCounts(workspace, crewJobsByProject?.[workspace.id]);
 					const dot = counts.needsYou > 0 ? "needs" : counts.working > 0 ? "working" : undefined;
 					return (
 						<RailSquare

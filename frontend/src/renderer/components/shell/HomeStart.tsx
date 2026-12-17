@@ -24,15 +24,14 @@ import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
 import { getProjectLastOpenedAt } from "../../lib/project-history";
 import { useShell } from "../../lib/shell-context";
 import {
-	buildNeedsYouList,
-	buildRunningList,
 	type NeedsYouItem,
 	type NeedsYouReasonKey,
-	type RunningItem,
-} from "../../lib/shell/rollups";
+} from "../../lib/shell/needs-you";
+import { buildRunningList, type RunningItem } from "../../lib/shell/rollups";
+import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { cn } from "../../lib/utils";
 import { useUiStore } from "../../stores/ui-store";
-import type { CrewJob, CrewMember } from "../../types/crew";
+import type { CrewMember } from "../../types/crew";
 import { STANDALONE_PROJECT_KIND, STANDALONE_WORKSPACE_ID, type WorkspaceSummary } from "../../types/workspace";
 import { AOMascot } from "../AOMascot";
 import { CreateProjectFlow } from "../CreateProjectFlow";
@@ -125,13 +124,6 @@ function HomeStartContent() {
 		[crewClient.jobs, regularProjects],
 	);
 
-	const crewJobsQueries = useQueries({
-		queries: crewProjectIds.map((projectId) => ({
-			queryKey: ["crew", "jobs", projectId] as const,
-			queryFn: () => crewClient.jobs!.listJobs(projectId),
-			staleTime: 0,
-		})),
-	});
 	const crewMembersQueries = useQueries({
 		queries: crewProjectIds.map((projectId) => ({
 			queryKey: ["crew", "members", projectId] as const,
@@ -139,15 +131,6 @@ function HomeStartContent() {
 			staleTime: 0,
 		})),
 	});
-
-	const crewJobsByProject = useMemo(() => {
-		const map: Record<string, readonly CrewJob[]> = {};
-		crewProjectIds.forEach((id, idx) => {
-			const data = crewJobsQueries[idx]?.data;
-			if (data) map[id] = data;
-		});
-		return map;
-	}, [crewProjectIds, crewJobsQueries]);
 
 	const crewMembersByProject = useMemo(() => {
 		const map: Record<string, readonly CrewMember[]> = {};
@@ -158,10 +141,7 @@ function HomeStartContent() {
 		return map;
 	}, [crewProjectIds, crewMembersQueries]);
 
-	const needsYouItems = useMemo(
-		() => buildNeedsYouList(projects, crewJobsByProject),
-		[projects, crewJobsByProject],
-	);
+	const { items: needsYouItems, crewJobsByProject } = useNeedsYouForWorkspaces(projects);
 	const runningItems = useMemo(
 		() => buildRunningList(projects, crewJobsByProject, crewMembersByProject),
 		[projects, crewJobsByProject, crewMembersByProject],
@@ -262,8 +242,6 @@ function HomeStartContent() {
 				return t("shell.home.reasonCiFailing", "CI failing");
 			case "mergeConflicts":
 				return t("shell.home.reasonMergeConflicts", "Merge conflicts");
-			case "changesRequested":
-				return t("shell.home.reasonChangesRequested", "Changes requested");
 			case "needsReview":
 				return t("shell.home.reasonNeedsReview", "Ready for your review");
 		}

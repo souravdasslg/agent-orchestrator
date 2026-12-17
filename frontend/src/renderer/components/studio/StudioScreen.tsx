@@ -12,6 +12,7 @@ import { mentionText } from "../../lib/cloud-mentions";
 import { isOpenJob, jobToOpen } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { isMacPlatform } from "../../lib/platform";
+import { selectNeedsYou } from "../../lib/shell/needs-you";
 import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import { buildFloor, type FloorModel, type FloorPerson } from "../../lib/studio/floor-model";
 import { type StudioSelection, useStudioSelectionStore } from "../../lib/studio/studio-selection";
@@ -93,6 +94,7 @@ export function StudioScreen({
 	renderFloorOverlay,
 }: StudioScreenProps) {
 	const { t } = useTranslation();
+	const workspaces = useWorkspaceQuery().data ?? [];
 	const jobs = useCrewJobs(projectId).data ?? [];
 	const members = useCrewMembers(projectId).data ?? [];
 	const floor = useFloor(jobs, members);
@@ -132,39 +134,52 @@ export function StudioScreen({
 	const job = jobToOpen(jobs);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
 
+	const projectWorkspace = useMemo(
+		() => workspaces.find((w) => w.id === projectId) ?? { id: projectId, name: projectId, path: "", sessions: [] },
+		[workspaces, projectId],
+	);
+
 	const needsYouItems = useMemo<StudioNeedsYouItem[]>(() => {
 		const byId = new Map(members.map((m) => [m.id, m]));
+		const selected = selectNeedsYou([projectWorkspace], { [projectId]: jobs });
 		const items: StudioNeedsYouItem[] = [];
-		for (const j of openJobs) {
-			if (j.phase === "awaiting_approval") {
+		for (const item of selected) {
+			if (item.group === "crew_plan" && item.jobId) {
 				items.push({
-					id: `plan:${j.id}`,
+					id: item.id,
 					kind: "plan",
-					jobId: j.id,
+					jobId: item.jobId,
 					memberId: "captain",
-					title: t("studio.needs.plan", { title: j.title, defaultValue: "Plan: {{title}}" }),
-					timestamp: j.updatedAt,
+					title: t("studio.needs.plan", { title: item.title, defaultValue: "Plan: {{title}}" }),
+					timestamp: item.timestamp,
 				});
-			}
-			for (const seat of j.seats) {
-				if (!seat.standby && (seat.waiting?.kind === "input" || (seat.state === "waiting" && j.phase === "running"))) {
-					const m = byId.get(seat.memberId);
-					items.push({
-						id: `q:${j.id}:${seat.memberId}`,
-						kind: "question",
-						jobId: j.id,
-						memberId: seat.memberId,
-						title: t("studio.needs.asks", { name: m?.name ?? seat.memberId, defaultValue: "{{name}} asks" }),
-						timestamp: j.updatedAt,
-					});
-				}
+			} else if (item.group === "input" && item.jobId && item.memberIds?.[0]) {
+				const memberId = item.memberIds[0];
+				const m = byId.get(memberId);
+				items.push({
+					id: item.id,
+					kind: "question",
+					jobId: item.jobId,
+					memberId,
+					sessionId: item.sessionId,
+					title: t("studio.needs.asks", { name: m?.name ?? memberId, defaultValue: "{{name}} asks" }),
+					timestamp: item.timestamp,
+				});
+			} else if (item.sessionId) {
+				items.push({
+					id: item.id,
+					kind: "session",
+					sessionId: item.sessionId,
+					title: item.title,
+					timestamp: item.timestamp,
+				});
 			}
 		}
 		return items;
-	}, [openJobs, members, t]);
+	}, [projectWorkspace, projectId, jobs, members, t]);
 
 	const waitingMemberIds = useMemo(
-		() => new Set(needsYouItems.filter((i) => i.kind === "question").map((i) => i.memberId)),
+		() => new Set(needsYouItems.filter((i) => i.kind === "question" && i.memberId).map((i) => i.memberId!)),
 		[needsYouItems],
 	);
 
@@ -202,14 +217,16 @@ export function StudioScreen({
 
 	const handleSelectNeedsYou = useCallback(
 		(item: StudioNeedsYouItem) => {
-			if (item.kind === "question") {
+			if (item.kind === "question" && item.memberId) {
 				clearSelection();
 				openPopover(item.memberId);
-			} else {
+			} else if (item.kind === "plan" && item.jobId) {
 				select({ kind: "job", jobId: item.jobId });
+			} else if (item.kind === "session" && item.sessionId) {
+				onOpenSession?.(item.sessionId);
 			}
 		},
-		[clearSelection, select, openPopover],
+		[clearSelection, select, openPopover, onOpenSession],
 	);
 
 	const cycleNeedsYou = useCallback(() => {
