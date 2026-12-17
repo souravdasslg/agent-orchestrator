@@ -17,6 +17,8 @@ export function TabsList({ className, variant = "pill", ...props }: React.Compon
 	return (
 		<TabsVariantContext.Provider value={variant}>
 			<TabsPrimitive.List
+				data-slot="tabs-list"
+				data-variant={variant}
 				className={cn(
 					variant === "segmented"
 						? "inline-flex h-7 w-fit items-center gap-0.5 rounded-(--radius-control) bg-interactive-active p-0.5 text-muted-foreground"
@@ -33,6 +35,8 @@ export function TabsTrigger({ className, ...props }: React.ComponentPropsWithout
 	const variant = useContext(TabsVariantContext);
 	return (
 		<TabsPrimitive.Trigger
+			data-slot="tabs-trigger"
+			data-variant={variant}
 			className={cn(
 				variant === "segmented"
 					? "inline-flex h-6 items-center justify-center gap-1.5 whitespace-nowrap rounded-[calc(var(--radius-control)-2px)] px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-secondary data-[state=active]:text-foreground"

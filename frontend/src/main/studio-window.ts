@@ -28,6 +28,7 @@ import {
 	type StudioWindowState,
 } from "../shared/studio-window";
 import { createPopOutWindowShell } from "./popout-window";
+import type { WindowMaterial } from "../shared/window-material";
 import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1440;
@@ -58,6 +59,7 @@ export type StudioWindowDeps = {
 	/** Every trusted shell page, told of each change. */
 	shells: () => Iterable<WebContents>;
 	platform?: NodeJS.Platform;
+	windowMaterial?: () => WindowMaterial;
 };
 
 export type StudioWindowController = {
@@ -65,6 +67,7 @@ export type StudioWindowController = {
 	dockBack(): Promise<void>;
 	focus(): void;
 	setKeepOnTop(on: boolean): void;
+	syncMaterial(material: WindowMaterial, opaqueBackgroundColor?: string): void;
 	openRoom(request: StudioRoomRequest): void;
 	openSession(request: StudioSessionRequest): void;
 	state(): StudioWindowState;
@@ -133,6 +136,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		focusMainWindow: deps.focusMainWindow,
 		shells: deps.shells,
 		platform,
+		windowMaterial: deps.windowMaterial,
 		onClosed: () => setState(NO_STUDIO_WINDOW),
 	});
 
@@ -232,6 +236,7 @@ export function registerStudioWindow(deps: StudioWindowDeps): StudioWindowContro
 		dockBack,
 		focus,
 		setKeepOnTop,
+		syncMaterial: (material, opaqueBackgroundColor) => popout.syncMaterial(material, opaqueBackgroundColor),
 		openRoom,
 		openSession,
 		state: () => current,

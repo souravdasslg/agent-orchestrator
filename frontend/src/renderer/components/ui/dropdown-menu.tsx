@@ -56,6 +56,7 @@ export function DropdownMenuContent({
 		<DropdownMenuPrimitive.Portal container={portalContainer}>
 			<DropdownMenuPrimitive.Content
 				ref={rememberReturnTarget}
+				data-slot="dropdown-menu-content"
 				onCloseAutoFocus={composeMenuCloseAutoFocus(onCloseAutoFocus)}
 				onPointerDownOutside={(event) => {
 					onPointerDownOutside?.(event);
@@ -89,6 +90,8 @@ export function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & { inset?: boolean; variant?: "default" | "destructive" }) {
 	return (
 		<DropdownMenuPrimitive.Item
+			data-slot="dropdown-menu-item"
+			data-variant={variant}
 			className={cn(
 				actionMenuItemClass,
 				variant === "destructive" && actionMenuDestructiveItemClass,
@@ -116,7 +119,7 @@ export function DropdownMenuRadioItem({
 	...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
 	return (
-		<DropdownMenuPrimitive.RadioItem className={cn(actionMenuItemClass, className)} {...props}>
+		<DropdownMenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" className={cn(actionMenuItemClass, className)} {...props}>
 			{children}
 			<span className="ml-auto flex size-4 shrink-0 items-center justify-center">
 				{/* ! because the row's [&_svg] colour outranks a plain utility. */}
@@ -140,7 +143,7 @@ export function DropdownMenuCheckboxItem({
 	...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
 	return (
-		<DropdownMenuPrimitive.CheckboxItem className={cn(actionMenuItemClass, "group/checkbox-item", className)} {...props}>
+		<DropdownMenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(actionMenuItemClass, "group/checkbox-item", className)} {...props}>
 			{children}
 			{/* The row forces 15px icons; the check fits the 16px box at 12px. */}
 			<span
@@ -204,6 +207,7 @@ export function DropdownMenuLabel({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & { inset?: boolean }) {
 	return (
 		<DropdownMenuPrimitive.Label
+			data-slot="dropdown-menu-label"
 			className={cn(
 				actionMenuLabelClass,
 				inset && "pl-8",
@@ -218,7 +222,7 @@ export function DropdownMenuSeparator({
 	className,
 	...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
-	return <DropdownMenuPrimitive.Separator className={cn(actionMenuSeparatorClass, className)} {...props} />;
+	return <DropdownMenuPrimitive.Separator data-slot="dropdown-menu-separator" className={cn(actionMenuSeparatorClass, className)} {...props} />;
 }
 
 export function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
@@ -257,6 +261,7 @@ export function DropdownMenuSubContent({
 	return (
 		<DropdownMenuPrimitive.Portal>
 			<DropdownMenuPrimitive.SubContent
+				data-slot="dropdown-menu-sub-content"
 				alignOffset={alignOffset}
 				sideOffset={sideOffset}
 				className={cn(

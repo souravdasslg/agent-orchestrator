@@ -61,6 +61,7 @@ import {
 	type OscTerminalColors,
 } from "../lib/osc-color-report";
 import { buildTerminalThemes } from "../lib/terminal-themes";
+import { forkBridgeThemeOnly } from "../lib/shell/bridge-theme";
 import { leaseWebglRenderer, type WebglLease } from "../lib/terminal-webgl-pool";
 import { useUiStore, type Theme, type ThemeStyle } from "../stores/ui-store";
 import { applyNewDesktopUi } from "../lib/new-desktop-ui";
@@ -560,7 +561,7 @@ export function XtermTerminal(props: XtermTerminalProps) {
 	const themeStyle = useUiStore((state) => state.themeStyle);
 	const windowTranslucency = useUiStore((state) => state.windowTranslucency);
 	const macPlatform = isMacPlatform();
-	const translucent = macPlatform && windowTranslucency;
+	const translucent = macPlatform && windowTranslucency && !forkBridgeThemeOnly();
 	const shellRef = useRef<HTMLDivElement | null>(null);
 	const hostRef = useRef<HTMLDivElement | null>(null);
 	const saveDroppedFileRef = useRef(props.saveDroppedFile);
@@ -886,7 +887,7 @@ export function XtermTerminal(props: XtermTerminalProps) {
 			term = new Terminal({
 				// xterm requires this before open; keep macOS terminals ready for
 				// live transparency toggles without recreating their buffers.
-				allowTransparency: macPlatform,
+				allowTransparency: macPlatform && !forkBridgeThemeOnly(),
 				// Required for the Unicode 11 width addon below.
 				allowProposedApi: true,
 				cursorBlink: true,
@@ -2311,6 +2312,7 @@ export function XtermTerminal(props: XtermTerminalProps) {
 			>
 				<div
 					ref={hostRef}
+					data-slot="terminal-host"
 					className={macPlatform ? "terminal-xterm-host terminal-xterm-host--mac" : "terminal-xterm-host"}
 					style={{
 						backgroundColor: "var(--color-bg-terminal-opaque)",

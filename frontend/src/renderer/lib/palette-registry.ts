@@ -12,6 +12,7 @@ import { useUiStore, type ChatFollowUpMode, type ChatSendKeyMode } from "../stor
 import type { ThemePreference, ThemeStyle } from "./theme";
 import { THEMES } from "./theme-palettes";
 import type { TerminalClickMode } from "./terminal-mouse";
+import { forkBridgeThemeOnly } from "./shell/bridge-theme";
 import { forkSettingsSection } from "./shell/shell-flags"; // Fork addition (Shell)
 
 // What the palette can find by name beyond projects, sessions and PRs:
@@ -227,6 +228,7 @@ const CHOICES: Record<string, { options: (t: TFunction) => Choice[]; current: (p
 
 /** A choice list's rows, the current one checked. Picking one applies it and keeps the list open. */
 export function buildChoiceCommands(menu: string, t: TFunction, prefs: PalettePreferences): CommandItem[] {
+	if (menu === "color-theme" && forkBridgeThemeOnly()) return [];
 	const choices = CHOICES[menu];
 	if (!choices) return [];
 	const current = choices.current(prefs);

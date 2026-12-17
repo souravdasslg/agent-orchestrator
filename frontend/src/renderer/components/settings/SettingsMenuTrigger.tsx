@@ -50,7 +50,7 @@ export const SettingsMenuTrigger = forwardRef<
 	ButtonHTMLAttributes<HTMLButtonElement> & { showCaret?: boolean; variant?: "secondary" | "ghost" }
 >(function SettingsMenuTrigger({ className, children, showCaret = true, variant = "secondary", ...props }, ref) {
 	return (
-		<Pressable ref={ref} className={cn("group/settings-option-trigger", variant === "ghost" ? MENU_GHOST_TRIGGER_CHROME : MENU_TRIGGER_CHROME, className)} {...props}>
+		<Pressable ref={ref} data-slot="settings-menu-trigger" className={cn("group/settings-option-trigger", variant === "ghost" ? MENU_GHOST_TRIGGER_CHROME : MENU_TRIGGER_CHROME, className)} {...props}>
 			{children}
 			{showCaret ? (
 				<ChevronDown

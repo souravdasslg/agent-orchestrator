@@ -6,7 +6,9 @@
 import { BrowserWindow, shell, type BaseWindow, type WebContents } from "electron";
 import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import { MAC_TRAFFIC_LIGHT_ROW_HEIGHT, MAC_WINDOW_BUTTON_RADIUS, MAC_WINDOW_BUTTON_X } from "../shared/window-chrome";
+import type { WindowMaterial } from "../shared/window-material";
 import { isAllowedAppExternalURL } from "./external-open";
+import { applyNativeWindowMaterial, popOutWindowMaterialOptions } from "./window-material";
 import { captureWindowState, readWindowState, resolveRestoredWindowState, writeWindowState, type DisplayWorkArea } from "./window-state";
 
 const SHOW_FALLBACK_MS = 2_500;
@@ -28,6 +30,7 @@ export interface PopOutShellDeps {
 	focusMainWindow: () => void;
 	shells: () => Iterable<WebContents>;
 	platform: NodeJS.Platform;
+	windowMaterial?: () => WindowMaterial;
 	onClosed: () => void;
 }
 
@@ -36,6 +39,7 @@ export interface PopOutShell {
 	open(url: string): BrowserWindow;
 	bringForward(): void;
 	setKeepOnTop(on: boolean): boolean;
+	syncMaterial(material: WindowMaterial, opaqueBackgroundColor?: string): void;
 	closeAndNotifyMain(onAfterClose: () => void): Promise<void>;
 	sendToMainShell(channel: string, payload: unknown): boolean;
 	broadcast(channel: string, payload: unknown): void;
@@ -44,6 +48,7 @@ export interface PopOutShell {
 
 export function createPopOutWindowShell(deps: PopOutShellDeps): PopOutShell {
 	let win: BrowserWindow | null = null;
+	let winTransparent = false;
 	let firstShow: (() => void) | null = null;
 
 	function bringForward(): void {
@@ -60,13 +65,16 @@ export function createPopOutWindowShell(deps: PopOutShellDeps): PopOutShell {
 			throw new AoError(deps.mainClosedErrorCode, deps.mainClosedErrorMessage);
 		}
 		const restored = resolveRestoredWindowState(readWindowState(deps.stateDir), deps.displays(), deps.minSize);
+		const material = deps.windowMaterial?.() ?? "solid";
+		const materialOptions = popOutWindowMaterialOptions(deps.platform, material, deps.backgroundColor);
+		winTransparent = deps.platform === "darwin" && material !== "solid";
 		const opened = new BrowserWindow({
 			title: deps.title,
 			width: restored?.bounds.width ?? deps.defaultWidth,
 			height: restored?.bounds.height ?? deps.defaultHeight,
 			...(restored ? { x: restored.bounds.x, y: restored.bounds.y } : {}),
 			...deps.minSize,
-			backgroundColor: deps.backgroundColor,
+			...materialOptions,
 			show: false,
 			...(deps.platform === "darwin"
 				? {
@@ -142,6 +150,16 @@ export function createPopOutWindowShell(deps: PopOutShellDeps): PopOutShell {
 		return true;
 	}
 
+	function syncMaterial(material: WindowMaterial, opaqueBackgroundColor = deps.backgroundColor): void {
+		if (!win || win.isDestroyed()) return;
+		applyNativeWindowMaterial(win, {
+			platform: deps.platform,
+			transparent: winTransparent,
+			material,
+			opaqueBackgroundColor,
+		});
+	}
+
 	function closeAndNotifyMain(onAfterClose: () => void): Promise<void> {
 		const closing = win;
 		if (!closing) return Promise.resolve();
@@ -185,6 +203,7 @@ export function createPopOutWindowShell(deps: PopOutShellDeps): PopOutShell {
 		open,
 		bringForward,
 		setKeepOnTop,
+		syncMaterial,
 		closeAndNotifyMain,
 		sendToMainShell,
 		broadcast,

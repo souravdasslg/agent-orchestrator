@@ -573,6 +573,8 @@ const api = {
 		// the translucent shell blurs the desktop behind it.
 		setWindowTranslucent: (enabled: boolean) =>
 			ipcRenderer.invoke("theme:set-window-translucent", enabled) as Promise<{ applied: boolean; requiresRestart: boolean } | void>,
+		setWindowMaterial: (material: "solid" | "subtle" | "glass") =>
+			ipcRenderer.invoke("theme:set-window-material", material) as Promise<{ applied: boolean; requiresRestart: boolean } | void>,
 	},
 	menu: {
 		action: (action: string) => ipcRenderer.invoke("menu:action", action) as Promise<void>,

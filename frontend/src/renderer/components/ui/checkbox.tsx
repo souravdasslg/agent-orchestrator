@@ -12,6 +12,7 @@ const Checkbox = React.forwardRef<
 >(({ className, ...props }, ref) => (
 	<CheckboxPrimitive.Root
 		ref={ref}
+		data-slot="checkbox"
 		className={cn(
 			"grid size-4 shrink-0 place-items-center rounded-sm border border-border-strong bg-input/90 text-primary-foreground outline-none transition-[background-color,border-color,box-shadow,transform] duration-fast hover:border-primary/70 focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
 			className,

@@ -78,6 +78,7 @@ export function SettingsRow({
 }) {
 	return (
 		<div
+			data-slot="settings-row"
 			data-telemetry-zone="settings.row"
 			{...rowProps}
 			className={cn(

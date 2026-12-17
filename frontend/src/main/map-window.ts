@@ -23,6 +23,7 @@ import {
 } from "../shared/map-window";
 import { openCodemapFileInEditor, type CodemapOpenDeps } from "./codemap-open";
 import { createPopOutWindowShell } from "./popout-window";
+import type { WindowMaterial } from "../shared/window-material";
 import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1440;
@@ -46,6 +47,7 @@ export type MapWindowDeps = {
 	shells: () => Iterable<WebContents>;
 	openEditor?: CodemapOpenDeps;
 	platform?: NodeJS.Platform;
+	windowMaterial?: () => WindowMaterial;
 };
 
 export type MapWindowController = {
@@ -53,6 +55,7 @@ export type MapWindowController = {
 	dockBack(): Promise<void>;
 	focus(): void;
 	setKeepOnTop(on: boolean): void;
+	syncMaterial(material: WindowMaterial, opaqueBackgroundColor?: string): void;
 	openRoom(request: MapOpenRoomRequest): void;
 	state(): MapWindowState;
 	isMapWebContents(sender: WebContents): boolean;
@@ -123,6 +126,7 @@ export function registerMapWindow(deps: MapWindowDeps): MapWindowController {
 		focusMainWindow: deps.focusMainWindow,
 		shells: deps.shells,
 		platform,
+		windowMaterial: deps.windowMaterial,
 		onClosed: () => setState(NO_MAP_WINDOW),
 	});
 
@@ -220,6 +224,7 @@ export function registerMapWindow(deps: MapWindowDeps): MapWindowController {
 		dockBack,
 		focus,
 		setKeepOnTop,
+		syncMaterial: (material, opaqueBackgroundColor) => popOutShell.syncMaterial(material, opaqueBackgroundColor),
 		openRoom,
 		state: () => current,
 		isMapWebContents: (sender) => popOutShell.isPopOutWebContents(sender),

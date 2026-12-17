@@ -322,7 +322,7 @@ export function ShellSidebar({
 						/>
 					)
 				) : (
-					<SidebarContent className="gap-0 overflow-y-auto px-0 pb-2 pt-1">
+					<SidebarContent className="gap-0 overflow-hidden px-0 pb-2 pt-1">
 						<SidebarMenu
 							activeItem={activeMenuItem}
 							searchShortcut={searchShortcutLabel}

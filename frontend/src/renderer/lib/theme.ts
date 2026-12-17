@@ -1,5 +1,6 @@
 import { DEFAULT_THEME_STYLE, isThemeStyle, type ThemeStyle } from "./theme-palettes";
 import { installThemeStylesheet } from "./theme-tokens";
+import { forkBridgeThemeOnly, forkDefaultThemePreference, resolveForkThemeStyle } from "./shell/bridge-theme";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
@@ -25,7 +26,7 @@ export function readStoredThemePreference(): ThemePreference {
 	} catch {
 		// ignore
 	}
-	return "system";
+	return forkDefaultThemePreference();
 }
 
 /** Resolve the active light/dark appearance from a stored preference. */
@@ -35,6 +36,7 @@ export function resolveTheme(preference: ThemePreference = readStoredThemePrefer
 }
 
 export function readStoredThemeStyle(): ThemeStyle {
+	if (forkBridgeThemeOnly()) return DEFAULT_THEME_STYLE;
 	try {
 		const stored = getLocalStorage()?.getItem(themeStyleStorageKey);
 		if (isThemeStyle(stored)) return stored;
@@ -52,11 +54,12 @@ export function applyDocumentTheme(theme: Theme): void {
 
 export function applyDocumentThemeStyle(style: ThemeStyle): void {
 	if (typeof document === "undefined") return;
-	if (style === DEFAULT_THEME_STYLE) {
+	const effective = resolveForkThemeStyle(style);
+	if (effective === DEFAULT_THEME_STYLE) {
 		delete document.documentElement.dataset.styleTheme;
 	} else {
 		installThemeStylesheet();
-		document.documentElement.dataset.styleTheme = style;
+		document.documentElement.dataset.styleTheme = effective;
 	}
 }
 
@@ -90,7 +93,7 @@ export function onThemeStylePreviewEnd(listener: () => void): () => void {
  * frames after it ends so the restored palette paints without tweening.
  */
 export function previewDocumentThemeStyle(style: ThemeStyle | null, saved: ThemeStyle): void {
-	if (typeof document === "undefined") return;
+	if (typeof document === "undefined" || forkBridgeThemeOnly()) return;
 	const root = document.documentElement;
 	if (style !== null) {
 		previewing = true;

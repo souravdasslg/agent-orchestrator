@@ -4,6 +4,13 @@ import { toastMessageKey } from "../lib/toast-message-key";
 import { create } from "zustand";
 import { aoBridge } from "../lib/bridge";
 import { developerModeStorageKey, readStoredWindowTranslucency, windowTranslucencyStorageKey } from "../lib/window-translucency";
+import { shellEnabled } from "../lib/shell/shell-flag";
+import {
+	applyWindowMaterial,
+	readStoredWindowMaterial,
+	writeStoredWindowMaterial,
+	type WindowMaterial,
+} from "../lib/shell/window-material";
 import { applyPointerCursor, pointerCursorStorageKey, readStoredPointerCursor } from "../lib/pointer-cursor";
 import { sessionUiKey } from "../lib/hosts";
 import type { ProjectSettingsSection as ProjectFormSection } from "../components/ProjectSettingsForm";
@@ -362,6 +369,7 @@ export type UiState = {
 	projectInstructions: boolean;
 	/** Developer Mode, macOS only: blur the desktop behind a translucent window. */
 	windowTranslucency: boolean;
+	windowMaterial: WindowMaterial;
 	/** Copy the terminal selection to the clipboard on mouse-up, like native terminals. Default on. */
 	terminalCopyOnSelect: boolean;
 	/**
@@ -470,6 +478,7 @@ export type UiState = {
 	setLeftSidebarV2: (enabled: boolean) => void;
 	setProjectInstructions: (enabled: boolean) => void;
 	setWindowTranslucency: (enabled: boolean) => void;
+	setWindowMaterial: (material: WindowMaterial) => void;
 	setTerminalCopyOnSelect: (enabled: boolean) => void;
 	setTerminalClickMode: (mode: TerminalClickMode) => void;
 	markTerminalSelectHintShown: () => void;
@@ -830,7 +839,8 @@ export const useUiStore = create<UiState>((set, get) => ({
 	modularSidebar: getLocalStorage()?.getItem(modularSidebarStorageKey) !== "false",
 	leftSidebarV2: getLocalStorage()?.getItem(leftSidebarV2StorageKey) === "true",
 	projectInstructions: getLocalStorage()?.getItem(projectInstructionsStorageKey) === "true",
-	windowTranslucency: readStoredWindowTranslucency(),
+	windowTranslucency: shellEnabled() ? readStoredWindowMaterial() !== "solid" : readStoredWindowTranslucency(),
+	windowMaterial: readStoredWindowMaterial(),
 	terminalCopyOnSelect: initialTerminalCopyOnSelect(),
 	terminalClickMode: initialTerminalClickMode(),
 	terminalSelectHintShown: getLocalStorage()?.getItem(terminalSelectHintShownStorageKey) === "true",
@@ -1009,8 +1019,22 @@ export const useUiStore = create<UiState>((set, get) => ({
 		set({ projectInstructions });
 	},
 	setWindowTranslucency: (windowTranslucency) => {
+		if (shellEnabled()) {
+			const nextMaterial: WindowMaterial = windowTranslucency
+				? (get().windowMaterial === "solid" ? "subtle" : get().windowMaterial)
+				: "solid";
+			writeStoredWindowMaterial(nextMaterial);
+			applyWindowMaterial(nextMaterial);
+			set({ windowTranslucency, windowMaterial: nextMaterial });
+			return;
+		}
 		getLocalStorage()?.setItem(windowTranslucencyStorageKey, String(windowTranslucency));
 		set({ windowTranslucency });
+	},
+	setWindowMaterial: (windowMaterial) => {
+		writeStoredWindowMaterial(windowMaterial);
+		applyWindowMaterial(windowMaterial);
+		set({ windowMaterial, windowTranslucency: windowMaterial !== "solid" });
 	},
 	setNavigationGestures: (navigationGestures) => {
 		getLocalStorage()?.setItem(navigationGesturesStorageKey, String(navigationGestures));

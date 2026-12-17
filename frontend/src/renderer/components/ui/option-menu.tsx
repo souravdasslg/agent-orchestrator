@@ -57,7 +57,7 @@ export const OptionMenuTrigger = forwardRef<
 >(function OptionMenuTrigger({ className, children, showCaret = true, variant = "secondary", ...props }, ref) {
 	return (
 		<DropdownMenuPrimitive.Trigger asChild>
-			<button ref={ref} type="button" className={cn("group/option-menu-trigger", variant === "ghost" ? MENU_GHOST_TRIGGER_CHROME : MENU_TRIGGER_CHROME, className)} {...props}>
+			<button ref={ref} type="button" data-slot="option-menu-trigger" className={cn("group/option-menu-trigger", variant === "ghost" ? MENU_GHOST_TRIGGER_CHROME : MENU_TRIGGER_CHROME, className)} {...props}>
 				{children}
 				{showCaret ? (
 					<ChevronDown
@@ -97,6 +97,7 @@ export function OptionMenuContent({
 		<DropdownMenuPrimitive.Portal container={container}>
 			<DropdownMenuPrimitive.Content
 				ref={steadyRef}
+				data-slot="option-menu-content"
 				onPointerDownOutside={(event) => {
 					onPointerDownOutside?.(event);
 					if (shield) swallowClickAfter(event);
@@ -162,6 +163,7 @@ export function OptionMenuLabel({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
 	return (
 		<DropdownMenuPrimitive.Label
+			data-slot="option-menu-label"
 			className={cn(OPTION_MENU_LABEL, className)}
 			{...props}
 		/>
@@ -189,6 +191,7 @@ export function OptionMenuItem({
 	const closeSubmenu = useContext(CloseSubmenu);
 	return (
 		<DropdownMenuPrimitive.Item
+			data-slot="option-menu-item"
 			{...(radio === undefined
 				? {}
 			: { role: "menuitemradio" as const, "aria-checked": active })}
@@ -322,6 +325,7 @@ export function OptionMenuSubContent({
 	return (
 		<DropdownMenuPrimitive.Portal>
 			<DropdownMenuPrimitive.SubContent
+				data-slot="option-menu-sub-content"
 				data-browser-native-overlay="true"
 				sideOffset={sideOffset}
 				alignOffset={alignOffset}

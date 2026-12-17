@@ -94,6 +94,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 		const resolvedSize = variant === "link" ? "none" : size;
 		return (
 			<Comp
+				data-slot="button"
+				data-variant={variant ?? "primary"}
+				data-size={resolvedSize ?? "default"}
 				className={cn(buttonVariants({ variant, size: resolvedSize, shape, className }))}
 				ref={ref}
 				{...props}

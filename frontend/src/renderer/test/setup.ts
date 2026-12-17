@@ -286,6 +286,7 @@ if (typeof window !== "undefined") {
 			persistTerminal: async () => undefined,
 			setWindowBackground: async () => undefined,
 			setWindowTranslucent: async () => undefined,
+			setWindowMaterial: async () => undefined,
 		},
 		menu: {
 			action: async () => undefined,

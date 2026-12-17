@@ -63,6 +63,7 @@ export function SettingsSection({
 	const heading = <h2 className="min-w-0 text-sm font-medium leading-5 text-foreground" data-telemetry-zone="settings.section_heading">{title}</h2>;
 	const body = (
 		<div
+			data-slot={grouped ? "settings-group" : undefined}
 			className={cn(
 				"w-full",
 				grouped

@@ -5,7 +5,7 @@
 // Fork exception to DESIGN.md: plain numeric counts in project rows (approved 9 Dec).
 
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
 import { useProjectAvatars, projectAvatarKey } from "../../hooks/useProjectAvatars";
@@ -174,8 +174,8 @@ export function ProjectRows({
 	const hiddenProjects = Math.max(0, orderedProjects.length - listedProjects.length);
 
 	return (
-		<section aria-label={t("shell.projects.title", "Projects")} className="mt-[14px]" data-testid="shell-projects-section">
-			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-xs font-medium text-muted-foreground">
+		<section aria-label={t("shell.projects.title", "Projects")} className="mt-[14px] flex min-h-0 flex-initial flex-col" data-testid="shell-projects-section">
+			<div className="mx-2 mb-0.5 flex h-[26px] shrink-0 items-center justify-between pl-[10px] pr-2 text-xs font-medium text-muted-foreground">
 				<span>{t("shell.projects.title", "Projects")}</span>
 				<Tooltip>
 					<TooltipTrigger asChild>
@@ -194,6 +194,11 @@ export function ProjectRows({
 				</Tooltip>
 			</div>
 
+			<div
+				data-testid="sidebar-projects-scroller"
+				data-sidebar-section-scroller=""
+				className="min-h-0 flex-1 overflow-y-auto"
+			>
 			{workspaceError ? (
 				<p className="px-4 py-2 text-xs text-[var(--shell-faint)]">{t("shell.couldNotLoadProjects", "Could not load projects")}</p>
 			) : orderedProjects.length === 0 ? (
@@ -219,6 +224,7 @@ export function ProjectRows({
 							avatarUrl={avatars.get(projectAvatarKey(workspace))}
 							expanded={expandedMap[workspace.id] ?? index === 0}
 							active={activeProjectId === workspace.id && !activeSessionId}
+							activeProject={activeProjectId === workspace.id}
 							activeSessionId={activeProjectId === workspace.id ? activeSessionId : undefined}
 							pinned={pinnedProjectIds.includes(workspace.id)}
 							onToggle={() => toggleExpanded(workspace.id)}
@@ -256,6 +262,7 @@ export function ProjectRows({
 							workspace={ws}
 							expanded={Boolean(expandedMap[ws.id])}
 							active={activeProjectId === ws.id && !activeSessionId}
+							activeProject={activeProjectId === ws.id}
 							activeSessionId={activeProjectId === ws.id ? activeSessionId : undefined}
 							pinned={false}
 							onToggle={() => toggleExpanded(ws.id)}
@@ -269,6 +276,7 @@ export function ProjectRows({
 					)}
 				/>
 			) : null}
+			</div>
 		</section>
 	);
 }
@@ -278,6 +286,7 @@ interface ProjectRowItemProps {
 	avatarUrl?: string;
 	expanded: boolean;
 	active: boolean;
+	activeProject: boolean;
 	activeSessionId?: string;
 	pinned: boolean;
 	onToggle: () => void;
@@ -296,6 +305,7 @@ function ProjectRowItem({
 	avatarUrl,
 	expanded,
 	active,
+	activeProject,
 	activeSessionId,
 	pinned,
 	onToggle,
@@ -317,6 +327,30 @@ function ProjectRowItem({
 	const copyToClipboard = useCopyToClipboard();
 	const [showAllSessions, setShowAllSessions] = useState(false);
 	const [confirmRemove, setConfirmRemove] = useState(false);
+	const projectHeaderRef = useRef<HTMLDivElement>(null);
+	const projectSessionsRef = useRef<HTMLDivElement>(null);
+
+	useLayoutEffect(() => {
+		const header = projectHeaderRef.current;
+		const content = projectSessionsRef.current;
+		const scroller = header?.closest<HTMLElement>("[data-sidebar-section-scroller]");
+		if (!activeProject || !expanded || !header || !content || !scroller) return;
+		const updateClip = () => {
+			const covered = Math.max(0, header.getBoundingClientRect().bottom - content.getBoundingClientRect().top);
+			if (covered > 0) content.style.clipPath = `inset(${covered}px 0 0 0)`;
+			else content.style.removeProperty("clip-path");
+		};
+		updateClip();
+		scroller.addEventListener("scroll", updateClip, { passive: true });
+		const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(updateClip);
+		observer?.observe(header);
+		observer?.observe(content);
+		return () => {
+			scroller.removeEventListener("scroll", updateClip);
+			observer?.disconnect();
+			content.style.removeProperty("clip-path");
+		};
+	}, [activeProject, expanded, showAllSessions]);
 
 	const canCrew = crewAvailable(workspace);
 	const crewJobs = useCrewJobs(workspace.id, canCrew).data ?? [];
@@ -383,6 +417,15 @@ function ProjectRowItem({
 			onDrop={onDrop}
 			data-project-row={workspace.id}
 		>
+			<div
+				ref={projectHeaderRef}
+				data-project-drag-row=""
+				data-project-id={workspace.id}
+				className={cn(
+					"relative",
+					activeProject && "sticky top-0 z-20 bg-sidebar",
+				)}
+			>
 			<ContextMenu>
 				<ContextMenuTrigger asChild>
 			<div
@@ -488,9 +531,10 @@ function ProjectRowItem({
 					<ProjectMenuItems {...projectMenuProps} />
 				</ContextMenuContent>
 			</ContextMenu>
+			</div>
 
 			{expanded ? (
-				<div className="mb-1 mt-px">
+				<div ref={projectSessionsRef} className="mb-1 mt-px">
 					<CrewJobRows
 						jobs={openJobs}
 						members={crewMembers}

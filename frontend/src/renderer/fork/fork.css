@@ -1,1 +1,1507 @@
-/* Fork styles load after the upstream stylesheet. */
+/* Fork styles load after the upstream stylesheet and apply only under html[data-bhq].
+ *
+ * Size roundings to the design-guard scale:
+ *   10.5px -> 11px  (--font-size-caption: mono labels, kbd, sidebar counts, status chips)
+ *   11.5px -> 12px  (--font-size-sm: readouts, project counts, mono metadata)
+ *   12.5px -> 13px  (--font-size-base: controls, buttons, segmented items, tabs, terminal)
+ *   13.5px -> 14px  (--font-size-md: row titles, sidebar nav rows, body prose)
+ *   15px   -> 16px  (--size-icon-md / --font-size-subtitle: brand, sidebar & menu icons)
+ *   24/34/36px -> 22px (--font-size-heading, weight 300, tracking 0.2px: display & dialog titles)
+ */
+
+html[data-bhq]:root {
+	color-scheme: dark;
+
+	/* Bridge native tokens — Dark */
+	--bhq-bg: #03050a;
+	--bhq-bg-main: #04070c;
+	--bhq-side: #060a10;
+	--bhq-panel: #08101a;
+	--bhq-panel-solid: #08101a;
+	--bhq-raised: #0c1622;
+	--bhq-field: rgba(94, 240, 255, 0.04);
+	--bhq-code: #060c14;
+	--bhq-hover: rgba(94, 240, 255, 0.05);
+	--bhq-active: rgba(94, 240, 255, 0.1);
+
+	--bhq-line: rgba(120, 215, 255, 0.1);
+	--bhq-edge: rgba(110, 225, 255, 0.22);
+	--bhq-edge-hi: rgba(94, 240, 255, 0.75);
+	--bhq-grid: rgba(94, 240, 255, 0.16);
+
+	--bhq-fg: #e9f5fb;
+	--bhq-fg2: #b8c9d5;
+	--bhq-muted: #7c8e9c;
+	--bhq-faint: #6a7c8a;
+	--faint-line: #4f606e;
+
+	--bhq-accent: #5ef0ff;
+	--bhq-accent-deep: #1f8fd6;
+	--bhq-accent-fg: #02131a;
+	--bhq-accent-fill: #5ef0ff;
+	--bhq-accent-text: #5ef0ff;
+	--bhq-ok: #5cffb0;
+	--bhq-ok-text: #5cffb0;
+	--bhq-warn: #ffb648;
+	--bhq-warn-text: #ffb648;
+	--bhq-warn-fg: #1a1004;
+	--bhq-hot: #ff5c7a;
+	--bhq-hot-text: #ff5c7a;
+
+	--bhq-cut-panel: 10px;
+	--bhq-cut-bubble: 8px;
+	--bhq-cut-control: 7px;
+	--bhq-cut-row: 6px;
+	--bhq-cut-menu: 5px;
+	--bhq-focus-glow: inset 0 0 0 1px var(--bhq-accent), 0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
+
+	--bhq-scrim: rgba(2, 4, 8, 0.62);
+	--bhq-shadow-dialog: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.55));
+	--bhq-shadow-menu: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.55));
+	--bhq-shadow-toast: drop-shadow(0 16px 36px rgba(0, 0, 0, 0.5));
+	--bhq-shadow-notifications: drop-shadow(0 22px 50px rgba(0, 0, 0, 0.6));
+	--bhq-work-glow-pct: 13%;
+	--bhq-horizon-opacity: 0.9;
+
+	/* Upstream token mapping — surfaces */
+	--background: var(--bhq-bg-main);
+	--sidebar: var(--bhq-side);
+	--card: var(--bhq-panel);
+	--popover: var(--bhq-panel-solid);
+	--muted: var(--bhq-raised);
+	--secondary: var(--bhq-field);
+	--accent: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--sidebar-accent: color-mix(in srgb, var(--bhq-accent) 10%, transparent);
+
+	--color-bg-primary: var(--background);
+	--color-bg-secondary: var(--card);
+	--color-bg-tertiary: var(--muted);
+	--color-bg-elevated: var(--popover);
+	--color-bg-sidebar: var(--sidebar);
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
+	--color-bg-topbar: var(--background);
+	--color-bg-topbar-raised: var(--secondary);
+	--color-bg-overlay-glass: var(--bhq-panel-solid);
+	--color-bg-command-palette: var(--bhq-panel-solid);
+	--color-bg-command-item-active: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--color-bg-import-modal: var(--bhq-panel-solid);
+	--color-bg-import-card: var(--bhq-raised);
+	--color-bg-import-card-hover: var(--bhq-hover);
+	--color-bg-settings-menu: var(--bhq-panel-solid);
+	--color-bg-settings-menu-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--color-bg-settings-dialog: var(--bhq-panel-solid);
+	--color-bg-settings-input: var(--bhq-field);
+	--color-bg-agents-sheet: var(--bhq-panel-solid);
+	--color-bg-agents-sheet-control: var(--bhq-field);
+
+	/* Upstream token mapping — text */
+	--foreground: var(--bhq-fg);
+	--card-foreground: var(--bhq-fg);
+	--popover-foreground: var(--bhq-fg);
+	--secondary-foreground: var(--bhq-fg);
+	--accent-foreground: var(--bhq-fg);
+	--sidebar-foreground: var(--bhq-fg);
+	--sidebar-accent-foreground: var(--bhq-fg);
+	--muted-foreground: var(--bhq-muted);
+	--color-text-primary: var(--bhq-fg);
+	--color-text-muted: var(--bhq-muted);
+	--color-text-passive: var(--bhq-faint);
+	--color-text-topbar: var(--bhq-fg);
+	--color-text-topbar-muted: var(--bhq-muted);
+	--color-text-topbar-passive: var(--bhq-faint);
+	--color-text-terminal: var(--bhq-fg);
+	--color-text-terminal-dim: var(--bhq-muted);
+	--color-text-command-item: var(--bhq-fg);
+	--color-text-command-placeholder: var(--bhq-faint);
+	--color-text-command-muted: var(--bhq-muted);
+	--color-text-settings-placeholder: var(--bhq-faint);
+
+	/* Upstream token mapping — signals & accents */
+	--primary: var(--bhq-accent-fill);
+	--sidebar-primary: var(--bhq-accent-fill);
+	--color-brand-logo: var(--bhq-accent-fill);
+	--primary-foreground: var(--bhq-accent-fg);
+	--sidebar-primary-foreground: var(--bhq-accent-fg);
+	--color-brand-logo-foreground: var(--bhq-accent-fg);
+	--ring: var(--bhq-accent);
+	--sidebar-ring: var(--bhq-accent);
+	--color-brand-logo-text: var(--bhq-accent-text);
+	--color-brand-logo-bright: color-mix(in srgb, var(--bhq-accent-text) 82%, var(--bhq-fg));
+	--color-text-markdown-link: var(--bhq-accent-text);
+	--color-text-markdown-link-hover: color-mix(in srgb, var(--bhq-accent-text) 82%, var(--bhq-fg));
+	--color-text-markdown-code: var(--bhq-accent-text);
+	--color-accent: var(--bhq-accent-fill);
+	--color-accent-foreground: var(--bhq-accent-fg);
+	--color-accent-weak: color-mix(in srgb, var(--bhq-accent) 16%, transparent);
+	--color-accent-strong: var(--bhq-accent-fill);
+	--color-settings-accent: var(--bhq-accent-fill);
+	--color-settings-switch-on: var(--bhq-accent);
+
+	--destructive: var(--bhq-hot-text);
+	--color-danger: var(--bhq-hot-text);
+	--color-danger-strong: var(--bhq-hot-text);
+	--color-status-exited: var(--bhq-hot-text);
+	--color-status-working: var(--bhq-accent-text);
+	--color-working: var(--bhq-accent-text);
+	--color-status-needs-you: var(--bhq-warn-text);
+	--color-warning: var(--bhq-warn-text);
+	--color-status-in-review: var(--bhq-warn-text);
+	--caution: var(--bhq-warn);
+	--caution-foreground: var(--bhq-warn-fg);
+	--color-status-ready: var(--bhq-ok-text);
+	--color-success: var(--bhq-ok-text);
+	--color-status-idle: var(--bhq-muted);
+
+	/* Terminal selection takes Bridge cyan/muted; 16 ANSI slots stay upstream */
+	--color-term-selection-dark: rgba(94, 240, 255, 0.28);
+	--color-term-selection-light: rgba(5, 150, 184, 0.22);
+	--color-term-selection-inactive: rgba(124, 142, 156, 0.2);
+	--color-term-selection-inactive-light: rgba(90, 109, 122, 0.16);
+
+	/* Upstream token mapping — lines & overlays */
+	--border: var(--bhq-line);
+	--sidebar-border: var(--bhq-line);
+	--input: var(--bhq-field);
+	--color-border: var(--bhq-line);
+	--color-border-strong: var(--bhq-edge);
+	--color-border-overlay: var(--bhq-edge);
+	--color-border-topbar: var(--bhq-line);
+	--color-border-topbar-strong: var(--bhq-edge);
+	--color-border-command-palette: var(--bhq-edge);
+	--color-border-welcome-panel: var(--bhq-edge);
+	--color-border-import-modal: var(--bhq-edge);
+	--color-border-settings: var(--bhq-edge);
+	--color-border-settings-menu: var(--bhq-edge);
+	--color-border-settings-dialog: var(--bhq-edge);
+	--color-border-settings-dialog-header: var(--bhq-line);
+	--color-border-settings-input: var(--bhq-line);
+	--color-border-agents-sheet: var(--bhq-edge);
+	--field-fill: var(--bhq-field);
+	--field-edge: var(--bhq-line);
+	--field-edge-focus: var(--bhq-accent);
+
+	--color-interactive-hover: var(--bhq-hover);
+	--color-interactive-active: var(--bhq-active);
+	--color-scrim: var(--bhq-scrim);
+	--blur-overlay: 3px;
+	--color-scrollbar: var(--bhq-edge);
+	--color-scrollbar-board: var(--bhq-edge);
+	--color-scrollbar-board-hover: var(--bhq-edge-hi);
+
+	/* Typography — system UI and system mono on every platform */
+	--font-family-base: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+	--font-family-mono:
+		"SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font",
+		"FiraCode Nerd Font Mono", "FiraCode Nerd Font", "MesloLGS NF", Monaco, Consolas, monospace;
+
+	/* Corners — 2px floor; angled cut applied on slotted surfaces */
+	--radius: 2px;
+	--radius-xs: 2px;
+	--radius-sm: 2px;
+	--radius-md: 2px;
+	--radius-lg: 2px;
+	--radius-control: 2px;
+	--radius-topbar-control: 2px;
+	--radius-panel: 2px;
+	--radius-overlay: 2px;
+	--radius-overlay-row: 2px;
+	--radius-menu-track: 2px;
+	--radius-menu-segment: 2px;
+	--radius-command-palette: 2px;
+	--radius-command-item: 2px;
+	--radius-center-panel: 2px;
+	--radius-welcome-panel: 2px;
+	--radius-settings-panel: 2px;
+	--radius-settings-row: 2px;
+	--radius-settings-action: 2px;
+	--radius-settings-dialog-lg: 2px;
+	--radius-agents-sheet: 2px;
+	--radius-chat-composer: 2px;
+	--field-radius: 2px;
+
+	/* Shadows — no permanent elevation; transient layers use drop-shadow filter */
+	--elevation-sm: none;
+	--elevation-md: none;
+	--elevation-lg: none;
+	--elevation-xl: none;
+	--shadow-control-inset: none;
+	--shadow-popover: none;
+	--shadow-command-palette: none;
+	--shadow-settings-dialog: none;
+	--shadow-import-modal: none;
+
+	/* Legacy renderer aliases */
+	--bg: var(--color-bg-primary);
+	--bg-0: var(--color-bg-primary);
+	--bg-1: var(--color-bg-secondary);
+	--bg-2: var(--color-bg-tertiary);
+	--surface: var(--color-bg-secondary);
+	--fg: var(--color-text-primary);
+	--fg-muted: var(--color-text-muted);
+	--fg-passive: var(--color-text-passive);
+	--border-1: var(--color-border-strong);
+
+	/* Shell utility tokens */
+	--shell-card: var(--bhq-panel);
+	--shell-row-text: var(--bhq-fg2);
+	--shell-faint: var(--bhq-faint);
+	--shell-action-accent: var(--bhq-accent-fill);
+	--shell-action-accent-fg: var(--bhq-accent-fg);
+	--shell-surface-raised: var(--bhq-raised);
+	--shell-btn-bg: var(--bhq-field);
+	--shell-btn-inset: inset 0 0 0 1px var(--bhq-line);
+	--shell-accent-inset: 0 0 18px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+	--shell-meter-track: var(--bhq-line);
+}
+
+/* Keep Bridge corner tokens ahead of Interface v2's rounded radius overrides. */
+html[data-bhq][data-new-desktop-ui] {
+	--radius-control: 2px;
+	--radius-topbar-control: 2px;
+	--radius-overlay-row: 2px;
+	--radius-overlay: 2px;
+	--radius-command-palette: 2px;
+	--radius-menu-track: 2px;
+	--radius-menu-segment: 2px;
+	--field-fill: var(--bhq-field);
+	--field-edge: var(--bhq-line);
+	--field-edge-focus: var(--bhq-accent);
+	--field-radius: 2px;
+}
+
+/* Prevent upstream opaque dark frame/panel swap from inverting Bridge surfaces or terminal plate. */
+html[data-bhq][data-new-desktop-ui]:not([data-window-translucent="true"]):not([data-theme="light"]) {
+	--ao-opaque-frame: var(--bhq-side);
+	--ao-opaque-center: var(--bhq-bg-main);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--color-bg-terminal: var(--bhq-code);
+}
+
+html[data-bhq][data-new-desktop-ui]:not([data-window-translucent="true"]):not([data-theme="light"]) body {
+	--sidebar: var(--bhq-side);
+	--color-bg-sidebar: var(--bhq-side);
+}
+
+/* Bridge native tokens — Light (signal text & accent fill deepened to >= 4.5:1 on --bhq-bg-main) */
+html[data-bhq]:root[data-theme="light"] {
+	color-scheme: light;
+
+	--bhq-bg: #e9eff4;
+	--bhq-bg-main: #f2f6f9;
+	--bhq-side: #f7fafc;
+	--bhq-panel: #ffffff;
+	--bhq-panel-solid: #ffffff;
+	--bhq-raised: #f4f8fb;
+	--bhq-field: rgba(5, 150, 184, 0.05);
+	--bhq-code: #f4f8fb;
+	--bhq-hover: rgba(0, 150, 190, 0.05);
+	--bhq-active: rgba(0, 150, 190, 0.08);
+
+	--bhq-line: rgba(10, 60, 90, 0.12);
+	--bhq-edge: rgba(10, 80, 120, 0.16);
+	--bhq-edge-hi: rgba(0, 150, 190, 0.8);
+	--bhq-grid: rgba(0, 120, 160, 0.14);
+
+	--bhq-fg: #0b1a24;
+	--bhq-fg2: #2b3f4d;
+	--bhq-muted: #5a6d7a;
+	--bhq-faint: #6d7f8c;
+	--faint-line: #8a9ba7;
+
+	--bhq-accent: #0596b8;
+	--bhq-accent-deep: #0a5fb0;
+	--bhq-accent-fg: #ffffff;
+	--bhq-accent-fill: #04809d;
+	--bhq-accent-text: #047a96;
+	--bhq-ok: #0c9a64;
+	--bhq-ok-text: #0a8053;
+	--bhq-warn: #c27a0a;
+	--bhq-warn-text: #9e6308;
+	--bhq-warn-fg: #1a1004;
+	--bhq-hot: #d43a5a;
+	--bhq-hot-text: #ca3756;
+
+	--bhq-scrim: rgba(220, 230, 238, 0.55);
+	--bhq-shadow-dialog: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-menu: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-toast: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-notifications: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-work-glow-pct: 10%;
+	--bhq-horizon-opacity: 0.55;
+
+	--sidebar-accent: color-mix(in srgb, var(--bhq-accent) 8%, transparent);
+	--color-accent-weak: color-mix(in srgb, var(--bhq-accent) 12%, transparent);
+	--color-bg-settings-menu-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+}
+
+/* Thin scrollbars */
+html[data-bhq] * {
+	scrollbar-width: thin;
+	scrollbar-color: var(--bhq-edge) transparent;
+}
+
+html[data-bhq] ::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+html[data-bhq] ::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+html[data-bhq] ::-webkit-scrollbar-thumb {
+	background-color: var(--bhq-edge);
+	border-radius: 2px;
+}
+
+html[data-bhq] ::-webkit-scrollbar-thumb:hover {
+	background-color: var(--bhq-edge-hi);
+}
+
+/* ── Bridge chrome edges, work area, horizon backdrop, readouts ── */
+
+html[data-bhq] body {
+	font-family: var(--font-family-base);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] main {
+	background-image: radial-gradient(
+		1000px 320px at 50% 108%,
+		color-mix(in srgb, var(--bhq-accent) var(--bhq-work-glow-pct), transparent),
+		transparent 70%
+	);
+}
+
+html[data-bhq] [data-slot="sidebar-container"]::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: 0;
+	width: 1px;
+	pointer-events: none;
+	background: linear-gradient(180deg, transparent, var(--bhq-edge-hi) 30%, transparent 70%);
+}
+
+html[data-bhq] [data-slot="inspector-container"]::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	pointer-events: none;
+	background: linear-gradient(180deg, var(--bhq-edge-hi), transparent 35%);
+}
+
+html[data-bhq] [data-bhq-horizon] {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: 340px;
+	pointer-events: none;
+	overflow: hidden;
+	z-index: 0;
+	opacity: var(--bhq-horizon-opacity);
+}
+
+html[data-bhq] [data-bhq-horizon]::before {
+	content: "";
+	position: absolute;
+	left: -50%;
+	right: -50%;
+	bottom: -40px;
+	height: 520px;
+	background-image:
+		linear-gradient(var(--bhq-grid) 1px, transparent 1px),
+		linear-gradient(90deg, var(--bhq-grid) 1px, transparent 1px);
+	background-size: 64px 64px;
+	transform: perspective(420px) rotateX(64deg);
+	transform-origin: 50% 100%;
+	-webkit-mask: linear-gradient(180deg, transparent 8%, #000 70%);
+	mask: linear-gradient(180deg, transparent 8%, #000 70%);
+}
+
+html[data-bhq] [data-bhq-readout] {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-sm);
+	font-weight: 500;
+	letter-spacing: 0.3px;
+	color: var(--bhq-accent-text);
+}
+
+html[data-bhq] [data-bhq-mono] {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] [data-bhq-section-label] {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--font-size-base);
+	font-weight: 600;
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-bhq-section-label]::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	flex: none;
+	background: var(--bhq-accent);
+	box-shadow: 0 0 8px var(--bhq-accent);
+}
+
+@keyframes bhq-live-breathe {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.45;
+	}
+}
+
+html[data-bhq] [data-bhq-live-dot] {
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	background: var(--bhq-ok);
+	box-shadow: 0 0 10px var(--bhq-ok);
+	animation: bhq-live-breathe 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html[data-bhq] [data-bhq-live-dot] {
+		animation: none;
+	}
+}
+
+html[data-bhq] [data-bhq-lamp] {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	border-radius: var(--radius-full);
+	flex: none;
+}
+
+html[data-bhq] [data-bhq-lamp="ok"] {
+	background: var(--bhq-ok);
+	box-shadow: 0 0 10px var(--bhq-ok);
+}
+
+html[data-bhq] [data-bhq-lamp="warn"] {
+	background: var(--bhq-warn);
+	box-shadow: 0 0 8px var(--bhq-warn);
+}
+
+html[data-bhq] [data-bhq-lamp="hot"] {
+	background: var(--bhq-hot);
+	box-shadow: 0 0 8px var(--bhq-hot);
+}
+
+html[data-bhq] [data-bhq-lamp="off"] {
+	box-shadow: inset 0 0 0 1.3px var(--faint-line);
+}
+
+/* ── Shared chamfer cut, luminous top-left edge, and focus-visible glow ── */
+
+html[data-bhq] :is(
+	[data-bhq-panel],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"],
+	[data-slot="button"]:not([data-variant="link"]),
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"],
+	[data-slot="tabs-list"][data-variant="segmented"],
+	[data-slot="tabs-trigger"][data-variant="segmented"][data-state="active"],
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"],
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"],
+	[data-slot="dialog-content"]:not([data-dialog-surface="bare"]),
+	[data-slot="command-dialog-content"],
+	[data-slot="command-item"],
+	[data-slot="toast"],
+	[data-bhq-material-preview]
+) {
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+html[data-bhq] :is(
+	[data-bhq-panel],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"],
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"],
+	[data-slot="dialog-content"]:not([data-dialog-surface="bare"]),
+	[data-slot="command-dialog-content"]
+)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(90deg, var(--bhq-edge-hi), transparent 28%) top left / 100% 1px no-repeat;
+}
+
+html[data-bhq] :is(
+	[data-slot="button"],
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"],
+	[data-slot="switch"],
+	[data-slot="checkbox"],
+	[data-slot="tabs-trigger"]
+):focus-visible,
+html[data-bhq][data-new-desktop-ui] :is(
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"]
+):focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow);
+}
+
+/* ── Two-layer chamfered panel (BridgePanel) ── */
+
+html[data-bhq] [data-bhq-panel] {
+	--bhq-cut: var(--bhq-cut-panel);
+	position: relative;
+	background: var(--bhq-edge);
+}
+
+html[data-bhq] [data-bhq-panel-face] {
+	margin: 1px;
+	clip-path: polygon(
+		calc(var(--bhq-cut) - 0.4px) 0,
+		100% 0,
+		100% calc(100% - calc(var(--bhq-cut) - 0.4px)),
+		calc(100% - calc(var(--bhq-cut) - 0.4px)) 100%,
+		0 100%,
+		0 calc(var(--bhq-cut) - 0.4px)
+	);
+	background: var(--bhq-panel);
+}
+
+html[data-bhq] [data-bhq-panel][data-bhq-tone="on"] {
+	background: linear-gradient(135deg, var(--bhq-accent), color-mix(in srgb, var(--bhq-accent) 30%, transparent));
+	filter: drop-shadow(0 0 10px color-mix(in srgb, var(--bhq-accent) 35%, transparent));
+}
+
+html[data-bhq] [data-bhq-panel][data-bhq-tone="amber"] {
+	background: linear-gradient(135deg, var(--bhq-warn), color-mix(in srgb, var(--bhq-warn) 15%, transparent) 45%);
+}
+
+html[data-bhq] [data-bhq-panel][data-bhq-tone="ok"] {
+	background: linear-gradient(135deg, var(--bhq-ok), color-mix(in srgb, var(--bhq-ok) 12%, transparent) 45%);
+}
+
+html[data-bhq] [data-bhq-panel][data-bhq-tone="hot"] {
+	background: linear-gradient(135deg, var(--bhq-hot), color-mix(in srgb, var(--bhq-hot) 15%, transparent) 45%);
+}
+
+/* ── Cards, Settings groups, Board cards ── */
+
+html[data-bhq] :is([data-slot="card"], [data-slot="settings-group"], [data-slot="board-card"]) {
+	--bhq-cut: var(--bhq-cut-panel);
+	position: relative;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-panel);
+	box-shadow: inset 0 0 0 1px var(--bhq-edge);
+}
+
+html[data-bhq] [data-slot="board-card"]:hover {
+	background-color: color-mix(in srgb, var(--bhq-accent) 5%, var(--bhq-panel));
+}
+
+html[data-bhq] [data-slot="board-card"][data-selected="true"] {
+	box-shadow: inset 0 0 0 1px var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="settings-group"] > [data-slot="settings-row"] + [data-slot="settings-row"],
+html[data-bhq][data-new-desktop-ui]:not([data-theme="light"]) [data-slot="settings-group"] > * + * {
+	border-top: 1px solid var(--bhq-line);
+}
+
+/* ── Buttons ── */
+
+html[data-bhq] [data-slot="button"] {
+	--bhq-cut: var(--bhq-cut-control);
+	border: 0;
+	border-radius: 0;
+	font-size: var(--font-size-base);
+	font-weight: 500;
+}
+
+html[data-bhq] [data-slot="button"][data-size="default"] {
+	height: 30px;
+	padding-inline: 14px;
+}
+
+html[data-bhq] [data-slot="button"][data-size="sm"] {
+	height: 26px;
+	padding-inline: 10px;
+	font-size: var(--font-size-sm);
+}
+
+html[data-bhq] [data-slot="button"][data-size="icon"] {
+	width: 30px;
+	height: 30px;
+	padding: 0;
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="secondary"], [data-variant="outline"]) {
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="secondary"], [data-variant="outline"]):hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--bhq-hover);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="secondary"], [data-variant="outline"]):active:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--bhq-active);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="primary"], [data-variant="accent"]) {
+	background-color: var(--bhq-accent-fill);
+	color: var(--bhq-accent-fg);
+	font-weight: 600;
+	box-shadow: 0 0 18px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="primary"], [data-variant="accent"]):hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: color-mix(in srgb, var(--bhq-accent-fill) 90%, var(--bhq-fg));
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="primary"], [data-variant="accent"]):active:not(:disabled, [aria-disabled="true"]) {
+	background-color: color-mix(in srgb, var(--bhq-accent-fill) 82%, var(--bhq-bg));
+}
+
+html[data-bhq] [data-slot="button"][data-bhq-tone="warn"] {
+	background-color: var(--bhq-warn);
+	color: var(--bhq-warn-fg);
+	font-weight: 600;
+	box-shadow: 0 0 18px color-mix(in srgb, var(--bhq-warn) 40%, transparent);
+}
+
+html[data-bhq] [data-slot="button"][data-variant="destructive"] {
+	background-color: color-mix(in srgb, var(--bhq-hot) 16%, transparent);
+	box-shadow: inset 0 0 0 1px var(--bhq-hot);
+	color: var(--bhq-hot-text);
+	font-weight: 500;
+}
+
+html[data-bhq] [data-slot="button"][data-variant="destructive"]:hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: color-mix(in srgb, var(--bhq-hot) 24%, transparent);
+}
+
+html[data-bhq] [data-slot="button"][data-variant="destructive"]:active:not(:disabled, [aria-disabled="true"]) {
+	background-color: color-mix(in srgb, var(--bhq-hot) 32%, transparent);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="ghost"], [data-variant="quiet"]) {
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="ghost"], [data-variant="quiet"], [data-variant="destructive-ghost"])::before {
+	display: none;
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="ghost"], [data-variant="quiet"]):hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--bhq-hover);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="ghost"], [data-variant="quiet"]):active:not(:disabled, [aria-disabled="true"]) {
+	background-color: var(--bhq-active);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="button"][data-variant="destructive-ghost"] {
+	background-color: transparent;
+	box-shadow: none;
+	color: var(--bhq-hot-text);
+}
+
+html[data-bhq] [data-slot="button"][data-variant="destructive-ghost"]:hover:not(:disabled, [aria-disabled="true"]) {
+	background-color: color-mix(in srgb, var(--bhq-hot) 14%, transparent);
+}
+
+html[data-bhq] [data-slot="button"][data-variant="link"] {
+	height: auto;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	color: var(--bhq-accent-text);
+}
+
+html[data-bhq] [data-slot="button"]:not([data-variant="primary"], [data-variant="accent"], [data-variant="destructive"], [data-variant="link"]):is([aria-pressed="true"], [data-active="true"], [data-state="open"]) {
+	color: var(--bhq-accent-text);
+	background-color: color-mix(in srgb, var(--bhq-accent) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+}
+
+html[data-bhq] [data-slot="button"]:is(:disabled, [aria-disabled="true"]) {
+	color: var(--bhq-faint);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	opacity: 1;
+}
+
+html[data-bhq] [data-slot="button"]:is([data-variant="ghost"], [data-variant="quiet"], [data-variant="link"]):is(:disabled, [aria-disabled="true"]) {
+	box-shadow: none;
+}
+
+/* ── Inputs, Textareas, Select & Menu triggers ── */
+
+html[data-bhq] [data-slot="input"],
+html[data-bhq][data-new-desktop-ui] [data-slot="input"] {
+	--bhq-cut: var(--bhq-cut-control);
+	height: 34px;
+	padding-block: 0;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	color: var(--bhq-fg);
+	font-size: var(--font-size-base);
+}
+
+html[data-bhq] [data-slot="textarea"],
+html[data-bhq][data-new-desktop-ui] [data-slot="textarea"] {
+	--bhq-cut: var(--bhq-cut-bubble);
+	padding: 12px;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	color: var(--bhq-fg2);
+	font-size: var(--font-size-base);
+	line-height: 1.5;
+}
+
+html[data-bhq] :is([data-slot="input"], [data-slot="textarea"])::placeholder {
+	color: var(--bhq-faint);
+}
+
+html[data-bhq] :is([data-slot="input"], [data-slot="textarea"]):hover:not(:disabled) {
+	background-color: var(--bhq-hover);
+}
+
+html[data-bhq] :is([data-slot="input"], [data-slot="textarea"]):disabled {
+	color: var(--bhq-faint);
+	opacity: 1;
+}
+
+html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]),
+html[data-bhq][data-new-desktop-ui] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]) {
+	--bhq-cut: var(--bhq-cut-control);
+	height: 30px;
+	padding: 0 9px 0 11px;
+	gap: 8px;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	color: var(--bhq-fg);
+	font-size: var(--font-size-base);
+}
+
+html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):hover:not(:disabled) {
+	background-color: var(--bhq-hover);
+}
+
+html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):active:not(:disabled) {
+	background-color: var(--bhq-active);
+}
+
+html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):disabled {
+	color: var(--bhq-faint);
+	opacity: 1;
+}
+
+/* ── Switch & Checkbox ── */
+
+html[data-bhq] [data-slot="switch"],
+html[data-bhq][data-new-desktop-ui] [data-slot="switch"] {
+	width: 36px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 2px;
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="switch"] [data-slot="switch-thumb"],
+html[data-bhq][data-new-desktop-ui] [data-slot="switch"] [data-slot="switch-thumb"] {
+	width: 12px;
+	height: 12px;
+	border-radius: 1px;
+	background-color: var(--bhq-muted);
+	box-shadow: none;
+	translate: none;
+	transform: translateX(3px);
+}
+
+html[data-bhq] [data-slot="switch"][data-state="checked"],
+html[data-bhq][data-new-desktop-ui] [data-slot="switch"][data-state="checked"] {
+	background-color: color-mix(in srgb, var(--bhq-accent) 22%, transparent);
+	box-shadow:
+		inset 0 0 0 1px var(--bhq-accent),
+		0 0 14px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
+}
+
+html[data-bhq] [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"],
+html[data-bhq][data-new-desktop-ui] [data-slot="switch"][data-state="checked"] [data-slot="switch-thumb"] {
+	background-color: var(--bhq-accent);
+	box-shadow: 0 0 8px var(--bhq-accent);
+	transform: translateX(21px);
+}
+
+html[data-bhq] [data-slot="switch"]:disabled {
+	opacity: 0.45;
+}
+
+html[data-bhq] [data-slot="checkbox"] {
+	width: 16px;
+	height: 16px;
+	border: 0;
+	border-radius: 2px;
+	background-color: transparent;
+	box-shadow: inset 0 0 0 1.3px var(--faint-line);
+}
+
+html[data-bhq] [data-slot="checkbox"][data-state="checked"] {
+	background-color: var(--bhq-accent);
+	color: var(--bhq-accent-fg);
+	box-shadow: 0 0 10px color-mix(in srgb, var(--bhq-accent) 55%, transparent);
+}
+
+/* ── Tabs & Segmented controls ── */
+
+html[data-bhq] [data-slot="tabs-list"][data-variant="segmented"] {
+	--bhq-cut: var(--bhq-cut-control);
+	height: auto;
+	padding: 3px;
+	gap: 2px;
+	border-radius: 0;
+	background-color: var(--bhq-field);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"] {
+	--bhq-cut: var(--bhq-cut-menu);
+	height: 26px;
+	padding: 0 13px;
+	border-radius: 0;
+	background-color: transparent;
+	color: var(--bhq-muted);
+	font-size: var(--font-size-base);
+	font-weight: 500;
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"]:hover:not([data-state="active"]) {
+	background-color: var(--bhq-hover);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"][data-state="active"] {
+	background-color: color-mix(in srgb, var(--bhq-accent) 18%, transparent);
+	color: var(--bhq-fg);
+	box-shadow: inset 0 -1px 0 var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"][data-state="active"] svg {
+	color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="tabs-list"][data-variant="pill"] {
+	height: auto;
+	padding: 0;
+	gap: 4px;
+	border-radius: 0;
+	background-color: transparent;
+	border-bottom: 1px solid var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"] {
+	position: relative;
+	height: 38px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	color: var(--bhq-muted);
+	font-size: var(--font-size-base);
+	font-weight: 500;
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"]:hover {
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"][data-state="active"] {
+	background-color: transparent;
+	border: 0;
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"][data-state="active"] svg {
+	color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"][data-state="active"]::after {
+	content: "";
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: -1px;
+	height: 2px;
+	background: var(--bhq-accent);
+	box-shadow: 0 0 10px var(--bhq-accent);
+}
+
+/* ── Badges / Status chips & Shortcut caps ── */
+
+html[data-bhq] [data-slot="badge"] {
+	height: 20px;
+	padding: 0 7px;
+	gap: 5px;
+	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	color: var(--bhq-muted);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="badge"][data-variant="accent"] {
+	color: var(--bhq-accent-text);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+}
+
+html[data-bhq] [data-slot="badge"][data-variant="success"] {
+	color: var(--bhq-ok-text);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-ok) 40%, transparent);
+}
+
+html[data-bhq] [data-slot="badge"][data-variant="warning"] {
+	color: var(--bhq-warn-text);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-warn) 45%, transparent);
+}
+
+html[data-bhq] [data-slot="badge"][data-variant="error"] {
+	color: var(--bhq-hot-text);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-hot) 45%, transparent);
+}
+
+html[data-bhq] [data-slot="shortcut-caps"] kbd,
+html[data-bhq] [data-slot="menu-shortcut"] {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] [data-slot="shortcut-caps"] kbd {
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+}
+
+/* ── Floating menus, selects, popovers, hover cards ── */
+
+html[data-bhq] [data-radix-popper-content-wrapper] {
+	filter: var(--bhq-shadow-menu);
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"]
+),
+html[data-bhq][data-new-desktop-ui] :is(
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"]
+) {
+	--bhq-cut: var(--bhq-cut-panel);
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-panel-solid);
+	box-shadow: inset 0 0 0 1px var(--bhq-edge);
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+),
+html[data-bhq][data-new-desktop-ui] :is(
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+) {
+	--bhq-cut: var(--bhq-cut-menu);
+	min-height: 30px;
+	padding: 0 10px;
+	gap: 10px;
+	border-radius: 0;
+	font-size: var(--font-size-base);
+	color: var(--bhq-fg2);
+}
+
+html[data-bhq] :is(
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+)::before {
+	display: none;
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+):is(:focus, [data-highlighted], [data-state="open"], [data-active="true"]):not([data-disabled]),
+html[data-bhq][data-new-desktop-ui] :is(
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+):is(:focus, [data-highlighted], [data-state="open"], [data-active="true"]):not([data-disabled]) {
+	background-color: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"]
+):is(:focus, [data-highlighted], [data-state="open"], [data-active="true"]):not([data-disabled]) svg {
+	color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="dropdown-menu-item"][data-variant="destructive"],
+html[data-bhq][data-new-desktop-ui] [data-slot="dropdown-menu-item"][data-variant="destructive"] {
+	color: var(--bhq-hot-text);
+}
+
+html[data-bhq] [data-slot="dropdown-menu-item"][data-variant="destructive"] svg {
+	color: var(--bhq-hot-text);
+}
+
+html[data-bhq] [data-slot="dropdown-menu-item"][data-variant="destructive"]:is(:focus, [data-highlighted]):not([data-disabled]),
+html[data-bhq][data-new-desktop-ui] [data-slot="dropdown-menu-item"][data-variant="destructive"]:is(:focus, [data-highlighted]):not([data-disabled]) {
+	background-color: color-mix(in srgb, var(--bhq-hot) 16%, transparent);
+	color: var(--bhq-hot-text);
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-label"],
+	[data-slot="context-menu-label"],
+	[data-slot="option-menu-label"],
+	[data-slot="select-label"]
+) {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	color: var(--bhq-faint);
+}
+
+html[data-bhq] :is(
+	[data-slot="dropdown-menu-separator"],
+	[data-slot="context-menu-separator"],
+	[data-slot="select-separator"],
+	[data-slot="separator"]
+) {
+	background-color: var(--bhq-line);
+}
+
+/* ── Tooltips (raised surface, edge border, no cut, no glow) ── */
+
+html[data-bhq] [data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+	filter: none;
+}
+
+html[data-bhq] [data-slot="tooltip-content"] {
+	background-color: var(--bhq-raised);
+	border: 1px solid var(--bhq-edge);
+	border-radius: 2px;
+	color: var(--bhq-fg2);
+	font-size: var(--font-size-sm);
+	box-shadow: none;
+	clip-path: none;
+}
+
+/* ── Dialogs & Command bar ── */
+
+html[data-bhq] :is([data-slot="dialog-overlay"], [data-slot="command-dialog-overlay"]) {
+	background-color: var(--bhq-scrim);
+	backdrop-filter: blur(3px);
+}
+
+html[data-bhq] [data-slot="dialog-content"]:not([data-dialog-surface="bare"]),
+html[data-bhq] [data-slot="command-dialog-content"] {
+	--bhq-cut: var(--bhq-cut-panel);
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-panel-solid);
+	box-shadow: inset 0 0 0 1px var(--bhq-edge);
+}
+
+html[data-bhq] [data-slot="dialog-title"] {
+	font-size: var(--font-size-heading);
+	font-weight: 300;
+	letter-spacing: 0.2px;
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="command-dialog-content"] {
+	width: min(680px, calc(100vw - 32px));
+}
+
+html[data-bhq] [data-slot="command-input-wrapper"] {
+	min-height: 58px;
+	padding: 0 20px;
+	border-bottom: 1px solid var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="command-input-wrapper"] svg {
+	color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="command-input"] {
+	caret-color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="command-item"] {
+	--bhq-cut: var(--bhq-cut-row);
+	min-height: 34px;
+	margin: 0 8px;
+	padding: 0 12px;
+	gap: 12px;
+	border-radius: 0;
+	font-size: var(--font-size-md);
+	color: var(--bhq-fg2);
+}
+
+html[data-bhq] [data-slot="command-item"][data-selected="true"],
+html[data-bhq][data-new-desktop-ui] [data-slot="command"] [role="option"][aria-selected="true"] {
+	background: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--bhq-accent) 16%, transparent),
+		color-mix(in srgb, var(--bhq-accent) 4%, transparent)
+	);
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] [data-slot="command-item"][data-selected="true"]::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 8px;
+	bottom: 8px;
+	width: 2px;
+	background: var(--bhq-accent);
+	box-shadow: 0 0 12px var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="command-item"][data-selected="true"] svg {
+	color: var(--bhq-accent);
+}
+
+html[data-bhq] [data-slot="command-footer"] {
+	height: 40px;
+	border-top: 1px solid var(--bhq-line);
+	background-color: transparent;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	color: var(--bhq-faint);
+}
+
+/* ── Toasts ── */
+
+html[data-bhq] [data-slot="toast"] {
+	--bhq-cut: var(--bhq-cut-panel);
+	position: relative;
+	border: 0;
+	border-radius: 0;
+	background-color: var(--bhq-panel-solid);
+	box-shadow: inset 0 0 0 1px var(--bhq-edge);
+}
+
+html[data-bhq] [data-slot="toast"][data-toast-tone="success"] {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-ok) 65%, transparent);
+}
+
+html[data-bhq] [data-slot="toast"][data-toast-tone="error"] {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-hot) 75%, transparent);
+}
+
+/* ── Tables ── */
+
+html[data-bhq] [data-slot="table-head"] {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	color: var(--bhq-faint);
+}
+
+html[data-bhq] [data-slot="table-row"] {
+	border-color: var(--bhq-line);
+}
+
+html[data-bhq] [data-slot="table-row"]:hover {
+	background-color: var(--bhq-hover);
+}
+
+/* ── Live terminal plate: always opaque, always above horizon ── */
+
+html[data-bhq] [data-slot="terminal-host"] {
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
+	position: relative;
+	z-index: 2;
+	background-color: var(--bhq-code);
+}
+
+/* ── Window materials: Subtle (30%) and Glass (60%) ── */
+
+html[data-bhq]:root[data-bhq-material="subtle"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-bhq-material="subtle"][data-window-translucent="true"] {
+	--bhq-bg: rgba(6, 10, 16, 0.81);
+	--bhq-bg-main: rgba(6, 10, 16, 0.75);
+	--bhq-side: rgba(6, 10, 16, 0.71);
+	--bhq-panel: rgba(8, 16, 26, 0.775);
+	--bhq-field: rgba(94, 240, 255, 0.05);
+	--bhq-hover: rgba(94, 240, 255, 0.055);
+	--ao-shell-tint: rgba(6, 10, 16, 0.71);
+	--ao-center-plate: rgba(6, 10, 16, 0.14);
+}
+
+html[data-bhq]:root[data-theme="light"][data-bhq-material="subtle"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-theme="light"][data-bhq-material="subtle"][data-window-translucent="true"] {
+	--bhq-bg: rgba(233, 239, 244, 0.81);
+	--bhq-bg-main: rgba(242, 246, 249, 0.75);
+	--bhq-side: rgba(247, 250, 252, 0.71);
+	--bhq-panel: rgba(255, 255, 255, 0.775);
+	--bhq-field: rgba(5, 150, 184, 0.055);
+	--bhq-hover: rgba(0, 150, 190, 0.055);
+	--ao-shell-tint: rgba(247, 250, 252, 0.71);
+}
+
+html[data-bhq]:root[data-bhq-material="glass"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-bhq-material="glass"][data-window-translucent="true"] {
+	--bhq-bg: rgba(6, 10, 16, 0.62);
+	--bhq-bg-main: rgba(6, 10, 16, 0.5);
+	--bhq-side: rgba(6, 10, 16, 0.42);
+	--bhq-panel: rgba(6, 10, 16, 0.55);
+	--bhq-field: rgba(255, 255, 255, 0.06);
+	--bhq-hover: rgba(255, 255, 255, 0.06);
+	--ao-shell-tint: rgba(6, 10, 16, 0.42);
+	--ao-center-plate: rgba(6, 10, 16, 0.14);
+}
+
+html[data-bhq]:root[data-theme="light"][data-bhq-material="glass"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-theme="light"][data-bhq-material="glass"][data-window-translucent="true"] {
+	--bhq-bg: rgba(233, 239, 244, 0.62);
+	--bhq-bg-main: rgba(242, 246, 249, 0.5);
+	--bhq-side: rgba(247, 250, 252, 0.42);
+	--bhq-panel: rgba(255, 255, 255, 0.55);
+	--bhq-field: rgba(5, 150, 184, 0.06);
+	--bhq-hover: rgba(0, 150, 190, 0.06);
+	--ao-shell-tint: rgba(247, 250, 252, 0.42);
+}
+
+/* Under translucency keep chrome clear over the single shell tint, while terminal stays solid. */
+html[data-bhq][data-window-translucent="true"] body {
+	background: transparent;
+	--color-bg-primary: transparent;
+	--color-bg-sidebar: transparent;
+	--color-bg-secondary: var(--bhq-panel);
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
+}
+
+html[data-bhq][data-bhq-material="subtle"][data-window-translucent="true"] :is(
+	[data-bhq-panel-face],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"]
+) {
+	backdrop-filter: blur(18px);
+}
+
+html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] :is(
+	[data-bhq-panel-face],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"]
+) {
+	backdrop-filter: blur(30px);
+}
+
+/* ── Window material picker preview cards ── */
+
+html[data-bhq] [data-bhq-material-option]:focus-visible [data-bhq-panel] {
+	filter: drop-shadow(0 0 12px color-mix(in srgb, var(--bhq-accent) 45%, transparent));
+}
+
+html[data-bhq] [data-bhq-material-preview] {
+	--bhq-cut: var(--bhq-cut-row);
+	position: relative;
+	height: 84px;
+	overflow: hidden;
+	background: #070b12;
+}
+
+html[data-bhq] [data-bhq-material-horizon] {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(70px 40px at 30% 40%, #3a7bff, transparent 70%),
+		radial-gradient(80px 46px at 75% 65%, #5ef0ff, transparent 70%),
+		radial-gradient(60px 36px at 55% 20%, #b04cff, transparent 70%);
+	opacity: 0.8;
+}
+
+html[data-bhq] [data-bhq-material-pane] {
+	position: absolute;
+	left: 12px;
+	right: 12px;
+	top: 14px;
+	bottom: -6px;
+	padding: 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	backdrop-filter: blur(8px);
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+html[data-bhq] [data-bhq-material-pane="solid"] {
+	background: rgba(8, 14, 22, 0.96);
+}
+
+html[data-bhq] [data-bhq-material-pane="subtle"] {
+	background: rgba(8, 14, 22, 0.7);
+}
+
+html[data-bhq] [data-bhq-material-pane="glass"] {
+	background: rgba(8, 14, 22, 0.38);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="solid"] {
+	background: rgba(244, 248, 251, 0.96);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="subtle"] {
+	background: rgba(244, 248, 251, 0.7);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="glass"] {
+	background: rgba(244, 248, 251, 0.38);
+}
+
+html[data-bhq] [data-bhq-material-pane] i {
+	display: block;
+	height: 4px;
+	background: rgba(255, 255, 255, 0.3);
+	width: 68%;
+}
+
+html[data-bhq] [data-bhq-material-pane] i + i {
+	width: 50%;
+}
+
+html[data-bhq] [data-bhq-material-pane] i + i + i {
+	width: 60%;
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane] i {
+	background: rgba(0, 0, 0, 0.18);
+}
+
+
+

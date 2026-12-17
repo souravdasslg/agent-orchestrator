@@ -42,6 +42,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +30/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
+| `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
 | `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +10/-10 |
 | `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +21/-18 |
@@ -61,16 +62,17 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +21/-7 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, and dev icon | +65/-16 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |
-| `frontend/src/preload.ts` | Register Studio, Plans, Map and crew preload bridges | +4/-0 |
-| `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
+| `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
+| `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
 | `frontend/src/renderer/components/CenterPane.tsx` | Swap in fork `SessionCrumb` in leading topbar slot when shell is enabled | +3/-1 |
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command when fork shell hides mobile | +4/-1 |
+| `frontend/src/renderer/components/GlobalToast.tsx` | Add `data-slot="toast"` and tone attribute for Bridge toast styling | +4/-0 |
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, composer handle, and hide MobileConnected when fork shell hides mobile | +15/-8 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
@@ -85,6 +87,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
+| `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata on timeline messages | +5/-0 |
@@ -95,8 +98,19 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +1/-1 |
 | `frontend/src/renderer/components/settings/BotsExperienceRow.tsx` | Hide Bots Experience toggle when fork shell hides bots | +6/-0 |
 | `frontend/src/renderer/components/settings/ConnectMobileContent.tsx` | Export KeepAwakeRow and hide CloudSuggestionLidRow under fork shell | +3/-2 |
-| `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on and mount Stay awake + Remote access in General | +4/-0 |
+| `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on, hide Color Theme picker under Bridge, mount Window material picker and Stay awake + Remote access in General | +22/-11 |
+| `frontend/src/renderer/components/settings/SettingsMenuTrigger.tsx` | Add `data-slot="settings-menu-trigger"` for Bridge trigger restyling | +1/-1 |
+| `frontend/src/renderer/components/settings/SettingsRow.tsx` | Add `data-slot="settings-row"` for Bridge settings row dividers | +1/-0 |
+| `frontend/src/renderer/components/settings/SettingsSection.tsx` | Add `data-slot="settings-group"` on grouped settings containers | +1/-0 |
 | `frontend/src/renderer/components/settings/settingsCatalog.tsx` | Filter hidden Cloud, Remote hosts, and Mobile settings sections when fork shell is enabled | +2/-1 |
+| `frontend/src/renderer/components/ui/badge.tsx` | Add `data-variant` attribute on Badge for Bridge status chip tones | +1/-0 |
+| `frontend/src/renderer/components/ui/button.tsx` | Add `data-slot="button"`, `data-variant`, and `data-size` for Bridge button styling | +3/-0 |
+| `frontend/src/renderer/components/ui/checkbox.tsx` | Add `data-slot="checkbox"` for Bridge checkbox styling | +1/-0 |
+| `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling | +5/-1 |
+| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts | +8/-3 |
+| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling | +5/-1 |
+| `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
+| `frontend/src/renderer/components/ui/tabs.tsx` | Add `data-slot` and `data-variant` attributes to TabsList and TabsTrigger | +4/-0 |
 | `frontend/src/renderer/global.d.ts` | Declare `VITE_AO_CREW` env flag type | +2/-0 |
 | `frontend/src/renderer/hooks/useBotsExperience.ts` | Force bots experience off when fork shell hides bots | +3/-2 |
 | `frontend/src/renderer/hooks/useCloudGate.ts` | Force `cloudEnabled` false when fork shell hides cloud | +2/-1 |
@@ -108,11 +122,15 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/key-maps.ts` | Merge fork shortcut i18n label keys into `shortcutLabelKeys` | +2/-0 |
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
+| `frontend/src/renderer/lib/apply-initial-theme.ts` | Set `data-bhq` theme scope and apply window material at startup when fork shell is enabled | +8/-1 |
+| `frontend/src/renderer/lib/bridge.ts` | Add `theme.setWindowMaterial` fallback on renderer bridge | +1/-0 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
 | `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets | +3/-1 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
-| `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections and route Keep awake to General | +7/-4 |
+| `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
+| `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
+| `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
@@ -122,11 +140,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +16/-5 |
-| `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
-| `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
+| `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member and `windowMaterial` state | +27/-3 |
+| `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
 | `package.json` | Add `fork:check` and `fork:brand-sweep` root scripts | +3/-1 |
 | `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew` and `plan` inspector panel types | +9/-1 |
+| `packages/product-ui/src/SessionsBoardView.tsx` | Add `data-slot="board-card"` for Bridge card styling | +1/-0 |

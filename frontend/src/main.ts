@@ -4,6 +4,8 @@ import { openSharedArtifact, SHARED_ARTIFACT_VIEWER_ORIGINS } from "./main/share
 import { registerStudioWindow } from "./main/studio-window"; // Fork addition (Crew)
 import { registerPlansWindow } from "./main/plans-window"; // Fork addition (Plans)
 import { registerMapWindow } from "./main/map-window"; // Fork addition (Map)
+import { applyNativeWindowMaterial, readWindowMaterialPreference, writeWindowMaterialPreference } from "./main/window-material";
+import { isWindowMaterial, windowsBackgroundMaterialFor, type WindowMaterial } from "./shared/window-material";
 import { crewApprovalDaemonEnv, registerCrewApproval } from "./main/crew-approval"; // Fork addition (Crew)
 import { installDevRendererFraming } from "./main/dev-frame-ancestors";
 import type { SideCloseRequest, SideCloseState } from "./shared/side-close";
@@ -283,10 +285,8 @@ import { createWindowComposition, type WindowComposition } from "./main/window-c
 import {
 	captureWindowState,
 	readWindowState,
-	readWindowTranslucencyPreference,
 	resolveRestoredWindowState,
 	writeWindowState,
-	writeWindowTranslucencyPreference,
 } from "./main/window-state";
 import { AgentBrowserRuntime } from "./main/agent-browser-runtime";
 import { sameBrowserRuntimeIdentity, type BrowserRuntimeIdentity } from "./main/browser-runtime-identity";
@@ -784,6 +784,7 @@ function windowsCaptionOverlay(zoom: number) {
 // macOS window transparency: the shell paints translucent surfaces and the
 // native vibrancy material underneath blurs the desktop.
 let windowTranslucent = false;
+let windowMaterial: WindowMaterial = "solid";
 // Whether the active BaseWindow was constructed with `transparent: true`
 // (constructor-only in Electron). When false, the OS window is genuinely opaque.
 let mainWindowTransparent = false;
@@ -794,9 +795,12 @@ const macWindowEdgeExtra = MAC_INTERFACE_V2_EDGE_EXTRA;
 // native calls. A new window (a Dock reopen) starts with no entry.
 const appliedNativeBackground = new WeakMap<BaseWindow, {
 	vibrancy: string | null;
+	material?: WindowMaterial;
 	color: string;
 	caption?: ReturnType<typeof windowsCaptionOverlay>;
 }>();
+
+const popOutMaterialSyncers: Array<(material: WindowMaterial, opaqueBackgroundColor: string) => void> = [];
 
 /**
  * Keep vibrancy and the native background in sync after window/renderer
@@ -808,13 +812,23 @@ function syncNativeWindowBackground(force = false): void {
 	if (!windowComposition || !mainWindow || mainWindow.isDestroyed()) return;
 	const activeTranslucent = process.platform === "darwin" && mainWindowTransparent && windowTranslucent;
 	const vibrancy = activeTranslucent ? "under-window" : null;
-	const color = activeTranslucent
+	const opaqueColor =
+		rendererWindowBackground ??
+		(nativeTheme.shouldUseDarkColors ? NATIVE_WINDOW_BACKGROUND_DARK : NATIVE_WINDOW_BACKGROUND_LIGHT);
+	const color = activeTranslucent || (process.platform === "win32" && windowMaterial !== "solid")
 		? "#00000000"
-		: rendererWindowBackground ??
-			(nativeTheme.shouldUseDarkColors ? NATIVE_WINDOW_BACKGROUND_DARK : NATIVE_WINDOW_BACKGROUND_LIGHT);
+		: opaqueColor;
 	const applied = appliedNativeBackground.get(mainWindow);
 	if (process.platform === "darwin" && mainWindowTransparent && (force || applied?.vibrancy !== vibrancy)) {
 		mainWindow.setVibrancy(vibrancy);
+	}
+	if (process.platform === "win32" && (force || applied?.material !== windowMaterial)) {
+		applyNativeWindowMaterial(mainWindow, {
+			platform: "win32",
+			transparent: false,
+			material: windowMaterial,
+			opaqueBackgroundColor: opaqueColor,
+		});
 	}
 	if (force || applied?.color !== color) mainWindow.setBackgroundColor(color);
 	const shell = windowComposition.shellWebContents;
@@ -823,7 +837,8 @@ function syncNativeWindowBackground(force = false): void {
 	if (caption && (force || previous?.color !== caption.color || previous.symbolColor !== caption.symbolColor || previous.height !== caption.height)) {
 		mainWindow.setTitleBarOverlay(caption);
 	}
-	appliedNativeBackground.set(mainWindow, { vibrancy, color, caption });
+	appliedNativeBackground.set(mainWindow, { vibrancy, material: windowMaterial, color, caption });
+	for (const syncPopOut of popOutMaterialSyncers) syncPopOut(windowMaterial, opaqueColor);
 }
 
 function resolvedDaemonDataDir(): string {
@@ -1344,8 +1359,8 @@ async function createWindowInternal(): Promise<void> {
 		screen.getAllDisplays(),
 		{ minWidth: 960, minHeight: 640 },
 	);
-	const wantTransparentWindow =
-		process.platform === "darwin" && readWindowTranslucencyPreference(app.getPath("userData"));
+	windowMaterial = readWindowMaterialPreference(app.getPath("userData"), process.platform);
+	const wantTransparentWindow = process.platform === "darwin" && windowMaterial !== "solid";
 	mainWindowTransparent = wantTransparentWindow;
 	windowTranslucent = wantTransparentWindow;
 	const windowOptions: Electron.BaseWindowConstructorOptions = {
@@ -1365,6 +1380,7 @@ async function createWindowInternal(): Promise<void> {
 			? {
 					titleBarStyle: "hidden" as const,
 					titleBarOverlay: windowsCaptionOverlay(1),
+					...(windowMaterial !== "solid" ? { backgroundMaterial: windowsBackgroundMaterialFor(windowMaterial) } : {}),
 					// Hide the native menu bar. A role-based menu is still installed (for
 					// accelerators) below; the visible menu is painted by WindowTitlebar.
 					autoHideMenuBar: true,
@@ -3941,13 +3957,31 @@ ipcMain.handle("theme:set-window-translucent", (_event, enabled: unknown) => {
 	if (process.platform !== "darwin" || typeof enabled !== "boolean") {
 		return { applied: true, requiresRestart: false };
 	}
-	const persisted = writeWindowTranslucencyPreference(app.getPath("userData"), enabled);
+	const nextMaterial: WindowMaterial = enabled ? (windowMaterial === "solid" ? "subtle" : windowMaterial) : "solid";
+	const persisted = writeWindowMaterialPreference(app.getPath("userData"), nextMaterial);
+	windowMaterial = nextMaterial;
 	if (!mainWindow || mainWindow.isDestroyed()) {
 		return { applied: !enabled, requiresRestart: enabled && persisted };
 	}
 	windowTranslucent = enabled;
 	syncNativeWindowBackground(true);
 	const needsTransparentWindow = enabled && !mainWindowTransparent;
+	return { applied: !needsTransparentWindow, requiresRestart: needsTransparentWindow && persisted };
+});
+
+ipcMain.handle("theme:set-window-material", (_event, material: unknown) => {
+	if (!isWindowMaterial(material) || (process.platform !== "darwin" && process.platform !== "win32")) {
+		return { applied: true, requiresRestart: false };
+	}
+	const persisted = writeWindowMaterialPreference(app.getPath("userData"), material);
+	windowMaterial = material;
+	windowTranslucent = process.platform === "darwin" && material !== "solid";
+	if (!mainWindow || mainWindow.isDestroyed()) {
+		const needsRestart = process.platform === "darwin" && material !== "solid" && persisted;
+		return { applied: !needsRestart, requiresRestart: needsRestart };
+	}
+	syncNativeWindowBackground(true);
+	const needsTransparentWindow = process.platform === "darwin" && material !== "solid" && !mainWindowTransparent;
 	return { applied: !needsTransparentWindow, requiresRestart: needsTransparentWindow && persisted };
 });
 
@@ -4669,10 +4703,11 @@ registerAgentLoginIpc({
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
-const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Crew): the Studio window.
-const plansWindow = registerPlansWindow({ ipcMain, preload: path.join(__dirname, "plans-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "plans"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values() }); // Fork addition (Plans): the Plans pop-out window.
+const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Crew): the Studio window.
+const plansWindow = registerPlansWindow({ ipcMain, preload: path.join(__dirname, "plans-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "plans"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Plans): the Plans pop-out window.
 const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender) || plansWindow.isPlansWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
-registerMapWindow({ ipcMain, preload: path.join(__dirname, "map-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "map"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), openEditor: { platform: process.platform, env: process.env, homeDir: os.homedir(), readPreference: async () => (await readEditorSettings(editorStateDir())).preferredEditorId, launch: (command, args, cwd) => launchCommand(command, args, cwd), realPath: (candidatePath) => realpath(candidatePath) } }); // Fork addition (Map): the Map window.
+const mapWindow = registerMapWindow({ ipcMain, preload: path.join(__dirname, "map-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "map"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial, openEditor: { platform: process.platform, env: process.env, homeDir: os.homedir(), readPreference: async () => (await readEditorSettings(editorStateDir())).preferredEditorId, launch: (command, args, cwd) => launchCommand(command, args, cwd), realPath: (candidatePath) => realpath(candidatePath) } }); // Fork addition (Map): the Map window.
+popOutMaterialSyncers.push(studioWindow.syncMaterial, plansWindow.syncMaterial, mapWindow.syncMaterial);
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path
 // is unavailable to the sandboxed renderer on macOS — see webUtils.getPathForFile
