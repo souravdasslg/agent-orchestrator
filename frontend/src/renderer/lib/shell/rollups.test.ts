@@ -133,6 +133,7 @@ describe("shell rollups", () => {
 				makeSession({
 					id: "standalone-work",
 					title: "Rewrite docs",
+					provider: "codex",
 					activity: { state: "active" } as WorkspaceSession["activity"],
 					lastInteractionAt: "2026-12-09T10:04:00Z",
 				}),
@@ -154,5 +155,6 @@ describe("shell rollups", () => {
 		expect(running.map((r) => r.id)).toEqual(["crew-job:j-run", "session:standalone-work"]);
 		expect(running[0].kind).toBe("crew_job");
 		expect(running[1].kind).toBe("session");
+		expect(running[1].provider).toBe("codex");
 	});
 });

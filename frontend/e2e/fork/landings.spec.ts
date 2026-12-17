@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
-import { openInspector } from "../support/open-inspector";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe("fork shell route landings", () => {
 	test("lands on Needs you, Archive, Search, and Project settings routes when shell is enabled", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -42,6 +42,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("exposes fork navigation and project tab shortcuts in the shortcut sheet", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -58,6 +59,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates from sidebar and strip entries to their exact destinations", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await installFakeAgent(page, {
 			projectId: "ao-demo",
 			projectName: "ao-demo",
@@ -218,7 +220,10 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
 
 		// Details Checks tab lands on Pull request tab.
-		const inspector = await openInspector(page);
+		await page.getByTestId("session-header-details-toggle").click();
+		const inspector = page.locator("#inspector");
+		await expect(inspector).toBeVisible();
+		await expect(inspector).toHaveAttribute("data-motion", "instant");
 		await inspector.getByRole("tab", { name: /Checks/ }).click();
 		await expect(inspector.getByTestId("details-checks-tab")).toBeVisible();
 		await inspector.getByTestId("details-checks-open-pr").click();
@@ -251,6 +256,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates across project tabs and lands back on Board from session breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 			localStorage.setItem("ao.crew", "1");
@@ -334,6 +340,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("lands Home from a Quick sessions breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 		});
@@ -397,6 +404,108 @@ test.describe("fork shell route landings", () => {
 
 		await page.getByTestId("session-crumb-parent").click();
 		await expect(page).toHaveURL(/#\/$/);
+	});
+
+	test("lands from Home rows onto sessions, crew sessions, and Quick session", async ({
+		page,
+	}) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			workers: [
+				{
+					id: "ao-demo-work",
+					title: "Fix login redirect",
+					mode: "chat",
+					provider: "claude-code",
+					status: "working",
+					activity: "active",
+				},
+				{
+					id: "ao-demo-ask",
+					title: "Confirm retry limit",
+					mode: "chat",
+					provider: "claude-code",
+					status: "needs_input",
+					activity: "waiting_input",
+				},
+			],
+		});
+		await page.route("**/api/v1/sessions/**", (route) => {
+			const pathname = new URL(route.request().url()).pathname;
+			if (pathname.endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-home",
+						sessionId: "ao-demo-work",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: { models: [], selected: {}, skills: [], files: [], truncated: false } });
+		});
+
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
+
+		// Home Needs you Answer row -> session page.
+		await page.getByTestId("shell-home-needs-you").getByRole("button", { name: "Answer" }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-ask$/);
+
+		// Home Running row -> session page.
+		await page.getByTestId("shell-menu-home").click();
+		await expect(page.getByTestId("shell-home")).toBeVisible();
+		await page.getByTestId("shell-home-running").locator('[data-running-row="session:ao-demo-work"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
+
+		// Home Needs you Review plan -> crew session page.
+		await page.getByTestId("shell-menu-home").click();
+		await page.getByTestId("shell-home-needs-you").getByRole("button", { name: "Review plan" }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=/);
+		await expect(page.getByTestId("crew-room")).toBeVisible();
+
+		// Home Quick session tile -> New session page.
+		await page.getByTestId("shell-menu-home").click();
+		await page.getByTestId("shell-home-start-quick").click();
+		await expect(page).toHaveURL(/#\/new/);
+	});
+
+	test("lands from First run into New project and Quick session", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, { workers: [] });
+		await page.addInitScript(() => {
+			const fake = window.__aoFakeAgent as { snapshot?: () => unknown[] } | undefined;
+			if (fake) fake.snapshot = () => [];
+		});
+
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home-first-run")).toBeVisible({ timeout: 15_000 });
+		await page.getByTestId("shell-home-start-clone").click();
+		await expect(page.getByRole("dialog")).toBeVisible({ timeout: 10_000 });
+		await page.keyboard.press("Escape");
+
+		await page.getByTestId("shell-home-start-quick").click();
+		await expect(page).toHaveURL(/#\/new/);
 	});
 
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
