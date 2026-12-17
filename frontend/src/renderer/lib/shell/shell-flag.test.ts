@@ -6,10 +6,12 @@ import { resolveShellEnabled } from "./shell-flag";
 import { SHELL_FLAGS } from "./shell-flags";
 
 describe("shell-flag", () => {
-	it("enables the new shell when VITE_AO_SHELL=1 or pref ao.shell=1", () => {
+	it("enables the shell only in builds with VITE_AO_SHELL=1 and allows ao.shell=0 to turn it off", () => {
 		expect(resolveShellEnabled("1", null)).toBe(true);
-		expect(resolveShellEnabled(undefined, "1")).toBe(true);
-		expect(resolveShellEnabled("0", "1")).toBe(true);
+		expect(resolveShellEnabled("1", "1")).toBe(true);
+		expect(resolveShellEnabled("1", "0")).toBe(false);
+		expect(resolveShellEnabled(undefined, "1")).toBe(false);
+		expect(resolveShellEnabled("0", "1")).toBe(false);
 		expect(resolveShellEnabled(undefined, null)).toBe(false);
 		expect(resolveShellEnabled("0", "0")).toBe(false);
 	});

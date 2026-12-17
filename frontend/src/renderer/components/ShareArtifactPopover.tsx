@@ -29,6 +29,7 @@ import { useCloseWhenFrameFocused } from "./ui/menu-focus";
 import { publishResultEvent } from "../lib/artifact-telemetry";
 import type { ArtifactRow } from "../lib/artifacts";
 import { useCloudSession } from "../lib/cloud-session";
+import { forkHidesCloud } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { clearSignInSource, noteSignInSource, noteUpgradeSource } from "../lib/cloud-telemetry";
 import { captureRendererEvent } from "../lib/telemetry";
 import { onArtifactLinksUnpublished, trackPublish } from "../lib/unpublish-artifacts";
@@ -373,7 +374,7 @@ export function useHostShareLinks(enabled = true): readonly HostShareLink[] {
 export function useShareAccess(): { baseUrl: string; signedIn: boolean; scope: ShareScope } {
 	const { settings } = useSettings();
 	const { status, session } = useCloudSession();
-	const baseUrl = settings?.cloudControlPlaneUrl ?? "";
+	const baseUrl = forkHidesCloud() ? "" : (settings?.cloudControlPlaneUrl ?? ""); // Fork addition (Shell)
 	const signedIn = status === "authenticated" && baseUrl !== "";
 	const account = signedIn ? session?.user.id ?? "" : "";
 	// While the session is still loading, nothing changed yet.

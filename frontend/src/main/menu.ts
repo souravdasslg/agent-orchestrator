@@ -108,11 +108,11 @@ export function buildMacAppMenuTemplate(
 		{
 			role: "appMenu",
 			submenu: [
-				{ role: "about", label: `About ${quit.appName}` },
+				{ role: "about", label: `About ${quit.appName}` }, // Fork addition (Brand)
 				{ type: "separator" },
 				{ role: "services" },
 				{ type: "separator" },
-				{ role: "hide", label: `Hide ${quit.appName}` },
+				{ role: "hide", label: `Hide ${quit.appName}` }, // Fork addition (Brand)
 				{ role: "hideOthers" },
 				{ role: "unhide" },
 				{ type: "separator" },

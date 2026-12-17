@@ -69,7 +69,7 @@
 	"settings.cliLink.missing": "Run Builder HQ's CLI as <code>ao</code> from any terminal. Adds a link at <code>{{path}}</code>; nothing is downloaded.",
 	"settings.cliLink.stale": "Installed at <code>{{path}}</code>, but it runs a Builder HQ copy that moved or is gone.",
 	"settings.cliLink.foreign": "Another <code>ao</code> at <code>{{path}}</code> runs first. Builder HQ leaves it alone; remove it to use Builder HQ's.",
-	"settings.analytics.description": "Sends product usage events to PostHog. When signed in to Builder HQ Cloud, your user ID and GitHub username accompany events; your email is used only as a person property. Turning this off stops analytics on this desktop, the daemon and any paired phone. It also loads feature flags from PostHog for product experiments.",
+	"settings.analytics.description": "Sends product usage events to PostHog. Turning this off stops analytics on this desktop and its daemon. It also loads feature flags from PostHog for product experiments.",
 	"settings.computerUse.driverDescription": "Powers Builder HQ's computer use tools, so agents in chat sessions can see the screen and operate desktop apps.",
 	"settings.computerUse.appPermissions": "Grant macOS permissions to Builder HQ",
 	"settings.computerUse.nativeDescription": "For computer use built into agents, like Claude Code and Codex. They run inside Builder HQ, so macOS checks Builder HQ's permissions instead of the agent's.",
@@ -77,7 +77,8 @@
 	"settings.computerUse.appGuide.drag": "Drag Builder HQ into the list above",
 	"settings.computerUse.appGuide.allowed": "Builder HQ is allowed here",
 	"settings.computerUse.openAppPermissions": "Open Builder HQ's permissions in System Settings",
-	"settings.browserChrome.description": "Agents can browse in your own Google Chrome, signed in as you, through the Builder HQ Browser Bridge extension. Chrome asks you to allow each session, and each session works only in its own tab group. Setup writes one small file in Chrome's NativeMessagingHosts folder so Chrome can reach Builder HQ; Remove deletes it.",
+	"settings.computerUse.remoteActiveBody": "Builder HQ on {{name}} is operating apps here. Open Settings to stop it.",
+	"settings.browserChrome.description": "Agents can browse in your own Google Chrome, signed in as you, through the Orchestrator Browser Bridge extension. Chrome asks you to allow each session, and each session works only in its own tab group. Setup writes one small file in Chrome's NativeMessagingHosts folder so Chrome can reach Builder HQ; Remove deletes it.",
 	"settings.browserChrome.loadStep2Mac": "Press ⌘⇧G, paste the path Builder HQ copied for you, and press Return twice.",
 	"settings.browserChrome.loadStep2Other": "Paste the path Builder HQ copied for you into the folder picker's address bar, then press Enter and choose Select Folder.",
 	"settings.browserChrome.bundleMissing": "This Builder HQ build does not include the extension.",
@@ -118,7 +119,7 @@
 	"tray.show": "Show Builder HQ",
 	"titlebar.about": "About Builder HQ",
 	"restoreUnavailable.orchestratorBody": "This orchestrator has no saved agent session to resume. You can create a new orchestrator while Builder HQ preserves any workspace data it cannot safely clean.",
-	"settings.migration.description": "Import projects and orchestrator sessions from an earlier Builder HQ install. Your old files are never modified, and this is safe to run more than once.",
+	"settings.migration.description": "Import projects and orchestrator sessions from a legacy install. Your old files are never modified, and this is safe to run more than once.",
 	"session.interfaceStartFallbackUnsupported": "The Builder HQ service in this workspace is an older version that can't set up Chat for Claude. You can switch this session to Chat.",
 	"chat.draft.steerRestart": "Builder HQ can’t determine whether the agent may already have received this guidance before Chat restarted. Retry safely with the same delivery ID, or abandon recovery to edit it. Sending it again after abandonment may duplicate it.",
 	"chat.draft.clearMessageFailed": "Message was accepted, but its local draft couldn’t be cleared. Retry clearing before leaving; Builder HQ will not send it again.",
@@ -148,5 +149,6 @@
 	"settings.apiKeys.removedWithdrawFailed": "Removed, but apps outside Builder HQ can still see this key until you log out.",
 	"settings.harness.loginUi.unverified": "The login command finished, but Builder HQ could not confirm sign-in. Try again or use the terminal login.",
 	"createProject.connectRepositoryHint": "Choose the GitHub repositories Builder HQ can work on",
-	"settings.passwords.dialogDescription": "Builder HQ types it into the page itself. Agents only ever see ••••."
+	"settings.passwords.dialogDescription": "Builder HQ types it into the page itself. Agents only ever see ••••.",
+	"sessionImport.settingsDescription": "Continue chats you had here with Claude Code, Codex, and other agents."
 }

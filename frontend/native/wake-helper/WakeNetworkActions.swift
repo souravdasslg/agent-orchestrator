@@ -4,14 +4,14 @@ import SystemConfiguration
 import Darwin
 
 func wakePrimaryInterface() -> String? {
-    guard let store = SCDynamicStoreCreate(nil, "AO Awake" as CFString, nil, nil) else { return nil }
+    guard let store = SCDynamicStoreCreate(nil, "Builder HQ Awake" as CFString, nil, nil) else { return nil }
     for key in ["State:/Network/Global/IPv4", "State:/Network/Global/IPv6"] {
         if let state = SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any], let name = state["PrimaryInterface"] as? String { return name }
     }
     return nil
 }
 func wakeNetworkConnected() -> Bool? {
-    guard let store = SCDynamicStoreCreate(nil, "AO Awake" as CFString, nil, nil) else { return nil }
+    guard let store = SCDynamicStoreCreate(nil, "Builder HQ Awake" as CFString, nil, nil) else { return nil }
     var absent = 0
     for key in ["State:/Network/Global/IPv4", "State:/Network/Global/IPv6"] {
         if let value = SCDynamicStoreCopyValue(store, key as CFString) {

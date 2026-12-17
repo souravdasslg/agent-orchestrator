@@ -3,10 +3,17 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findBrandTextMisses } from "./brand-text-matcher.mjs";
 import { parseRegistry } from "./hook-surface.mjs";
-import { findBrandTextMisses } from "./fork-check.mjs";
+import { analyzeStableTag, extractPrNumbers, listStableTags } from "./stable-alert.mjs";
 
 const toolRoot = fileURLToPath(new URL("../../", import.meta.url));
+
+export { extractPrNumbers };
+
+function quoteSubject(subject) {
+	return `\`${subject.replaceAll("`", "'")}\``;
+}
 
 export function classifyCommitType(subject) {
 	const m = subject.match(/^([a-zA-Z]+)(?:\([^)]*\))?!?:/);
@@ -16,11 +23,6 @@ export function classifyCommitType(subject) {
 		return t;
 	}
 	return "other";
-}
-
-export function extractPrNumbers(subject) {
-	const matches = [...subject.matchAll(/\(#(\d+)\)/g)];
-	return matches.map((m) => m[1]);
 }
 
 export function buildSyncReport(data) {
@@ -64,7 +66,7 @@ export function buildSyncReport(data) {
 		for (const [type, list] of [...byType.entries()].sort((a, b) => b[1].length - a[1].length)) {
 			lines.push(`### ${type} (${list.length})`);
 			for (const c of list) {
-				lines.push(`- \`${c.sha.slice(0, 9)}\` ${c.subject}`);
+				lines.push(`- \`${c.sha.slice(0, 9)}\` ${quoteSubject(c.subject)}`);
 			}
 			lines.push("");
 		}
@@ -76,7 +78,7 @@ export function buildSyncReport(data) {
 		lines.push("None.");
 	} else {
 		for (const item of hookedCommits) {
-			lines.push(`- \`${item.sha.slice(0, 9)}\` ${item.subject} (${item.files.join(", ")})`);
+			lines.push(`- \`${item.sha.slice(0, 9)}\` ${quoteSubject(item.subject)} (${item.files.join(", ")})`);
 		}
 	}
 	lines.push("");
@@ -87,7 +89,7 @@ export function buildSyncReport(data) {
 		lines.push("None matched from local stable tags.");
 	} else {
 		for (const item of stableMatches) {
-			lines.push(`- \`${item.tag}\` #${item.pr}: ${item.subject}`);
+			lines.push(`- \`${item.tag}\` PR ${item.pr}: ${quoteSubject(item.subject)}`);
 		}
 	}
 	lines.push("");
@@ -183,23 +185,23 @@ function collectFromRepo(options) {
 	}
 
 	const stableMatches = [];
-	const stableTags = git("tag", "-l", "v*", "--sort=-creatordate")
-		.split("\n")
-		.filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
-		.slice(0, 5);
+	const allStableTags = listStableTags(repoDir);
+	const recentTags = allStableTags.slice(0, 5);
 	const seenStable = new Set();
-	for (const tag of stableTags) {
-		let tagLog = "";
+	for (let i = 0; i < recentTags.length; i++) {
+		const tag = recentTags[i];
+		const prevTag = allStableTags[i + 1];
+		let analysis;
 		try {
-			tagLog = git("log", "-n", "50", "--format=%s", tag);
+			analysis = analyzeStableTag({ repoDir, tag, prevTag, mainRef: baseSha, hooksFile: hooksPath });
 		} catch {
 			continue;
 		}
-		for (const subject of tagLog.split("\n")) {
-			for (const pr of extractPrNumbers(subject)) {
+		for (const entry of analysis.entries) {
+			for (const pr of entry.prs) {
 				if (takenPrs.has(pr) && !seenStable.has(pr)) {
 					seenStable.add(pr);
-					stableMatches.push({ tag, pr, subject });
+					stableMatches.push({ tag, pr, subject: entry.subject });
 				}
 			}
 		}
@@ -232,7 +234,11 @@ function collectFromRepo(options) {
 	const splitScript = resolve(toolRoot, "scripts/fork/split-locales.mjs");
 	if (existsSync(resolve(repoDir, "frontend/src/renderer/i18n/fork/en.json")) && existsSync(splitScript)) {
 		try {
-			execFileSync(process.execPath, [splitScript, "--check"], { cwd: repoDir, encoding: "utf8", stdio: "pipe" });
+			execFileSync(process.execPath, [splitScript, "--check", "--root", repoDir, "--base", upstreamSha], {
+				cwd: repoDir,
+				encoding: "utf8",
+				stdio: "pipe",
+			});
 		} catch (error) {
 			const msg = (error.stderr || error.stdout || error.message || "").toString().trim().split("\n")[0];
 			localeIssues.push(msg || "split-locales --check failed");
@@ -243,7 +249,7 @@ function collectFromRepo(options) {
 	const hookScript = resolve(toolRoot, "scripts/fork/hook-surface.mjs");
 	if (existsSync(resolve(repoDir, "FORK-HOOKS.md")) && existsSync(hookScript)) {
 		try {
-			const out = execFileSync(process.execPath, [hookScript, "--base", upstreamSha], {
+			const out = execFileSync(process.execPath, [hookScript, "--root", repoDir, "--base", upstreamSha, "--no-count-check"], {
 				cwd: repoDir,
 				encoding: "utf8",
 				stdio: "pipe",

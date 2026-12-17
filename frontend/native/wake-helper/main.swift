@@ -27,7 +27,7 @@ func secureDirectory(_ url: URL) throws {
     var st = stat()
     guard lstat(url.path, &st) == 0, st.st_uid == getuid(),
           (st.st_mode & S_IFMT) == S_IFDIR, (st.st_mode & 0o077) == 0 else {
-        throw NSError(domain: "AO awake directory permissions", code: 1)
+        throw NSError(domain: "Builder HQ awake directory permissions", code: 1)
     }
 }
 
@@ -483,5 +483,5 @@ if CommandLine.arguments == [CommandLine.arguments[0], "probe"] {
         exit(1)
     }
 } else if CommandLine.arguments == [CommandLine.arguments[0], "serve"] {
-    do { try serve() } catch { fputs("AO wake helper stopped; recovery will retry.\n", stderr); exit(1) }
+    do { try serve() } catch { fputs("Builder HQ wake helper stopped; recovery will retry.\n", stderr); exit(1) }
 } else { exit(2) }

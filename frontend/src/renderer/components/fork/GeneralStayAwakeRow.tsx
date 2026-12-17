@@ -1,31 +1,31 @@
-import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { useStayAwake } from "../../hooks/useStayAwake";
-import { cn } from "../../lib/utils";
-import { Switch } from "../ui/switch";
-import { SettingsRow } from "../settings/SettingsRow";
+import { KeepAwakeRow, fetchMobileStatus, mobileStatusQueryKey } from "../settings/ConnectMobileContent";
+import { GeneralRemoteAccessRow } from "./GeneralRemoteAccessRow";
 
 export function GeneralStayAwakeRow() {
-	const { t } = useTranslation();
 	const stayAwake = useStayAwake(true);
-	if (!stayAwake.supported) return null;
+	const statusQuery = useQuery({
+		queryKey: mobileStatusQueryKey,
+		queryFn: fetchMobileStatus,
+		staleTime: 60_000,
+		retry: false,
+	});
+	const keepAwake = statusQuery.data?.keepAwake;
 	return (
-		<SettingsRow
-			label={t("mobile.keepAwake.label")}
-			description={
-				<span className={cn(stayAwake.error && "text-error")} role={stayAwake.error ? "alert" : undefined}>
-					{stayAwake.error ?? t("mobile.keepAwake.combinedHelp")}
-				</span>
-			}
-		>
-			<Switch
-				aria-label={t("mobile.keepAwake.label")}
-				checked={stayAwake.on}
-				disabled={stayAwake.busy}
-				onCheckedChange={(next) => {
-					if (next) stayAwake.setLid(true);
-					else stayAwake.set(false, true);
-				}}
-			/>
-		</SettingsRow>
+		<>
+			{keepAwake?.supported && (
+				<KeepAwakeRow
+					keepAwake={{ ...keepAwake, enabled: stayAwake.on, lidClosed: stayAwake.lidOn }}
+					disabled={stayAwake.busy || !stayAwake.supported}
+					confirming={stayAwake.busy}
+					onCheckedChange={(next) => {
+						if (next) stayAwake.setLid(true);
+						else stayAwake.set(false, true);
+					}}
+				/>
+			)}
+			<GeneralRemoteAccessRow />
+		</>
 	);
 }

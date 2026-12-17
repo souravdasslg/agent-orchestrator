@@ -13,7 +13,6 @@ export default defineConfig({
 	define: {
 		"process.env.AO_PUBLISHED_BUILD": JSON.stringify(process.env.AO_PUBLISHED_BUILD === "1" ? "1" : ""),
 		"process.env.VITE_AO_SHELL": JSON.stringify(process.env.VITE_AO_SHELL === "1" ? "1" : ""),
-		"process.env.VITEST": JSON.stringify(""),
 	},
 	plugins: [forkBrandText(), ...sentry.plugins],
 	build: {

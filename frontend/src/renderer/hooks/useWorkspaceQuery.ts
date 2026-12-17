@@ -1,6 +1,8 @@
 import { markApiError } from "../lib/reported-errors";
 import { type QueryClient, replaceEqualDeep, useQueries, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
 import { useRemoteUnpinStore, withRemoteUnpins } from "../stores/remote-unpin-store";
+import { withoutBotSessions } from "../lib/bots"; // Fork addition (Shell)
+import { forkHidesBots } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { cleanUpLegacyPreparedCloudSessions } from "../lib/cloud-session-prestart";
 import type { TraySessionEntry } from "../../shared/tray";
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
@@ -1555,8 +1557,10 @@ export function useWorkspaceScope(projectId?: string, sessionId?: string, hostId
 
 function selectTraySessions(workspaces: WorkspaceSummary[]): TraySessionEntry[] {
 	const entries: TraySessionEntry[] = [];
+	const hidesBots = forkHidesBots(); // Fork addition (Shell)
 	for (const workspace of workspaces) {
-		for (const session of workerSessions(workspace.sessions)) {
+		const workers = workerSessions(workspace.sessions);
+		for (const session of hidesBots ? withoutBotSessions(workers) : workers) {
 			const zone = attentionZone(session);
 			if ((zone === "merge" && session.status === "merged") || (zone !== "action" && zone !== "merge")) continue;
 			entries.push({

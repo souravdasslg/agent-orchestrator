@@ -1,672 +1,947 @@
 {
 	"chat.fileCard.patchTruncated": {
-		"class": "product"
+		"class": "product",
+		"source": "This patch is longer than Orchestrator stores, so it stops early. The whole change is in the worktree and in the turn’s diff."
 	},
 	"chat.connectors.fromOrchestrator": {
-		"class": "product"
+		"class": "product",
+		"source": "From Orchestrator"
 	},
 	"settings.harness.health.authContext": {
-		"class": "product"
+		"class": "product",
+		"source": "Checks use Orchestrator's process environment on the selected host. If login works in your terminal, compare the executable, credential source and check time below. An inconclusive check does not mean you are signed out."
 	},
 	"chat.controller.openElsewhereRecheck": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator checks again every {{seconds}} seconds."
 	},
 	"scriptRun.cleanupNotRun": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator could not run Cleanup before deleting the sandbox, so none of its steps ran."
 	},
 	"settings.compute.empty": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "No connections yet. Sessions run on the Orchestrator VM."
 	},
 	"settings.compute.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to connect your own compute."
 	},
 	"settings.compute.deleteDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Its key is deleted, and projects that use it go back to the Orchestrator VM."
 	},
 	"compute.failure.ao": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator failed here, not your {{provider}} account."
 	},
 	"settings.coder.description": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Connect your organization's own Coder deployment. Orchestrator Cloud uses it to create and drive the sandboxes your cloud sessions run in."
 	},
 	"settings.coder.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud (left sidebar) to configure your Coder connection."
 	},
 	"settings.coder.tokenStep2": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Give the token a name (for example \"Orchestrator\"), set a lifetime, and create it."
 	},
 	"settings.coder.removeDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "New Coder sessions will run on Orchestrator's managed Coder. A connection that sessions still run on is kept, so remove those projects or sessions first."
 	},
 	"settings.coder.readyProbeHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Optional. A shell command Orchestrator runs as the workspace user until it succeeds, before starting the agent."
 	},
 	"settings.coder.workspaceSetupHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "How Orchestrator works inside your template's workspaces. Changes apply to sessions started after you save."
 	},
 	"settings.coder.workingDirectoryHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Optional. Where the session works, for example ~/work/{repo}. {repo} is the repository name. Orchestrator uses the checkout already there (switching it to the session branch and stashing local changes) or clones into it if it is missing. Requires the workspace user."
 	},
 	"settings.cloudProject.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to load this project's settings."
 	},
 	"settings.cloudProject.intakeDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Auto-spawn worker sessions from matching issues opened by the repository's owners, members and collaborators, or by Orchestrator agents when the issue carries the label. Issues from anyone else are skipped. These sessions don't get the project's environment variables."
 	},
 	"settings.cloudProject.workingDirectoryAOState": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The working folder must not be inside Orchestrator's own .ao folder."
 	},
 	"cloud.planLimit.freeCloudUsed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Some sessions didn't start because your free hour in Orchestrator Cloud is used."
 	},
 	"cloudFree.createRefusedMember": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your free hour in Orchestrator Cloud is used. Ask an owner or admin of your organization to start a trial."
 	},
 	"cloudFree.planFeature": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{minutes}} free minutes in Orchestrator Cloud, no card"
 	},
 	"cloud.lifecycle.startingAoWorker": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Starting Orchestrator service"
 	},
 	"cloud.startupError.retryTimedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud didn't answer in time. Try again."
 	},
 	"cloud.startupError.stillRetrying": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator is still retrying."
 	},
 	"board.empty.body": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Describe a task and the orchestrator plans it, spawns worker sessions, and tracks them here as work moves forward."
 	},
 	"introChat.opening": {
-		"class": "product"
+		"class": "product",
+		"source": "Hi. What do you want Orchestrator to help with?"
 	},
 	"introChat.prefill": {
-		"class": "product"
+		"class": "product",
+		"source": "How can Orchestrator help me?"
 	},
 	"firstRun.ariaLabel": {
-		"class": "product"
+		"class": "product",
+		"source": "Set up Orchestrator"
 	},
 	"firstRun.signInPerkCloud": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud"
 	},
 	"firstRun.startBody": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Tell the orchestrator for {{project}} what to do."
 	},
 	"firstRun.openOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Send to orchestrator"
 	},
 	"firstRun.welcomeTitle": {
-		"class": "product"
+		"class": "product",
+		"source": "Welcome to Orchestrator"
 	},
 	"firstRun.defaultsTitle": {
-		"class": "product"
+		"class": "product",
+		"source": "Make Orchestrator yours"
 	},
 	"firstRun.ghLoginBody": {
-		"class": "product"
+		"class": "product",
+		"source": "Sign in so Orchestrator can list your repositories and open pull requests."
 	},
 	"firstRun.ghBody": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator uses the GitHub CLI to list your repositories and open pull requests. It only takes a moment."
 	},
 	"browser.signins.title": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Send sign-ins to Orchestrator Cloud"
 	},
 	"browser.runtimeRejected": {
-		"class": "product"
+		"class": "product",
+		"source": "The Orchestrator daemon refused the browser runtime. Run `ao stop`, then reopen Orchestrator."
 	},
 	"browser.runtimeRejectedToken": {
-		"class": "product"
+		"class": "product",
+		"source": "The Orchestrator daemon refused the browser runtime because another Orchestrator launch started it. Run `ao stop`, then reopen Orchestrator."
 	},
 	"browser.runtimeRejectedVersion": {
-		"class": "product"
+		"class": "product",
+		"source": "The Orchestrator daemon refused the browser runtime because it comes from a different Orchestrator version than this app. Run `ao stop`, then reopen Orchestrator."
 	},
 	"cloudLocalAuth.title": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Local Orchestrator Cloud sign-in"
 	},
 	"command.openOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open orchestrator"
 	},
 	"command.orchestratorRestarting": {
-		"class": "concept"
+		"class": "concept",
+		"source": "The orchestrator agent is restarting."
 	},
 	"quitConfirm.title": {
-		"class": "product"
+		"class": "product",
+		"source": "Quit Orchestrator?"
 	},
 	"quitConfirm.body": {
-		"class": "product"
+		"class": "product",
+		"source": "Are you sure you want to quit Orchestrator?"
 	},
 	"quitConfirm.bodyKeepsRunning": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator will keep running in the background. You can reopen it from the menu bar."
 	},
 	"exitFeedback.disclosure": {
-		"class": "product"
+		"class": "product",
+		"source": "Your answer is sent to Orchestrator and stored with your usage analytics."
 	},
 	"createProject.sandboxProvider.freestyle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator VM"
 	},
 	"createProject.cloneValidationKept": {
-		"class": "product"
+		"class": "product",
+		"source": "The repository was cloned to {{path}}, but Orchestrator could not check it. Retry to check this checkout again without cloning."
 	},
 	"createProject.cloneDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Paste a Git URL and choose where Orchestrator should create the local checkout."
 	},
 	"createProject.cloneDestinationHelp": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator will create a new repository folder inside this destination."
 	},
 	"createProject.cloneWillCreate": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator will create"
 	},
 	"createProject.cloudDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator clones the repository and runs sessions in a cloud sandbox. Nothing is stored on this computer."
 	},
 	"createProject.createGithubRepoDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "`{{name}}` does not have a GitHub remote. Orchestrator will create a private GitHub repo, add it as `origin`, and push the current branch."
 	},
 	"createProject.createGithubRepoWithInitDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "`{{name}}` does not have a GitHub remote. Orchestrator will run `git init`, create a private GitHub repo, add it as `origin`, and push the current branch."
 	},
 	"createProject.error.bareBody": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator needs a regular working folder, not a bare Git repository."
 	},
 	"createProject.error.unsupportedBody": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator could not read the Git metadata here. Repair the repository or choose a plain folder."
 	},
 	"createProject.gitSetupNotice": {
-		"class": "product"
+		"class": "product",
+		"source": "If this folder needs Git setup, Orchestrator will initialize it and create the first commit before starting."
 	},
 	"createProject.githubRepoReady": {
-		"class": "product"
+		"class": "product",
+		"source": "Repository name will be checked before Orchestrator creates it."
 	},
 	"createProject.workspaceReposExcluded_one": {
-		"class": "product"
+		"class": "product",
+		"source": "The repository marked below has no commit or origin remote yet. Orchestrator will import this workspace without it, and agents will not work in it."
 	},
 	"createProject.workspaceReposExcluded_other": {
-		"class": "product"
+		"class": "product",
+		"source": "The {{count}} repositories marked below have no commit or origin remote yet. Orchestrator will import this workspace without them, and agents will not work in them."
 	},
 	"createProject.workspaceSetupApproval": {
-		"class": "product"
+		"class": "product",
+		"source": "Approve the required setup actions for each initialized child repository. Orchestrator will run only the selected required steps before continuing."
 	},
 	"createProject.projectHasChildRepos": {
-		"class": "product"
+		"class": "product",
+		"source": "Contains child Git repos. Import as workspace if Orchestrator should keep them separate."
 	},
 	"createProject.projectImportApproval": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator needs your approval before it initializes Git, creates a first commit, or sets the origin remote."
 	},
 	"createProject.projectImportBlocked": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator found a problem with this folder before project setup can continue."
 	},
 	"createProject.noGitHubRemote": {
-		"class": "product"
+		"class": "product",
+		"source": "does not have a GitHub remote. Orchestrator will create a repository, add it as origin, and push the current branch."
 	},
 	"createProject.projectSetupApproval": {
-		"class": "product"
+		"class": "product",
+		"source": "Approve the required setup actions for this folder. Orchestrator will run only the selected required steps before continuing."
 	},
 	"createProject.projectSetupRunning": {
-		"class": "product"
+		"class": "product",
+		"source": "Running project setup. Orchestrator is preparing this repository now."
 	},
 	"createProject.projectSuggestWorkspace": {
-		"class": "product"
+		"class": "product",
+		"source": "Try importing this folder as a workspace if you want Orchestrator to treat the child repositories as separate projects. Continue as project if you want Orchestrator to initialize only the selected root folder."
 	},
 	"createProject.importTitle": {
-		"class": "product"
+		"class": "product",
+		"source": "Import to Orchestrator"
 	},
 	"createProject.cloudSignInPrompt": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to give each agent its own hosted sandbox."
 	},
 	"createProject.orchestratorAgent": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator agent"
 	},
 	"terminal.sessionLoader.slow": {
-		"class": "product"
+		"class": "product",
+		"source": "This is taking longer than usual. Orchestrator keeps trying; archive the session to stop it."
 	},
 	"daemon.hint.binaryMissing": {
-		"class": "product"
+		"class": "product",
+		"source": "Reinstall Orchestrator to restore its background service."
 	},
 	"daemon.message.schemaNewer": {
-		"class": "product"
+		"class": "product",
+		"source": "A newer version of Orchestrator already updated your data. Install the latest version to open it."
 	},
 	"daemon.message.starting": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon is starting."
 	},
 	"daemon.title.binaryMissing": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon binary is missing"
 	},
 	"daemon.title.failed": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon failed to start"
 	},
 	"daemon.title.identityMismatch": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon identity check failed"
 	},
 	"daemon.title.notConfigured": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon is not configured"
 	},
 	"daemon.title.notReady": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon is not ready yet"
 	},
 	"daemon.title.schemaNewer": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator is out of date"
 	},
 	"daemon.title.unreachable": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator daemon is unreachable"
 	},
 	"inspector.linkedPRInfo": {
-		"class": "product"
+		"class": "product",
+		"source": "Linked for reference. Orchestrator does not track checks, reviews, merge events, or lifecycle activity for this PR. Tracked PRs include these signals."
 	},
 	"inspector.resumeSavedConversationFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "The saved conversation could not resume. Your Orchestrator history is available. Check the agent and try again."
 	},
 	"inspector.review.commentsEmptyNoPR": {
-		"class": "product"
+		"class": "product",
+		"source": "Comments from the Orchestrator reviewer and from GitHub will show here."
 	},
 	"inspector.review.orchestrator": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator"
 	},
 	"inspector.openInAOBrowser": {
-		"class": "product"
+		"class": "product",
+		"source": "Open in Orchestrator Browser"
 	},
 	"link.openInAOBrowser": {
-		"class": "product"
+		"class": "product",
+		"source": "Open in Orchestrator Browser"
 	},
 	"link.openInAO": {
-		"class": "product"
+		"class": "product",
+		"source": "Open in Orchestrator"
 	},
 	"inspector.viewInFileWorkInProgress": {
-		"class": "product"
+		"class": "product",
+		"source": "Opening files in Orchestrator is a work in progress"
 	},
 	"inspector.terminateOnMergeDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "When disabled, Orchestrator keeps this session open after all pull requests merge."
 	},
 	"mobile.androidHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Get Orchestrator on Google Play"
 	},
 	"mobile.iosStoreAria": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Open Orchestrator on the App Store"
 	},
 	"mobile.androidSignupAria": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Open Orchestrator on Google Play"
 	},
 	"mobile.keepAwake.lidReason.system_managed": {
-		"class": "product"
+		"class": "product",
+		"source": "macOS or another utility already manages lid sleep. Orchestrator is leaving that control unchanged."
 	},
 	"mobile.keepAwake.lidReason.recovery_failed": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator could not restore normal lid sleep. Open the lid and restart Orchestrator to retry recovery."
 	},
 	"mobile.keepAwake.lidReason.helper_missing": {
-		"class": "product"
+		"class": "product",
+		"source": "The desktop wake helper is missing. Update or restart the Orchestrator desktop app."
 	},
 	"mobile.keepAwake.lidReason.helper_upgrade_required": {
-		"class": "product"
+		"class": "product",
+		"source": "The recovery helper needs an upgrade. Open the lid, turn closed-lid wake off in every Orchestrator instance and wait for recovery to finish. In Terminal, run: launchctl bootout gui/$(id -u)/com.aoagents.mobile-wake. Then turn this option on again."
 	},
 	"mobile.devices.registryUnavailable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Device registry unavailable — Orchestrator could not read your saved devices."
 	},
 	"devices.scanBody": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Open Orchestrator on your phone, tap Connect (or Scan pairing code) and point the camera at this code. Already paired with another computer? Open Settings, then Add a machine."
 	},
 	"mobile.scanHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Scan with the Orchestrator mobile app"
 	},
 	"mobile.iosHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Get Orchestrator on the App Store"
 	},
 	"mobile.lan.step2": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Open Orchestrator on your phone and tap Scan."
 	},
 	"mobile.signInForFixedAddress": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator to give this computer an address that stays the same after restarts."
 	},
 	"mobile.useTailscale.reason.unreachable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Tailscale is set up, but {{link}} doesn't reach Orchestrator."
 	},
 	"settings.cloudAgents.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud (left sidebar) to manage coding agent credentials."
 	},
 	"pr.openedVia": {
-		"class": "product"
+		"class": "product",
+		"source": "via Orchestrator"
 	},
 	"pr.merge.githubOnly": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO can't merge on {{repository}} (its GitHub App isn't installed there, or the session's owner hasn't connected GitHub), so merge this PR on GitHub."
 	},
 	"settings.cloudAgents.savedGitHubToken.hint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Saved earlier for cloud sessions. Orchestrator Cloud now reaches GitHub through the GitHub App."
 	},
 	"settings.cloudProvider.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud (left sidebar) to choose a sandbox provider."
 	},
 	"cliShadow.checkVersion": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Run ao version"
 	},
 	"cliShadow.checkVersionDescription": {
-		"class": "concept"
+		"class": "concept",
+		"source": "This runs the other ao executable to check its version."
 	},
 	"cliShadow.titleOlder": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Your terminal runs an older ao (v{{version}})"
 	},
 	"cliShadow.titleNewer": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Your terminal runs a newer ao (v{{version}})"
 	},
 	"cliShadow.titleDifferent": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Your terminal runs a different ao"
 	},
 	"cliShadow.scope": {
-		"class": "product"
+		"class": "product",
+		"source": "Affects terminals AO didn't open, and AO terminals using fish. AO terminals using zsh or bash aren't affected."
 	},
 	"cliShadow.useAppAo": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Use this app's ao"
 	},
 	"cliShadow.confirmTitle": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Replace the other ao?"
 	},
 	"cliShadow.confirmLink": {
-		"class": "concept"
+		"class": "concept",
+		"source": "{{path}} will link to this app's ao instead of {{target}}. That file stays where it is, and your shell files aren't changed."
 	},
 	"cliShadow.confirmFile": {
-		"class": "concept"
+		"class": "concept",
+		"source": "{{path}} will be deleted and replaced with a link to this app's ao. This can't be undone. Your shell files aren't changed."
 	},
 	"cliShadow.replaceFailed": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Could not replace the other ao."
 	},
 	"settings.cliLink.label": {
-		"class": "concept"
+		"class": "concept",
+		"source": "ao command"
 	},
 	"settings.cliLink.loading": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Checking the ao command."
 	},
 	"settings.cliLink.confirmLinkTitle": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Repair the ao command?"
 	},
 	"settings.cliLink.confirmLinkDescription": {
-		"class": "concept"
+		"class": "concept",
+		"source": "{{path}} will point to this app's ao again."
 	},
 	"settings.cliLink.confirmUnlinkTitle": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Remove the ao command?"
 	},
 	"settings.cliLink.confirmUnlinkDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "This removes the link at {{path}}. Orchestrator itself is not changed."
 	},
 	"settings.cliLink.missing": {
-		"class": "product"
+		"class": "product",
+		"source": "Run Orchestrator's CLI as <code>ao</code> from any terminal. Adds a link at <code>{{path}}</code>; nothing is downloaded."
 	},
 	"settings.cliLink.stale": {
-		"class": "product"
+		"class": "product",
+		"source": "Installed at <code>{{path}}</code>, but it runs an Orchestrator copy that moved or is gone."
 	},
 	"settings.cliLink.foreign": {
-		"class": "product"
+		"class": "product",
+		"source": "Another <code>ao</code> at <code>{{path}}</code> runs first. Orchestrator leaves it alone; remove it to use Orchestrator's."
 	},
 	"settings.openOrchestratorOnProjectClick": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open orchestrator on project click"
 	},
 	"settings.openOrchestratorOnProjectClickHint": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Clicking a project in the sidebar opens its orchestrator instead of the board."
 	},
 	"projectClickNotice.title": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Projects now open their orchestrator"
 	},
 	"projectClickNotice.description": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Clicking a project in the sidebar now opens its orchestrator thread instead of the Kanban board. You can still open the board from the icon on the project row, and change this anytime in Settings."
 	},
 	"projectClickNotice.previewLabel": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Preview showing clicking a project in the sidebar opening its orchestrator thread"
 	},
 	"projectClickNotice.previewOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator"
 	},
 	"settings.analytics.description": {
-		"class": "product"
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"en": "Sends product usage events to PostHog. Turning this off stops analytics on this desktop and its daemon. It also loads feature flags from PostHog for product experiments.",
+			"zh-CN": "向 PostHog 发送产品使用事件。关闭后，此桌面端和守护进程都会停止发送分析数据。还会从 PostHog 加载功能开关，用于产品实验。",
+			"ja": "製品の利用イベントを PostHog に送信します。オフにすると、このデスクトップとデーモンで送信が止まります。製品の実験のため、PostHog から機能フラグも読み込みます。",
+			"ko": "제품 사용 이벤트를 PostHog로 보냅니다. 끄면 이 데스크톱과 데몬에서 분석 전송이 중단됩니다. 제품 실험을 위해 PostHog에서 기능 플래그도 불러옵니다.",
+			"es": "Envía eventos de uso del producto a PostHog. Desactivarlo detiene las analíticas en este escritorio y en el daemon. También carga feature flags de PostHog para experimentos del producto.",
+			"fr": "Envoie des événements d’utilisation à PostHog. La désactivation arrête les analyses sur ce bureau et dans le daemon. Il charge aussi des feature flags depuis PostHog pour des expériences produit.",
+			"de": "Sendet Produktnutzungsereignisse an PostHog. Das Ausschalten stoppt Analysen auf diesem Desktop und im Daemon. Außerdem lädt es Feature Flags von PostHog für Produktexperimente.",
+			"pt-BR": "Envia eventos de uso do produto ao PostHog. Desativar interrompe as análises neste desktop e no daemon. Também carrega feature flags do PostHog para experimentos do produto.",
+			"ru": "Отправляет события использования приложения в PostHog. Отключение прекращает сбор аналитики в этом настольном приложении и демоне. Также загружает флаги функций из PostHog для продуктовых экспериментов.",
+			"tr": "Ürün kullanım olaylarını PostHog'a gönderir. Bu seçeneği kapatmak bu masaüstünde ve arka plan hizmetinde analiz paylaşımını durdurur. Ayrıca ürün denemeleri için PostHog'dan özellik bayrakları yükler."
+		},
+		"source": "Sends product usage events to PostHog. When signed in to Orchestrator Cloud, your user ID and GitHub username accompany events; your email is used only as a person property. Turning this off stops analytics on this desktop, the daemon and any paired phone. It also loads feature flags from PostHog for product experiments.",
+		"manualSources": {
+			"en": "Sends product usage events to PostHog. When signed in to Orchestrator Cloud, your user ID and GitHub username accompany events; your email is used only as a person property. Turning this off stops analytics on this desktop, the daemon and any paired phone. It also loads feature flags from PostHog for product experiments.",
+			"zh-CN": "向 PostHog 发送产品使用事件。登录 Orchestrator Cloud 后，用户 ID 和 GitHub 用户名会附加到事件；邮箱仅用作人员属性。关闭后，此桌面端、守护进程和已配对手机都会停止发送分析数据。还会从 PostHog 加载功能开关，用于产品实验。",
+			"ja": "製品の利用イベントを PostHog に送信します。Orchestrator Cloud にサインインすると、ユーザー ID と GitHub ユーザー名がイベントに付与されます。メールアドレスは人物プロパティにのみ使用されます。オフにすると、このデスクトップ、デーモン、ペアリング済みの電話で送信が止まります。製品の実験のため、PostHog から機能フラグも読み込みます。",
+			"ko": "제품 사용 이벤트를 PostHog로 보냅니다. Orchestrator Cloud에 로그인하면 사용자 ID와 GitHub 사용자 이름이 이벤트에 포함됩니다. 이메일은 사용자 속성에만 사용됩니다. 끄면 이 데스크톱, 데몬, 연결된 휴대폰에서 분석 전송이 중단됩니다. 제품 실험을 위해 PostHog에서 기능 플래그도 불러옵니다.",
+			"es": "Envía eventos de uso del producto a PostHog. Al iniciar sesión en Orchestrator Cloud, tu ID de usuario y nombre de GitHub acompañan los eventos; tu correo solo se usa como propiedad de persona. Desactivarlo detiene las analíticas en este escritorio, el daemon y los teléfonos vinculados. También carga feature flags de PostHog para experimentos del producto.",
+			"fr": "Envoie des événements d’utilisation à PostHog. Une fois connecté à Orchestrator Cloud, votre identifiant et votre nom GitHub accompagnent les événements; votre e-mail sert uniquement de propriété de personne. La désactivation arrête les analyses sur ce bureau, dans le daemon et sur les téléphones associés. Il charge aussi des feature flags depuis PostHog pour des expériences produit.",
+			"de": "Sendet Produktnutzungsereignisse an PostHog. Bei Orchestrator Cloud Anmeldung begleiten Nutzer ID und GitHub Name die Ereignisse; die E Mail Adresse wird nur als Personeneigenschaft verwendet. Das Ausschalten stoppt Analysen auf diesem Desktop, im Daemon und auf gekoppelten Telefonen. Außerdem lädt es Feature Flags von PostHog für Produktexperimente.",
+			"pt-BR": "Envia eventos de uso do produto ao PostHog. Ao entrar no Orchestrator Cloud, seu ID de usuário e nome do GitHub acompanham os eventos; seu e-mail é usado apenas como propriedade da pessoa. Desativar interrompe as análises neste desktop, no daemon e em qualquer celular pareado. Também carrega feature flags do PostHog para experimentos do produto.",
+			"ru": "Отправляет события использования приложения в PostHog. При входе в Orchestrator Cloud к событиям добавляются ваш ID пользователя и имя пользователя GitHub. Адрес электронной почты используется только как свойство пользователя. Отключение прекращает сбор аналитики в этом настольном приложении, демоне и на всех сопряжённых телефонах. Также загружает флаги функций из PostHog для продуктовых экспериментов.",
+			"tr": "Ürün kullanım olaylarını PostHog'a gönderir. Orchestrator Cloud oturumu açıkken kullanıcı kimliğiniz ve GitHub kullanıcı adınız olaylara eklenir. E-posta adresiniz yalnızca kişi özelliği olarak kullanılır. Bu seçeneği kapatmak bu masaüstünde, arka plan hizmetinde ve eşleştirilmiş tüm telefonlarda analiz paylaşımını durdurur. Ayrıca ürün denemeleri için PostHog'dan özellik bayrakları yükler."
+		}
 	},
 	"settings.computerUse.driverDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Powers Orchestrator's computer use tools, so agents in chat sessions can see the screen and operate desktop apps."
 	},
 	"settings.computerUse.appPermissions": {
-		"class": "product"
+		"class": "product",
+		"source": "Grant macOS permissions to Orchestrator"
 	},
 	"settings.computerUse.nativeDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "For computer use built into agents, like Claude Code and Codex. They run inside Orchestrator, so macOS checks Orchestrator's permissions instead of the agent's."
 	},
 	"settings.computerUse.appPermissionsUnknown": {
-		"class": "product"
+		"class": "product",
+		"source": "Could not check Orchestrator's permissions."
 	},
 	"settings.computerUse.appGuide.drag": {
-		"class": "product"
+		"class": "product",
+		"source": "Drag Orchestrator into the list above"
 	},
 	"settings.computerUse.appGuide.allowed": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator is allowed here"
 	},
 	"settings.computerUse.openAppPermissions": {
-		"class": "product"
+		"class": "product",
+		"source": "Open Orchestrator's permissions in System Settings"
 	},
 	"settings.computerUse.remoteActiveBody": {
-		"class": "hidden"
+		"class": "product",
+		"source": "Orchestrator on {{name}} is operating apps here. Open Settings to stop it."
 	},
 	"settings.browserChrome.description": {
-		"class": "product"
+		"class": "product",
+		"manual": true,
+		"overrides": {
+			"en": "Agents can browse in your own Google Chrome, signed in as you, through the Orchestrator Browser Bridge extension. Chrome asks you to allow each session, and each session works only in its own tab group. Setup writes one small file in Chrome's NativeMessagingHosts folder so Chrome can reach Builder HQ; Remove deletes it.",
+			"zh-CN": "通过 Orchestrator Browser Bridge 扩展，智能体可以在你自己的 Google Chrome 中以你的登录身份浏览。Chrome 会为每个会话征求你的同意，每个会话只在自己的标签组中工作。设置会在 Chrome 的 NativeMessagingHosts 文件夹中写入一个小文件，让 Chrome 能连接 Builder HQ；移除会删除它。",
+			"ja": "Orchestrator Browser Bridge 拡張機能を通じて、エージェントがあなたのサインイン状態のままご自身の Google Chrome でブラウズできます。セッションごとに Chrome で許可を求め、各セッションは自分のタブグループ内だけで作業します。設定では Chrome が Builder HQ に接続できるよう、Chrome の NativeMessagingHosts フォルダに小さなファイルを 1 つ書き込みます。削除するとそのファイルも消えます。",
+			"ko": "Orchestrator Browser Bridge 확장 프로그램을 통해 에이전트가 로그인된 상태 그대로 내 Google Chrome에서 브라우징할 수 있습니다. 세션마다 Chrome에서 허용 여부를 묻고, 각 세션은 자신의 탭 그룹 안에서만 작업합니다. 설정하면 Chrome이 Builder HQ에 연결할 수 있도록 Chrome의 NativeMessagingHosts 폴더에 작은 파일 하나를 씁니다. 제거하면 삭제됩니다.",
+			"es": "Los agentes pueden navegar en tu propio Google Chrome, con tus sesiones iniciadas, mediante la extensión Orchestrator Browser Bridge. Chrome te pide permiso para cada sesión, y cada sesión trabaja solo en su propio grupo de pestañas. La configuración escribe un archivo pequeño en la carpeta NativeMessagingHosts de Chrome para que Chrome pueda comunicarse con Builder HQ; Quitar lo elimina.",
+			"fr": "Les agents peuvent naviguer dans votre propre Google Chrome, connectés avec vos comptes, grâce à l’extension Orchestrator Browser Bridge. Chrome vous demande d’autoriser chaque session, et chaque session travaille uniquement dans son propre groupe d’onglets. La configuration écrit un petit fichier dans le dossier NativeMessagingHosts de Chrome pour que Chrome puisse joindre Builder HQ ; Supprimer l’efface.",
+			"de": "Agenten können über die Erweiterung Orchestrator Browser Bridge in deinem eigenen Google Chrome surfen, mit deinen Anmeldungen. Chrome fragt dich für jede Sitzung um Erlaubnis, und jede Sitzung arbeitet nur in ihrer eigenen Tab-Gruppe. Die Einrichtung schreibt eine kleine Datei in Chromes Ordner NativeMessagingHosts, damit Chrome Builder HQ erreicht; Entfernen löscht sie.",
+			"pt-BR": "Os agentes podem navegar no seu próprio Google Chrome, com seus logins, pela extensão Orchestrator Browser Bridge. O Chrome pede sua permissão para cada sessão, e cada sessão trabalha apenas no próprio grupo de abas. A configuração grava um arquivo pequeno na pasta NativeMessagingHosts do Chrome para que o Chrome alcance o Builder HQ; Remover o apaga.",
+			"ru": "Агенты могут работать в вашем Google Chrome под вашим аккаунтом через расширение Orchestrator Browser Bridge. Chrome запрашивает разрешение для каждой сессии, и каждая сессия работает только в своей группе вкладок. При настройке в папку NativeMessagingHosts браузера Chrome записывается небольшой файл для связи с Builder HQ; кнопка «Удалить» удаляет его.",
+			"tr": "Aracılar, Orchestrator Browser Bridge uzantısıyla kendi Google Chrome tarayıcınızda, sizin oturumunuzla gezinebilir. Chrome, her oturum için izin ister ve her oturum yalnızca kendi sekme grubunda çalışır. Kurulum, Chrome'un Builder HQ'ya erişebilmesi için Chrome'un NativeMessagingHosts klasörüne küçük bir dosya yazar. Kaldır işlemi bu dosyayı siler."
+		},
+		"source": "Agents can browse in your own Google Chrome, signed in as you, through the Orchestrator Browser Bridge extension. Chrome asks you to allow each session, and each session works only in its own tab group. Setup writes one small file in Chrome's NativeMessagingHosts folder so Chrome can reach Orchestrator; Remove deletes it.",
+		"manualSources": {
+			"en": "Agents can browse in your own Google Chrome, signed in as you, through the Orchestrator Browser Bridge extension. Chrome asks you to allow each session, and each session works only in its own tab group. Setup writes one small file in Chrome's NativeMessagingHosts folder so Chrome can reach Orchestrator; Remove deletes it.",
+			"zh-CN": "通过 Orchestrator Browser Bridge 扩展，智能体可以在你自己的 Google Chrome 中以你的登录身份浏览。Chrome 会为每个会话征求你的同意，每个会话只在自己的标签组中工作。设置会在 Chrome 的 NativeMessagingHosts 文件夹中写入一个小文件，让 Chrome 能连接 Orchestrator；移除会删除它。",
+			"ja": "Orchestrator Browser Bridge 拡張機能を通じて、エージェントがあなたのサインイン状態のままご自身の Google Chrome でブラウズできます。セッションごとに Chrome で許可を求め、各セッションは自分のタブグループ内だけで作業します。設定では Chrome が Orchestrator に接続できるよう、Chrome の NativeMessagingHosts フォルダに小さなファイルを 1 つ書き込みます。削除するとそのファイルも消えます。",
+			"ko": "Orchestrator Browser Bridge 확장 프로그램을 통해 에이전트가 로그인된 상태 그대로 내 Google Chrome에서 브라우징할 수 있습니다. 세션마다 Chrome에서 허용 여부를 묻고, 각 세션은 자신의 탭 그룹 안에서만 작업합니다. 설정하면 Chrome이 Orchestrator에 연결할 수 있도록 Chrome의 NativeMessagingHosts 폴더에 작은 파일 하나를 씁니다. 제거하면 삭제됩니다.",
+			"es": "Los agentes pueden navegar en tu propio Google Chrome, con tus sesiones iniciadas, mediante la extensión Orchestrator Browser Bridge. Chrome te pide permiso para cada sesión, y cada sesión trabaja solo en su propio grupo de pestañas. La configuración escribe un archivo pequeño en la carpeta NativeMessagingHosts de Chrome para que Chrome pueda comunicarse con Orchestrator; Quitar lo elimina.",
+			"fr": "Les agents peuvent naviguer dans votre propre Google Chrome, connectés avec vos comptes, grâce à l’extension Orchestrator Browser Bridge. Chrome vous demande d’autoriser chaque session, et chaque session travaille uniquement dans son propre groupe d’onglets. La configuration écrit un petit fichier dans le dossier NativeMessagingHosts de Chrome pour que Chrome puisse joindre Orchestrator ; Supprimer l’efface.",
+			"de": "Agenten können über die Erweiterung Orchestrator Browser Bridge in deinem eigenen Google Chrome surfen, mit deinen Anmeldungen. Chrome fragt dich für jede Sitzung um Erlaubnis, und jede Sitzung arbeitet nur in ihrer eigenen Tab-Gruppe. Die Einrichtung schreibt eine kleine Datei in Chromes Ordner NativeMessagingHosts, damit Chrome Orchestrator erreicht; Entfernen löscht sie.",
+			"pt-BR": "Os agentes podem navegar no seu próprio Google Chrome, com seus logins, pela extensão Orchestrator Browser Bridge. O Chrome pede sua permissão para cada sessão, e cada sessão trabalha apenas no próprio grupo de abas. A configuração grava um arquivo pequeno na pasta NativeMessagingHosts do Chrome para que o Chrome alcance o Orchestrator; Remover o apaga.",
+			"ru": "Агенты могут работать в вашем Google Chrome под вашим аккаунтом через расширение Orchestrator Browser Bridge. Chrome запрашивает разрешение для каждой сессии, и каждая сессия работает только в своей группе вкладок. При настройке в папку NativeMessagingHosts браузера Chrome записывается небольшой файл для связи с Orchestrator; кнопка «Удалить» удаляет его.",
+			"tr": "Aracılar, Orchestrator Browser Bridge uzantısıyla kendi Google Chrome tarayıcınızda, sizin oturumunuzla gezinebilir. Chrome, her oturum için izin ister ve her oturum yalnızca kendi sekme grubunda çalışır. Kurulum, Chrome'un Orchestrator'a erişebilmesi için Chrome'un NativeMessagingHosts klasörüne küçük bir dosya yazar. Kaldır işlemi bu dosyayı siler."
+		}
 	},
 	"settings.browserChrome.loadStep2Mac": {
-		"class": "product"
+		"class": "product",
+		"source": "Press ⌘⇧G, paste the path Orchestrator copied for you, and press Return twice."
 	},
 	"settings.browserChrome.loadStep2Other": {
-		"class": "product"
+		"class": "product",
+		"source": "Paste the path Orchestrator copied for you into the folder picker's address bar, then press Enter and choose Select Folder."
 	},
 	"settings.browserChrome.bundleMissing": {
-		"class": "product"
+		"class": "product",
+		"source": "This Orchestrator build does not include the extension."
 	},
 	"settings.browserImport.description": {
-		"class": "product"
+		"class": "product",
+		"source": "Copy selected cookies and history into new Orchestrator profiles. Your source browser is never modified. If you have no profiles yet, the first imported profile becomes the default, and every worker that hasn't chosen a profile uses its sign-ins."
 	},
 	"settings.browserImport.sourceDatabaseUnavailable": {
-		"class": "product"
+		"class": "product",
+		"source": "Couldn't read {{browser}}'s profile data, so nothing was imported. Fully close {{browser}}, including background processes, then retry. If needed, check that Orchestrator can access the browser profile."
 	},
 	"settings.browserImport.safariAccessUnavailable": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator couldn't access Safari's data. In System Settings, open Privacy & Security > Full Disk Access, allow Orchestrator, then restart Orchestrator and try the import again."
 	},
 	"settings.browserImport.selectProfiles": {
-		"class": "product"
+		"class": "product",
+		"source": "Choose the {{browser}} profiles you want to bring into Orchestrator."
 	},
 	"settings.browserImport.historyDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Adds visited pages to Orchestrator address-bar suggestions."
 	},
 	"settings.browserImport.merge": {
-		"class": "product"
+		"class": "product",
+		"source": "Merge into one new Orchestrator profile"
 	},
 	"settings.browserImport.progress.importing": {
-		"class": "product"
+		"class": "product",
+		"source": "Writing new Orchestrator profiles…"
 	},
 	"settings.browserImport.progress.keepOpen": {
-		"class": "product"
+		"class": "product",
+		"source": "Keep Orchestrator open until the import finishes."
 	},
 	"settings.browserImport.warning.cookie-limit-truncated": {
-		"class": "product"
+		"class": "product",
+		"source": "{{count}} cookies exceeded Orchestrator's import limit and were skipped."
 	},
 	"settings.browserImport.warning.history-limit-truncated": {
-		"class": "product"
+		"class": "product",
+		"source": "{{count}} history entries exceeded Orchestrator's import limit and were skipped."
 	},
 	"settings.browserImport.warning.cookie-write-failed": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator could not write {{count}} cookies to the new profile."
 	},
 	"settings.leftSidebarV2Hint": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Try the redesigned left sidebar: an Orchestrators section, one Sessions list you can group by project or folder, and two-line session rows."
 	},
 	"settings.projectInstructionsHint": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Show the Instructions page in local Project Settings for editing worker and orchestrator rules."
 	},
 	"settings.windowTranslucencyRestartHint": {
-		"class": "product"
+		"class": "product",
+		"source": "Restart Orchestrator to apply."
 	},
 	"settings.harness.cloud.runsTested": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "New Cloud sessions run {{version}}, the AO-tested version."
 	},
 	"settings.harness.cloud.runsNewer": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "New Cloud sessions run {{version}}, newer than the AO-tested {{tested}}."
 	},
 	"settings.harness.cloud.installFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "A Cloud session couldn't install it and ran the AO-tested {{tested}}. New sessions try again."
 	},
 	"settings.harness.cloud.useTested": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Use AO-tested version"
 	},
 	"settings.harness.cloud.resetFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Couldn't switch Cloud back to the AO-tested version."
 	},
 	"settings.skillSharing.description": {
-		"class": "product"
+		"class": "product",
+		"source": "Every agent can use your skills from ~/.agents, ~/.claude and ~/.codex, inside Orchestrator only. Open sessions follow when they next resume."
 	},
 	"settings.harness.endpoint.storageNote": {
-		"class": "product"
+		"class": "product",
+		"source": "Stored in Orchestrator's data folder on the host that runs these sessions, readable only by its owner account. The key is never shown again."
 	},
 	"settings.harness.verifyFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "{{agent}} finished installing, but Orchestrator could not find its executable."
 	},
 	"settings.models.orchestratorMode": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator mode"
 	},
 	"settings.models.orchestratorModel": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator model"
 	},
 	"settings.models.cloudModelsFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Couldn't load Orchestrator Cloud's model list for {{agent}}."
 	},
 	"settings.models.cloudModelsUnavailable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud has no model list for {{agent}}. Enter a model ID."
 	},
 	"settings.project.coAuthorCommitsDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "When enabled, commits the agents make in this project list the Orchestrator GitHub App as a co-author. The commit author does not change."
 	},
 	"settings.project.coAuthorCommitsToggle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Add Orchestrator as a commit co-author"
 	},
 	"settings.cloudProject.coAuthorCommitsUnsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This Orchestrator Cloud server does not support the co-author setting yet, so it stays on."
 	},
 	"settings.cloudProject.intakeLabelUnsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This Orchestrator Cloud server does not support an intake label yet, so issue intake stays as it was."
 	},
 	"settings.project.agentsRequired": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Worker and orchestrator agents are required."
 	},
 	"settings.project.defaultOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator agent"
 	},
 	"settings.project.intakeAssigneeHint": {
-		"class": "product"
+		"class": "product",
+		"source": "Only issues assigned to this GitHub or GitLab user (or * for any assignee) can auto-start worker sessions. Intake stays off in Orchestrator until you save an assignee."
 	},
 	"settings.project.orchestratorSandbox.label": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator runs on"
 	},
 	"settings.project.orchestratorSandbox.freestyle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator VM (default)"
 	},
 	"settings.project.orchestratorSandbox.description": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Workers run on Coder either way. Applies to the next orchestrator you start."
 	},
 	"settings.project.sandbox.unsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Not supported by this Orchestrator Cloud server yet."
 	},
 	"settings.project.orchestratorStateUnavailable": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Unable to read the running orchestrator. Refresh Project Settings before changing its agent or model."
 	},
 	"settings.project.orchestratorSettingsUnavailable": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Unable to read orchestrator settings"
 	},
 	"settings.project.replaceOrchestratorFailed": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Could not replace orchestrator"
 	},
 	"settings.project.restartFailed": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator restart failed: {{error}}"
 	},
 	"settings.project.workersRequestReviewDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "When enabled, new workers start an Orchestrator review of their own PR once it is ready, and again after each fix. When disabled, workers ask before starting one."
 	},
 	"settings.project.cloudCleanupUnsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Cleanup runs before Orchestrator deletes a Coder, Orchestrator VM or Docker workspace. This project's cloud workspaces are deleted without it."
 	},
 	"settings.project.cloudVarKind": {
-		"class": "concept"
+		"class": "concept",
+		"source": "orchestrator or worker"
 	},
 	"settings.project.environmentHint": {
-		"class": "product"
+		"class": "product",
+		"source": "Used by new agents, terminals, setup commands, reviewers, and previews. Running processes keep their current values; restart them to apply changes. Values are stored in local project settings without encryption. Masking only hides them on this screen. Orchestrator does not create or auto-read a .env file."
 	},
 	"settings.project.selectOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Select orchestrator agent"
 	},
 	"shell.orchestrators": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrators"
 	},
 	"shell.orchestratorsOptions": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator options"
 	},
 	"shell.addOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Add orchestrator"
 	},
 	"shell.newOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "New orchestrator"
 	},
 	"shell.newOrchestratorFor": {
-		"class": "concept"
+		"class": "concept",
+		"source": "New orchestrator · {{name}}"
 	},
 	"shell.couldNotSpawn": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Could not spawn orchestrator"
 	},
 	"shell.openProjectOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open {{name}} orchestrator"
 	},
 	"shell.openOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open orchestrator"
 	},
 	"shell.orchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator"
 	},
 	"shell.orchestratorBoard": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator board"
 	},
 	"shell.orchestratorWithActivity": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator, {{activity}}"
 	},
 	"shell.provisioning": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Setting up the project — starting the orchestrator…"
 	},
 	"shell.removeProjectLead": {
-		"class": "product"
+		"class": "product",
+		"source": "This will remove {{name}} from Orchestrator"
 	},
 	"shell.removeProjectOpenPrWarning_one": {
-		"class": "product"
+		"class": "product",
+		"source": "{{count}} open pull request belongs to this project. Removing it will hide that pull request from Orchestrator, but will not close it."
 	},
 	"shell.removeProjectOpenPrWarning_other": {
-		"class": "product"
+		"class": "product",
+		"source": "{{count}} open pull requests belong to this project. Removing it will hide those pull requests from Orchestrator, but will not close them."
 	},
 	"shell.spawnOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Spawn orchestrator agent"
 	},
 	"shell.spawnOrchestratorLower": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Spawn orchestrator"
 	},
 	"shell.spawnProjectOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Spawn {{name}} orchestrator"
 	},
 	"shell.updateOnThatComputer": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Update Orchestrator on that computer"
 	},
 	"shell.memoryBarDetail": {
-		"class": "product"
+		"class": "product",
+		"source": "{{free}} free of {{total}} · Orchestrator holds {{used}} · pressure {{pressure}}"
 	},
 	"shell.memoryLegendAO": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator"
 	},
 	"shell.cpuGraphAO": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator CPU"
 	},
 	"shell.memoryRowOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "orchestrator"
 	},
 	"shell.memoryAppUsageNoTotal": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator is using {{used}}"
 	},
 	"shell.memoryCategory.ao": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator"
 	},
 	"shell.memoryCategoryHint.ao": {
 		"class": "product",
 		"manual": true,
 		"overrides": {
 			"de": "Eigener Host von Builder HQ für diese Sitzung"
+		},
+		"source": "Orchestrator's own host for this session",
+		"manualSources": {
+			"de": "Orchestrators eigener Host für diese Sitzung"
 		}
 	},
 	"shell.memoryCategoryHint.app": {
@@ -674,19 +949,27 @@
 		"manual": true,
 		"overrides": {
 			"de": "Desktop-Fenster von Builder HQ"
+		},
+		"source": "Orchestrator's desktop window",
+		"manualSources": {
+			"de": "Orchestrators Desktop-Fenster"
 		}
 	},
 	"shell.memoryGroupApp": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator"
 	},
 	"shortcut.dialogDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Move around Orchestrator without leaving the keyboard."
 	},
 	"shortcut.open-orchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open orchestrator"
 	},
 	"startup.detailGhMissing": {
-		"class": "product"
+		"class": "product",
+		"source": "gh was not found on PATH. It lets agent sessions open pull requests and read issues, but Orchestrator runs fine without it."
 	},
 	"terminal.preparingOrchestrator": {
 		"class": "product",
@@ -694,22 +977,34 @@
 		"overrides": {
 			"de": "Orchestrator-Terminal wird vorbereitet. Das kann einen Moment dauern, während Builder HQ den Workspace erstellt und den Agent startet.",
 			"tr": "Orchestrator terminali hazırlanıyor. Builder HQ çalışma alanını oluşturup aracıyı başlatırken bu biraz sürebilir."
+		},
+		"source": "Preparing the orchestrator terminal. This can take a moment while Orchestrator creates the workspace and starts the agent.",
+		"manualSources": {
+			"de": "Orchestrator-Terminal wird vorbereitet. Das kann einen Moment dauern, während Orchestrator den Workspace erstellt und den Agent startet.",
+			"tr": "Orchestrator terminali hazırlanıyor. Orchestrator çalışma alanını oluşturup aracıyı başlatırken bu biraz sürebilir."
 		}
 	},
 	"terminal.preparingWorker": {
-		"class": "product"
+		"class": "product",
+		"source": "Preparing the worker terminal. This can take a moment while Orchestrator creates the workspace and starts the agent."
 	},
 	"tray.quit": {
-		"class": "product"
+		"class": "product",
+		"source": "Quit Orchestrator Completely"
 	},
 	"tray.show": {
-		"class": "product"
+		"class": "product",
+		"source": "Show Orchestrator"
 	},
 	"titlebar.about": {
 		"class": "product",
 		"manual": true,
 		"overrides": {
 			"ru": "О Builder HQ"
+		},
+		"source": "About Orchestrator.inc",
+		"manualSources": {
+			"ru": "Об Orchestrator.inc"
 		}
 	},
 	"restoreUnavailable.orchestratorBody": {
@@ -718,521 +1013,720 @@
 		"overrides": {
 			"de": "Dieser Orchestrator hat keine gespeicherte Agent-Sitzung zum Fortsetzen. Sie können einen neuen Orchestrator erstellen; Builder HQ bewahrt Workspace-Daten, die nicht sicher bereinigt werden können.",
 			"tr": "Bu orchestrator aracısının sürdürülebilecek kayıtlı oturumu yok. Builder HQ güvenle temizleyemediği çalışma alanı verilerini korurken yeni bir orchestrator aracısı oluşturabilirsiniz."
+		},
+		"source": "This orchestrator has no saved agent session to resume. You can create a new orchestrator while Orchestrator preserves any workspace data it cannot safely clean.",
+		"manualSources": {
+			"de": "Dieser Orchestrator hat keine gespeicherte Agent-Sitzung zum Fortsetzen. Sie können einen neuen Orchestrator erstellen; Orchestrator bewahrt Workspace-Daten, die nicht sicher bereinigt werden können.",
+			"tr": "Bu Orchestrator aracısının sürdürülebilecek kayıtlı oturumu yok. Orchestrator güvenle temizleyemediği çalışma alanı verilerini korurken yeni bir Orchestrator aracısı oluşturabilirsiniz."
 		}
 	},
 	"restoreUnavailable.movedAway": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This session moved to another computer and continues there. To use Orchestrator Cloud again, move it from that computer."
 	},
 	"restoreUnavailable.createFailed": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Failed to create orchestrator"
 	},
 	"restoreUnavailable.createOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Create new orchestrator"
 	},
 	"restoreUnavailable.configureOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Configure orchestrator agent"
 	},
 	"orchestratorReplacement.title": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator agent replacement failed"
 	},
 	"orchestratorReplacement.fallback": {
-		"class": "concept"
+		"class": "concept",
+		"source": "The project orchestrator could not be replaced."
 	},
 	"orchestratorReplacement.openCurrent": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Open current orchestrator"
 	},
 	"orchestratorReplacement.morePending_one": {
-		"class": "concept"
+		"class": "concept",
+		"source": "{{count}} more project also failed to replace its orchestrator."
 	},
 	"orchestratorReplacement.morePending_other": {
-		"class": "concept"
+		"class": "concept",
+		"source": "{{count}} more projects also failed to replace their orchestrator."
 	},
 	"settings.migration.description": {
 		"class": "product",
 		"manual": true,
 		"overrides": {
-			"de": "Projekte und Orchestrator-Sitzungen aus einer früheren Builder HQ-Installation importieren. Ihre alten Dateien werden nie verändert, und dies kann sicher mehrmals ausgeführt werden.",
-			"tr": "Önceki bir Builder HQ kurulumundan projeleri ve orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz."
+			"en": "Import projects and orchestrator sessions from a legacy install. Your old files are never modified, and this is safe to run more than once.",
+			"zh-CN": "从旧版安装中导入项目和编排器会话。旧文件绝不会被修改，并且可以安全地重复运行。",
+			"ja": "旧バージョンのインストールからプロジェクトとオーケストレーターセッションをインポートします。古いファイルは変更されず、何度実行しても安全です。",
+			"ko": "레거시 설치에서 프로젝트와 오케스트레이터 세션을 가져옵니다. 이전 파일은 수정되지 않으며 여러 번 실행해도 안전합니다.",
+			"es": "Importa proyectos y sesiones del orquestador de una instalación heredada. Tus archivos antiguos nunca se modifican y es seguro ejecutarlo más de una vez.",
+			"fr": "Importez les projets et les sessions d'orchestrateur d'une installation héritée. Vos anciens fichiers ne sont jamais modifiés, et il est sûr d'exécuter cela plusieurs fois.",
+			"de": "Projekte und Orchestrator-Sitzungen aus einer Legacy-Installation importieren. Ihre alten Dateien werden nie verändert, und dies kann sicher mehrmals ausgeführt werden.",
+			"pt-BR": "Importe projetos e sessões do orchestrator de uma instalação legada. Seus arquivos antigos nunca são modificados, e é seguro executar mais de uma vez.",
+			"ru": "Импорт проектов и сессий оркестратора из устаревшей установки. Старые файлы никогда не изменяются, а повторный запуск безопасен.",
+			"tr": "Eski bir kurulumdan projeleri ve orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz."
+		},
+		"source": "Import projects and orchestrator sessions from an earlier Orchestrator install. Your old files are never modified, and this is safe to run more than once.",
+		"manualSources": {
+			"en": "Import projects and orchestrator sessions from an earlier Orchestrator install. Your old files are never modified, and this is safe to run more than once.",
+			"zh-CN": "从旧版 Orchestrator 安装中导入项目和编排器会话。旧文件绝不会被修改，并且可以安全地重复运行。",
+			"ja": "以前の Orchestrator インストールからプロジェクトとオーケストレーターセッションをインポートします。古いファイルは変更されず、何度実行しても安全です。",
+			"ko": "이전 Orchestrator 설치에서 프로젝트와 오케스트레이터 세션을 가져옵니다. 이전 파일은 수정되지 않으며 여러 번 실행해도 안전합니다.",
+			"es": "Importa proyectos y sesiones del orquestador de una instalación anterior de Orchestrator. Tus archivos antiguos nunca se modifican y es seguro ejecutarlo más de una vez.",
+			"fr": "Importez les projets et les sessions d'orchestrateur d'une installation antérieure d'Orchestrator. Vos anciens fichiers ne sont jamais modifiés, et il est sûr d'exécuter cela plusieurs fois.",
+			"de": "Projekte und Orchestrator-Sitzungen aus einer früheren Orchestrator-Installation importieren. Ihre alten Dateien werden nie verändert, und dies kann sicher mehrmals ausgeführt werden.",
+			"pt-BR": "Importe projetos e sessões do orchestrator de uma instalação anterior do Orchestrator. Seus arquivos antigos nunca são modificados, e é seguro executar mais de uma vez.",
+			"ru": "Импорт проектов и сессий оркестратора из предыдущей установки Orchestrator. Старые файлы никогда не изменяются, а повторный запуск безопасен.",
+			"tr": "Önceki bir Orchestrator kurulumundan projeleri ve Orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz."
 		}
 	},
 	"newTask.cloudAgentSignedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{agent}} isn't connected to Orchestrator Cloud. Connect it to start a Cloud task."
 	},
 	"settings.models.orchestratorRole": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator agent"
 	},
 	"shell.signInToAOCloud": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud"
 	},
 	"shell.signOutConfirmTitle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign out of Orchestrator Cloud?"
 	},
 	"chat.action.unknown": {
-		"class": "concept"
+		"class": "concept",
+		"source": "ao action"
 	},
 	"chat.action.performed_one": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Performed {{count}} ao action"
 	},
 	"chat.action.performed_other": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Performed {{count}} ao actions"
 	},
 	"chat.action.performed": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Performed {{count}} ao actions"
 	},
 	"artifacts.sharedSignIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to open artifacts shared with you."
 	},
 	"artifacts.share.pageFiles.unsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This page's images weren't included: Orchestrator Cloud can't share them with a page yet."
 	},
 	"artifacts.share.pageFiles.hostOutdated": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Some are on a machine running an older Orchestrator: update it there to include them."
 	},
 	"session.interfaceStartFallbackUnsupported": {
-		"class": "product"
+		"class": "product",
+		"source": "The Orchestrator service in this workspace is an older version that can't set up Chat for Claude. You can switch this session to Chat."
 	},
 	"chat.draft.steerRestart": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator can’t determine whether the agent may already have received this guidance before Chat restarted. Retry safely with the same delivery ID, or abandon recovery to edit it. Sending it again after abandonment may duplicate it."
 	},
 	"chat.draft.clearMessageFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "Message was accepted, but its local draft couldn’t be cleared. Retry clearing before leaving; Orchestrator will not send it again."
 	},
 	"chat.draft.steerUncertain": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator can’t determine whether the agent may already have received this guidance. Retry safely with the same delivery ID, or abandon recovery to edit it. Sending it again after abandonment may duplicate it."
 	},
 	"chat.draft.editRestart": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator can’t determine whether the earlier edit may already have been delivered before Chat restarted. Retry safely with the same delivery ID, or abandon recovery to edit it. Sending it again after abandonment may duplicate it."
 	},
 	"chat.draft.clearEditFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "Edited message was accepted, but its local draft couldn’t be cleared. Retry clearing before leaving; Orchestrator will not branch it again."
 	},
 	"chat.draft.editUncertain": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator can’t determine whether the earlier edit may already have been delivered. Retry safely with the same delivery ID, or abandon recovery to edit it. Sending it again after abandonment may duplicate it."
 	},
 	"chat.draftDiscard.pendingAttachments": {
-		"class": "product"
+		"class": "product",
+		"source": "Attachments are still being saved. Leaving now will discard any files Orchestrator has not finished writing to the worktree. Wait for saving to finish."
 	},
 	"chat.welcome.orchestratorFirstHeading": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Give your orchestrator its first task"
 	},
 	"coder.templateOptions.subtitle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your Coder template's own options. Orchestrator checks out this project's repositories itself."
 	},
 	"coder.templateOptions.duplicateCloneWorkingFolder_one": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your template also clones {{repos}} into the working folder, so Orchestrator cannot start there. Untick it."
 	},
 	"coder.templateOptions.duplicateCloneWorkingFolder_other": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your template also clones {{repos}} into the working folder, so Orchestrator cannot start there. Untick them."
 	},
 	"remote.cloneDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Paste a Git URL and choose where Orchestrator should create the checkout on the host."
 	},
 	"remote.aoCloud": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud"
 	},
 	"remote.setupHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Run ao remote pair on the other machine to get its address and a one-time pairing code. If remote access is off, run ao remote on there first."
 	},
 	"remote.hostIncompatible": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator versions are incompatible. Update Orchestrator on this computer and the remote host."
 	},
 	"remote.updateAO": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Update Orchestrator"
 	},
 	"remote.updateAppTitle": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Update Orchestrator on {{label}} to v{{version}}?"
 	},
 	"remote.hostNotDaemon": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This address is not an Orchestrator host. Check its address and password."
 	},
 	"chat.automation.orchestratorReplaced": {
-		"class": "concept"
+		"class": "concept",
+		"source": "The orchestrator agent is being replaced. A fresh one takes over in a new workspace."
 	},
 	"settings.billing.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to manage billing."
 	},
 	"settings.billing.paymentFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Payment failed. Update your card to keep using Orchestrator Cloud."
 	},
 	"settings.billing.freeOrchestrator": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator agent, workers and PR reviews"
 	},
 	"settings.billing.runningDetail": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator {{orchestrators}}/{{orchestratorSlots}} · Workers {{workers}}/{{workerSlots}}"
 	},
 	"settings.dataRetention.offline": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Can't reach Orchestrator Cloud. Check your connection and try again."
 	},
 	"settings.dataRetention.signedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud again to change this."
 	},
 	"settings.agentAccounts.removeDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator stops the agents that run on {{email}}, signs it out and deletes its folder. A stopped session continues on the default account when you open it. You can then move it to another account in its Summary."
 	},
 	"settings.agentAccounts.removeApiKeyDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator stops the agents that run on {{email}} and deletes its folder and saved key. A stopped session continues on the default account when you open it. You can then move it to another account in its Summary."
 	},
 	"settings.agentAccounts.unsharedHelp": {
-		"class": "product"
+		"class": "product",
+		"source": "In Windows Settings, search for Developer Mode and turn it on. On Windows 11 25H2 and later, it's under System > Advanced. Orchestrator needs it to link this account to this computer's history."
 	},
 	"settings.agentAccounts.aoUsage": {
-		"class": "product"
+		"class": "product",
+		"source": "{{tokens}} tokens in Orchestrator, last 30 days"
 	},
 	"settings.agentAccounts.handoffDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Applies to Claude Code and Codex. When a Chat session hits a usage limit, Orchestrator moves it to another signed-in account with room and retries the prompt once. If no account has room, Orchestrator resumes the session at the reset when the provider reports one. API key accounts have no usage limit, so sessions never move to or from them. Sessions never move to the Claude Code or Codex CLI login."
 	},
 	"settings.agentAccounts.stopAndMoveWorking": {
-		"class": "product"
+		"class": "product",
+		"source": "The agent is still working. Orchestrator stops it now and resumes the conversation on {{email}}. Your next message continues from there."
 	},
 	"settings.agentAccounts.stopAndMoveDeciding": {
-		"class": "product"
+		"class": "product",
+		"source": "The agent is waiting for your decision. Orchestrator cancels that request and resumes the conversation on {{email}}. Your next message continues from there."
 	},
 	"settings.agentAccounts.cloudRemoveDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator deletes the {{email}} login. Sessions that run on it must move to another account first."
 	},
 	"usage.cloud.cursorNote": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Cursor sessions aren't counted: their model traffic doesn't pass through AO Cloud."
 	},
 	"usage.plan.region": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud plan usage"
 	},
 	"usage.plan.freeNote": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud sessions need a paid plan."
 	},
 	"usage.plan.banner.payment": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your last payment didn't go through. Update your payment method to keep AO Cloud sessions running."
 	},
 	"usage.view.aoCloud": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud"
 	},
 	"usage.cloudLimits.empty.body": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Add a Claude or Codex login as an AO Cloud account to see its 5-hour and weekly limits here. API keys have no plan limits."
 	},
 	"usage.prices.description": {
-		"class": "product"
+		"class": "product",
+		"source": "Your price replaces the catalog's for every cost Orchestrator estimates for that model. Costs an agent reported stay as reported."
 	},
 	"usage.cloudLimits.title": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud accounts"
 	},
 	"sessionImport.resultExisting": {
-		"class": "product"
+		"class": "product",
+		"source": "{{count}} already in Orchestrator."
 	},
 	"sessionImport.alreadyImported": {
-		"class": "product"
+		"class": "product",
+		"source": "Already in Orchestrator"
 	},
 	"shareLink.placeholder": {
-		"class": "concept"
+		"class": "concept",
+		"source": "ao-app://share/…"
 	},
 	"shareLink.signInFirst": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator.inc to open shared sessions."
 	},
 	"share.leaveUnsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This AO Cloud can't leave shares yet. Try again after it updates."
 	},
 	"share.general.anyoneOption": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc who has the link"
 	},
 	"share.general.anyoneSessionWatch": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link can watch this session: the chat, terminal and files."
 	},
 	"share.general.anyoneSessionWrite": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link can write to the agent, which runs in your sandbox with your repository access and its secrets."
 	},
 	"share.general.anyoneProjectWatch": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link can watch every session in this project."
 	},
 	"share.general.anyoneProjectWrite": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link can watch every session in this project and start their own, which run in your sandbox with your repository access and its secrets."
 	},
 	"share.confirm.writeSession": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link could send the agent instructions. It runs in your sandbox with your repository access and its secrets."
 	},
 	"share.confirm.writeProject": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Anyone signed in to Orchestrator.inc with the link could start sessions in this project. They run in your sandbox with your repository access and its secrets."
 	},
 	"settings.harness.loginUi.nativeStalled": {
-		"class": "product"
+		"class": "product",
+		"source": "AO can't read this sign-in screen. Continue in the terminal login."
 	},
 	"settings.harness.loginUi.geminiShared": {
-		"class": "product"
+		"class": "product",
+		"source": "AO also gives this key to {{names}}, which read GEMINI_API_KEY."
 	},
 	"settings.harness.loginUi.geminiSharedMore": {
-		"class": "product"
+		"class": "product",
+		"source": "AO also gives this key to {{names}} and {{extra}} more, which read GEMINI_API_KEY."
 	},
 	"settings.harness.loginUi.nativeHint": {
-		"class": "product"
+		"class": "product",
+		"source": "AO runs the harness login in the background and shows recognized steps here."
 	},
 	"settings.harness.loginUi.envHint": {
-		"class": "product"
+		"class": "product",
+		"source": "AO passes these keys to the agent sessions it starts."
 	},
 	"settings.harness.loginUi.hints.deepseek_api_key": {
-		"class": "product"
+		"class": "product",
+		"source": "Saved in DeepSeek Harness's own credential store, so it works inside and outside AO."
 	},
 	"settings.apiKeys.outsideAo": {
-		"class": "product"
+		"class": "product",
+		"source": "Also set outside AO"
 	},
 	"settings.apiKeys.savedWithdrawFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "Saved, but apps outside AO can still see this key until you log out."
 	},
 	"settings.apiKeys.removedWithdrawFailed": {
-		"class": "product"
+		"class": "product",
+		"source": "Removed, but apps outside AO can still see this key until you log out."
 	},
 	"settings.harness.loginUi.unverified": {
-		"class": "product"
+		"class": "product",
+		"source": "The login command finished, but Orchestrator could not confirm sign-in. Try again or use the terminal login."
 	},
 	"newTask.sameAsOrchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Same as orchestrator"
 	},
 	"newTask.cloudLegacyModels": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This Orchestrator Cloud server can't list its models. These suggestions come from this computer and may not run in the cloud."
 	},
 	"newTask.cloudModelsFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Couldn't load Orchestrator Cloud's models for {{agent}}. Use the default or enter a model ID."
 	},
 	"newTask.cloudModelsUnavailable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud has no model list for {{agent}}. Use the default or enter a model ID."
 	},
 	"createProject.placementCloudBenefit": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud"
 	},
 	"automations.cloud.connectAgentHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "An automation runs with your agent login in Orchestrator Cloud. Log in to an agent first."
 	},
 	"automations.cloud.error.agent_provider_required": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Connect your agent account in Orchestrator Cloud first: the automation runs with it."
 	},
 	"automations.cloud.runError.agent_provider_required": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Failed: the person it runs as has no valid agent login in Orchestrator Cloud."
 	},
 	"automations.cloud.runError.PLAN_REQUIRED": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Didn't run: choose an Orchestrator Cloud plan to run cloud automations."
 	},
 	"automations.cloud.rebindNotice": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Saving makes it run as you, with your {{agent}} login in Orchestrator Cloud."
 	},
 	"automations.cloud.turnOnRebinds": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Turning it on makes it run as you, with your {{agent}} login in Orchestrator Cloud."
 	},
 	"automations.cloud.error.turnOnNeedsLogin": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Turning it on makes it run as you. Log in to {{agent}} in Orchestrator Cloud first."
 	},
 	"automations.cloud.error.agentLoginRequired": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Log in to {{agent}} in Orchestrator Cloud first: the automation runs with that login."
 	},
 	"automations.cloud.error.repository_not_accessible": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO's GitHub App can't access this project's repository, so a run couldn't push its work. Give the App access in GitHub, then save again."
 	},
 	"automations.cloud.error.PLAN_REQUIRED": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Choose an Orchestrator Cloud plan before scheduling cloud automations."
 	},
 	"automations.cloud.error.save.SANDBOX_QUOTA_EXCEEDED": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your workspace's session limit is 0, so this automation could never run. Contact AO support to raise it, then save again."
 	},
 	"share.accessStartSessionsDescription": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Watch every session and ask the orchestrator for sessions of their own"
 	},
 	"teams.unavailable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Teams aren't available on this Orchestrator Cloud yet. Share links still work."
 	},
 	"teams.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to use teams."
 	},
 	"teams.pendingHint_one": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{emails}} gets access after signing in to Orchestrator with that email."
 	},
 	"teams.pendingHint_other": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{emails}} get access after signing in to Orchestrator with those emails."
 	},
 	"settings.commitAttribution": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator attribution (beta)"
 	},
 	"settings.commitAttributionHint": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "New sessions add an Orchestrator co-author line to their commits and an \"Generated by Orchestrator\" line to their PRs. Each project can turn either off."
 	},
 	"settings.project.attribution": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator attribution"
 	},
 	"settings.project.attributionCommitTrailer": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Credit Orchestrator on commits"
 	},
 	"settings.project.attributionCommitTrailerDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Adds a Co-authored-by: orchestrator-inc[bot] line to commits in new sessions. You stay the author, and other co-authors are kept."
 	},
 	"settings.project.attributionPRFooterDescription": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Agents in new sessions end each PR description with \"Generated by Orchestrator\"."
 	},
 	"cloudWorkspace.pushError.invalidRequest": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator could not upload {{folder}}."
 	},
 	"cloudWorkspace.pushError.signedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your Orchestrator Cloud session expired. Sign in again, then try again."
 	},
 	"cloudWorkspace.pushError.importFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator could not prepare {{folder}} for upload."
 	},
 	"cloudWorkspace.pushError.pushForbidden": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud did not let you upload {{folder}} to its repository. Check that the Orchestrator GitHub App still has access to it, then try again."
 	},
 	"cloudWorkspace.pushError.branchExists": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The repository for {{folder}} already has commits, and Orchestrator only uploads a folder into an empty repository. If an earlier upload finished, remove {{folder}} and add its repository from GitHub instead."
 	},
 	"cloudWorkspace.pushError.secretFiles": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The history of {{folder}} holds files that look like secrets ({{files}}), so Orchestrator does not upload it. Remove them from its history, or push it to GitHub yourself and add its repository from GitHub."
 	},
 	"cloudWorkspace.pushError.secretFilesMore": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The history of {{folder}} holds files that look like secrets ({{files}} and {{count}} more), so Orchestrator does not upload it. Remove them from its history, or push it to GitHub yourself and add its repository from GitHub."
 	},
 	"cloudWorkspace.pushError.workflowsRefused": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "GitHub refused {{folder}} because it contains .github/workflows files and the Orchestrator GitHub App lacks the workflows permission. Remove them or grant the permission, then try again."
 	},
 	"search.machineNeedsUpdate": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "update AO there to search it"
 	},
 	"cloudRepos.problemReserved": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{name}} would check out into the folder {{folder}}, which Orchestrator uses itself."
 	},
 	"settings.cloudProject.orchestratorInstructions": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator instructions"
 	},
 	"settings.cloudProject.orchestratorInstructionsHint": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Added to the orchestrator's prompt."
 	},
 	"createProject.cloudSessionExpiredForConnect": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Your Orchestrator Cloud sign-in expired. Sign in again, then connect GitHub."
 	},
 	"createProject.connectRepositoryHint": {
-		"class": "product"
+		"class": "product",
+		"source": "Choose the GitHub repositories Orchestrator can work on"
 	},
 	"settings.project.orchestratorInstructions": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator instructions"
 	},
 	"settings.project.orchestratorInstructionsHint": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Standing rules added to the orchestrator's prompt when a session starts."
 	},
 	"mention.orchestrator": {
-		"class": "concept"
+		"class": "concept",
+		"source": "Orchestrator"
 	},
 	"settings.apiKeys.empty": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "No keys yet. A key lets a script, CI job or bot use Orchestrator Cloud as you."
 	},
 	"threads.signedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to see the comment threads you're in."
 	},
 	"move.step.project": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Connect {{repo}} to Orchestrator Cloud"
 	},
 	"move.githubConnectNeeded": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud isn't connected to GitHub yet. Connect GitHub so Orchestrator Cloud can reach {{repo}}. No new repository is created."
 	},
 	"move.githubAppNeeded": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator's GitHub App can't reach {{repo}} yet. Install the App on {{repo}}, then move the session. No new repository is created."
 	},
 	"move.githubAccessNeeded": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud can't reach this repository on GitHub. Install the Orchestrator GitHub App on it, then try again."
 	},
 	"move.conversationTooLarge": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Summary note: the conversation is over Orchestrator Cloud's upload limit"
 	},
 	"move.noCloudProject": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud has no project for this repository."
 	},
 	"move.signedOut": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud to move this session."
 	},
 	"move.cloudNeedsUpdate": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Needs a newer Orchestrator Cloud."
 	},
 	"move.cloudAgentUnsupported": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud does not run {{agent}}."
 	},
 	"move.completeFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The session runs in the cloud. This computer has not marked it as moved yet; Orchestrator keeps trying."
 	},
 	"move.cloudAgentNotConnected": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{agent}} isn't connected in Orchestrator Cloud. Connect it in Settings, then move."
 	},
 	"move.noDefaultBranch": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator can't tell the repository's default branch, so it can't create the Cloud project. Set the project's default branch in its settings, then move."
 	},
 	"move.finishGaveUp": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator stopped trying to archive a session that moved to the cloud. Archive it on this computer."
 	},
 	"move.agentStillRunning": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud could not confirm the agent had stopped: some of its processes were still running, so nothing was committed or pushed. Try again."
 	},
 	"cloudSuggest.settings.label.mac": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Suggest Orchestrator Cloud when this Mac is busy"
 	},
 	"cloudSuggest.settings.label.other": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Suggest Orchestrator Cloud when this computer is busy"
 	},
 	"moveHere.sandboxUnreachable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud can't reach this session's sandbox. Try again in a moment."
 	},
 	"moveHere.deleteFailed": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "{{title}} runs on this computer. Orchestrator Cloud did not delete its copy yet; Orchestrator keeps trying, and the Cloud copy's agent stays stopped."
 	},
 	"moveHere.finishGaveUp": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator stopped trying to delete a Cloud session that moved to this computer. Delete it in the cloud."
 	},
 	"moveHere.finishOtherAccount": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "A move to this computer is unfinished for another Orchestrator Cloud account. Sign in to that account to delete its Cloud copy."
 	},
 	"moveHere.exportRunning": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud is still stopping the agent and pushing {{branch}}. This can take a few minutes."
 	},
 	"move.warnInterface": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud can't run {{agent}} in Chat, so the session continues in its terminal there."
 	},
 	"move.sidecarTooLarge": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Subagent transcripts and saved tool output are over Orchestrator Cloud's upload limit, so they stay on this computer."
 	},
 	"moveHere.keptInUse": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "The Cloud session was used again after the move, so Orchestrator kept it. Archive it in the cloud if you don't need it."
 	},
 	"moveHere.finishKeptInUse": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator kept the Cloud copy of a session that moved to this computer, because it was used again after the move. Archive it in the cloud if you don't need it."
 	},
 	"moveHere.transcriptNotCaptured": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud could not save the session's latest conversation, so nothing moved here. The Cloud session is kept and its agent is running again."
 	},
 	"artifactComments.orchestratorUser": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator user"
 	},
 	"settings.passwords.dialogDescription": {
-		"class": "product"
+		"class": "product",
+		"source": "Orchestrator types it into the page itself. Agents only ever see ••••."
 	},
 	"nudges.settings.label": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Tips about Orchestrator Cloud and plans"
 	},
 	"move.signIn": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Sign in to Orchestrator Cloud"
 	},
 	"move.githubNeeded": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Connect GitHub so Orchestrator Cloud can work on {{repo}}."
 	},
 	"move.githubNeededAny": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Connect GitHub so Orchestrator Cloud can work on this repository."
 	},
 	"move.orgUnavailable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Orchestrator Cloud didn't answer. Try again in a moment."
 	},
 	"cloudError.unreachable": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "Couldn't reach AO Cloud. Check your connection, then retry."
 	},
 	"cloudError.forbidden": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "You don't have access to this in AO Cloud. Ask a workspace admin for access."
 	},
 	"cloudError.notFound": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud no longer has this. Refresh, then retry."
 	},
 	"cloudError.conflict": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "This changed in AO Cloud since you opened it. Reload it, then retry."
 	},
 	"cloudError.rateLimited": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud is busy. Wait a moment, then retry."
 	},
 	"cloudError.server": {
-		"class": "hidden"
+		"class": "hidden",
+		"source": "AO Cloud ran into a problem. Retry in a moment."
+	},
+	"sessionImport.settingsDescription": {
+		"class": "product",
+		"source": "Continue chats you had here with Claude Code, Codex, and other agents."
 	}
 }

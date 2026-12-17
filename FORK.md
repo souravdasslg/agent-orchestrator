@@ -47,14 +47,22 @@ When an alert lists a fix you need immediately:
 GitHub refuses pushes through the default `GITHUB_TOKEN` that touch `.github/workflows/*`, and upstream merges occasionally update workflows. To enable the automated sync workflows on this fork:
 
 1. Enable GitHub Actions and scheduled workflows on the fork (Settings → Actions → General).
-2. Allow GitHub Actions to create and approve pull requests (Settings → Actions → General → Workflow permissions).
-3. Create a **fine-grained personal access token** scoped to **Only select repositories** → this fork repository, with these exact repository permissions:
+2. Disable upstream release/deploy workflows that should not run on this fork (keep `fork-sync.yml`, `fork-stable-alert.yml`, `ci.yml`, `public-boundary.yml`, and `gitleaks.yml`):
+   - `gh workflow disable deploy-docs.yml` (otherwise every push to `main` deploys upstream docs to Pages)
+   - `gh workflow disable build-artifacts.yml host-packages.yml harness-release-feeds.yml release-latest-guard.yml contributor-project.yml`
+3. Protect `main` with branch protection (require pull requests and disallow direct pushes) so a compromised token can never push straight to `main`.
+4. Create a **fine-grained personal access token** scoped to **Only select repositories** → this fork repository, with these exact repository permissions:
    - **Contents**: Read and write (push `sync/<date>` branches and commits)
    - **Workflows**: Read and write (push upstream changes under `.github/workflows/*`)
    - **Pull requests**: Read and write (open and update the `upstream-sync` pull request)
    - **Issues**: Read and write (open conflict issues and stable-release alerts)
    - **Metadata**: Read-only (granted automatically)
-4. Save the token as the repository secret `FORK_SYNC_TOKEN`.
+5. Save the token as the repository secret `FORK_SYNC_TOKEN`. Note that fine-grained PATs expire (maximum 1 year, recommended 90 days): when expired, `fork-sync.yml`'s publish step fails with HTTP `401 Bad credentials` or `403 Resource not accessible by personal access token`; rotate the token and update the secret.
+
+### Building fork vs. upstream control
+
+- Every desktop `start`, `package`, and `make` command builds Builder HQ (`VITE_AO_SHELL=1`) by default.
+- To build or run upstream's unmodified control for comparison, pass `VITE_AO_SHELL=0` explicitly (`VITE_AO_SHELL=0 npm --prefix frontend run dev:web`).
 
 ### Updating your local dev app after a merge
 
@@ -65,4 +73,4 @@ GitHub refuses pushes through the default `GITHUB_TOKEN` that touch `.github/wor
 
 ## Licence
 
-Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `main`. The Orchestrator.inc name and logo belong to their owners; nothing this fork ships uses them as its own.
+Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `main`. The Orchestrator.inc name and logo belong to their owners; user-facing surfaces in this fork present the Builder HQ name while preserving upstream technical identifiers (bundle IDs, schemes, CLI binary `ao`, and existing Keychain item names) for compatibility.

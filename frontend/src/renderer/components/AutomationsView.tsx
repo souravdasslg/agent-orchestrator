@@ -35,6 +35,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CopyButton } from "./chat/CopyButton";
 import { fetchMobileStatus, mobileStatusQueryKey, tunnelUrl } from "./settings/ConnectMobileContent";
+import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { formatDuration } from "./SessionMemoryPanel";
 import { AgentModelField } from "./settings/ProjectAgentRoleControls";
 import { SettingsOptionMenu } from "./settings/SettingsOptionMenu";
@@ -1848,7 +1849,7 @@ function HookAddress({ hookKey, inForm = false }: { hookKey?: string; inForm?: b
 		return (
 			<span className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
 				{t("automations.hook.needsRemote")}
-				{inForm ? null : <Button type="button" size="sm" variant="quiet" onClick={() => useUiStore.getState().openGlobalSettings("mobile", { preserveProject: true })}>{t("automations.hook.turnOnRemote")}</Button>}
+				{inForm ? null : <Button type="button" size="sm" variant="quiet" onClick={() => useUiStore.getState().openGlobalSettings(forkHidesMobile() ? "general" : "mobile", { preserveProject: true })}>{t("automations.hook.turnOnRemote")}</Button>}
 			</span>
 		);
 	}

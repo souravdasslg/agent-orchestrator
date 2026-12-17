@@ -1,4 +1,5 @@
 import { useTelemetrySurface } from "../lib/ui-usage-telemetry";
+import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { apiErrorException } from "../lib/api-error-exception";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -601,7 +602,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 					<>
 						<NewChatProjectPicker projectId={projectId} hostId={hostId} disabled={frozen || report} onChange={(project) => void navigate({ to: "/new", search: { project, host: hostId }, replace: true })} />
 						{crewStart?.notice}
-						{hostId ? null : <MobileConnected />}
+						{hostId || forkHidesMobile() ? null : <MobileConnected />}
 					</>
 				}
 				onSend={crewStart?.send ?? send}
