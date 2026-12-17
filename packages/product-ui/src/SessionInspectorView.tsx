@@ -57,10 +57,11 @@ const INSPECTOR_TELEMETRY_NAMES: Record<InspectorPanel, string> = {
 	pullRequests: "pull_requests",
 	crew: "crew",
 	plan: "plan",
+	checks: "checks", // Fork addition (Shell)
 };
 
 /** The kinds of panel the inspector can show. */
-export type InspectorPanel = "summary" | "reviews" | "browser" | "device" | "sideChat" | "subagents" | "files" | "artifacts" | "canvas" | "task" | "computerUse" | "pr" | "pullRequests" | "crew" | "plan";
+export type InspectorPanel = "summary" | "reviews" | "browser" | "device" | "sideChat" | "subagents" | "files" | "artifacts" | "canvas" | "task" | "computerUse" | "pr" | "pullRequests" | "crew" | "plan" | "checks"; // Fork addition (Shell)
 /** A tab's id: a panel, or one pull request's own tab (`pr:<url>`), so several can be open at once. */
 export type InspectorView = InspectorPanel | `pr:${string}`;
 
@@ -238,6 +239,8 @@ export function SessionInspectorShellView({
 	computerUseView,
 	crewView,
 	planView,
+	checksView, // Fork addition (Shell)
+	customTopbar, // Fork addition (Shell)
 	sideChatView,
 	subagentsView,
 	filesView,
@@ -273,6 +276,8 @@ export function SessionInspectorShellView({
 	computerUseView?: ReactNode;
 	crewView?: ReactNode;
 	planView?: ReactNode;
+	checksView?: ReactNode; // Fork addition (Shell)
+	customTopbar?: ReactNode; // Fork addition (Shell)
 	sideChatView?: ReactNode;
 	subagentsView?: ReactNode;
 	filesView?: ReactNode;
@@ -354,6 +359,7 @@ export function SessionInspectorShellView({
 
 	return (
 		<aside className={inspectorShellClass} aria-label={ariaLabel} data-tab-dock-body="sidebar">
+			{customTopbar ?? ( // Fork addition (Shell)
 			<div
 				className={cn(
 					"session-inspector__topbar flex h-inspector-tabs shrink-0 items-center border-b border-border-strong",
@@ -580,6 +586,7 @@ export function SessionInspectorShellView({
 				) : null}
 				{isVisible && !modular ? headerActions : null}
 			</div>
+			)}
 
 			{isVisible && showToolbar ? (
 				<div
@@ -624,6 +631,7 @@ export function SessionInspectorShellView({
 				{activeView === "computerUse" ? computerUseView : null}
 				{activeView === "crew" ? crewView : null}
 				{activeView === "plan" ? planView : null}
+				{activeView === "checks" ? checksView : null}
 				{activeKind === "pr" ? prView : null}
 				{activeView === "pullRequests" ? pullRequestsView : null}
 			</div>
