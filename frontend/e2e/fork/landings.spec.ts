@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PlansFake } from "../../src/renderer/lib/plans/plans-fake";
 import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
 
@@ -1232,6 +1233,196 @@ test.describe("fork shell route landings", () => {
 		await bell.click();
 		await page.getByTestId("shell-notifications-needs-you").click();
 		await expect(page).toHaveURL(/#\/needs-you$/);
+	});
+
+	test("lands across Plans, Pull requests, Automations, Artifacts, and Usage with Esc return", async ({
+		page,
+	}) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		const plansFake = new PlansFake();
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.plans", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			expandProject: true,
+			workers: [],
+		});
+		await page.addInitScript(() => {
+			const fake = window.__aoFakeAgent as unknown as { snapshot: () => unknown[] };
+			if (!fake) return;
+			fake.snapshot = () => [
+				{
+					id: "ao-demo",
+					name: "ao-demo",
+					path: "/repos/ao-demo",
+					kind: "single_repo",
+					type: "main",
+					orchestratorAgent: "claude-code",
+					sessions: [
+						{
+							id: "ao-demo-pr",
+							workspaceId: "ao-demo",
+							workspaceName: "ao-demo",
+							title: "Tidy the settings page",
+							provider: "claude-code",
+							kind: "worker",
+							mode: "chat",
+							branch: "refactor/settings-copy",
+							status: "review_pending",
+							displayStatus: "Awaiting review",
+							kanbanColumn: "needs_review",
+							createdAt: "2026-12-17T09:00:00Z",
+							updatedAt: "2026-12-17T09:30:00Z",
+							prs: [
+								{
+									number: 207,
+									url: "https://github.com/org/ao-demo/pull/207",
+									state: "open",
+									ci: "passing",
+									review: "none",
+									mergeability: "mergeable",
+									reviewComments: false,
+									updatedAt: "2026-12-17T09:30:00Z",
+								},
+							],
+							artifacts: [],
+						},
+					],
+				},
+			];
+		});
+		await page.route("**/api/v1/plans**", async (route) => {
+			const url = new URL(route.request().url());
+			if (url.pathname === "/api/v1/plans") {
+				const plans = await plansFake.list({
+					projectId: url.searchParams.get("project") ?? undefined,
+					older: url.searchParams.get("older") === "1",
+					source: url.searchParams.get("source") === "ao" ? "ao" : "all",
+				});
+				return route.fulfill({ json: { plans } });
+			}
+			if (url.pathname.endsWith("/events")) return route.abort();
+			const planId = decodeURIComponent(url.pathname.split("/api/v1/plans/")[1] ?? "");
+			try {
+				return route.fulfill({ json: await plansFake.get(planId) });
+			} catch {
+				return route.fulfill({ status: 404, json: {} });
+			}
+		});
+		await page.route("**/api/v1/automations**", (route) => route.fulfill({ json: { automations: [] } }));
+		await page.route("**/api/v1/artifacts/kept**", (route) => route.fulfill({ json: { kept: [] } }));
+		await page.route("**/api/v1/agents/accounts**", (route) =>
+			route.fulfill({
+				json: {
+					accounts: [
+						{
+							id: "claude-sub",
+							provider: "claude",
+							kind: "subscription",
+							signedIn: true,
+							loggedIn: true,
+							default: true,
+							plan: "max",
+							limits: {
+								fetchedAt: "2026-12-17T09:50:00Z",
+								windows: [
+									{
+										id: "five_hour",
+										label: "Session",
+										usedPercent: 48,
+										resetsAt: "2026-12-17T12:10:00Z",
+										durationMinutes: 300,
+									},
+								],
+							},
+						},
+					],
+				},
+			}),
+		);
+		await page.route("**/api/v1/usage/report**", (route) =>
+			route.fulfill({
+				json: {
+					days: 1,
+					resolution: "hour",
+					timeZone: "UTC",
+					since: "2026-12-16T11:00:00Z",
+					until: "2026-12-17T11:00:00Z",
+					periods: ["2026-12-17T09:00"],
+					rows: [],
+					sessions: [],
+				},
+			}),
+		);
+		await page.route("**/api/v1/sessions/ao-demo-pr/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-pr",
+						sessionId: "ao-demo-pr",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+
+		// Board -> Plans -> Esc -> Board.
+		await page.getByTestId("shell-menu-plans").click();
+		await expect(page).toHaveURL(/#\/plans$/);
+		await expect(page.getByTestId("plans-page")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board -> Pull requests -> PR row -> session -> Esc -> Pull requests -> Esc -> Board.
+		await page.getByTestId("shell-menu-prs").click();
+		await expect(page).toHaveURL(/#\/pull-requests$/);
+		await page.getByTestId("pull-requests-view").getByRole("button", { name: "Tidy the settings page" }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-pr$/);
+		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 10_000 });
+		await page.getByTestId("shell-session-header").click();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/pull-requests$/);
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board -> Automations -> Esc -> Board.
+		await page.getByTestId("shell-menu-automations").click();
+		await expect(page).toHaveURL(/#\/automations$/);
+		await expect(page.getByTestId("automations-readout")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board -> Artifacts -> Esc -> Board.
+		await page.getByTestId("shell-menu-artifacts").click();
+		await expect(page).toHaveURL(/#\/artifacts$/);
+		await expect(page.getByTestId("artifacts-readout")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board -> footer Usage meter -> Usage -> Esc -> Board.
+		await page.getByTestId("shell-usage-meter").click();
+		await expect(page).toHaveURL(/#\/usage$/);
+		await expect(page.getByTestId("usage-readout")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {

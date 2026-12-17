@@ -831,3 +831,246 @@
 	outline: 1.5px solid var(--plans-sel-outline);
 	outline-offset: 2px;
 }
+
+/* Main header bar (Plans title, readout, project filter, Pop out) */
+.plans-main-header {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	height: 64px;
+	padding: 0 20px 0 28px;
+	border-bottom: 1px solid var(--plans-border);
+}
+
+.plans-main-title {
+	margin: 0;
+	font-size: var(--font-size-heading, 22px);
+	font-weight: 300;
+	line-height: 1;
+	letter-spacing: 0.2px;
+	color: var(--plans-text);
+}
+
+/* Bridge surface styling under html[data-bhq] */
+html[data-bhq] .plans-root {
+	position: relative;
+	--plans-bg: var(--bhq-bg-main);
+	--plans-surface: var(--bhq-field);
+	--plans-surface-note: var(--bhq-field);
+	--plans-surface-pill: var(--bhq-field);
+	--plans-surface-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--plans-surface-btn: var(--bhq-field);
+	--plans-surface-hover: var(--bhq-hover);
+	--plans-surface-popover: var(--bhq-panel-solid);
+	--plans-border: var(--bhq-line);
+	--plans-border-done: var(--bhq-line);
+	--plans-border-btn: var(--bhq-line);
+	--plans-text: var(--bhq-fg);
+	--plans-text-body: var(--bhq-fg2);
+	--plans-text-muted: var(--bhq-muted);
+	--plans-text-faint: var(--bhq-faint);
+	--plans-working: var(--bhq-accent);
+	--plans-working-text: var(--bhq-accent-text);
+	--plans-working-bg: color-mix(in srgb, var(--bhq-accent) 10%, var(--bhq-panel));
+	--plans-working-ring: var(--bhq-accent);
+	--plans-working-glow: color-mix(in srgb, var(--bhq-accent) 25%, transparent);
+	--plans-working-strip-bg: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--plans-working-strip-ring: var(--bhq-accent);
+	--plans-waiting: var(--bhq-warn-text);
+	--plans-waiting-bg: color-mix(in srgb, var(--bhq-warn) 10%, transparent);
+	--plans-waiting-ring: color-mix(in srgb, var(--bhq-warn) 42%, transparent);
+	--plans-accent: var(--bhq-accent-fill);
+	--plans-accent-fg: var(--bhq-accent-fg);
+	--plans-plus: var(--bhq-ok-text);
+	--plans-plus-bg: color-mix(in srgb, var(--bhq-ok) 14%, transparent);
+	--plans-done-bg: color-mix(in srgb, var(--bhq-ok) 12%, transparent);
+	--plans-done-check: var(--bhq-ok-text);
+	--plans-pending-ring: var(--faint-line);
+	--plans-mini-pending: var(--bhq-line);
+	--plans-mini-done: color-mix(in srgb, var(--bhq-ok) 60%, transparent);
+	--plans-strip-pending: var(--bhq-line);
+	--plans-connector: color-mix(in srgb, var(--bhq-ok) 50%, transparent);
+	--plans-connector-pending: var(--bhq-line);
+	--plans-sel-outline: var(--bhq-accent);
+}
+
+html[data-bhq] .plans-body {
+	position: relative;
+	z-index: 1;
+}
+
+html[data-bhq] .plans-list {
+	width: 296px;
+	padding: 6px 10px 12px;
+	background: color-mix(in srgb, var(--bhq-side) 55%, transparent);
+}
+
+html[data-bhq] .plans-group-head {
+	padding: 14px 10px 6px;
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+	font-weight: 500;
+	color: var(--bhq-faint);
+}
+
+html[data-bhq] .plans-item {
+	margin: 0;
+	width: 100%;
+	padding: 9px 10px 10px;
+	border-radius: 0;
+	cursor: default;
+}
+
+html[data-bhq] .plans-item[data-selected="true"] {
+	--bhq-cut: var(--bhq-cut-control);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	background: linear-gradient(
+		90deg,
+		color-mix(in srgb, var(--bhq-accent) 14%, transparent),
+		color-mix(in srgb, var(--bhq-accent) 3%, transparent)
+	);
+	box-shadow: inset 2px 0 0 var(--bhq-accent);
+}
+
+html[data-bhq] .plans-item[data-state="waiting"] .plans-item-meta {
+	color: var(--bhq-warn-text);
+}
+
+html[data-bhq] .plans-item[data-state="finished"] .plans-item-title {
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] .plans-item-ct {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-mini-seg {
+	height: 2px;
+	border-radius: 0;
+}
+
+html[data-bhq] .plans-mini-seg[data-status="in_progress"] {
+	box-shadow: 0 0 6px var(--bhq-accent);
+}
+
+html[data-bhq] .plans-canvas-t1 {
+	font-size: var(--font-size-heading);
+	font-weight: 300;
+	letter-spacing: 0.2px;
+}
+
+html[data-bhq] .plans-canvas-t2 {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-src-pill {
+	border-radius: 0;
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-strip-seg {
+	border-radius: 0;
+}
+
+html[data-bhq] .plans-strip-seg[data-status="completed"] {
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-ok) 30%, transparent);
+}
+
+html[data-bhq] .plans-strip-label,
+html[data-bhq] .plans-axis {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-node {
+	--bhq-cut: var(--bhq-cut-bubble);
+	border-radius: 0;
+	min-height: 54px;
+	cursor: default;
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+}
+
+html[data-bhq] .plans-node[data-status="in_progress"] {
+	box-shadow:
+		inset 0 0 0 1px var(--bhq-accent),
+		0 0 18px color-mix(in srgb, var(--bhq-accent) 25%, transparent);
+}
+
+html[data-bhq] .plans-node[data-status="in_progress"] .plans-node-sub {
+	color: var(--bhq-accent-text);
+}
+
+html[data-bhq] .plans-node[data-standby="true"] .plans-node-tx {
+	color: var(--bhq-muted);
+}
+
+html[data-bhq] .plans-node[data-selected="true"] {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 1px var(--bhq-accent),
+		0 0 14px color-mix(in srgb, var(--bhq-accent) 28%, transparent);
+}
+
+html[data-bhq] .plans-node-no,
+html[data-bhq] .plans-node-tm,
+html[data-bhq] .plans-conn-label {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-detail {
+	width: 300px;
+	padding: 22px 20px;
+	background: color-mix(in srgb, var(--bhq-side) 55%, transparent);
+}
+
+html[data-bhq] .plans-detail-cap {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption);
+}
+
+html[data-bhq] .plans-detail-ti {
+	font-size: var(--font-size-subtitle);
+}
+
+html[data-bhq] .plans-note {
+	--bhq-cut: var(--bhq-cut-control);
+	border-radius: 0;
+	box-shadow: inset 0 0 0 1px var(--bhq-line);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+html[data-bhq] .plans-show-older {
+	cursor: default;
+	border-radius: 0;
+}
+

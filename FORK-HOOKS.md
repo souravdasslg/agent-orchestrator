@@ -69,7 +69,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
-| `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
+| `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile and export form/details/schedule helpers for Bridge Automations page | +6/-5 |
 | `frontend/src/renderer/components/CenterPane.tsx` | Swap in fork `SessionCrumb` in leading topbar slot when shell is enabled | +3/-1 |
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command and wire fork Command bar model, groups, Bridge row presentation, routes, and ⌘↵ Show all results under shell flag | +98/-35 |
 | `frontend/src/renderer/components/ConfirmDialog.tsx` | Tag ConfirmDialog surface with `data-bhq-confirm` tone when shell is enabled | +2/-0 |
@@ -144,11 +144,15 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +172/-0 |
+| `frontend/src/renderer/routes/_shell.artifacts.tsx` | Delegate Artifacts route to Bridge `ShellArtifactsPage` when shell is enabled | +7/-1 |
+| `frontend/src/renderer/routes/_shell.automations.tsx` | Delegate Automations route to Bridge `ShellAutomationsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
+| `frontend/src/renderer/routes/_shell.pull-requests.tsx` | Delegate Pull requests route to Bridge `ShellPullRequestsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, mount `ShellStrip`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +19/-6 |
+| `frontend/src/renderer/routes/_shell.usage.tsx` | Delegate Usage route to Bridge `ShellUsagePage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `crew` project settings section, `crew`/`plan`/`checks` inspector view union members, `windowMaterial` state, and route `openArchive` to `/archive` when shell is enabled | +32/-5 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |

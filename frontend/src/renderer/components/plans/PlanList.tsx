@@ -33,7 +33,8 @@ function PlanListRow({
 			return `${sourceLabel(plan.source, plan.harness, t)} · ${t("plans.list.couldNotRead")}`;
 		}
 		if (plan.state === "waiting") {
-			return plan.source === "crew" ? t("plans.list.waitingForYes") : t("plans.list.sessionWaiting");
+			const waitingText = plan.source === "crew" ? t("plans.list.waitingForYes") : t("plans.list.sessionWaiting");
+			return plan.projectName ? `${plan.projectName} · ${waitingText}` : waitingText;
 		}
 		if (plan.source === "claude_plan") return t("plans.list.planFile");
 		if (plan.source === "claude_tasks") return t("plans.list.taskList");
@@ -61,6 +62,7 @@ function PlanListRow({
 			className="plans-item"
 			data-testid={`plan-row-${plan.id}`}
 			data-selected={selected ? "true" : undefined}
+			data-state={plan.state}
 			aria-current={selected ? "true" : undefined}
 			onClick={onSelect}
 		>
@@ -110,7 +112,7 @@ export function PlanList({ plans, selectedId, onSelect, showOlder, onToggleOlder
 			) : null}
 
 			{sections.map((sec) => (
-				<section key={sec.key}>
+				<section key={sec.key} data-testid={`plans-group-${sec.key}`}>
 					<div className="plans-group-head">
 						<span>{sec.label}</span>
 						<i className="plans-group-count">{sec.items.length}</i>

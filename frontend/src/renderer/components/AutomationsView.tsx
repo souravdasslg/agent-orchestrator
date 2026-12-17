@@ -125,7 +125,7 @@ const FORM_CAPTION_CLASS = "text-xs font-medium text-muted-foreground";
 const TEMPLATE_ICONS = { daily_pr_review_v1: GitPullRequest, daily_issue_triage_v1: ListChecks, weekly_release_notes_v1: FileText };
 
 /** "Yesterday, 9:15 AM" to "Tomorrow, …", then "Mon, 9:00 AM" within the coming week, "Fri, Nov 13, 9:15 AM" otherwise, and the year when it isn't this one. */
-function displayRelativeTime(date: Date, t: TFunction, locale?: string) {
+export function displayRelativeTime(date: Date, t: TFunction, locale?: string) { // Fork addition (Shell)
 	const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86_400_000);
 	if (Math.abs(days) <= 1) {
 		const day = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
@@ -180,7 +180,7 @@ function sortAutomations(items: ListedAutomation[], order: SortOrder) {
 }
 
 /** "Weekdays at 9:00 AM": a rule's cadence and clock time as a person reads it. */
-function useScheduleLabel() {
+export function useScheduleLabel() { // Fork addition (Shell)
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage;
 	return (rrule: string) => {
@@ -740,7 +740,7 @@ function RunNowButton({ name, running, pending, onRun }: { name: string; running
 }
 
 /** The selected automation beside the list: its actions, schedule, runs and prompt. */
-function AutomationDetails({ item, projectName, busy, runNowPending, onClose, onEdit, onDelete, onToggle, onRunNow }: { item: Automation; projectName: string; busy: boolean; runNowPending: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void; onToggle: (enabled: boolean) => Promise<void>; onRunNow: () => void }) {
+export function AutomationDetails({ item, projectName, busy, runNowPending, onClose, onEdit, onDelete, onToggle, onRunNow }: { item: Automation; projectName: string; busy: boolean; runNowPending: boolean; onClose: () => void; onEdit: () => void; onDelete: () => void; onToggle: (enabled: boolean) => Promise<void>; onRunNow: () => void }) { // Fork addition (Shell)
 	const runs = useAutomationRuns(item.id);
 	const navigate = useNavigate();
 	const { t, i18n } = useTranslation();
@@ -1125,7 +1125,7 @@ const AUTOMATION_FIELD_IDS: Record<AutomationField, string> = {
 	monthDay: "automation-month-day",
 };
 
-function AutomationFormDialog({
+export function AutomationFormDialog({ // Fork addition (Shell)
 	open,
 	initialTemplateId = "custom",
 	automation,

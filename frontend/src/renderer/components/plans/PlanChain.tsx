@@ -55,6 +55,7 @@ export const PlanChain = memo(function PlanChain({
 							data-testid={`plan-step-${step.index}`}
 							data-status={step.status}
 							data-selected={isSelected ? "true" : undefined}
+							data-standby={step.standbyNote ? "true" : undefined}
 							onClick={() => onSelectStep?.(step)}
 						>
 							{!compact ? <span className="plans-node-no">{step.index}</span> : null}
