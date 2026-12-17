@@ -1,11 +1,6 @@
-// Fork addition (Shell). Header row above the sharp-list sidebar:
-// - Sidebar open: logo first in the corner (after traffic lights on desktop
-//   macOS; lined up with the menu icons in browser preview and on Linux), and
-//   the sidebar toggle pinned 8px inside the sidebar's right edge.
-// - Sidebar collapsed: unchanged toggle + history arrows cluster beside the
-//   traffic lights (or top-left in browser preview / on Linux).
-// Keeps [data-sidebar-brand], [data-brand-label], window drag regions,
-// fullscreen/zoom behaviour, and logo-then-toggle keyboard order.
+// Fork addition (Shell). Titlebar navigation for the redesigned sidebar:
+// keeps Back and Forward always shown and active (sidebar open or collapsed)
+// across macOS desktop, fullscreen, preview, and Linux.
 
 import { useCanGoBack, useRouter } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, PanelLeft } from "@/components/app-icons";
@@ -23,6 +18,8 @@ import { BrandWordmark } from "./BrandMark";
 
 const SIDEBAR_TOGGLE_RIGHT_INSET = 8;
 const TOGGLE_BUTTON_FALLBACK_WIDTH = 28;
+const HISTORY_CLUSTER_FALLBACK_WIDTH = 58;
+const HISTORY_TOGGLE_GAP = 2;
 const BRAND_TOGGLE_GAP = 6;
 
 export interface ShellTitlebarProps {
@@ -34,8 +31,7 @@ export interface ShellTitlebarProps {
 
 /**
  * True only when native macOS traffic lights are present: Electron's preload
- * sets data-ao-platform="darwin" on real macOS desktop builds (and canvas-check
- * pages can mark the same attribute). Browser previews leave it unset.
+ * sets data-ao-platform="darwin" on real macOS desktop builds.
  */
 export function hasMacTrafficLights(): boolean {
 	if (!isMacPlatform()) return false;
@@ -44,7 +40,6 @@ export function hasMacTrafficLights(): boolean {
 
 export function ShellTitlebar({
 	onBack,
-	historyLocked = false,
 	isFullScreen = false,
 	zoomFactor = 1,
 }: ShellTitlebarProps) {
@@ -55,7 +50,6 @@ export function ShellTitlebar({
 	const canGoBack = useCanGoBack();
 	const canGoForward = useCanGoForward();
 	const showBrand = isSidebarOpen;
-	const arrowsVisible = !showBrand;
 
 	const brandNudged = useRef(false);
 	useEffect(() => {
@@ -76,8 +70,6 @@ export function ShellTitlebar({
 
 	const isMac = isMacPlatform();
 	const isLinux = isLinuxPlatform();
-	// Electron's preload sets data-ao-platform on DOMContentLoaded; re-read if it
-	// lands right after initial mount.
 	const [, setPlatformTick] = useState(0);
 	useEffect(() => {
 		if (!isMac || typeof document === "undefined" || document.readyState !== "loading") return;
@@ -86,13 +78,11 @@ export function ShellTitlebar({
 		return () => document.removeEventListener("DOMContentLoaded", onReady);
 	}, [isMac]);
 	const hasTrafficLights = hasMacTrafficLights();
-	// Desktop macOS windowed with sidebar open puts the logo + toggle row
-	// directly below the traffic-light band so the logo aligns with the menu
-	// icons in the left corner without colliding with native traffic lights.
 	const belowTrafficLights = hasTrafficLights && !isFullScreen && isSidebarOpen;
 
 	const navRef = useRef<HTMLElement>(null);
 	const brandRef = useRef<HTMLSpanElement>(null);
+	const historyRef = useRef<HTMLDivElement>(null);
 	const toggleRef = useRef<HTMLDivElement>(null);
 	const [navWidth, setNavWidth] = useState<number | undefined>(undefined);
 	const [brandMaxWidth, setBrandMaxWidth] = useState<number | undefined>(undefined);
@@ -118,7 +108,10 @@ export function ShellTitlebar({
 			if (!brand) return;
 			const brandLeft = brand.getBoundingClientRect().left;
 			const toggleWidth = toggleRef.current?.offsetWidth || TOGGLE_BUTTON_FALLBACK_WIDTH;
-			const available = sidebarWidth - brandLeft - SIDEBAR_TOGGLE_RIGHT_INSET - toggleWidth - BRAND_TOGGLE_GAP;
+			const trailingWidth = belowTrafficLights
+				? toggleWidth
+				: (historyRef.current?.offsetWidth || HISTORY_CLUSTER_FALLBACK_WIDTH) + toggleWidth + HISTORY_TOGGLE_GAP;
+			const available = sidebarWidth - brandLeft - SIDEBAR_TOGGLE_RIGHT_INSET - trailingWidth - BRAND_TOGGLE_GAP;
 			setBrandMaxWidth(Math.max(24, Math.floor(available)));
 		};
 
@@ -135,7 +128,7 @@ export function ShellTitlebar({
 			observer.disconnect();
 			window.removeEventListener("resize", measure);
 		};
-	}, [hasTrafficLights, isFullScreen, isLinux, isMac, showBrand, zoomFactor]);
+	}, [belowTrafficLights, hasTrafficLights, isFullScreen, isLinux, isMac, showBrand, zoomFactor]);
 
 	if (!isMac && !isLinux) return null;
 
@@ -183,7 +176,13 @@ export function ShellTitlebar({
 
 	const toggleSlot = (
 		<div
-			className={isSidebarOpen ? "pointer-events-auto ml-auto shrink-0" : "pointer-events-auto shrink-0"}
+			className={
+				isSidebarOpen
+					? belowTrafficLights
+						? "pointer-events-auto ml-auto shrink-0"
+						: "pointer-events-auto ml-0.5 shrink-0"
+					: "pointer-events-auto shrink-0"
+			}
 			data-slot="titlebar-toggle"
 			ref={toggleRef}
 		>
@@ -198,33 +197,45 @@ export function ShellTitlebar({
 		</div>
 	);
 
-	const historySlot = (
+	const historyButtons = (
+		<>
+			<ShellTitlebarButton
+				disabled={!onBack && !canGoBack}
+				label={t("titlebar.goBack")}
+				noDragStyle={noDragStyle}
+				onClick={onBack ?? (() => router.history.back())}
+				shortcut="history-back"
+			>
+				<ArrowLeft className="size-icon-lg" aria-hidden="true" />
+			</ShellTitlebarButton>
+			<ShellTitlebarButton
+				disabled={!canGoForward}
+				label={t("titlebar.goForward")}
+				noDragStyle={noDragStyle}
+				onClick={() => router.history.forward()}
+				shortcut="history-forward"
+			>
+				<ArrowRight className="size-icon-lg" aria-hidden="true" />
+			</ShellTitlebarButton>
+		</>
+	);
+
+	const historySlot = isSidebarOpen ? (
 		<div
-			aria-hidden={arrowsVisible ? undefined : true}
-			className={arrowsVisible ? "pointer-events-auto overflow-hidden" : "pointer-events-none overflow-hidden"}
+			className={
+				belowTrafficLights
+					? "pointer-events-auto fixed top-0 left-titlebar-cluster-left z-titlebar flex h-traffic-light-clearance items-center gap-1"
+					: "pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5"
+			}
 			data-slot="titlebar-history"
-			inert={!arrowsVisible}
-			style={{ width: arrowsVisible ? "auto" : "0px", opacity: arrowsVisible ? 1 : 0 }}
+			ref={historyRef}
 		>
+			{historyButtons}
+		</div>
+	) : (
+		<div className="pointer-events-auto overflow-hidden" data-slot="titlebar-history" ref={historyRef}>
 			<div className={isMac && !hasTrafficLights ? "flex items-center gap-1 pl-[20px]" : "flex items-center gap-1"}>
-				<ShellTitlebarButton
-					disabled={!onBack && (historyLocked || !canGoBack)}
-					label={t("titlebar.goBack")}
-					noDragStyle={noDragStyle}
-					onClick={onBack ?? (() => router.history.back())}
-					shortcut="history-back"
-				>
-					<ArrowLeft className="size-icon-lg" aria-hidden="true" />
-				</ShellTitlebarButton>
-				<ShellTitlebarButton
-					disabled={historyLocked || !canGoForward}
-					label={t("titlebar.goForward")}
-					noDragStyle={noDragStyle}
-					onClick={() => router.history.forward()}
-					shortcut="history-forward"
-				>
-					<ArrowRight className="size-icon-lg" aria-hidden="true" />
-				</ShellTitlebarButton>
+				{historyButtons}
 			</div>
 		</div>
 	);
@@ -241,8 +252,8 @@ export function ShellTitlebar({
 			{isSidebarOpen ? (
 				<>
 					{brandSlot}
-					{toggleSlot}
 					{historySlot}
+					{toggleSlot}
 				</>
 			) : (
 				<>

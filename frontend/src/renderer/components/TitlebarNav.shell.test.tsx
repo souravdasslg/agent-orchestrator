@@ -1,9 +1,9 @@
 // Fork addition (Shell). Verifies shell titlebar header layout: logo first in
-// the corner (no macOS traffic-light reserve in browser preview or on Linux),
-// sidebar toggle pinned to the right end of the sidebar when open, unchanged
-// collapsed layout, and untouched upstream order when the shell is off.
+// the corner, Back and Forward always visible and active (sidebar open or
+// collapsed), sidebar toggle pinned at the right end, and untouched upstream
+// order when the shell is off.
 
-import { render as rtlRender, screen } from "@testing-library/react";
+import { act, fireEvent, render as rtlRender, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "../stores/ui-store";
@@ -13,20 +13,34 @@ function render(ui: ReactElement) {
 	return rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 }
 
-const { history, mockShellEnabled, mockIsMac, mockIsLinux } = vi.hoisted(() => ({
-	history: {
+const { history, mockCanGoBack, mockShellEnabled, mockIsMac, mockIsLinux, emitHistory } = vi.hoisted(() => {
+	let listener: ((args: { location: { state: { __TSR_index: number } }; action: { type: string } }) => void) | null = null;
+	const history = {
 		back: vi.fn(),
 		forward: vi.fn(),
 		location: { state: { __TSR_index: 0 } },
-		subscribe: vi.fn(() => () => undefined),
-	},
-	mockShellEnabled: vi.fn(() => true),
-	mockIsMac: vi.fn(() => true),
-	mockIsLinux: vi.fn(() => false),
-}));
+		subscribe: vi.fn((cb: (args: { location: { state: { __TSR_index: number } }; action: { type: string } }) => void) => {
+			listener = cb;
+			return () => {
+				if (listener === cb) listener = null;
+			};
+		}),
+	};
+	return {
+		history,
+		mockCanGoBack: vi.fn(() => false),
+		mockShellEnabled: vi.fn(() => true),
+		mockIsMac: vi.fn(() => true),
+		mockIsLinux: vi.fn(() => false),
+		emitHistory: (index: number, type = "BACK") => {
+			history.location.state.__TSR_index = index;
+			listener?.({ location: { state: { __TSR_index: index } }, action: { type } });
+		},
+	};
+});
 
 vi.mock("@tanstack/react-router", () => ({
-	useCanGoBack: () => false,
+	useCanGoBack: () => mockCanGoBack(),
 	useNavigate: () => vi.fn(),
 	useRouter: () => ({ history, navigate: vi.fn() }),
 }));
@@ -50,6 +64,10 @@ function tabbableButtons(container: HTMLElement): HTMLButtonElement[] {
 
 describe("TitlebarNav with shell enabled", () => {
 	beforeEach(() => {
+		history.back.mockReset();
+		history.forward.mockReset();
+		history.location.state.__TSR_index = 0;
+		mockCanGoBack.mockReturnValue(false);
 		mockShellEnabled.mockReturnValue(true);
 		mockIsMac.mockReturnValue(true);
 		mockIsLinux.mockReturnValue(false);
@@ -62,29 +80,48 @@ describe("TitlebarNav with shell enabled", () => {
 		useUiStore.setState({ isSidebarOpen: true });
 	});
 
-	it("puts the logo before the toggle in DOM and tab order, with toggle in the end slot when sidebar is open", () => {
+	it("shows brand, always-visible history arrows, and toggle in DOM and tab order when sidebar is open", () => {
+		mockCanGoBack.mockReturnValue(true);
 		const { container } = render(<TitlebarNav />);
+		act(() => {
+			emitHistory(2, "PUSH");
+			emitHistory(1, "BACK");
+		});
+
 		const nav = screen.getByRole("navigation", { name: "Window navigation" });
 		const brandSlot = container.querySelector<HTMLElement>('[data-slot="titlebar-brand"]');
+		const historySlot = container.querySelector<HTMLElement>('[data-slot="titlebar-history"]');
 		const toggleSlot = container.querySelector<HTMLElement>('[data-slot="titlebar-toggle"]');
 		const brandButton = screen.getByRole("button", { name: "Go to home" });
+		const backButton = screen.getByRole("button", { name: "Go back" });
+		const forwardButton = screen.getByRole("button", { name: "Go forward" });
 		const toggleButton = screen.getByRole("button", { name: "Collapse sidebar" });
 
 		expect(brandSlot).not.toBeNull();
+		expect(historySlot).not.toBeNull();
 		expect(toggleSlot).not.toBeNull();
 		expect(nav).toHaveAttribute("data-shell-titlebar", "open");
-		expect(brandSlot!.compareDocumentPosition(toggleSlot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(historySlot?.hasAttribute("aria-hidden")).toBe(false);
+		expect(historySlot?.hasAttribute("inert")).toBe(false);
+		expect(brandSlot!.compareDocumentPosition(historySlot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(historySlot!.compareDocumentPosition(toggleSlot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(toggleSlot).toContainElement(toggleButton);
-		expect(toggleSlot).toHaveClass("ml-auto");
+
+		expect(backButton).toBeEnabled();
+		expect(forwardButton).toBeEnabled();
+		fireEvent.click(backButton);
+		fireEvent.click(forwardButton);
+		expect(history.back).toHaveBeenCalledOnce();
+		expect(history.forward).toHaveBeenCalledOnce();
 
 		const tabbables = tabbableButtons(nav);
-		expect(tabbables).toEqual([brandButton, toggleButton]);
+		expect(tabbables).toEqual([brandButton, backButton, forwardButton, toggleButton]);
 		expect(container.querySelector("[data-sidebar-brand]")).not.toBeNull();
 		expect(container.querySelector("[data-brand-label]")).not.toBeNull();
 	});
 
-	it("places the open header in the top-left corner in preview and below traffic lights on desktop macOS", () => {
-		const { rerender } = render(<TitlebarNav />);
+	it("places the open header in the top-left corner in preview and puts arrows beside traffic lights on desktop macOS", () => {
+		const { container, rerender } = render(<TitlebarNav />);
 		const nav = screen.getByRole("navigation", { name: "Window navigation" });
 		expect(nav).not.toHaveClass("left-titlebar-cluster-left");
 		expect(nav).toHaveClass("left-[19px]", "top-0", "h-traffic-light-clearance");
@@ -97,6 +134,9 @@ describe("TitlebarNav with shell enabled", () => {
 		);
 		expect(nav).toHaveClass("left-[21px]", "top-traffic-light-clearance", "h-toolbar");
 		expect(nav).not.toHaveClass("left-titlebar-cluster-left");
+		const historySlot = container.querySelector<HTMLElement>('[data-slot="titlebar-history"]');
+		expect(historySlot).toHaveClass("fixed", "top-0", "left-titlebar-cluster-left", "h-traffic-light-clearance");
+		expect(historySlot?.hasAttribute("aria-hidden")).toBe(false);
 
 		rerender(
 			<TooltipProvider>
@@ -104,15 +144,21 @@ describe("TitlebarNav with shell enabled", () => {
 			</TooltipProvider>,
 		);
 		expect(nav).toHaveClass("left-[21px]", "top-0", "h-toolbar");
+		const fullscreenHistorySlot = container.querySelector<HTMLElement>('[data-slot="titlebar-history"]');
+		expect(fullscreenHistorySlot).not.toHaveClass("fixed");
+		expect(fullscreenHistorySlot?.hasAttribute("aria-hidden")).toBe(false);
 	});
 
-	it("uses the sidebar left inset without traffic-light reserve on Linux", () => {
+	it("shows active history arrows on Linux without traffic-light reserve", () => {
 		mockIsMac.mockReturnValue(false);
 		mockIsLinux.mockReturnValue(true);
+		mockCanGoBack.mockReturnValue(true);
 		render(<TitlebarNav />);
 		const nav = screen.getByRole("navigation", { name: "Window navigation" });
 		expect(nav).not.toHaveClass("left-titlebar-cluster-left");
 		expect(nav).toHaveClass("top-0.75", "h-toolbar");
+		expect(screen.getByRole("button", { name: "Go back" })).toBeEnabled();
+		expect(screen.getByRole("button", { name: "Go forward" })).toBeInTheDocument();
 	});
 
 	it("keeps the collapsed layout unchanged (toggle then history arrows)", () => {
@@ -137,9 +183,11 @@ describe("TitlebarNav with shell enabled", () => {
 		const nav = screen.getByRole("navigation", { name: "Window navigation" });
 		const toggleButton = screen.getByRole("button", { name: "Collapse sidebar" });
 		const brandSlot = container.querySelector<HTMLElement>('[data-slot="titlebar-brand"]');
+		const historySlot = container.querySelector<HTMLElement>('[data-slot="titlebar-history"]');
 
 		expect(nav).not.toHaveAttribute("data-shell-titlebar");
 		expect(nav).toHaveClass("left-titlebar-cluster-left");
+		expect(historySlot?.hasAttribute("aria-hidden")).toBe(true);
 		expect(toggleButton.compareDocumentPosition(brandSlot!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 });
