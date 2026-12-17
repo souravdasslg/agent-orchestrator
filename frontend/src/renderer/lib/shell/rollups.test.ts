@@ -63,14 +63,15 @@ describe("shell rollups", () => {
 		expect(visibleProjectSessions(ws).map((s) => s.id)).toEqual(["worker-1"]);
 	});
 
-	it("computes per-project needsYou (input + attention + waiting crew job) and working counts", () => {
+	it("computes per-project needsYou (unified rule) and working counts", () => {
 		const ws = makeWorkspace({
 			id: "a",
 			name: "ao-demo",
 			sessions: [
 				makeSession({ id: "s-input", status: "needs_input", displayStatus: "Needs input" }),
-				makeSession({ id: "s-ci", status: "ci_failed", displayStatus: "CI failing" }),
-				makeSession({ id: "s-review", kanbanColumn: "needs_review", displayStatus: "Review requested" }),
+				makeSession({ id: "s-ci-off", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false }),
+				makeSession({ id: "s-ci-on", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: true }),
+				makeSession({ id: "s-review", kanbanColumn: "needs_review", displayStatus: "Awaiting review" }),
 				makeSession({ id: "s-work", activity: { state: "active" } as WorkspaceSession["activity"] }),
 				makeSession({ id: "s-idle" }),
 			],
@@ -80,17 +81,17 @@ describe("shell rollups", () => {
 			makeCrewJob({ id: "j-done", projectId: "a", phase: "done" }),
 		];
 
-		expect(projectCounts(ws, jobs)).toEqual({ needsYou: 3, working: 1 });
+		expect(projectCounts(ws, jobs)).toEqual({ needsYou: 4, working: 1 });
 	});
 
-	it("orders Needs you as crew plans -> input -> attention -> review (newest first within each group) and excludes review from sidebar count", () => {
+	it("orders Needs you as crew plans -> input -> attention -> review (newest first within each group) and includes review in sidebar count", () => {
 		const ws = makeWorkspace({
 			id: "a",
 			name: "ao-demo",
 			sessions: [
 				makeSession({ id: "rev-1", title: "PR review", kanbanColumn: "needs_review", displayStatus: "In review", updatedAt: "2026-12-09T10:09:00Z" }),
 				makeSession({ id: "att-old", title: "Merge conflicts", displayStatus: "Merge conflicts", updatedAt: "2026-12-09T10:01:00Z" }),
-				makeSession({ id: "att-new", title: "CI failing", displayStatus: "CI failing", updatedAt: "2026-12-09T10:05:00Z" }),
+				makeSession({ id: "att-new", title: "CI failing", displayStatus: "CI failing", autoInjectCI: false, updatedAt: "2026-12-09T10:05:00Z" }),
 				makeSession({ id: "inp-old", title: "Old question", status: "needs_input", updatedAt: "2026-12-09T10:02:00Z" }),
 				makeSession({ id: "inp-new", title: "New question", status: "needs_input", updatedAt: "2026-12-09T10:06:00Z" }),
 			],
@@ -115,7 +116,7 @@ describe("shell rollups", () => {
 		expect(items[4].action).toBe("open");
 		expect(items[4].reasonKey).toBe("ciFailing");
 		expect(items[5].reasonKey).toBe("mergeConflicts");
-		expect(sidebarNeedsYouCount(items)).toBe(6);
+		expect(sidebarNeedsYouCount(items)).toBe(7);
 	});
 
 	it("builds Running list with active crew jobs and working sessions, deduplicating crew seat sessions", () => {
