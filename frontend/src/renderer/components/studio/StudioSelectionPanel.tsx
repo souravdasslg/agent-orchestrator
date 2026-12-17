@@ -16,7 +16,9 @@ import {
 } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { mentionText } from "../../lib/cloud-mentions";
+import { crewMemberMessages } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import { SessionChatSurface } from "../chat/SessionChatSurface";
@@ -35,6 +37,7 @@ export interface StudioSelectionPanelProps {
 	job?: CrewJob;
 	seat?: CrewSeat;
 	mode: "main" | "window";
+	shellOn?: boolean;
 	overlay?: boolean;
 	onClose: () => void;
 	onMessageMember: (member: CrewMember) => void;
@@ -50,6 +53,7 @@ export function StudioSelectionPanel({
 	job,
 	seat,
 	mode,
+	shellOn = shellEnabled(),
 	overlay = false,
 	onClose,
 	onMessageMember,
@@ -62,7 +66,7 @@ export function StudioSelectionPanel({
 	const [inspectorView, setInspectorView] = useState<InspectorView>("summary");
 	const [filesSplit, setFilesSplit] = useState(false);
 	const [replyDraft, setReplyDraft] = useState("");
-	const cmdLabels = useMemberCommandLabels();
+	const cmdLabels = useMemberCommandLabels(shellOn);
 
 	const seatSession = useSeatSession(seat, projectId);
 	const workspaces = useWorkspaceQuery().data ?? [];
@@ -147,7 +151,7 @@ export function StudioSelectionPanel({
 
 	const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 	const memberMessages = useMemo(
-		() => roomMessages.filter((m) => (m.author.kind === "member" && m.author.memberId === member.id) || m.mentions.includes(member.id)),
+		() => crewMemberMessages(roomMessages, member.id),
 		[roomMessages, member.id],
 	);
 
@@ -157,17 +161,17 @@ export function StudioSelectionPanel({
 			data-testid="studio-member-panel"
 			data-studio-selected-member={member.id}
 			className={cn(
-				"flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))] [contain:layout_paint_style]",
+				"studio-panel relative flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))] [contain:layout_paint_style]",
 				overlay && "absolute bottom-0 right-0 top-0 z-20 shadow-2xl",
 			)}
 		>
-			<div className="flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
+			<div className="studio-panel-head flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
 				<CrewFace member={member} size="md" />
 				<div className="min-w-0 flex-1">
-					<div className="truncate text-subtitle font-semibold text-foreground">{member.name}</div>
-					<div className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
-						{holdsPen ? <ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" /> : null}
-						<span className={cn(holdsPen && "text-[var(--shell-row-text)]")}>{statusText}</span>
+					<div className="studio-panel-title truncate text-subtitle font-semibold text-foreground">{member.name}</div>
+					<div className="studio-panel-sub mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
+						{holdsPen ? <ShellIcons.Pencil size={12} className="studio-pen-icon shrink-0 text-[var(--color-status-working)]" /> : null}
+						<span className={cn(holdsPen && "studio-editing-text text-[var(--shell-row-text)]")}>{statusText}</span>
 						{job ? <span className="truncate">{`· ${job.title}`}</span> : null}
 						{age ? <span className="shell-tabular shrink-0">{`· ${age}`}</span> : null}
 					</div>
@@ -184,12 +188,19 @@ export function StudioSelectionPanel({
 
 			<StudioCommandCard items={commands} />
 
-			<div role="tablist" aria-label={t("studio.panel.tabsAria", "Member views")} className="flex gap-1 border-b border-border px-3 pt-2">
+			{holdsPen && nextWriter ? (
+				<div className="studio-next-writer flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted-foreground" data-testid="studio-next-writer">
+					<CrewFace member={nextWriter} size="xs" />
+					<span>{t("studio.job.nextWriter", { name: nextWriter.name, defaultValue: "{{name}} next" })}</span>
+				</div>
+			) : null}
+
+			<div role="tablist" aria-label={t("studio.panel.tabsAria", "Member views")} className="studio-panel-tabs flex gap-1 border-b border-border px-3 pt-2">
 				{(
 					[
 						["chat", t("studio.panel.chatTab", "Chat"), <ShellIcons.MessageSquare key="ic" size={13} />],
 						["code", t("studio.panel.codeTab", "Code"), <ShellIcons.Code key="ic" size={13} />],
-						["room", t("studio.panel.roomTab", "Room"), <ShellIcons.MessagesSquare key="ic" size={13} />],
+						["room", shellOn ? t("studio.panel.crewSessionTab") : t("studio.panel.roomTab", "Room"), <ShellIcons.MessagesSquare key="ic" size={13} />],
 					] as const
 				).map(([id, label, icon]) => (
 					<button
@@ -200,7 +211,7 @@ export function StudioSelectionPanel({
 						data-testid={`studio-member-tab-${id}`}
 						onClick={() => setTab(id)}
 						className={cn(
-							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
+							"studio-panel-tab -mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
 							tab === id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
 						)}
 					>
@@ -225,13 +236,14 @@ export function StudioSelectionPanel({
 									</p>
 								) : (
 									memberMessages.map((msg) => (
-										<div key={msg.id} className="flex flex-col gap-1">
-											<span className="text-xs text-muted-foreground">
+										<div key={msg.id} className="studio-msg flex flex-col gap-1">
+											<span className="studio-msg-meta text-xs text-muted-foreground">
 												{msg.author.kind === "user"
 													? t("studio.you", "You")
 													: msg.author.kind === "member"
 														? byId.get(msg.author.memberId)?.name ?? msg.author.memberId
 														: t("crew.panel.title", "Crew")}
+												{msg.createdAt ? ` · ${formatTimeTerse(msg.createdAt)}` : ""}
 											</span>
 											<p className="text-control font-[450] leading-relaxed text-foreground">{msg.text}</p>
 										</div>
@@ -245,7 +257,7 @@ export function StudioSelectionPanel({
 										placeholder={t("studio.panel.replyTo", { name: member.name, defaultValue: "Reply to {{name}}…" })}
 										value={replyDraft}
 										onChange={(e) => setReplyDraft(e.target.value)}
-										className="shell-card h-9 w-full rounded-lg px-3 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--shell-faint)] focus:ring-1 focus:ring-foreground"
+										className="studio-reply-input shell-card h-9 w-full rounded-lg px-3 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none placeholder:text-[var(--shell-faint)] focus:ring-1 focus:ring-foreground"
 									/>
 								</form>
 							) : null}
@@ -297,7 +309,9 @@ export function StudioSelectionPanel({
 								</button>
 							) : null}
 							<p className="text-control text-[var(--shell-faint)]">
-								{t("studio.panel.codeNoSession", "Diffs, files, and checks appear here once the member's session runs on the job checkout.")}
+								{shellOn
+									? t("studio.panel.codeNoCrewSession")
+									: t("studio.panel.codeNoSession", "Diffs, files, and checks appear here once the member's session runs on the job checkout.")}
 							</p>
 						</div>
 					)}
@@ -307,14 +321,16 @@ export function StudioSelectionPanel({
 			{tab === "room" ? (
 				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3" data-testid="studio-member-room">
 					{roomMessages.length === 0 ? (
-						<p className="text-control text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
+						<p className="text-control text-[var(--shell-faint)]">
+							{shellOn ? t("studio.panel.noCrewMessages") : t("crew.room.none", "No room messages yet.")}
+						</p>
 					) : (
 						<div className="flex flex-col gap-3">
 							{roomMessages.map((msg) => {
 								const author = msg.author.kind === "member" ? byId.get(msg.author.memberId) : undefined;
 								return (
-									<div key={msg.id} className="flex flex-col gap-1">
-										<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+									<div key={msg.id} className="studio-msg flex flex-col gap-1">
+										<div className="studio-msg-meta flex items-center gap-1.5 text-xs text-muted-foreground">
 											{author ? <CrewFace member={author} size="xs" /> : null}
 											<span className="font-medium text-[var(--shell-row-text)]">
 												{msg.author.kind === "user"

@@ -45,4 +45,32 @@ describe("StudioJobPanel", () => {
 		fireEvent.click(screen.getAllByRole("button", { name: "Cancel job" }).at(-1)!);
 		await waitFor(async () => expect((await fake.listJobs("notes"))[0].phase).toBe("cancelled"));
 	});
+
+	it("uses Builder HQ Crew session vocabulary when shell is enabled", async () => {
+		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "running" });
+		const [job] = await fake.listJobs("notes");
+		const members = await fake.listMembers("notes");
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+		render(
+			<QueryClientProvider client={qc}>
+				<CrewClientContext.Provider value={fake}>
+					<StudioJobPanel
+						projectId="notes"
+						job={job}
+						members={members}
+						mode="main"
+						shellOn
+						onClose={vi.fn()}
+						onOpenRoom={vi.fn()}
+					/>
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		expect(screen.getByRole("button", { name: /Open crew session/ })).toBeTruthy();
+		expect(screen.getByRole("tab", { name: "Crew session" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Cancel crew session" })).toBeTruthy();
+		expect(screen.getByText("Editing")).toBeTruthy();
+	});
 });

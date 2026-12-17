@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import { ShellIcons } from "../shell/shell-icons";
@@ -88,6 +89,7 @@ export function buildMemberCommands(
 			label: labels.passPen,
 			hotkey: "P",
 			icon: <ShellIcons.Pencil size={14} />,
+			accent: true,
 			disabled: actions.busy,
 			onClick: actions.onPassPen,
 		});
@@ -142,16 +144,18 @@ export function StudioCommandCard({
 	testId?: string;
 }) {
 	return (
-		<div className="grid grid-cols-2 gap-1.5 border-b border-border px-4 py-3" data-testid={testId}>
+		<div className="studio-cmd-grid grid grid-cols-2 gap-1.5 border-b border-border px-4 py-3" data-testid={testId}>
 			{items.map((item) => (
 				<button
 					key={item.id}
 					type="button"
 					disabled={item.disabled}
 					data-studio-cmd={item.id}
+					data-accent={item.accent ? "true" : undefined}
+					data-danger={item.danger ? "true" : undefined}
 					onClick={item.onClick}
 					className={cn(
-						"flex h-8 items-center gap-2 rounded-md px-2.5 text-control font-medium transition-none disabled:opacity-50",
+						"studio-cmd-btn flex h-8 items-center gap-2 rounded-md px-2.5 text-control font-medium transition-none disabled:opacity-50",
 						item.accent
 							? "shell-btn-accent"
 							: item.danger
@@ -159,14 +163,14 @@ export function StudioCommandCard({
 								: "bg-[var(--shell-card)] text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground",
 					)}
 				>
-					<span aria-hidden="true" className={cn("shrink-0", !item.accent && !item.danger && "text-muted-foreground")}>
+					<span aria-hidden="true" className={cn("studio-cmd-icon shrink-0", !item.accent && !item.danger && "text-muted-foreground")}>
 						{item.icon}
 					</span>
 					<span className="min-w-0 flex-1 truncate text-left">{item.label}</span>
 					{item.hotkey ? (
-						<span className={cn("text-caption", item.accent ? "text-white/75" : "text-[var(--shell-faint)]")}>
+						<kbd className={cn("studio-cmd-key text-caption", item.accent ? "text-foreground" : "text-[var(--shell-faint)]")}>
 							{item.hotkey}
-						</span>
+						</kbd>
 					) : null}
 				</button>
 			))}
@@ -174,10 +178,10 @@ export function StudioCommandCard({
 	);
 }
 
-export function useMemberCommandLabels() {
+export function useMemberCommandLabels(shellOn: boolean = shellEnabled()) {
 	const { t } = useTranslation();
 	return {
-		passPen: t("studio.cmd.passPen", "Pass the pen"),
+		passPen: shellOn ? t("studio.cmd.handOver") : t("studio.cmd.passPen", "Pass the pen"),
 		stopTurn: t("studio.cmd.stopTurn", "Stop turn"),
 		message: t("studio.cmd.message", "Message"),
 		openInApp: t("studio.cmd.openInApp", "Open in app"),

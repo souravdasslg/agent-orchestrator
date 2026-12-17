@@ -10,6 +10,7 @@ import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { aoBridge } from "../../lib/bridge";
 import { isOpenJob, stepAssignee } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { SpinningIcon } from "../app-icons";
@@ -27,6 +28,7 @@ export interface StudioJobPanelProps {
 	job: CrewJob;
 	members: readonly CrewMember[];
 	mode: "main" | "window";
+	shellOn?: boolean;
 	overlay?: boolean;
 	onClose: () => void;
 	onOpenRoom: (jobId?: string) => void;
@@ -38,6 +40,7 @@ export function StudioJobPanel({
 	job,
 	members,
 	mode,
+	shellOn = shellEnabled(),
 	overlay = false,
 	onClose,
 	onOpenRoom,
@@ -81,25 +84,28 @@ export function StudioJobPanel({
 	const totalSteps = Math.max(steps.length, job.tasks.length);
 	const age = formatTimeTerse(job.createdAt);
 
+	const openSessionLabel = shellOn ? t("studio.openCrewSession") : t("studio.openRoom", "Open the room");
+	const cancelLabel = shellOn ? t("studio.session.cancel") : t("studio.job.cancel", "Cancel job");
+
 	return (
 		<aside
 			aria-label={job.title}
 			data-testid="studio-job-panel"
 			data-studio-selected-job={job.id}
 			className={cn(
-				"flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))] [contain:layout_paint_style]",
+				"studio-panel relative flex w-[420px] max-w-full shrink-0 flex-col border-l border-border bg-[var(--shell-surface-raised,var(--card))] [contain:layout_paint_style]",
 				overlay && "absolute bottom-0 right-0 top-0 z-20 shadow-2xl",
 			)}
 		>
-			<div className="flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
+			<div className="studio-panel-head flex items-center gap-[11px] border-b border-border px-4 pb-3 pt-3.5">
 				<span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--shell-card)] text-[var(--shell-row-text)]">
 					<ShellIcons.MessagesSquare size={18} />
 				</span>
 				<div className="min-w-0 flex-1">
-					<div className="truncate text-subtitle font-semibold text-foreground">{job.title}</div>
-					<div className="mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
+					<div className="studio-panel-title truncate text-subtitle font-semibold text-foreground">{job.title}</div>
+					<div className="studio-panel-sub mt-0.5 flex items-center gap-1.5 truncate text-xs font-[450] text-muted-foreground">
 						{job.phase === "running" ? (
-							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 						) : null}
 						<span>
 							{totalSteps > 0
@@ -123,16 +129,16 @@ export function StudioJobPanel({
 				</button>
 			</div>
 
-			{/* Job command card: Open the room, Call a member (menu), Open PR (when exists), Cancel job (confirmed). */}
-			<div className="grid grid-cols-2 gap-1.5 border-b border-border px-4 py-3" data-testid="studio-job-command-card">
+			{/* Job command card: Open crew session, Call a member (menu), Open PR (when exists), Cancel (confirmed). */}
+			<div className="studio-cmd-grid grid grid-cols-2 gap-1.5 border-b border-border px-4 py-3" data-testid="studio-job-command-card">
 				<button
 					type="button"
 					onClick={() => onOpenRoom(job.id)}
-					className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
+					className="studio-cmd-btn flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
 				>
 					<ShellIcons.MessagesSquare size={14} className="shrink-0 text-muted-foreground" />
-					<span className="min-w-0 flex-1 truncate text-left">{t("studio.openRoom", "Open the room")}</span>
-					<span className="text-caption text-[var(--shell-faint)]">R</span>
+					<span className="min-w-0 flex-1 truncate text-left">{openSessionLabel}</span>
+					<kbd className="studio-cmd-key text-caption text-[var(--shell-faint)]">R</kbd>
 				</button>
 
 				{open && callableMembers.length > 0 ? (
@@ -141,11 +147,11 @@ export function StudioJobPanel({
 							<button
 								type="button"
 								disabled={callMember.isPending}
-								className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground disabled:opacity-50"
+								className="studio-cmd-btn flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground disabled:opacity-50"
 							>
 								<ShellIcons.AtSign size={14} className="shrink-0 text-muted-foreground" />
 								<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.callMember", "Call a member")}</span>
-								<span className="text-caption text-[var(--shell-faint)]">C</span>
+								<kbd className="studio-cmd-key text-caption text-[var(--shell-faint)]">C</kbd>
 							</button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
@@ -167,11 +173,11 @@ export function StudioJobPanel({
 					<button
 						type="button"
 						onClick={() => void aoBridge.app.openExternal(job.prUrl!)}
-						className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
+						className="studio-cmd-btn flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground"
 					>
 						<ShellIcons.GitPullRequest size={14} className="shrink-0 text-muted-foreground" />
 						<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.openPR", "Open PR")}</span>
-						<span className="text-caption text-[var(--shell-faint)]">G</span>
+						<kbd className="studio-cmd-key text-caption text-[var(--shell-faint)]">G</kbd>
 					</button>
 				) : null}
 
@@ -179,20 +185,25 @@ export function StudioJobPanel({
 					<button
 						type="button"
 						disabled={cancelJob.isPending}
+						data-danger="true"
 						onClick={() => setConfirmCancel(true)}
-						className="flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-destructive shadow-[inset_0_0_0_1px_var(--border)] hover:bg-destructive/15 disabled:opacity-50"
+						className="studio-cmd-btn flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-destructive shadow-[inset_0_0_0_1px_var(--border)] hover:bg-destructive/15 disabled:opacity-50"
 					>
 						<ShellIcons.CircleX size={14} className="shrink-0 text-destructive" />
-						<span className="min-w-0 flex-1 truncate text-left">{t("studio.job.cancel", "Cancel job")}</span>
+						<span className="min-w-0 flex-1 truncate text-left">{cancelLabel}</span>
 					</button>
 				) : null}
 			</div>
 
-			<div role="tablist" aria-label={t("studio.job.tabsAria", "Job views")} className="flex gap-1 border-b border-border px-3 pt-2">
+			<div
+				role="tablist"
+				aria-label={shellOn ? t("studio.session.tabsAria") : t("studio.job.tabsAria", "Job views")}
+				className="studio-panel-tabs flex gap-1 border-b border-border px-3 pt-2"
+			>
 				{(
 					[
 						["plan", t("studio.job.planTab", "Plan"), <ShellIcons.ListChecks key="ic" size={13} />],
-						["room", t("studio.panel.roomTab", "Room"), <ShellIcons.MessagesSquare key="ic" size={13} />],
+						["room", shellOn ? t("studio.panel.crewSessionTab") : t("studio.panel.roomTab", "Room"), <ShellIcons.MessagesSquare key="ic" size={13} />],
 						["code", t("studio.panel.codeTab", "Code"), <ShellIcons.Code key="ic" size={13} />],
 					] as const
 				).map(([id, label, icon]) => (
@@ -204,7 +215,7 @@ export function StudioJobPanel({
 						data-testid={`studio-job-tab-${id}`}
 						onClick={() => setTab(id)}
 						className={cn(
-							"-mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
+							"studio-panel-tab -mb-px flex h-[30px] items-center gap-1.5 border-b-2 px-2.5 text-control transition-none",
 							tab === id ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
 						)}
 					>
@@ -275,7 +286,9 @@ export function StudioJobPanel({
 
 					{penHolder ? (
 						<div className="mt-1 flex flex-col gap-1">
-							<span className="text-xs text-muted-foreground">{t("studio.job.pen", "Pen")}</span>
+							<span className="text-xs text-muted-foreground">
+								{shellOn ? t("studio.session.editing") : t("studio.job.pen", "Pen")}
+							</span>
 							<div className="flex h-[30px] items-center gap-2.5 text-control">
 								<CrewFace member={penHolder} size="xs" />
 								<span className="flex-1 text-[var(--shell-row-text)]">{penHolder.name}</span>
@@ -301,7 +314,9 @@ export function StudioJobPanel({
 			{tab === "room" ? (
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" data-testid="studio-job-room">
 					{roomMessages.length === 0 ? (
-						<p className="text-control text-[var(--shell-faint)]">{t("crew.room.none", "No room messages yet.")}</p>
+						<p className="text-control text-[var(--shell-faint)]">
+							{shellOn ? t("studio.panel.noCrewMessages") : t("crew.room.none", "No room messages yet.")}
+						</p>
 					) : (
 						roomMessages.map((msg) => {
 							const author = msg.author.kind === "member" ? byId.get(msg.author.memberId) : undefined;
@@ -354,7 +369,11 @@ export function StudioJobPanel({
 								<ShellIcons.GitBranch size={12} className="text-[var(--shell-faint)]" />
 								<span>{job.branch}</span>
 							</div>
-							<p>{t("studio.panel.codeNoSession", "Diffs, files, and checks appear here once the member's session runs on the job checkout.")}</p>
+							<p>
+								{shellOn
+									? t("studio.panel.codeNoCrewSession")
+									: t("studio.panel.codeNoSession", "Diffs, files, and checks appear here once the member's session runs on the job checkout.")}
+							</p>
 						</div>
 					)}
 				</div>
@@ -364,8 +383,12 @@ export function StudioJobPanel({
 				open={confirmCancel}
 				onOpenChange={setConfirmCancel}
 				title={t("studio.job.cancelConfirmTitle", { title: job.title, defaultValue: "Cancel {{title}}?" })}
-				description={t("studio.job.cancelConfirmBody", "Stops the crew on this job and releases the pen.")}
-				confirmLabel={t("studio.job.cancel", "Cancel job")}
+				description={
+					shellOn
+						? t("studio.session.cancelConfirmBody")
+						: t("studio.job.cancelConfirmBody", "Stops the crew on this job and releases the pen.")
+				}
+				confirmLabel={cancelLabel}
 				destructive
 				onConfirm={() => {
 					setConfirmCancel(false);

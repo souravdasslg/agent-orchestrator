@@ -6,20 +6,22 @@ import { useRouter } from "@tanstack/react-router";
 import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, LogOut, MessagesSquare, PanelBottomClose, PictureInPicture2, Pin, Plus, Send } from "@/components/app-icons";
+import { ChevronDown, LogOut, MessagesSquare, PanelBottomClose, PictureInPicture2, Pin, Plus, Send, Users } from "@/components/app-icons";
 import { useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { mentionText } from "../../lib/cloud-mentions";
-import { isOpenJob, jobToOpen } from "../../lib/crew/crew-jobs";
+import { isOpenJob, jobToOpen, membersOnJob } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { isMacPlatform } from "../../lib/platform";
 import { selectNeedsYou } from "../../lib/shell/needs-you";
 import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import { buildFloor, type FloorModel, type FloorPerson } from "../../lib/studio/floor-model";
 import { type StudioSelection, useStudioSelectionStore } from "../../lib/studio/studio-selection";
 import { studioBridge, useStudioWindow } from "../../lib/studio/studio-window";
 import { cn } from "../../lib/utils";
+import { sidebarOccupiesLayout, useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { CrewFaceStack } from "../crew/CrewFace";
 import "../shell/shell.css";
@@ -45,6 +47,8 @@ const RAIL_MIN_WIDTH = 220;
 const RAIL_MAX_WIDTH = 360;
 const NARROW_BREAKPOINT = 1280;
 const PANEL_WIDTH = 420;
+const EMBEDDED_PANEL_WIDTH = 360;
+const SHELL_SIDEBAR_WIDTH = 316;
 const MIN_FLOOR_WIDTH = 560;
 
 /** The macOS traffic lights sit over the bar, as over a full-screen artifact (SessionArtifactsView). */
@@ -122,8 +126,13 @@ export function StudioScreen({
 
 	const [windowWidth, setWindowWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
 	const [railWidth, setRailWidth] = useState(RAIL_DEFAULT_WIDTH);
+	const [activeJobId, setActiveJobId] = useState<string | null>(null);
 	const composerInputRef = useRef<HTMLInputElement | null>(null);
 	const [needsCycleIdx, setNeedsCycleIdx] = useState(0);
+
+	useEffect(() => {
+		setActiveJobId(null);
+	}, [projectId]);
 
 	useEffect(() => {
 		const onResize = () => setWindowWidth(window.innerWidth);
@@ -131,12 +140,21 @@ export function StudioScreen({
 		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
+	const shellOn = embeddedInShell || shellEnabled();
+	const showRail = !embeddedInShell;
+	const shellSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const narrow = windowWidth < NARROW_BREAKPOINT;
-	const effectiveRailWidth = narrow ? 48 : railWidth;
-	const panelOverlay = windowWidth - effectiveRailWidth - PANEL_WIDTH < MIN_FLOOR_WIDTH;
+	const effectiveRailWidth = showRail ? (narrow ? 48 : railWidth) : 0;
+	const availableWidth = embeddedInShell && shellSidebarOpen ? Math.max(0, windowWidth - SHELL_SIDEBAR_WIDTH) : windowWidth;
+	const panelWidth = embeddedInShell ? EMBEDDED_PANEL_WIDTH : PANEL_WIDTH;
+	const panelOverlay = availableWidth - effectiveRailWidth - panelWidth < MIN_FLOOR_WIDTH;
 
 	const job = jobToOpen(jobs);
 	const openJobs = useMemo(() => jobs.filter(isOpenJob), [jobs]);
+	const activeJob = useMemo(
+		() => (activeJobId ? jobs.find((j) => j.id === activeJobId) : undefined) ?? job,
+		[activeJobId, jobs, job],
+	);
 
 	const projectWorkspace = useMemo(
 		() => workspaces.find((w) => w.id === projectId) ?? { id: projectId, name: projectId, path: "", sessions: [] },
@@ -192,21 +210,24 @@ export function StudioScreen({
 		[selection, members],
 	);
 	const selectedJob = useMemo(() => {
-		if (selection?.kind === "job") return jobs.find((j) => j.id === selection.jobId) ?? openJobs[0] ?? job;
+		if (selection?.kind === "job") return jobs.find((j) => j.id === selection.jobId) ?? openJobs[0] ?? activeJob;
 		if (selection?.kind === "member") {
 			const bySelection = selection.jobId ? jobs.find((j) => j.id === selection.jobId) : undefined;
 			if (bySelection) return bySelection;
-			return openJobs.find((j) => j.seats.some((s) => s.memberId === selection.memberId)) ?? job;
+			return openJobs.find((j) => j.seats.some((s) => s.memberId === selection.memberId)) ?? activeJob;
 		}
 		return undefined;
-	}, [selection, jobs, openJobs, job]);
+	}, [selection, jobs, openJobs, activeJob]);
 
 	const selectedSeat = useMemo(
 		() => (selectedMember && selectedJob ? selectedJob.seats.find((s) => s.memberId === selectedMember.id) : undefined),
 		[selectedMember, selectedJob],
 	);
 
-	const composerJob = (selectedJob && isOpenJob(selectedJob) ? selectedJob : undefined) ?? (job && isOpenJob(job) ? job : undefined);
+	const composerJob =
+		(selectedJob && isOpenJob(selectedJob) ? selectedJob : undefined) ??
+		(activeJob && isOpenJob(activeJob) ? activeJob : undefined) ??
+		(job && isOpenJob(job) ? job : undefined);
 
 	const effectiveHasPopover = hasPopover ?? Boolean(popoverMemberId);
 	const effectiveHasSelection = hasSelection ?? Boolean(selection);
@@ -240,9 +261,20 @@ export function StudioScreen({
 		setNeedsCycleIdx(idx + 1);
 	}, [needsYouItems, needsCycleIdx, handleSelectNeedsYou]);
 
+	const handleOpenInApp = useCallback(
+		(_member: CrewMember, sessionId?: string, jobId?: string, tab?: "chat" | "browser") => {
+			if (sessionId && onOpenSession) {
+				onOpenSession(sessionId, tab);
+				return;
+			}
+			onOpenRoom(jobId ?? activeJob?.id);
+		},
+		[onOpenSession, onOpenRoom, activeJob?.id],
+	);
+
 	const router = useRouter({ warn: false });
 
-	// Keyboard shortcuts when focus is not in a text field.
+	// Keyboard shortcuts when focus is not in a text field and no managed overlay is open.
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || isEditableElement(event.target)) return;
@@ -253,6 +285,7 @@ export function StudioScreen({
 				}
 				return;
 			}
+			if (isManagedOverlayOpen()) return;
 			if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey && needsYouItems.length > 0) {
 				event.preventDefault();
 				cycleNeedsYou();
@@ -278,7 +311,7 @@ export function StudioScreen({
 				composerInputRef.current.focus();
 				return;
 			}
-			// Command-card single-letter hotkeys when a member or job is selected.
+			// Command-card single-letter hotkeys when a member or crew session is selected.
 			if (!event.metaKey && !event.ctrlKey && !event.altKey) {
 				const lower = event.key.toLowerCase();
 				if (selectedMember) {
@@ -313,18 +346,20 @@ export function StudioScreen({
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
 	}, [
-		mode,
-		onExit,
 		effectiveHasPopover,
-		effectiveHasSelection,
 		closePopoverFn,
-		clearSelectionFn,
 		needsYouItems.length,
 		cycleNeedsYou,
 		members,
 		selectedMember,
+		selectedSeat,
+		selectedJob,
+		selection,
 		openJobs,
 		select,
+		handleOpenInApp,
+		handoff,
+		onOpenRoom,
 	]);
 
 	const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -365,17 +400,6 @@ export function StudioScreen({
 		[openJobs, handoff],
 	);
 
-	const handleOpenInApp = useCallback(
-		(_member: CrewMember, sessionId?: string, jobId?: string, tab?: "chat" | "browser") => {
-			if (sessionId && onOpenSession) {
-				onOpenSession(sessionId, tab);
-				return;
-			}
-			onOpenRoom(jobId ?? job?.id);
-		},
-		[onOpenSession, onOpenRoom, job?.id],
-	);
-
 	usePageEscape({
 		enabled: mode === "main" || effectiveHasSelection,
 		onDismissLayer: () => {
@@ -383,7 +407,7 @@ export function StudioScreen({
 			clearSelectionFn();
 			return true;
 		},
-		onNavigateBack: mode === "main" ? (router ? undefined : onExit) : () => undefined,
+		onNavigateBack: mode === "main" ? (embeddedInShell ? (router ? undefined : onExit) : onExit) : () => undefined,
 	});
 
 	const overlayMain = mode === "main" && !embeddedInShell;
@@ -412,7 +436,19 @@ export function StudioScreen({
 				)}
 				style={embeddedInShell ? undefined : dragStyle}
 			>
-				<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
+				{embeddedInShell ? (
+					<CrewSessionSwitcher
+						jobs={jobs}
+						activeJob={activeJob}
+						members={members}
+						onSwitch={(jobId) => {
+							setActiveJobId(jobId);
+							if (selection?.kind === "job") select({ kind: "job", jobId });
+						}}
+					/>
+				) : (
+					<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
+				)}
 
 				{needsYouItems.length > 0 ? (
 					<button
@@ -420,9 +456,9 @@ export function StudioScreen({
 						style={noDragStyle}
 						data-testid="studio-needs-you-pill"
 						onClick={cycleNeedsYou}
-						className="inline-flex h-[30px] items-center gap-1.5 rounded-md bg-[rgba(245,158,11,0.12)] px-2.5 text-control font-medium text-[var(--color-status-in-review)] hover:bg-[rgba(245,158,11,0.2)]"
+						className="studio-needs-pill inline-flex h-[30px] items-center gap-1.5 rounded-md bg-[rgba(245,158,11,0.12)] px-2.5 text-control font-medium text-[var(--color-status-in-review)] hover:bg-[rgba(245,158,11,0.2)]"
 					>
-						<span className="font-bold">?</span>
+						<span className="studio-needs-mark font-bold">?</span>
 						<span>{t("studio.needsYouPill", { count: needsYouItems.length, defaultValue: "Needs you {{count}}" })}</span>
 						<ShortcutCaps keys={["Tab"]} />
 					</button>
@@ -431,96 +467,123 @@ export function StudioScreen({
 				<div className="flex-1" />
 
 				<div className="workspace-topbar-actions flex shrink-0 items-center gap-1.5" style={noDragStyle}>
-					<Button type="button" size="sm" variant="quiet" onClick={() => onOpenRoom(selectedJob?.id ?? job?.id)}>
-						<MessagesSquare className="size-icon-sm text-muted-foreground" aria-hidden="true" />
-						<span>{t("studio.openRoom")}</span>
+					<Button
+						type="button"
+						size="sm"
+						variant="quiet"
+						data-testid="studio-open-crew-session"
+						onClick={() => onOpenRoom(selectedJob?.id ?? activeJob?.id)}
+					>
+						{shellOn ? (
+							<Users className="size-icon-sm text-muted-foreground" aria-hidden="true" />
+						) : (
+							<MessagesSquare className="size-icon-sm text-muted-foreground" aria-hidden="true" />
+						)}
+						<span>{shellOn ? t("studio.openCrewSession") : t("studio.openRoom")}</span>
 					</Button>
-					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} embeddedInShell={embeddedInShell} /> : <StudioWindowActions />}
+					{mode === "main" ? (
+						<MainWindowActions projectId={projectId} onExit={onExit} embeddedInShell={embeddedInShell} />
+					) : (
+						<StudioWindowActions />
+					)}
 				</div>
 			</header>
 
-			<div className="relative flex min-h-0 flex-1 overflow-hidden">
-				<StudioRail
-					jobs={jobs}
-					members={members}
-					needsYou={needsYouItems}
-					selection={selection}
-					narrow={narrow}
-					width={railWidth}
-					onSelect={(next) => select(next)}
-					onSelectNeedsYou={handleSelectNeedsYou}
-					onLocate={setLocated}
-				/>
-				{!narrow ? (
-					<div
-						role="separator"
-						aria-orientation="vertical"
-						onPointerDown={startRailResize}
-						onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
-						className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-border"
-					/>
+			<div className="studio-body relative flex min-h-0 flex-1 overflow-hidden">
+				{showRail ? (
+					<>
+						<StudioRail
+							jobs={jobs}
+							members={members}
+							needsYou={needsYouItems}
+							selection={selection}
+							narrow={narrow}
+							width={railWidth}
+							shellOn={shellOn}
+							onSelect={(next) => select(next)}
+							onSelectNeedsYou={handleSelectNeedsYou}
+							onLocate={setLocated}
+						/>
+						{!narrow ? (
+							<div
+								role="separator"
+								aria-orientation="vertical"
+								onPointerDown={startRailResize}
+								onDoubleClick={() => setRailWidth(RAIL_DEFAULT_WIDTH)}
+								className="w-1 shrink-0 cursor-col-resize bg-transparent hover:bg-border"
+							/>
+						) : null}
+					</>
 				) : null}
 
-				<div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-					<div className="relative min-h-0 flex-1 overflow-hidden" data-testid="studio-floor">
-						<Suspense fallback={null}>
-							<StudioFloor
-								floor={floor}
-								jobs={jobs}
-								members={members}
-								onOpenRoom={onOpenRoom}
-								selectedMemberId={selection?.kind === "member" ? selection.memberId : null}
-								selectedJobId={selection?.kind === "job" ? selection.jobId : null}
-								locatedMemberId={locatedMemberId}
-								waitingMemberIds={waitingMemberIds}
-								onSelectMember={handleSelectMemberFromFloor}
-								onSelectJob={(jobId) => select({ kind: "job", jobId })}
-								onPenDrop={handlePenDrop}
-								overlaySlot={
-									renderFloorOverlay || popoverMemberId
-										? ({ layout, fit, stageWidth, stageHeight }) => {
-												if (renderFloorOverlay) {
-													return renderFloorOverlay({
-														layout,
-														fit,
-														popoverMemberId,
-														closePopover: closePopoverFn,
-													});
+				<div className="studio-floor-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
+					<div className="studio-stage-wrap relative flex min-h-0 flex-1 flex-col overflow-hidden">
+						<div className="studio-stage-frame relative min-h-0 flex-1 overflow-hidden" data-testid="studio-floor">
+							{shellOn && activeJob ? (
+								<span className="studio-floor-label" data-testid="studio-floor-label">
+									{`${projectWorkspace.name} · ${activeJob.title}`}
+								</span>
+							) : null}
+							<Suspense fallback={null}>
+								<StudioFloor
+									floor={floor}
+									jobs={jobs}
+									members={members}
+									rooms={rooms}
+									onOpenRoom={onOpenRoom}
+									selectedMemberId={selection?.kind === "member" ? selection.memberId : null}
+									selectedJobId={selection?.kind === "job" ? selection.jobId : null}
+									locatedMemberId={locatedMemberId}
+									waitingMemberIds={waitingMemberIds}
+									onSelectMember={handleSelectMemberFromFloor}
+									onSelectJob={(jobId) => select({ kind: "job", jobId })}
+									onPenDrop={handlePenDrop}
+									overlaySlot={
+										renderFloorOverlay || popoverMemberId
+											? ({ layout, fit, stageWidth, stageHeight }) => {
+													if (renderFloorOverlay) {
+														return renderFloorOverlay({
+															layout,
+															fit,
+															popoverMemberId,
+															closePopover: closePopoverFn,
+														});
+													}
+													if (!popoverMemberId) return null;
+													const pMember = members.find((m) => m.id === popoverMemberId);
+													const pJob =
+														openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? activeJob;
+													if (!pMember || !pJob) return null;
+													const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
+													return (
+														<LiveStudioAnswerPopover
+															projectId={projectId}
+															member={pMember}
+															job={pJob}
+															seat={pSeat}
+															layout={layout}
+															fit={fit}
+															stageWidth={stageWidth}
+															stageHeight={stageHeight}
+															onAnswerInChat={() => {
+																openPopover(null);
+																select({ kind: "member", memberId: pMember.id, jobId: pJob.id });
+															}}
+															onClose={closePopoverFn}
+														/>
+													);
 												}
-												if (!popoverMemberId) return null;
-												const pMember = members.find((m) => m.id === popoverMemberId);
-												const pJob =
-													openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? job;
-												if (!pMember || !pJob) return null;
-												const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
-												return (
-													<LiveStudioAnswerPopover
-														projectId={projectId}
-														member={pMember}
-														job={pJob}
-														seat={pSeat}
-														layout={layout}
-														fit={fit}
-														stageWidth={stageWidth}
-														stageHeight={stageHeight}
-														onAnswerInChat={() => {
-															openPopover(null);
-															select({ kind: "member", memberId: pMember.id, jobId: pJob.id });
-														}}
-														onClose={closePopoverFn}
-													/>
-												);
-											}
-										: undefined
-								}
-							/>
-						</Suspense>
-						<FloorPeopleList floor={floor} jobs={jobs} members={members} />
+											: undefined
+									}
+								/>
+							</Suspense>
+							<FloorPeopleList floor={floor} jobs={jobs} members={members} />
+						</div>
 					</div>
 
 					<StudioFeed jobs={jobs} rooms={rooms} members={members} onSelect={(next: StudioSelection) => select(next)} />
 
-					<footer className="relative flex h-[56px] shrink-0 items-center gap-3 border-t border-border bg-background px-3.5">
+					<footer className="studio-footer relative flex h-[56px] shrink-0 items-center gap-3 border-t border-border bg-background px-3.5">
 						{composerJob ? (
 							<RoomComposer
 								key={composerJob.id}
@@ -533,7 +596,7 @@ export function StudioScreen({
 								<div className="flex-1" />
 								<Button type="button" variant="primary" onClick={onStartJob}>
 									<Plus className="size-icon-md" aria-hidden="true" />
-									<span>{t("studio.startJob")}</span>
+									<span>{shellOn ? t("studio.startCrewSession") : t("studio.startJob")}</span>
 								</Button>
 							</>
 						)}
@@ -548,6 +611,7 @@ export function StudioScreen({
 						job={selectedJob}
 						seat={selectedSeat}
 						mode={mode}
+						shellOn={shellOn}
 						overlay={panelOverlay}
 						onClose={clearSelectionFn}
 						onMessageMember={() => composerInputRef.current?.focus()}
@@ -563,6 +627,7 @@ export function StudioScreen({
 							job={selectedJob}
 							members={members}
 							mode={mode}
+							shellOn={shellOn}
 							overlay={panelOverlay}
 							onClose={clearSelectionFn}
 							onOpenRoom={onOpenRoom}
@@ -600,10 +665,24 @@ function IconAction({ label, pressed, onClick, children }: { label: string; pres
 	);
 }
 
-/** The main window's bar: Pop out (desktop app only), then Exit studio. */
+/** The main window's bar: Pop out (desktop app only), plus Exit studio when standalone. */
 function MainWindowActions({ projectId, onExit, embeddedInShell = false }: { projectId: string; onExit?: () => void; embeddedInShell?: boolean }) {
 	const { t } = useTranslation();
 	const bridge = studioBridge();
+	if (embeddedInShell) {
+		return bridge ? (
+			<Button
+				type="button"
+				size="sm"
+				variant="quiet"
+				data-testid="studio-pop-out"
+				onClick={() => void bridge.popOut(projectId)}
+			>
+				<PictureInPicture2 className="size-icon-sm text-muted-foreground" aria-hidden="true" />
+				<span>{t("studio.popOut")}</span>
+			</Button>
+		) : null;
+	}
 	return (
 		<>
 			{bridge ? (
@@ -616,16 +695,12 @@ function MainWindowActions({ projectId, onExit, embeddedInShell = false }: { pro
 					<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
 				</IconAction>
 			) : null}
-			{!embeddedInShell ? (
-				<>
-					<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-					<Button type="button" size="sm" variant="quiet" onClick={onExit}>
-						<LogOut className="size-icon-md" aria-hidden="true" />
-						<span>{t("studio.exit")}</span>
-						<ShortcutCaps keys={["esc"]} />
-					</Button>
-				</>
-			) : null}
+			<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+			<Button type="button" size="sm" variant="quiet" onClick={onExit}>
+				<LogOut className="size-icon-md" aria-hidden="true" />
+				<span>{t("studio.exit")}</span>
+				<ShortcutCaps keys={["esc"]} />
+			</Button>
 		</>
 	);
 }
@@ -650,7 +725,68 @@ function StudioWindowActions() {
 	);
 }
 
-/** The project's crew and name pill in the top bar. */
+/** Crew session switcher in the Studio sub-bar when embedded inside a project tab. */
+function CrewSessionSwitcher({
+	jobs,
+	activeJob,
+	members,
+	onSwitch,
+}: {
+	jobs: readonly CrewJob[];
+	activeJob?: CrewJob;
+	members: readonly CrewMember[];
+	onSwitch: (jobId: string) => void;
+}) {
+	const { t } = useTranslation();
+	const seatMembers = useMemo(() => {
+		if (!activeJob) return members;
+		const seated = membersOnJob(activeJob, members);
+		return seated.length > 0 ? seated : members;
+	}, [activeJob, members]);
+
+	const title = activeJob?.title ?? t("studio.noCrewSession");
+	if (jobs.length === 0) {
+		return (
+			<div
+				data-testid="studio-crew-session-switcher"
+				className="studio-session-pill inline-flex h-[30px] items-center gap-2 px-2.5 text-control text-muted-foreground"
+			>
+				<CrewFaceStack members={members} max={3} />
+				<span className="max-w-64 truncate">{title}</span>
+			</div>
+		);
+	}
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger asChild>
+				<Button
+					type="button"
+					size="sm"
+					variant="secondary"
+					data-testid="studio-crew-session-switcher"
+					className="studio-session-pill pointer-events-auto h-[30px] gap-2 rounded-md"
+					aria-label={t("studio.switchCrewSession", { title })}
+				>
+					<CrewFaceStack members={seatMembers} max={3} />
+					<span className="max-w-64 truncate font-medium">{title}</span>
+					<ChevronDown className="size-icon-sm text-muted-foreground" aria-hidden="true" />
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start">
+				<DropdownMenuRadioGroup value={activeJob?.id ?? ""} onValueChange={(id) => id && onSwitch(id)}>
+					{jobs.map((item) => (
+						<DropdownMenuRadioItem key={item.id} value={item.id}>
+							{item.title}
+						</DropdownMenuRadioItem>
+					))}
+				</DropdownMenuRadioGroup>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+}
+
+/** The project's crew and name pill in the top bar (pop-out window and shell-off mode). */
 function ProjectSwitcher({ projectId, members, onSwitch }: { projectId: string; members: readonly CrewMember[]; onSwitch: (projectId: string) => void }) {
 	const { t } = useTranslation();
 	const projects = (useWorkspaceQuery().data ?? []).filter(crewAvailable);

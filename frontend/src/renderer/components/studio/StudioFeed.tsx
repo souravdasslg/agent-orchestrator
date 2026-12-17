@@ -5,15 +5,18 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { CrewRooms } from "../../hooks/useCrew";
+import { formatTimeTerse } from "../../lib/format-time";
 import type { StudioSelection } from "../../lib/studio/studio-selection";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 import { CrewFace } from "../crew/CrewFace";
+import { ShellIcons } from "../shell/shell-icons";
 
 export interface StudioFeedItem {
 	id: string;
 	jobId: string;
 	memberId?: string;
 	authorName?: string;
+	isHandoff?: boolean;
 	text: string;
 	createdAt: string;
 }
@@ -44,6 +47,7 @@ export function buildStudioFeedItems(
 				jobId: job.id,
 				memberId,
 				authorName,
+				isHandoff: msg.kind === "handoff",
 				text: firstLine,
 				createdAt: msg.createdAt,
 				ms: Date.parse(msg.createdAt) || msg.sequence,
@@ -78,10 +82,11 @@ export function StudioFeed({
 		<div
 			data-testid={items.length > 0 ? "studio-feed" : "studio-feed-empty"}
 			aria-live="polite"
-			className="flex h-[36px] shrink-0 items-center gap-[18px] overflow-x-auto border-t border-border bg-background px-3.5 text-xs text-muted-foreground whitespace-nowrap"
+			className="studio-feed flex h-[36px] shrink-0 items-center gap-[18px] overflow-x-auto border-t border-border bg-background px-3.5 text-xs text-muted-foreground whitespace-nowrap"
 		>
 			{items.map((item) => {
 				const member = item.memberId ? byId.get(item.memberId) : undefined;
+				const age = item.createdAt ? formatTimeTerse(item.createdAt) : "";
 				return (
 					<button
 						key={item.id}
@@ -94,11 +99,16 @@ export function StudioFeed({
 									: { kind: "job", jobId: item.jobId },
 							)
 						}
-						className="inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-[var(--color-interactive-hover)] hover:text-foreground"
+						className="studio-feed-item inline-flex shrink-0 items-center gap-1.5 rounded-sm px-1 py-0.5 text-left hover:bg-[var(--color-interactive-hover)] hover:text-foreground"
 					>
-						{member ? <CrewFace member={member} size="xs" /> : null}
+						{item.isHandoff ? (
+							<ShellIcons.Pencil size={12} className="studio-pen-icon shrink-0" />
+						) : member ? (
+							<CrewFace member={member} size="xs" />
+						) : null}
 						{item.authorName ? <strong className="font-medium text-[var(--shell-row-text)]">{item.authorName}</strong> : null}
 						<span className="max-w-[260px] truncate">{item.text}</span>
+						{age ? <span className="studio-feed-age shell-tabular text-caption text-passive">{age}</span> : null}
 					</button>
 				);
 			})}

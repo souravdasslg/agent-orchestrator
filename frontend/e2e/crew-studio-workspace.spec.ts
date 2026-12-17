@@ -36,7 +36,7 @@ async function setupWorkspaceStudio(page: Page) {
 				mode: "chat",
 				branch: "crew/dark-mode",
 				status: "working",
-				activity: "waiting_input",
+				activity: "idle",
 			},
 		],
 	});
@@ -92,7 +92,7 @@ test("Studio workspace: approve plan, select Builder Chat & Code, pass pen, Tab 
 	await setupWorkspaceStudio(page);
 	await page.goto(`/#/projects/${projectId}/studio`);
 
-	const studio = page.getByRole("dialog", { name: "Studio" });
+	const studio = page.getByTestId("studio");
 	await expect(studio).toBeVisible();
 	const stage = studio.getByTestId("studio-floor-stage");
 	await expect(stage.locator('[data-floor-tag="captain"]')).toBeVisible();

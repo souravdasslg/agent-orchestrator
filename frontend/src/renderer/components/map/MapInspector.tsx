@@ -1,6 +1,6 @@
 // Fork addition (Map): right-hand 360px inspector for Overview & 2.5D views,
 // including layer-rule reassignment menu, Uses/Used-by bars, upward warning, and clickable evidence.
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExternalLink, FolderTree, Tag } from "../app-icons";
 import type { CodemapLayerRule, CodemapOverview } from "../../lib/map/map-client";
@@ -92,7 +92,7 @@ export function MapInspector({
 	return (
 		<aside className="map-insp" data-testid="map-inspector">
 			<h2>
-				<i style={{ background: color }} />
+				<i style={{ "--map-insp-color": color } as CSSProperties} />
 				{group.id}
 			</h2>
 			<div className="meta">
@@ -114,50 +114,22 @@ export function MapInspector({
 				</button>
 
 				{menuOpen ? (
-					<div
-						role="menu"
-						data-testid="map-layer-menu"
-						style={{
-							position: "absolute",
-							right: 0,
-							top: 32,
-							width: 180,
-							borderRadius: 8,
-							background: "var(--map-bg-popover)",
-							border: "1px solid var(--map-border-popover)",
-							boxShadow: "var(--map-shadow-popover)",
-							padding: 4,
-							zIndex: 20,
-						}}
-					>
+					<div role="menu" className="map-layer-menu" data-testid="map-layer-menu">
 						{layers.map((l) => (
 							<button
 								key={l.id}
 								type="button"
 								role="menuitem"
+								className="map-layer-opt"
+								data-active={l.id === group.layer ? "true" : undefined}
 								data-testid={`map-layer-option-${l.id}`}
-								style={{
-									width: "100%",
-									height: 28,
-									padding: "0 8px",
-									borderRadius: 6,
-									border: "none",
-									background: l.id === group.layer ? "var(--map-bg-seg-on)" : "transparent",
-									color: "var(--map-text-primary)",
-									display: "flex",
-									alignItems: "center",
-									gap: 8,
-									fontSize: 12.5,
-									cursor: "pointer",
-									textAlign: "left",
-								}}
 								onClick={() => {
 									setMenuOpen(false);
 									const targetGlob = group.ruleOrigin === "user" && group.ruleGlob ? group.ruleGlob : `${group.id}/**`;
 									onChangeLayer(group.id, targetGlob, l.id);
 								}}
 							>
-								<i style={{ width: 8, height: 8, borderRadius: 2, background: l.color, display: "block" }} />
+								<i style={{ background: l.color }} />
 								<span>{l.name}</span>
 							</button>
 						))}
@@ -175,10 +147,17 @@ export function MapInspector({
 						const target = groupById.get(u.toId);
 						const barColor = u.upward ? "var(--map-upward)" : layerColor(target?.layer ?? "core");
 						return (
-							<div key={u.toId} className="map-r">
+							<div key={u.toId} className="map-r" data-upward={u.upward ? "true" : undefined}>
 								<span className="nm">{target?.label ?? u.toId}</span>
 								<span className="bar">
-									<i style={{ width: `${(u.count / maxBar) * 100}%`, background: barColor }} />
+									<i
+										style={
+											{
+												width: `${(u.count / maxBar) * 100}%`,
+												"--map-bar-color": barColor,
+											} as CSSProperties
+										}
+									/>
 								</span>
 								<span className="n">{u.count}</span>
 							</div>
@@ -206,7 +185,14 @@ export function MapInspector({
 							<div key={u.fromId} className="map-r">
 								<span className="nm">{src?.label ?? u.fromId}</span>
 								<span className="bar">
-									<i style={{ width: `${(u.count / maxBar) * 100}%`, background: barColor }} />
+									<i
+										style={
+											{
+												width: `${(u.count / maxBar) * 100}%`,
+												"--map-bar-color": barColor,
+											} as CSSProperties
+										}
+									/>
 								</span>
 								<span className="n">{u.count}</span>
 							</div>

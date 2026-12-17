@@ -86,7 +86,7 @@ export function StudioAnswerPopover({
 			data-testid="studio-answer-popover"
 			style={{ left, top, width: POPOVER_WIDTH }}
 			onClick={(event) => event.stopPropagation()}
-			className="pointer-events-auto absolute z-30 rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-3.5 shadow-2xl ring-1 ring-border"
+			className="studio-answer-popover pointer-events-auto absolute z-30 rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-3.5 shadow-2xl ring-1 ring-border"
 		>
 			<div className="flex items-center gap-[7px] text-xs text-muted-foreground">
 				<CrewFace member={member} size="xs" />
@@ -106,17 +106,18 @@ export function StudioAnswerPopover({
 								key={opt}
 								type="button"
 								disabled={busy}
+								data-selected={idx === selectedIdx ? "true" : undefined}
 								onClick={() => {
 									setSelectedIdx(idx);
 									onSubmit(opt);
 								}}
 								className={cn(
-									"flex h-8 w-full items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-left text-control text-foreground transition-none hover:bg-accent",
+									"studio-answer-option flex h-8 w-full items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-left text-control text-foreground transition-none hover:bg-accent",
 									idx === selectedIdx && "ring-1 ring-[var(--shell-action-accent)]/60",
 								)}
 							>
 								<span className="min-w-0 flex-1 truncate">{opt}</span>
-								<span className="shell-tabular shrink-0 text-caption text-[var(--shell-faint)]">{idx + 1}</span>
+								<kbd className="studio-cmd-key shell-tabular shrink-0 text-caption text-[var(--shell-faint)]">{idx + 1}</kbd>
 							</button>
 						))}
 					</div>
@@ -126,7 +127,7 @@ export function StudioAnswerPopover({
 						onChange={(e) => setCustomText(e.target.value)}
 						placeholder={t("studio.panel.replyTo", { name: member.name, defaultValue: "Reply to {{name}}…" })}
 						autoFocus
-						className="mb-2 h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+						className="studio-answer-input mb-2 h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
 					/>
 				)}
 

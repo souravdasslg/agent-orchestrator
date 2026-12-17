@@ -1,4 +1,4 @@
-// Fork addition (Map): Cmd+K FTS5 search modal matching map-search.html.
+// Fork addition (Map): local FTS5 search modal for files, symbols, tables, and routes.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileCode2 as FileCode, FileText, FolderTree, Route as RouteIcon, Search, Table2 as TableIcon } from "../app-icons";
@@ -89,67 +89,31 @@ export function MapSearch({
 	let flatCursor = 0;
 
 	return (
-		<div
-			data-testid="map-search-overlay"
-			style={{
-				position: "absolute",
-				left: 0,
-				top: 48,
-				right: 360,
-				bottom: 0,
-				zIndex: 8,
-			}}
-		>
-			<div
-				style={{ position: "absolute", inset: 0, background: "var(--map-bg-scrim)" }}
-				onClick={onClose}
-			/>
+		<div className="map-search-overlay" data-testid="map-search-overlay">
+			<div className="map-search-scrim" onClick={onClose} />
 			<div
 				role="dialog"
 				aria-label={t("map.search.placeholder")}
+				className="map-search-dialog"
 				data-testid="map-search-dialog"
-				style={{
-					position: "absolute",
-					left: "50%",
-					transform: "translateX(-50%)",
-					top: 110,
-					width: 640,
-					maxWidth: "calc(100% - 32px)",
-					borderRadius: 12,
-					background: "var(--map-bg-popover)",
-					border: "1px solid var(--map-border-popover)",
-					boxShadow: "var(--map-shadow-card)",
-					overflow: "hidden",
-					zIndex: 9,
+				onKeyDown={(e) => {
+					if (e.key === "Escape") {
+						e.preventDefault();
+						onClose();
+					}
 				}}
 			>
 				{/* Search input */}
-				<div
-					style={{
-						height: 50,
-						display: "flex",
-						alignItems: "center",
-						gap: 10,
-						padding: "0 16px",
-						borderBottom: "1px solid var(--map-border-chrome)",
-					}}
-				>
-					<Search size={16} strokeWidth={2.25} color="var(--map-text-muted)" aria-hidden="true" />
+				<div className="map-search-head">
+					<Search size={16} strokeWidth={2.25} className="map-search-icon" aria-hidden="true" />
 					<input
 						ref={inputRef}
 						type="text"
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
 						placeholder={t("map.search.placeholder")}
+						className="map-search-input"
 						data-testid="map-search-input"
-						style={{
-							flex: 1,
-							background: "transparent",
-							border: "none",
-							outline: "none",
-							fontSize: 14.5,
-							color: "var(--map-text-primary)",
-						}}
 						onKeyDown={(e) => {
 							if (e.key === "ArrowDown") {
 								e.preventDefault();
@@ -175,20 +139,20 @@ export function MapSearch({
 							}
 						}}
 					/>
-					<span style={{ fontSize: 11.5, color: "var(--map-text-dim)" }}>{t("map.search.bestFirst")}</span>
+					<span className="map-search-meta">{t("map.search.bestFirst")}</span>
 				</div>
 
 				{/* Grouped hits */}
-				<div style={{ padding: "4px 8px 8px", maxHeight: 420, overflowY: "auto" }}>
+				<div className="map-search-results">
 					{query.trim() !== "" && flatHits.length === 0 && !searchQuery.isFetching ? (
-						<div style={{ padding: "20px 12px", fontSize: 13, color: "var(--map-text-dim)" }}>
+						<div className="map-search-empty">
 							{t("map.search.empty")}
 						</div>
 					) : null}
 
 					{grouped.map((g) => (
 						<div key={g.kind}>
-							<div style={{ padding: "8px 8px 4px", fontSize: 11, fontWeight: 600, color: "var(--map-text-dim)" }}>
+							<div className="map-search-group">
 								{g.label}
 							</div>
 							{g.items.map((hit) => {
@@ -199,31 +163,20 @@ export function MapSearch({
 									<button
 										key={hit.nodeId}
 										type="button"
+										className="map-search-hit"
+										data-active={isActive ? "true" : undefined}
 										data-testid={`map-search-hit-${hit.nodeId}`}
 										onMouseEnter={() => setActiveIdx(idx)}
 										onClick={() => {
 											onShowHit(hit);
 											onClose();
 										}}
-										style={{
-											width: "100%",
-											height: 38,
-											borderRadius: 7,
-											border: "none",
-											display: "flex",
-											alignItems: "center",
-											gap: 10,
-											padding: "0 10px",
-											background: isActive ? "var(--map-bg-seg-on)" : "transparent",
-											cursor: "pointer",
-											textAlign: "left",
-										}}
 									>
 										{renderIcon(hit.kind, isActive)}
-										<span style={{ fontSize: 13, color: "var(--map-text-primary)", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+										<span className="map-search-hit-name">
 											{hit.name}
 										</span>
-										<span style={{ marginLeft: "auto", font: "500 11px var(--font-family-mono, ui-monospace, Menlo, monospace)", color: "var(--map-text-dim)", flexShrink: 0 }}>
+										<span className="map-search-hit-loc">
 											{loc}
 										</span>
 									</button>
@@ -234,18 +187,7 @@ export function MapSearch({
 				</div>
 
 				{/* Footer key hints */}
-				<div
-					style={{
-						height: 36,
-						borderTop: "1px solid var(--map-border-chrome)",
-						display: "flex",
-						alignItems: "center",
-						gap: 16,
-						padding: "0 16px",
-						fontSize: 11.5,
-						color: "var(--map-text-dim)",
-					}}
-				>
+				<div className="map-search-foot">
 					<span>{t("map.search.hintShow")}</span>
 					<span>{t("map.search.hintOpen")}</span>
 					<span>{t("map.search.hintTrace")}</span>

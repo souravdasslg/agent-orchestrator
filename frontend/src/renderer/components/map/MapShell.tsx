@@ -14,12 +14,20 @@ import {
 	Search,
 } from "../app-icons";
 import { useRouter } from "@tanstack/react-router";
-import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { MAP_SEARCH_SHORTCUT_ID } from "../../../shared/fork-shortcuts";
+import { useAppShortcut } from "../../hooks/useAppShortcut";
+import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
+import { crewEnabled } from "../../lib/crew/crew-flag";
+import { isOpenJob } from "../../lib/crew/crew-jobs";
 import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
 import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
+import { CrewFaceStack } from "../crew/CrewFace";
+import { useShortcutLabel } from "../shell/ShellStrip";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { MapChanges } from "./MapChanges";
 import { MapCrew } from "./MapCrew";
 import { MapData } from "./MapData";
@@ -73,7 +81,6 @@ export interface MapShellRenderContext {
 	openRoom: (jobId?: string) => void;
 }
 
-const KEY_HINT_SEARCH = "⌘K";
 const KEY_HINT_ESC = "esc";
 
 export interface MapErrorBoundaryProps {
@@ -211,6 +218,18 @@ export function MapShell({
 	const liveEvent = useCodemapLiveEvents(projectId);
 	const mapWin = useMapWindow();
 	const bridge = mapBridge();
+	const crewFeatureOn = embeddedInShell && crewEnabled();
+	const crewJobs = useCrewJobs(projectId, crewFeatureOn).data ?? [];
+	const crewMembers = useCrewMembers(projectId, crewFeatureOn).data ?? [];
+	const visibleCrewJobs = useMemo(() => {
+		const open = crewJobs.filter(isOpenJob);
+		return open.length > 0 ? open : crewJobs.slice(0, 5);
+	}, [crewJobs]);
+	const activeCrewJob = useMemo(
+		() => (crewJobId ? crewJobs.find((j) => j.id === crewJobId) : undefined),
+		[crewJobId, crewJobs],
+	);
+	const searchShortcutLabel = useShortcutLabel(MAP_SEARCH_SHORTCUT_ID, "⌘F", "Ctrl+F");
 
 	const checkoutPath = overview.data?.checkout ?? "";
 
@@ -235,14 +254,17 @@ export function MapShell({
 
 	const router = useRouter({ warn: false });
 
-	// Keyboard shortcuts: Cmd/Ctrl+K search, 2 toggle 2.5D, Esc closes search.
+	// Local Map search uses Cmd/Ctrl+F from the keybindings store so Cmd/Ctrl+K always opens Command bar.
+	useAppShortcut(
+		MAP_SEARCH_SHORTCUT_ID,
+		() => setSearchOpen((prev) => !prev),
+		true,
+		() => !isManagedOverlayOpen(),
+	);
+
+	// Keyboard shortcuts: Esc closes Map search first, 2 toggles Tilt.
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-				e.preventDefault();
-				setSearchOpen((prev) => !prev);
-				return;
-			}
 			if (e.key === "Escape") {
 				if (searchOpen && !e.defaultPrevented && !isManagedOverlayOpen()) {
 					e.preventDefault();
@@ -250,7 +272,15 @@ export function MapShell({
 				}
 				return;
 			}
-			if (!isEditableElement(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "2") {
+			if (
+				!isEditableElement(e.target) &&
+				!isManagedOverlayOpen() &&
+				!searchOpen &&
+				!e.metaKey &&
+				!e.ctrlKey &&
+				!e.altKey &&
+				e.key === "2"
+			) {
 				e.preventDefault();
 				setTab("overview");
 				setDrilledGroup(null);
@@ -275,7 +305,7 @@ export function MapShell({
 			}
 			return false;
 		},
-		onNavigateBack: mode === "main" ? (router ? undefined : onExit) : () => undefined,
+		onNavigateBack: mode === "main" ? (embeddedInShell ? (router ? undefined : onExit) : onExit) : () => undefined,
 	});
 
 	const projectName = overview.data?.projectName || projectId;
@@ -309,12 +339,14 @@ export function MapShell({
 	const screen = (
 		<div className="map-root" data-testid="map-screen" data-map-mode={mode} data-map-embedded={embeddedInShell ? "true" : undefined}>
 			<header className="map-top" data-testid="map-topbar">
-				<button type="button" className="map-pill" data-testid="map-project-pill">
-					<GitBranch size={13} strokeWidth={2.4} aria-hidden="true" />
-					<span>{projectName}</span>
-					{subRef ? <span className="sub">{subRef}</span> : null}
-					<ChevronDown size={13} strokeWidth={2.4} aria-hidden="true" />
-				</button>
+				{!embeddedInShell ? (
+					<button type="button" className="map-pill" data-testid="map-project-pill">
+						<GitBranch size={13} strokeWidth={2.4} aria-hidden="true" />
+						<span>{projectName}</span>
+						{subRef ? <span className="sub">{subRef}</span> : null}
+						<ChevronDown size={13} strokeWidth={2.4} aria-hidden="true" />
+					</button>
+				) : null}
 
 				<nav className="map-seg" role="tablist" aria-label={t("map.tabs.label")}>
 					<button
@@ -380,6 +412,52 @@ export function MapShell({
 					</button>
 				</nav>
 
+				{embeddedInShell && visibleCrewJobs.length > 0 ? (
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<button
+								type="button"
+								className="map-crew-trigger"
+								data-active={tab === "changes" && Boolean(crewJobId) ? "true" : undefined}
+								data-testid="map-crew-session-trigger"
+							>
+								<CrewFaceStack members={crewMembers} max={3} />
+								<span className="map-crew-trigger-label">
+									{activeCrewJob ? activeCrewJob.title : t("map.actions.crewSession")}
+								</span>
+								<ChevronDown size={12} strokeWidth={2.4} aria-hidden="true" />
+							</button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="start">
+							{visibleCrewJobs.map((j) => (
+								<DropdownMenuItem
+									key={j.id}
+									onSelect={() => {
+										setCrewJobId(j.id);
+										setTab("changes");
+										setHolo(false);
+									}}
+								>
+									{j.title}
+								</DropdownMenuItem>
+							))}
+							{crewJobId ? (
+								<>
+									<DropdownMenuSeparator />
+									<DropdownMenuItem
+										onSelect={() => {
+											setCrewJobId(null);
+											setTab("overview");
+										}}
+									>
+										{t("map.actions.allCode")}
+									</DropdownMenuItem>
+								</>
+							) : null}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				) : null}
+
 				<span className="map-sp" />
 
 				<button
@@ -390,7 +468,7 @@ export function MapShell({
 				>
 					<Search size={13} strokeWidth={2.4} aria-hidden="true" />
 					<span>{t("map.search.placeholder")}</span>
-					<span className="kb">{KEY_HINT_SEARCH}</span>
+					<kbd className="kb">{searchShortcutLabel}</kbd>
 				</button>
 
 				<button
@@ -442,7 +520,7 @@ export function MapShell({
 								data-testid="map-pop-out"
 								onClick={() => {
 									void bridge.popOut(projectId);
-									onExit?.();
+									if (!embeddedInShell) onExit?.();
 								}}
 							>
 								<PictureInPicture2 size={14} strokeWidth={2.4} aria-hidden="true" />
@@ -450,11 +528,11 @@ export function MapShell({
 							</button>
 						) : null}
 						{!embeddedInShell ? (
-						<button type="button" className="map-tbtn" data-testid="map-exit" onClick={onExit}>
-							<LogOut size={14} strokeWidth={2.4} aria-hidden="true" />
-							{t("map.actions.exit")}
-							<span className="map-kbd">{KEY_HINT_ESC}</span>
-						</button>
+							<button type="button" className="map-tbtn" data-testid="map-exit" onClick={onExit}>
+								<LogOut size={14} strokeWidth={2.4} aria-hidden="true" />
+								{t("map.actions.exit")}
+								<span className="map-kbd">{KEY_HINT_ESC}</span>
+							</button>
 						) : null}
 					</>
 				)}
@@ -495,7 +573,7 @@ export function MapShell({
 								<MapChanges
 									overview={overview.data}
 									changes={changesQuery.data}
-									availableCrewJobId={initialCrewJobId}
+									availableCrewJobId={initialCrewJobId ?? visibleCrewJobs[0]?.id ?? null}
 									onOpenCrewOverlay={(jid) => setCrewJobId(jid)}
 									onOpenFile={openFile}
 								/>

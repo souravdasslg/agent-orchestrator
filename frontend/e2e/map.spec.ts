@@ -167,11 +167,12 @@ test("Map handles dark/light themes, free pan/zoom above sidebar, dynamic langua
 	await page.goto(`/#/projects/${demoId}/map`);
 	await expect(page.getByTestId("map-overview-canvas")).toBeVisible();
 
-	// Dark mode must keep dark canvas tokens (not white light-mode tokens).
-	const darkCanvasBg = await page.evaluate(() =>
+	// Dark mode must keep dark canvas tokens (Bridge when shell is enabled, legacy Map palette otherwise).
+	const [darkCanvasBg, darkBhqMain] = await page.evaluate(() => [
 		getComputedStyle(document.querySelector(".map-root")!).getPropertyValue("--map-bg-canvas").trim(),
-	);
-	expect(darkCanvasBg).toBe("#0d1520");
+		getComputedStyle(document.documentElement).getPropertyValue("--bhq-bg-main").trim(),
+	]);
+	expect(darkCanvasBg).toBe(darkBhqMain || "#0d1520");
 
 	// Empty layers (Desktop, Entry points, Adapters, Storage) are hidden; only 3 populated layers + unread band render.
 	await expect(page.locator("[data-layer-band]")).toHaveCount(3);
@@ -209,8 +210,9 @@ test("Map handles dark/light themes, free pan/zoom above sidebar, dynamic langua
 
 	// Switching to light theme flips canvas token to light.
 	await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-	const lightCanvasBg = await page.evaluate(() =>
+	const [lightCanvasBg, lightBhqMain] = await page.evaluate(() => [
 		getComputedStyle(document.querySelector(".map-root")!).getPropertyValue("--map-bg-canvas").trim(),
-	);
-	expect(lightCanvasBg).toBe("#f0f4f8");
+		getComputedStyle(document.documentElement).getPropertyValue("--bhq-bg-main").trim(),
+	]);
+	expect(lightCanvasBg).toBe(lightBhqMain || "#f0f4f8");
 });

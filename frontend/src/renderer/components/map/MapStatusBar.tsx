@@ -1,7 +1,7 @@
 // Fork addition (Map): shared status footer displaying branch/commit ref,
 // dynamic per-language counts for the languages actually present in the project,
 // refresh age, and view-specific legend items.
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { BandBox } from "../../lib/map/layout";
 import { formatRelativeAge } from "../../lib/map/layout";
@@ -36,14 +36,28 @@ export interface MapStatusBarProps {
 }
 
 /** Shared horizontal architectural layer bands rendered on Overview, Changes, and Crew canvases. */
-export function MapLayerBands({ bands, showSubtitles = false }: { bands: readonly BandBox[]; showSubtitles?: boolean }) {
+export function MapLayerBands({
+	bands,
+	showSubtitles = false,
+	selectedLayerId,
+}: {
+	bands: readonly BandBox[];
+	showSubtitles?: boolean;
+	selectedLayerId?: string | null;
+}) {
 	return (
 		<>
 			{bands.map((b) => (
-				<div key={b.layer.id} className="map-band" style={{ top: b.top, height: b.height }} data-layer-band={b.layer.id}>
+				<div
+					key={b.layer.id}
+					className="map-band"
+					style={{ top: b.top, height: b.height }}
+					data-layer-band={b.layer.id}
+					data-band-selected={selectedLayerId === b.layer.id ? "true" : undefined}
+				>
 					<div className="bl">
 						<b>
-							<i style={{ background: b.layer.color }} />
+							<i style={{ "--map-band-color": b.layer.color } as CSSProperties} />
 							{b.layer.name}
 						</b>
 						{showSubtitles && b.subtitle ? <small>{b.subtitle}</small> : null}

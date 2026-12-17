@@ -6,6 +6,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import type { StudioSelection } from "../../lib/studio/studio-selection";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
@@ -31,6 +32,7 @@ export interface StudioRailProps {
 	selection: StudioSelection | null;
 	narrow: boolean;
 	width: number;
+	shellOn?: boolean;
 	onSelect: (selection: StudioSelection) => void;
 	onSelectNeedsYou: (item: StudioNeedsYouItem) => void;
 	onLocate: (memberId: string | null) => void;
@@ -43,6 +45,7 @@ export const StudioRail = memo(function StudioRail({
 	selection,
 	narrow,
 	width,
+	shellOn = shellEnabled(),
 	onSelect,
 	onSelectNeedsYou,
 	onLocate,
@@ -55,14 +58,15 @@ export const StudioRail = memo(function StudioRail({
 	);
 	const idleMembers = members.filter((m) => !seatedMemberIds.has(m.id));
 	const waitingMemberIds = new Set(needsYou.filter((n) => n.kind === "question" && n.memberId).map((n) => n.memberId!));
+	const railAria = shellOn ? t("studio.rail.ariaCrewSessions") : t("studio.rail.aria", "Studio conversations");
 
 	if (narrow) {
 		const primaryJob = openJobs[0];
 		return (
 			<aside
-				aria-label={t("studio.rail.aria", "Studio conversations")}
+				aria-label={railAria}
 				data-testid="studio-narrow-strip"
-				className="flex w-[48px] shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-2.5 [contain:layout_paint_style]"
+				className="studio-rail flex w-[48px] shrink-0 flex-col items-center gap-1 border-r border-border bg-sidebar pt-2.5 [contain:layout_paint_style]"
 			>
 				{primaryJob ? (
 					<Tooltip>
@@ -70,9 +74,10 @@ export const StudioRail = memo(function StudioRail({
 							<button
 								type="button"
 								aria-label={primaryJob.title}
+								data-active={selection?.kind === "job" && selection.jobId === primaryJob.id ? "true" : undefined}
 								onClick={() => onSelect({ kind: "job", jobId: primaryJob.id })}
 								className={cn(
-									"relative grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",
+									"studio-rail-row relative grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-[var(--color-interactive-hover)] hover:text-foreground",
 									selection?.kind === "job" && selection.jobId === primaryJob.id && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
@@ -95,11 +100,12 @@ export const StudioRail = memo(function StudioRail({
 								<button
 									type="button"
 									aria-label={member.name}
+									data-active={active ? "true" : undefined}
 									onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: seat?.job.id })}
 									onMouseEnter={() => onLocate(member.id)}
 									onMouseLeave={() => onLocate(null)}
 									className={cn(
-										"relative grid size-8 place-items-center rounded-md hover:bg-[var(--color-interactive-hover)]",
+										"studio-rail-row relative grid size-8 place-items-center rounded-md hover:bg-[var(--color-interactive-hover)]",
 										active && "bg-[var(--color-interactive-active)]",
 									)}
 								>
@@ -121,14 +127,14 @@ export const StudioRail = memo(function StudioRail({
 
 	return (
 		<aside
-			aria-label={t("studio.rail.aria", "Studio conversations")}
+			aria-label={railAria}
 			data-testid="studio-rail"
 			style={{ width }}
-			className="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar py-2.5 [contain:layout_paint_style]"
+			className="studio-rail flex shrink-0 flex-col overflow-y-auto border-r border-border bg-sidebar py-2.5 [contain:layout_paint_style]"
 		>
 			{needsYou.length > 0 ? (
 				<div className="mb-3" data-testid="studio-rail-needs-you">
-					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
+					<div className="studio-rail-heading mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
 						<span>{t("shell.home.needsYou", "Needs you")}</span>
 						<span className="shell-tabular font-semibold text-[var(--color-status-in-review)]">{needsYou.length}</span>
 					</div>
@@ -141,13 +147,14 @@ export const StudioRail = memo(function StudioRail({
 							<button
 								key={item.id}
 								type="button"
+								data-active={active ? "true" : undefined}
 								onClick={() => onSelectNeedsYou(item)}
 								onMouseEnter={() => {
 									if (item.memberId) onLocate(item.memberId);
 								}}
 								onMouseLeave={() => onLocate(null)}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+									"studio-rail-row mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
 									active && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
@@ -162,13 +169,13 @@ export const StudioRail = memo(function StudioRail({
 				</div>
 			) : null}
 
-			<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
-				<span>{t("studio.rail.conversations", "Conversations")}</span>
+			<div className="studio-rail-heading mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
+				<span>{shellOn ? t("studio.rail.crewSessions") : t("studio.rail.conversations", "Conversations")}</span>
 			</div>
 
 			{openJobs.length === 0 ? (
 				<p className="px-3.5 py-1.5 text-xs text-[var(--shell-faint)]">
-					{t("studio.rail.noOpenJobs", "No open jobs right now.")}
+					{shellOn ? t("studio.rail.noCrewSessions") : t("studio.rail.noOpenJobs", "No open jobs right now.")}
 				</p>
 			) : (
 				openJobs.map((job) => {
@@ -179,9 +186,10 @@ export const StudioRail = memo(function StudioRail({
 							<button
 								type="button"
 								data-studio-rail-job={job.id}
+								data-active={jobActive ? "true" : undefined}
 								onClick={() => onSelect({ kind: "job", jobId: job.id })}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control font-medium text-foreground hover:bg-[var(--color-interactive-hover)]",
+									"studio-rail-row mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control font-medium text-foreground hover:bg-[var(--color-interactive-hover)]",
 									jobActive && "bg-[var(--color-interactive-active)]",
 								)}
 							>
@@ -210,11 +218,12 @@ export const StudioRail = memo(function StudioRail({
 										key={`${job.id}-${member.id}`}
 										type="button"
 										data-studio-rail-member={member.id}
+										data-active={memberActive ? "true" : undefined}
 										onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: job.id })}
 										onMouseEnter={() => onLocate(member.id)}
 										onMouseLeave={() => onLocate(null)}
 										className={cn(
-											"mx-1.5 flex h-[30px] w-[calc(100%-12px)] items-center gap-[9px] rounded-md pl-[26px] pr-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
+											"studio-rail-row mx-1.5 flex h-[30px] w-[calc(100%-12px)] items-center gap-[9px] rounded-md pl-[26px] pr-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",
 											memberActive && "bg-[var(--color-interactive-active)] text-foreground",
 										)}
 									>
@@ -223,9 +232,9 @@ export const StudioRail = memo(function StudioRail({
 										{waiting ? (
 											<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
 										) : holdsPen ? (
-											<ShellIcons.Pencil size={12} className="shrink-0 text-[var(--color-status-in-review)]" />
+											<ShellIcons.Pencil size={12} className="studio-pen-icon shrink-0 text-[var(--color-status-working)]" />
 										) : seat.state === "working" ? (
-											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[11px] shrink-0 will-change-transform animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
+											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs shrink-0 will-change-transform animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 										) : seat.state === "done" ? (
 											<span className="text-xs text-[var(--shell-faint)]">{t("crew.panel.tasksDone", "Done")}</span>
 										) : null}
@@ -239,7 +248,7 @@ export const StudioRail = memo(function StudioRail({
 
 			{idleMembers.length > 0 ? (
 				<div className="mt-3">
-					<div className="mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
+					<div className="studio-rail-heading mx-3.5 mb-1 flex h-6 items-center justify-between text-xs text-muted-foreground">
 						<span>{t("studio.rail.idle", "Idle")}</span>
 						<span className="shell-tabular text-[var(--shell-faint)]">{idleMembers.length}</span>
 					</div>
@@ -251,11 +260,12 @@ export const StudioRail = memo(function StudioRail({
 								key={member.id}
 								type="button"
 								data-studio-rail-member={member.id}
+								data-active={active ? "true" : undefined}
 								onClick={() => onSelect({ kind: "member", memberId: member.id, jobId: standbyJob?.id })}
 								onMouseEnter={() => onLocate(member.id)}
 								onMouseLeave={() => onLocate(null)}
 								className={cn(
-									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-muted-foreground hover:bg-[var(--color-interactive-hover)]",
+									"studio-rail-row mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-muted-foreground hover:bg-[var(--color-interactive-hover)]",
 									active && "bg-[var(--color-interactive-active)] text-foreground",
 								)}
 							>
