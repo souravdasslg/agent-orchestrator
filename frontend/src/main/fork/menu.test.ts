@@ -7,10 +7,19 @@ import {
 	coerceAppMenuAvailability,
 } from "../menu";
 import {
+	APP_MENU_ACTION_CHANNEL,
+	APP_SHORTCUT_CHANNEL,
+	OPEN_SETTINGS_SHORTCUT_CHANNEL,
+} from "../../shared/shortcuts";
+import {
 	FORK_MENU_COMMAND_IDS,
+	applyForkAppMenuAvailability,
 	buildForkLinuxAppMenuTemplate,
 	buildForkMacAppMenuTemplate,
 	buildForkWindowsAppMenuTemplate,
+	createForkAppMenuCommands,
+	isForkMenuActionId,
+	type ForkAppMenuAvailability,
 	type ForkAppMenuCommands,
 	type ForkMenuCommandId,
 } from "./menu";
@@ -206,5 +215,85 @@ describe("Builder HQ desktop menu bar parity", () => {
 		for (const template of [buildWindowsAppMenuTemplate(), buildLinuxAppMenuTemplate()]) {
 			expect(template.map((item) => item.label)).toEqual(["Edit", "View", "Window"]);
 		}
+	});
+
+	it("dispatches fork menu commands over shortcut and action IPC channels with platform accelerators and availability gating", () => {
+		const send = vi.fn();
+		let availability: ForkAppMenuAvailability = {
+			"open-settings": true,
+			"new-project": true,
+			"go-home": true,
+			"go-needs-you": true,
+			"go-plans": true,
+			"project-tab-board": true,
+			"project-tab-map": false,
+			"project-tab-studio": true,
+			"next-attention-session": true,
+			"toggle-notifications": true,
+		};
+		const canRunAccelerator = vi.fn(() => true);
+
+		const macCommands = createForkAppMenuCommands({
+			isMac: true,
+			getAvailability: () => availability,
+			getKeybindingOverrides: () => ({}),
+			canRunAccelerator,
+			getShell: () => ({ isDestroyed: () => false, send }),
+		});
+		const winCommands = createForkAppMenuCommands({
+			isMac: false,
+			getAvailability: () => availability,
+			getKeybindingOverrides: () => ({}),
+			canRunAccelerator,
+			getShell: () => ({ isDestroyed: () => false, send }),
+		});
+
+		expect(isForkMenuActionId("new-project")).toBe(true);
+		expect(isForkMenuActionId("toggle-notifications")).toBe(true);
+		expect(isForkMenuActionId("open-in-file-manager")).toBe(true);
+		expect(isForkMenuActionId("go-home")).toBe(false);
+
+		expect(macCommands.accelerator("new-project")).toBeUndefined();
+		expect(macCommands.accelerator("go-home")).toBe("Shift+Command+0");
+		expect(winCommands.accelerator("go-home")).toBe("Control+Shift+0");
+		expect(macCommands.accelerator("project-tab-board")).toBe("Alt+Command+1");
+		expect(winCommands.accelerator("project-tab-board")).toBe("Alt+1");
+
+		macCommands.run("new-project", false);
+		expect(send).toHaveBeenLastCalledWith(APP_MENU_ACTION_CHANNEL, "new-project");
+
+		macCommands.run("open-settings", false);
+		expect(send).toHaveBeenLastCalledWith(OPEN_SETTINGS_SHORTCUT_CHANNEL);
+
+		macCommands.run("go-needs-you", false);
+		expect(send).toHaveBeenLastCalledWith(APP_SHORTCUT_CHANNEL, { id: "go-needs-you" });
+
+		macCommands.run("project-tab-board", false);
+		expect(send).toHaveBeenLastCalledWith(APP_SHORTCUT_CHANNEL, { id: "project-tab-board" });
+
+		send.mockClear();
+		macCommands.run("project-tab-map", false);
+		expect(send).not.toHaveBeenCalled();
+
+		canRunAccelerator.mockReturnValue(false);
+		macCommands.run("go-home", true);
+		expect(send).not.toHaveBeenCalled();
+		macCommands.run("go-home", false);
+		expect(send).toHaveBeenCalledWith(APP_SHORTCUT_CHANNEL, { id: "go-home" });
+
+		const menuItems = new Map(FORK_MENU_COMMAND_IDS.map((id) => [id, { enabled: false }]));
+		const fakeMenu = { getMenuItemById: (id: string) => menuItems.get(id as ForkMenuCommandId) ?? null };
+		availability = {
+			"go-home": true,
+			"go-needs-you": true,
+			"project-tab-board": false,
+			"new-project": true,
+		};
+		applyForkAppMenuAvailability(fakeMenu, availability);
+		expect(menuItems.get("go-home")?.enabled).toBe(true);
+		expect(menuItems.get("go-needs-you")?.enabled).toBe(true);
+		expect(menuItems.get("new-project")?.enabled).toBe(true);
+		expect(menuItems.get("project-tab-board")?.enabled).toBe(false);
+		expect(menuItems.get("project-tab-studio")?.enabled).toBe(false);
 	});
 });

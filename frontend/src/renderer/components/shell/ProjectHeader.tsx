@@ -15,6 +15,7 @@ import { crewEnabled } from "../../lib/crew/crew-flag";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { useShellMaybe } from "../../lib/shell-context";
+import { useForkSessionMenuAvailable } from "../../lib/shell/fork-menu-commands";
 import type { ShellMenuIconName } from "../../lib/shell/menus";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import {
@@ -28,13 +29,14 @@ import {
 import { isArchivedSession } from "../../lib/standalone-archive";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
-import { CLOUD_PROJECT_KIND, newestActiveOrchestrator, openPRs } from "../../types/workspace";
+import { CLOUD_PROJECT_KIND, newestActiveOrchestrator } from "../../types/workspace";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useCopyToClipboard } from "../SessionContextMenuItems";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, shellMenuIcon, type ProjectMenuProps } from "./menus";
+import { ShellRemoveProjectDialog } from "./ShellRemoveProjectDialog";
 import "./project-header.css";
 
 const TAB_LABEL_KEY: Record<ProjectTabId, MessageKey> = {
@@ -131,10 +133,6 @@ export function ProjectHeader({
 		() => (workspace?.sessions ?? []).filter(isArchivedSession).length,
 		[workspace?.sessions],
 	);
-	const openPRCount = useMemo(
-		() => (workspace?.sessions ?? []).reduce((sum, session) => sum + openPRs(session).length, 0),
-		[workspace?.sessions],
-	);
 
 	useEffect(() => {
 		writeLastProjectTab(projectId, activeTab);
@@ -168,16 +166,18 @@ export function ProjectHeader({
 		requestNewTask(projectId, hostId);
 	}, [guest, hostId, projectId, requestNewTask]);
 
+	const canOpenLead = !guest && !projectActions.isSpawning && !projectActions.isProjectRestarting && !projectActions.isProvisioning;
 	useSessionShortcut("project-tab-board", () => selectTab("board"), tabs.includes("board"));
 	useSessionShortcut("project-tab-map", () => selectTab("map"), tabs.includes("map"));
 	useSessionShortcut("project-tab-studio", () => selectTab("studio"), tabs.includes("studio"));
 	useSessionShortcut("project-tab-crew", () => selectTab("crew"), tabs.includes("crew"));
 	useSessionShortcut("project-tab-settings", () => selectTab("settings"), tabs.includes("settings"));
-	useSessionShortcut(
-		"open-orchestrator",
-		handleLeadAction,
-		!guest && !projectActions.isSpawning && !projectActions.isProvisioning,
-	);
+	useSessionShortcut("open-orchestrator", handleLeadAction, canOpenLead);
+
+	useForkSessionMenuAvailable("project-tab-board", tabs.includes("board"));
+	useForkSessionMenuAvailable("project-tab-map", tabs.includes("map"));
+	useForkSessionMenuAvailable("project-tab-studio", tabs.includes("studio"));
+	useForkSessionMenuAvailable("open-orchestrator", canOpenLead);
 
 	usePageEscape({ enabled: activeTab === "board" || activeTab === "settings" });
 
@@ -382,17 +382,11 @@ export function ProjectHeader({
 				}}
 			/>
 
-			<ConfirmDialog
+			<ShellRemoveProjectDialog
 				open={confirmRemove}
 				onOpenChange={setConfirmRemove}
-				title={t("shell.projectMenu.removeConfirmTitle", { name: projectName })}
-				description={
-					openPRCount > 0
-						? t("shell.projectMenu.removeConfirmOpenPRs", { count: openPRCount })
-						: t("shell.projectMenu.removeConfirmBody")
-				}
-				confirmLabel={t("shell.projectMenu.remove")}
-				destructive
+				workspace={workspace}
+				crewJobs={crewJobs}
 				onConfirm={() => {
 					setConfirmRemove(false);
 					if (workspace) {

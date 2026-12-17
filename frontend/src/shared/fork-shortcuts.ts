@@ -129,3 +129,21 @@ export function forkShortcutsEnabled(): boolean {
 export function activeForkShortcuts(): readonly ForkShortcutDefinition[] {
 	return forkShortcutsEnabled() ? FORK_SHORTCUTS : [];
 }
+
+export const FORK_EXTRA_MENU_COMMAND_IDS = [
+	"open-settings",
+	"new-project",
+	"go-home",
+	"go-needs-you",
+	"go-plans",
+	"project-tab-board",
+	"project-tab-map",
+	"project-tab-studio",
+	"next-attention-session",
+] as const;
+
+export type ForkExtraMenuCommandId = (typeof FORK_EXTRA_MENU_COMMAND_IDS)[number];
+
+export function isForkMenuActionId(id: string): boolean {
+	return id === "open-in-file-manager" || id === "toggle-notifications" || id === "new-project";
+}

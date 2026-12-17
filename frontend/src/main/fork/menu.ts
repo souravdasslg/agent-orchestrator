@@ -1,23 +1,18 @@
 import type { MenuItemConstructorOptions } from "electron";
 import {
+	APP_MENU_ACTION_CHANNEL,
 	APP_MENU_COMMAND_IDS,
 	defaultShortcutBindings,
+	effectiveShortcutBindings,
 	shortcutBindingAccelerator,
 	type AppShortcutId,
+	type KeybindingOverrides,
 } from "../../shared/shortcuts";
+import { FORK_EXTRA_MENU_COMMAND_IDS, isForkMenuActionId } from "../../shared/fork-shortcuts";
+import { appShortcutDelivery } from "../app-shortcuts";
 import type { AppMenuCommands, AppMenuOptions } from "../menu";
 
-export const FORK_EXTRA_MENU_COMMAND_IDS = [
-	"open-settings",
-	"new-project",
-	"go-home",
-	"go-needs-you",
-	"go-plans",
-	"project-tab-board",
-	"project-tab-map",
-	"project-tab-studio",
-	"next-attention-session",
-] as const;
+export { FORK_EXTRA_MENU_COMMAND_IDS, isForkMenuActionId };
 
 export const FORK_MENU_COMMAND_IDS = [
 	...APP_MENU_COMMAND_IDS,
@@ -35,6 +30,52 @@ export type ForkAppMenuCommands = {
 
 type MenuCommandsLike = AppMenuCommands | ForkAppMenuCommands;
 
+type MenuTargetShell = {
+	isDestroyed: () => boolean;
+	send: (channel: string, ...args: unknown[]) => void;
+};
+
+export interface ForkAppMenuCommandDeps {
+	isMac: boolean;
+	getAvailability: () => ForkAppMenuAvailability;
+	getKeybindingOverrides: () => KeybindingOverrides;
+	canRunAccelerator: (id: AppShortcutId) => boolean;
+	getShell: () => MenuTargetShell | undefined;
+}
+
+export function createForkAppMenuCommands(deps: ForkAppMenuCommandDeps): ForkAppMenuCommands {
+	return {
+		accelerator: (id) => {
+			if (isForkMenuActionId(id)) return undefined;
+			const binding = effectiveShortcutBindings(id as AppShortcutId, deps.isMac, deps.getKeybindingOverrides())[0];
+			return binding ? shortcutBindingAccelerator(binding) : undefined;
+		},
+		isEnabled: (id) => deps.getAvailability()[id] === true,
+		run: (id, triggeredByAccelerator) => {
+			const shell = deps.getShell();
+			if (!shell || shell.isDestroyed() || deps.getAvailability()[id] !== true) return;
+			if (isForkMenuActionId(id)) {
+				shell.send(APP_MENU_ACTION_CHANNEL, id);
+				return;
+			}
+			const shortcutId = id as AppShortcutId;
+			if (triggeredByAccelerator && !deps.canRunAccelerator(shortcutId)) return;
+			const { channel, payload } = appShortcutDelivery(shortcutId);
+			shell.send(channel, ...payload);
+		},
+	};
+}
+
+export function applyForkAppMenuAvailability(
+	menu: { getMenuItemById: (id: string) => { enabled: boolean } | null | undefined } | null | undefined,
+	next: ForkAppMenuAvailability,
+): void {
+	for (const id of FORK_MENU_COMMAND_IDS) {
+		const item = menu?.getMenuItemById(id);
+		if (item) item.enabled = next[id] === true;
+	}
+}
+
 export function isMainShellEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
 	return env.VITE_AO_SHELL === "1";
 }
@@ -44,12 +85,8 @@ export function coerceForkAppMenuAvailability(raw: unknown): ForkAppMenuAvailabi
 	return Object.fromEntries(FORK_MENU_COMMAND_IDS.map((id) => [id, source[id] === true]));
 }
 
-function isActionWithoutShortcut(id: ForkMenuCommandId): boolean {
-	return id === "open-in-file-manager" || id === "toggle-notifications" || id === "new-project";
-}
-
 function defaultAcceleratorFor(id: ForkMenuCommandId, isMac: boolean): string | undefined {
-	if (isActionWithoutShortcut(id)) return undefined;
+	if (isForkMenuActionId(id)) return undefined;
 	const first = defaultShortcutBindings(id as AppShortcutId, isMac)[0];
 	return first ? shortcutBindingAccelerator(first) : undefined;
 }

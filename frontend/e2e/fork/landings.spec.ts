@@ -1077,6 +1077,163 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
+	test("lands from notifications onto sessions, session Details Pull request tab, and Needs you", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			expandProject: true,
+			workers: [
+				{
+					id: "ao-demo-ask",
+					title: "Confirm retry limit",
+					mode: "chat",
+					provider: "claude-code",
+					status: "needs_input",
+					activity: "waiting_input",
+				},
+				{
+					id: "ao-demo-pr",
+					title: "Bump Go to 1.27",
+					mode: "chat",
+					provider: "claude-code",
+					status: "mergeable",
+					activity: "idle",
+				},
+			],
+		});
+		await page.addInitScript(() => {
+			const agent = window.__aoFakeAgent as unknown as {
+				snapshot: () => Array<{ id: string; sessions: Array<Record<string, unknown>> }>;
+			};
+			const orig = agent.snapshot.bind(agent);
+			agent.snapshot = () => {
+				const workspaces = orig();
+				for (const ws of workspaces) {
+					for (const sess of ws.sessions) {
+						if (sess.id === "ao-demo-pr") {
+							sess.prs = [{ number: 205, url: "https://github.com/org/ao-demo/pull/205", state: "open", ci: "passing", review: "approved", mergeability: "clean" }];
+						}
+					}
+				}
+				return workspaces;
+			};
+		});
+		const nowIso = new Date().toISOString();
+		await page.route("**/api/v1/notifications/stream*", (route) =>
+			route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "" }),
+		);
+		await page.route("**/api/v1/notifications/read*", (route) => route.fulfill({ json: { updated: 2 } }));
+		await page.route("**/api/v1/notifications*", (route) =>
+			route.fulfill({
+				json: {
+					notifications: [
+						{
+							id: "land-ask",
+							sessionId: "ao-demo-ask",
+							projectId: "ao-demo",
+							prUrl: "",
+							type: "needs_input",
+							title: "Confirm retry limit needs you",
+							body: "Asked you a question",
+							status: "unread",
+							createdAt: nowIso,
+							target: { kind: "session", sessionId: "ao-demo-ask" },
+						},
+						{
+							id: "land-pr",
+							sessionId: "ao-demo-pr",
+							projectId: "ao-demo",
+							prUrl: "https://github.com/org/ao-demo/pull/205",
+							type: "ready_to_merge",
+							title: "Bump Go to 1.27 · PR #205",
+							body: "Ready to merge",
+							status: "unread",
+							createdAt: nowIso,
+							target: { kind: "pr", sessionId: "ao-demo-pr", prUrl: "https://github.com/org/ao-demo/pull/205" },
+						},
+					],
+					unreadCount: 2,
+					nextCursor: "",
+				},
+			}),
+		);
+		await page.route("**/api/v1/sessions/ao-demo-pr/pr", (route) =>
+			route.fulfill({
+				json: {
+					prs: [
+						{
+							number: 205,
+							title: "Bump Go to 1.27",
+							state: "open",
+							provider: "github",
+							repo: "org/ao-demo",
+							url: "https://github.com/org/ao-demo/pull/205",
+							htmlUrl: "https://github.com/org/ao-demo/pull/205",
+							author: "alice",
+							headSha: "abc123",
+							sourceBranch: "chore/bump-go",
+							targetBranch: "main",
+							additions: 10,
+							deletions: 2,
+							changedFiles: 1,
+							commitCount: 1,
+							updatedAt: nowIso,
+							detailsObservedAt: nowIso,
+							ci: { state: "passing", autoInjectCI: true, checks: [], failingChecks: [] },
+							review: { decision: "approved", reviews: [], hasUnresolvedHumanComments: false, unresolvedBy: [] },
+							mergeability: { prUrl: "https://github.com/org/ao-demo/pull/205", state: "mergeable", reasons: [] },
+						},
+					],
+					linkedPrs: [],
+				},
+			}),
+		);
+		await page.route("**/api/v1/sessions/*/conversation*", (route) =>
+			route.fulfill({
+				json: {
+					conversationId: "conv-land",
+					sessionId: "ao-demo-ask",
+					harness: "claude-code",
+					mode: "chat",
+					controller: "ready",
+					settings: {},
+					oldestSequence: 1,
+					latestSequence: 1,
+					hasMoreBefore: false,
+					turns: [],
+					messages: [],
+					activities: [],
+				},
+			}),
+		);
+
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
+
+		const bell = page.getByTestId("shell-strip-bell").getByRole("button");
+		// Session notification -> session page.
+		await bell.click();
+		await page.getByTestId("shell-notifications-popover").getByText("Confirm retry limit needs you").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-ask$/);
+
+		// PR notification -> session page with Details Pull request tab selected.
+		await bell.click();
+		await page.getByTestId("shell-notifications-popover").getByText("Bump Go to 1.27 · PR #205").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-pr$/);
+		const inspector = page.locator("#inspector");
+		await expect(inspector).toBeVisible({ timeout: 15_000 });
+		await expect(inspector.getByRole("tab", { name: "Pull request" })).toHaveAttribute("aria-selected", "true");
+
+		// Notifications footer -> Needs you page.
+		await bell.click();
+		await page.getByTestId("shell-notifications-needs-you").click();
+		await expect(page).toHaveURL(/#\/needs-you$/);
+	});
+
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, {

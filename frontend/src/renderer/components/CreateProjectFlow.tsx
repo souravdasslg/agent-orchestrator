@@ -91,6 +91,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Switch } from "./ui/switch";
 import { EASE_OUT, MOTION_S } from "@/lib/motion";
 import { gitPreparationErrorText } from "@/lib/git-preparation-error";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { forkHidesCloud } from "../lib/shell/shell-flags"; // Fork addition (Shell)
+import { ShellCreateProjectAgentsHint, ShellCreateProjectDropHint, ShellCreateProjectStepper } from "./shell/ShellCreateProjectChrome"; // Fork addition (Shell)
 
 export type CreateProjectInput = {
 	path: string;
@@ -253,7 +256,9 @@ export function CreateProjectFlow({
 
 	// Cloud is exposed as another project source. Creating one still requires
 	// authentication, but discovery stays alongside clone/folder/workspace.
-	const { cloudEnabled, loading: cloudGateLoading } = useCloudGate();
+	const { cloudEnabled: rawCloudEnabled, loading: rawCloudGateLoading } = useCloudGate();
+	const cloudEnabled = !forkHidesCloud() && rawCloudEnabled; // Fork addition (Shell)
+	const cloudGateLoading = forkHidesCloud() ? false : rawCloudGateLoading; // Fork addition (Shell)
 	const { status: cloudSessionStatus, signIn: cloudSignIn } = useCloudSession();
 	const cloudAvailable = cloudEnabled && cloudSessionStatus === "authenticated";
 	const [offering, setOffering] = useState<ProjectOffering>("local");
@@ -1939,27 +1944,28 @@ function ImportSourcePicker({
 			</span>
 		</Pressable>
 	);
+	const shellMode = shellEnabled(); // Fork addition (Shell)
 	const localSources: Array<{ source: ProjectSource; icon: ReactNode; label: string; description: string }> = [
 		{
 			source: "clone",
 			icon: <GitFork className="size-icon-display" aria-hidden="true" />,
-			label: t("createProject.cloneFromGit"),
-			description: t("createProject.cloneFromGitDesc"),
+			label: shellMode ? t("shell.createProject.importRepo") : t("createProject.cloneFromGit"),
+			description: shellMode ? t("shell.createProject.importRepoSub") : t("createProject.cloneFromGitDesc"),
 		},
 		{
 			source: "local",
 			icon: <FolderClosed className="size-icon-display" aria-hidden="true" />,
-			label: t("createProject.openLocal"),
-			description: hostLabel ? t("remote.openExistingProjectDesc", { label: hostLabel }) : t("createProject.openLocalDesc"),
+			label: shellMode ? t("shell.createProject.openLocal") : t("createProject.openLocal"),
+			description: hostLabel ? t("remote.openExistingProjectDesc", { label: hostLabel }) : (shellMode ? t("shell.createProject.openLocalSub") : t("createProject.openLocalDesc")),
 		},
 		{
 			source: "workspace",
 			icon: <Folders className="size-icon-display" aria-hidden="true" />,
-			label: t("createProject.addWorkspace"),
-			description: t("createProject.workspaceDesc"),
+			label: shellMode ? t("shell.createProject.openWorkspace") : t("createProject.addWorkspace"),
+			description: shellMode ? t("shell.createProject.openWorkspaceSub") : t("createProject.workspaceDesc"),
 		},
 	];
-	const title = hostLabel ? t("remote.addProjectOn", { label: hostLabel, defaultValue: "New project on {{label}}" }) : t("createProject.addCodeTitle");
+	const title = hostLabel ? t("remote.addProjectOn", { label: hostLabel, defaultValue: "New project on {{label}}" }) : (shellMode ? t("shell.createProject.title") : t("createProject.addCodeTitle"));
 	// A non-breaking space keeps the subtitle's line while the step is unknown.
 	const description = !gateKnown
 		? "\u00a0"
@@ -1967,9 +1973,9 @@ function ImportSourcePicker({
 		? t("createProject.placementQuestion")
 		: hostLabel
 			? t("remote.projectPathHint", { label: hostLabel, defaultValue: "How do you want to start on {{label}}?" })
-			: t("createProject.addCodeDescription");
+			: (shellMode ? t("shell.createProject.howToStart") : t("createProject.addCodeDescription"));
 	return (
-		<div className={onboardingPanelClass(dialog)}>
+		<div className={onboardingPanelClass(dialog)} data-bhq-create-project={shellMode ? "true" : undefined}>
 			{showBack ? (
 				<Button type="button" variant="ghost" size="icon" className="absolute left-2.5 top-2.5" aria-label={t("createProject.backToPlacement")} disabled={disabled} onClick={backToPlacement}>
 					<ChevronRight className="size-icon-md rotate-180" aria-hidden="true" />
@@ -1985,6 +1991,7 @@ function ImportSourcePicker({
 			) : (
 				<p className={cn(onboardingPanelDescriptionClass, showBack && "pl-12")}>{description}</p>
 			)}
+			{shellMode && dialog ? <ShellCreateProjectStepper currentStep={1} /> : null}
 			<motion.div
 				className="relative overflow-hidden"
 				initial={false}
@@ -2018,9 +2025,11 @@ function ImportSourcePicker({
 					<div className="grid grid-cols-2 gap-3 px-4 pb-4">
 						{localSources.map(({ source, icon, label, description }) => tile(source, icon, label, description, () => onSelect(source)))}
 						{onCreateStandaloneAgent
-							? tile("standalone", <MessageSquarePlus className="size-icon-display" aria-hidden="true" />, t("home.newStandaloneAgent"), t("createProject.standaloneDesc"), createStandaloneAgent)
+							? tile("standalone", <MessageSquarePlus className="size-icon-display" aria-hidden="true" />, shellMode ? t("shell.createProject.quickSession") : t("home.newStandaloneAgent"), shellMode ? t("shell.createProject.quickSessionSub") : t("createProject.standaloneDesc"), createStandaloneAgent)
 							: null}
 					</div>
+					{shellMode && dialog ? <ShellCreateProjectDropHint /> : null}
+					{shellMode && dialog ? <ShellCreateProjectAgentsHint /> : null}
 				</motion.div>
 			)}
 			</AnimatePresence>

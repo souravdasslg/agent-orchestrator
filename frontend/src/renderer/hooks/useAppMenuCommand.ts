@@ -5,24 +5,27 @@ import {
 	type AppMenuAvailability,
 	type AppMenuCommandId,
 } from "../../shared/shortcuts";
+import { FORK_EXTRA_MENU_COMMAND_IDS } from "../../shared/fork-shortcuts"; // Fork addition (Shell)
 import { aoBridge } from "../lib/bridge";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { useUiStore } from "../stores/ui-store";
 
 // A command can have several owners (the session top bar and the board both
 // offer Orchestrator), so it applies while any of them says so.
-const owners = new Map<AppMenuCommandId, number>();
+const owners = new Map<string, number>();
 let reportQueued = false;
 let lastReport = "";
 
 function report(): void {
 	reportQueued = false;
-	const availability: AppMenuAvailability = {};
-	for (const id of APP_MENU_COMMAND_IDS) availability[id] = (owners.get(id) ?? 0) > 0;
+	const availability: Record<string, boolean> = {};
+	const ids: readonly string[] = shellEnabled() ? [...APP_MENU_COMMAND_IDS, ...FORK_EXTRA_MENU_COMMAND_IDS] : APP_MENU_COMMAND_IDS; // Fork addition (Shell)
+	for (const id of ids) availability[id] = (owners.get(id) ?? 0) > 0;
 	const serialized = JSON.stringify(availability);
 	if (serialized === lastReport) return;
 	lastReport = serialized;
 	// Optional: the web preview and a stale preload have no native menu to update.
-	aoBridge.app.setMenuAvailability?.(availability);
+	aoBridge.app.setMenuAvailability?.(availability as AppMenuAvailability);
 }
 
 // One commit can drop an old owner and add a new one (a session switch); the

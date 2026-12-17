@@ -245,6 +245,7 @@ function ForkSessionRenameDialogModal({
 			confirmDisabled={!name}
 			confirmLabel={t("shell.menu.session.rename")}
 			description={null}
+			initialFocusRef={inputRef}
 			onConfirm={save}
 			onOpenChange={onOpenChange}
 			open={open}

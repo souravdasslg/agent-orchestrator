@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useRestoreFocusOnClose } from "../hooks/useRestoreFocusOnClose";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { Button } from "./ui/button";
 import {
 	Dialog,
@@ -74,6 +75,7 @@ export function ConfirmDialog({
 			<DialogContent
 				aria-busy={busy || undefined}
 				data-dialog-layout="confirm"
+				data-bhq-confirm={shellEnabled() ? (destructive ? "hot" : "default") : undefined} // Fork addition (Shell)
 				showCloseButton={false}
 				className={cn(settingsDialogContentClass, "w-[min(420px,calc(100vw-24px))]")}
 				// React portals re-dispatch synthetic events up the React tree, not the

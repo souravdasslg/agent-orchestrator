@@ -17,9 +17,8 @@ import { isArchivedSession } from "../../lib/standalone-archive";
 import { cn } from "../../lib/utils";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
-import { CLOUD_PROJECT_KIND, STANDALONE_PROJECT_KIND, openPRs, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
+import { CLOUD_PROJECT_KIND, STANDALONE_PROJECT_KIND, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
 import { ChevronRight, SpinningIcon } from "../app-icons";
-import { ConfirmDialog } from "../ConfirmDialog";
 import { CrewJobRow } from "../crew/CrewJobRows";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import { ProjectIcon } from "../ProjectIcon";
@@ -38,6 +37,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, type ProjectMenuProps } from "./menus";
 import { SessionRowItem } from "./SessionRows";
+import { ShellRemoveProjectDialog } from "./ShellRemoveProjectDialog";
 import { ShellIcons } from "./shell-icons";
 import "./shell.css";
 
@@ -359,10 +359,6 @@ function ProjectRowItem({
 	);
 	const { counts } = ordered;
 	const archivedCount = useMemo(() => workspace.sessions.filter(isArchivedSession).length, [workspace.sessions]);
-	const openPRCount = useMemo(
-		() => workspace.sessions.reduce((acc, s) => acc + openPRs(s).length, 0),
-		[workspace.sessions],
-	);
 
 	// Publish visible session order so Cmd+1..9 and Cmd+Shift+[/] follow this list.
 	useEffect(() => {
@@ -561,20 +557,11 @@ function ProjectRowItem({
 				</div>
 			) : null}
 
-			<ConfirmDialog
+			<ShellRemoveProjectDialog
 				open={confirmRemove}
 				onOpenChange={setConfirmRemove}
-				title={t("shell.projectMenu.removeConfirmTitle", { name: workspace.name, defaultValue: "Remove {{name}}?" })}
-				description={
-					openPRCount > 0
-						? t("shell.projectMenu.removeConfirmOpenPRs", {
-								count: openPRCount,
-								defaultValue: "This project has {{count}} open pull requests. Files on disk are not deleted.",
-							})
-						: t("shell.projectMenu.removeConfirmBody", "Files on disk are not deleted.")
-				}
-				confirmLabel={t("shell.projectMenu.remove", "Remove project")}
-				destructive
+				workspace={workspace}
+				crewJobs={crewJobs}
 				onConfirm={() => {
 					setConfirmRemove(false);
 					onRemove();
