@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
-import { openInspector } from "../support/open-inspector";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe("fork shell route landings", () => {
 	test("lands on Needs you, Archive, Search, and Project settings routes when shell is enabled", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -42,6 +42,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("exposes fork navigation and project tab shortcuts in the shortcut sheet", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
 
@@ -58,6 +59,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates from sidebar and strip entries to their exact destinations", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await installFakeAgent(page, {
 			projectId: "ao-demo",
 			projectName: "ao-demo",
@@ -134,6 +136,16 @@ test.describe("fork shell route landings", () => {
 		// Strip Needs you count -> Needs you page.
 		await page.getByTestId("shell-strip-needs-you").click();
 		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
+
+		// Esc from Needs you returns to Archive, then Cmd/Ctrl+Shift+J opens Needs you with first item open.
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+
+		const mod = process.platform === "darwin" ? "Meta" : "Control";
+		await page.keyboard.press(`${mod}+Shift+J`);
+		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
 	});
 
 	test("lands from Command bar onto sessions, projects, Search results, Archive, and Details Checks to Pull request", async ({
@@ -218,7 +230,10 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-work$/);
 
 		// Details Checks tab lands on Pull request tab.
-		const inspector = await openInspector(page);
+		await page.getByTestId("session-header-details-toggle").click();
+		const inspector = page.locator("#inspector");
+		await expect(inspector).toBeVisible();
+		await expect(inspector).toHaveAttribute("data-motion", "instant");
 		await inspector.getByRole("tab", { name: /Checks/ }).click();
 		await expect(inspector.getByTestId("details-checks-tab")).toBeVisible();
 		await inspector.getByTestId("details-checks-open-pr").click();
@@ -251,6 +266,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("navigates across project tabs and lands back on Board from session breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 			localStorage.setItem("ao.crew", "1");
@@ -334,6 +350,7 @@ test.describe("fork shell route landings", () => {
 	});
 
 	test("lands Home from a Quick sessions breadcrumb", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 		await page.addInitScript(() => {
 			localStorage.setItem("ao.shell", "1");
 		});

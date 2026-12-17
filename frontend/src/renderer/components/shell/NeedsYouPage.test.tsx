@@ -97,6 +97,20 @@ vi.mock("../SessionArchiveDialog", () => ({
 
 const NOW = "2026-12-17T10:00:00.000Z";
 
+function makePr(number: number, overrides: Partial<WorkspaceSession["prs"][number]> = {}): WorkspaceSession["prs"][number] {
+	return {
+		number,
+		url: `https://github.com/org/ao-demo/pull/${number}`,
+		state: "open",
+		ci: "passing",
+		review: "review_required",
+		mergeability: "mergeable",
+		reviewComments: false,
+		updatedAt: NOW,
+		...overrides,
+	};
+}
+
 function makeSession(overrides: Partial<WorkspaceSession> & { id: string }): WorkspaceSession {
 	return {
 		workspaceId: "ao-demo",
@@ -137,7 +151,7 @@ function makeCrewJob(overrides: Partial<CrewJob> & { id: string; projectId: stri
 }
 
 function makeQuestionSnapshot(sessionId: string, multi = false): ConversationSnapshot {
-	const properties: Record<string, unknown> = multi
+	const properties: Record<string, Record<string, unknown>> = multi
 		? {
 				question_1: {
 					type: "string",
@@ -181,8 +195,8 @@ function makeQuestionSnapshot(sessionId: string, multi = false): ConversationSna
 		turns: [
 			{
 				id: "turn-1",
-				sequence: 1,
 				state: "running",
+				requestedAt: NOW,
 				startedAt: NOW,
 			},
 		],
@@ -300,7 +314,7 @@ describe("NeedsYouPage", () => {
 						status: "ci_failed",
 						displayStatus: "CI failing",
 						autoInjectCI: false,
-						prs: [{ number: 209, url: "https://github.com/org/ao-demo/pull/209", state: "open" }],
+						prs: [makePr(209, { ci: "failing" })],
 					}),
 					makeSession({
 						id: "s-ci-on",
@@ -328,7 +342,7 @@ describe("NeedsYouPage", () => {
 						status: "review_pending",
 						displayStatus: "Awaiting review",
 						kanbanColumn: "needs_review",
-						prs: [{ number: 207, url: "https://github.com/org/ao-demo/pull/207", state: "open" }],
+						prs: [makePr(207)],
 					}),
 				],
 			},
@@ -508,7 +522,7 @@ describe("NeedsYouPage", () => {
 						status: "ci_failed",
 						displayStatus: "CI failing",
 						autoInjectCI: false,
-						prs: [{ number: 209, url: "https://github.com/org/ao-demo/pull/209", state: "open" }],
+						prs: [makePr(209, { ci: "failing" })],
 					}),
 				],
 			},
@@ -605,7 +619,7 @@ describe("NeedsYouPage", () => {
 						status: "pr_open",
 						displayStatus: "Merge conflicts",
 						activity: { state: "idle", lastActivityAt: NOW },
-						prs: [{ number: 214, url: "https://github.com/org/ao-demo/pull/214", state: "open", mergeability: "conflicting" }],
+						prs: [makePr(214, { mergeability: "conflicting" })],
 					}),
 				],
 			},
