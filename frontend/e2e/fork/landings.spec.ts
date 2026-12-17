@@ -136,6 +136,16 @@ test.describe("fork shell route landings", () => {
 		// Strip Needs you count -> Needs you page.
 		await page.getByTestId("shell-strip-needs-you").click();
 		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
+
+		// Esc from Needs you returns to Archive, then Cmd/Ctrl+Shift+J opens Needs you with first item open.
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
+
+		const mod = process.platform === "darwin" ? "Meta" : "Control";
+		await page.keyboard.press(`${mod}+Shift+J`);
+		await expect(page).toHaveURL(/#\/needs-you$/);
+		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
 	});
 
 	test("lands from Command bar onto sessions, projects, Search results, Archive, and Details Checks to Pull request", async ({

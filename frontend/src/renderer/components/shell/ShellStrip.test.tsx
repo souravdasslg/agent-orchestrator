@@ -163,6 +163,19 @@ describe("ShellStrip", () => {
 		expect(state.navigate).toHaveBeenCalledWith({ to: "/needs-you" });
 	});
 
+	it("navigates to Needs you when the go-needs-you shortcut is triggered", () => {
+		renderStrip({ workspaces: [] });
+		const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+		fireEvent.keyDown(window, {
+			key: "J",
+			code: "KeyJ",
+			shiftKey: true,
+			metaKey: isMac,
+			ctrlKey: !isMac,
+		});
+		expect(state.navigate).toHaveBeenCalledWith({ to: "/needs-you" });
+	});
+
 	it("hides needs you at 0, reflects non-ready daemon states, and opens the command bar on search click", async () => {
 		renderStrip({ workspaces: [], daemonState: "starting" });
 

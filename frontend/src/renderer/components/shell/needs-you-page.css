@@ -1,0 +1,489 @@
+/* Fork addition (Shell). Needs you page layout and Bridge surfaces using
+ * --bhq-* tokens with theme-safe fallbacks. */
+
+.bhq-ny-page {
+	position: relative;
+	display: flex;
+	flex: 1 1 0%;
+	min-height: 0;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--bhq-bg-main, var(--background));
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ny-scroll {
+	position: relative;
+	z-index: 1;
+	flex: 1 1 0%;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.bhq-ny-col {
+	width: 820px;
+	max-width: calc(100% - 64px);
+	margin: 0 auto;
+	padding: 44px 0 48px;
+}
+
+.bhq-ny-hd {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 28px;
+}
+
+.bhq-ny-title {
+	margin: 0;
+	font-size: var(--font-size-heading, 22px);
+	font-weight: 300;
+	line-height: 1.05;
+	letter-spacing: 0.2px;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ny-rd {
+	margin: 12px 0 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-sm, 12px);
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.3px;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-accent-text, var(--color-brand-logo-text, var(--foreground)));
+}
+
+.bhq-ny-hints {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 14px;
+	margin-bottom: 2px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-ny-hint {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.bhq-ny-k {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-muted, var(--muted-foreground));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+}
+
+.bhq-ny-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+/* ── Open / active card ── */
+
+.bhq-ny-open-in {
+	padding: 18px 22px 20px;
+}
+
+.bhq-ny-cur {
+	position: absolute;
+	left: 0;
+	top: 16px;
+	bottom: 16px;
+	width: 2px;
+	background: var(--bhq-warn, var(--color-status-needs-you));
+	box-shadow: 0 0 10px var(--bhq-warn, var(--color-status-needs-you));
+}
+
+.bhq-ny-oh {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
+
+.bhq-ny-oh-meta {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: none;
+}
+
+.bhq-ny-ask {
+	margin: 16px 0 0 36px;
+}
+
+.bhq-ny-qq {
+	margin: 0;
+	font-size: var(--font-size-subtitle, 16px);
+	line-height: 1.45;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ny-ctx {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-ny-opts {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 14px;
+}
+
+.bhq-ny-op {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 38px;
+	padding: 6px 12px;
+	border: 0;
+	text-align: left;
+	--bhq-cut: var(--bhq-cut-control, 7px);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-fg2, var(--foreground));
+}
+
+.bhq-ny-op:hover:not(:disabled) {
+	background: var(--bhq-hover, var(--color-interactive-hover));
+}
+
+.bhq-ny-op:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-ny-op[data-selected="true"] {
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent, var(--primary)) 55%, transparent);
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ny-op[data-selected="true"] .bhq-ny-k {
+	color: var(--bhq-accent-text, var(--primary));
+	box-shadow: inset 0 0 0 1px var(--bhq-accent, var(--primary));
+}
+
+.bhq-ny-op-label {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.bhq-ny-op-desc {
+	margin-left: auto;
+	flex: none;
+	max-width: 45%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-size-sm, 12px);
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-ny-reply {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 8px;
+}
+
+.bhq-ny-other {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 38px;
+	padding: 0 12px;
+	--bhq-cut: var(--bhq-cut-control, 7px);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+}
+
+.bhq-ny-other:focus-within {
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-ny-other-input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	border: 0;
+	background: transparent;
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-fg, var(--foreground));
+	outline: none;
+}
+
+.bhq-ny-other-input::placeholder {
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-ny-plan-steps-list {
+	margin: 12px 0 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.bhq-ny-plan-step {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	font-size: var(--font-size-base, 13px);
+	line-height: 1.4;
+	color: var(--bhq-fg2, var(--foreground));
+}
+
+.bhq-ny-plan-step-idx {
+	flex: none;
+	min-width: 18px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-faint, var(--color-text-passive));
+	font-variant-numeric: tabular-nums;
+}
+
+.bhq-ny-detail-note {
+	margin: 0;
+	font-size: var(--font-size-base, 13px);
+	line-height: 1.45;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-ny-actions-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	margin-top: 14px;
+}
+
+.bhq-ny-error {
+	margin: 8px 0 0;
+	font-size: var(--font-size-sm, 12px);
+	color: var(--bhq-hot-text, var(--destructive));
+}
+
+/* ── Collapsed card ── */
+
+.bhq-ny-row-in {
+	padding: 0 16px 0 20px;
+}
+
+.bhq-ny-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 62px;
+}
+
+.bhq-ny-row-trigger {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 62px;
+	padding: 10px 0;
+	text-align: left;
+	background: transparent;
+}
+
+.bhq-ny-row-trigger:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-ny-row-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+}
+
+.bhq-ny-tx {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.bhq-ny-item-title {
+	font-size: var(--font-size-md, 14px);
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--bhq-fg, var(--foreground));
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bhq-ny-item-sub {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+	font-size: var(--font-size-sm, 12px);
+	line-height: 1.3;
+	color: var(--bhq-muted, var(--muted-foreground));
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bhq-ny-warn-text {
+	color: var(--bhq-warn-text, var(--color-status-needs-you));
+}
+
+.bhq-ny-age {
+	flex: none;
+	min-width: 30px;
+	text-align: right;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+/* ── Leading marks ── */
+
+.bhq-ny-ib {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	display: grid;
+	place-items: center;
+}
+
+.bhq-ny-ib--hot {
+	color: var(--bhq-hot-text, var(--color-status-exited));
+}
+
+.bhq-ny-ib--muted {
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-ny-ib--ok {
+	color: var(--bhq-ok-text, var(--color-status-ready));
+}
+
+.bhq-ny-q {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 14px;
+	height: 14px;
+	border-radius: 9999px;
+	background: var(--bhq-warn, var(--color-status-needs-you));
+	color: var(--bhq-warn-fg, #1a1004);
+	font-family: var(--font-family-base, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 1;
+	box-shadow: 0 0 10px color-mix(in srgb, var(--bhq-warn, var(--color-status-needs-you)) 55%, transparent);
+}
+
+.bhq-ny-q--big {
+	width: 22px;
+	height: 22px;
+	font-size: var(--font-size-base, 13px);
+}
+
+/* ── Plan step bars ── */
+
+.bhq-ny-psteps-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+}
+
+.bhq-ny-psteps {
+	display: inline-flex;
+	gap: 3px;
+}
+
+.bhq-ny-psteps i {
+	display: block;
+	width: 14px;
+	height: 3px;
+	background: var(--bhq-line, var(--border));
+}
+
+.bhq-ny-pst {
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	white-space: nowrap;
+	color: var(--bhq-faint, var(--color-text-passive));
+	font-variant-numeric: tabular-nums;
+}
+
+/* ── Empty / loading states ── */
+
+.bhq-ny-empty-in {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 20px 22px;
+}
+
+.bhq-ny-empty-title {
+	margin: 0;
+	font-size: var(--font-size-md, 14px);
+	font-weight: 500;
+	color: var(--bhq-fg, var(--foreground));
+}
