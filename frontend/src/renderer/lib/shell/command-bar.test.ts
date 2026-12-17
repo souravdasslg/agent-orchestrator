@@ -340,6 +340,8 @@ describe("command-bar model", () => {
 		expect(map.has("setting:open-orchestrator-on-project-click")).toBe(false);
 		expect(map.has("setting:split-panes")).toBe(false);
 		expect(map.get("shortcut:toggle-inspector")?.title).toBe("Toggle details");
+		expect(map.get("shortcut:keyboard-shortcuts")?.title).toBe("Keyboard shortcuts");
+		expect(map.get("shortcut:keyboard-shortcuts")?.keywords).toContain("?");
 		expect(map.get("setting:developer-mode")?.title).toBe("Show experiments");
 		expect(map.get("setting:session-interface")?.title).toBe("Default view");
 		expect(map.get("setting:chat-send-key")?.title).toBe("Send key");

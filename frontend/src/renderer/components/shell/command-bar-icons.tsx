@@ -1,15 +1,29 @@
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Gauge } from "@/components/app-icons";
-import type { CommandItem } from "../../lib/command-palette";
+import { Check, ChevronRight, Gauge } from "@/components/app-icons";
+import { findSession, titleHighlights, type CommandItem } from "../../lib/command-palette";
 import { plansEnabled } from "../../lib/plans/plans-flag";
+import { getSessionRowIndicator, isSessionRowWorkingIndicator } from "../../lib/session-presentation";
 import type { ForkCommandBarMeta } from "../../lib/shell/command-bar";
+import { classifySessionNeedsYou } from "../../lib/shell/needs-you";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
-import type { WorkspaceSummary } from "../../types/workspace";
+import type { CrewJob } from "../../types/crew";
+import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
+import { CrewFaceStack } from "../crew/CrewFace";
 import { CommandShortcut } from "../ui/command";
 import { useSidebarRunningPlansCount } from "./ShellSidebar";
 import { shellMenuIcon } from "./menus/ShellMenuEntries";
 import { ShellIcons } from "./shell-icons";
+import "./overlays.css";
+
+const SEAT_FALLBACK_LOOKS: Readonly<Record<string, string>> = {
+	captain: "violet.conductor",
+	designer: "rose.artist",
+	builder: "emerald.builder",
+	qa: "amber.inspector",
+	reviewer: "blue.reviewer",
+	pm: "gold.pianist",
+};
 
 export function ForkCommandFooter({
 	hasSelection,
@@ -31,20 +45,22 @@ export function ForkCommandFooter({
 			</span>
 			{hasSelection ? (
 				<span className="inline-flex shrink-0 items-center gap-1.5">
-					<CommandShortcut keys={["Enter"]} variant="caps" />
+					<CommandShortcut keys={["↵"]} variant="caps" />
 					<span>{t("shell.command.footerOpen")}</span>
 				</span>
 			) : null}
 			{isRoot && typedQuery ? (
 				<span className="inline-flex shrink-0 items-center gap-1.5">
-					<CommandShortcut keys={[isMac ? "⌘" : "Ctrl", "Enter"]} variant="caps" />
+					<CommandShortcut keys={[isMac ? "⌘" : "Ctrl", "↵"]} variant="caps" />
 					<span>{t("shell.command.footerShowAll")}</span>
 				</span>
 			) : isRoot ? (
-				<span className="min-w-0 truncate text-passive">{t("shell.command.typeToSearch")}</span>
+				<span data-bhq-cmd-tip="true" className="min-w-0 truncate text-muted-foreground">
+					{t("shell.command.typeToSearch")}
+				</span>
 			) : null}
 			<span className="ml-auto inline-flex shrink-0 items-center gap-1.5">
-				<CommandShortcut keys={["Esc"]} variant="caps" />
+				<CommandShortcut keys={["esc"]} variant="caps" />
 				<span>{isRoot ? t("shell.command.footerClose") : t("command.back")}</span>
 			</span>
 		</>
@@ -64,6 +80,26 @@ export function useForkCommandBarMeta(
 		() => needsYou.items.filter((item) => item.group === "review").length,
 		[needsYou.items],
 	);
+	const sessionsById = useMemo(() => {
+		const map = new Map<string, WorkspaceSession>();
+		if (!enabled) return map;
+		for (const workspace of workspaces) {
+			for (const session of workspace.sessions ?? []) {
+				map.set(session.id, session);
+			}
+		}
+		return map;
+	}, [enabled, workspaces]);
+	const crewJobsById = useMemo(() => {
+		const map = new Map<string, CrewJob>();
+		if (!enabled) return map;
+		for (const jobs of Object.values(needsYou.crewJobsByProject)) {
+			for (const job of jobs) {
+				map.set(job.id, job);
+			}
+		}
+		return map;
+	}, [enabled, needsYou.crewJobsByProject]);
 	return useMemo(
 		() =>
 			enabled
@@ -72,10 +108,206 @@ export function useForkCommandBarMeta(
 						plansCount,
 						pullRequestsCount,
 						crewJobsByProject: needsYou.crewJobsByProject,
+						sessionsById,
+						crewJobsById,
 						copyPath,
 					}
 				: undefined,
-		[copyPath, enabled, needsYou.count, needsYou.crewJobsByProject, plansCount, pullRequestsCount],
+		[copyPath, crewJobsById, enabled, needsYou.count, needsYou.crewJobsByProject, plansCount, pullRequestsCount, sessionsById],
+	);
+}
+
+function findCrewJobById(
+	crewJobsByProject: Readonly<Record<string, readonly CrewJob[]>> | undefined,
+	jobId: string,
+): CrewJob | undefined {
+	if (!crewJobsByProject) return undefined;
+	for (const jobs of Object.values(crewJobsByProject)) {
+		const found = jobs.find((job) => job.id === jobId);
+		if (found) return found;
+	}
+	return undefined;
+}
+
+export function ForkSessionStatusGlyph({ session }: { session: WorkspaceSession }) {
+	const needsYou = classifySessionNeedsYou(session);
+	if (needsYou?.reasonKey === "askedQuestion") {
+		return <span className="bhq-ov-q" aria-hidden="true">?</span>;
+	}
+	if (needsYou?.reasonKey === "ciFailing" || needsYou?.reasonKey === "mergeConflicts") {
+		return <ShellIcons.CircleX className="size-icon-sm bhq-ov-fail" aria-hidden="true" />;
+	}
+	if (needsYou?.reasonKey === "needsReview") {
+		return <ShellIcons.GitPullRequest className="size-icon-sm bhq-ov-review" aria-hidden="true" />;
+	}
+	const indicator = getSessionRowIndicator(session);
+	if (isSessionRowWorkingIndicator(indicator) || session.status === "working") {
+		return <span className="bhq-ov-spin" aria-hidden="true" />;
+	}
+	return <Check className="size-icon-sm bhq-ov-ok" aria-hidden="true" />;
+}
+
+export function renderForkCommandLead({
+	item,
+	workspaces,
+	crewJobsByProject,
+	sessionsById,
+	crewJobsById,
+}: {
+	item: CommandItem;
+	workspaces?: readonly WorkspaceSummary[];
+	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
+	sessionsById?: ReadonlyMap<string, WorkspaceSession>;
+	crewJobsById?: ReadonlyMap<string, CrewJob>;
+}): ReactNode | undefined {
+	if (item.id.startsWith("crew-job:")) {
+		const jobId = item.id.slice("crew-job:".length);
+		const job = crewJobsById?.get(jobId) ?? findCrewJobById(crewJobsByProject, jobId);
+		const seatIds = (job?.seats ?? []).map((seat) => seat.memberId).slice(0, 2);
+		const members = (seatIds.length > 0 ? seatIds : ["captain", "designer"]).map((id) => ({
+			name: id,
+			look: SEAT_FALLBACK_LOOKS[id] ?? "violet.conductor",
+		}));
+		return (
+			<span className="inline-flex shrink-0 items-center" data-bhq-crew-faces="true" aria-hidden="true">
+				<CrewFaceStack members={members} max={2} ringClassName="ring-popover" />
+			</span>
+		);
+	}
+	if (item.id.startsWith("session:")) {
+		const sessionId = item.id.slice("session:".length);
+		const session =
+			sessionsById?.get(sessionId) ??
+			(workspaces ? findSession(workspaces as WorkspaceSummary[], sessionId)?.session : undefined);
+		if (session) {
+			return <ForkSessionStatusGlyph session={session} />;
+		}
+	}
+	return forkCommandIcon(item);
+}
+
+function renderMatchedText(text: string, query: string) {
+	const spans = query ? titleHighlights(query, text) : [];
+	if (spans.length === 0) return text;
+	const parts: { text: string; hit: boolean }[] = [];
+	let cursor = 0;
+	for (const { start, end } of spans) {
+		if (start < cursor || end > text.length || start >= end) continue;
+		if (start > cursor) parts.push({ text: text.slice(cursor, start), hit: false });
+		parts.push({ text: text.slice(start, end), hit: true });
+		cursor = end;
+	}
+	if (cursor < text.length) parts.push({ text: text.slice(cursor), hit: false });
+	return parts.map((part, index) =>
+		part.hit ? (
+			<span key={index} data-bhq-match="true">
+				{part.text}
+			</span>
+		) : (
+			<span key={index}>{part.text}</span>
+		),
+	);
+}
+
+export function ForkCommandTitle({
+	text,
+	query,
+	contentMatch,
+	isContentGroup,
+}: {
+	text: string;
+	query: string;
+	contentMatch?: boolean;
+	isContentGroup: boolean;
+}) {
+	if (isContentGroup && text.includes(":")) {
+		const idx = text.lastIndexOf(":");
+		return (
+			<>
+				{text.slice(0, idx)}
+				<span className="text-muted-foreground">{text.slice(idx)}</span>
+			</>
+		);
+	}
+	return <>{contentMatch ? text : renderMatchedText(text, query)}</>;
+}
+
+export function ForkCommandSubtitle({
+	subtitle,
+	query,
+	pathSubtitle,
+}: {
+	subtitle: string;
+	query: string;
+	pathSubtitle: boolean;
+}) {
+	const { t } = useTranslation();
+	if (pathSubtitle) {
+		return (
+			<span
+				dir="rtl"
+				data-bhq-cmd-subtitle="true"
+				className="min-w-0 truncate text-left text-muted-foreground"
+			>
+				<bdi>{renderMatchedText(subtitle, query)}</bdi>
+			</span>
+		);
+	}
+	const needsYouTag = t("shell.command.needsYouTag");
+	const suffix = ` · ${needsYouTag}`;
+	if (subtitle.endsWith(suffix)) {
+		const prefix = subtitle.slice(0, -suffix.length);
+		return (
+			<span data-bhq-cmd-subtitle="true" className="min-w-0 truncate text-muted-foreground">
+				{renderMatchedText(prefix, query)}
+				{" · "}
+				<span data-bhq-needs-you-tag="true">{needsYouTag}</span>
+			</span>
+		);
+	}
+	return (
+		<span data-bhq-cmd-subtitle="true" className="min-w-0 truncate text-muted-foreground">
+			{renderMatchedText(subtitle, query)}
+		</span>
+	);
+}
+
+export function ForkCommandTrailing({
+	item,
+	keys,
+	opensPicker,
+	isMac,
+}: {
+	item: CommandItem;
+	keys?: readonly string[];
+	opensPicker: boolean;
+	isMac: boolean;
+}) {
+	if (item.id === "fork-show-all-results") {
+		return <CommandShortcut keys={[isMac ? "⌘" : "Ctrl", "↵"]} variant="caps" />;
+	}
+	const isWarnState = item.id === "fork-go-needs-you";
+	const showState = Boolean(item.state) && !opensPicker;
+	if (!showState && !keys && !opensPicker) return null;
+	return (
+		<span className="inline-flex shrink-0 items-center gap-2">
+			{showState ? (
+				<span
+					data-bhq-cmd-state="true"
+					data-bhq-state-tone={isWarnState ? "warn" : undefined}
+					className="shrink-0 text-caption tabular-nums text-muted-foreground"
+				>
+					{item.state}
+				</span>
+			) : null}
+			{keys ? <CommandShortcut keys={keys} variant="caps" /> : null}
+			{opensPicker ? (
+				<span className="flex shrink-0 items-center gap-1 text-caption text-muted-foreground">
+					{item.state}
+					<ChevronRight className="size-icon-sm" aria-hidden="true" />
+				</span>
+			) : null}
+		</span>
 	);
 }
 

@@ -5,6 +5,7 @@
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppShortcut } from "../../hooks/useAppShortcut";
 import { usePlans } from "../../hooks/usePlans";
 import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
@@ -217,16 +218,27 @@ export function ShellSidebar({
 	const sidebarActiveProjectId = activeProjectTab?.projectId ?? (params.sessionId ? params.projectId : undefined);
 
 	const goHome = useCallback(() => {
+		settingsPage?.close();
 		void navigate({ to: "/" });
-	}, [navigate]);
+	}, [navigate, settingsPage]);
 
 	const goNeedsYou = useCallback(() => {
+		settingsPage?.close();
 		void navigate({ to: "/needs-you" });
-	}, [navigate]);
+	}, [navigate, settingsPage]);
+
+	const goPlans = useCallback(() => {
+		settingsPage?.close();
+		void navigate({ to: "/plans" });
+	}, [navigate, settingsPage]);
 
 	const goPullRequests = useCallback(() => {
 		void navigate({ to: "/pull-requests" });
 	}, [navigate]);
+
+	useAppShortcut("go-home", goHome);
+	useAppShortcut("go-needs-you", goNeedsYou);
+	useAppShortcut("go-plans", goPlans, showPlans);
 
 	const openSearch = useCallback(() => {
 		queueMicrotask(() => setCommandPaletteOpen(true));

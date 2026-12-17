@@ -85,8 +85,8 @@ import { useMachineSearchRows } from "../hooks/useMachineSearchRows";
 import { useRemoteMachineSearch } from "../hooks/useRemoteMachineSearch";
 import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
-import { buildForkCommands, buildForkProjectActions, buildForkRootContextItems, buildForkRootGroups, navigateForkTarget, sanitizeForkRegistryCommands } from "../lib/shell/command-bar"; // Fork addition (Shell)
-import { ForkCommandFooter, forkCommandIcon, useForkCommandBarMeta } from "./shell/command-bar-icons"; // Fork addition (Shell)
+import { buildForkCommands, buildForkProjectActions, buildForkRootContextItems, buildForkRootGroups, navigateForkTarget, sanitizeForkRegistryCommands, type ForkCommandBarMeta } from "../lib/shell/command-bar"; // Fork addition (Shell)
+import { ForkCommandFooter, ForkCommandSubtitle, ForkCommandTitle, ForkCommandTrailing, renderForkCommandLead, useForkCommandBarMeta } from "./shell/command-bar-icons"; // Fork addition (Shell)
 import { useForkSessionMenuEntries } from "./shell/menus"; // Fork addition (Shell)
 import { machinesNotSearched } from "../lib/session-search-machines";
 import { sessionReviewsQueryOptions, type PRReviewState } from "../lib/session-reviews";
@@ -1512,6 +1512,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 					description={shellMode ? t("shell.command.placeholder") : t("command.searchEverywherePlaceholder")}
 				onOpenChange={(open) => (open ? setOpen(true) : requestDismiss("close"))}
 					contentProps={{
+						...(shellMode ? { "data-bhq-command-bar": "true", "data-empty-query": view.mode === "root" && !typedQuery ? "true" : undefined } : {}), // Fork addition (Shell)
 						onAnimationEnd: handlePaletteAnimationEnd,
 					onEscapeKeyDown: (event) => {
 						event.preventDefault();
@@ -1654,6 +1655,8 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 											pending={pendingId === item.id}
 											blocked={pendingId !== null && pendingId !== item.id}
 											shellMode={shellMode}
+											forkMeta={forkMeta}
+											isMac={isMac}
 											onSelect={() => onSelectItem(item)}
 										/>
 									))}
@@ -1791,6 +1794,8 @@ function PaletteRow({
 	pending,
 	blocked,
 	shellMode = false,
+	forkMeta,
+	isMac = true,
 	onSelect,
 }: {
 	item: CommandItemModel;
@@ -1799,11 +1804,13 @@ function PaletteRow({
 	pending: boolean;
 	blocked: boolean;
 	shellMode?: boolean;
+	forkMeta?: ForkCommandBarMeta;
+	isMac?: boolean;
 	onSelect: () => void;
 }) {
 	const { t } = useTranslation();
 	const Icon = iconForCommand(item);
-	const forkIcon = shellMode ? forkCommandIcon(item) : undefined; // Fork addition (Shell)
+	const forkLead = shellMode ? renderForkCommandLead({ item, sessionsById: forkMeta?.sessionsById, crewJobsById: forkMeta?.crewJobsById, crewJobsByProject: forkMeta?.crewJobsByProject }) : undefined; // Fork addition (Shell)
 	const pathSubtitle = PATH_SUBTITLE_GROUPS.has(item.group);
 	// A row that leads to a list of choices rather than doing something.
 	const opensPicker = rowOpensList(item);
@@ -1814,21 +1821,21 @@ function PaletteRow({
 			onSelect={onSelect}
 			className={item.snippet ? "items-start" : undefined}
 		>
-			<span className={cn("flex size-icon-md shrink-0 items-center justify-center", item.snippet && "mt-0.75")} aria-hidden="true">
-				{item.status ? (
+			<span data-bhq-cmd-lead={shellMode ? "true" : undefined} className={cn("flex size-icon-md shrink-0 items-center justify-center", item.snippet && "mt-0.75")} aria-hidden="true">
+				{forkLead ?? (item.status ? ( // Fork addition (Shell)
 					<span className={cn("size-2 rounded-full", item.status.className, item.status.breathe && "animate-status-pulse")} />
 				) : item.icon ? (
 					item.icon
-				) : forkIcon ? (
-					forkIcon
 				) : Icon ? (
 					<Icon />
-				) : null}
+				) : null)}
 			</span>
 			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 				<span className="flex min-w-0 items-baseline gap-2">
 					<span className={cn("truncate", item.machine ? "min-w-0" : "max-w-full shrink-0")} data-slot="command-item-title">
-						{item.group === "content" && item.title.includes(":") ? (
+						{shellMode ? ( // Fork addition (Shell)
+							<ForkCommandTitle text={item.title} query={query} contentMatch={item.contentMatch} isContentGroup={item.group === "content"} />
+						) : item.group === "content" && item.title.includes(":") ? (
 							<>
 								{item.title.slice(0, item.title.lastIndexOf(":"))}
 								<span className="text-muted-foreground">{item.title.slice(item.title.lastIndexOf(":"))}</span>
@@ -1845,7 +1852,9 @@ function PaletteRow({
 						</Badge>
 					) : null}
 					{item.subtitle ? (
-						pathSubtitle ? (
+						shellMode ? ( // Fork addition (Shell)
+							<ForkCommandSubtitle subtitle={item.subtitle} query={query} pathSubtitle={pathSubtitle} />
+						) : pathSubtitle ? (
 							// Right-to-left layout puts the ellipsis at the start of a long
 							// path; <bdi> keeps the path itself reading left to right.
 							<span dir="rtl" className="min-w-0 truncate text-left text-muted-foreground group-data-[selected=true]/command-item:text-muted-foreground">
@@ -1870,6 +1879,8 @@ function PaletteRow({
 				</span>
 			) : item.checked ? (
 				<Check className="size-icon-sm" aria-label={t("command.on")} />
+			) : shellMode ? ( // Fork addition (Shell)
+				<ForkCommandTrailing item={item} keys={keys} opensPicker={opensPicker} isMac={isMac} />
 			) : keys ? (
 				<CommandShortcut keys={keys} />
 			) : item.state && !opensPicker ? (
