@@ -3,7 +3,7 @@
 // and NotificationCenter bell.
 
 import { useRouter } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { effectiveShortcutBindings, shortcutBindingKeys, type AppShortcutId } from "../../../shared/shortcuts";
 import { useSessionShortcut } from "../../hooks/useAppShortcut";
@@ -12,6 +12,7 @@ import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { isMacPlatform } from "../../lib/platform";
 import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
 import { useShellMaybe } from "../../lib/shell-context";
+import { registerProjectSettingsNavigator } from "../../lib/shell/project-settings-nav";
 import { buildRunningList } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { useKeybindingsStore } from "../../stores/keybindings-store";
@@ -66,6 +67,16 @@ export function ShellStrip({ daemonState }: ShellStripProps = {}) {
 		if (router?.state?.location?.pathname === "/needs-you") return;
 		void router?.navigate({ to: "/needs-you" });
 	};
+
+	useEffect(() => {
+		if (!router) return;
+		return registerProjectSettingsNavigator((target) => {
+			if (useUiStore.getState().settingsModal !== null) {
+				useUiStore.getState().closeSettings();
+			}
+			void router.navigate(target);
+		});
+	}, [router]);
 
 	useSessionShortcut("go-needs-you", () => {
 		if (useUiStore.getState().isCommandPaletteOpen) return;

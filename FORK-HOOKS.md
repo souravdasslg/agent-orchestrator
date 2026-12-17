@@ -144,7 +144,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, mount `ShellStrip`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +19/-6 |
-| `frontend/src/renderer/stores/ui-store.ts` | Add `crew` project settings section, `crew`/`plan`/`checks` inspector view union members, and `windowMaterial` state | +27/-3 |
+| `frontend/src/renderer/stores/ui-store.ts` | Add `crew` project settings section, `crew`/`plan`/`checks` inspector view union members, `windowMaterial` state, and `openProjectSettings` tab routing under shell flag | +29/-3 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |

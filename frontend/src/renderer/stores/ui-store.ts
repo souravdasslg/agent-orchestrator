@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { aoBridge } from "../lib/bridge";
 import { developerModeStorageKey, readStoredWindowTranslucency, windowTranslucencyStorageKey } from "../lib/window-translucency";
 import { shellEnabled } from "../lib/shell/shell-flag";
+import { tryOpenProjectSettingsTab } from "../lib/shell/project-settings-nav"; // Fork addition (Shell)
 import {
 	applyWindowMaterial,
 	readStoredWindowMaterial,
@@ -1126,6 +1127,7 @@ export const useUiStore = create<UiState>((set, get) => ({
 		},
 	})),
 	openProjectSettings: (projectId, options) => {
+		if (tryOpenProjectSettingsTab(projectId, options)) return; // Fork addition (Shell)
 		const hostId = typeof options === "string" ? options : options?.hostId;
 		set({
 			accountLogin: null,
