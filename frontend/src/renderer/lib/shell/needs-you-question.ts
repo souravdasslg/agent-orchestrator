@@ -85,7 +85,7 @@ function otherAnswerFields(properties: readonly PropertyEntry[]): Map<string, st
 function matchQuestionGroups(
 	properties: readonly PropertyEntry[],
 	harness: string | undefined,
-): { groups: PropertyEntry[][]; promptInTitle: boolean } | undefined {
+): { groups: Array<[PropertyEntry, PropertyEntry?]>; promptInTitle: boolean } | undefined {
 	if (properties.length === 0) return undefined;
 	for (const scheme of QUESTION_FIELD_SCHEMES) {
 		if (scheme.harness !== undefined && scheme.harness !== harness) continue;
@@ -104,7 +104,7 @@ function matchQuestionGroups(
 			groups.set(index, group);
 		}
 		if (!matched) continue;
-		const ordered: PropertyEntry[][] = [];
+		const ordered: Array<[PropertyEntry, PropertyEntry?]> = [];
 		let complete = true;
 		for (const [, group] of [...groups.entries()].sort(([left], [right]) => left - right)) {
 			if (!group.question) {
@@ -187,10 +187,7 @@ export function parseNeedsYouQuestion(
 				: basePrompt;
 			return { kind: "open_session", reason: "multi_step", prompt };
 		}
-		const group = matched.groups[0];
-		const primary = group[0];
-		const custom = group[1];
-		if (!primary) return { kind: "open_session", reason: "complex", prompt: basePrompt };
+		const [primary, custom] = matched.groups[0];
 		const prompt = questionPrompt(primary, activity.detail?.message, matched.promptInTitle, activity.summary);
 		return buildInlineFromEntry(
 			activity.requestId,

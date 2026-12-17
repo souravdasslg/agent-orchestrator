@@ -25,7 +25,6 @@ import {
 	GitPullRequest,
 	Loader2,
 } from "@/components/app-icons";
-import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/shortcuts";
 import { useCloudCp } from "../../hooks/useCloudCp";
 import { useConversation, useConversationCommands } from "../../hooks/useConversation";
 import {
@@ -45,7 +44,6 @@ import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { clientForSessionHost } from "../../lib/host-clients";
 import { LOCAL_HOST, sessionUiKey } from "../../lib/hosts";
 import { sessionNavigateTarget } from "../../lib/navigate-to-session";
-import { isMacPlatform } from "../../lib/platform";
 import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
 import { recordManualWorkerOpen } from "../../lib/session-management-telemetry";
 import type { NeedsYouItem } from "../../lib/shell/needs-you";
@@ -64,11 +62,11 @@ import {
 } from "../../lib/shell/page-escape";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
-import { useKeybindingsStore } from "../../stores/keybindings-store";
 import { useUiStore } from "../../stores/ui-store";
 import { activeTurn } from "../../types/conversation";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import {
+	canArchiveWorkerSession,
 	primaryPR,
 	sessionIsActive,
 	type WorkspaceSession,
@@ -94,20 +92,12 @@ import {
 	ShellDropdownMenuScope,
 	useConfirmedSessionArchive,
 } from "./menus";
+import { useShortcutLabel } from "./ShellStrip";
 import "./needs-you-page.css";
 
 const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
 const MAX_STEP_TICKS = 10;
 const INTERACTIVE_TARGET_SELECTOR = 'button, a[href], [role="button"], [role="radio"], [role="menuitem"], [role="option"]';
-
-function useNeedsYouShortcutLabel(): string {
-	const overrides = useKeybindingsStore((state) => state.overrides);
-	return useMemo(() => {
-		const isMac = isMacPlatform();
-		const binding = effectiveShortcutBindings("go-needs-you", isMac, overrides)[0];
-		return binding ? shortcutBindingKeys(binding, isMac).join(isMac ? "" : "+") : isMac ? "⌘⇧J" : "Ctrl+Shift+J";
-	}, [overrides]);
-}
 
 function updateSessionAutoInjectCI(
 	workspaces: WorkspaceSummary[] | undefined,
@@ -127,7 +117,7 @@ function useFixChecksMutation() {
 	const queryClient = useQueryClient();
 	const { client: cloudClient } = useCloudCp();
 	const showGlobalToast = useUiStore((state) => state.showGlobalToast);
-	const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
+	const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
 
 	const mutation = useMutation({
 		mutationFn: async ({ session, hostId }: { session: WorkspaceSession; hostId?: string }) => {
@@ -147,14 +137,19 @@ function useFixChecksMutation() {
 			return { offlinePreview: false };
 		},
 		onMutate: async ({ session, hostId }) => {
-			setPendingSessionId(session.id);
+			const key = sessionUiKey(session.id, hostId);
+			setPendingKeys((current) => {
+				const next = new Set(current);
+				next.add(key);
+				return next;
+			});
 			const workspaceKey = workspaceQueryKeyForHost(hostId);
 			await queryClient.cancelQueries({ queryKey: workspaceKey });
 			const previous = queryClient.getQueryData<WorkspaceSummary[]>(workspaceKey);
 			queryClient.setQueryData<WorkspaceSummary[]>(workspaceKey, (current) =>
 				updateSessionAutoInjectCI(current, session.id, true),
 			);
-			return { previous, workspaceKey };
+			return { previous, workspaceKey, key };
 		},
 		onError: (error, { session }, context) => {
 			if (context?.previous) queryClient.setQueryData(context.workspaceKey, context.previous);
@@ -165,24 +160,37 @@ function useFixChecksMutation() {
 			);
 		},
 		onSettled: (data, _error, _variables, context) => {
-			setPendingSessionId(null);
+			if (context) {
+				setPendingKeys((current) => {
+					if (!current.has(context.key)) return current;
+					const next = new Set(current);
+					next.delete(context.key);
+					return next;
+				});
+			}
 			if (data?.offlinePreview || !context) return;
 			void queryClient.invalidateQueries({ queryKey: context.workspaceKey });
 		},
 	});
 
 	return {
-		pendingSessionId,
+		isFixing: (sessionId: string, hostId?: string) => pendingKeys.has(sessionUiKey(sessionId, hostId)),
 		fixChecks: (session: WorkspaceSession, hostId?: string) => mutation.mutate({ session, hostId }),
 	};
 }
 
-function sessionLookupKey(sessionId: string, hostId?: string): string {
-	return `${hostId ?? ""}:${sessionId}`;
-}
-
 function crewJobLookupKey(projectId: string, jobId: string): string {
 	return `${projectId}:${jobId}`;
+}
+
+function BranchContext({ branch, testId }: { branch?: string; testId?: string }) {
+	if (!branch) return null;
+	return (
+		<div className="bhq-ny-ctx" data-testid={testId}>
+			<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
+			<span className="truncate">{branch}</span>
+		</div>
+	);
 }
 
 function PlanStepTicks({ count }: { count: number }) {
@@ -341,11 +349,10 @@ function OpenQuestionBody({
 	const inlineQuestion = parsed.kind === "inline" ? parsed : undefined;
 	const canRoomReply = Boolean(job && seatMember && !inlineQuestion && !conversation.isLoading);
 
-	// 1-9 select numbered choices; 0 jumps to the Other text input.
 	useEffect(() => {
 		if (!inlineQuestion && !canRoomReply) return;
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+			if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
 			if (isOverlayLayerOpen() || isEditableElement(event.target)) return;
 			if (event.key === "0") {
 				if ((inlineQuestion && inlineQuestion.allowOther) || canRoomReply) {
@@ -463,12 +470,7 @@ function OpenQuestionBody({
 				<p className="bhq-ny-qq" data-testid="needs-you-question-prompt">
 					{inlineQuestion.prompt || t("shell.needsYou.questionDefaultPrompt")}
 				</p>
-				{branch ? (
-					<div className="bhq-ny-ctx" data-testid="needs-you-question-branch">
-						<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-						<span className="truncate">{branch}</span>
-					</div>
-				) : null}
+				<BranchContext branch={branch} testId="needs-you-question-branch" />
 
 				{options.length > 0 ? (
 					<div
@@ -557,40 +559,11 @@ function OpenQuestionBody({
 		);
 	}
 
-	if (parsed.kind === "open_session") {
-		return (
-			<div className="bhq-ny-ask" data-testid="needs-you-question-fallback">
-				{parsed.prompt ? <p className="bhq-ny-qq">{parsed.prompt}</p> : null}
-				{branch ? (
-					<div className="bhq-ny-ctx">
-						<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-						<span className="truncate">{branch}</span>
-					</div>
-				) : null}
-				<p className="bhq-ny-detail-note mt-2">
-					{parsed.reason === "multi_step"
-						? t("shell.needsYou.questionMultiStep")
-						: t("shell.needsYou.questionOpenToAnswer")}
-				</p>
-				<div className="bhq-ny-actions-row">
-					<Button type="button" variant="primary" data-testid="needs-you-fallback-open" onClick={onOpenSession}>
-						{t("shell.needsYou.openSession")}
-					</Button>
-				</div>
-			</div>
-		);
-	}
-
-	if (canRoomReply) {
+	if (canRoomReply && parsed.kind !== "open_session") {
 		return (
 			<form className="bhq-ny-ask" data-testid="needs-you-crew-question" onSubmit={(event) => void submitRoomReply(event)}>
 				<p className="bhq-ny-qq">{seat?.doing || t("shell.needsYou.questionDefaultPrompt")}</p>
-				{branch ? (
-					<div className="bhq-ny-ctx">
-						<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-						<span className="truncate">{branch}</span>
-					</div>
-				) : null}
+				<BranchContext branch={branch} />
 				<div className="bhq-ny-reply">
 					<div className="bhq-ny-other">
 						<kbd className="bhq-ny-k" aria-hidden="true">0</kbd>
@@ -628,15 +601,17 @@ function OpenQuestionBody({
 		);
 	}
 
+	const fallbackPrompt = parsed.kind === "open_session" ? parsed.prompt : "";
+	const fallbackNote =
+		parsed.kind === "open_session" && parsed.reason === "multi_step"
+			? t("shell.needsYou.questionMultiStep")
+			: t("shell.needsYou.questionOpenToAnswer");
+
 	return (
 		<div className="bhq-ny-ask" data-testid="needs-you-question-fallback">
-			{branch ? (
-				<div className="bhq-ny-ctx">
-					<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-					<span className="truncate">{branch}</span>
-				</div>
-			) : null}
-			<p className="bhq-ny-detail-note mt-2">{t("shell.needsYou.questionOpenToAnswer")}</p>
+			{fallbackPrompt ? <p className="bhq-ny-qq">{fallbackPrompt}</p> : null}
+			<BranchContext branch={branch} />
+			<p className="bhq-ny-detail-note mt-2">{fallbackNote}</p>
 			<div className="bhq-ny-actions-row">
 				<Button type="button" variant="primary" data-testid="needs-you-fallback-open" onClick={onOpenSession}>
 					{t("shell.needsYou.openSession")}
@@ -671,12 +646,7 @@ function OpenPlanBody({
 	return (
 		<div className="bhq-ny-ask" data-testid="needs-you-open-plan">
 			{job?.plan?.summary ? <p className="bhq-ny-qq">{job.plan.summary}</p> : null}
-			{job?.branch ? (
-				<div className="bhq-ny-ctx">
-					<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-					<span className="truncate">{job.branch}</span>
-				</div>
-			) : null}
+			<BranchContext branch={job?.branch} />
 			{steps.length > 0 ? (
 				<ol className="bhq-ny-plan-steps-list">
 					{steps.map((step, index) => (
@@ -753,7 +723,7 @@ function ItemMenuWrapper({
 			session={session}
 			onOpen={onOpen}
 			onRename={session.cloud?.shared ? undefined : () => onRenameSession(session)}
-			onArchive={session.isTerminated !== true && !session.cloud?.shared ? () => onArchiveSession(session) : undefined}
+			onArchive={canArchiveWorkerSession(session) ? () => onArchiveSession(session) : undefined}
 		/>
 	) : null;
 
@@ -797,9 +767,9 @@ export function NeedsYouPage() {
 	const workspaces = workspaceQuery.data ?? EMPTY_WORKSPACES;
 	const { items, count, crewJobsByProject } = useNeedsYouForWorkspaces(workspaces);
 	const crewClient = useCrewClient();
-	const shortcutLabel = useNeedsYouShortcutLabel();
+	const shortcutLabel = useShortcutLabel("go-needs-you", "⌘⇧J", "Ctrl+Shift+J");
 	const nowMs = useClockNowMs(count > 0, 60_000);
-	const { pendingSessionId: fixingSessionId, fixChecks } = useFixChecksMutation();
+	const { isFixing: isSessionFixing, fixChecks } = useFixChecksMutation();
 	const archive = useConfirmedSessionArchive();
 	const renameCrewJob = useRenameCrewJob();
 	const archiveCrewJob = useArchiveCrewJob();
@@ -828,11 +798,14 @@ export function NeedsYouPage() {
 	}, [renameJob]);
 
 	const crewProjectIdsKey = useMemo(() => {
+		const crewWorkspaceIds = new Set<string>();
+		for (const workspace of workspaces) {
+			if (crewAvailable(workspace)) crewWorkspaceIds.add(workspace.id);
+		}
 		const ids = new Set<string>();
 		for (const item of items) {
-			if (item.jobId || (item.memberIds && item.memberIds.length > 0)) {
-				const workspace = workspaces.find((w) => w.id === item.projectId);
-				if (workspace && crewAvailable(workspace)) ids.add(item.projectId);
+			if ((item.jobId || (item.memberIds && item.memberIds.length > 0)) && crewWorkspaceIds.has(item.projectId)) {
+				ids.add(item.projectId);
 			}
 		}
 		return [...ids].sort().join("\0");
@@ -865,7 +838,7 @@ export function NeedsYouPage() {
 		for (const workspace of workspaces) {
 			for (const session of workspace.sessions ?? []) {
 				const hostId = session.hostId ?? workspace.hostId;
-				map.set(sessionLookupKey(session.id, hostId), session);
+				map.set(sessionUiKey(session.id, hostId), session);
 			}
 		}
 		return map;
@@ -905,9 +878,10 @@ export function NeedsYouPage() {
 				return;
 			}
 			if (item.sessionId) {
-				const session = sessionsByKey.get(sessionLookupKey(item.sessionId, item.hostId));
+				const key = sessionUiKey(item.sessionId, item.hostId);
+				const session = sessionsByKey.get(key);
 				if (session?.kind === "worker") {
-					recordManualWorkerOpen(sessionUiKey(item.sessionId, item.hostId));
+					recordManualWorkerOpen(key);
 				}
 				void navigate(sessionNavigateTarget(item.projectId, item.sessionId, item.hostId ?? LOCAL_HOST));
 			}
@@ -923,7 +897,6 @@ export function NeedsYouPage() {
 		[navigate],
 	);
 
-	// ArrowUp/ArrowDown move the open item; Enter opens the active item's session.
 	useEffect(() => {
 		if (items.length === 0) return;
 		const onKeyDown = (event: KeyboardEvent) => {
@@ -940,7 +913,7 @@ export function NeedsYouPage() {
 				selectItemAt(activeIndex - 1);
 				return;
 			}
-			if (event.key === "Enter" && activeItem) {
+			if (event.key === "Enter" && !event.repeat && activeItem) {
 				if (event.target instanceof Element && event.target.closest(INTERACTIVE_TARGET_SELECTOR)) return;
 				event.preventDefault();
 				openItem(activeItem);
@@ -966,7 +939,7 @@ export function NeedsYouPage() {
 	const isLoading = workspaceQuery.isLoading && workspaces.length === 0;
 
 	return (
-		<main className="bhq-ny-page" data-testid="shell-needs-you" data-needs-you-count={count}>
+		<div className="bhq-ny-page" data-testid="shell-needs-you" data-needs-you-count={count}>
 			<BridgeHorizon />
 			<div className="bhq-ny-scroll">
 				<div className="bhq-ny-col">
@@ -1033,7 +1006,7 @@ export function NeedsYouPage() {
 							{items.map((item, index) => {
 								const isOpen = index === activeIndex;
 								const session = item.sessionId
-									? sessionsByKey.get(sessionLookupKey(item.sessionId, item.hostId))
+									? sessionsByKey.get(sessionUiKey(item.sessionId, item.hostId))
 									: undefined;
 								const job = item.jobId
 									? crewJobsByKey.get(crewJobLookupKey(item.projectId, item.jobId))
@@ -1046,7 +1019,8 @@ export function NeedsYouPage() {
 								const prNumber = pr?.number ?? job?.prNumber;
 								const age = item.timestamp ? formatTimeTerse(item.timestamp, nowMs) : "";
 								const stepCount = job?.plan?.steps.length ?? 0;
-								const isFixing = Boolean(session && fixingSessionId === session.id);
+								const isFixing = Boolean(session && isSessionFixing(session.id, item.hostId));
+								const sessionBranch = session?.branch && !session.branchNaming ? session.branch : undefined;
 
 								return (
 									<ItemMenuWrapper
@@ -1126,12 +1100,7 @@ export function NeedsYouPage() {
 														) : item.reasonKey === "ciFailing" ? (
 															<div className="bhq-ny-ask" data-testid="needs-you-open-checks">
 																<p className="bhq-ny-detail-note">{t("shell.needsYou.checksDetail")}</p>
-																{session?.branch && !session.branchNaming ? (
-																	<div className="bhq-ny-ctx">
-																		<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-																		<span className="truncate">{session.branch}</span>
-																	</div>
-																) : null}
+																<BranchContext branch={sessionBranch} />
 																<div className="bhq-ny-actions-row">
 																	<Button
 																		type="button"
@@ -1160,12 +1129,7 @@ export function NeedsYouPage() {
 																<p className="bhq-ny-detail-note">
 																	{t("shell.needsYou.mergeConflictsDetail")}
 																</p>
-																{session?.branch && !session.branchNaming ? (
-																	<div className="bhq-ny-ctx">
-																		<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-																		<span className="truncate">{session.branch}</span>
-																	</div>
-																) : null}
+																<BranchContext branch={sessionBranch} />
 																<div className="bhq-ny-actions-row">
 																	<Button
 																		type="button"
@@ -1181,12 +1145,7 @@ export function NeedsYouPage() {
 																<p className="bhq-ny-detail-note">
 																	{t("shell.needsYou.reviewDetail")}
 																</p>
-																{session?.branch && !session.branchNaming ? (
-																	<div className="bhq-ny-ctx">
-																		<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-																		<span className="truncate">{session.branch}</span>
-																	</div>
-																) : null}
+																<BranchContext branch={sessionBranch} />
 																<div className="bhq-ny-actions-row">
 																	<Button
 																		type="button"
@@ -1334,6 +1293,6 @@ export function NeedsYouPage() {
 					}}
 				/>
 			</ConfirmDialog>
-		</main>
+		</div>
 	);
 }

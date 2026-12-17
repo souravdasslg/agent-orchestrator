@@ -5,7 +5,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/shortcuts";
+import { effectiveShortcutBindings, shortcutBindingKeys, type AppShortcutId } from "../../../shared/shortcuts";
 import { useSessionShortcut } from "../../hooks/useAppShortcut";
 import type { DaemonStatus } from "../../lib/daemon-status";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
@@ -24,13 +24,17 @@ import "./shell-strip.css";
 
 const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
 
-export function useCommandPaletteShortcutLabel(): string {
+export function useShortcutLabel(id: AppShortcutId, fallbackMac: string, fallbackOther: string): string {
 	const userOverrides = useKeybindingsStore((s) => s.overrides);
 	return useMemo(() => {
 		const isMac = isMacPlatform();
-		const binding = effectiveShortcutBindings("command-palette", isMac, userOverrides)[0];
-		return binding ? shortcutBindingKeys(binding, isMac).join(isMac ? "" : "+") : isMac ? "⌘K" : "Ctrl+K";
-	}, [userOverrides]);
+		const binding = effectiveShortcutBindings(id, isMac, userOverrides)[0];
+		return binding ? shortcutBindingKeys(binding, isMac).join(isMac ? "" : "+") : isMac ? fallbackMac : fallbackOther;
+	}, [fallbackMac, fallbackOther, id, userOverrides]);
+}
+
+export function useCommandPaletteShortcutLabel(): string {
+	return useShortcutLabel("command-palette", "⌘K", "Ctrl+K");
 }
 
 export interface ShellStripProps {
@@ -58,9 +62,14 @@ export function ShellStrip({ daemonState }: ShellStripProps = {}) {
 	const setCommandPaletteOpen = useUiStore((s) => s.setCommandPaletteOpen);
 	const shortcutLabel = useCommandPaletteShortcutLabel();
 
+	const openNeedsYou = () => {
+		if (router?.state?.location?.pathname === "/needs-you") return;
+		void router?.navigate({ to: "/needs-you" });
+	};
+
 	useSessionShortcut("go-needs-you", () => {
 		if (useUiStore.getState().isCommandPaletteOpen) return;
-		void router?.navigate({ to: "/needs-you" });
+		openNeedsYou();
 	});
 
 	const effectiveDaemonState = daemonState ?? shell?.daemonStatus.state ?? (usesPreviewWorkspaceData ? "ready" : "stopped");
@@ -103,7 +112,7 @@ export function ShellStrip({ daemonState }: ShellStripProps = {}) {
 					data-count={needsYouCount}
 					data-testid="shell-strip-needs-you"
 					style={noDragStyle}
-					onClick={() => void router?.navigate({ to: "/needs-you" })}
+					onClick={openNeedsYou}
 				>
 					<span>{t("shell.strip.needsYou", "needs you")}</span>{" "}
 					<strong>{needsYouCount}</strong>
