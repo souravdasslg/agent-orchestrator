@@ -69,7 +69,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
-| `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command when fork shell hides mobile | +4/-1 |
+| `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command and wire fork Command bar model, groups, routes, and ⌘↵ Show all results under shell flag | +82/-30 |
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, composer handle, and hide MobileConnected when fork shell hides mobile | +15/-8 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
@@ -108,7 +108,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
-| `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets | +3/-1 |
+| `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets and delegate `buildCommands` to fork Command bar when shell is enabled | +6/-1 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections and route Keep awake to General | +7/-4 |

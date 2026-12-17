@@ -84,6 +84,10 @@ import { useConnectedHosts } from "../hooks/useHostConnection";
 import { useMachineSearchRows } from "../hooks/useMachineSearchRows";
 import { useRemoteMachineSearch } from "../hooks/useRemoteMachineSearch";
 import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { buildForkCommands, buildForkProjectActions, buildForkRootContextItems, buildForkRootGroups, navigateForkTarget, sanitizeForkRegistryCommands } from "../lib/shell/command-bar"; // Fork addition (Shell)
+import { ForkCommandFooter, forkCommandIcon, useForkCommandBarMeta } from "./shell/command-bar-icons"; // Fork addition (Shell)
+import { useForkSessionMenuEntries } from "./shell/menus"; // Fork addition (Shell)
 import { machinesNotSearched } from "../lib/session-search-machines";
 import { sessionReviewsQueryOptions, type PRReviewState } from "../lib/session-reviews";
 import { spawnOrchestrator } from "../lib/spawn-orchestrator";
@@ -282,10 +286,14 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 	const developerMode = useUiStore((s) => s.developerMode);
 	const diagnostics = useUiStore((s) => s.developerMode && s.diagnostics);
 	const splitPanes = useSplitPanesEnabled();
+	const shellMode = shellEnabled(); // Fork addition (Shell)
 	// The palette stays mounted to preserve its close animation and global
 	// shortcut. While closed, commands are invisible, so retain the cached
 	// snapshot without subscribing this hidden surface to streamed updates.
 	const workspaces = useWorkspaceQuery({ subscribed: isOpen }).data ?? [];
+	const copyToClipboardRef = useRef<(text: string) => void>((text) => void aoBridge.clipboard.writeText(text)); // Fork addition (Shell)
+	const copyForkPath = useCallback((path: string) => copyToClipboardRef.current(path), []); // Fork addition (Shell)
+	const forkMeta = useForkCommandBarMeta(workspaces, shellMode && isOpen, copyForkPath); // Fork addition (Shell)
 
 	const [view, setView] = useState<PaletteView>({ mode: "root" });
 	const [query, setQuery] = useState("");
@@ -617,7 +625,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 
 	const rootItems = useMemo(
 		() => [
-			...buildCommands({
+			...(shellMode ? buildForkCommands({ workspaces, currentProjectId, currentSessionId: params.sessionId, currentHostId: params.hostId, restartingProjectIds, reviewStatesBySessionId: reviewStatesForCommands, cloudReady }, t, forkMeta) : buildCommands({ // Fork addition (Shell)
 				workspaces,
 				currentProjectId,
 				currentSessionId: params.sessionId,
@@ -625,7 +633,8 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 				restartingProjectIds,
 				reviewStatesBySessionId: reviewStatesForCommands,
 				cloudReady,
-			}, t),
+			}, t)),
+			...((items: CommandItemModel[]) => (shellMode ? sanitizeForkRegistryCommands(items, t) : items))([ // Fork addition (Shell)
 			...buildShortcutCommands(t, {
 				splitPanes,
 				// A routed session is on screen even when it lives on a remote host
@@ -635,8 +644,9 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 					: {}),
 			}),
 			...buildSettingsCommands(t, { developerMode, diagnostics, mac: isMac, windows: isWindowsPlatform(), prefs }),
+			]),
 			// The bell's panel and the footer's Connect mobile, which have no route.
-			{ id: "global-notifications", group: "global" as const, title: t("notify.title"), icon: <Bell aria-hidden="true" />, keywords: ["alerts", "inbox", "bell"], action: { kind: "run" as const, run: () => runAppMenuAction("toggle-notifications") } },
+			{ id: "global-notifications", group: "global" as const, title: t("notify.title"), icon: <Bell aria-hidden="true" />, keywords: ["alerts", "inbox", "bell"], ...(shellMode ? { searchOnly: true } : {}), action: { kind: "run" as const, run: () => runAppMenuAction("toggle-notifications") } },
 			...(isMac && stayAwake.supported
 				? [{ id: "global-stay-awake", group: "global" as const, title: t("awake.title"), icon: <Coffee aria-hidden="true" />, keywords: ["awake", "sleep", "caffeinate", "lid closed", "keep awake"], searchOnly: true, toggled: stayAwake.on, keepOpen: true, action: { kind: "run" as const, run: () => stayToggleRef.current() } }]
 				: []),
@@ -650,7 +660,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 					]
 				: []),
 		],
-		[botsExperience, workspaces, currentProjectId, currentSession, params.hostId, params.sessionId, restartingProjectIds, reviewStatesForCommands, cloudReady, developerMode, diagnostics, splitPanes, prefs, stayAwake.on, stayAwake.supported, t, i18n.resolvedLanguage],
+		[botsExperience, workspaces, currentProjectId, currentSession, params.hostId, params.sessionId, restartingProjectIds, reviewStatesForCommands, cloudReady, developerMode, diagnostics, splitPanes, prefs, stayAwake.on, stayAwake.supported, shellMode, forkMeta, t, i18n.resolvedLanguage],
 	);
 	const scoped = useMemo(
 		() => (view.mode === "session-actions" ? findSession(workspaces, view.sessionId) : undefined),
@@ -669,8 +679,9 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 	const [removeTarget, setRemoveTarget] = useState<WorkspaceSummary | null>(null);
 	const { mutate: terminateSession } = useTerminateSession();
 	const copyToClipboard = useCopyToClipboard();
+	copyToClipboardRef.current = copyToClipboard; // Fork addition (Shell)
 	const pinnedProjectIds = useSidebarOrderStore((state) => state.pinnedProjectIds);
-	const sessionMenuEntries = useSessionMenuEntries(menuSession, {
+	const menuCallbacks = {
 		// Archive asks first, as from the sidebar; the confirm outlives the palette.
 		onArchive: menuSession && !menuSession.cloud?.shared ? () => {
 			setArchiveTarget(menuSession);
@@ -680,7 +691,10 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 			pushView({ mode: "rename-session", sessionId: menuSession.id, parent: viewRef.current });
 			setQuery(menuSession.title);
 		} : undefined,
-	});
+	};
+	const upstreamSessionMenuEntries = useSessionMenuEntries(shellMode ? undefined : menuSession, menuCallbacks);
+	const forkSessionMenuEntries = useForkSessionMenuEntries(shellMode ? menuSession : undefined, { ...menuCallbacks, isCurrentSession: menuSession?.id === currentSession?.id }); // Fork addition (Shell)
+	const sessionMenuEntries = shellMode ? forkSessionMenuEntries : upstreamSessionMenuEntries; // Fork addition (Shell)
 	const sessionActionItems = useMemo(() => {
 		if (!scoped) return [];
 		const own = buildSessionActions(scoped.workspace, scoped.session, t);
@@ -690,17 +704,18 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 	}, [scoped, sessionMenuEntries, switchItemFor, t]);
 	const projectActionsFor = useCallback((workspace: WorkspaceSummary): CommandItemModel[] => {
 		const canPin = workspace.id !== STANDALONE_WORKSPACE_ID && !workspace.hostId;
-		return buildProjectActions(workspace, {
+		const projectCtx = {
 			canPin,
 			isPinned: canPin && pinnedProjectIds.includes(workspace.id),
 			restarting: restartingProjectIds.has(workspace.id),
 			hasOrchestrator: Boolean(findProjectOrchestrator(workspaces, workspace.id)),
-			setPinned: (pinned) => useSidebarOrderStore.getState().setProjectPinned(workspace.id, pinned),
+			setPinned: (pinned: boolean) => useSidebarOrderStore.getState().setProjectPinned(workspace.id, pinned),
 			copyPath: () => copyToClipboard(workspace.path),
 			// Remote projects remove through their host, which the sidebar handles.
 			...(removeProject && !workspace.hostId ? { remove: () => setRemoveTarget(workspace) } : {}),
-		}, t);
-	}, [workspaces, pinnedProjectIds, restartingProjectIds, copyToClipboard, removeProject, t]);
+		};
+		return shellMode ? buildForkProjectActions(workspace, projectCtx, t) : buildProjectActions(workspace, projectCtx, t); // Fork addition (Shell)
+	}, [workspaces, pinnedProjectIds, restartingProjectIds, copyToClipboard, removeProject, shellMode, t]);
 	const menuViewItems = useMemo((): CommandItemModel[] => {
 		switch (view.mode) {
 			case "menu-submenu":
@@ -735,6 +750,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 	// project's remaining sidebar-menu actions beside the ones above.
 	const rootContextItems = useMemo((): CommandItemModel[] => {
 		if (view.mode !== "root") return [];
+		if (shellMode) return buildForkRootContextItems(currentSession, currentProject, currentSession ? [...switchItemFor(currentSession.id), ...paletteMenuRows(sessionMenuEntries, currentSession.id)] : [], currentProject ? projectActionsFor(currentProject) : []); // Fork addition (Shell)
 		// The blank list keeps a session's few main actions; the rest wait for a search.
 		const sessionRows = currentSession
 			? [...switchItemFor(currentSession.id), ...paletteMenuRows(sessionMenuEntries, currentSession.id).filter((item) => item.id !== "menu:session-copy-branch")]
@@ -748,7 +764,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 			: [];
 		// On a session page the project's actions wait for a search too.
 		return [...sessionRows, ...(currentSession ? projectRows.map((item) => ({ ...item, searchOnly: true })) : projectRows)];
-	}, [view.mode, currentSession, currentProject, sessionMenuEntries, switchItemFor, projectActionsFor]);
+	}, [view.mode, shellMode, currentSession, currentProject, sessionMenuEntries, switchItemFor, projectActionsFor]);
 	const filePickerWorkspace = view.mode === "file-session-picker"
 		? workspaces.find((workspace) => workspace.id === view.projectId && (workspace.hostId ?? "") === (params.hostId ?? ""))
 		: undefined;
@@ -854,6 +870,15 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 			: rootItems;
 		// A message the session-text group already lists is not repeated as a chat row.
 		const settledChatItems = withoutChatHitsCoveredBySessionSearch(chatItems, sessionSearchItems);
+		if (shellMode) { // Fork addition (Shell)
+			return buildForkRootGroups(
+				[...shownRootItems, ...rootContextItems, ...artifactItems, ...settledChatItems],
+				sessionSearchItems,
+				query,
+				t,
+				{ currentProjectName: currentProject?.name, workspaces, isMac },
+			);
+		}
 		const commandGroups = displayGroups([...shownRootItems, ...rootContextItems, ...artifactItems, ...settledChatItems], query, t);
 		// Recents are a jumping-off point, so they sit last, capped, and skip
 		// sessions Needs attention already lists. Once a query is typed, transcript
@@ -875,7 +900,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 		if (recents) return [...commandGroups, searchGroup];
 		const at = commandGroups.findIndex((group) => isSearchGroup(group.id as CommandItemModel["group"]));
 		return at === -1 ? [...commandGroups, searchGroup] : [...commandGroups.slice(0, at), searchGroup, ...commandGroups.slice(at)];
-	}, [view.mode, rootItems, rootContextItems, artifactItems, currentSession, sessionActionItems, fileSessionItems, menuViewItems, fileItems, contentItems, chatItems, sessionSearchItems, normalizedSessionQuery, query, normalizedFileQuery, t, i18n.resolvedLanguage]);
+	}, [view.mode, shellMode, currentProject?.name, workspaces, rootItems, rootContextItems, artifactItems, currentSession, sessionActionItems, fileSessionItems, menuViewItems, fileItems, contentItems, chatItems, sessionSearchItems, normalizedSessionQuery, query, normalizedFileQuery, t, i18n.resolvedLanguage]);
 
 	const visibleItems = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 	// Rows a search found for an earlier query stay visible while the next one
@@ -1032,6 +1057,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 
 	const navigateToTarget = useCallback(
 		(target: NavigateTarget) => {
+			if (shellMode && navigateForkTarget(navigate as never, target)) return; // Fork addition (Shell)
 			switch (target.to) {
 				case "/":
 				case "/usage":
@@ -1059,7 +1085,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 					break;
 			}
 		},
-		[navigate, workspaces],
+		[navigate, shellMode, workspaces],
 	);
 
 	const sessionRoute = useCallback(
@@ -1324,6 +1350,11 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 							await openOrchestrator(action.projectId, isCurrentRun);
 							break;
 					case "open-archive": {
+						if (shellMode) { // Fork addition (Shell)
+							void navigate({ to: "/archive", search: action.projectId ? { project: action.projectId } : {} });
+							closePalette();
+							break;
+						}
 						// Over the current page, with no navigation. The palette's own
 						// focus goes with it, so the modal returns to where the palette
 						// was opened from (a composer, a terminal) when it closes.
@@ -1346,7 +1377,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 				}
 			}
 		},
-		[daemonStatus.state, findChatWorkspace, sessionMenuEntries, navigate, navigateToTarget, closePalette, toggleTheme, openOrchestrator, resumeSession, pushView, blockedByRestart, openNewProject, queryClient, t, params.hostId, params.sessionId, fileSessionRoute, hostSessionRoute, sessionRoute, workspaces],
+		[daemonStatus.state, findChatWorkspace, sessionMenuEntries, navigate, navigateToTarget, closePalette, toggleTheme, openOrchestrator, resumeSession, pushView, blockedByRestart, openNewProject, queryClient, shellMode, t, params.hostId, params.sessionId, fileSessionRoute, hostSessionRoute, sessionRoute, workspaces],
 	);
 
 	const onSelectItem = useCallback(
@@ -1477,8 +1508,8 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 					modal={false}
 					open={isOpen}
 					telemetrySurface="cmdk"
-					title={t("command.palette")}
-					description={t("command.searchEverywherePlaceholder")}
+					title={shellMode ? t("shell.command.title") : t("command.palette")}
+					description={shellMode ? t("shell.command.placeholder") : t("command.searchEverywherePlaceholder")}
 				onOpenChange={(open) => (open ? setOpen(true) : requestDismiss("close"))}
 					contentProps={{
 						onAnimationEnd: handlePaletteAnimationEnd,
@@ -1507,7 +1538,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 							}
 					},
 					loop: true,
-					label: contextLabel || t("command.palette"),
+					label: contextLabel || (shellMode ? t("shell.command.title") : t("command.palette")),
 				}}
 			>
 				<>
@@ -1532,10 +1563,17 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 										? t("command.chooseFileSession")
 										: view.mode === "file-search"
 											? t("command.searchFiles")
-											: t("command.searchEverywherePlaceholder")
+											: shellMode ? t("shell.command.placeholder") : t("command.searchEverywherePlaceholder")
 							}
 							onKeyDown={(event) => {
 								if (event.nativeEvent.isComposing) return;
+								if (shellMode && viewRef.current.mode === "root" && event.key === "Enter" && (event.metaKey || event.ctrlKey) && query.trim().length > 0) { // Fork addition (Shell)
+									event.preventDefault();
+									event.stopPropagation();
+									void navigate({ to: "/search", search: { q: query.trim() } });
+									closePalette();
+									return;
+								}
 								// ⌘↵ (or → at the end of the query) opens the selected row's
 								// alternative, such as a session's actions.
 								const wantsSecondary = (event.key === "Enter" && (event.metaKey || event.ctrlKey))
@@ -1606,7 +1644,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 										) : t("command.noResults")}
 							</CommandEmpty>
 							{groups.map((group) => (
-								<CommandGroup key={group.id} heading={(group.id === "current" && actionsHeading) || (group.id === "session" && sessionHeading) || group.label || undefined}>
+								<CommandGroup key={group.id} heading={(group.id === "current" && (shellMode ? group.label : actionsHeading)) || (group.id === "session" && sessionHeading) || group.label || undefined}>
 									{group.items.map((item) => (
 										<PaletteRow
 											key={item.id}
@@ -1615,6 +1653,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 											keys={item.shortcut ? shortcutKeys(item.shortcut) : undefined}
 											pending={pendingId === item.id}
 											blocked={pendingId !== null && pendingId !== item.id}
+											shellMode={shellMode}
 											onSelect={() => onSelectItem(item)}
 										/>
 									))}
@@ -1647,16 +1686,20 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 							<div role="status" className="px-[var(--size-command-pad-x)] py-2 text-caption text-muted-foreground">{t("command.searchFilesTruncated")}</div>
 						)}
 						<CommandFooter aria-hidden="true">
-							<FooterHint keys={["↑", "↓"]} label={t("command.navigate")} />
-							{selectedItem && <FooterHint keys={["Enter"]} label={t("command.open")} />}
-							{selectedItem?.secondaryAction && (
-								<FooterHint
-									keys={[isMac ? "⌘" : "Ctrl", "Enter"]}
-									label={selectedItem.secondaryAction.kind === "copy-resume-command" ? t("command.copyResumeCommand") : t("command.actions")}
-								/>
+							{shellMode ? <ForkCommandFooter hasSelection={Boolean(selectedItem)} isMac={isMac} isRoot={view.mode === "root"} typedQuery={typedQuery} /> : ( // Fork addition (Shell)
+								<>
+									<FooterHint keys={["↑", "↓"]} label={t("command.navigate")} />
+									{selectedItem && <FooterHint keys={["Enter"]} label={t("command.open")} />}
+									{selectedItem?.secondaryAction && (
+										<FooterHint
+											keys={[isMac ? "⌘" : "Ctrl", "Enter"]}
+											label={selectedItem.secondaryAction.kind === "copy-resume-command" ? t("command.copyResumeCommand") : t("command.actions")}
+										/>
+									)}
+									<FooterHint keys={["Esc"]} label={view.mode === "root" ? t("command.close") : t("command.back")} />
+									<span className="ml-auto min-w-0 truncate">{scope}</span>
+								</>
 							)}
-							<FooterHint keys={["Esc"]} label={view.mode === "root" ? t("command.close") : t("command.back")} />
-							<span className="ml-auto min-w-0 truncate">{scope}</span>
 						</CommandFooter>
 					</>
 			</CommandDialog>
@@ -1711,11 +1754,12 @@ function opensModal(action: NonNullable<CommandItemModel["action"]>, taskOpensMo
 		case "open-new-project":
 		case "open-session-import":
 		case "open-archive":
+			return !shellEnabled(); // Fork addition (Shell)
 		case "open-shared-link":
 		case "open-settings-section":
 			return true;
 		case "navigate":
-			return action.target.to === "/settings" || action.target.to === "/projects/$projectId/settings";
+			return action.target.to === "/settings" || (!shellEnabled() && action.target.to === "/projects/$projectId/settings"); // Fork addition (Shell)
 		case "run-shortcut":
 			return action.shortcut === "keyboard-shortcuts";
 		default:
@@ -1746,6 +1790,7 @@ function PaletteRow({
 	keys,
 	pending,
 	blocked,
+	shellMode = false,
 	onSelect,
 }: {
 	item: CommandItemModel;
@@ -1753,10 +1798,12 @@ function PaletteRow({
 	keys?: readonly string[];
 	pending: boolean;
 	blocked: boolean;
+	shellMode?: boolean;
 	onSelect: () => void;
 }) {
 	const { t } = useTranslation();
 	const Icon = iconForCommand(item);
+	const forkIcon = shellMode ? forkCommandIcon(item) : undefined; // Fork addition (Shell)
 	const pathSubtitle = PATH_SUBTITLE_GROUPS.has(item.group);
 	// A row that leads to a list of choices rather than doing something.
 	const opensPicker = rowOpensList(item);
@@ -1772,6 +1819,8 @@ function PaletteRow({
 					<span className={cn("size-2 rounded-full", item.status.className, item.status.breathe && "animate-status-pulse")} />
 				) : item.icon ? (
 					item.icon
+				) : forkIcon ? (
+					forkIcon
 				) : Icon ? (
 					<Icon />
 				) : null}
