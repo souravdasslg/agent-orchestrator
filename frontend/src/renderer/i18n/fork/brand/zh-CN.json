@@ -69,7 +69,7 @@
 	"settings.cliLink.missing": "在任意终端中以 <code>ao</code> 运行 Builder HQ 的 CLI。会在 <code>{{path}}</code> 添加一个链接；不会下载任何内容。",
 	"settings.cliLink.stale": "已安装在 <code>{{path}}</code>，但它运行的 Builder HQ 副本已被移动或删除。",
 	"settings.cliLink.foreign": "位于 <code>{{path}}</code> 的另一个 <code>ao</code> 会先运行。Builder HQ 不会改动它；要使用 Builder HQ 的 ao，请将其移除。",
-	"settings.analytics.description": "向 PostHog 发送产品使用事件。登录 Builder HQ Cloud 后，用户 ID 和 GitHub 用户名会附加到事件；邮箱仅用作人员属性。关闭后，此桌面端、守护进程和已配对手机都会停止发送分析数据。还会从 PostHog 加载功能开关，用于产品实验。",
+	"settings.analytics.description": "向 PostHog 发送产品使用事件。关闭后，此桌面端和守护进程都会停止发送分析数据。还会从 PostHog 加载功能开关，用于产品实验。",
 	"settings.computerUse.driverDescription": "为 Builder HQ 的电脑操作工具提供支持，让聊天会话中的智能体能够看到屏幕并操作桌面应用。",
 	"settings.computerUse.appPermissions": "向 Builder HQ 授予 macOS 权限",
 	"settings.computerUse.nativeDescription": "适用于智能体内置的电脑操作功能，例如 Claude Code 和 Codex。它们在 Builder HQ 内运行，因此 macOS 检查的是 Builder HQ 的权限，而不是智能体的权限。",
@@ -77,7 +77,8 @@
 	"settings.computerUse.appGuide.drag": "将 Builder HQ 拖到上方列表中",
 	"settings.computerUse.appGuide.allowed": "Builder HQ 已在此获得允许",
 	"settings.computerUse.openAppPermissions": "在系统设置中打开 Builder HQ 的权限",
-	"settings.browserChrome.description": "通过 Builder HQ Browser Bridge 扩展，智能体可以在你自己的 Google Chrome 中以你的登录身份浏览。Chrome 会为每个会话征求你的同意，每个会话只在自己的标签组中工作。设置会在 Chrome 的 NativeMessagingHosts 文件夹中写入一个小文件，让 Chrome 能连接 Builder HQ；移除会删除它。",
+	"settings.computerUse.remoteActiveBody": "{{name}} 上的 Builder HQ 正在这里操作应用。打开设置即可停止。",
+	"settings.browserChrome.description": "通过 Orchestrator Browser Bridge 扩展，智能体可以在你自己的 Google Chrome 中以你的登录身份浏览。Chrome 会为每个会话征求你的同意，每个会话只在自己的标签组中工作。设置会在 Chrome 的 NativeMessagingHosts 文件夹中写入一个小文件，让 Chrome 能连接 Builder HQ；移除会删除它。",
 	"settings.browserChrome.loadStep2Mac": "按 ⌘⇧G，粘贴 Builder HQ 已复制的路径，然后按两次 Return。",
 	"settings.browserChrome.loadStep2Other": "将 Builder HQ 已复制的路径粘贴到文件夹选择器的地址栏，按 Enter，然后选择“选择文件夹”。",
 	"settings.browserChrome.bundleMissing": "此 Builder HQ 版本不包含该扩展。",
@@ -118,7 +119,7 @@
 	"tray.show": "显示 Builder HQ",
 	"titlebar.about": "关于 Builder HQ",
 	"restoreUnavailable.orchestratorBody": "此编排器没有可供恢复的已保存代理会话。你可以创建新的编排器，Builder HQ 会保留所有无法安全清理的工作区数据。",
-	"settings.migration.description": "从旧版 Builder HQ 安装中导入项目和编排器会话。旧文件绝不会被修改，并且可以安全地重复运行。",
+	"settings.migration.description": "从旧版安装中导入项目和编排器会话。旧文件绝不会被修改，并且可以安全地重复运行。",
 	"session.interfaceStartFallbackUnsupported": "此工作区中的 Builder HQ 服务版本较旧，无法为 Claude 设置 Chat。你可以将此会话切换到 Chat。",
 	"chat.draft.steerRestart": "Builder HQ 无法确定代理是否已收到此内容。请使用相同的投递 ID 安全重试，或放弃恢复后再编辑。放弃后再次发送可能导致重复投递。",
 	"chat.draft.clearMessageFailed": "内容已被接受，但无法清除本地草稿。请在离开前重试清除；Builder HQ 不会再次发送。",
@@ -148,5 +149,6 @@
 	"settings.apiKeys.removedWithdrawFailed": "已移除，但在你注销前，Builder HQ 之外的应用仍能看到此密钥。",
 	"settings.harness.loginUi.unverified": "登录命令已完成，但 Builder HQ 无法确认登录状态。请重试或使用终端登录。",
 	"createProject.connectRepositoryHint": "选择 Builder HQ 可以处理的 GitHub 仓库",
-	"settings.passwords.dialogDescription": "Builder HQ 会自行将其输入页面。智能体只能看到 ••••。"
+	"settings.passwords.dialogDescription": "Builder HQ 会自行将其输入页面。智能体只能看到 ••••。",
+	"sessionImport.settingsDescription": "在 Builder HQ 中继续你在此文件夹中与 Claude Code、Codex 等代理进行的对话。"
 }

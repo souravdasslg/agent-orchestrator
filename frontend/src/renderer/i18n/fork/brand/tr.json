@@ -68,8 +68,8 @@
 	"settings.cliLink.confirmUnlinkDescription": "{{path}} konumundaki bağlantı kaldırılır. Builder HQ'nun kendisi değişmez.",
 	"settings.cliLink.missing": "Builder HQ CLI'sini herhangi bir terminalden <code>ao</code> olarak çalıştırın. <code>{{path}}</code> konumuna bir bağlantı ekler; hiçbir şey indirilmez.",
 	"settings.cliLink.stale": "<code>{{path}}</code> konumunda yüklü, ancak taşınmış veya silinmiş bir Builder HQ kopyasını çalıştırıyor.",
-	"settings.cliLink.foreign": "<code>{{path}}</code> konumundaki başka bir <code>ao</code> önce çalışıyor. Builder HQ ona dokunmaz; Builder HQ'ınkini kullanmak için onu kaldırın.",
-	"settings.analytics.description": "Ürün kullanım olaylarını PostHog'a gönderir. Builder HQ Cloud oturumu açıkken kullanıcı kimliğiniz ve GitHub kullanıcı adınız olaylara eklenir. E-posta adresiniz yalnızca kişi özelliği olarak kullanılır. Bu seçeneği kapatmak bu masaüstünde, arka plan hizmetinde ve eşleştirilmiş tüm telefonlarda analiz paylaşımını durdurur. Ayrıca ürün denemeleri için PostHog'dan özellik bayrakları yükler.",
+	"settings.cliLink.foreign": "<code>{{path}}</code> konumundaki başka bir <code>ao</code> önce çalışıyor. Builder HQ ona dokunmaz; Builder HQ'nunkini kullanmak için onu kaldırın.",
+	"settings.analytics.description": "Ürün kullanım olaylarını PostHog'a gönderir. Bu seçeneği kapatmak bu masaüstünde ve arka plan hizmetinde analiz paylaşımını durdurur. Ayrıca ürün denemeleri için PostHog'dan özellik bayrakları yükler.",
 	"settings.computerUse.driverDescription": "Builder HQ'nun bilgisayar kullanımı araçlarını sağlar. Böylece sohbet oturumlarındaki aracılar ekranı görebilir ve masaüstü uygulamalarını kullanabilir.",
 	"settings.computerUse.appPermissions": "Builder HQ'ya macOS izinlerini ver",
 	"settings.computerUse.nativeDescription": "Claude Code ve Codex gibi aracıların yerleşik bilgisayar kullanımı içindir. Aracılar Builder HQ içinde çalıştığı için macOS, aracının izinleri yerine Builder HQ'nun izinlerini denetler.",
@@ -77,7 +77,8 @@
 	"settings.computerUse.appGuide.drag": "Builder HQ'yu yukarıdaki listeye sürükleyin",
 	"settings.computerUse.appGuide.allowed": "Builder HQ'ya burada izin verildi",
 	"settings.computerUse.openAppPermissions": "Builder HQ'nun izinlerini Sistem Ayarları'nda aç",
-	"settings.browserChrome.description": "Aracılar, Builder HQ Browser Bridge uzantısıyla kendi Google Chrome tarayıcınızda, sizin oturumunuzla gezinebilir. Chrome, her oturum için izin ister ve her oturum yalnızca kendi sekme grubunda çalışır. Kurulum, Chrome'un Builder HQ'ya erişebilmesi için Chrome'un NativeMessagingHosts klasörüne küçük bir dosya yazar. Kaldır işlemi bu dosyayı siler.",
+	"settings.computerUse.remoteActiveBody": "{{name}} üzerindeki Builder HQ burada uygulamaları kullanıyor. Durdurmak için Ayarlar'ı açın.",
+	"settings.browserChrome.description": "Aracılar, Orchestrator Browser Bridge uzantısıyla kendi Google Chrome tarayıcınızda, sizin oturumunuzla gezinebilir. Chrome, her oturum için izin ister ve her oturum yalnızca kendi sekme grubunda çalışır. Kurulum, Chrome'un Builder HQ'ya erişebilmesi için Chrome'un NativeMessagingHosts klasörüne küçük bir dosya yazar. Kaldır işlemi bu dosyayı siler.",
 	"settings.browserChrome.loadStep2Mac": "⌘⇧G tuşlarına basın, Builder HQ'nun sizin için kopyaladığı yolu yapıştırın ve Return tuşuna iki kez basın.",
 	"settings.browserChrome.loadStep2Other": "Builder HQ'nun sizin için kopyaladığı yolu klasör seçicinin adres çubuğuna yapıştırın. Ardından Enter tuşuna basıp Klasör Seç'i seçin.",
 	"settings.browserChrome.bundleMissing": "Bu Builder HQ derlemesi uzantıyı içermiyor.",
@@ -118,7 +119,7 @@
 	"tray.show": "Builder HQ'yu gösterin",
 	"titlebar.about": "Builder HQ hakkında",
 	"restoreUnavailable.orchestratorBody": "Bu orchestrator aracısının sürdürülebilecek kayıtlı oturumu yok. Builder HQ güvenle temizleyemediği çalışma alanı verilerini korurken yeni bir orchestrator aracısı oluşturabilirsiniz.",
-	"settings.migration.description": "Önceki bir Builder HQ kurulumundan projeleri ve orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz.",
+	"settings.migration.description": "Eski bir kurulumdan projeleri ve orchestrator oturumlarını içe aktarın. Eski dosyalarınız değiştirilmez. Bu işlemi birden çok kez güvenle yapabilirsiniz.",
 	"session.interfaceStartFallbackUnsupported": "Bu çalışma alanındaki Builder HQ hizmeti, Claude için Sohbet'i kuramayan eski bir sürüm kullanıyor. Bu oturumu Sohbet'e geçirebilirsiniz.",
 	"chat.draft.steerRestart": "Builder HQ, Sohbet yeniden başlatılmadan önce aracının bu yönlendirmeyi alıp almadığını belirleyemiyor. Aynı teslim kimliğiyle güvenle yeniden deneyin veya metni düzenlemek için kurtarmadan vazgeçin. Vazgeçtikten sonra yeniden göndermek, aynı içeriğin iki kez iletilmesine yol açabilir.",
 	"chat.draft.clearMessageFailed": "Mesaj kabul edildi, ancak yerel taslağı temizlenemedi. Ayrılmadan önce temizlemeyi yeniden deneyin; Builder HQ mesajı yeniden göndermez.",
@@ -148,5 +149,6 @@
 	"settings.apiKeys.removedWithdrawFailed": "Kaldırıldı ancak siz oturumu kapatana kadar Builder HQ dışındaki uygulamalar bu anahtarı görmeye devam edebilir.",
 	"settings.harness.loginUi.unverified": "Oturum açma komutu tamamlandı ancak Builder HQ oturumun açıldığını doğrulayamadı. Yeniden deneyin veya terminalde oturum açın.",
 	"createProject.connectRepositoryHint": "Builder HQ uygulamasının çalışabileceği GitHub depolarını seçin",
-	"settings.passwords.dialogDescription": "Builder HQ parolayı sayfaya kendisi yazar. Ajanlar yalnızca •••• görür."
+	"settings.passwords.dialogDescription": "Builder HQ parolayı sayfaya kendisi yazar. Ajanlar yalnızca •••• görür.",
+	"sessionImport.settingsDescription": "Burada Claude Code, Codex ve diğer aracılarla yaptığınız sohbetlere devam edin."
 }

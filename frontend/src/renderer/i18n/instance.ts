@@ -2,7 +2,7 @@ import { createInstance, type BackendModule, type i18n } from "i18next";
 import { initReactI18next } from "react-i18next";
 import { APP_LOCALES, DEFAULT_LOCALE, type AppLocale } from "./locales";
 import { enMessages } from "./messages";
-import { withForkLocale } from "./fork/catalogs";
+import { withForkLoaders } from "./fork/catalogs";
 
 export type TranslationCatalogs = Record<AppLocale, Record<string, string | string[]>>;
 
@@ -10,17 +10,17 @@ type Catalog = Record<string, string | string[]>;
 
 // One lazy chunk per locale. English ships in the startup bundle as the
 // fallback; the rest load only when the user's saved locale asks for them.
-const localeLoaders: Record<Exclude<AppLocale, "en">, () => Promise<{ default: Catalog }>> = {
-	"zh-CN": () => withForkLocale("zh-CN", import("./zh-CN.json")),
-	ja: () => withForkLocale("ja", import("./ja.json")),
-	ko: () => withForkLocale("ko", import("./ko.json")),
-	es: () => withForkLocale("es", import("./es.json")),
-	fr: () => withForkLocale("fr", import("./fr.json")),
-	de: () => withForkLocale("de", import("./de.json")),
-	"pt-BR": () => withForkLocale("pt-BR", import("./pt-BR.json")),
-	ru: () => withForkLocale("ru", import("./ru.json")),
-	tr: () => withForkLocale("tr", import("./tr.json")),
-};
+const localeLoaders: Record<Exclude<AppLocale, "en">, () => Promise<{ default: Catalog }>> = withForkLoaders({
+	"zh-CN": () => import("./zh-CN.json"),
+	ja: () => import("./ja.json"),
+	ko: () => import("./ko.json"),
+	es: () => import("./es.json"),
+	fr: () => import("./fr.json"),
+	de: () => import("./de.json"),
+	"pt-BR": () => import("./pt-BR.json"),
+	ru: () => import("./ru.json"),
+	tr: () => import("./tr.json"),
+});
 
 /**
  * i18next backend that imports a locale's catalog on demand. Because it is a

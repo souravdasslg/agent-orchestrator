@@ -14,7 +14,7 @@ import type { AppLocale } from "./locales";
 import { DEFAULT_LOCALE } from "./locales";
 import { createAppI18n, type TranslationCatalogs } from "./instance";
 import { enMessages, type MessageCatalog } from "./messages";
-const forkCatalogs = import.meta.glob<Record<string, string | string[]>>("./fork/*.json", { eager: true, import: "default" });
+const forkCatalogs = import.meta.glob<Record<string, string | string[]>>(["./fork/*.json", "!./fork/en.json", "!./fork/brand-keys.json"], { eager: true, import: "default" });
 
 export { enMessages };
 export const zhCNMessages = { ...zhCN, ...forkCatalogs["./fork/zh-CN.json"] };

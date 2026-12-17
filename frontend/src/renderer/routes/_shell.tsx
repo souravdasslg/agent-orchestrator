@@ -246,7 +246,7 @@ function ShellOutlet({ startingChat }: { startingChat: ReactNode }) {
 				{startingChat}
 			</div>
 			<SettingsPane />
-			<ShareLinkHost />
+			{!forkHidesCloud() && <ShareLinkHost />}
 		</>
 	);
 }

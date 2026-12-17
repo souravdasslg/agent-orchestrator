@@ -56,7 +56,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/package.json` | Add three and react-three-fiber dependencies | +5/-2 |
 | `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +2/-2 |
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
-| `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +24/-12 |
+| `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +19/-6 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
@@ -95,7 +95,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/all-messages.ts` | Merge fork locale overlays into eager test catalogs | +10/-9 |
 | `frontend/src/renderer/i18n/i18next.d.ts` | Type i18next translation keys from merged `enMessages` | +2/-2 |
 | `frontend/src/renderer/i18n/instance.test.ts` | Verify Crew copy across all 10 locales | +35/-0 |
-| `frontend/src/renderer/i18n/instance.ts` | Merge fork locale overlays in lazy locale loaders | +10/-9 |
+| `frontend/src/renderer/i18n/instance.ts` | Merge fork locale overlays in lazy locale loaders | +3/-2 |
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
@@ -110,7 +110,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +109/-0 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
-| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +13/-3 |
+| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +14/-4 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +4/-1 |
