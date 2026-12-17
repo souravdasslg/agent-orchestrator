@@ -1,4 +1,5 @@
 import type { ITheme } from "@xterm/xterm";
+import { applyBridgeTerminalTheme } from "./shell/bridge-theme";
 
 /** Read a CSS custom property from :root (tokens.css). */
 function cssVar(name: string): string {
@@ -81,5 +82,5 @@ export function buildTerminalThemes(translucent = false): { dark: ITheme; light:
 		brightWhite: cssVar("--color-term-bright-white"),
 	};
 
-	return { dark, light };
+	return applyBridgeTerminalTheme({ dark, light });
 }

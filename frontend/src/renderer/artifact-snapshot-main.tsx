@@ -16,6 +16,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import { preloadMarkdownFonts } from "./hooks/useMarkdownFontsReady";
 import { appI18n } from "./i18n";
 import { refreshDaemonStatus } from "./lib/daemon-status";
+import { applyForkThemeScope } from "./lib/shell/bridge-theme";
 import { applyDocumentTheme, applyDocumentThemeStyle } from "./lib/theme";
 import { isThemeStyle, DEFAULT_THEME_STYLE } from "./lib/theme-palettes";
 import type { ArtifactRow } from "./lib/artifacts";
@@ -65,6 +66,7 @@ function reset(): void {
 
 async function start(job: ArtifactSnapshotJob): Promise<void> {
 	reset();
+	applyForkThemeScope();
 	applyDocumentTheme(job.theme);
 	applyDocumentThemeStyle(isThemeStyle(job.styleTheme) ? job.styleTheme : DEFAULT_THEME_STYLE);
 	await refreshDaemonStatus();

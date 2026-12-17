@@ -66,7 +66,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map and crew preload bridges | +4/-0 |
-| `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
+| `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command when fork shell hides mobile | +4/-1 |
@@ -84,6 +84,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
+| `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque when fork Bridge theme is active | +3/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata on timeline messages | +5/-0 |
@@ -94,7 +95,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +1/-1 |
 | `frontend/src/renderer/components/settings/BotsExperienceRow.tsx` | Hide Bots Experience toggle when fork shell hides bots | +6/-0 |
 | `frontend/src/renderer/components/settings/ConnectMobileContent.tsx` | Export KeepAwakeRow and hide CloudSuggestionLidRow under fork shell | +3/-2 |
-| `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on and mount Stay awake + Remote access in General | +4/-0 |
+| `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on, hide Color Theme picker under Bridge, and mount Stay awake + Remote access in General | +17/-10 |
 | `frontend/src/renderer/components/settings/settingsCatalog.tsx` | Filter hidden Cloud, Remote hosts, and Mobile settings sections when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/global.d.ts` | Declare `VITE_AO_CREW` env flag type | +2/-0 |
 | `frontend/src/renderer/hooks/useBotsExperience.ts` | Force bots experience off when fork shell hides bots | +3/-2 |
@@ -107,11 +108,14 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/key-maps.ts` | Merge fork shortcut i18n label keys into `shortcutLabelKeys` | +2/-0 |
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
+| `frontend/src/renderer/lib/apply-initial-theme.ts` | Set `data-bhq` theme scope at startup when fork shell is enabled | +2/-0 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
 | `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets | +3/-1 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
-| `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections and route Keep awake to General | +7/-4 |
+| `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
+| `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
+| `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |

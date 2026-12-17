@@ -32,6 +32,7 @@ import { agentReadinessQueryKey } from "../../hooks/useAgentReadinessQuery";
 import { githubAuthRequirementQueryOptions, systemRequirementsQueryKey } from "../../hooks/useSystemRequirementsGate";
 import { BotsExperienceRow } from "./BotsExperienceRow";
 import { GeneralStayAwakeRow } from "../fork/GeneralStayAwakeRow";
+import { forkBridgeThemeOnly } from "../../lib/shell/bridge-theme";
 import { forkHidesAttribution, forkHidesMobile } from "../../lib/shell/shell-flags";
 import { useSettings, useUpdateCommitAttribution, useUpdateSessionInterface, useUpdateSessionRetention, useUpdateCanvas, useUpdateSkillSharing, useUpdateVersionRefresh } from "../../hooks/useSettings";
 import { useEditorPreference, useSetPreferredEditor } from "../../hooks/useEditorHandoff";
@@ -444,16 +445,18 @@ export function GeneralSettingsSection({
 			<SettingsSection title={t("settings.appearance")} titleHidden={titleHidden} grouped>
 				<SettingsRow label={t("settings.theme")}>
 					<div className="flex items-center gap-1.5">
-						<SettingsOptionMenu
-							aria-label={t("settings.colorTheme")}
-							value={themeStyle}
-							options={COLOR_THEME_OPTIONS}
-							onChange={setThemeStyle}
-							onHighlight={(previewed) => previewDocumentThemeStyle(previewed, useUiStore.getState().themeStyle)}
-							menuClassName="min-w-60"
-							renderTrigger={(selected) => renderColorTheme(selected, true)}
-							renderMenuItem={(option) => renderColorTheme(option)}
-						/>
+						{!forkBridgeThemeOnly() && (
+							<SettingsOptionMenu
+								aria-label={t("settings.colorTheme")}
+								value={themeStyle}
+								options={COLOR_THEME_OPTIONS}
+								onChange={setThemeStyle}
+								onHighlight={(previewed) => previewDocumentThemeStyle(previewed, useUiStore.getState().themeStyle)}
+								menuClassName="min-w-60"
+								renderTrigger={(selected) => renderColorTheme(selected, true)}
+								renderMenuItem={(option) => renderColorTheme(option)}
+							/>
+						)}
 						<SettingsOptionMenu
 							aria-label={t("settings.theme")}
 							value={themePreference}

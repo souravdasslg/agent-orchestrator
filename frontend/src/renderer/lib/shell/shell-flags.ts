@@ -48,6 +48,7 @@ export function forkHidesGlobalSettingsSection(section: GlobalSettingsSection): 
 }
 
 export function forkSettingsSection(entry: { id: string; section: GlobalSettingsSection }): GlobalSettingsSection | undefined {
+	if (entry.id === "color-theme" && shellEnabled()) return undefined;
 	if (entry.id === "keep-awake" && forkHidesMobile()) return "general";
 	if (forkHidesGlobalSettingsSection(entry.section)) return undefined;
 	return entry.section;

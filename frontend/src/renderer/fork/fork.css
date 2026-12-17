@@ -1,1 +1,366 @@
-/* Fork styles load after the upstream stylesheet. */
+/* Fork styles load after the upstream stylesheet and apply only under html[data-bhq].
+ *
+ * Size roundings to the design-guard scale:
+ *   10.5px -> 11px  (--font-size-caption: mono labels, kbd, sidebar counts, status chips)
+ *   11.5px -> 12px  (--font-size-sm: readouts, project counts, mono metadata)
+ *   12.5px -> 13px  (--font-size-base: controls, buttons, segmented items, tabs, terminal)
+ *   13.5px -> 14px  (--font-size-md: row titles, sidebar nav rows, body prose)
+ *   15px   -> 16px  (--size-icon-md / --font-size-subtitle: brand, sidebar & menu icons)
+ *   24/34/36px -> 22px (--font-size-heading, weight 300, tracking 0.2px: display & dialog titles)
+ */
+
+html[data-bhq]:root {
+	color-scheme: dark;
+
+	/* Bridge native tokens — Dark */
+	--bhq-bg: #03050a;
+	--bhq-bg-main: #04070c;
+	--bhq-side: #060a10;
+	--bhq-panel: #08101a;
+	--bhq-panel-solid: #08101a;
+	--bhq-raised: #0c1622;
+	--bhq-field: rgba(94, 240, 255, 0.04);
+	--bhq-code: #060c14;
+	--bhq-hover: rgba(94, 240, 255, 0.05);
+	--bhq-active: rgba(94, 240, 255, 0.1);
+
+	--bhq-line: rgba(120, 215, 255, 0.1);
+	--bhq-edge: rgba(110, 225, 255, 0.22);
+	--bhq-edge-hi: rgba(94, 240, 255, 0.75);
+	--bhq-grid: rgba(94, 240, 255, 0.16);
+
+	--bhq-fg: #e9f5fb;
+	--bhq-fg2: #b8c9d5;
+	--bhq-muted: #7c8e9c;
+	--bhq-faint: #6a7c8a;
+	--faint-line: #4f606e;
+
+	--bhq-accent: #5ef0ff;
+	--bhq-accent-deep: #1f8fd6;
+	--bhq-accent-fg: #02131a;
+	--bhq-accent-fill: #5ef0ff;
+	--bhq-accent-text: #5ef0ff;
+	--bhq-ok: #5cffb0;
+	--bhq-ok-text: #5cffb0;
+	--bhq-warn: #ffb648;
+	--bhq-warn-text: #ffb648;
+	--bhq-warn-fg: #1a1004;
+	--bhq-hot: #ff5c7a;
+	--bhq-hot-text: #ff5c7a;
+
+	--bhq-cut-panel: 10px;
+	--bhq-cut-bubble: 8px;
+	--bhq-cut-control: 7px;
+	--bhq-cut-row: 6px;
+	--bhq-cut-menu: 5px;
+
+	--bhq-scrim: rgba(2, 4, 8, 0.62);
+	--bhq-shadow-dialog: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.55));
+	--bhq-shadow-menu: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.55));
+	--bhq-shadow-toast: drop-shadow(0 16px 36px rgba(0, 0, 0, 0.5));
+	--bhq-shadow-notifications: drop-shadow(0 22px 50px rgba(0, 0, 0, 0.6));
+	--bhq-work-glow-pct: 13%;
+	--bhq-horizon-opacity: 0.9;
+
+	/* Upstream token mapping — surfaces */
+	--background: var(--bhq-bg-main);
+	--sidebar: var(--bhq-side);
+	--card: var(--bhq-panel);
+	--popover: var(--bhq-panel-solid);
+	--muted: var(--bhq-raised);
+	--secondary: var(--bhq-field);
+	--accent: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--sidebar-accent: color-mix(in srgb, var(--bhq-accent) 10%, transparent);
+
+	--color-bg-primary: var(--background);
+	--color-bg-secondary: var(--card);
+	--color-bg-tertiary: var(--muted);
+	--color-bg-elevated: var(--popover);
+	--color-bg-sidebar: var(--sidebar);
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
+	--color-bg-topbar: var(--background);
+	--color-bg-topbar-raised: var(--secondary);
+	--color-bg-overlay-glass: var(--bhq-panel-solid);
+	--color-bg-command-palette: var(--bhq-panel-solid);
+	--color-bg-command-item-active: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--color-bg-import-modal: var(--bhq-panel-solid);
+	--color-bg-import-card: var(--bhq-raised);
+	--color-bg-import-card-hover: var(--bhq-hover);
+	--color-bg-settings-menu: var(--bhq-panel-solid);
+	--color-bg-settings-menu-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+	--color-bg-settings-dialog: var(--bhq-panel-solid);
+	--color-bg-settings-input: var(--bhq-field);
+	--color-bg-agents-sheet: var(--bhq-panel-solid);
+	--color-bg-agents-sheet-control: var(--bhq-field);
+
+	/* Upstream token mapping — text */
+	--foreground: var(--bhq-fg);
+	--card-foreground: var(--bhq-fg);
+	--popover-foreground: var(--bhq-fg);
+	--secondary-foreground: var(--bhq-fg);
+	--accent-foreground: var(--bhq-fg);
+	--sidebar-foreground: var(--bhq-fg);
+	--sidebar-accent-foreground: var(--bhq-fg);
+	--muted-foreground: var(--bhq-muted);
+	--color-text-primary: var(--bhq-fg);
+	--color-text-muted: var(--bhq-muted);
+	--color-text-passive: var(--bhq-faint);
+	--color-text-topbar: var(--bhq-fg);
+	--color-text-topbar-muted: var(--bhq-muted);
+	--color-text-topbar-passive: var(--bhq-faint);
+	--color-text-terminal: var(--bhq-fg);
+	--color-text-terminal-dim: var(--bhq-muted);
+	--color-text-command-item: var(--bhq-fg);
+	--color-text-command-placeholder: var(--bhq-faint);
+	--color-text-command-muted: var(--bhq-muted);
+	--color-text-settings-placeholder: var(--bhq-faint);
+
+	/* Upstream token mapping — signals & accents */
+	--primary: var(--bhq-accent-fill);
+	--sidebar-primary: var(--bhq-accent-fill);
+	--color-brand-logo: var(--bhq-accent-fill);
+	--primary-foreground: var(--bhq-accent-fg);
+	--sidebar-primary-foreground: var(--bhq-accent-fg);
+	--color-brand-logo-foreground: var(--bhq-accent-fg);
+	--ring: var(--bhq-accent);
+	--sidebar-ring: var(--bhq-accent);
+	--color-brand-logo-text: var(--bhq-accent-text);
+	--color-brand-logo-bright: color-mix(in srgb, var(--bhq-accent-text) 82%, var(--bhq-fg));
+	--color-text-markdown-link: var(--bhq-accent-text);
+	--color-text-markdown-link-hover: color-mix(in srgb, var(--bhq-accent-text) 82%, var(--bhq-fg));
+	--color-text-markdown-code: var(--bhq-accent-text);
+	--color-accent: var(--bhq-accent-fill);
+	--color-accent-foreground: var(--bhq-accent-fg);
+	--color-accent-weak: color-mix(in srgb, var(--bhq-accent) 16%, transparent);
+	--color-accent-strong: var(--bhq-accent-fill);
+	--color-settings-accent: var(--bhq-accent-fill);
+	--color-settings-switch-on: var(--bhq-accent);
+
+	--destructive: var(--bhq-hot-text);
+	--color-danger: var(--bhq-hot-text);
+	--color-danger-strong: var(--bhq-hot-text);
+	--color-status-exited: var(--bhq-hot-text);
+	--color-status-working: var(--bhq-accent-text);
+	--color-working: var(--bhq-accent-text);
+	--color-status-needs-you: var(--bhq-warn-text);
+	--color-warning: var(--bhq-warn-text);
+	--color-status-in-review: var(--bhq-warn-text);
+	--caution: var(--bhq-warn);
+	--caution-foreground: var(--bhq-warn-fg);
+	--color-status-ready: var(--bhq-ok-text);
+	--color-success: var(--bhq-ok-text);
+	--color-status-idle: var(--bhq-muted);
+
+	/* Terminal selection takes Bridge cyan/muted; 16 ANSI slots stay upstream */
+	--color-term-selection-dark: rgba(94, 240, 255, 0.28);
+	--color-term-selection-light: rgba(5, 150, 184, 0.22);
+	--color-term-selection-inactive: rgba(124, 142, 156, 0.2);
+	--color-term-selection-inactive-light: rgba(90, 109, 122, 0.16);
+
+	/* Upstream token mapping — lines & overlays */
+	--border: var(--bhq-line);
+	--sidebar-border: var(--bhq-line);
+	--input: var(--bhq-field);
+	--color-border: var(--bhq-line);
+	--color-border-strong: var(--bhq-edge);
+	--color-border-overlay: var(--bhq-edge);
+	--color-border-topbar: var(--bhq-line);
+	--color-border-topbar-strong: var(--bhq-edge);
+	--color-border-command-palette: var(--bhq-edge);
+	--color-border-welcome-panel: var(--bhq-edge);
+	--color-border-import-modal: var(--bhq-edge);
+	--color-border-settings: var(--bhq-edge);
+	--color-border-settings-menu: var(--bhq-edge);
+	--color-border-settings-dialog: var(--bhq-edge);
+	--color-border-settings-dialog-header: var(--bhq-line);
+	--color-border-settings-input: var(--bhq-line);
+	--color-border-agents-sheet: var(--bhq-edge);
+	--field-fill: var(--bhq-field);
+	--field-edge: var(--bhq-line);
+	--field-edge-focus: var(--bhq-accent);
+
+	--color-interactive-hover: var(--bhq-hover);
+	--color-interactive-active: var(--bhq-active);
+	--color-scrim: var(--bhq-scrim);
+	--blur-overlay: 3px;
+	--color-scrollbar: var(--bhq-edge);
+	--color-scrollbar-board: var(--bhq-edge);
+	--color-scrollbar-board-hover: var(--bhq-edge-hi);
+
+	/* Typography — system UI and system mono on every platform */
+	--font-family-base: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+	--font-family-mono:
+		"SF Mono", ui-monospace, SFMono-Regular, Menlo, "JetBrainsMono Nerd Font Mono", "JetBrainsMono Nerd Font",
+		"FiraCode Nerd Font Mono", "FiraCode Nerd Font", "MesloLGS NF", Monaco, Consolas, monospace;
+
+	/* Corners — 2px floor; angled cut applied on slotted surfaces */
+	--radius: 2px;
+	--radius-xs: 2px;
+	--radius-sm: 2px;
+	--radius-md: 2px;
+	--radius-lg: 2px;
+	--radius-control: 2px;
+	--radius-topbar-control: 2px;
+	--radius-panel: 2px;
+	--radius-overlay: 2px;
+	--radius-overlay-row: 2px;
+	--radius-menu-track: 2px;
+	--radius-menu-segment: 2px;
+	--radius-command-palette: 2px;
+	--radius-command-item: 2px;
+	--radius-center-panel: 2px;
+	--radius-welcome-panel: 2px;
+	--radius-settings-panel: 2px;
+	--radius-settings-row: 2px;
+	--radius-settings-action: 2px;
+	--radius-settings-dialog-lg: 2px;
+	--radius-agents-sheet: 2px;
+	--radius-chat-composer: 2px;
+	--field-radius: 2px;
+
+	/* Shadows — no permanent elevation; transient layers use drop-shadow filter */
+	--elevation-sm: none;
+	--elevation-md: none;
+	--elevation-lg: none;
+	--elevation-xl: none;
+	--shadow-control-inset: none;
+	--shadow-popover: none;
+	--shadow-command-palette: none;
+	--shadow-settings-dialog: none;
+	--shadow-import-modal: none;
+
+	/* Legacy renderer aliases */
+	--bg: var(--color-bg-primary);
+	--bg-0: var(--color-bg-primary);
+	--bg-1: var(--color-bg-secondary);
+	--bg-2: var(--color-bg-tertiary);
+	--surface: var(--color-bg-secondary);
+	--fg: var(--color-text-primary);
+	--fg-muted: var(--color-text-muted);
+	--fg-passive: var(--color-text-passive);
+	--border-1: var(--color-border-strong);
+
+	/* Shell utility tokens */
+	--shell-card: var(--bhq-panel);
+	--shell-row-text: var(--bhq-fg2);
+	--shell-faint: var(--bhq-faint);
+	--shell-action-accent: var(--bhq-accent-fill);
+	--shell-action-accent-fg: var(--bhq-accent-fg);
+	--shell-surface-raised: var(--bhq-raised);
+	--shell-btn-bg: var(--bhq-field);
+	--shell-btn-inset: inset 0 0 0 1px var(--bhq-line);
+	--shell-accent-inset: 0 0 18px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
+	--shell-meter-track: var(--bhq-line);
+}
+
+/* Keep Bridge corner tokens ahead of Interface v2's rounded radius overrides. */
+html[data-bhq][data-new-desktop-ui] {
+	--radius-control: 2px;
+	--radius-topbar-control: 2px;
+	--radius-overlay-row: 2px;
+	--radius-overlay: 2px;
+	--radius-command-palette: 2px;
+	--radius-menu-track: 2px;
+	--radius-menu-segment: 2px;
+	--field-fill: var(--bhq-field);
+	--field-edge: var(--bhq-line);
+	--field-edge-focus: var(--bhq-accent);
+	--field-radius: 2px;
+}
+
+/* Prevent upstream opaque dark frame/panel swap from inverting Bridge surfaces or terminal plate. */
+html[data-bhq][data-new-desktop-ui]:not([data-window-translucent="true"]):not([data-theme="light"]) {
+	--ao-opaque-frame: var(--bhq-side);
+	--ao-opaque-center: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--color-bg-terminal: var(--bhq-code);
+}
+
+html[data-bhq][data-new-desktop-ui]:not([data-window-translucent="true"]):not([data-theme="light"]) body {
+	--sidebar: var(--bhq-side);
+	--color-bg-sidebar: var(--bhq-side);
+}
+
+html[data-bhq][data-new-desktop-ui]:not([data-window-translucent="true"]):not([data-theme="light"]) .center-panel-surface {
+	--background: var(--bhq-bg-main);
+	--color-bg-primary: var(--bhq-bg-main);
+}
+
+/* Bridge native tokens — Light (signal text & accent fill deepened to >= 4.5:1 on --bhq-bg-main) */
+html[data-bhq]:root[data-theme="light"] {
+	color-scheme: light;
+
+	--bhq-bg: #e9eff4;
+	--bhq-bg-main: #f2f6f9;
+	--bhq-side: #f7fafc;
+	--bhq-panel: #ffffff;
+	--bhq-panel-solid: #ffffff;
+	--bhq-raised: #f4f8fb;
+	--bhq-field: rgba(5, 150, 184, 0.05);
+	--bhq-code: #f4f8fb;
+	--bhq-hover: rgba(0, 150, 190, 0.05);
+	--bhq-active: rgba(0, 150, 190, 0.08);
+
+	--bhq-line: rgba(10, 60, 90, 0.12);
+	--bhq-edge: rgba(10, 80, 120, 0.16);
+	--bhq-edge-hi: rgba(0, 150, 190, 0.8);
+	--bhq-grid: rgba(0, 120, 160, 0.14);
+
+	--bhq-fg: #0b1a24;
+	--bhq-fg2: #2b3f4d;
+	--bhq-muted: #5a6d7a;
+	--bhq-faint: #6d7f8c;
+	--faint-line: #8a9ba7;
+
+	--bhq-accent: #0596b8;
+	--bhq-accent-deep: #0a5fb0;
+	--bhq-accent-fg: #ffffff;
+	--bhq-accent-fill: #04809d;
+	--bhq-accent-text: #047a96;
+	--bhq-ok: #0c9a64;
+	--bhq-ok-text: #0a8053;
+	--bhq-warn: #c27a0a;
+	--bhq-warn-text: #9e6308;
+	--bhq-warn-fg: #1a1004;
+	--bhq-hot: #d43a5a;
+	--bhq-hot-text: #ca3756;
+
+	--bhq-scrim: rgba(220, 230, 238, 0.55);
+	--bhq-shadow-dialog: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-menu: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-toast: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-shadow-notifications: drop-shadow(0 20px 50px rgba(20, 50, 80, 0.18));
+	--bhq-work-glow-pct: 10%;
+	--bhq-horizon-opacity: 0.55;
+
+	--sidebar-accent: color-mix(in srgb, var(--bhq-accent) 8%, transparent);
+	--color-accent-weak: color-mix(in srgb, var(--bhq-accent) 12%, transparent);
+	--color-bg-settings-menu-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
+}
+
+/* Thin scrollbars */
+html[data-bhq] * {
+	scrollbar-width: thin;
+	scrollbar-color: var(--bhq-edge) transparent;
+}
+
+html[data-bhq] ::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+
+html[data-bhq] ::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+html[data-bhq] ::-webkit-scrollbar-thumb {
+	background-color: var(--bhq-edge);
+	border-radius: 2px;
+}
+
+html[data-bhq] ::-webkit-scrollbar-thumb:hover {
+	background-color: var(--bhq-edge-hi);
+}
+
