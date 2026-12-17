@@ -1,0 +1,241 @@
+/* Fork addition (Shell). Session header and breadcrumb styled with Bridge CSS
+ * variables and theme-safe fallbacks. */
+
+.bhq-sh {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	min-height: 86px;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 12px 20px 12px 28px;
+	border-bottom: 1px solid var(--line, var(--border));
+	background: var(--bgMain, var(--background));
+}
+
+.bhq-sh-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.bhq-crumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 12.5px;
+	line-height: 1.2;
+	color: var(--muted, var(--muted-foreground));
+}
+
+.bhq-sh .bhq-crumb {
+	margin-bottom: 6px;
+}
+
+.bhq-crumb-parent {
+	display: inline-flex;
+	align-items: center;
+	max-width: 240px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--muted, var(--muted-foreground));
+	font: inherit;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	transition: color 120ms ease;
+}
+
+.bhq-crumb-parent:hover {
+	color: var(--fg, var(--foreground));
+}
+
+.bhq-crumb-parent:focus-visible {
+	outline: 2px solid var(--ring, var(--accent));
+	outline-offset: 2px;
+	border-radius: var(--radius-xs, 4px);
+}
+
+.bhq-crumb-sep {
+	color: var(--faint, var(--muted-foreground));
+	flex: none;
+}
+
+.bhq-crumb-current {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 500;
+	color: var(--fg2, var(--foreground));
+}
+
+.bhq-sh-title {
+	margin: 0;
+	font-weight: 400;
+	font-size: 22px;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
+	color: var(--fg, var(--foreground));
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bhq-sh-meta {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 8px;
+	font-family: var(--font-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--muted, var(--muted-foreground));
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.bhq-sh-agent {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--fg2, var(--foreground));
+	flex: none;
+}
+
+.bhq-sh-dot {
+	width: 3px;
+	height: 3px;
+	border-radius: 9999px;
+	background: var(--faint, var(--muted-foreground));
+	flex: none;
+}
+
+.bhq-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 20px;
+	max-width: 220px;
+	padding: 0 7px;
+	border: 0;
+	border-radius: var(--radius-xs, 4px);
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--line, var(--border));
+	font-family: var(--font-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 10.5px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--muted, var(--muted-foreground));
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bhq-chip-btn:hover {
+	color: var(--fg, var(--foreground));
+	box-shadow: inset 0 0 0 1px var(--accent, var(--border-strong, var(--border)));
+}
+
+.bhq-sh-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.bhq-sh-status[data-tone="accent"] {
+	color: var(--accent, var(--color-status-working, #3b82f6));
+}
+
+.bhq-sh-status[data-tone="warn"] {
+	color: var(--warn, var(--color-status-in-review, #f59e0b));
+}
+
+.bhq-sh-status[data-tone="hot"] {
+	color: var(--hot, var(--destructive, #ef4444));
+}
+
+.bhq-sh-status[data-tone="ok"] {
+	color: var(--ok, var(--color-status-ready, #22c55e));
+}
+
+.bhq-sh-status[data-tone="muted"] {
+	color: var(--muted, var(--muted-foreground));
+}
+
+.bhq-sh-q {
+	display: inline-grid;
+	place-items: center;
+	width: 13px;
+	height: 13px;
+	border-radius: 9999px;
+	background: var(--warn, var(--color-status-in-review, #f59e0b));
+	color: #1a1004;
+	font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+	font-size: 9px;
+	font-weight: 700;
+	line-height: 1;
+	flex: none;
+}
+
+.bhq-sh-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: none;
+}
+
+.bhq-segg {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--radius-control, 6px);
+	background: var(--field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--line, var(--border));
+}
+
+.bhq-segg-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-xs, 4px);
+	background: transparent;
+	color: var(--muted, var(--muted-foreground));
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	transition: color 120ms ease, background-color 120ms ease;
+}
+
+.bhq-segg-btn:hover:not(:disabled) {
+	color: var(--fg, var(--foreground));
+}
+
+.bhq-segg-btn:disabled {
+	opacity: 0.45;
+}
+
+.bhq-segg-btn[data-active="true"] {
+	background: color-mix(in srgb, var(--accent, var(--foreground)) 16%, transparent);
+	color: var(--fg, var(--foreground));
+	box-shadow: inset 0 -1px 0 var(--accent, var(--foreground));
+}
+
+.bhq-segg-btn[data-active="true"] svg {
+	color: var(--accent, var(--foreground));
+}
+
+.bhq-details-btn[data-active="true"] {
+	color: var(--accent, var(--foreground));
+	background: color-mix(in srgb, var(--accent, var(--foreground)) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, var(--foreground)) 45%, transparent);
+}
