@@ -7,10 +7,13 @@ import { isSlowDaemonStartupStatus } from "../../shared/daemon-startup-status";
 import { daemonFailureHint, daemonFailureMessage, daemonFailureTitle } from "../lib/daemon-failure";
 import { aoBridge } from "../lib/bridge";
 import { startProblemReport } from "../lib/report-problem";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ShellDaemonErrorPanel } from "./shell/ShellDaemonErrorPanel"; // Fork addition (Shell)
 import { Button } from "./ui/button";
 
 export function DaemonFailureBanner({ status }: { status: DaemonStatus }) {
 	if ((!status.code && !isSlowDaemonStartupStatus(status)) || status.state === "ready") return null;
+	if (shellEnabled()) return <ShellDaemonErrorPanel status={status} />; // Fork addition (Shell)
 	return <DaemonFailureContent status={status} />;
 }
 

@@ -3,7 +3,7 @@ import { AppLink } from "./AppLink";
 import { CloudMark } from "./CloudMark";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import {
 	ArrowUpRight,
 	AtSign,
@@ -57,9 +57,11 @@ import { useNavigateToSession } from "../lib/navigate-to-session";
 import { captureRendererEvent } from "../lib/telemetry";
 import { captureTopbarAction } from "../lib/topbar-telemetry";
 import { recordManualWorkerOpen } from "../lib/session-management-telemetry";
+import { isPullRequestNotification, notificationPullRequestUrl, openSessionPullRequestTab } from "../lib/shell/fork-menu-commands"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { cn } from "../lib/utils";
 import { ShellDockBadgeRuntime } from "./shell/ShellDockBadgeRuntime"; // Fork addition (Shell)
+import { ShellNotificationsPopoverContent } from "./shell/ShellNotificationsPopover"; // Fork addition (Shell)
 import { Button } from "./ui/button";
 import { Pressable } from "./ui/pressable";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -127,6 +129,7 @@ function notificationOpenedProperties(notification: NotificationDTO, target: "se
 }
 
 function useNotificationTargetNavigation() {
+	const navigate = useNavigate();
 	const navigateToSession = useNavigateToSession();
 	const openSession = useCallback(
 		(notification: NotificationDTO, hostId: HostId = LOCAL_HOST, channel: NotificationOpenChannel = "in_app") => {
@@ -139,8 +142,27 @@ function useNotificationTargetNavigation() {
 		[navigateToSession],
 	);
 
+	const openPullRequest = useCallback(
+		(notification: NotificationDTO, hostId: HostId = LOCAL_HOST, channel: NotificationOpenChannel = "in_app") => {
+			const sessionId = notification.target.sessionId || notification.sessionId;
+			void captureRendererEvent("ao.notifications.opened", notificationOpenedProperties(notification, "pr", channel, hostId === LOCAL_HOST));
+			if (sessionId) {
+				recordManualWorkerOpen(sessionId);
+				openSessionPullRequestTab(sessionId, hostId, notificationPullRequestUrl(notification));
+				navigateToSession(notification.projectId, sessionId, hostId);
+				return;
+			}
+			void navigate({ to: "/pull-requests" });
+		},
+		[navigate, navigateToSession],
+	);
+
 	const openPrimary = useCallback(
 		(notification: NotificationDTO, hostId: HostId = LOCAL_HOST, channel: NotificationOpenChannel = "in_app") => {
+			if (shellEnabled() && isPullRequestNotification(notification)) { // Fork addition (Shell)
+				openPullRequest(notification, hostId, channel);
+				return;
+			}
 			if (notification.target.kind === "pr" && notification.target.prUrl) {
 				void captureRendererEvent("ao.notifications.opened", notificationOpenedProperties(notification, "pr", channel, hostId === LOCAL_HOST));
 				window.open(notification.target.prUrl, "_blank", "noopener,noreferrer");
@@ -148,10 +170,10 @@ function useNotificationTargetNavigation() {
 			}
 			openSession(notification, hostId, channel);
 		},
-		[openSession],
+		[openPullRequest, openSession],
 	);
 
-	return { openPrimary, openSession };
+	return { openPrimary, openPullRequest, openSession };
 }
 
 function useSessionTerminationLookup(
@@ -496,7 +518,7 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 	].sort((a, b) => b.notification.createdAt.localeCompare(a.notification.createdAt)), [notifications, remoteItems]);
 	const unreadCount = getCachedUnreadCount(unreadQuery.data) + remoteUnread.totalUnreadCount + cloudAll.unreadCount;
 	const confirmedClearSnapshot = isNotificationsCacheFromClear(queryClient);
-	const { openSession } = useNotificationTargetNavigation();
+	const { openPullRequest, openSession } = useNotificationTargetNavigation();
 	const navigateToSession = useNavigateToSession();
 	const markAllMutate = markAllRead.mutateAsync;
 
@@ -657,6 +679,12 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 		openSession(notification, hostId);
 		setPanelOpen(false);
 	}, [markNotificationPick, openSession, setPanelOpen]);
+
+	const openPullRequestAndDismiss = useCallback((notification: NotificationDTO, hostId: HostId) => {
+		markNotificationPick();
+		openPullRequest(notification, hostId);
+		setPanelOpen(false);
+	}, [markNotificationPick, openPullRequest, setPanelOpen]);
 
 	const restoreThenOpen = useCallback(async (
 		sessionId: string,
@@ -828,6 +856,7 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 		return merged.sort((a, b) => Date.parse(b.kind === "cloud" ? b.item.createdAt : b.notification.createdAt) - Date.parse(a.kind === "cloud" ? a.item.createdAt : a.notification.createdAt));
 	}, [entries, visibleCloudItems]);
 	const isEmpty = rows.length === 0;
+	const shellMode = shellEnabled(); // Fork addition (Shell)
 
 	return (
 		<Popover onOpenChange={setPanelOpen} open={open}>
@@ -842,13 +871,13 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 							style={style}
 							variant="quiet"
 						>
-							{unreadCount > 0 ? (
+							{unreadCount > 0 && !shellMode ? (
 								<BellRing className="size-icon-md fill-current text-foreground" aria-hidden="true" />
 							) : (
 								<Bell className="size-icon-md" aria-hidden="true" />
 							)}
 							{unreadCount > 0 ? (
-								<span className="pointer-events-none absolute right-px top-px grid h-3 min-w-3 place-items-center rounded-full bg-accent-strong px-0.5 font-mono text-glyph-xs font-semibold leading-none text-accent-foreground shadow-sm ring-1 ring-background">
+								<span className={shellMode ? "bhq-bell-badge" : "pointer-events-none absolute right-px top-px grid h-3 min-w-3 place-items-center rounded-full bg-accent-strong px-0.5 font-mono text-glyph-xs font-semibold leading-none text-accent-foreground shadow-sm ring-1 ring-background"}>
 									{unreadCount > 99 ? "99+" : unreadCount}
 								</span>
 							) : null}
@@ -860,9 +889,55 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 				align="end"
 				aria-label={t("notify.title")}
 				data-telemetry-surface="notifications_panel"
-				className="flex max-h-[calc(100dvh-5rem)] w-notification-width max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg p-0 [&_button]:transition-none [&_a]:transition-none"
+				data-bhq-notifications-panel={shellMode ? "true" : undefined}
+				className={cn(
+					"flex max-h-[calc(100dvh-5rem)] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg p-0 [&_button]:transition-none [&_a]:transition-none",
+					shellMode ? "w-auto" : "w-notification-width",
+				)}
 				sideOffset={6}
 			>
+				{shellMode ? (
+					<NotificationWorkspaceState>
+						{({ retryWorkspace, loadedRemoteSessionIds, sessionMeta, sessionsReady, terminatedIds, workspaceError }) => (
+							<ShellNotificationsPopoverContent
+								entries={entries}
+								highlightedIds={highlightedIds}
+								unreadCount={unreadCount}
+								isLoading={localLoading || (remoteLoading && entries.length === 0)}
+								isLoadFailed={localLoadFailed || remoteLoadFailed}
+								isFetchingNextPage={allQuery.isFetchingNextPage || remoteLoadingEarlierHost !== null}
+								isFetchNextPageError={allQuery.isFetchNextPageError}
+								clearingAll={clearingAll || clearAll.isPending}
+								clearingNotificationIds={clearingNotificationIds}
+								restoringSessionId={restoringSessionId}
+								markReadError={markReadError}
+								actionError={actionError}
+								workspaceError={workspaceError}
+								sessionsReady={sessionsReady}
+								loadedRemoteSessionIds={loadedRemoteSessionIds}
+								terminatedIds={terminatedIds}
+								sessionMeta={sessionMeta}
+								onClearAll={handleClearAll}
+								onClearOne={handleClear}
+								onOpenSession={openSessionAndDismiss}
+								onOpenPullRequest={openPullRequestAndDismiss}
+								onRestore={restoreAndOpen}
+								onRetryMarkRead={retryMarkRead}
+								onRetryWorkspace={retryWorkspace}
+								onRetryLoad={() => {
+									if (localLoadFailed) void allQuery.refetch();
+									for (const host of remoteAll.hosts) {
+										if (host.isError) void queryClient.invalidateQueries({ queryKey: remoteNotificationsQueryKey(host.hostId, "all") });
+									}
+								}}
+								onFetchNextPage={() => void allQuery.fetchNextPage()}
+								onScrollList={loadEarlierOnScroll}
+								onClosePanel={() => setPanelOpen(false)}
+							/>
+						)}
+					</NotificationWorkspaceState>
+				) : (
+				<>
 				<div className="flex min-h-11 shrink-0 items-center justify-between gap-3 border-b border-border px-3">
 					<div className="flex min-w-0 items-center gap-2">
 						<Bell className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -1076,6 +1151,8 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 					)}
 				</NotificationWorkspaceState>
 				</TooltipProvider>
+				</>
+				)}
 			</PopoverContent>
 		</Popover>
 	);

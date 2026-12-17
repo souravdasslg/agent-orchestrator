@@ -7,6 +7,8 @@ import { InstallDependencyDialog } from "./InstallDependencyDialog";
 import { aoBridge } from "../lib/bridge";
 import { useOnboardingStep } from "../lib/onboarding-telemetry";
 import type { OnboardingMissing } from "../lib/onboarding-telemetry-schema";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ShellStartupLoader } from "./shell/ShellStartupLoader"; // Fork addition (Shell)
 
 /** Which blocking requirements are missing, as the funnel's closed names. */
 const DEPENDENCY_MISSING: Record<string, OnboardingMissing> = { git: "git", tmux: "tmux", harness: "agent" };
@@ -51,18 +53,25 @@ export function DaemonStartupLoader() {
 	useOnboardingStep("dependencies", requirementsBlocked && onboardingPending, { autoComplete: false, viewed: { missing } });
 	useAncestorFlag(screenRef, ".app-shell-root", "data-startup-screen", true);
 
+	const shellMode = shellEnabled(); // Fork addition (Shell)
+	const agentsSatisfied = requirements.some((requirement) => requirement.id === "harness" && requirement.satisfied); // Fork addition (Shell)
+
 	return (
 		<div
 			aria-busy="true"
-			aria-label={t("startup.aria", { brand: "Orchestrator" })}
+			aria-label={shellMode ? t("shell.startup.aria") : t("startup.aria", { brand: "Orchestrator" })} // Fork addition (Shell)
 			ref={screenRef}
 			className="ao-startup-screen flex h-full w-full items-center justify-center bg-sidebar text-foreground"
 			data-testid="daemon-startup-loader"
 			role="status"
 		>
-			<div className="grid h-28 w-32 -translate-y-[3vh] place-items-center" aria-hidden="true">
-				<AOMascot className="ao-startup-logo size-24" />
-			</div>
+			{shellMode ? (
+				<ShellStartupLoader requirementsReady={requirementsQuery.isSuccess} requirementsBlocked={requirementsBlocked} agentsSatisfied={agentsSatisfied} />
+			) : (
+				<div className="grid h-28 w-32 -translate-y-[3vh] place-items-center" aria-hidden="true">
+					<AOMascot className="ao-startup-logo size-24" />
+				</div>
+			)}
 			{requirementsBlocked ? (
 				<InstallDependencyDialog
 					requirements={requirements}
