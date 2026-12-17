@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { aoBridge } from "../lib/bridge";
 import { developerModeStorageKey, readStoredWindowTranslucency, windowTranslucencyStorageKey } from "../lib/window-translucency";
 import { shellEnabled } from "../lib/shell/shell-flag";
+import { routeShellArchive } from "../lib/shell/archive-navigation"; // Fork addition (Shell)
 import {
 	applyWindowMaterial,
 	readStoredWindowMaterial,
@@ -1666,11 +1667,13 @@ export const useUiStore = create<UiState>((set, get) => ({
 		}
 		set((state) => ({ newTaskRequest: { projectId, hostId, report: options?.report, nonce: (state.newTaskRequest?.nonce ?? 0) + 1 } }));
 	},
-	openArchive: (request) =>
+	openArchive: (request) => {
+		if (routeShellArchive(request)) return; // Fork addition (Shell)
 		set(() => {
 			archiveModalNonce += 1;
 			return { archiveModal: { ...request, nonce: archiveModalNonce } };
-		}),
+		});
+	},
 	closeArchive: () => set((state) => (state.archiveModal ? { archiveModal: null } : state)),
 	requestWorkspaceFileOpen: (sessionId, path, hostId, source, line) =>
 		set((state) => ({
