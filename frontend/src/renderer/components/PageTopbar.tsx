@@ -4,6 +4,7 @@ import { isLinuxPlatform, isMacPlatform } from "../lib/platform";
 import { useTelemetrySurface } from "../lib/ui-usage-telemetry";
 import { cn } from "../lib/utils";
 import { NotificationCenter } from "./NotificationCenter";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { useSidebarChromeClearanceRef } from "../hooks/useSidebarChromeGeometry";
 import { sidebarOccupiesLayout, useUiStore } from "../stores/ui-store";
 
@@ -67,7 +68,7 @@ export function PageTopbarSurface({ children, notifications = false }: { childre
 				{showControls ? (
 					<PageTopbarActions className="panel-topbar-controls" data-testid="panel-topbar-controls">
 						<div className="contents" ref={setActionsHost} />
-						<NotificationCenter style={noDragStyle} />
+						{!shellEnabled() && <NotificationCenter style={noDragStyle} />} {/* Fork addition (Shell) */}
 					</PageTopbarActions>
 				) : null}
 			</div>

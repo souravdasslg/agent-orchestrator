@@ -53,6 +53,7 @@ import { usePlansWindowRequests } from "../lib/plans/plans-window"; // Fork addi
 import { useMapWindowRequests } from "../lib/map/map-routes"; // Fork addition (Map)
 import { Sidebar } from "../components/Sidebar";
 import { ShellSidebar } from "../components/shell/ShellSidebar"; // Fork addition (Shell)
+import { ShellStrip } from "../components/shell/ShellStrip"; // Fork addition (Shell)
 import { navigateNeedsYou } from "../lib/shell/needs-you-nav"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { forkHidesCloud, forkHidesCloudSuggestions } from "../lib/shell/shell-flags"; // Fork addition (Shell)
@@ -239,6 +240,7 @@ function ShellOutlet({ startingChat }: { startingChat: ReactNode }) {
 	const settingsOpen = useUiStore((state) => state.settingsModal?.scope === "global");
 	return (
 		<>
+			{shellEnabled() && <ShellStrip />} {/* Fork addition (Shell) */}
 			<div className={cn("relative flex min-h-0 flex-1 flex-col", settingsOpen && "hidden")}>
 				{/* Settings and a starting chat hide the page but keep it mounted; videos in it pause. */}
 				<MainViewVisibleContext.Provider value={!settingsOpen && !startingChat}>
@@ -767,7 +769,7 @@ function ShellLayout() {
 	// Home keeps the shell's topbar hidden, but still renders inside the shared
 	// rounded center panel. Settings owns its complete frame and remains
 	// self-framed.
-	const selfFramedCenterPanel = isSettingsRoute;
+	const selfFramedCenterPanel = isSettingsRoute && !shellEnabled(); // Fork addition (Shell)
 	// macOS, home and settings reserve only the traffic-light band above the sidebar;
 	// other routes reserve a full toolbar row.
 	const trafficLightBand = isHomeRoute || selfFramedCenterPanel || macTrafficLightBand;
