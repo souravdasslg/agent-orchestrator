@@ -16,6 +16,8 @@ import { useRestoreFocusOnClose } from "../hooks/useRestoreFocusOnClose";
 import { useKeybindingsStore } from "../stores/keybindings-store";
 import { useUiStore, type ChatFollowUpMode, type ChatSendKeyMode } from "../stores/ui-store";
 import { useSplitPanesEnabled } from "../lib/split-panes";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ForkKeyboardShortcutsDialog } from "./shell/ForkKeyboardShortcutsDialog"; // Fork addition (Shell)
 import { Button } from "./ui/button";
 import { CloseButton } from "./ui/close-button";
 import { CommandDialog, CommandEmpty, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "./ui/command";
@@ -164,7 +166,12 @@ function FooterHint({ keys, label }: { keys: readonly string[]; label: string })
 	);
 }
 
-export const KeyboardShortcutsDialog = memo(function KeyboardShortcutsDialog({
+export const KeyboardShortcutsDialog = memo(function KeyboardShortcutsDialog(props: KeyboardShortcutsDialogProps) {
+	if (shellEnabled()) return <ForkKeyboardShortcutsDialog {...props} />; // Fork addition (Shell)
+	return <UpstreamKeyboardShortcutsDialog {...props} />; // Fork addition (Shell)
+});
+
+const UpstreamKeyboardShortcutsDialog = memo(function UpstreamKeyboardShortcutsDialog({
 	open,
 	onOpenChange,
 	onCustomize,
