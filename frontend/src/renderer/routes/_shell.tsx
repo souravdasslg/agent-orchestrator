@@ -54,7 +54,7 @@ import { useMapWindowRequests } from "../lib/map/map-routes"; // Fork addition (
 import { Sidebar } from "../components/Sidebar";
 import { ShellSidebar } from "../components/shell/ShellSidebar"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
-import { forkHidesBots, forkHidesCloud } from "../lib/shell/shell-flags"; // Fork addition (Shell)
+import { forkHidesCloud, forkHidesCloudSuggestions } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { SidebarV2 } from "../components/SidebarV2";
 import { useLeftSidebarV2Enabled } from "../lib/left-sidebar-v2";
 import type { CreateProjectInput } from "../components/CreateProjectFlow";
@@ -1793,7 +1793,7 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 				<NewTaskNavigator />
 				<FirstRunOnboarding />
 				<ProjectClickOrchestratorNotice />
-				{!forkHidesBots() && <BotOnboarding />}
+				<BotOnboarding />
 				<FirstTaskFunnel />
 				<ArchiveModalHost />
 				<GlobalToast />
@@ -1801,7 +1801,7 @@ const replacementErrorCount = Object.keys(orchestratorReplacementErrors).length;
 				{onboardingCoversShell ? null : <RestartToUpdateDialog />}
 				<SessionImportDialog />
 				<MoveSessionDialog />
-				{!forkHidesCloud() && <CloudSuggestionsHost />}
+				{!forkHidesCloudSuggestions() && <CloudSuggestionsHost />}
 				<LeaveShareDialog />
 				<UnfinishedMoves />
 				{quitConfirmDialog}

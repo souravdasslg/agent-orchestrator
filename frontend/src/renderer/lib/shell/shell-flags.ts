@@ -27,6 +27,10 @@ export function forkHidesCloud(): boolean {
 	return shellEnabled() && !SHELL_FLAGS.showAccountAndSignIn;
 }
 
+export function forkHidesCloudSuggestions(): boolean {
+	return shellEnabled() && (!SHELL_FLAGS.showCloudSuggestionBanner || !SHELL_FLAGS.showAccountAndSignIn);
+}
+
 export function forkHidesMobile(): boolean {
 	return shellEnabled() && !SHELL_FLAGS.showConnectMobile;
 }
@@ -41,4 +45,10 @@ export function forkHidesAttribution(): boolean {
 
 export function forkHidesGlobalSettingsSection(section: GlobalSettingsSection): boolean {
 	return shellEnabled() && HIDDEN_GLOBAL_SECTIONS.has(section);
+}
+
+export function forkSettingsSection(entry: { id: string; section: GlobalSettingsSection }): GlobalSettingsSection | undefined {
+	if (entry.id === "keep-awake" && forkHidesMobile()) return "general";
+	if (forkHidesGlobalSettingsSection(entry.section)) return undefined;
+	return entry.section;
 }

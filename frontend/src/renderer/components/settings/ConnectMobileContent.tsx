@@ -1,3 +1,4 @@
+import { forkHidesCloudSuggestions } from "../../lib/shell/shell-flags"; // Fork addition (Shell)
 import { CloudSuggestionLidRow } from "../cloud-suggestions/CloudSuggestionLidRow";
 import { apiErrorException } from "../../lib/api-error-exception";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1083,7 +1084,7 @@ export function ConnectMobileContent({ active }: { active: boolean }) {
 
 /** One mobile wake switch includes closed-lid mode on supported Macs.
  * Remembered status stays disabled until the daemon confirms it. */
-function KeepAwakeRow({
+export function KeepAwakeRow({ // Fork addition (Shell)
 	keepAwake,
 	disabled = false,
 	confirming = false,
@@ -1149,7 +1150,7 @@ function KeepAwakeRow({
 		</SettingsRow>
 	);
 	// The alternative to keeping this Mac awake: run the agents in Orchestrator Cloud.
-	return keepAwake.enabled && keepAwake.lidClosed === true ? (
+	return keepAwake.enabled && keepAwake.lidClosed === true && !forkHidesCloudSuggestions() ? ( // Fork addition (Shell)
 		<>
 			{row}
 			<CloudSuggestionLidRow />

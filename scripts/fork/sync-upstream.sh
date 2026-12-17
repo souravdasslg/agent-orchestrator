@@ -297,18 +297,34 @@ fi
 LOCKFILE="frontend/package-lock.json"
 PKG_JSON="frontend/package.json"
 if is_unmerged "$LOCKFILE"; then
-	git -C "$WORK_DIR" checkout --theirs -- "$LOCKFILE"
+	node --input-type=module -e '
+		import { execFileSync } from "node:child_process";
+		import { writeFileSync } from "node:fs";
+		const [workDir, rel, outPath] = process.argv.slice(1);
+		const ours = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:2:${rel}`], { encoding: "utf8" }));
+		const theirs = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:3:${rel}`], { encoding: "utf8" }));
+		if (ours.packages && theirs.packages) {
+			for (const [k, v] of Object.entries(ours.packages)) {
+				if (k && !(k in theirs.packages)) theirs.packages[k] = v;
+			}
+		}
+		writeFileSync(outPath, `${JSON.stringify(theirs, null, 2)}\n`);
+	' "$WORK_DIR" "$LOCKFILE" "$WORK_DIR/$LOCKFILE"
 	PKG_SWAPPED=0
 	if is_unmerged "$PKG_JSON"; then
 		mkdir -p "$BACKUP_DIR/$(dirname "$PKG_JSON")"
 		cp "$WORK_DIR/$PKG_JSON" "$BACKUP_DIR/$PKG_JSON"
 		node --input-type=module -e '
-			import { readFileSync, writeFileSync } from "node:fs";
-			const p = process.argv[1];
-			const src = readFileSync(p, "utf8");
-			const merged = src.replace(/^<<<<<<<[^\n]*\n([\s\S]*?)^=======\n([\s\S]*?)^>>>>>>>[^\n]*(?:\n|$)/gm, (_m, a, b) => a + b);
-			writeFileSync(p, merged);
-		' "$WORK_DIR/$PKG_JSON"
+			import { execFileSync } from "node:child_process";
+			import { writeFileSync } from "node:fs";
+			const [workDir, rel, outPath] = process.argv.slice(1);
+			const ours = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:2:${rel}`], { encoding: "utf8" }));
+			const theirs = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:3:${rel}`], { encoding: "utf8" }));
+			for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+				if (ours[field] || theirs[field]) theirs[field] = { ...(ours[field] ?? {}), ...(theirs[field] ?? {}) };
+			}
+			writeFileSync(outPath, `${JSON.stringify(theirs, null, 2)}\n`);
+		' "$WORK_DIR" "$PKG_JSON" "$WORK_DIR/$PKG_JSON"
 		PKG_SWAPPED=1
 	fi
 	LOCK_OK=1

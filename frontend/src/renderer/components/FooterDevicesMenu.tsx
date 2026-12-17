@@ -22,7 +22,6 @@ import {
 } from "./ui/dropdown-menu";
 import { Pressable } from "./ui/pressable";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { forkHidesMobile } from "../lib/shell/shell-flags";
 
 /** While the code is on screen, how often to look for the phone that scanned it. */
 const PAIR_POLL_MS = 2_000;
@@ -99,23 +98,14 @@ function sameDevice(a: MobileDevice, b: MobileDevice): boolean {
 	return a.kind === b.kind && a.deviceName === b.deviceName && a.platform === b.platform;
 }
 
-export function FooterDevicesMenu(props: {
-	onOpenDevicesPage: () => void;
-	tabIndex?: number;
-	/** The collapsed sidebar's icon rail: a rail button, and the menu opens to its right. */
-	rail?: boolean;
-}) {
-	if (forkHidesMobile()) return null;
-	return <FooterDevicesMenuInner {...props} />;
-}
-
-function FooterDevicesMenuInner({
+export function FooterDevicesMenu({
 	onOpenDevicesPage,
 	tabIndex,
 	rail = false,
 }: {
 	onOpenDevicesPage: () => void;
 	tabIndex?: number;
+	/** The collapsed sidebar's icon rail: a rail button, and the menu opens to its right. */
 	rail?: boolean;
 }) {
 	const { t } = useTranslation();

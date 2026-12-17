@@ -83,7 +83,7 @@ import { PALETTE_SESSION_SEARCH_LIMIT, usePaletteSessionSearch, useSessionSearch
 import { useConnectedHosts } from "../hooks/useHostConnection";
 import { useMachineSearchRows } from "../hooks/useMachineSearchRows";
 import { useRemoteMachineSearch } from "../hooks/useRemoteMachineSearch";
-import { forkHidesCloud, forkHidesMobile } from "../lib/shell/shell-flags";
+import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import { machinesNotSearched } from "../lib/session-search-machines";
 import { sessionReviewsQueryOptions, type PRReviewState } from "../lib/session-reviews";
 import { spawnOrchestrator } from "../lib/spawn-orchestrator";
@@ -624,7 +624,7 @@ const CommandPaletteBody = memo(function CommandPaletteBody({
 				currentHostId: params.hostId,
 				restartingProjectIds,
 				reviewStatesBySessionId: reviewStatesForCommands,
-				cloudReady: cloudReady && !forkHidesCloud(),
+				cloudReady,
 			}, t),
 			...buildShortcutCommands(t, {
 				splitPanes,

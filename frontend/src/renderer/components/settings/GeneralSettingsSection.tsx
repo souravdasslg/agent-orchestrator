@@ -598,7 +598,7 @@ export function GeneralSettingsSection({
 				{developerMode && <LeftSidebarV2Row />}
 				{developerMode && <ProjectInstructionsRow />}
 				{developerMode && <ChromeAgentsRow />}
-				{developerMode && !forkHidesAttribution() && <CommitAttributionRow />}
+				{developerMode && <CommitAttributionRow />}
 				{developerMode && <BotsExperienceRow />}
 				{/* Dev builds only: IS_DEV folds to false in production, stripping the row. */}
 				{IS_DEV && developerMode && <SimulateNewMachineRow />}
@@ -699,6 +699,7 @@ function CommitAttributionRow() {
 	const { t } = useTranslation();
 	const { settings } = useSettings();
 	const { update, saving, error } = useUpdateCommitAttribution();
+	if (forkHidesAttribution() && !settings?.commitAttribution) return null; // Fork addition (Shell)
 	return (
 		<SettingsRow
 			label={t("settings.commitAttribution")}

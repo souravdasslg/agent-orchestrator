@@ -19,7 +19,6 @@ import { nudgesConfig, type NudgesConfig } from "./config";
 import { mayShow, useNudgeLedger } from "./ledger";
 import { nearLimitNudge, paysSelfServe, reengageNudge, tryCloudNudge, upgradeNudge, type Nudge } from "./rules";
 import { reportNudgeClicked, reportNudgeDismissed, reportNudgeShown, type NudgeAction, type NudgeSurface } from "./telemetry";
-import { forkHidesCloud } from "../shell/shell-flags";
 
 /** An upgrade suggestion dismissed this many times stays quiet until the plan changes. */
 const UPGRADE_NEVER_AFTER = 3;
@@ -45,15 +44,14 @@ export const NEAR_LIMIT_REFRESH_MS = 60_000;
  * mounted (a Cloud chat's usage warning); nothing polls while they are off.
  */
 export function useNudgesConfig(options: { refreshMs?: number } = {}): { config: NudgesConfig | null; billing: ReturnType<typeof useCloudBilling> } {
-	const hidden = forkHidesCloud();
 	const { org } = useCloudOrg();
 	// Only a warning that can show polls: near-limit warnings on, and a paid plan
 	// (a Free org never gets one).
-	const poll = !hidden && Boolean(options.refreshMs) && nudgesConfig(org?.offering?.nudges)?.nearLimit === true;
+	const poll = Boolean(options.refreshMs) && nudgesConfig(org?.offering?.nudges)?.nearLimit === true;
 	const billing = useCloudBilling(poll ? { refreshMs: options.refreshMs, refreshWhile: paysSelfServe } : {});
 	const { status } = useCloudSession();
 	const raw = billing.offering.org?.offering?.nudges;
-	const config = useMemo(() => (!hidden && status === "authenticated" ? nudgesConfig(raw) : null), [hidden, raw, status]);
+	const config = useMemo(() => (status === "authenticated" ? nudgesConfig(raw) : null), [raw, status]);
 	return { config, billing };
 }
 
@@ -71,7 +69,7 @@ function useSuggestionOnScreen(): boolean {
 export function useReportNudgeShown(shown: ShownNudge | null): void {
 	const id = shown?.id;
 	useEffect(() => {
-		if (!shown || !id || forkHidesCloud()) return;
+		if (!shown || !id) return;
 		if (useNudgeLedger.getState().markShown(id)) reportNudgeShown(shown.nudge, shown.surface);
 		// Only a new instance (id) or surface is a new showing.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,7 +182,7 @@ export function useTryCloudNudge(): ShownNudge<NonNullable<ReturnType<typeof try
 			.reduce((sum, workspace) => sum + workspace.sessions.filter((session) => session.kind !== "orchestrator").length, 0),
 		[local.data],
 	);
-	if (forkHidesCloud() || status === "loading" || (signedIn && cloudProjects.isPending)) return null;
+	if (status === "loading" || (signedIn && cloudProjects.isPending)) return null;
 	const nudge = tryCloudNudge({
 		cloudEnabled,
 		signedIn,

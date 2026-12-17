@@ -6,6 +6,7 @@ import { noDragStyle } from "./PageTopbar";
 import { formatTimeCompact } from "../lib/format-time";
 import { useShellMaybe } from "../lib/shell-context";
 import { useUiStore } from "../stores/ui-store";
+import { forkHidesCloud } from "../lib/shell/shell-flags"; // Fork addition (Shell)
 import type { RemoteHost } from "../hooks/useRemoteHosts";
 
 export function hostOfflineReasonKey(host: RemoteHost | undefined) {
@@ -19,7 +20,7 @@ export function HostOfflineStatus({ host, label, updatedAt }: { host: RemoteHost
 	const shell = useShellMaybe();
 	const action = host?.status === "connecting"
 		? <Button type="button" size="sm" variant="secondary" disabled>{t("terminal.connecting")}</Button>
-		: host?.failureReason === "unauthorized"
+		: host?.failureReason === "unauthorized" && !forkHidesCloud()
 			? <Button type="button" size="sm" variant="secondary" onClick={() => useUiStore.getState().openGlobalSettings("remoteHosts", { preserveProject: true })}>{t("remote.editHost", { label })}</Button>
 			: <Button type="button" size="sm" variant="secondary" aria-label={t("remote.retryHost", { label })} disabled={!shell?.retryRemoteHosts} onClick={() => shell?.retryRemoteHosts?.()}>
 				<RotateCw className="size-icon-sm" aria-hidden="true" />
