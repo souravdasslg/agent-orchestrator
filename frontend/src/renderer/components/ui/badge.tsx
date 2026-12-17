@@ -12,6 +12,7 @@ export function Badge({
 	return (
 		<span
 			data-slot="badge"
+			data-variant={variant}
 			className={cn(
 				"inline-flex h-5 shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-transparent px-2 py-0.5 text-xs font-medium transition-[background-color,border-color,color,box-shadow] focus-visible:outline-none [&>svg]:pointer-events-none [&>svg]:size-icon-xs",
 				variant === "neutral" && "bg-secondary text-secondary-foreground",

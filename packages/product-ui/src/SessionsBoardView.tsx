@@ -473,6 +473,7 @@ export function SessionCardView({
 				// A grid of compact cards lines each row up: every card fills it.
 				compact && "h-full",
 			)}
+			data-slot="board-card"
 			data-selected={selected || undefined}
 			data-testid="board-session-card"
 			data-session-id={session.id}

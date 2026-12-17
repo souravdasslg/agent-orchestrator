@@ -25,6 +25,7 @@ export function ContextMenuContent({
 		<ContextMenuPrimitive.Portal>
 			<ContextMenuPrimitive.Content
 				ref={rememberReturnTarget}
+				data-slot="context-menu-content"
 				onCloseAutoFocus={composeMenuCloseAutoFocus(onCloseAutoFocus)}
 				onContextMenu={(event) => {
 					onContextMenu?.(event);
@@ -51,6 +52,7 @@ export function ContextMenuItem({
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & { inset?: boolean }) {
 	return (
 		<ContextMenuPrimitive.Item
+			data-slot="context-menu-item"
 			className={cn(
 				actionMenuItemClass,
 				inset && "pl-8",
@@ -68,6 +70,7 @@ export function ContextMenuLabel({
 }: React.ComponentProps<typeof ContextMenuPrimitive.Label> & { inset?: boolean }) {
 	return (
 		<ContextMenuPrimitive.Label
+			data-slot="context-menu-label"
 			className={cn(
 				actionMenuLabelClass,
 				inset && "pl-8",
@@ -82,7 +85,7 @@ export function ContextMenuSeparator({
 	className,
 	...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Separator>) {
-	return <ContextMenuPrimitive.Separator className={cn(actionMenuSeparatorClass, className)} {...props} />;
+	return <ContextMenuPrimitive.Separator data-slot="context-menu-separator" className={cn(actionMenuSeparatorClass, className)} {...props} />;
 }
 
 /** Trailing key hint on a menu row; same look as DropdownMenuShortcut. */
@@ -120,6 +123,7 @@ export function ContextMenuSubContent({
 	return (
 		<ContextMenuPrimitive.Portal>
 			<ContextMenuPrimitive.SubContent
+				data-slot="context-menu-sub-content"
 				alignOffset={alignOffset}
 				sideOffset={sideOffset}
 				className={cn(

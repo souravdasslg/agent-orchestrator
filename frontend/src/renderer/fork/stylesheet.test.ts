@@ -10,6 +10,27 @@ it.each(["main", "studio-main", "map-main", "plans-main", "artifact-snapshot-mai
 	},
 );
 
+function splitTopLevelSelectors(header: string): string[] {
+	const out: string[] = [];
+	let paren = 0;
+	let bracket = 0;
+	let current = "";
+	for (const ch of header) {
+		if (ch === "(") paren++;
+		else if (ch === ")") paren = Math.max(0, paren - 1);
+		else if (ch === "[") bracket++;
+		else if (ch === "]") bracket = Math.max(0, bracket - 1);
+		if (ch === "," && paren === 0 && bracket === 0) {
+			if (current.trim()) out.push(current.trim());
+			current = "";
+		} else {
+			current += ch;
+		}
+	}
+	if (current.trim()) out.push(current.trim());
+	return out;
+}
+
 it("scopes every style rule in fork.css strictly under html[data-bhq] and avoids Tailwind utility selectors", () => {
 	const css = readFileSync(new URL("./fork.css", import.meta.url), "utf8");
 	const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -23,7 +44,7 @@ it("scopes every style rule in fork.css strictly under html[data-bhq] and avoids
 			if (depth === 0 && header.startsWith("@keyframes")) {
 				inKeyframes = true;
 			} else if (!inKeyframes && header && !header.startsWith("@")) {
-				selectors.push(...header.split(",").map((s) => s.trim()).filter(Boolean));
+				selectors.push(...splitTopLevelSelectors(header));
 			}
 			buf = "";
 			depth++;

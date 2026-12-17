@@ -13,6 +13,7 @@ export function PopoverContent({
 	return (
 		<PopoverPrimitive.Portal>
 			<PopoverPrimitive.Content
+				data-slot="popover-content"
 				className={cn(
 					"z-overlay rounded-lg border border-(--color-border-overlay) bg-overlay text-popover-foreground shadow-(--shadow-popover) outline-none",
 					"origin-(--radix-popover-content-transform-origin)",

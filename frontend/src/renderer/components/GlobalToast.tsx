@@ -74,6 +74,8 @@ function GlobalToastItem({ toast }: { toast: Toast }) {
 				aria-live={isError ? "assertive" : "polite"}
 				className={`${exiting ? "toast-exit" : "toast-enter"} group pointer-events-auto flex items-start gap-2.5 rounded-welcome-panel border border-(--color-border-overlay) bg-[var(--color-bg-import-modal)] py-2.5 pr-2 pl-3 text-xs shadow-[var(--shadow-import-modal)]`}
 				role={isError ? "alert" : "status"}
+				data-slot="toast"
+				data-toast-tone={toast.tone ?? "info"}
 				data-global-toast=""
 				data-compact=""
 				onMouseEnter={() => setPaused(true)}
@@ -108,6 +110,8 @@ function GlobalToastItem({ toast }: { toast: Toast }) {
 				isError ? "border border-destructive/40 bg-destructive/10" : "border border-(--color-border-overlay) bg-[var(--color-bg-import-modal)]"
 			}`}
 			role={isError ? "alert" : "status"}
+			data-slot="toast"
+			data-toast-tone={toast.tone ?? "info"}
 			data-global-toast=""
 			data-telemetry-surface="toast"
 			onMouseEnter={() => setPaused(true)}
