@@ -73,7 +73,6 @@ export interface ShellNotificationsPopoverContentProps {
 	loadedRemoteSessionIds: ReadonlySet<string>;
 	terminatedIds: ReadonlySet<string>;
 	sessionMeta: ReadonlyMap<string, ShellNotificationSessionMeta>;
-	remoteEarlierControls?: React.ReactNode;
 	onClearAll: () => void;
 	onClearOne: (notification: NotificationDTO, hostId: HostId) => Promise<boolean>;
 	onOpenSession: (notification: NotificationDTO, hostId: HostId) => void;
@@ -518,7 +517,6 @@ export function ShellNotificationsPopoverContent({
 	loadedRemoteSessionIds,
 	terminatedIds,
 	sessionMeta,
-	remoteEarlierControls,
 	onClearAll,
 	onClearOne,
 	onOpenSession,
@@ -691,7 +689,6 @@ export function ShellNotificationsPopoverContent({
 							<span>{t("notify.loadingEarlier")}</span>
 						</div>
 					) : null}
-					{remoteEarlierControls}
 				</div>
 			)}
 

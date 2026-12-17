@@ -1222,7 +1222,8 @@ function applyAppMenuAvailability(next: AppMenuAvailability): void {
 	}
 }
 
-const forkMenuCommands = (isMac: boolean) => createForkAppMenuCommands({ isMac, getAvailability: () => appMenuAvailability as ForkAppMenuAvailability, getKeybindingOverrides: () => keybindingOverrides, canRunAccelerator: menuAcceleratorMayRun, getShell: () => getShellWebContents() ?? undefined }); // Fork addition (Shell)
+const forkMacMenuCommands = createForkAppMenuCommands({ isMac: true, getAvailability: () => appMenuAvailability as ForkAppMenuAvailability, getKeybindingOverrides: () => keybindingOverrides, canRunAccelerator: menuAcceleratorMayRun, getShell: () => getShellWebContents() ?? undefined }); // Fork addition (Shell)
+const forkNonMacMenuCommands = createForkAppMenuCommands({ isMac: false, getAvailability: () => appMenuAvailability as ForkAppMenuAvailability, getKeybindingOverrides: () => keybindingOverrides, canRunAccelerator: menuAcceleratorMayRun, getShell: () => getShellWebContents() ?? undefined }); // Fork addition (Shell)
 
 function installMacAppMenu(): void {
 	const menuAppName = visibleAppName(process.env.VITE_AO_SHELL, app.isPackaged, APP_DISPLAY_NAME); // Fork addition (Brand)
@@ -1230,7 +1231,7 @@ function installMacAppMenu(): void {
 		Menu.buildFromTemplate(
 			buildMacAppMenuTemplate(() => {
 				void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-			}, { appName: menuAppName, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: isMainShellEnabled() ? forkMenuCommands(true) : appMenuCommands }), // Fork addition (Brand)
+			}, { appName: menuAppName, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: isMainShellEnabled() ? forkMacMenuCommands : appMenuCommands }), // Fork addition (Brand)
 		),
 	);
 }
@@ -1239,7 +1240,7 @@ function buildWindowsAppMenu(): Menu {
 	return Menu.buildFromTemplate(
 		buildWindowsAppMenuTemplate(() => {
 			void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkMenuCommands(false) } : {}) }), // Fork addition (Shell)
+		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkNonMacMenuCommands } : {}) }), // Fork addition (Shell)
 	);
 }
 
@@ -1247,7 +1248,7 @@ function buildLinuxAppMenu(): Menu {
 	return Menu.buildFromTemplate(
 		buildLinuxAppMenuTemplate(() => {
 			void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkMenuCommands(false) } : {}) }), // Fork addition (Shell)
+		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkNonMacMenuCommands } : {}) }), // Fork addition (Shell)
 	);
 }
 

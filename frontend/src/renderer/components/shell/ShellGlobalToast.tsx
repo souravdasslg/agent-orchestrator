@@ -83,6 +83,8 @@ function ShellToastItem({ toast }: { toast: Toast }) {
 				: "default";
 	const signalTone = isError ? "hot" : isNeedsYou ? "warn" : isSuccess ? "ok" : "info";
 
+	useEffect(() => () => clearNeedsYouToastMarker(toast.nonce), [toast.nonce]);
+
 	useEffect(() => {
 		if (paused || !visible || dismissMs === 0) return;
 		const exitTimer = window.setTimeout(() => setExiting(true), Math.max(0, dismissMs - 180));

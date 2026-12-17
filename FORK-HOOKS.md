@@ -62,7 +62,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +74/-18 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +75/-18 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
@@ -80,7 +80,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/KeyboardShortcutsDialog.tsx` | Delegate to `ForkKeyboardShortcutsDialog` with bare `?` trigger and Bridge sheet layout when shell is enabled | +8/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, New session header/labels under shell flag, composer handle, and hide MobileConnected when fork shell hides mobile | +29/-14 |
-| `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count, route PR notifications to session Details Pull request tab, and render Bridge notifications popover when shell is enabled | +88/-8 |
+| `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count, route PR notifications to session Details Pull request tab, and render Bridge notifications popover when shell is enabled | +89/-9 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +42/-11 |

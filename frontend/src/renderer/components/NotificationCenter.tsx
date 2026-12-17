@@ -516,7 +516,7 @@ export function NotificationCenter({ style }: NotificationCenterProps) {
 			hostId: host.hostId, label: host.label, notification,
 		}))),
 	].sort((a, b) => b.notification.createdAt.localeCompare(a.notification.createdAt)), [notifications, remoteItems]);
-	const unreadCount = getCachedUnreadCount(unreadQuery.data) + remoteUnread.totalUnreadCount + cloudAll.unreadCount;
+	const unreadCount = getCachedUnreadCount(unreadQuery.data) + remoteUnread.totalUnreadCount + (shellEnabled() ? 0 : cloudAll.unreadCount); // Fork addition (Shell)
 	const confirmedClearSnapshot = isNotificationsCacheFromClear(queryClient);
 	const { openPullRequest, openSession } = useNotificationTargetNavigation();
 	const navigateToSession = useNavigateToSession();
