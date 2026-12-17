@@ -5,7 +5,7 @@ import { PlansFake } from "../../src/renderer/lib/plans/plans-fake";
 import { loadCodemapFixtures } from "../support/codemap";
 import { fakeCrew } from "../support/crew-studio";
 import { installFakeAgent, installFakeBridge, type FakeWorker } from "../support/fake-bridge";
-import { openInspector } from "../support/open-inspector";
+import { openDetailsPanel } from "./open-details";
 import { sweepPageForBrandLeaks } from "./brand-sweep-helpers";
 
 type ThemeMode = "dark" | "light";
@@ -612,11 +612,8 @@ const SHOTS: readonly CaptureShot[] = [
 		profile: "standard",
 		prepare: async (page) => {
 			await waitForConversation(page);
-			const openBtn = page.getByRole("button", { name: "Open inspector panel" });
-			if (await openBtn.isVisible().catch(() => false)) {
-				await openInspector(page);
-			}
-			const filesTab = page.locator("#inspector").getByRole("tab", { name: /Files/i }).first();
+			const inspector = await openDetailsPanel(page);
+			const filesTab = inspector.getByRole("tab", { name: /Files/i }).first();
 			if (await filesTab.isVisible().catch(() => false)) {
 				await filesTab.click();
 			}

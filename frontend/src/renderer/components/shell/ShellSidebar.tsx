@@ -345,7 +345,7 @@ export function ShellSidebar({
 						aria-label={t("shell.goHome")}
 						className={cn(
 							"group/brand flex w-full shrink-0 items-center gap-1.5 rounded-md px-0.5 pb-2 text-left",
-							brandInTitlebar && "hidden",
+							(brandInTitlebar || Boolean(settingsPage)) && "hidden",
 						)}
 						data-sidebar-brand=""
 						onClick={goHome}

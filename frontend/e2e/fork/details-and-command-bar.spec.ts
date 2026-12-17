@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
 import { openInspector } from "../support/open-inspector";
+import { openDetailsPanel } from "./open-details";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -124,7 +125,7 @@ test.describe("Details panel and Command bar", () => {
 		await setupDetailsAndCommandFixture(page, { shell: true });
 
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-work");
-		const inspector = await openInspector(page);
+		const inspector = await openDetailsPanel(page);
 
 		await expect(inspector.getByRole("complementary", { name: "Details" })).toBeVisible();
 		await expect(inspector.getByTestId("details-topbar")).toBeVisible();
@@ -167,7 +168,7 @@ test.describe("Details panel and Command bar", () => {
 
 		// Session without a PR hides Checks and Pull request tabs.
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-nopr");
-		const noPrInspector = await openInspector(page);
+		const noPrInspector = await openDetailsPanel(page);
 		await expect(noPrInspector.getByTestId("details-topbar")).toBeVisible();
 		await expect(noPrInspector.getByRole("tab", { name: /Checks/ })).toHaveCount(0);
 		await expect(noPrInspector.getByRole("tab", { name: "Pull request" })).toHaveCount(0);

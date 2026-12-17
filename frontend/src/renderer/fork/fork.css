@@ -1503,5 +1503,42 @@ html[data-bhq][data-theme="light"] [data-bhq-material-pane] i {
 	background: rgba(0, 0, 0, 0.18);
 }
 
+/* ── Bridge page display titles & screen polish ── */
+
+html[data-bhq] :is(
+	[data-testid="shell-home-greeting"],
+	.bhq-home-fr-title,
+	.bhq-settings-hd h1,
+	.bhq-list-hd h1,
+	.plans-main-title,
+	.bhq-ny-title,
+	.bhq-arch-title
+) {
+	font-size: 36px;
+	font-weight: 300;
+	line-height: 1.05;
+	letter-spacing: 0.2px;
+	color: var(--bhq-fg);
+}
+
+html[data-bhq] .shell-strip__search {
+	border-radius: 0;
+	clip-path: polygon(
+		var(--bhq-cut-control) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut-control)),
+		calc(100% - var(--bhq-cut-control)) 100%,
+		0 100%,
+		0 var(--bhq-cut-control)
+	);
+}
+
+html[data-bhq] .settings-row-bar.bhq-settings-rw {
+	height: auto;
+	min-height: 0;
+	padding: 14px 0;
+	align-items: center;
+}
+
 
 
