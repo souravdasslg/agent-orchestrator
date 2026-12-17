@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { refreshDaemonStatus } from "./daemon-status";
 import { applyNewDesktopUi } from "./new-desktop-ui";
 import { applyForkThemeScope } from "./shell/bridge-theme";
+import { applyWindowMaterial, readStoredWindowMaterial } from "./shell/window-material";
 import { applyDocumentTheme, applyDocumentThemeStyle, readStoredThemePreference, readStoredThemeStyle, resolveTheme } from "./theme";
 import { useLocaleStore } from "../stores/locale-store";
 
@@ -72,6 +73,7 @@ export function bootstrapPopOutWindow(pollMs = 5_000): void {
 		applyForkThemeScope();
 		applyDocumentTheme(resolveTheme(readStoredThemePreference()));
 		applyDocumentThemeStyle(readStoredThemeStyle());
+		applyWindowMaterial(readStoredWindowMaterial());
 		applyNewDesktopUi();
 	};
 	applyLook();

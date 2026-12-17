@@ -19,6 +19,7 @@ import {
 	type PlansWindowState,
 } from "../shared/plans-window";
 import { createPopOutWindowShell } from "./popout-window";
+import type { WindowMaterial } from "../shared/window-material";
 import { type DisplayWorkArea } from "./window-state";
 
 const DEFAULT_WIDTH = 1240;
@@ -40,12 +41,14 @@ export type PlansWindowDeps = {
 	isTrustedShell: (sender: WebContents) => boolean;
 	shells: () => Iterable<WebContents>;
 	platform?: NodeJS.Platform;
+	windowMaterial?: () => WindowMaterial;
 };
 
 export type PlansWindowController = {
 	popOut(planId?: string): void;
 	dockBack(planId?: string): Promise<void>;
 	setKeepOnTop(on: boolean): void;
+	syncMaterial(material: WindowMaterial, opaqueBackgroundColor?: string): void;
 	openTarget(target: PlansNavTarget): void;
 	state(): PlansWindowState;
 	isPlansWebContents(sender: WebContents): boolean;
@@ -106,6 +109,7 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 		focusMainWindow: deps.focusMainWindow,
 		shells: deps.shells,
 		platform,
+		windowMaterial: deps.windowMaterial,
 		onClosed: () => setState(NO_PLANS_WINDOW),
 	});
 
@@ -192,6 +196,7 @@ export function registerPlansWindow(deps: PlansWindowDeps): PlansWindowControlle
 		popOut,
 		dockBack,
 		setKeepOnTop,
+		syncMaterial: (material, opaqueBackgroundColor) => shell.syncMaterial(material, opaqueBackgroundColor),
 		openTarget,
 		state: () => current,
 		isPlansWebContents,

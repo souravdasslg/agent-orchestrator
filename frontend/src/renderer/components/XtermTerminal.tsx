@@ -2312,6 +2312,7 @@ export function XtermTerminal(props: XtermTerminalProps) {
 			>
 				<div
 					ref={hostRef}
+					data-slot="terminal-host"
 					className={macPlatform ? "terminal-xterm-host terminal-xterm-host--mac" : "terminal-xterm-host"}
 					style={{
 						backgroundColor: "var(--color-bg-terminal-opaque)",

@@ -5,29 +5,29 @@
  */
 
 :root {
-	--shell-card: color-mix(in oklch, var(--foreground) 5%, var(--background));
-	--shell-row-text: color-mix(in oklch, var(--foreground) 86%, var(--background));
-	--shell-faint: color-mix(in oklch, var(--muted-foreground) 68%, var(--background));
+	--shell-card: var(--color-bg-secondary);
+	--shell-row-text: color-mix(in oklch, var(--foreground) 86%, transparent);
+	--shell-faint: var(--color-text-passive);
 	--shell-action-accent: #3b82f6;
 	--shell-action-accent-fg: #ffffff;
-	--shell-surface-raised: color-mix(in oklch, var(--foreground) 8%, var(--background));
-	--shell-btn-bg: color-mix(in oklch, var(--foreground) 10%, var(--background));
+	--shell-surface-raised: var(--color-bg-tertiary);
+	--shell-btn-bg: color-mix(in oklch, var(--foreground) 8%, transparent);
 	--shell-btn-inset: inset 0 1px 0 oklch(1 0 0 / 6%);
 	--shell-accent-inset: inset 0 1px 0 oklch(1 0 0 / 18%);
-	--shell-meter-track: color-mix(in oklch, var(--foreground) 12%, var(--sidebar));
+	--shell-meter-track: color-mix(in oklch, var(--foreground) 12%, transparent);
 }
 
 html[data-theme="light"] {
-	--shell-card: var(--card);
-	--shell-row-text: color-mix(in oklch, var(--foreground) 88%, var(--background));
+	--shell-card: var(--color-bg-secondary);
+	--shell-row-text: color-mix(in oklch, var(--foreground) 88%, transparent);
 	--shell-faint: var(--color-text-passive);
 	--shell-action-accent: #2563eb;
 	--shell-action-accent-fg: #ffffff;
-	--shell-surface-raised: var(--popover);
-	--shell-btn-bg: color-mix(in oklch, var(--foreground) 7%, var(--background));
+	--shell-surface-raised: var(--color-bg-elevated);
+	--shell-btn-bg: color-mix(in oklch, var(--foreground) 6%, transparent);
 	--shell-btn-inset: inset 0 1px 0 oklch(1 0 0 / 60%);
 	--shell-accent-inset: inset 0 1px 0 oklch(1 0 0 / 22%);
-	--shell-meter-track: color-mix(in oklch, var(--foreground) 10%, var(--sidebar));
+	--shell-meter-track: color-mix(in oklch, var(--foreground) 10%, transparent);
 }
 
 .shell-tabular {

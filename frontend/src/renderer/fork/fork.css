@@ -1432,4 +1432,179 @@ html[data-bhq] [data-slot="table-row"]:hover {
 	background-color: var(--bhq-hover);
 }
 
+/* ── Live terminal plate: always opaque, always above horizon ── */
+
+html[data-bhq] [data-slot="terminal-host"] {
+	position: relative;
+	z-index: 2;
+	background-color: var(--bhq-code);
+}
+
+/* ── Window materials: Subtle (30%) and Glass (60%) ── */
+
+html[data-bhq]:root[data-bhq-material="subtle"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-bhq-material="subtle"][data-window-translucent="true"] {
+	--bhq-bg: rgba(6, 10, 16, 0.81);
+	--bhq-bg-main: rgba(6, 10, 16, 0.75);
+	--bhq-side: rgba(6, 10, 16, 0.71);
+	--bhq-panel: rgba(8, 16, 26, 0.775);
+	--bhq-field: rgba(94, 240, 255, 0.05);
+	--bhq-hover: rgba(94, 240, 255, 0.055);
+	--ao-shell-tint: rgba(6, 10, 16, 0.71);
+	--ao-center-plate: rgba(6, 10, 16, 0.14);
+}
+
+html[data-bhq]:root[data-theme="light"][data-bhq-material="subtle"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-theme="light"][data-bhq-material="subtle"][data-window-translucent="true"] {
+	--bhq-bg: rgba(233, 239, 244, 0.81);
+	--bhq-bg-main: rgba(242, 246, 249, 0.75);
+	--bhq-side: rgba(247, 250, 252, 0.71);
+	--bhq-panel: rgba(255, 255, 255, 0.775);
+	--bhq-field: rgba(5, 150, 184, 0.055);
+	--bhq-hover: rgba(0, 150, 190, 0.055);
+	--ao-shell-tint: rgba(247, 250, 252, 0.71);
+}
+
+html[data-bhq]:root[data-bhq-material="glass"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-bhq-material="glass"][data-window-translucent="true"] {
+	--bhq-bg: rgba(6, 10, 16, 0.62);
+	--bhq-bg-main: rgba(6, 10, 16, 0.5);
+	--bhq-side: rgba(6, 10, 16, 0.42);
+	--bhq-panel: rgba(6, 10, 16, 0.55);
+	--bhq-field: rgba(255, 255, 255, 0.06);
+	--bhq-hover: rgba(255, 255, 255, 0.06);
+	--ao-shell-tint: rgba(6, 10, 16, 0.42);
+	--ao-center-plate: rgba(6, 10, 16, 0.14);
+}
+
+html[data-bhq]:root[data-theme="light"][data-bhq-material="glass"][data-window-translucent="true"],
+html[data-bhq][data-new-desktop-ui]:root[data-theme="light"][data-bhq-material="glass"][data-window-translucent="true"] {
+	--bhq-bg: rgba(233, 239, 244, 0.62);
+	--bhq-bg-main: rgba(242, 246, 249, 0.5);
+	--bhq-side: rgba(247, 250, 252, 0.42);
+	--bhq-panel: rgba(255, 255, 255, 0.55);
+	--bhq-field: rgba(5, 150, 184, 0.06);
+	--bhq-hover: rgba(0, 150, 190, 0.06);
+	--ao-shell-tint: rgba(247, 250, 252, 0.42);
+}
+
+/* Under translucency keep chrome clear over the single shell tint, while terminal stays solid. */
+html[data-bhq][data-window-translucent="true"] body {
+	background: transparent;
+	--color-bg-primary: transparent;
+	--color-bg-sidebar: transparent;
+	--color-bg-secondary: var(--bhq-panel);
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
+}
+
+html[data-bhq][data-bhq-material="subtle"][data-window-translucent="true"] :is(
+	[data-bhq-panel-face],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"]
+) {
+	backdrop-filter: blur(18px);
+}
+
+html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] :is(
+	[data-bhq-panel-face],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"]
+) {
+	backdrop-filter: blur(30px);
+}
+
+/* ── Window material picker preview cards ── */
+
+html[data-bhq] [data-bhq-material-option]:focus-visible [data-bhq-panel] {
+	filter: drop-shadow(0 0 12px color-mix(in srgb, var(--bhq-accent) 45%, transparent));
+}
+
+html[data-bhq] [data-bhq-material-preview] {
+	--bhq-cut: var(--bhq-cut-row);
+	position: relative;
+	height: 84px;
+	overflow: hidden;
+	background: #070b12;
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+html[data-bhq] [data-bhq-material-horizon] {
+	position: absolute;
+	inset: 0;
+	background:
+		radial-gradient(70px 40px at 30% 40%, #3a7bff, transparent 70%),
+		radial-gradient(80px 46px at 75% 65%, #5ef0ff, transparent 70%),
+		radial-gradient(60px 36px at 55% 20%, #b04cff, transparent 70%);
+	opacity: 0.8;
+}
+
+html[data-bhq] [data-bhq-material-pane] {
+	position: absolute;
+	left: 12px;
+	right: 12px;
+	top: 14px;
+	bottom: -6px;
+	padding: 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	backdrop-filter: blur(8px);
+	box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+html[data-bhq] [data-bhq-material-pane="solid"] {
+	background: rgba(8, 14, 22, 0.96);
+}
+
+html[data-bhq] [data-bhq-material-pane="subtle"] {
+	background: rgba(8, 14, 22, 0.7);
+}
+
+html[data-bhq] [data-bhq-material-pane="glass"] {
+	background: rgba(8, 14, 22, 0.38);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="solid"] {
+	background: rgba(244, 248, 251, 0.96);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="subtle"] {
+	background: rgba(244, 248, 251, 0.7);
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane="glass"] {
+	background: rgba(244, 248, 251, 0.38);
+}
+
+html[data-bhq] [data-bhq-material-pane] i {
+	display: block;
+	height: 4px;
+	background: rgba(255, 255, 255, 0.3);
+	width: 68%;
+}
+
+html[data-bhq] [data-bhq-material-pane] i + i {
+	width: 50%;
+}
+
+html[data-bhq] [data-bhq-material-pane] i + i + i {
+	width: 60%;
+}
+
+html[data-bhq][data-theme="light"] [data-bhq-material-pane] i {
+	background: rgba(0, 0, 0, 0.18);
+}
+
+
 

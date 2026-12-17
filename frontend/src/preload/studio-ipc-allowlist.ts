@@ -226,6 +226,7 @@ export function createStudioWindowAoBridge(guard: StudioBridgeIpc) {
 			persistTerminal: blocked("theme:persistTerminal"),
 			setWindowBackground: blocked("theme:setWindowBackground"),
 			setWindowTranslucent: blocked("theme:setWindowTranslucent"),
+			setWindowMaterial: blocked("theme:setWindowMaterial"),
 			setInterfaceV2: blocked("theme:setInterfaceV2"),
 		},
 		cloud: {
