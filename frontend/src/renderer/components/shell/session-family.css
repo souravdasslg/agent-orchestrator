@@ -112,6 +112,10 @@ html[data-bhq] :is(
 	background: linear-gradient(90deg, var(--bhq-warn, var(--caution)), transparent 38%) top left / 100% 1px no-repeat;
 }
 
+html[data-bhq] [data-bhq-question-dock="true"] {
+	max-height: min(calc(100vh - 19rem), 30rem);
+}
+
 html[data-bhq] [data-bhq-question-dock="true"] [data-bhq-question-caption="true"] {
 	font-family: var(--font-family-mono);
 	font-size: var(--font-size-caption, 11px);
