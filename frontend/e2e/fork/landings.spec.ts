@@ -399,6 +399,67 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/$/);
 	});
 
+	test("lands across New session, Crew session, member chat, and Crew tab destinations", async ({ page }) => {
+		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", expandProject: true, workers: [] });
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await page.route("**/api/v1/projects/ao-demo", (route) =>
+			route.fulfill({
+				json: {
+					status: "ok",
+					project: {
+						id: "ao-demo",
+						name: "ao-demo",
+						path: "/repos/ao-demo",
+						kind: "single_repo",
+						defaultBranch: "main",
+						config: {},
+					},
+				},
+			}),
+		);
+
+		// Board -> New session -> breadcrumb returns to Board.
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+		await page.getByTestId("project-header-new-session").click();
+		await expect(page).toHaveURL(/#\/new\?project=ao-demo/);
+		await expect(page.getByTestId("new-session-header")).toBeVisible();
+		await page.getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Board -> New session -> Esc returns to Board.
+		await page.getByTestId("project-header-new-session").click();
+		await expect(page).toHaveURL(/#\/new\?project=ao-demo/);
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+
+		// Home "Review plan" -> Crew session waiting for approval.
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
+		await page.getByRole("button", { name: "Review plan" }).first().click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=/);
+		await expect(page.getByTestId("crew-room")).toBeVisible();
+
+		// Details Crew member row -> Crew session with that member selected.
+		await page.getByTestId("crew-panel").locator('[data-crew-seat="captain"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=.*&member=captain/);
+		await expect(page.getByTestId("crew-member-chat-bar")).toBeVisible();
+
+		// Crew session Details link -> project Crew tab.
+		await page.getByTestId("crew-panel-open-crew-tab").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\/manage$/);
+
+		// Crew session breadcrumb -> project Board tab.
+		await page.goto("/#/projects/ao-demo/crew");
+		await expect(page.getByTestId("crew-room")).toBeVisible();
+		await page.getByTestId("shell-session-header").getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+	});
+
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, {
@@ -453,5 +514,10 @@ test.describe("fork shell route landings", () => {
 		await expect(page.getByTestId("session-detail")).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("shell-session-header")).toHaveCount(0);
 		await expect(page.getByTestId("session-crumb")).toHaveCount(0);
+
+		await page.goto("/#/new?project=ao-demo");
+		await expect(page.locator('[aria-label="Message the agent"]')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("new-session-header")).toHaveCount(0);
+		await expect(page.getByTestId("crew-who-works")).toHaveCount(0);
 	});
 });
