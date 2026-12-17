@@ -74,7 +74,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command and wire fork Command bar model, groups, routes, and ⌘↵ Show all results under shell flag | +82/-30 |
 | `frontend/src/renderer/components/GlobalToast.tsx` | Add `data-slot="toast"` and tone attribute for Bridge toast styling | +4/-0 |
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
-| `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, composer handle, and hide MobileConnected when fork shell hides mobile | +15/-8 |
+| `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, New session header/labels under shell flag, composer handle, and hide MobileConnected when fork shell hides mobile | +29/-14 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |

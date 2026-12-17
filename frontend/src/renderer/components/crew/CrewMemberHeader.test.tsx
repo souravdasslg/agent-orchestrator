@@ -8,12 +8,13 @@ import { createCrewFake } from "../../lib/crew/crew-fake";
 import type { WorkspaceSession } from "../../types/workspace";
 import { CrewMemberHeader, useCrewMemberHeader } from "./CrewMemberHeader";
 
-const navigate = vi.fn();
+const hoisted = vi.hoisted(() => ({ navigate: vi.fn(), shellFlag: false }));
 
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => navigate,
+	useNavigate: () => hoisted.navigate,
 }));
 vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
+vi.mock("../../lib/shell/shell-flag", () => ({ shellEnabled: () => hoisted.shellFlag }));
 vi.mock("../../hooks/useWorkspaceQuery", () => ({
 	workspaceQueryOptions: {
 		queryKey: ["workspaces"],
@@ -38,7 +39,8 @@ vi.mock("../../hooks/useWorkspaceQuery", () => ({
 
 describe("CrewMemberHeader and useCrewMemberHeader", () => {
 	beforeEach(() => {
-		navigate.mockClear();
+		hoisted.navigate.mockClear();
+		hoisted.shellFlag = false;
 	});
 
 	it("renders face (20px), Editing · job title, and Open the room chip for a crew member session", async () => {
@@ -74,7 +76,7 @@ describe("CrewMemberHeader and useCrewMemberHeader", () => {
 
 		const openRoomBtn = screen.getByRole("button", { name: /Open the room/i });
 		fireEvent.click(openRoomBtn);
-		expect(navigate).toHaveBeenCalledWith({
+		expect(hoisted.navigate).toHaveBeenCalledWith({
 			to: "/projects/$projectId/crew",
 			params: { projectId: "notes" },
 			search: { job: job.id },
@@ -134,5 +136,46 @@ describe("CrewMemberHeader and useCrewMemberHeader", () => {
 			</QueryClientProvider>,
 		);
 		expect(document.querySelector("[data-crew-member-header]")?.textContent).toContain("Done · Export CSV");
+	});
+
+	it("labels the return button Open crew session when shell is enabled", () => {
+		hoisted.shellFlag = true;
+		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		render(
+			<QueryClientProvider client={qc}>
+				<CrewClientContext.Provider value={fake}>
+					<CrewMemberHeader
+						job={{
+							id: "job-1",
+							projectId: "notes",
+							title: "Export CSV",
+							titleSource: "named",
+							input: { text: "Export CSV", links: [] },
+							phase: "running",
+							seats: [{ memberId: "qa", sessionId: "s-qa", state: "working" }],
+							tasks: [],
+							branch: "crew/export-csv",
+							latestSequence: 1,
+							createdAt: "2026-12-10T08:00:00Z",
+							updatedAt: "2026-12-10T08:00:00Z",
+						}}
+						member={{
+							id: "qa",
+							role: "member",
+							name: "QA",
+							look: "teal.listener",
+							description: "Tests",
+							instructions: "",
+							callWhen: [],
+							access: "writes",
+						}}
+						members={[]}
+						state="working"
+					/>
+				</CrewClientContext.Provider>
+			</QueryClientProvider>,
+		);
+		expect(screen.getByRole("button", { name: /Open crew session/i })).toBeTruthy();
 	});
 });

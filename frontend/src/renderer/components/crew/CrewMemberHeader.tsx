@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { SpinningIcon } from "@/components/app-icons";
 import { useSeatSession } from "../../hooks/useCrew";
 import { whenCrew } from "../../lib/crew/crew-scope";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
@@ -135,7 +136,7 @@ export function CrewMemberHeader({
 							))}
 						</span>
 					) : null}
-					<span>{t("crew.sidebar.openRoom", "Open the room")}</span>
+					<span>{shellEnabled() ? t("shell.menu.crew.openSession") : t("crew.sidebar.openRoom", "Open the room")}</span>
 				</button>
 				{actions}
 				{fullscreen ? <NotificationCenter style={noDragStyle} /> : null}

@@ -1,5 +1,6 @@
 import { useTelemetrySurface } from "../lib/ui-usage-telemetry";
 import { forkHidesMobile } from "../lib/shell/shell-flags"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { apiErrorException } from "../lib/api-error-exception";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -54,6 +55,7 @@ import { useSessionLinkNavigation } from "../lib/use-session-link-navigation";
 import { MAX_CLOUD_CP_BINARY_BYTES } from "../../shared/cloud-binary";
 import { TryCloudNudge } from "./nudges/Nudges";
 import { useCrewStart, withCrewChip } from "./crew/CrewStart";
+import { NewSessionHeader } from "./crew/NewSessionHeader"; // Fork addition (Shell)
 
 /**
  * New task as a chat that has no session yet. The first send creates the
@@ -552,9 +554,13 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 			{/* No session yet: the shared session frame with no tabs holds the header's
 			    place and surface, so nothing moves or changes colour at handoff. The
 			    divider is dropped (styles.css) so the bar reads as bare chrome. */}
-			<div aria-hidden="true" className="new-chat-topbar flex h-toolbar w-full shrink-0 overflow-hidden">
-				<SessionTabsTopbar hideActions tabs={null} />
-			</div>
+			{shellEnabled() ? (
+				<NewSessionHeader projectId={projectId} hostId={hostId} report={report} pending={pending} /> // Fork addition (Shell)
+			) : (
+				<div aria-hidden="true" className="new-chat-topbar flex h-toolbar w-full shrink-0 overflow-hidden">
+					<SessionTabsTopbar hideActions tabs={null} />
+				</div>
+			)}
 			{/* The placeholder bar above is its drag region; without it (bar-less panel) this keeps the top edge draggable. */}
 			<BareTopbarDragStrip />
 			<ChatWorkspace
@@ -571,7 +577,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 				// The pending launch below tracks its own unanswered send.
 				parkUnsentSends={false}
 				// The session is titled after its brief, so the tab already reads that way.
-				sessionTitle={echo ? sessionNameFromBrief(stagedAttachmentParts(echo.text).body) : t("command.newTask")}
+				sessionTitle={echo ? sessionNameFromBrief(stagedAttachmentParts(echo.text).body) : shellEnabled() ? t("crew.start.newSessionTitle") : t("command.newTask")} // Fork addition (Shell)
 				sessionRole="worker"
 				hideHeader
 				centerInWindow
@@ -600,6 +606,7 @@ export function NewChatPage({ projectId, hostId, report }: { projectId: string; 
 				emptyComposerPlaceholder={task.isCloudProject ? t("chat.welcome.cloudPlaceholder") : undefined}
 				composerTray={
 					<>
+						{shellEnabled() ? <span className="bhq-new-session-project-label">{t("crew.start.projectLabel")}</span> : null} {/* Fork addition (Shell) */}
 						<NewChatProjectPicker projectId={projectId} hostId={hostId} disabled={frozen || report} onChange={(project) => void navigate({ to: "/new", search: { project, host: hostId }, replace: true })} />
 						{crewStart?.notice}
 						{hostId || forkHidesMobile() ? null : <MobileConnected />}
@@ -809,8 +816,9 @@ function NewChatProjectPicker({ projectId, hostId, disabled, onChange }: { proje
 		CLOUD_STANDALONE_WORKSPACE_ID,
 		...projects.filter((project) => project.kind === CLOUD_PROJECT_KIND).map((project) => project.id),
 	]);
+	const standaloneLabel = shellEnabled() ? t("shell.session.quickSessions") : t("standalone.sessionOption"); // Fork addition (Shell)
 	const projectOptions = [
-		{ value: STANDALONE_WORKSPACE_ID, label: t("standalone.sessionOption") },
+		{ value: STANDALONE_WORKSPACE_ID, label: standaloneLabel },
 		...(cloudStandalone || projectId === CLOUD_STANDALONE_WORKSPACE_ID
 			? [{ value: CLOUD_STANDALONE_WORKSPACE_ID, label: t("standalone.cloudWorkspaceName") }]
 			: []),
@@ -819,7 +827,7 @@ function NewChatProjectPicker({ projectId, hostId, disabled, onChange }: { proje
 	// A project that is not (or not yet) listed, such as one still loading or deleted,
 	// reads as unselected rather than as the scratchpad.
 	const selectedProjectName = projectId === STANDALONE_WORKSPACE_ID
-		? t("standalone.sessionOption")
+		? standaloneLabel
 		: projectId === CLOUD_STANDALONE_WORKSPACE_ID
 			? t("standalone.cloudWorkspaceName")
 			: projects.find((project) => project.id === projectId)?.name ?? t("newTask.selectProject");

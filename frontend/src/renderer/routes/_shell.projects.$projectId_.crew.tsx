@@ -1,16 +1,18 @@
-// Fork addition (Crew). /projects/<id>/crew?job=<id>: a crew job's room. With
-// no job given it opens the job waiting for the user's yes, else the newest
-// open one, else the newest. Where the crew's engine runs no jobs (the desktop
-// app for now), and for a project that can't have a crew, it returns to the
-// project board.
+// Fork addition (Crew). /projects/<id>/crew?job=<id>&member=<id>: a crew
+// session view. With no job given it opens the session waiting for your yes,
+// else the newest open one, else the newest. When crew sessions are unavailable
+// for a project under the shell, shows a plain message instead of redirecting.
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CrewRoom } from "../components/crew/CrewRoom";
 import { PageTopbar } from "../components/PageTopbar";
+import { SessionCrumb } from "../components/shell/SessionCrumb";
 import { useCrewJobs, useCrewJobsAvailable } from "../hooks/useCrew";
 import { useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
 import { jobToOpen } from "../lib/crew/crew-jobs";
 import { usePageEscape } from "../lib/shell/page-escape";
+import { shellEnabled } from "../lib/shell/shell-flag";
+import "../components/crew/crew-session.css";
 
 type CrewSearch = { job?: string; member?: string };
 
@@ -25,26 +27,86 @@ export const Route = createFileRoute("/_shell/projects/$projectId_/crew")({
 function CrewRoute() {
 	const { projectId } = Route.useParams();
 	const available = useCrewJobsAvailable(projectId);
-	usePageEscape({ enabled: Boolean(available) });
-	if (available === false) return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
+	const shellOn = shellEnabled();
+	usePageEscape({ enabled: available !== undefined });
+	if (available === false) {
+		if (shellOn) return <CrewUnavailableView projectId={projectId} />;
+		return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
+	}
 	// Nothing to draw for the moment the project list takes to load.
 	return available ? <CrewRouteBody projectId={projectId} /> : null;
 }
 
+function CrewRoutePlaceholder({
+	projectId,
+	projectName,
+	shellOn,
+	testId,
+	role,
+	message,
+}: {
+	projectId: string;
+	projectName: string;
+	shellOn: boolean;
+	testId: string;
+	role: "alert" | "status";
+	message: string;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-testid={testId}>
+			{shellOn ? (
+				<div className="bhq-new-session-bar">
+					<SessionCrumb projectId={projectId} projectName={projectName} sessionTitle={t("crew.session.title")} />
+				</div>
+			) : (
+				<PageTopbar />
+			)}
+			<p className="grid min-h-0 flex-1 place-items-center p-6 text-center text-sm text-muted-foreground" role={role}>
+				{message}
+			</p>
+		</div>
+	);
+}
+
+export function CrewUnavailableView({ projectId }: { projectId: string }) {
+	const { t } = useTranslation();
+	const workspaces = useWorkspaceQuery();
+	const projectName = workspaces.data?.find((item) => item.id === projectId)?.name ?? projectId;
+	return (
+		<CrewRoutePlaceholder
+			projectId={projectId}
+			projectName={projectName}
+			shellOn
+			testId="crew-room-unavailable"
+			role="status"
+			message={t("crew.session.unavailable")}
+		/>
+	);
+}
+
 function CrewRouteBody({ projectId }: { projectId: string }) {
 	const { t } = useTranslation();
+	const shellOn = shellEnabled();
 	const { job: jobId, member: memberId } = Route.useSearch();
 	const workspaces = useWorkspaceQuery();
 	const jobs = useCrewJobs(projectId);
 	const job = jobs.data?.find((item) => item.id === jobId) ?? jobToOpen(jobs.data ?? []);
 	const projectName = workspaces.data?.find((item) => item.id === projectId)?.name ?? projectId;
 	if (job) return <CrewRoom key={job.id} job={job} projectName={projectName} selectedMemberId={memberId} />;
+	const message = jobs.error
+		? t(shellOn ? "crew.session.error" : "crew.room.error", { message: jobs.error.message })
+		: jobs.isLoading
+			? t(shellOn ? "crew.session.loading" : "crew.room.loading")
+			: t(shellOn ? "crew.session.none" : "crew.room.none");
 	return (
-		<div className="flex h-full min-h-0 flex-col bg-background" data-testid="crew-room-empty">
-			<PageTopbar />
-			<p className="grid min-h-0 flex-1 place-items-center p-6 text-center text-sm text-muted-foreground" role={jobs.error ? "alert" : "status"}>
-				{jobs.error ? t("crew.room.error", { message: jobs.error.message }) : jobs.isLoading ? t("crew.room.loading") : t("crew.room.none")}
-			</p>
-		</div>
+		<CrewRoutePlaceholder
+			projectId={projectId}
+			projectName={projectName}
+			shellOn={shellOn}
+			testId="crew-room-empty"
+			role={jobs.error ? "alert" : "status"}
+			message={message}
+		/>
 	);
 }

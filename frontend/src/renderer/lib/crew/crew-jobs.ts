@@ -1,5 +1,7 @@
 // Fork addition (Crew). The few rules about a job that the screens and the
 // engine share: which jobs are still open, who is on one, and which to open.
+import type { PlanDetail, PlanStepStatus, PlanTimedStep } from "../plans/plans-types";
+import { planIdFor } from "../plans/plans-keys";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
 
 /** Planning, waiting for the user's yes, or at work. */
@@ -19,6 +21,134 @@ export function captainOf<Member extends Pick<CrewMember, "role">>(members: read
 /** The member id assigned to the task matching a plan step's title, if any. */
 export function stepAssignee(job: Pick<CrewJob, "tasks">, step: string): string | undefined {
 	return job.tasks.find((task) => task.title === step)?.assigneeId;
+}
+
+/** Resolves the owner of a plan step: exact task match first, then member name match in step prose. */
+export function resolveStepOwnerId(
+	job: Pick<CrewJob, "tasks"> | undefined,
+	step: string,
+	members: readonly Pick<CrewMember, "id" | "name">[] | undefined,
+): string | undefined {
+	if (job) {
+		const fromTask = stepAssignee(job, step);
+		if (fromTask) return fromTask;
+	}
+	if (!members || members.length === 0) return undefined;
+	const lower = step.trim().toLowerCase();
+	for (const member of members) {
+		const name = member.name.trim().toLowerCase();
+		if (!name) continue;
+		if (lower === name || lower.startsWith(`${name} `) || lower.startsWith(`${name}:`) || lower.startsWith(`${name},`)) {
+			return member.id;
+		}
+	}
+	for (const member of members) {
+		const name = member.name.trim().toLowerCase();
+		if (!name) continue;
+		const pattern = new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+		if (pattern.test(step)) return member.id;
+	}
+	return undefined;
+}
+
+/** The next member waiting for the active editor to hand over editing, if any. */
+export function nextEditorMemberId(job: Pick<CrewJob, "pen" | "seats">): string | undefined {
+	if (job.pen) {
+		const afterHolder = job.seats.find((seat) => seat.waiting?.kind === "pen" && seat.waiting.afterMemberId === job.pen);
+		if (afterHolder) return afterHolder.memberId;
+	}
+	return job.seats.find((seat) => seat.waiting?.kind === "pen")?.memberId;
+}
+
+/** Filters room messages to those directly involving one crew member. */
+export function crewMemberMessages(
+	messages: readonly CrewRoomMessage[],
+	memberId: string,
+): CrewRoomMessage[] {
+	return messages.filter((message) => {
+		if (message.author.kind === "member" && message.author.memberId === memberId) return true;
+		if (message.mentions.includes(memberId)) return true;
+		if (message.handoff?.toId === memberId) return true;
+		return false;
+	});
+}
+
+/** Builds a fallback PlanDetail from a crew session's plan and tasks when the Plans query has not populated it. */
+export function crewJobPlanDetail(
+	job: CrewJob,
+	members: readonly CrewMember[],
+	projectName: string,
+): PlanDetail | undefined {
+	const rawSteps = job.plan?.steps ?? [];
+	const byId = new Map(members.map((member) => [member.id, member]));
+	const stateMap: Record<CrewJob["tasks"][number]["state"], PlanStepStatus> = {
+		pending: "pending",
+		in_progress: "in_progress",
+		done: "completed",
+	};
+
+	const toFace = (member: CrewMember) => ({
+		id: member.id,
+		name: member.name,
+		look: member.look,
+		role: member.role,
+	});
+
+	const steps: PlanTimedStep[] =
+		job.tasks.length > 0
+			? job.tasks.map((task, idx) => {
+					const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
+					return {
+						index: idx + 1,
+						text: task.title,
+						status: stateMap[task.state],
+						addedAtRevision: 1,
+						taskId: task.id,
+						...(owner ? { owner: toFace(owner), penHolder: job.pen === owner.id } : {}),
+					};
+				})
+			: rawSteps.map((text, idx) => {
+					const ownerId = resolveStepOwnerId(job, text, members);
+					const owner = ownerId ? byId.get(ownerId) : undefined;
+					return {
+						index: idx + 1,
+						text,
+						status: "pending" as const,
+						addedAtRevision: 1,
+						...(owner ? { owner: toFace(owner), penHolder: job.pen === owner.id } : {}),
+					};
+				});
+
+	if (steps.length === 0) return undefined;
+	const done = steps.filter((step) => step.status === "completed").length;
+	const state =
+		job.phase === "awaiting_approval"
+			? "waiting"
+			: job.phase === "done" || job.phase === "cancelled"
+				? "finished"
+				: "running";
+	const penMember = job.pen ? byId.get(job.pen) : undefined;
+
+	return {
+		id: planIdFor("crew", job.id),
+		source: "crew",
+		state,
+		title: job.title,
+		projectId: job.projectId,
+		projectName,
+		jobId: job.id,
+		done,
+		total: steps.length,
+		revision: 1,
+		startedAt: job.plan?.approvedAt ?? job.createdAt,
+		updatedAt: job.updatedAt,
+		approvedAt: job.plan?.approvedAt,
+		stepStates: steps.map((step) => step.status),
+		steps,
+		revisions: [],
+		faces: membersOnJob(job, members).map(toFace),
+		...(penMember ? { pen: toFace(penMember) } : {}),
+	};
 }
 
 /** Loaded rooms by job id, each oldest first; a room still loading is undefined. */
