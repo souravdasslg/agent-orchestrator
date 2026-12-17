@@ -8,87 +8,89 @@ import { useSidebarRunningPlansCount } from "./ShellSidebar";
 import { SidebarMenu } from "./SidebarMenu";
 
 describe("SidebarMenu", () => {
-	it("renders all five primary menu rows with counts and hides Needs you count at 0", () => {
+	it("renders all seven top-level rows in exact order, hides zero counts, and omits Threads", () => {
 		const handlers = {
 			onHome: vi.fn(),
-			onSearch: vi.fn(),
 			onNeedsYou: vi.fn(),
+			onSearch: vi.fn(),
+			onPlans: vi.fn(),
+			onPullRequests: vi.fn(),
 			onAutomations: vi.fn(),
 			onArtifacts: vi.fn(),
 		};
 		const { rerender } = render(
 			<SidebarMenu
-				activeItem="home"
+				activeItem="needs"
 				searchShortcut="⌘K"
-				needsYouCount={3}
-				artifactsCount={12}
-				{...handlers}
-			/>,
-		);
-
-		expect(screen.getByRole("button", { name: /Home/ })).toBeTruthy();
-		expect(screen.getByRole("button", { name: /Search/ }).textContent).toContain("⌘K");
-		expect(screen.getByRole("button", { name: /Needs you/ }).textContent).toContain("3");
-		expect(screen.getByRole("button", { name: /Automations/ })).toBeTruthy();
-		expect(screen.getByRole("button", { name: /Artifacts/ }).textContent).toContain("12");
-
-		fireEvent.click(screen.getByRole("button", { name: /Search/ }));
-		expect(handlers.onSearch).toHaveBeenCalledOnce();
-		fireEvent.click(screen.getByRole("button", { name: /Needs you/ }));
-		expect(handlers.onNeedsYou).toHaveBeenCalledOnce();
-
-		rerender(
-			<SidebarMenu
-				activeItem="home"
-				searchShortcut="⌘K"
-				needsYouCount={0}
-				artifactsCount={0}
-				{...handlers}
-			/>,
-		);
-		expect(screen.getByRole("button", { name: /Needs you/ }).textContent).not.toContain("0");
-		expect(screen.getByRole("button", { name: /Artifacts/ }).textContent).not.toContain("0");
-	});
-
-	it("shows the Plans row between Needs you and Automations when enabled, with running count hidden at 0", () => {
-		const onPlans = vi.fn();
-		const handlers = {
-			onHome: vi.fn(),
-			onSearch: vi.fn(),
-			onNeedsYou: vi.fn(),
-			onPlans,
-			onAutomations: vi.fn(),
-			onArtifacts: vi.fn(),
-		};
-		const { rerender } = render(
-			<SidebarMenu
-				activeItem="plans"
-				needsYouCount={1}
+				needsYouCount={4}
 				plansEnabled
-				runningPlansCount={4}
+				runningPlansCount={3}
+				pullRequestsCount={1}
 				{...handlers}
 			/>,
 		);
 
 		const buttons = screen.getAllByRole("button");
-		const labels = buttons.map((b) => b.getAttribute("data-testid"));
-		expect(labels.indexOf("shell-menu-plans")).toBe(labels.indexOf("shell-menu-needs") + 1);
-		expect(labels.indexOf("shell-menu-automations")).toBe(labels.indexOf("shell-menu-plans") + 1);
-		expect(screen.getByTestId("shell-menu-plans-count")).toHaveTextContent("4");
+		expect(buttons.map((b) => b.getAttribute("data-testid"))).toEqual([
+			"shell-menu-home",
+			"shell-menu-needs",
+			"shell-menu-search",
+			"shell-menu-plans",
+			"shell-menu-prs",
+			"shell-menu-automations",
+			"shell-menu-artifacts",
+		]);
+		expect(screen.getByTestId("shell-menu-needs")).toHaveAttribute("data-active", "true");
+		expect(screen.getByTestId("shell-menu-needs-count")).toHaveTextContent("4");
+		expect(screen.getByTestId("shell-menu-search").textContent).toContain("⌘K");
+		expect(screen.getByTestId("shell-menu-plans-count")).toHaveTextContent("3");
+		expect(screen.getByTestId("shell-menu-prs-count")).toHaveTextContent("1");
+		expect(screen.queryByTestId("shell-menu-threads")).toBeNull();
 
+		fireEvent.click(screen.getByTestId("shell-menu-needs"));
+		expect(handlers.onNeedsYou).toHaveBeenCalledOnce();
+		fireEvent.click(screen.getByTestId("shell-menu-search"));
+		expect(handlers.onSearch).toHaveBeenCalledOnce();
 		fireEvent.click(screen.getByTestId("shell-menu-plans"));
-		expect(onPlans).toHaveBeenCalledOnce();
+		expect(handlers.onPlans).toHaveBeenCalledOnce();
+		fireEvent.click(screen.getByTestId("shell-menu-prs"));
+		expect(handlers.onPullRequests).toHaveBeenCalledOnce();
 
 		rerender(
 			<SidebarMenu
-				activeItem="home"
-				needsYouCount={1}
+				activeItem="prs"
+				searchShortcut="⌘K"
+				needsYouCount={0}
 				plansEnabled
 				runningPlansCount={0}
+				pullRequestsCount={0}
 				{...handlers}
 			/>,
 		);
+		expect(screen.queryByTestId("shell-menu-needs-count")).toBeNull();
 		expect(screen.queryByTestId("shell-menu-plans-count")).toBeNull();
+		expect(screen.queryByTestId("shell-menu-prs-count")).toBeNull();
+		expect(screen.getByTestId("shell-menu-prs")).toHaveAttribute("data-active", "true");
+	});
+
+	it("lights the Search row when on the search results page", () => {
+		render(
+			<SidebarMenu
+				activeItem="search"
+				needsYouCount={0}
+				plansEnabled
+				onHome={vi.fn()}
+				onNeedsYou={vi.fn()}
+				onSearch={vi.fn()}
+				onPlans={vi.fn()}
+				onPullRequests={vi.fn()}
+				onAutomations={vi.fn()}
+				onArtifacts={vi.fn()}
+			/>,
+		);
+
+		expect(screen.getByTestId("shell-menu-search")).toHaveAttribute("data-active", "true");
+		expect(screen.getByTestId("shell-menu-search")).toHaveAttribute("aria-current", "page");
 	});
 
 	it("sidebar running plans count queries AO plans only and subscribes with source=ao", async () => {
@@ -128,8 +130,9 @@ describe("SidebarMenu", () => {
 				needsYouCount={0}
 				plansEnabled={false}
 				onHome={vi.fn()}
-				onSearch={vi.fn()}
 				onNeedsYou={vi.fn()}
+				onSearch={vi.fn()}
+				onPullRequests={vi.fn()}
 				onAutomations={vi.fn()}
 				onArtifacts={vi.fn()}
 			/>,

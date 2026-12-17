@@ -76,6 +76,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, composer handle, and hide MobileConnected when fork shell hides mobile | +15/-8 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
+| `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew and Plan inspector panels | +17/-3 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views and render fork `SessionHeader` when shell is enabled | +19/-2 |
@@ -139,7 +140,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
-| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +16/-5 |
+| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, mount `ShellStrip`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +19/-6 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member and `windowMaterial` state | +27/-3 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |

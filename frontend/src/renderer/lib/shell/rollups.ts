@@ -63,6 +63,14 @@ export function sidebarNeedsYouCount(items: readonly NeedsYouItem[]): number {
 	return items.length;
 }
 
+export function pullRequestsWaitingOnYouCount(items: readonly NeedsYouItem[]): number {
+	let count = 0;
+	for (const item of items) {
+		if (item.reasonKey === "needsReview") count += 1;
+	}
+	return count;
+}
+
 /** Builds the Running list for Home: running crew jobs plus working sessions (deduplicating seat sessions). */
 export function buildRunningList(
 	workspaces: readonly WorkspaceSummary[],

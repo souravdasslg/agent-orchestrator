@@ -3,8 +3,17 @@
 // open jobs on top and closed jobs by age, and remembering per-job expand state.
 
 import { isOpenJob } from "../crew/crew-jobs";
+import { isSessionRowWorking } from "../session-presentation";
 import type { CrewJob } from "../../types/crew";
-import type { WorkspaceSession } from "../../types/workspace";
+import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
+import {
+	needsYouForProject,
+	parseTimestampMs,
+	sessionTimestamp,
+	visibleProjectSessions,
+	type NeedsYouReasonKey,
+} from "./needs-you";
+import type { ProjectCounts } from "./rollups";
 
 export const CREW_JOB_EXPAND_KEY = "ao.sidebar.crew-jobs";
 
@@ -40,12 +49,6 @@ export function withoutCrewSeatSessions(
 	return sessions.filter((session) => !seats.has(session.id));
 }
 
-function parseMs(ts: string | undefined): number {
-	if (!ts) return 0;
-	const ms = Date.parse(ts);
-	return Number.isFinite(ms) ? ms : 0;
-}
-
 /**
  * Splits a project's crew jobs for the sidebar:
  * - archived jobs are excluded;
@@ -63,17 +66,19 @@ export function partitionSidebarCrewJobs(jobs: readonly CrewJob[]): {
 		if (isOpenJob(job)) openJobs.push(job);
 		else closedJobs.push(job);
 	}
-	openJobs.sort((a, b) => parseMs(b.createdAt) - parseMs(a.createdAt) || b.id.localeCompare(a.id));
-	closedJobs.sort((a, b) => parseMs(b.updatedAt || b.createdAt) - parseMs(a.updatedAt || a.createdAt) || b.id.localeCompare(a.id));
+	openJobs.sort((a, b) => parseTimestampMs(b.createdAt) - parseTimestampMs(a.createdAt) || b.id.localeCompare(a.id));
+	closedJobs.sort(
+		(a, b) => parseTimestampMs(b.updatedAt || b.createdAt) - parseTimestampMs(a.updatedAt || a.createdAt) || b.id.localeCompare(a.id),
+	);
 	return { openJobs, closedJobs };
 }
 
 export type ProjectListEntry =
-	| { kind: "session"; session: WorkspaceSession }
-	| { kind: "crew_job"; job: CrewJob };
+	| { kind: "session"; session: WorkspaceSession; needsYouReason?: NeedsYouReasonKey }
+	| { kind: "crew_job"; job: CrewJob; needsYouReason?: NeedsYouReasonKey };
 
 function sessionTimeMs(session: WorkspaceSession): number {
-	return parseMs(session.lastInteractionAt ?? session.lastUserMessageAt ?? session.updatedAt ?? session.createdAt);
+	return parseTimestampMs(sessionTimestamp(session));
 }
 
 /**
@@ -99,11 +104,107 @@ export function mergeClosedJobsWithSessions(
 	for (const job of closedJobs) {
 		unpinned.push({
 			entry: { kind: "crew_job", job },
-			sortMs: parseMs(job.updatedAt || job.createdAt),
+			sortMs: parseTimestampMs(job.updatedAt || job.createdAt),
 		});
 	}
 	unpinned.sort((a, b) => b.sortMs - a.sortMs);
 	return [...pinned, ...unpinned.map((item) => item.entry)];
+}
+
+export interface OrderedProjectSidebarEntries {
+	entries: ProjectListEntry[];
+	counts: ProjectCounts;
+	needsYouEntryCount: number;
+	firstOpenJobId: string | undefined;
+	sessionsInOrder: WorkspaceSession[];
+}
+
+/**
+ * Orders a project's live sidebar entries into three groups and computes its
+ * Needs you / working counts in a single pass:
+ * 1. Needs you entries in the unified selector's exact order, with reason keys;
+ * 2. Running entries (remaining open crew sessions, then working sessions);
+ * 3. Remaining live sessions and closed unarchived crew sessions (pinned first, then recency).
+ */
+export function orderProjectSidebarEntries(
+	workspace: WorkspaceSummary,
+	crewJobs: readonly CrewJob[] = [],
+): OrderedProjectSidebarEntries {
+	const allVisibleSessions = visibleProjectSessions(workspace);
+	let working = 0;
+	for (const session of allVisibleSessions) {
+		if (isSessionRowWorking(session)) working += 1;
+	}
+	const visibleSessions = withoutCrewSeatSessions(allVisibleSessions, crewJobs);
+	const { openJobs, closedJobs } = partitionSidebarCrewJobs(crewJobs);
+
+	const jobsById = new Map<string, CrewJob>();
+	for (const job of openJobs) jobsById.set(job.id, job);
+	for (const job of closedJobs) jobsById.set(job.id, job);
+
+	const sessionsById = new Map<string, WorkspaceSession>();
+	for (const session of visibleSessions) sessionsById.set(session.id, session);
+
+	const crewJobsByProject = crewJobs.length > 0 ? { [workspace.id]: crewJobs } : undefined;
+	const needsYouItems = needsYouForProject([workspace], workspace.id, crewJobsByProject);
+
+	const emittedJobs = new Set<string>();
+	const emittedSessions = new Set<string>();
+	const needsEntries: ProjectListEntry[] = [];
+
+	for (const item of needsYouItems) {
+		if (item.jobId && jobsById.has(item.jobId)) {
+			if (emittedJobs.has(item.jobId)) continue;
+			emittedJobs.add(item.jobId);
+			needsEntries.push({
+				kind: "crew_job",
+				job: jobsById.get(item.jobId)!,
+				needsYouReason: item.reasonKey,
+			});
+			continue;
+		}
+		if (item.sessionId && sessionsById.has(item.sessionId)) {
+			if (emittedSessions.has(item.sessionId)) continue;
+			emittedSessions.add(item.sessionId);
+			needsEntries.push({
+				kind: "session",
+				session: sessionsById.get(item.sessionId)!,
+				needsYouReason: item.reasonKey,
+			});
+		}
+	}
+
+	const runningEntries: ProjectListEntry[] = [];
+	for (const job of openJobs) {
+		if (emittedJobs.has(job.id)) continue;
+		emittedJobs.add(job.id);
+		runningEntries.push({ kind: "crew_job", job });
+	}
+	const workingSessions = visibleSessions
+		.filter((session) => !emittedSessions.has(session.id) && isSessionRowWorking(session))
+		.sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || sessionTimeMs(b) - sessionTimeMs(a));
+	for (const session of workingSessions) {
+		emittedSessions.add(session.id);
+		runningEntries.push({ kind: "session", session });
+	}
+
+	const remainingSessions = visibleSessions.filter((session) => !emittedSessions.has(session.id));
+	const remainingClosedJobs = closedJobs.filter((job) => !emittedJobs.has(job.id));
+	const recentEntries = mergeClosedJobsWithSessions(remainingSessions, remainingClosedJobs);
+
+	const entries = [...needsEntries, ...runningEntries, ...recentEntries];
+	const sessionsInOrder: WorkspaceSession[] = [];
+	for (const entry of entries) {
+		if (entry.kind === "session") sessionsInOrder.push(entry.session);
+	}
+
+	return {
+		entries,
+		counts: { needsYou: needsYouItems.length, working },
+		needsYouEntryCount: needsEntries.length,
+		firstOpenJobId: openJobs[0]?.id,
+		sessionsInOrder,
+	};
 }
 
 /** Reads the user's saved per-job expand/collapse choices from localStorage. */

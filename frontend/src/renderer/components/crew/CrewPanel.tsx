@@ -44,7 +44,17 @@ function seatSubline(
 	return editing ? [t("crew.panel.editing"), base].filter(Boolean).join(" · ") : base;
 }
 
-export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; members: readonly CrewMember[]; onOpenCrewPage?: () => void }) {
+export function CrewPanel({
+	job,
+	members,
+	selectedMemberId,
+	onOpenCrewPage,
+}: {
+	job: CrewJob;
+	members: readonly CrewMember[];
+	selectedMemberId?: string;
+	onOpenCrewPage?: () => void;
+}) {
 	const { t } = useTranslation();
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const seats = job.seats.flatMap((seat) => {
@@ -77,9 +87,20 @@ export function CrewPanel({ job, members, onOpenCrewPage }: { job: CrewJob; memb
 				<ul className="flex flex-col divide-y divide-border">
 					{seats.map(({ seat, member }) => {
 						const editing = job.pen === member.id;
+						const selected = selectedMemberId === member.id;
 						const doing = seatSubline(seat, editing, byId, t);
 						return (
-							<li key={member.id} className={cn("flex min-h-[44px] items-center gap-2.5 px-1 py-1.5", seat.standby && "opacity-55")} data-crew-seat={member.id} data-crew-editing={editing || undefined}>
+							<li
+								key={member.id}
+								className={cn(
+									"flex min-h-[44px] items-center gap-2.5 px-1 py-1.5",
+									seat.standby && "opacity-55",
+									selected && "rounded-md bg-[var(--color-interactive-active)]",
+								)}
+								data-crew-seat={member.id}
+								data-crew-editing={editing || undefined}
+								data-selected={selected ? "true" : undefined}
+							>
 								<CrewFace member={member} size="sm" />
 								<div className="min-w-0 flex-1">
 									<p className="truncate text-control font-medium leading-snug text-foreground">{member.name}</p>

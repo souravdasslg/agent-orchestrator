@@ -41,7 +41,15 @@ const isMac = isMacPlatform();
 const isLinux = isLinuxPlatform();
 const ROOM_SIZING = inspectorSizing("summary");
 
-export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: string }) {
+export function CrewRoom({
+	job,
+	projectName,
+	selectedMemberId,
+}: {
+	job: CrewJob;
+	projectName: string;
+	selectedMemberId?: string;
+}) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const members = useCrewMembers(job.projectId);
@@ -71,6 +79,10 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	const snapshot = useMemo(() => crewRoomSnapshot(job.id, job.title, messages, crew), [crew, job.id, job.title, messages]);
 	const onJob = useMemo(() => membersOnJob({ seats: job.seats }, crew), [crew, job.seats]);
 	const captain = captainOf(crew);
+	const selectedMember = useMemo(
+		() => (selectedMemberId ? crew.find((member) => member.id === selectedMemberId) : undefined),
+		[crew, selectedMemberId],
+	);
 	const decorate = useMessageDecorator(messages, crew);
 
 	// The composer's chips already read "@Name" in the text; their ids tell the engine whom to wake.
@@ -96,6 +108,7 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 		<CrewPanel
 			job={job}
 			members={crew}
+			selectedMemberId={selectedMemberId}
 			onOpenCrewPage={() => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } })}
 		/>
 	);
@@ -130,7 +143,12 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	) : undefined;
 
 	return (
-		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="crew-room" data-crew-job={job.id}>
+		<div
+			className="relative flex h-full min-h-0 flex-col bg-background text-foreground"
+			data-testid="crew-room"
+			data-crew-job={job.id}
+			data-selected-member={selectedMemberId || undefined}
+		>
 			{shellOn ? (
 				<CrewSessionHeader
 					job={job}
@@ -161,11 +179,32 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 											<SessionPaneTab
 												// The tab's icon slot holds one icon, as a session tab shows its one agent: the job's lead.
 												icon={captain ? <CrewFace member={captain} size="xs" /> : undefined}
-												isActive
+												isActive={!selectedMember}
 												label={job.title}
+												onSelect={
+													selectedMember
+														? () =>
+																void navigate({
+																	to: "/projects/$projectId/crew",
+																	params: { projectId: job.projectId },
+																	search: { job: job.id },
+																})
+														: undefined
+												}
 												title={job.title}
 											/>
 										</SessionTabSlot>
+										{selectedMember ? (
+											<SessionTabSlot>
+												<SessionPaneTab
+													icon={<CrewFace member={selectedMember} size="xs" />}
+													isActive
+													label={selectedMember.name}
+													tabKey={`member:${selectedMember.id}`}
+													title={selectedMember.name}
+												/>
+											</SessionTabSlot>
+										) : null}
 									</div>
 								</div>
 							}

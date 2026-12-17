@@ -1,0 +1,160 @@
+/* Fork addition (Shell). Top status, command bar, and notification strip above
+ * every routed page, styled with Bridge variables and current-theme fallbacks. */
+
+.shell-strip {
+	position: relative;
+	z-index: var(--z-index-chrome, 10);
+	flex: none;
+	height: var(--bhq-strip-height, 46px);
+	display: flex;
+	align-items: center;
+	gap: 22px;
+	padding: 0 24px;
+	border-bottom: 1px solid var(--line, var(--border));
+	font-family: var(--font-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--faint, var(--shell-faint, var(--color-text-passive)));
+	background: transparent;
+}
+
+.shell-strip[data-sidebar-open="false"] {
+	padding-left: 96px;
+}
+
+html[data-ao-platform="darwin"] .app-shell-root:not(.native-fullscreen) .shell-strip[data-sidebar-open="false"] {
+	padding-left: 140px;
+}
+
+.shell-strip__live {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+	color: var(--ok, var(--color-status-ready));
+}
+
+.shell-strip__live[data-strip-daemon="starting"] {
+	color: var(--warn, var(--color-status-in-review));
+}
+
+.shell-strip__live[data-strip-daemon="offline"] {
+	color: var(--hot, var(--color-status-exited));
+}
+
+.shell-strip__lamp {
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	border-radius: 9999px;
+	flex: none;
+	background: currentColor;
+	box-shadow: 0 0 10px currentColor;
+}
+
+.shell-strip__metric {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.shell-strip__metric strong {
+	color: var(--fg2, var(--foreground));
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.shell-strip__needs {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+	padding: 4px 6px;
+	margin: -4px -6px;
+	border-radius: var(--radius-sm, 6px);
+	color: var(--warn, var(--color-status-in-review));
+	background: transparent;
+}
+
+.shell-strip__needs:hover {
+	background: var(--hover, var(--color-interactive-hover));
+}
+
+.shell-strip__needs strong {
+	color: inherit;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.shell-strip__search {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 28px;
+	width: min(300px, 38vw);
+	min-width: 160px;
+	padding: 0 12px;
+	border-radius: var(--radius-control, 6px);
+	background: var(--field, var(--muted));
+	box-shadow: inset 0 0 0 1px var(--line, var(--border));
+	font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+	font-weight: 400;
+	color: var(--faint, var(--shell-faint, var(--color-text-passive)));
+	text-align: left;
+}
+
+.shell-strip__search:hover {
+	background: var(--hover, var(--color-interactive-hover));
+	color: var(--fg2, var(--foreground));
+}
+
+.shell-strip__search-label {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.shell-strip__kbd {
+	margin-left: auto;
+	flex: none;
+	font-family: var(--font-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1;
+	color: var(--faint, var(--shell-faint, var(--color-text-passive)));
+}
+
+.shell-strip__bell {
+	margin-left: -10px;
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+}
+
+/* Keep portaled session trailing controls aligned below the strip instead of
+ * overlapping the strip's notification bell. */
+.center-panel-surface:has(> [data-shell-strip="true"]) {
+	--bhq-strip-height: 46px;
+}
+
+.center-panel-surface:has(> [data-shell-strip="true"]) > .panel-topbar-controls {
+	top: var(--bhq-strip-height);
+}
+
+/* Studio and Map tabs sit inside the work area below the strip while pop-out
+ * windows and shell-off layouts keep their original positioning. */
+.center-panel-surface:has(> [data-shell-strip="true"]) [data-testid="studio"][data-studio-mode="main"],
+.center-panel-surface:has(> [data-shell-strip="true"]) .map-root[data-map-mode="main"] {
+	position: relative;
+	inset: auto;
+	z-index: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+	width: 100%;
+	height: 100%;
+}

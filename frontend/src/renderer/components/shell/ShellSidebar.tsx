@@ -3,28 +3,37 @@
 // grip, SettingsSidebarNav, CreateProjectFlow mount, and keyboard order sync.
 
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { effectiveShortcutBindings, shortcutBindingKeys } from "../../../shared/shortcuts";
-import { useUnreadCommentThreads } from "../../hooks/useCommentThreads";
-import { useCloudOffering } from "../../hooks/useCloudOffering";
-import { useKeptArtifacts } from "../../hooks/useKeptArtifacts";
 import { usePlans } from "../../hooks/usePlans";
 import { usePinSession, useUnpinSession } from "../../hooks/usePinSession";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { useResizable } from "../../hooks/useResizable";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
+import { isBotSession } from "../../lib/bots";
 import { aoBridge } from "../../lib/bridge";
-import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
+import { crewAvailable } from "../../lib/crew/crew-scope";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { plansEnabled } from "../../lib/plans/plans-flag";
+import {
+	projectTabFromPathname,
+	readLastProjectTab,
+	resolveProjectTab,
+	writeLastProjectTab,
+} from "../../lib/shell/project-tab-prefs";
+import { pullRequestsWaitingOnYouCount } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
-import { resumeOrchestrator, spawnOrchestrator } from "../../lib/spawn-orchestrator";
 import { cn } from "../../lib/utils";
-import { useKeybindingsStore } from "../../stores/keybindings-store";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
-import { newestActiveOrchestrator, STANDALONE_WORKSPACE_ID, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
+import {
+	isOrchestratorSession,
+	newestActiveOrchestrator,
+	STANDALONE_PROJECT_KIND,
+	STANDALONE_WORKSPACE_ID,
+	type WorkspaceSession,
+	type WorkspaceSummary,
+} from "../../types/workspace";
 import { BuildInfoTooltip } from "../BuildInfoTooltip";
 import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } from "../CreateProjectFlow";
 import { ResizeHandle } from "../ResizeHandle";
@@ -45,6 +54,7 @@ import { BrandWordmark } from "./BrandMark";
 import { SessionArchiveConfirmHost, useConfirmedSessionArchive } from "./menus";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
+import { useCommandPaletteShortcutLabel } from "./ShellStrip";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
 import { ShellSidebarRail } from "./SidebarRail";
@@ -130,10 +140,7 @@ export function ShellSidebar({
 		confirmArchive,
 	} = useConfirmedSessionArchive();
 	const updateStatus = useUpdateStatus();
-	const userOverrides = useKeybindingsStore((s) => s.overrides);
-	const { artifacts: cloudArtifacts } = useCloudOffering();
-	const keptArtifacts = useKeptArtifacts().data;
-	const unreadThreads = useUnreadCommentThreads();
+	const searchShortcutLabel = useCommandPaletteShortcutLabel();
 	const createProjectNonce = useUiStore((s) => s.createProjectNonce);
 	const openCreateProjectRef = useRef<(() => void) | null>(null);
 	const createCloudProjectNonce = useUiStore((s) => s.createCloudProjectNonce);
@@ -147,6 +154,12 @@ export function ShellSidebar({
 
 	const isCollapsed = sidebarState === "collapsed" && !isMobile;
 	const brandInTitlebar = isMacPlatform() || isLinuxPlatform();
+
+	const activeProjectTab = useMemo(() => projectTabFromPathname(pathname), [pathname]);
+
+	useEffect(() => {
+		if (activeProjectTab) writeLastProjectTab(activeProjectTab.projectId, activeProjectTab.tab);
+	}, [activeProjectTab]);
 
 	const getResizeTargets = useCallback(() => {
 		const scope = resizeScopeRef.current;
@@ -178,19 +191,8 @@ export function ShellSidebar({
 		() => [...workspaces, ...(remoteWorkspaces ?? [])],
 		[workspaces, remoteWorkspaces],
 	);
-	const { count: needsYouCount, crewJobsByProject } = useNeedsYouForWorkspaces(allWorkspaces);
-	const artifactsCount = useMemo(
-		() =>
-			artifactCount(
-				withKeptArtifacts(
-					groupArtifactsByProject(cloudArtifacts ? workspaces : workspaces.filter((workspace) => workspace.kind !== "cloud")),
-					keptArtifacts,
-					workspaces,
-					"",
-				),
-			),
-		[cloudArtifacts, workspaces, keptArtifacts],
-	);
+	const { items: needsYouItems, count: needsYouCount, crewJobsByProject } = useNeedsYouForWorkspaces(allWorkspaces);
+	const pullRequestsCount = useMemo(() => pullRequestsWaitingOnYouCount(needsYouItems), [needsYouItems]);
 	const existingProjectPaths = useMemo(
 		() => workspaces.filter((w) => w.kind !== "cloud" && Boolean(w.path)).map((w) => w.path),
 		[workspaces],
@@ -201,54 +203,90 @@ export function ShellSidebar({
 
 	const activeMenuItem: SidebarMenuItemId | "" = useMemo(() => {
 		if (pathname === "/" || pathname === "") return "home";
-		if (pathname.startsWith("/plans")) return "plans";
-		if (pathname.startsWith("/automations")) return "automations";
-		if (pathname.startsWith("/artifacts")) return "artifacts";
-		if (pathname.startsWith("/threads")) return "threads";
+		if (pathname === "/needs-you" || pathname.startsWith("/needs-you/")) return "needs";
+		if (pathname === "/search" || pathname.startsWith("/search/")) return "search";
+		if (pathname === "/plans" || pathname.startsWith("/plans/")) return "plans";
+		if (pathname === "/pull-requests" || pathname.startsWith("/pull-requests/")) return "prs";
+		if (pathname === "/automations" || pathname.startsWith("/automations/")) return "automations";
+		if (pathname === "/artifacts" || pathname.startsWith("/artifacts/")) return "artifacts";
 		return "";
 	}, [pathname]);
+
+	const usageActive = pathname === "/usage" || pathname.startsWith("/usage/");
+	const archiveActive = pathname === "/archive" || pathname.startsWith("/archive/");
+	const sidebarActiveProjectId = activeProjectTab?.projectId ?? (params.sessionId ? params.projectId : undefined);
 
 	const goHome = useCallback(() => {
 		void navigate({ to: "/" });
 	}, [navigate]);
 
 	const goNeedsYou = useCallback(() => {
-		void navigate({ to: "/", hash: "needs-you" });
-		window.requestAnimationFrame(() => {
-			document.getElementById("home-needs-you")?.scrollIntoView({ behavior: "smooth", block: "start" });
-		});
+		void navigate({ to: "/needs-you" });
+	}, [navigate]);
+
+	const goPullRequests = useCallback(() => {
+		void navigate({ to: "/pull-requests" });
 	}, [navigate]);
 
 	const openSearch = useCallback(() => {
 		queueMicrotask(() => setCommandPaletteOpen(true));
 	}, [setCommandPaletteOpen]);
 
-	const searchShortcutLabel = useMemo(() => {
-		const isMac = isMacPlatform();
-		const binding = effectiveShortcutBindings("command-palette", isMac, userOverrides)[0];
-		return binding ? shortcutBindingKeys(binding, isMac).join(isMac ? "" : "+") : "⌘K";
-	}, [userOverrides]);
-
 	const standaloneWorkspace = useMemo(
 		() => workspaces.find((w) => w.id === STANDALONE_WORKSPACE_ID),
 		[workspaces],
 	);
 
-	const handleOpenOrchestrator = useCallback(
+	const hasAnyProjectsOrQuick = useMemo(() => {
+		if (workspaces.some((w) => w.kind !== STANDALONE_PROJECT_KIND && !w.standaloneAgent)) return true;
+		return Boolean(standaloneWorkspace?.sessions.some((s) => !isOrchestratorSession(s) && !isBotSession(s)));
+	}, [standaloneWorkspace, workspaces]);
+
+	const handleOpenProject = useCallback(
+		(ws: WorkspaceSummary) => {
+			const preferred = resolveProjectTab(readLastProjectTab(ws.id), { canCrew: crewAvailable(ws) });
+			const params = { projectId: ws.id };
+			switch (preferred) {
+				case "board":
+					void navigate({ to: "/projects/$projectId", params });
+					return;
+				case "map":
+					void navigate({ to: "/projects/$projectId/map", params });
+					return;
+				case "studio":
+					void navigate({ to: "/projects/$projectId/studio", params });
+					return;
+				case "crew":
+					void navigate({ to: "/projects/$projectId/crew/manage", params });
+					return;
+				case "settings":
+					void navigate({ to: "/projects/$projectId/settings", params });
+					return;
+			}
+		},
+		[navigate],
+	);
+
+	const handleOpenProjectById = useCallback(
+		(projectId: string) => {
+			const ws = allWorkspaces.find((item) => item.id === projectId);
+			if (ws) {
+				handleOpenProject(ws);
+				return;
+			}
+			void navigate({ to: "/projects/$projectId", params: { projectId } });
+		},
+		[allWorkspaces, handleOpenProject, navigate],
+	);
+
+	const handleOpenLeadChat = useCallback(
 		(ws: WorkspaceSummary) => {
 			const existing = newestActiveOrchestrator(ws.sessions);
 			if (existing) {
-				void resumeOrchestrator(existing.id).catch(() => undefined);
 				void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: ws.id, sessionId: existing.id } });
 				return;
 			}
-			void spawnOrchestrator(ws.id, "sidebar")
-				.then((sessionId) => {
-					if (sessionId) {
-						void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: ws.id, sessionId } });
-					}
-				})
-				.catch(() => undefined);
+			void navigate({ to: "/projects/$projectId", params: { projectId: ws.id } });
 		},
 		[navigate],
 	);
@@ -305,19 +343,21 @@ export function ShellSidebar({
 					railSlot ?? (
 						<ShellSidebarRail
 							activeItem={activeMenuItem}
-							activeProjectId={params.projectId}
+							activeProjectId={sidebarActiveProjectId}
 							needsYouCount={needsYouCount}
+							pullRequestsCount={pullRequestsCount}
 							crewJobsByProject={crewJobsByProject}
 							plansEnabled={showPlans}
 							runningPlansCount={runningPlansCount}
 							workspaces={workspaces}
 							onHome={goHome}
-							onSearch={openSearch}
 							onNeedsYou={goNeedsYou}
+							onSearch={openSearch}
 							onPlans={() => void navigate({ to: "/plans" })}
+							onPullRequests={goPullRequests}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
-							onSelectProject={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
+							onSelectProject={handleOpenProjectById}
 							onOpenSettings={() => openGlobalSettings()}
 						/>
 					)
@@ -329,30 +369,29 @@ export function ShellSidebar({
 							needsYouCount={needsYouCount}
 							plansEnabled={showPlans}
 							runningPlansCount={runningPlansCount}
-							artifactsCount={artifactsCount}
-							threadsSupported={unreadThreads.supported}
-							unreadThreadsCount={unreadThreads.count}
+							pullRequestsCount={pullRequestsCount}
 							onHome={goHome}
-							onSearch={openSearch}
 							onNeedsYou={goNeedsYou}
+							onSearch={openSearch}
 							onPlans={() => void navigate({ to: "/plans" })}
+							onPullRequests={goPullRequests}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
-							onThreads={() => void navigate({ to: "/threads" })}
 						/>
 						{projectsSlot ?? (
 							<ProjectRows
 								workspaces={workspaces}
 								workspaceError={workspaceError}
-								activeProjectId={params.projectId}
+								activeProjectId={sidebarActiveProjectId}
 								activeSessionId={params.sessionId}
 								remoteHosts={remoteHosts}
 								remoteWorkspaces={remoteWorkspaces}
 								remoteFailedHostIds={remoteFailedHostIds}
 								onRetryRemoteHosts={onRetryRemoteHosts}
 								onAddProject={() => (openCreateProjectRef.current ? openCreateProjectRef.current() : requestCreateProject())}
+								onOpenProject={handleOpenProject}
 								onOpenBoard={(projectId) => void navigate({ to: "/projects/$projectId", params: { projectId } })}
-								onOpenOrchestrator={handleOpenOrchestrator}
+								onOpenOrchestrator={handleOpenLeadChat}
 								onOpenSession={(projectId, sessionId) =>
 									void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId, sessionId } })
 								}
@@ -366,8 +405,10 @@ export function ShellSidebar({
 								<StandaloneSessionsSection
 									workspace={standaloneWorkspace}
 									activeSessionId={params.sessionId}
+									showArchive={hasAnyProjectsOrQuick}
+									archiveActive={archiveActive}
 									onSelectSession={(sessionId) => void navigate({ to: "/sessions/$sessionId", params: { sessionId } })}
-									onOpenArchive={() => void navigate({ to: "/sessions" })}
+									onOpenArchive={() => void navigate({ to: "/archive", search: { project: STANDALONE_WORKSPACE_ID } })}
 									onPinToggle={handlePinToggle}
 									onArchive={handleArchiveSession}
 								/>
@@ -390,6 +431,7 @@ export function ShellSidebar({
 							{footerSlot ?? (
 								<SidebarFooter
 									daemonState={shell?.daemonStatus.state}
+									usageActive={usageActive}
 									onOpenSettings={() => openGlobalSettings()}
 									onOpenUsage={() => void navigate({ to: "/usage" })}
 									onOpenConnectMobile={() => openGlobalSettings("mobile", { startPairing: true })}

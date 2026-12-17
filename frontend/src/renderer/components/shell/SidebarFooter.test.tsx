@@ -74,7 +74,7 @@ describe("SidebarFooter", () => {
 		render(
 			<QueryClientProvider client={qc}>
 				<TooltipProvider>
-					<SidebarFooter onOpenSettings={onSettings} onOpenUsage={onUsage} />
+					<SidebarFooter usageActive onOpenSettings={onSettings} onOpenUsage={onUsage} />
 				</TooltipProvider>
 			</QueryClientProvider>,
 		);
@@ -83,6 +83,9 @@ describe("SidebarFooter", () => {
 		expect(onSettings).toHaveBeenCalledOnce();
 
 		const meter = screen.getByRole("button", { name: /62%/ });
+		expect(meter.textContent).toContain("claude");
+		expect(meter).toHaveAttribute("data-active", "true");
+		expect(meter).toHaveAttribute("aria-current", "page");
 		fireEvent.click(meter);
 		expect(onUsage).toHaveBeenCalledOnce();
 

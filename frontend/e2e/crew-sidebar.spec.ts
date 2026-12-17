@@ -181,16 +181,14 @@ test("start a crew job with QA tapped and @Designer typed, navigate tree & membe
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=job-1/);
 	await expect(page.locator('[data-crew-job-row="job-1"]')).toHaveAttribute("data-active", "true");
 
-	// Approve plan so job runs, then open Builder's own chat and come back via Open the room.
+	// Approve plan so job runs, then click Builder in the sidebar tree and confirm it stays in the crew session with Builder selected.
 	await page.getByRole("button", { name: "Approve plan" }).click();
 	await page.locator('[data-crew-member-row="job-1:builder"] button').click();
-	await expect(page).toHaveURL(/#\/projects\/notes-app\/sessions\/notes-app-seat-builder/);
-	const memberHeader = page.locator("[data-crew-member-header]");
-	await expect(memberHeader).toBeVisible();
-	await expect(memberHeader.locator("[data-crew-member-header-face] [data-crew-face]")).toHaveCount(1);
-	await expect(memberHeader).toContainText("Builder");
-	await memberHeader.locator("[data-crew-open-room-chip]").click();
-	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=job-1/);
+	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=job-1&member=builder/);
+	await expect(page.getByTestId("crew-room")).toHaveAttribute("data-selected-member", "builder");
+	await expect(page.locator('[data-crew-member-row="job-1:builder"]')).toHaveAttribute("data-active", "true");
+	await page.locator('[data-crew-job-open="job-1"]').click();
+	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=job-1$/);
 
 	// Finish the job (step to done), rename it in place, then archive it and see it gone.
 	await expect.poll(async () => {

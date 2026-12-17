@@ -56,9 +56,9 @@ test("sharp-list sidebar menu, project counts, hover stability, project menu let
 
 	// Project row shows plain counts and hover actions do not shift the project label.
 	const projRow = page.locator('[data-project-row="ao-demo"]');
-	const label = projRow.locator("button").first().locator("span").nth(1);
+	const label = projRow.locator('[data-sidebar="menu-button"] span').nth(1);
 	const beforeBox = await label.boundingBox();
-	await projRow.locator("button").first().hover();
+	await projRow.locator('[data-sidebar="menu-button"]').hover();
 	const afterBox = await label.boundingBox();
 	expect(beforeBox).not.toBeNull();
 	expect(afterBox).not.toBeNull();

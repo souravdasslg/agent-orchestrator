@@ -46,9 +46,10 @@ test("walks every route, settings section, palette, and onboarding intro chat wi
 	}
 
 	await page.goto("/#/settings");
-	await expect(page.getByRole("button", { name: "General", exact: true })).toBeVisible({ timeout: 15_000 });
+	const settingsSidebar = page.locator('[data-slot="sidebar-container"]');
+	await expect(settingsSidebar.getByRole("button", { name: "General", exact: true })).toBeVisible({ timeout: 15_000 });
 	for (const hidden of ["Mobile", "Remote hosts", "Upgrade", "Teams", "Compute", "API keys", "Notifications", "Coder"]) {
-		await expect(page.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+		await expect(settingsSidebar.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
 	}
 	const expectedSections = [
 		"General",
@@ -124,9 +125,10 @@ test("hides cloud sections and sign-in even when daemon reports cloudEnabled and
 	});
 
 	await page.goto("/#/settings");
-	await expect(page.getByRole("button", { name: "General", exact: true })).toBeVisible({ timeout: 15_000 });
+	const settingsSidebar = page.locator('[data-slot="sidebar-container"]');
+	await expect(settingsSidebar.getByRole("button", { name: "General", exact: true })).toBeVisible({ timeout: 15_000 });
 	for (const hidden of ["Mobile", "Remote hosts", "Upgrade", "Teams", "Compute", "API keys", "Notifications", "Coder"]) {
-		await expect(page.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+		await expect(settingsSidebar.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
 	}
 	await assertNoBrandLeaks(page, "settings-with-cloudEnabled");
 });

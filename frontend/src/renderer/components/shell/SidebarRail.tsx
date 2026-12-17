@@ -20,14 +20,16 @@ export interface ShellSidebarRailProps {
 	activeItem: SidebarMenuItemId | "";
 	activeProjectId?: string;
 	needsYouCount: number;
+	pullRequestsCount?: number;
 	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
 	plansEnabled?: boolean;
 	runningPlansCount?: number;
 	workspaces: WorkspaceSummary[];
 	onHome: () => void;
-	onSearch: () => void;
 	onNeedsYou: () => void;
+	onSearch: () => void;
 	onPlans?: () => void;
+	onPullRequests: () => void;
 	onAutomations: () => void;
 	onArtifacts: () => void;
 	onSelectProject: (projectId: string) => void;
@@ -84,14 +86,16 @@ export function ShellSidebarRail({
 	activeItem,
 	activeProjectId,
 	needsYouCount,
+	pullRequestsCount = 0,
 	crewJobsByProject,
 	plansEnabled = false,
 	runningPlansCount = 0,
 	workspaces,
 	onHome,
-	onSearch,
 	onNeedsYou,
+	onSearch,
 	onPlans,
+	onPullRequests,
 	onAutomations,
 	onArtifacts,
 	onSelectProject,
@@ -112,15 +116,16 @@ export function ShellSidebarRail({
 		runningPlansCount > 0
 			? t("plans.nav.railRunning", { count: runningPlansCount, defaultValue: "Plans · {{count}} running" })
 			: t("plans.nav.label", "Plans");
+	const pullRequestsLabel =
+		pullRequestsCount > 0
+			? t("shell.sidebar.railPullRequestsCount", { count: pullRequestsCount, defaultValue: "Pull requests · {{count}}" })
+			: t("shell.sidebar.pullRequests", "Pull requests");
 
 	return (
 		<div className="flex min-h-0 w-[48px] shrink-0 flex-1 flex-col pt-1.5" data-testid="shell-sidebar-rail">
 			<div className="flex-1 overflow-y-auto">
 				<RailSquare label={t("shell.menu.home", "Home")} active={activeItem === "home"} onClick={onHome}>
 					<ShellIcons.House size={16} />
-				</RailSquare>
-				<RailSquare label={t("shell.menu.search", "Search")} active={activeItem === "search"} onClick={onSearch}>
-					<ShellIcons.Search size={16} />
 				</RailSquare>
 				<RailSquare
 					label={needsLabel}
@@ -129,6 +134,9 @@ export function ShellSidebarRail({
 					onClick={onNeedsYou}
 				>
 					<ShellIcons.MessageCircleQuestionMark size={16} />
+				</RailSquare>
+				<RailSquare label={t("shell.menu.search", "Search")} active={activeItem === "search"} onClick={onSearch}>
+					<ShellIcons.Search size={16} />
 				</RailSquare>
 				{plansEnabled && onPlans ? (
 					<RailSquare
@@ -140,6 +148,14 @@ export function ShellSidebarRail({
 						<ShellIcons.ListChecks size={16} />
 					</RailSquare>
 				) : null}
+				<RailSquare
+					label={pullRequestsLabel}
+					active={activeItem === "prs"}
+					dot={pullRequestsCount > 0 ? "needs" : undefined}
+					onClick={onPullRequests}
+				>
+					<ShellIcons.GitPullRequest size={16} />
+				</RailSquare>
 				<RailSquare label={t("shell.menu.automations", "Automations")} active={activeItem === "automations"} onClick={onAutomations}>
 					<ShellIcons.CalendarSync size={16} />
 				</RailSquare>

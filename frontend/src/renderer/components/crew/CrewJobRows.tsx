@@ -17,6 +17,7 @@ import {
 	writeCrewJobExpanded,
 } from "../../lib/shell/crew-sidebar";
 import { cn } from "../../lib/utils";
+import type { NeedsYouReasonKey } from "../../lib/shell/needs-you";
 import { useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
@@ -38,21 +39,34 @@ function useCrewExpandMap(): Readonly<Record<string, boolean>> {
 	);
 }
 
-function useActiveCrewRoom(projectId: string): { onRoom: boolean; jobId: string | null; routeSessionId: string | null } {
+function useActiveCrewRoom(projectId: string): {
+	onRoom: boolean;
+	jobId: string | null;
+	memberId: string | null;
+	routeSessionId: string | null;
+} {
 	return useRouterState({
 		select: (state) => {
 			const pathname = state.location.pathname;
 			const sessionPrefix = `/projects/${projectId}/sessions/`;
 			const routeSessionId = pathname.startsWith(sessionPrefix) ? pathname.slice(sessionPrefix.length).split("/")[0] || null : null;
 			const onRoom = pathname === `/projects/${projectId}/crew`;
-			if (!onRoom) return { onRoom: false, jobId: null, routeSessionId };
-			const search = state.location.search as { job?: unknown } | undefined;
-			if (search && typeof search.job === "string" && search.job) {
-				return { onRoom: true, jobId: search.job, routeSessionId };
+			if (!onRoom) return { onRoom: false, jobId: null, memberId: null, routeSessionId };
+			const search = state.location.search as { job?: unknown; member?: unknown } | undefined;
+			const searchJob = search && typeof search.job === "string" && search.job ? search.job : null;
+			const searchMember = search && typeof search.member === "string" && search.member ? search.member : null;
+			if (searchJob && searchMember) {
+				return { onRoom: true, jobId: searchJob, memberId: searchMember, routeSessionId };
 			}
 			const raw = typeof state.location.searchStr === "string" ? state.location.searchStr : "";
-			const parsed = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw).get("job");
-			return { onRoom: true, jobId: parsed, routeSessionId };
+			if (!raw) return { onRoom: true, jobId: searchJob, memberId: searchMember, routeSessionId };
+			const params = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw);
+			return {
+				onRoom: true,
+				jobId: searchJob ?? params.get("job"),
+				memberId: searchMember ?? params.get("member"),
+				routeSessionId,
+			};
 		},
 	});
 }
@@ -87,7 +101,9 @@ export function deriveMemberSidebarState(
 function deriveJobSidebarGlyph(
 	job: CrewJob,
 	sessionsById: ReadonlyMap<string, WorkspaceSession>,
+	needsYouReason?: NeedsYouReasonKey,
 ): "input" | "working" | "age" | "none" {
+	if (needsYouReason) return "input";
 	if (!isOpenJob(job)) return "age";
 	if (job.phase === "awaiting_approval") return "input";
 	let anyWorking = false;
@@ -107,7 +123,7 @@ export interface CrewJobRowProps {
 	sessionsById: ReadonlyMap<string, WorkspaceSession>;
 	activeSessionId?: string;
 	isFirstOpenJob?: boolean;
-	onOpenSession?: (sessionId: string) => void;
+	needsYouReason?: NeedsYouReasonKey;
 }
 
 export function CrewJobRow({
@@ -116,7 +132,7 @@ export function CrewJobRow({
 	sessionsById,
 	activeSessionId,
 	isFirstOpenJob = false,
-	onOpenSession,
+	needsYouReason,
 }: CrewJobRowProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -130,7 +146,8 @@ export function CrewJobRow({
 	const [renameDraft, setRenameDraft] = useState(job.title);
 	const expanded = isCrewJobExpanded(job, expandMap);
 	const open = isOpenJob(job);
-	const isRoomActive = roomRoute.onRoom && (roomRoute.jobId === job.id || (!roomRoute.jobId && isFirstOpenJob));
+	const matchesThisJob = roomRoute.onRoom && (roomRoute.jobId === job.id || (!roomRoute.jobId && isFirstOpenJob));
+	const isRoomActive = matchesThisJob && !roomRoute.memberId;
 	const isNaming = job.titleSource === "pending";
 
 	const membersById = useMemo(() => {
@@ -148,12 +165,23 @@ export function CrewJobRow({
 		}));
 	}, [job.seats, membersById]);
 
-	const jobGlyph = deriveJobSidebarGlyph(job, sessionsById);
+	const jobGlyph = deriveJobSidebarGlyph(job, sessionsById, needsYouReason);
 	const age = formatTimeTerse(job.updatedAt || job.createdAt);
 
 	const openRoom = useCallback(() => {
 		void navigate({ to: "/projects/$projectId/crew", params: { projectId: job.projectId }, search: { job: job.id } });
 	}, [job.id, job.projectId, navigate]);
+
+	const openMemberInRoom = useCallback(
+		(memberId: string) => {
+			void navigate({
+				to: "/projects/$projectId/crew",
+				params: { projectId: job.projectId },
+				search: { job: job.id, member: memberId },
+			});
+		},
+		[job.id, job.projectId, navigate],
+	);
 
 	const openCrewPage = useCallback(() => {
 		void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } });
@@ -312,16 +340,14 @@ export function CrewJobRow({
 						const hasSession = Boolean(seat.sessionId && !seat.standby);
 						const liveSession = hasSession && seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
 						const visualState = deriveMemberSidebarState(job, seat, liveSession);
-						const memberActive = Boolean(hasSession && effectiveActiveSessionId && seat.sessionId === effectiveActiveSessionId);
+						const memberActive = Boolean(
+							(matchesThisJob && roomRoute.memberId === seat.memberId) ||
+								(hasSession && effectiveActiveSessionId && seat.sessionId === effectiveActiveSessionId),
+						);
 						const dimmed = visualState === "idle" || visualState === "standby";
 
 						const handleMemberClick = () => {
-							if (hasSession && seat.sessionId) {
-								if (onOpenSession) onOpenSession(seat.sessionId);
-								else void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId: job.projectId, sessionId: seat.sessionId } });
-								return;
-							}
-							openRoom();
+							openMemberInRoom(seat.memberId);
 						};
 
 						return (
@@ -391,14 +417,12 @@ export function CrewJobRows({
 	sessionsById,
 	activeSessionId,
 	firstOpenJobId,
-	onOpenSession,
 }: {
 	jobs: readonly CrewJob[];
 	members: readonly CrewMember[];
 	sessionsById: ReadonlyMap<string, WorkspaceSession>;
 	activeSessionId?: string;
 	firstOpenJobId?: string;
-	onOpenSession?: (sessionId: string) => void;
 }) {
 	if (jobs.length === 0) return null;
 	return (
@@ -411,7 +435,6 @@ export function CrewJobRows({
 					sessionsById={sessionsById}
 					activeSessionId={activeSessionId}
 					isFirstOpenJob={firstOpenJobId === job.id}
-					onOpenSession={onOpenSession}
 				/>
 			))}
 		</>

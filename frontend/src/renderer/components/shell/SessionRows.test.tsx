@@ -3,9 +3,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { WorkspaceSession } from "../../types/workspace";
+import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
 import { TooltipProvider } from "../ui/tooltip";
-import { SessionRowItem } from "./SessionRows";
+import { SessionRowItem, StandaloneSessionsSection } from "./SessionRows";
 
 function renderWithQuery(ui: React.ReactElement) {
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -58,5 +58,76 @@ describe("SessionRowItem", () => {
 
 		const row = screen.getByRole("button", { name: /Dark mode toggle/ });
 		expect(row.querySelector('[data-shell-status="working"]')).toBeTruthy();
+	});
+
+	it("renders distinct Needs you reason glyphs for Checks failed (auto-fix off) and Waiting for review", () => {
+		renderWithQuery(
+			<>
+				<SessionRowItem
+					session={makeSession({ id: "s-fail", title: "Cache user avatars", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false })}
+					active={false}
+					onSelect={vi.fn()}
+				/>
+				<SessionRowItem
+					session={makeSession({ id: "s-rev", title: "Tidy the settings page", kanbanColumn: "needs_review", displayStatus: "Awaiting review" })}
+					active={false}
+					onSelect={vi.fn()}
+				/>
+				<SessionRowItem
+					session={makeSession({ id: "s-autofix", title: "Auto-fixing CI", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: true })}
+					active={false}
+					onSelect={vi.fn()}
+				/>
+			</>,
+		);
+
+		expect(document.querySelector('[data-session-row="s-fail"] [data-shell-status="ci-failed"]')).toBeTruthy();
+		expect(document.querySelector('[data-session-row="s-rev"] [data-shell-status="review"]')).toBeTruthy();
+		expect(document.querySelector('[data-session-row="s-autofix"] [data-shell-status="ci-failed"]')).toBeNull();
+	});
+});
+
+describe("StandaloneSessionsSection", () => {
+	it("uses Quick sessions copy, shows Archive row by default, and hides Archive on first run", () => {
+		const onOpenArchive = vi.fn();
+		const ws = {
+			id: "__standalone__",
+			name: "Quick sessions",
+			path: "",
+			sessions: [makeSession({ id: "q1", title: "Draft release notes", status: "idle" })],
+		} as WorkspaceSummary;
+
+		const { rerender } = renderWithQuery(
+			<StandaloneSessionsSection
+				workspace={ws}
+				showArchive
+				archiveActive
+				onSelectSession={vi.fn()}
+				onOpenArchive={onOpenArchive}
+			/>,
+		);
+
+		expect(screen.getByText("Quick sessions")).toBeTruthy();
+		expect(screen.getByRole("button", { name: "New quick session" })).toBeTruthy();
+		const archiveRow = screen.getByTestId("shell-quick-archive");
+		expect(archiveRow).toHaveTextContent("Archive");
+		expect(archiveRow).toHaveAttribute("data-active", "true");
+		fireEvent.click(archiveRow);
+		expect(onOpenArchive).toHaveBeenCalledOnce();
+
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		rerender(
+			<QueryClientProvider client={qc}>
+				<TooltipProvider>
+					<StandaloneSessionsSection
+						workspace={undefined}
+						showArchive={false}
+						onSelectSession={vi.fn()}
+						onOpenArchive={onOpenArchive}
+					/>
+				</TooltipProvider>
+			</QueryClientProvider>,
+		);
+		expect(screen.queryByTestId("shell-quick-archive")).toBeNull();
 	});
 });
