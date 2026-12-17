@@ -11,21 +11,16 @@ import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
 import { useProjectAvatars, projectAvatarKey } from "../../hooks/useProjectAvatars";
 import type { RemoteHost } from "../../hooks/useRemoteHosts";
 import { crewAvailable } from "../../lib/crew/crew-scope";
-import {
-	mergeClosedJobsWithSessions,
-	partitionSidebarCrewJobs,
-	withoutCrewSeatSessions,
-} from "../../lib/shell/crew-sidebar";
-import { projectCounts, visibleProjectSessions } from "../../lib/shell/rollups";
+import { orderProjectSidebarEntries } from "../../lib/shell/crew-sidebar";
 import { applyOrder, pinnedFirst } from "../../lib/sidebar-order";
 import { isArchivedSession } from "../../lib/standalone-archive";
 import { cn } from "../../lib/utils";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
 import { CLOUD_PROJECT_KIND, STANDALONE_PROJECT_KIND, openPRs, type WorkspaceSession, type WorkspaceSummary } from "../../types/workspace";
-import { SpinningIcon } from "../app-icons";
+import { ChevronRight, SpinningIcon } from "../app-icons";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { CrewJobRow, CrewJobRows } from "../crew/CrewJobRows";
+import { CrewJobRow } from "../crew/CrewJobRows";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import { ProjectIcon } from "../ProjectIcon";
 import { RemoteHostsSection } from "../RemoteHostsSection";
@@ -79,6 +74,7 @@ export interface ProjectRowsProps {
 	remoteFailedHostIds?: string[];
 	onRetryRemoteHosts?: () => void;
 	onAddProject: () => void;
+	onOpenProject?: (workspace: WorkspaceSummary) => void;
 	onOpenBoard: (projectId: string) => void;
 	onOpenOrchestrator: (workspace: WorkspaceSummary) => void;
 	onOpenSession: (projectId: string, sessionId: string) => void;
@@ -97,6 +93,7 @@ export function ProjectRows({
 	remoteFailedHostIds,
 	onRetryRemoteHosts,
 	onAddProject,
+	onOpenProject,
 	onOpenBoard,
 	onOpenOrchestrator,
 	onOpenSession,
@@ -144,9 +141,9 @@ export function ProjectRows({
 		});
 	}, [activeSessionId, regularProjects]);
 
-	const toggleExpanded = useCallback((projectId: string) => {
+	const toggleExpanded = useCallback((projectId: string, currentlyExpanded: boolean) => {
 		setExpandedMap((prev) => {
-			const next = { ...prev, [projectId]: !prev[projectId] };
+			const next = { ...prev, [projectId]: !currentlyExpanded };
 			saveExpandedProjects(next);
 			return next;
 		});
@@ -196,32 +193,21 @@ export function ProjectRows({
 
 			{workspaceError ? (
 				<p className="px-4 py-2 text-xs text-[var(--shell-faint)]">{t("shell.couldNotLoadProjects", "Could not load projects")}</p>
-			) : orderedProjects.length === 0 ? (
-				<button
-					type="button"
-					data-testid="shell-add-project-empty"
-					onClick={onAddProject}
-					className={cn(
-						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center gap-[10px] rounded-md pl-[10px] pr-2 text-left text-control font-medium text-muted-foreground",
-					)}
-				>
-					<NavRowHighlight />
-					<ShellIcons.Plus size={16} className="relative z-[1] shrink-0" />
-					<span className="relative z-[1] truncate">{t("shell.projects.add", "Add a project")}</span>
-				</button>
-			) : (
+			) : orderedProjects.length === 0 ? null : (
 				<>
-					{listedProjects.map((workspace, index) => (
+					{listedProjects.map((workspace, index) => {
+						const expanded = expandedMap[workspace.id] ?? index === 0;
+						return (
 						<ProjectRowItem
 							key={workspace.id}
 							workspace={workspace}
 							avatarUrl={avatars.get(projectAvatarKey(workspace))}
-							expanded={expandedMap[workspace.id] ?? index === 0}
+							expanded={expanded}
 							active={activeProjectId === workspace.id && !activeSessionId}
 							activeSessionId={activeProjectId === workspace.id ? activeSessionId : undefined}
 							pinned={pinnedProjectIds.includes(workspace.id)}
-							onToggle={() => toggleExpanded(workspace.id)}
+							onToggle={() => toggleExpanded(workspace.id, expanded)}
+							onOpenProject={() => (onOpenProject ? onOpenProject(workspace) : onOpenBoard(workspace.id))}
 							onOpenBoard={() => onOpenBoard(workspace.id)}
 							onOpenOrchestrator={() => onOpenOrchestrator(workspace)}
 							onOpenSession={(sessionId) => onOpenSession(workspace.id, sessionId)}
@@ -231,7 +217,8 @@ export function ProjectRows({
 							onDragStart={() => setDragProjectId(workspace.id)}
 							onDrop={() => handleDropProject(workspace.id)}
 						/>
-					))}
+						);
+					})}
 					{hiddenProjects > 0 ? (
 						<button
 							type="button"
@@ -250,15 +237,18 @@ export function ProjectRows({
 					workspaces={remoteWorkspaces ?? []}
 					failedHostIds={remoteFailedHostIds ?? []}
 					onRetry={onRetryRemoteHosts ?? (() => undefined)}
-					renderProject={(host, ws) => (
+					renderProject={(host, ws) => {
+						const expanded = Boolean(expandedMap[ws.id]);
+						return (
 						<ProjectRowItem
 							key={`${host.hostId}:${ws.id}`}
 							workspace={ws}
-							expanded={Boolean(expandedMap[ws.id])}
+							expanded={expanded}
 							active={activeProjectId === ws.id && !activeSessionId}
 							activeSessionId={activeProjectId === ws.id ? activeSessionId : undefined}
 							pinned={false}
-							onToggle={() => toggleExpanded(ws.id)}
+							onToggle={() => toggleExpanded(ws.id, expanded)}
+							onOpenProject={() => (onOpenProject ? onOpenProject(ws) : onOpenBoard(ws.id))}
 							onOpenBoard={() => onOpenBoard(ws.id)}
 							onOpenOrchestrator={() => onOpenOrchestrator(ws)}
 							onOpenSession={(sessionId) => onOpenSession(ws.id, sessionId)}
@@ -266,7 +256,8 @@ export function ProjectRows({
 							onDragStart={() => undefined}
 							onDrop={() => undefined}
 						/>
-					)}
+						);
+					}}
 				/>
 			) : null}
 		</section>
@@ -281,6 +272,7 @@ interface ProjectRowItemProps {
 	activeSessionId?: string;
 	pinned: boolean;
 	onToggle: () => void;
+	onOpenProject: () => void;
 	onOpenBoard: () => void;
 	onOpenOrchestrator: () => void;
 	onOpenSession: (sessionId: string) => void;
@@ -299,6 +291,7 @@ function ProjectRowItem({
 	activeSessionId,
 	pinned,
 	onToggle,
+	onOpenProject,
 	onOpenBoard,
 	onOpenOrchestrator,
 	onOpenSession,
@@ -321,22 +314,16 @@ function ProjectRowItem({
 	const canCrew = crewAvailable(workspace);
 	const crewJobs = useCrewJobs(workspace.id, canCrew).data ?? [];
 	const crewMembers = useCrewMembers(workspace.id, canCrew && crewJobs.length > 0).data ?? [];
-	const counts = useMemo(() => projectCounts(workspace, crewJobs), [workspace, crewJobs]);
-	const allVisibleSessions = useMemo(() => visibleProjectSessions(workspace), [workspace]);
 	const sessionsById = useMemo(() => {
 		const map = new Map<string, WorkspaceSession>();
 		for (const s of workspace.sessions) map.set(s.id, s);
 		return map;
 	}, [workspace.sessions]);
-	const sessions = useMemo(
-		() => withoutCrewSeatSessions(allVisibleSessions, crewJobs),
-		[allVisibleSessions, crewJobs],
+	const ordered = useMemo(
+		() => orderProjectSidebarEntries(workspace, crewJobs),
+		[workspace, crewJobs],
 	);
-	const { openJobs, closedJobs } = useMemo(() => partitionSidebarCrewJobs(crewJobs), [crewJobs]);
-	const combinedEntries = useMemo(
-		() => mergeClosedJobsWithSessions(sessions, closedJobs),
-		[sessions, closedJobs],
-	);
+	const { counts } = ordered;
 	const archivedCount = useMemo(() => workspace.sessions.filter(isArchivedSession).length, [workspace.sessions]);
 	const openPRCount = useMemo(
 		() => workspace.sessions.reduce((acc, s) => acc + openPRs(s).length, 0),
@@ -345,15 +332,15 @@ function ProjectRowItem({
 
 	// Publish visible session order so Cmd+1..9 and Cmd+Shift+[/] follow this list.
 	useEffect(() => {
-		const ids = sessions.map((s) => s.id);
+		const ids = ordered.sessionsInOrder.map((s) => s.id);
 		useSidebarOrderStore.getState().setSessionOrder(workspace.id, ids);
 		return () => useSidebarOrderStore.getState().clearSessionOrder(workspace.id);
-	}, [workspace.id, sessions]);
+	}, [workspace.id, ordered.sessionsInOrder]);
 
-	const pinnedSessions = sessions.filter((s) => s.isPinned).length;
-	const cap = Math.max(PROJECT_SESSION_CAP, pinnedSessions);
-	const listedEntries = showAllSessions ? combinedEntries : combinedEntries.slice(0, cap);
-	const hiddenEntries = Math.max(0, combinedEntries.length - listedEntries.length);
+	const pinnedSessions = ordered.sessionsInOrder.filter((s) => s.isPinned).length;
+	const cap = Math.max(PROJECT_SESSION_CAP, pinnedSessions, ordered.needsYouEntryCount);
+	const listedEntries = showAllSessions ? ordered.entries : ordered.entries.slice(0, cap);
+	const hiddenEntries = Math.max(0, ordered.entries.length - listedEntries.length);
 
 	const projectMenuProps: ProjectMenuProps = {
 		pinned,
@@ -366,12 +353,24 @@ function ProjectRowItem({
 		onOpenMap: () => void navigate({ to: "/projects/$projectId/map", params: { projectId: workspace.id } }),
 		onOpenStudio: () => void navigate({ to: "/projects/$projectId/studio", params: { projectId: workspace.id } }),
 		onOpenCrew: () => void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: workspace.id } }),
-		onOpenArchive: () => openArchive({ projectId: workspace.id, hostId: workspace.hostId }),
+		onOpenArchive: () => {
+			if (workspace.hostId) {
+				openArchive({ projectId: workspace.id, hostId: workspace.hostId });
+				return;
+			}
+			void navigate({ to: "/archive", search: { project: workspace.id } });
+		},
 		onCopyPath: () => {
 			if (workspace.path) copyToClipboard(workspace.path);
 		},
 		onTogglePin: () => setProjectPinned(workspace.id, !pinned),
-		onOpenSettings: () => openProjectSettings(workspace.id, { cloudOrgId: workspace.cloudOrgId }),
+		onOpenSettings: () => {
+			if (workspace.hostId) {
+				openProjectSettings(workspace.id, { hostId: workspace.hostId });
+				return;
+			}
+			void navigate({ to: "/projects/$projectId/settings", params: { projectId: workspace.id } });
+		},
 		onRemoveProject: () => setConfirmRemove(true),
 	};
 
@@ -387,23 +386,42 @@ function ProjectRowItem({
 				<ContextMenuTrigger asChild>
 			<div
 				className={cn(
+					!active && NAV_ROW_HIGHLIGHT_HOST_CLASS,
 					"group/proj relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-md",
 					active && "bg-[var(--color-interactive-active)]",
 				)}
 			>
+				{!active ? <NavRowHighlight /> : null}
+				<button
+					type="button"
+					aria-label={
+						expanded
+							? t("shell.sidebar.collapseProject", { name: workspace.name, defaultValue: "Collapse {{name}}" })
+							: t("shell.sidebar.expandProject", { name: workspace.name, defaultValue: "Expand {{name}}" })
+					}
+					aria-expanded={expanded}
+					data-project-chevron={workspace.id}
+					onClick={(e) => {
+						e.stopPropagation();
+						onToggle();
+					}}
+					className="relative z-[2] ml-[4px] grid size-4 shrink-0 place-items-center rounded-xs text-[var(--shell-faint)] hover:text-foreground"
+				>
+					<ChevronRight
+						strokeWidth={2.4}
+						aria-hidden="true"
+						className={cn("size-icon-xs transition-transform duration-150 motion-reduce:transition-none", expanded && "rotate-90")}
+					/>
+				</button>
 				<button
 					type="button"
 					data-sidebar="menu-button"
-					onClick={() => {
-						onToggle();
-						onOpenBoard();
-					}}
-					className={cn(
-						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative flex h-full min-w-0 flex-1 items-center gap-[10px] rounded-md pl-[10px] pr-2 text-left text-control font-medium leading-none text-foreground transition-none select-none",
-					)}
+					data-project-open={workspace.id}
+					data-active={active ? "true" : undefined}
+					aria-current={active ? "page" : undefined}
+					onClick={onOpenProject}
+					className="relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[8px] rounded-md pl-[4px] pr-2 text-left text-control font-medium leading-none text-foreground transition-none select-none"
 				>
-					{!active ? <NavRowHighlight /> : null}
 					<span className="relative z-[1] flex size-4 shrink-0 items-center justify-center">
 						<ProjectIcon avatarUrl={avatarUrl} name={workspace.name} seed={workspace.path || workspace.id} expanded={expanded} className="size-4" />
 					</span>
@@ -429,40 +447,8 @@ function ProjectRowItem({
 					</span>
 				</button>
 
-				{/* Hover actions sit in the exact same right slot as the counts. */}
+				{/* Hover menu trigger sits in the exact same right slot as the counts. */}
 				<div className="absolute right-[2px] z-[2] flex items-center opacity-0 group-hover/proj:opacity-100 group-focus-within/proj:opacity-100">
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<button
-								type="button"
-								aria-label={t("shell.projectMenu.openBoard", "Open board")}
-								onClick={(e) => {
-									e.stopPropagation();
-									onOpenBoard();
-								}}
-								className="grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-							>
-								<ShellIcons.SquareKanban size={14} />
-							</button>
-						</TooltipTrigger>
-						<TooltipContent side="top">{t("shell.projectMenu.openBoard", "Open board")}</TooltipContent>
-					</Tooltip>
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<button
-								type="button"
-								aria-label={t("shell.projectMenu.openOrchestrator", "Open orchestrator")}
-								onClick={(e) => {
-									e.stopPropagation();
-									onOpenOrchestrator();
-								}}
-								className="grid size-6 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-							>
-								<ShellIcons.Bot size={14} />
-							</button>
-						</TooltipTrigger>
-						<TooltipContent side="top">{t("shell.projectMenu.openOrchestrator", "Open orchestrator")}</TooltipContent>
-					</Tooltip>
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<button
@@ -490,29 +476,23 @@ function ProjectRowItem({
 			</ContextMenu>
 
 			{expanded ? (
-				<div className="mb-1 mt-px">
-					<CrewJobRows
-						jobs={openJobs}
-						members={crewMembers}
-						sessionsById={sessionsById}
-						activeSessionId={activeSessionId}
-						firstOpenJobId={openJobs[0]?.id}
-						onOpenSession={onOpenSession}
-					/>
+				<div className="mb-1 mt-px" data-project-children={workspace.id}>
 					{listedEntries.map((entry) =>
 						entry.kind === "crew_job" ? (
 							<CrewJobRow
 								key={`crew-job:${entry.job.id}`}
 								job={entry.job}
+								needsYouReason={entry.needsYouReason}
 								members={crewMembers}
 								sessionsById={sessionsById}
 								activeSessionId={activeSessionId}
-								onOpenSession={onOpenSession}
+								isFirstOpenJob={ordered.firstOpenJobId === entry.job.id}
 							/>
 						) : (
 							<SessionRowItem
 								key={entry.session.id}
 								session={entry.session}
+								needsYouReason={entry.needsYouReason}
 								active={activeSessionId === entry.session.id}
 								onSelect={() => onOpenSession(entry.session.id)}
 								onPinToggle={onPinSession}

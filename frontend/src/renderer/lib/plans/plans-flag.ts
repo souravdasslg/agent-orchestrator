@@ -2,8 +2,21 @@
 // VITE_AO_PLANS=1 or localStorage["ao.plans"] === "1".
 
 import { readCrewPref } from "../crew/crew-prefs";
+import { shellEnabled } from "../shell/shell-flag";
 
-const PLANS_ASKED = import.meta.env.VITE_AO_PLANS === "1" || readCrewPref("ao.plans") === "1";
+export function resolvePlansEnabled(
+	envValue: string | undefined,
+	prefValue: string | null,
+	shellOn: boolean,
+): boolean {
+	return envValue === "1" || prefValue === "1" || (shellOn && prefValue !== "0");
+}
+
+const PLANS_ASKED = resolvePlansEnabled(
+	import.meta.env.VITE_AO_PLANS,
+	readCrewPref("ao.plans"),
+	shellEnabled(),
+);
 
 export function plansEnabled(): boolean {
 	return PLANS_ASKED;

@@ -4,12 +4,16 @@
 
 import { describe, expect, it } from "vitest";
 import type { CrewJob } from "../../types/crew";
-import type { WorkspaceSession } from "../../types/workspace";
+import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
+import { resolveCrewEnabled } from "../crew/crew-flag";
+import { resolvePlansEnabled } from "../plans/plans-flag";
+import { pullRequestsWaitingOnYouCount } from "./rollups";
 import {
 	CREW_JOB_EXPAND_KEY,
 	crewSeatSessionIds,
 	isCrewJobExpanded,
 	mergeClosedJobsWithSessions,
+	orderProjectSidebarEntries,
 	partitionSidebarCrewJobs,
 	readCrewJobExpandMap,
 	withoutCrewSeatSessions,
@@ -110,5 +114,75 @@ describe("crew-sidebar helpers", () => {
 		const map = readCrewJobExpandMap(storage);
 		expect(isCrewJobExpanded(open, map)).toBe(false);
 		expect(isCrewJobExpanded(done, map)).toBe(true);
+	});
+
+	it("orders project sidebar entries as Needs you (with reasons) -> Running -> Recent, deduplicating crew seats", () => {
+		const workspace = {
+			id: "ao-demo",
+			name: "ao-demo",
+			path: "/Work/ao-demo",
+			sessions: [
+				makeSession({ id: "s-idle", title: "Older idle", updatedAt: "2026-12-10T09:50:00Z" }),
+				makeSession({ id: "s-run", title: "Fix login redirect", activity: { state: "active" } as WorkspaceSession["activity"], updatedAt: "2026-12-10T09:40:00Z" }),
+				makeSession({ id: "s-review", title: "Tidy settings", kanbanColumn: "needs_review", displayStatus: "Awaiting review", updatedAt: "2026-12-10T09:30:00Z" }),
+				makeSession({ id: "s-fail", title: "Cache avatars", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false, updatedAt: "2026-12-10T09:20:00Z" }),
+				makeSession({ id: "s-seat", title: "Captain seat", status: "needs_input", displayStatus: "Needs input" }),
+			],
+		} as WorkspaceSummary;
+		const jobs = [
+			makeJob({
+				id: "job-plan",
+				title: "Dark mode",
+				phase: "awaiting_approval",
+				seats: [{ memberId: "captain", sessionId: "s-seat", state: "waiting", waiting: { kind: "approval" } }],
+				updatedAt: "2026-12-10T09:10:00Z",
+			}),
+			makeJob({
+				id: "job-run",
+				title: "Running crew",
+				phase: "running",
+				seats: [],
+				createdAt: "2026-12-10T09:00:00Z",
+			}),
+		];
+
+		const ordered = orderProjectSidebarEntries(workspace, jobs);
+		expect(
+			ordered.entries.map((e) =>
+				e.kind === "crew_job"
+					? `job:${e.job.id}:${e.needsYouReason ?? "none"}`
+					: `sess:${e.session.id}:${e.needsYouReason ?? "none"}`,
+			),
+		).toEqual([
+			"job:job-plan:planWaiting",
+			"sess:s-fail:ciFailing",
+			"sess:s-review:needsReview",
+			"job:job-run:none",
+			"sess:s-run:none",
+			"sess:s-idle:none",
+		]);
+		expect(ordered.needsYouEntryCount).toBe(3);
+		expect(ordered.counts).toEqual({ needsYou: 3, working: 1 });
+		expect(ordered.sessionsInOrder.map((s) => s.id)).toEqual(["s-fail", "s-review", "s-run", "s-idle"]);
+	});
+
+	it("counts Pull requests waiting on review from Needs you items and enables Plans/Crew under the shell switch", () => {
+		expect(
+			pullRequestsWaitingOnYouCount([
+				{ id: "1", group: "review", action: "open", reasonKey: "needsReview", title: "PR 1", projectId: "a", projectName: "a", timestamp: "", sortMs: 0 },
+				{ id: "2", group: "attention", action: "open", reasonKey: "ciFailing", title: "CI", projectId: "a", projectName: "a", timestamp: "", sortMs: 0 },
+				{ id: "3", group: "review", action: "open", reasonKey: "needsReview", title: "PR 2", projectId: "a", projectName: "a", timestamp: "", sortMs: 0 },
+			]),
+		).toBe(2);
+
+		expect(resolvePlansEnabled(undefined, null, true)).toBe(true);
+		expect(resolvePlansEnabled(undefined, "0", true)).toBe(false);
+		expect(resolvePlansEnabled(undefined, null, false)).toBe(false);
+		expect(resolvePlansEnabled("1", null, false)).toBe(true);
+
+		expect(resolveCrewEnabled(undefined, null, true)).toBe(true);
+		expect(resolveCrewEnabled(undefined, "0", true)).toBe(false);
+		expect(resolveCrewEnabled(undefined, null, false)).toBe(false);
+		expect(resolveCrewEnabled(undefined, "1", false)).toBe(true);
 	});
 });

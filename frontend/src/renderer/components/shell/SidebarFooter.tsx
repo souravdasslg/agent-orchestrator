@@ -84,10 +84,11 @@ export interface SidebarFooterProps {
 	onOpenSettings: () => void;
 	onOpenUsage: () => void;
 	onOpenConnectMobile?: () => void;
+	usageActive?: boolean;
 	daemonState?: string;
 }
 
-export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile, daemonState }: SidebarFooterProps) {
+export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile, usageActive = false, daemonState }: SidebarFooterProps) {
 	const { t, i18n } = useTranslation();
 	const accountsQuery = useAgentAccounts(true);
 	const updateStatus = useUpdateStatus();
@@ -153,10 +154,18 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 							<button
 								type="button"
 								data-testid="shell-usage-meter"
+								data-active={usageActive ? "true" : undefined}
+								aria-current={usageActive ? "page" : undefined}
 								onClick={onOpenUsage}
 								aria-label={meterTooltip}
-								className="flex h-6 shrink-0 items-center gap-[6px] rounded-sm px-1.5 text-caption text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
+								className={cn(
+									"flex h-6 shrink-0 items-center gap-[6px] rounded-sm px-1.5 text-caption transition-none",
+									usageActive
+										? "bg-[var(--color-interactive-active)] text-foreground"
+										: "text-[var(--shell-faint)] hover:bg-accent hover:text-foreground",
+								)}
 							>
+								<span>{meter.providerLabel.toLowerCase()}</span>
 								<span className="block h-[4px] w-[34px] overflow-hidden rounded-xs bg-[var(--shell-meter-track)]">
 									<span
 										className={cn("block h-full", meter.tone ?? "bg-muted-foreground")}

@@ -10,7 +10,7 @@ import { prefetchEditorHandoffState } from "../../hooks/useEditorHandoff";
 import { hasTrustedApiBaseUrl } from "../../lib/api-client";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
-import { isArchivedSession } from "../../lib/standalone-archive";
+import { classifySessionNeedsYou, type NeedsYouReasonKey } from "../../lib/shell/needs-you";
 import { cn } from "../../lib/utils";
 import { useSessionReadStore, useSessionUnread, sessionReadKey } from "../../stores/session-read-store";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
@@ -36,15 +36,69 @@ export interface SessionRowItemProps {
 	session: WorkspaceSession;
 	active: boolean;
 	standalone?: boolean;
+	needsYouReason?: NeedsYouReasonKey;
 	onSelect: () => void;
 	onPinToggle?: (session: WorkspaceSession) => void;
 	onArchive?: (session: WorkspaceSession) => void;
 }
 
-function SessionRowGlyph({ session, active }: { session: WorkspaceSession; active: boolean }) {
-	const indicator = getSessionRowIndicator(session);
+function SessionRowGlyph({
+	session,
+	active,
+	indicator,
+	reason,
+}: {
+	session: WorkspaceSession;
+	active: boolean;
+	indicator: ReturnType<typeof getSessionRowIndicator>;
+	reason: NeedsYouReasonKey | undefined;
+}) {
 	const unread = useSessionUnread(session);
 
+	if (reason === "askedQuestion" || reason === "planWaiting") {
+		return (
+			<span
+				data-shell-status="input"
+				data-needs-you-reason={reason}
+				className="flex size-[14px] shrink-0 items-center justify-center text-control font-bold leading-none text-[var(--color-status-in-review)]"
+			>
+				?
+			</span>
+		);
+	}
+	if (reason === "ciFailing") {
+		return (
+			<span
+				data-shell-status="ci-failed"
+				data-needs-you-reason={reason}
+				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-exited)]"
+			>
+				<ShellIcons.CircleX size={13} />
+			</span>
+		);
+	}
+	if (reason === "mergeConflicts") {
+		return (
+			<span
+				data-shell-status="merge-conflicts"
+				data-needs-you-reason={reason}
+				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-exited)]"
+			>
+				<ShellIcons.CircleAlert size={13} />
+			</span>
+		);
+	}
+	if (reason === "needsReview") {
+		return (
+			<span
+				data-shell-status="review"
+				data-needs-you-reason={reason}
+				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-in-review)]"
+			>
+				<ShellIcons.GitPullRequest size={13} />
+			</span>
+		);
+	}
 	if (indicator === "working") {
 		return (
 			<span
@@ -52,36 +106,6 @@ function SessionRowGlyph({ session, active }: { session: WorkspaceSession; activ
 				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-working)]"
 			>
 				<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-[13px] animate-spin motion-reduce:animate-none" />
-			</span>
-		);
-	}
-	if (indicator === "input") {
-		return (
-			<span
-				data-shell-status="input"
-				className="flex size-[14px] shrink-0 items-center justify-center text-control font-bold leading-none text-[var(--color-status-in-review)]"
-			>
-				?
-			</span>
-		);
-	}
-	if (indicator === "attention") {
-		return (
-			<span
-				data-shell-status="attention"
-				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-exited)]"
-			>
-				<ShellIcons.CircleAlert size={13} />
-			</span>
-		);
-	}
-	if (indicator === "review") {
-		return (
-			<span
-				data-shell-status="review"
-				className="flex size-[14px] shrink-0 items-center justify-center text-[var(--color-status-in-review)]"
-			>
-				<ShellIcons.CircleAlert size={13} />
 			</span>
 		);
 	}
@@ -106,12 +130,21 @@ function SessionRowGlyph({ session, active }: { session: WorkspaceSession; activ
 	);
 }
 
-export function SessionRowItem({ session, active, standalone = false, onSelect, onPinToggle, onArchive }: SessionRowItemProps) {
+export function SessionRowItem({
+	session,
+	active,
+	standalone = false,
+	needsYouReason,
+	onSelect,
+	onPinToggle,
+	onArchive,
+}: SessionRowItemProps) {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
 	const markRead = useSessionReadStore((s) => s.markRead);
 	const indicator = getSessionRowIndicator(session);
-	const isUrgent = active || indicator === "working" || indicator === "input" || indicator === "attention";
+	const resolvedReason = needsYouReason ?? classifySessionNeedsYou(session)?.reasonKey;
+	const isUrgent = active || resolvedReason !== undefined || indicator === "working";
 	const timestamp = session.lastInteractionAt ?? session.lastUserMessageAt ?? session.updatedAt ?? session.createdAt;
 	const age = timestamp ? formatTimeTerse(timestamp) : "";
 	const hoverTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -190,7 +223,7 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 			>
 				{!active ? <NavRowHighlight /> : null}
 				<span className="relative z-[1] flex shrink-0 items-center">
-					<SessionRowGlyph session={session} active={active} />
+					<SessionRowGlyph session={session} active={active} indicator={indicator} reason={resolvedReason} />
 				</span>
 				<span className="relative z-[1] min-w-0 flex-1 truncate">{session.title || session.id}</span>
 				<span className="shell-tabular relative z-[1] shrink-0 text-caption text-[var(--shell-faint)] group-hover/sess:hidden group-focus-within/sess:hidden">
@@ -269,6 +302,8 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 export interface StandaloneSessionsSectionProps {
 	workspace: WorkspaceSummary | undefined;
 	activeSessionId?: string;
+	showArchive?: boolean;
+	archiveActive?: boolean;
 	onSelectSession: (sessionId: string) => void;
 	onOpenArchive: () => void;
 	onPinToggle?: (session: WorkspaceSession) => void;
@@ -278,6 +313,8 @@ export interface StandaloneSessionsSectionProps {
 export function StandaloneSessionsSection({
 	workspace,
 	activeSessionId,
+	showArchive = true,
+	archiveActive = false,
 	onSelectSession,
 	onOpenArchive,
 	onPinToggle,
@@ -294,13 +331,6 @@ export function StandaloneSessionsSection({
 		);
 	}, [workspace]);
 
-	const archivedCount = useMemo(() => {
-		if (!workspace) return 0;
-		return workspace.sessions.filter(
-			(s) => !isOrchestratorSession(s) && !isBotSession(s) && isArchivedSession(s),
-		).length;
-	}, [workspace]);
-
 	useEffect(() => {
 		const ids = visible.map((s) => s.id);
 		useSidebarOrderStore.getState().setSessionOrder(STANDALONE_WORKSPACE_ID, ids);
@@ -313,21 +343,21 @@ export function StandaloneSessionsSection({
 	const hiddenCount = Math.max(0, visible.length - listed.length);
 
 	return (
-		<section aria-label={t("shell.sessions.title", "Sessions")} className="mt-[14px]" data-testid="shell-sessions-section">
+		<section aria-label={t("shell.sidebar.quickSessions", "Quick sessions")} className="mt-[14px]" data-testid="shell-sessions-section">
 			<div className="mx-2 mb-0.5 flex h-[26px] items-center justify-between pl-[10px] pr-2 text-xs font-medium text-muted-foreground">
-				<span>{t("shell.sessions.title", "Sessions")}</span>
+				<span>{t("shell.sidebar.quickSessions", "Quick sessions")}</span>
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<button
 							type="button"
-							aria-label={t("shell.sessions.new", "New session")}
+							aria-label={t("shell.sidebar.newQuickSession", "New quick session")}
 							onClick={() => requestNewTask(STANDALONE_WORKSPACE_ID)}
 							className="grid size-5 place-items-center rounded-sm text-[var(--shell-faint)] hover:bg-accent hover:text-foreground"
 						>
 							<ShellIcons.Plus size={14} />
 						</button>
 					</TooltipTrigger>
-					<TooltipContent side="right">{t("shell.sessions.new", "New session")}</TooltipContent>
+					<TooltipContent side="right">{t("shell.sidebar.newQuickSession", "New quick session")}</TooltipContent>
 				</Tooltip>
 			</div>
 			{listed.map((session) => (
@@ -350,14 +380,26 @@ export function StandaloneSessionsSection({
 					{t("shell.showMoreCount", { count: hiddenCount, defaultValue: "Show {{count}} more" })}
 				</button>
 			) : null}
-			{visible.length === 0 && archivedCount > 0 ? (
+			{showArchive ? (
 				<button
 					type="button"
+					data-testid="shell-quick-archive"
+					data-active={archiveActive ? "true" : undefined}
+					aria-current={archiveActive ? "page" : undefined}
 					onClick={onOpenArchive}
-					className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center justify-between rounded-md pl-[11px] pr-2 text-control text-[var(--shell-faint)] hover:bg-[var(--color-interactive-hover)] hover:text-muted-foreground"
+					className={cn(
+						!archiveActive && NAV_ROW_HIGHLIGHT_HOST_CLASS,
+						"relative mx-2 flex h-[28px] w-[calc(100%-16px)] items-center gap-[11px] rounded-md pl-[11px] pr-2 text-left text-control font-[450] leading-none transition-none select-none",
+						archiveActive
+							? "bg-[var(--color-interactive-active)] text-foreground"
+							: "text-muted-foreground",
+					)}
 				>
-					<span>{t("shell.archivedSessions", "Archived sessions")}</span>
-					<span className="shell-tabular text-caption">{archivedCount}</span>
+					{!archiveActive ? <NavRowHighlight /> : null}
+					<span aria-hidden="true" className="relative z-[1] flex size-[14px] shrink-0 items-center justify-center text-[var(--shell-faint)]">
+						<ShellIcons.Archive size={12} />
+					</span>
+					<span className="relative z-[1] min-w-0 flex-1 truncate">{t("shell.sidebar.archive", "Archive")}</span>
 				</button>
 			) : null}
 		</section>

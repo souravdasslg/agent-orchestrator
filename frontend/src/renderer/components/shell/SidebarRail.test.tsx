@@ -39,6 +39,7 @@ describe("ShellSidebarRail", () => {
 		];
 		const onSelectProject = vi.fn();
 		const onNeedsYou = vi.fn();
+		const onPullRequests = vi.fn();
 		const onSettings = vi.fn();
 
 		render(
@@ -47,10 +48,12 @@ describe("ShellSidebarRail", () => {
 					<ShellSidebarRail
 						activeItem="home"
 						needsYouCount={3}
+						pullRequestsCount={2}
 						workspaces={workspaces}
 						onHome={vi.fn()}
-						onSearch={vi.fn()}
 						onNeedsYou={onNeedsYou}
+						onSearch={vi.fn()}
+						onPullRequests={onPullRequests}
 						onAutomations={vi.fn()}
 						onArtifacts={vi.fn()}
 						onSelectProject={onSelectProject}
@@ -64,6 +67,11 @@ describe("ShellSidebarRail", () => {
 		expect(needsBtn.querySelector('[data-rail-dot="needs"]')).toBeTruthy();
 		fireEvent.click(needsBtn);
 		expect(onNeedsYou).toHaveBeenCalledOnce();
+
+		const prsBtn = screen.getByRole("button", { name: "Pull requests · 2" });
+		expect(prsBtn.querySelector('[data-rail-dot="needs"]')).toBeTruthy();
+		fireEvent.click(prsBtn);
+		expect(onPullRequests).toHaveBeenCalledOnce();
 
 		const demoBtn = screen.getByRole("button", { name: "ao-demo" });
 		expect(demoBtn.querySelector('[data-rail-dot="needs"]')).toBeTruthy();
@@ -90,9 +98,10 @@ describe("ShellSidebarRail", () => {
 						runningPlansCount={4}
 						workspaces={[]}
 						onHome={vi.fn()}
-						onSearch={vi.fn()}
 						onNeedsYou={vi.fn()}
+						onSearch={vi.fn()}
 						onPlans={onPlans}
+						onPullRequests={vi.fn()}
 						onAutomations={vi.fn()}
 						onArtifacts={vi.fn()}
 						onSelectProject={vi.fn()}

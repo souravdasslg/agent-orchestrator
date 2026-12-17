@@ -113,8 +113,7 @@ describe("CrewJobRow and CrewJobRows", () => {
 			["s-bld", makeLiveSession("s-bld", { activity: { state: "active" } as WorkspaceSession["activity"] })],
 			["s-cap", makeLiveSession("s-cap", { status: "needs_input", displayStatus: "Needs input" })],
 		]);
-		const onOpenSession = vi.fn();
-		renderWithQuery(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={sessions} onOpenSession={onOpenSession} />);
+		renderWithQuery(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={sessions} />);
 
 		const bldRow = document.querySelector('[data-crew-member-row="job-1:builder"]')!;
 		expect(bldRow.getAttribute("data-crew-member-state")).toBe("editing");
@@ -137,18 +136,22 @@ describe("CrewJobRow and CrewJobRows", () => {
 		expect(revRow.getAttribute("data-crew-member-state")).toBe("standby");
 		expect(revRow.textContent).toContain("Called last");
 
-		// Clicking Builder opens its session; clicking standby Reviewer opens the room.
+		// Clicking any member row (with a live session or standby) always opens the crew session with that member selected.
 		fireEvent.click(bldRow.querySelector("button")!);
-		expect(onOpenSession).toHaveBeenCalledWith("s-bld");
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/projects/$projectId/crew",
+			params: { projectId: "ao-demo" },
+			search: { job: "job-1", member: "builder" },
+		});
 		fireEvent.click(revRow.querySelector("button")!);
 		expect(navigate).toHaveBeenCalledWith({
 			to: "/projects/$projectId/crew",
 			params: { projectId: "ao-demo" },
-			search: { job: "job-1" },
+			search: { job: "job-1", member: "reviewer" },
 		});
 	});
 
-	it("shows shimmer bar while naming is pending and active fill on open room or member session", () => {
+	it("shows shimmer bar while naming is pending and active fill on open room or selected member row", () => {
 		routePathname = "/projects/ao-demo/crew";
 		routeSearch = { job: "job-naming" };
 		const namingJob = makeJob({
@@ -160,9 +163,9 @@ describe("CrewJobRow and CrewJobRows", () => {
 		expect(document.querySelector("[data-crew-naming-shimmer]")).not.toBeNull();
 		expect(document.querySelector('[data-crew-job-row="job-naming"]')?.getAttribute("data-active")).toBe("true");
 
-		routePathname = "/projects/ao-demo/sessions/s-bld";
-		routeSearch = {};
-		rerender(<CrewJobRow job={namingJob} members={DEFAULT_CREW} sessionsById={new Map()} activeSessionId="s-bld" />);
+		routePathname = "/projects/ao-demo/crew";
+		routeSearch = { job: "job-naming", member: "builder" };
+		rerender(<CrewJobRow job={namingJob} members={DEFAULT_CREW} sessionsById={new Map()} />);
 		expect(document.querySelector('[data-crew-job-row="job-naming"]')?.getAttribute("data-active")).toBeNull();
 		expect(document.querySelector('[data-crew-member-row="job-naming:builder"]')?.getAttribute("data-active")).toBe("true");
 
