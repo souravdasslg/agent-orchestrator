@@ -1,46 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
+import { assertNoBrandLeaks } from "./brand-sweep-helpers";
 
 test.use({ viewport: { width: 1440, height: 900 } });
-
-// Concept phrases where "orchestrator" names the agent/session role, plus
-// identity values (the `ao` CLI command and `~/.ao` data folder).
-const ALLOWED_CONCEPT_PATTERNS = [
-	/\bOpen orchestrator on project click\b/gi,
-	/\bClicking a project in the sidebar opens its orchestrator instead of the board\b/gi,
-	/\bOpen orchestrator\b/gi,
-	/\bSpawn orchestrator\b/gi,
-	/\borchestrator agent\b/gi,
-	/\borchestrator session\b/gi,
-	/\borchestrator thread\b/gi,
-	/\borchestrator model\b/gi,
-	/\borchestrator mode\b/gi,
-	/\bOrchestrator\s*$/gm,
-	/\bthe orchestrator\b/gi,
-	/\bOrchestrators\b/g,
-];
-
-function findBrandLeaks(text: string): string[] {
-	let cleaned = text;
-	for (const pattern of ALLOWED_CONCEPT_PATTERNS) {
-		cleaned = cleaned.replace(pattern, "");
-	}
-	const leaks: string[] = [];
-	for (const line of cleaned.split(/\r?\n/)) {
-		const trimmed = line.trim();
-		if (!trimmed) continue;
-		if (/\bAgent Orchestrator\b|\bOrchestrator\.inc\b|\bOrchestrator\b|\bAO\b/.test(trimmed)) {
-			leaks.push(trimmed);
-		}
-	}
-	return leaks;
-}
-
-async function assertNoBrandLeaks(page: Page, surface: string) {
-	const text = await page.locator("body").innerText();
-	const leaks = findBrandLeaks(text);
-	expect(leaks, `Brand leaks on ${surface}:\n${leaks.join("\n")}`).toEqual([]);
-}
 
 test("walks reachable routes, settings sections, and palette with no product-name leaks or hidden surfaces", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
