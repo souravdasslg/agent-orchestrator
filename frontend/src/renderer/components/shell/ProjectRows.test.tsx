@@ -38,7 +38,8 @@ describe("ProjectRows", () => {
 		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		const ws = makeWorkspace("ao-demo", "ao-demo", [
 			makeSession({ id: "s1", status: "needs_input", displayStatus: "Needs input" }),
-			makeSession({ id: "s2", status: "ci_failed", displayStatus: "CI failing" }),
+			makeSession({ id: "s2", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false }),
+			makeSession({ id: "s2b", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: true }),
 			makeSession({ id: "s3", activity: { state: "active" } as WorkspaceSession["activity"] }),
 		]);
 		const onOpenBoard = vi.fn();

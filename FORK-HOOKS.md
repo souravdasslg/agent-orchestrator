@@ -68,6 +68,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile and cloud-only commands when fork shell is enabled | +5/-2 |
 | `frontend/src/renderer/components/FooterDevicesMenu.tsx` | Hide footer devices menu when fork shell hides mobile | +12/-2 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip and composer handle | +13/-7 |
+| `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/ProjectSettingsForm.tsx` | Hide Orchestrator attribution capability when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew and Plan inspector panels | +17/-3 |
@@ -78,6 +79,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
+| `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata on timeline messages | +5/-0 |
@@ -110,7 +112,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +109/-0 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |
 | `frontend/src/renderer/routes/_shell.index.tsx` | Render `HomeStart` when shell is enabled | +3/-1 |
-| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +10/-1 |
+| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +16/-5 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +2/-1 |

@@ -16,9 +16,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 export interface StudioNeedsYouItem {
 	id: string;
-	kind: "plan" | "question";
-	jobId: string;
-	memberId: string;
+	kind: "plan" | "question" | "session";
+	jobId?: string;
+	memberId?: string;
+	sessionId?: string;
 	title: string;
 	timestamp: string;
 }
@@ -53,7 +54,7 @@ export const StudioRail = memo(function StudioRail({
 		openJobs.flatMap((j) => j.seats.filter((s) => !s.standby).map((s) => s.memberId)),
 	);
 	const idleMembers = members.filter((m) => !seatedMemberIds.has(m.id));
-	const waitingMemberIds = new Set(needsYou.filter((n) => n.kind === "question").map((n) => n.memberId));
+	const waitingMemberIds = new Set(needsYou.filter((n) => n.kind === "question" && n.memberId).map((n) => n.memberId!));
 
 	if (narrow) {
 		const primaryJob = openJobs[0];
@@ -132,16 +133,18 @@ export const StudioRail = memo(function StudioRail({
 						<span className="shell-tabular font-semibold text-[var(--color-status-in-review)]">{needsYou.length}</span>
 					</div>
 					{needsYou.map((item) => {
-						const member = byId.get(item.memberId);
+						const member = item.memberId ? byId.get(item.memberId) : undefined;
 						const active =
-							(item.kind === "question" && selection?.kind === "member" && selection.memberId === item.memberId) ||
-							(item.kind === "plan" && selection?.kind === "job" && selection.jobId === item.jobId);
+							(item.kind === "question" && Boolean(item.memberId) && selection?.kind === "member" && selection.memberId === item.memberId) ||
+							(item.kind === "plan" && Boolean(item.jobId) && selection?.kind === "job" && selection.jobId === item.jobId);
 						return (
 							<button
 								key={item.id}
 								type="button"
 								onClick={() => onSelectNeedsYou(item)}
-								onMouseEnter={() => onLocate(item.memberId)}
+								onMouseEnter={() => {
+									if (item.memberId) onLocate(item.memberId);
+								}}
 								onMouseLeave={() => onLocate(null)}
 								className={cn(
 									"mx-1.5 flex h-8 w-[calc(100%-12px)] items-center gap-[9px] rounded-md px-2 text-left text-control text-[var(--shell-row-text)] hover:bg-[var(--color-interactive-hover)]",

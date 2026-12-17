@@ -2,8 +2,11 @@ import { useEffect, useRef } from "react";
 import { useWorkspaceTraySessions } from "../hooks/useWorkspaceQuery";
 import { aoBridge } from "../lib/bridge";
 import { useNavigateToSession } from "../lib/navigate-to-session";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ShellTrayRuntime } from "./shell/ShellTrayRuntime"; // Fork addition (Shell)
 
 export function TrayRuntime() {
+	if (shellEnabled()) return <ShellTrayRuntime />; // Fork addition (Shell)
 	const sessions = useWorkspaceTraySessions().data ?? [];
 	const navigateToSession = useNavigateToSession();
 

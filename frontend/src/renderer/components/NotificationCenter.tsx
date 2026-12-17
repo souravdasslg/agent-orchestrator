@@ -57,7 +57,9 @@ import { useNavigateToSession } from "../lib/navigate-to-session";
 import { captureRendererEvent } from "../lib/telemetry";
 import { captureTopbarAction } from "../lib/topbar-telemetry";
 import { recordManualWorkerOpen } from "../lib/session-management-telemetry";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { cn } from "../lib/utils";
+import { ShellDockBadgeRuntime } from "./shell/ShellDockBadgeRuntime"; // Fork addition (Shell)
 import { Button } from "./ui/button";
 import { Pressable } from "./ui/pressable";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -291,6 +293,7 @@ export function NotificationRuntime() {
 	// Keep the OS launcher badge in sync in the persistent shell runtime;
 	// topbar controls can remount as the visible page changes.
 	useEffect(() => {
+		if (shellEnabled()) return; // Fork addition (Shell)
 		void aoBridge.notifications.setBadge(unreadCount);
 	}, [unreadCount]);
 
@@ -412,7 +415,7 @@ export function NotificationRuntime() {
 	}, [navigateToSession, openPrimary, queryClient]);
 
 	// Cloud mentions: read into the cache as they arrive, and alerted on the desktop.
-	return <CloudMentionRuntime />;
+	return shellEnabled() ? <><CloudMentionRuntime /><ShellDockBadgeRuntime /></> : <CloudMentionRuntime />; // Fork addition (Shell)
 }
 
 export function NotificationCenter({ style }: NotificationCenterProps) {

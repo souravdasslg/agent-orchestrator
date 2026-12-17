@@ -19,7 +19,7 @@ import { aoBridge } from "../../lib/bridge";
 import { artifactCount, groupArtifactsByProject, withKeptArtifacts } from "../../lib/artifacts";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { plansEnabled } from "../../lib/plans/plans-flag";
-import { buildNeedsYouList, sidebarNeedsYouCount } from "../../lib/shell/rollups";
+import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { resumeOrchestrator, spawnOrchestrator } from "../../lib/spawn-orchestrator";
 import { cn } from "../../lib/utils";
 import { useKeybindingsStore } from "../../stores/keybindings-store";
@@ -173,8 +173,7 @@ export function ShellSidebar({
 		() => [...workspaces, ...(remoteWorkspaces ?? [])],
 		[workspaces, remoteWorkspaces],
 	);
-	const needsYouItems = useMemo(() => buildNeedsYouList(allWorkspaces), [allWorkspaces]);
-	const needsYouCount = useMemo(() => sidebarNeedsYouCount(needsYouItems), [needsYouItems]);
+	const { count: needsYouCount, crewJobsByProject } = useNeedsYouForWorkspaces(allWorkspaces);
 	const artifactsCount = useMemo(
 		() =>
 			artifactCount(
@@ -310,6 +309,7 @@ export function ShellSidebar({
 							activeItem={activeMenuItem}
 							activeProjectId={params.projectId}
 							needsYouCount={needsYouCount}
+							crewJobsByProject={crewJobsByProject}
 							plansEnabled={showPlans}
 							runningPlansCount={runningPlansCount}
 							workspaces={workspaces}
