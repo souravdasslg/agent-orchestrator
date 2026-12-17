@@ -2,9 +2,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useUiStore } from "../stores/ui-store";
 import { useCloudProjectsQuery, useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
+import { ProjectSettingsRoutePage } from "../components/shell/ProjectSettingsPage"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 
 export const Route = createFileRoute("/_shell/projects/$projectId_/settings")({
-	component: ProjectSettingsRoute,
+	component: shellEnabled() ? ProjectSettingsRoutePage : ProjectSettingsRoute, // Fork addition (Shell)
 });
 
 // Deep-link shim: project settings is a modal. In-app openers call
