@@ -73,6 +73,8 @@ import { useCrewBoardCards, withCrewCards } from "./crew/CrewBoardCard";
 import { PlanCardGlance, useBoardPlansMap } from "./plans/PlanCardGlance"; // Fork addition (Plans)
 import { useStudioButton } from "./studio/StudioButton";
 import { useMapButton } from "./map/MapButton"; // Fork addition (Map)
+import { ProjectHeader } from "./shell/ProjectHeader"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 
 /** Focus here keeps Cmd/Ctrl+F for itself (its own find, or plain text editing). */
 const BOARD_FIND_YIELDS_TO = "[role='dialog'], input, textarea, [contenteditable='true'], [role='textbox'], .xterm, .terminal-surface, .monaco-editor, .cm-editor, iframe, webview, [data-chat-find-scope], [data-chat-find-surface]";
@@ -162,7 +164,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 	useSessionShortcut("open-orchestrator", () => {
 		if (!projectId || projectId === STANDALONE_WORKSPACE_ID || isScratchpadWorkspace(workspace) || workspace?.shared) return;
 		projectActions.openOrchestrator();
-	}, Boolean(projectId) && !projectActions.isSpawning && !isProvisioning);
+	}, !shellEnabled() && Boolean(projectId) && !projectActions.isSpawning && !isProvisioning); // Fork addition (Shell)
 	useSessionMenuAvailable(
 		"open-orchestrator",
 		Boolean(projectId) && projectId !== STANDALONE_WORKSPACE_ID && !isScratchpadWorkspace(workspace) && !workspace?.shared && !projectActions.isSpawning && !isProvisioning,
@@ -375,6 +377,9 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="board" data-telemetry-surface="board" ref={boardRef} data-host-id={hostId} data-project-id={projectId}>
+			{shellEnabled() && projectId && !showWelcome ? ( // Fork addition (Shell)
+				<ProjectHeader projectId={projectId} hostId={hostId} activeTab="board" toolbarSlot={search} />
+			) : (
 			<PageTopbar
 				data-telemetry-zone="board.topbar"
 				lead={showWelcome ? undefined : (
@@ -387,6 +392,7 @@ export function SessionsBoard({ projectId, hostId }: SessionsBoardProps) {
 				)}
 				actions={showWelcome ? undefined : actions}
 			/>
+			)}
 			{connected && remoteProjectQuery.isError ? <p role="alert" className="px-4 py-3 text-sm text-destructive">{t("shell.couldNotLoadProjects")}</p> : null}
 			{hostId && remoteProjectQuery.isSuccess && !workspace ? <p role="alert" className="px-4 py-3 text-sm text-destructive">{t("session.notFound")}</p> : null}
 

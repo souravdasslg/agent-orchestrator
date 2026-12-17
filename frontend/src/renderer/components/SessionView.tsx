@@ -126,6 +126,9 @@ import { sessionPRDisplaySummaries } from "../lib/pr-display";
 import { useSessionScmSummary } from "../hooks/useSessionScmSummary";
 import type { ArtifactOpenRequest } from "./SessionArtifactsView";
 import { SessionTopbarActions } from "./SessionTopbarActions";
+import { SessionHeader } from "./shell/SessionHeader"; // Fork addition (Shell)
+import { SessionHeaderPresenceContext } from "./shell/SessionCrumb"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { captureTopbarAction } from "../lib/topbar-telemetry";
 import { PageTopbar, PageTopbarTrailingAction } from "./PageTopbar";
 import { SessionTopbarHost, SessionTopbarScope } from "./SessionTopbarPortal";
@@ -2880,7 +2883,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 					viewOnly={Boolean(session.cloud.automationRunId)}
 				/>
 			) : null}
-			<SessionTopbarActions route={sessionTopbarRoute} />
+			{shellEnabled() ? null : <SessionTopbarActions route={sessionTopbarRoute} />} {/* Fork addition (Shell) */}
 		</div>
 	);
 
@@ -3736,8 +3739,12 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		);
 	}
 
+	const shellOn = shellEnabled(); // Fork addition (Shell)
+	const hideShellChatTopbar = shellOn && showChatSurface && shellTerminals.length === 0 && mainWorkspaceTabs.length === 0 && !reviewerTerminal && !reviewerChat; // Fork addition (Shell)
+
 	const view = (
 		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="session-detail">
+			{shellOn ? <SessionHeader session={session} workspace={sessionWorkspace} hostId={hostId} uiSessionId={uiSessionId} interfaceSwitch={interfaceUi} hasInspector={hasInspector} onToggleInspector={() => { captureTopbarAction("inspector", isOrchestrator ? "orchestrator" : "worker"); handleToggleInspector(); }} /> : null} {/* Fork addition (Shell) */}
 			{/* Opening a cloud session reads the mentions it raised for this person, while its conversation is in front (no file or other tab over it). */}
 			{session?.cloud && !hostId ? (
 				<CloudSessionNotificationReader
@@ -3754,6 +3761,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 					{apiErrorMessage(autoResume.error)}
 				</p>
 			) : null}
+			<SessionHeaderPresenceContext.Provider value={shellOn}> {/* Fork addition (Shell) */}
 			<div
 				className="session-split relative flex min-h-0 flex-1 overflow-hidden"
 				data-testid="panel-group"
@@ -3778,7 +3786,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 				>
 					<div className="relative flex h-full min-h-0 flex-col" data-tab-dock-body="center" ref={centerColumnRef}>
 						<SessionTopbarHost
-							className="relative z-chrome flex h-toolbar w-full shrink-0 overflow-hidden"
+							className={cn("relative z-chrome flex h-toolbar w-full shrink-0 overflow-hidden", hideShellChatTopbar && "hidden")} // Fork addition (Shell)
 							data-testid="session-topbar-host"
 						/>
 						<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-slot="session-panel-body">
@@ -4251,6 +4259,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 					</SessionInspectorRailHost>
 				) : null}
 			</div>
+			</SessionHeaderPresenceContext.Provider>
+			{shellOn ? null : ( // Fork addition (Shell)
 			<PageTopbarTrailingAction>
 				{modularSidebar && hasInspector && session ? (
 					<QuickDetailsTriggerSlot
@@ -4273,6 +4283,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 					/>
 				) : null}
 			</PageTopbarTrailingAction>
+			)}
 			{interfaceUi.cloudLoader
 				? <CloudInterfaceSwitchLoader target={interfaceUi.target} agent={interfaceUi.agentSwitchTo} />
 				: showLifecycleLoader || showCompletedLoader

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -55,9 +56,193 @@ test.describe("fork shell route landings", () => {
 		}
 	});
 
-	test("keeps upstream redirects and project settings modal shim when shell is off", async ({ page }) => {
-		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
+	test("navigates across project tabs and lands back on Board from session breadcrumb", async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			workers: [
+				{
+					id: "ao-demo-1",
+					title: "Fix login redirect",
+					mode: "chat",
+					provider: "claude-code",
+					branch: "fix/login-redirect",
+					status: "working",
+					activity: "active",
+				},
+			],
+		});
+		const codemap = loadCodemapFixtures("ao-demo");
+		await page.route("**/api/v1/projects/ao-demo/codemap**", (route) => {
+			if (route.request().url().includes("/events")) {
+				return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "" });
+			}
+			return route.fulfill({ json: codemap.overview });
+		});
+		await page.route("**/api/v1/sessions/ao-demo-1/**", (route) => {
+			const pathname = new URL(route.request().url()).pathname;
+			if (pathname.endsWith("/conversation") && route.request().method() === "GET") {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-1",
+						sessionId: "ao-demo-1",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: { model: "opus-5.5" },
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			if (pathname.endsWith("/interface-transition")) {
+				return route.fulfill({ json: { supported: true, targetMode: "tui" } });
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+
+		await page.getByTestId("project-tab-map").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+
+		await page.getByTestId("project-tab-studio").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
+		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+
+		await page.getByTestId("project-tab-crew").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\/manage$/);
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
+
+		await page.getByTestId("project-tab-settings").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/settings$/);
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
+
+		await page.goto("/#/projects/ao-demo/sessions/ao-demo-1");
+		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("session-crumb-parent")).toHaveText("ao-demo");
+		await expect(page.getByTestId("session-crumb-current")).toHaveText("Fix login redirect");
+
+		await page.getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+		await expect(page.getByTestId("project-tab-board")).toHaveAttribute("aria-selected", "true");
+	});
+
+	test("lands Home from a Quick sessions breadcrumb", async ({ page }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+		});
 		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });
+		await page.addInitScript(() => {
+			const agent = window.__aoFakeAgent;
+			if (!agent) return;
+			const orig = agent.snapshot.bind(agent);
+			agent.snapshot = () => [
+				...orig(),
+				{
+					id: "__standalone__",
+					name: "Sessions",
+					kind: "standalone",
+					path: "",
+					type: "standalone",
+					sessions: [
+						{
+							id: "quick-1",
+							workspaceId: "__standalone__",
+							workspaceName: "Sessions",
+							title: "Draft release notes",
+							provider: "claude-code",
+							kind: "worker",
+							mode: "chat",
+							status: "idle",
+							createdAt: "2026-12-10T09:00:00Z",
+							updatedAt: "2026-12-10T09:40:00Z",
+							prs: [],
+						},
+					],
+				},
+			];
+		});
+		await page.route("**/api/v1/sessions/quick-1/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-q1",
+						sessionId: "quick-1",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
+
+		await page.goto("/#/sessions/quick-1");
+		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("session-crumb-parent")).toHaveText("Quick sessions");
+		await expect(page.getByTestId("session-crumb-current")).toHaveText("Draft release notes");
+
+		await page.getByTestId("session-crumb-parent").click();
+		await expect(page).toHaveURL(/#\/$/);
+	});
+
+	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
+		await installFakeAgent(page, {
+			projectId: "ao-demo",
+			projectName: "ao-demo",
+			workers: [
+				{
+					id: "ao-demo-1",
+					title: "Fix login redirect",
+					mode: "chat",
+					provider: "claude-code",
+					branch: "fix/login-redirect",
+					status: "working",
+					activity: "active",
+				},
+			],
+		});
+		await page.route("**/api/v1/sessions/ao-demo-1/**", (route) => {
+			if (route.request().url().endsWith("/conversation")) {
+				return route.fulfill({
+					json: {
+						conversationId: "conv-1",
+						sessionId: "ao-demo-1",
+						harness: "claude-code",
+						mode: "chat",
+						controller: "ready",
+						settings: {},
+						oldestSequence: 1,
+						latestSequence: 1,
+						hasMoreBefore: false,
+						turns: [],
+						messages: [],
+						activities: [],
+					},
+				});
+			}
+			return route.fulfill({ json: {} });
+		});
 
 		for (const path of ["/#/needs-you", "/#/archive", "/#/search?q=login"]) {
 			await page.goto(path);
@@ -67,5 +252,12 @@ test.describe("fork shell route landings", () => {
 		await page.goto("/#/projects/ao-demo/settings");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 		await expect(page.getByTestId("shell-project-settings")).toHaveCount(0);
+		await expect(page.getByTestId("shell-project-header")).toHaveCount(0);
+		await expect(page.getByTestId("board-topbar-label")).toBeVisible();
+
+		await page.goto("/#/projects/ao-demo/sessions/ao-demo-1");
+		await expect(page.getByTestId("session-detail")).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("shell-session-header")).toHaveCount(0);
+		await expect(page.getByTestId("session-crumb")).toHaveCount(0);
 	});
 });

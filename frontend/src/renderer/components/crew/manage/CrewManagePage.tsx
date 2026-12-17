@@ -4,8 +4,10 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCrewJobs, useCrewMembers, useCrewMemory, useCrewProfile } from "../../../hooks/useCrew";
+import { shellEnabled } from "../../../lib/shell/shell-flag";
 import { cn } from "../../../lib/utils";
 import { dragStyle } from "../../PageTopbar";
+import { ProjectHeader } from "../../shell/ProjectHeader";
 import { ShellIcons } from "../../shell/shell-icons";
 import "../../shell/shell.css";
 import { CrewFaceStack } from "../CrewFace";
@@ -57,16 +59,29 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 		{ id: "memory", label: t("crew.manage.memoryTab", "Memory"), count: activeNotesCount },
 	];
 
+	const inShell = shellEnabled();
+
 	return (
-		<div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-background" data-testid="crew-manage-page">
-			{dragStyle ? <div aria-hidden="true" className="sticky top-0 z-chrome h-toolbar shrink-0" style={dragStyle} /> : null}
+		<div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background" data-testid="crew-manage-page">
+			{inShell ? (
+				<ProjectHeader projectId={projectId} activeTab="crew" />
+			) : dragStyle ? (
+				<div aria-hidden="true" className="sticky top-0 z-chrome h-toolbar shrink-0" style={dragStyle} />
+			) : null}
+			<div className="min-h-0 flex-1 overflow-y-auto">
 			<div className="mx-auto w-full max-w-[760px] px-4 pb-16 pt-[40px]">
 				<header className="flex items-center gap-[14px]">
 					<CrewFaceStack members={members} max={6} />
 					<div className="min-w-0 flex-1">
-						<h1 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
-							{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
-						</h1>
+						{inShell ? (
+							<h2 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
+								{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
+							</h2>
+						) : (
+							<h1 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
+								{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
+							</h1>
+						)}
 						<p className="mt-1 text-control font-[450] text-muted-foreground">{subtitle}</p>
 					</div>
 					<button
@@ -108,6 +123,7 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 				{tab === "rules" ? <CrewRulesTab projectId={projectId} profile={profile} /> : null}
 				{tab === "context" ? <CrewContextTab projectId={projectId} profile={profile} /> : null}
 				{tab === "memory" ? <CrewMemoryTab projectId={projectId} /> : null}
+			</div>
 			</div>
 
 			{copyOpen ? (

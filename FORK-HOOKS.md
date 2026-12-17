@@ -69,14 +69,15 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/AutomationsView.tsx` | Route webhook Remote access button to General when fork shell hides mobile | +2/-1 |
+| `frontend/src/renderer/components/CenterPane.tsx` | Swap in fork `SessionCrumb` in leading topbar slot when shell is enabled | +3/-1 |
 | `frontend/src/renderer/components/CommandPalette.tsx` | Omit Connect mobile command when fork shell hides mobile | +4/-1 |
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, composer handle, and hide MobileConnected when fork shell hides mobile | +15/-8 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew and Plan inspector panels | +17/-3 |
-| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan views to session inspector | +6/-0 |
-| `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards and Plan glance footer on board | +15/-4 |
+| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views and render fork `SessionHeader` when shell is enabled | +19/-2 |
+| `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, and fork `ProjectHeader` when shell is enabled | +22/-5 |
 | `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +16/-10 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog | +6/-0 |
 | `frontend/src/renderer/components/ShareArtifactPopover.tsx` | Disable Cloud artifact publishing baseUrl when fork shell hides cloud | +2/-1 |

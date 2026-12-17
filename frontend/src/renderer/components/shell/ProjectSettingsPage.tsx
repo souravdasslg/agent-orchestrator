@@ -1,6 +1,7 @@
 import { useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
+import { ProjectHeader } from "./ProjectHeader";
 
 export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 	const { t } = useTranslation();
@@ -9,26 +10,26 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 	const error = workspaces.error;
 
 	return (
-		<main
-			className="flex h-full min-h-0 flex-1 flex-col gap-3 bg-background p-6"
+		<div
+			className="flex h-full min-h-0 flex-1 flex-col bg-background"
 			data-testid="shell-project-settings"
 			data-project-id={projectId}
 		>
-			<h1 className="text-heading font-semibold text-foreground">
-				{workspace ? workspace.name : t("shell.projectSettings.title")}
-			</h1>
-			{workspace ? (
-				<p className="text-sm text-muted-foreground">{t("shell.projectSettings.title")}</p>
-			) : (
-				<p className="text-sm text-muted-foreground" role={error ? "alert" : "status"}>
-					{error instanceof Error
-						? error.message
-						: workspaces.isLoading
-							? t("shell.projectSettings.loading")
-							: t("shell.projectSettings.notFound")}
-				</p>
-			)}
-		</main>
+			<ProjectHeader projectId={projectId} activeTab="settings" />
+			<main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
+				{workspace ? (
+					<p className="text-sm text-muted-foreground">{t("shell.projectSettings.title")}</p>
+				) : (
+					<p className="text-sm text-muted-foreground" role={error ? "alert" : "status"}>
+						{error instanceof Error
+							? error.message
+							: workspaces.isLoading
+								? t("shell.projectSettings.loading")
+								: t("shell.projectSettings.notFound")}
+					</p>
+				)}
+			</main>
+		</div>
 	);
 }
 

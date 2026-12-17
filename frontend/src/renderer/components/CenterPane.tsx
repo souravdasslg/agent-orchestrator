@@ -39,6 +39,8 @@ import { TerminalPane } from "./TerminalPane";
 import { SessionTopbarPortal } from "./SessionTopbarPortal";
 import { SessionTabsTopbar } from "./PageTopbar";
 import { BotSessionCrumb } from "./bots/BotSessionCrumb";
+import { SessionCrumb } from "./shell/SessionCrumb"; // Fork addition (Shell)
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { beginPaneTabDrag } from "../lib/pane-drag";
 import { SESSION_TAB_KEY } from "../lib/pane-split";
 import { useSplitCloseFocused, useSplitHiddenTabKeys } from "./split-pane-context";
@@ -545,7 +547,7 @@ export function CenterPane({
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(!isFullscreen && isMac);
 	const terminalTopbar = (
 		<SessionTabsTopbar
-			leading={<BotSessionCrumb botId={session?.botId} ownerName={session?.ownerName} />}
+			leading={shellEnabled() ? <SessionCrumb session={session} skipWhenInsideHeader={!isFullscreen} /> : <BotSessionCrumb botId={session?.botId} ownerName={session?.ownerName} />} // Fork addition (Shell)
 			fullscreen={isFullscreen}
 			actions={topbarActions}
 			clearanceClassName={cn(

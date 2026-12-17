@@ -7,6 +7,7 @@ import { type CSSProperties, useCallback, useMemo, useRef, useState } from "reac
 import { useTranslation } from "react-i18next";
 import { SessionInspectorShellView, inspectorEmptyClass, type InspectorTab, type InspectorView } from "@aoagents/product-ui";
 import { ArrowRight, Check, CheckWaves, Folder, List, Users } from "@/components/app-icons";
+import { useSessionShortcut } from "../../hooks/useAppShortcut";
 import { useApproveCrewPlan, useCrewMembers, useCrewRoom, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeometry";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
@@ -15,6 +16,7 @@ import { captainOf, membersOnJob } from "../../lib/crew/crew-jobs";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact } from "../../lib/format-time";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import { sidebarOccupiesLayout, useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
@@ -28,6 +30,7 @@ import { SessionTabsTopbar } from "../PageTopbar";
 import { SessionFileExplorer } from "../SessionFileExplorer";
 import { SessionInspector } from "../SessionInspector";
 import { SessionInspectorRail, inspectorSizing } from "../SessionInspectorRail";
+import { CrewSessionHeader } from "../shell/SessionHeader";
 import { CrewFace, CrewFaceStack } from "./CrewFace";
 import { type CrewMessageDecorator, CrewMessageSlot } from "./CrewMessageSlot";
 import { CrewPanel } from "./CrewPanel";
@@ -48,6 +51,9 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 	const splitRef = useRef<HTMLDivElement>(null);
 	const [view, setView] = useState<InspectorView>("crew");
 	const [filesSplit, setFilesSplit] = useState(false);
+	const shellOn = shellEnabled();
+	const [inspectorOpen, setInspectorOpen] = useState(true);
+	useSessionShortcut("toggle-inspector", () => setInspectorOpen((open) => !open), shellOn);
 	const workspaces = useWorkspaceQuery();
 	const ownerSession = useMemo(() => {
 		if (!job.ownerSessionId) return undefined;
@@ -125,6 +131,16 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="crew-room" data-crew-job={job.id}>
+			{shellOn ? (
+				<CrewSessionHeader
+					job={job}
+					projectName={projectName}
+					members={onJob.length > 0 ? onJob : crew}
+					ownerSession={ownerSession}
+					inspectorOpen={inspectorOpen}
+					onToggleInspector={() => setInspectorOpen((open) => !open)}
+				/>
+			) : null}
 			<div
 				className="session-split relative flex min-h-0 flex-1 overflow-hidden"
 				data-workspace-mode={ROOM_SIZING.mode}
@@ -133,6 +149,7 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 			>
 				<div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-panel="">
 					<div className="relative flex h-full min-h-0 flex-col">
+						{shellOn ? null : (
 						<SessionTabsTopbar
 							clearanceClassName={cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux")}
 							clearanceRef={clearanceRef}
@@ -153,6 +170,7 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 								</div>
 							}
 						/>
+						)}
 						<CrewMessageSlot.Provider value={decorate}>
 							<ChatWorkspace
 								snapshot={snapshot}
@@ -174,7 +192,7 @@ export function CrewRoom({ job, projectName }: { job: CrewJob; projectName: stri
 						</CrewMessageSlot.Provider>
 					</div>
 				</div>
-				<SessionInspectorRail isOpen sessionKey={crewRoomId(job.id)} settledClosed={false} sizing={ROOM_SIZING} splitRef={splitRef}>
+				<SessionInspectorRail isOpen={shellOn ? inspectorOpen : true} sessionKey={crewRoomId(job.id)} settledClosed={shellOn && !inspectorOpen} sizing={ROOM_SIZING} splitRef={splitRef}>
 					{ownerSession ? (
 						<SessionInspector
 							crewView={crewPanel}

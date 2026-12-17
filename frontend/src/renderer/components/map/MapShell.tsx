@@ -38,6 +38,7 @@ export type MapTab = "overview" | "trace" | "data" | "changes";
 export interface MapShellProps {
 	projectId: string;
 	mode: "main" | "window";
+	embeddedInShell?: boolean;
 	onExit?: () => void;
 	onOpenRoom?: (jobId?: string) => void;
 	initialTab?: MapTab;
@@ -177,6 +178,7 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
 export function MapShell({
 	projectId,
 	mode,
+	embeddedInShell = false,
 	onExit,
 	onOpenRoom,
 	initialTab = "overview",
@@ -305,7 +307,7 @@ export function MapShell({
 	};
 
 	const screen = (
-		<div className="map-root" data-testid="map-screen" data-map-mode={mode}>
+		<div className="map-root" data-testid="map-screen" data-map-mode={mode} data-map-embedded={embeddedInShell ? "true" : undefined}>
 			<header className="map-top" data-testid="map-topbar">
 				<button type="button" className="map-pill" data-testid="map-project-pill">
 					<GitBranch size={13} strokeWidth={2.4} aria-hidden="true" />
@@ -447,11 +449,13 @@ export function MapShell({
 								{t("map.actions.popOut")}
 							</button>
 						) : null}
+						{!embeddedInShell ? (
 						<button type="button" className="map-tbtn" data-testid="map-exit" onClick={onExit}>
 							<LogOut size={14} strokeWidth={2.4} aria-hidden="true" />
 							{t("map.actions.exit")}
 							<span className="map-kbd">{KEY_HINT_ESC}</span>
 						</button>
+						) : null}
 					</>
 				)}
 			</header>
@@ -629,5 +633,5 @@ export function MapShell({
 		</div>
 	);
 
-	return mode === "main" && typeof document !== "undefined" ? createPortal(screen, document.body) : screen;
+	return mode === "main" && !embeddedInShell && typeof document !== "undefined" ? createPortal(screen, document.body) : screen;
 }
