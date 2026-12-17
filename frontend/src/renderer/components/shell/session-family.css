@@ -1,0 +1,201 @@
+/* Fork addition (Shell). Bridge-token styling for session chat, terminal,
+ * question/approval docks, Details Files/Checks surfaces, and archived banner.
+ * Scoped under html[data-bhq] so shell-off stays untouched. */
+
+/* ── Archived session banner ── */
+
+.bhq-arc-banner {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	min-height: 44px;
+	padding: 8px 20px 8px 28px;
+	border-bottom: 1px solid var(--bhq-line, var(--border));
+	background: color-mix(in srgb, var(--bhq-fg, var(--foreground)) 4%, transparent);
+	color: var(--bhq-fg2, var(--foreground));
+}
+
+.bhq-arc-banner-copy {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 10px;
+	min-width: 0;
+}
+
+.bhq-arc-banner-main {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.bhq-arc-banner-time {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arc-banner-hint {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-arc-banner-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+/* ── Shared chamfer geometry & amber top-edge rule ── */
+
+html[data-bhq] :is(
+	[data-bhq-question-dock="true"],
+	[data-bhq-question-dock="true"] label:has(input[data-elicitation-answer]:checked),
+	[data-bhq-approval-card="true"],
+	[data-testid="approval-prompt"],
+	.cursor-chat-composer
+) {
+	border-radius: 0;
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+/* ── Question dock & Approval cards: amber Needs you framing, above composer ── */
+
+html[data-bhq] [data-testid="elicitation-composer-dock"] {
+	width: 100%;
+	margin-bottom: 8px;
+}
+
+html[data-bhq] :is(
+	[data-bhq-question-dock="true"],
+	[data-bhq-approval-card="true"],
+	[data-testid="approval-prompt"]
+),
+html[data-bhq][data-new-desktop-ui]:not([data-theme="light"]) .chat-composer-floating-stack > [data-composer-float-card] [data-bhq-question-dock="true"] {
+	--bhq-cut: var(--bhq-cut-panel, 10px);
+	position: relative;
+	border: 0;
+	background-color: var(--bhq-panel-solid, var(--card));
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--bhq-warn, var(--caution)) 65%, transparent),
+		0 0 14px color-mix(in srgb, var(--bhq-warn, var(--caution)) 12%, transparent);
+}
+
+html[data-bhq] :is(
+	[data-bhq-question-dock="true"],
+	[data-bhq-approval-card="true"],
+	[data-testid="approval-prompt"]
+)::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(90deg, var(--bhq-warn, var(--caution)), transparent 38%) top left / 100% 1px no-repeat;
+}
+
+html[data-bhq] [data-bhq-question-dock="true"] [data-bhq-question-caption="true"] {
+	font-family: var(--font-family-mono);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-warn-text, var(--color-status-needs-you));
+}
+
+html[data-bhq] [data-bhq-question-dock="true"] label:has(input[data-elicitation-answer]:checked) {
+	--bhq-cut: var(--bhq-cut-row, 6px);
+	background-color: color-mix(in srgb, var(--bhq-warn, var(--caution)) 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-warn, var(--caution)) 48%, transparent);
+}
+
+html[data-bhq] [data-bhq-question-dock="true"] label:has(input[data-elicitation-answer]:checked) > span:first-of-type {
+	border-color: var(--bhq-warn, var(--caution));
+	background-color: var(--bhq-warn, var(--caution));
+	color: var(--bhq-warn-fg, #1a1004);
+	box-shadow: 0 0 10px color-mix(in srgb, var(--bhq-warn, var(--caution)) 50%, transparent);
+}
+
+/* ── Chat composer & Glass surface ── */
+
+html[data-bhq] .cursor-chat-composer {
+	--bhq-cut: var(--bhq-cut-panel, 10px);
+	position: relative;
+	border: 0;
+	background-color: var(--bhq-panel, var(--card));
+	box-shadow: inset 0 0 0 1px var(--bhq-edge, var(--color-border-strong));
+}
+
+html[data-bhq] .cursor-chat-composer::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: linear-gradient(90deg, var(--bhq-edge-hi, var(--bhq-accent)), transparent 28%) top left / 100% 1px no-repeat;
+}
+
+html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] .cursor-chat-composer {
+	backdrop-filter: blur(30px);
+}
+
+html[data-bhq][data-bhq-material="subtle"][data-window-translucent="true"] .cursor-chat-composer {
+	backdrop-filter: blur(18px);
+}
+
+html[data-bhq][data-window-translucent="true"] .cursor-chat-surface {
+	background-color: transparent;
+}
+
+/* ── Terminal plate: strictly solid opaque --bhq-code in every material ── */
+
+html[data-bhq]:is(:root, [data-window-translucent="true"]) :is(
+	.terminal-pane,
+	.terminal-surface,
+	[data-slot="terminal-host"],
+	[data-slot="terminal-host"] .xterm,
+	[data-slot="terminal-host"] .xterm-viewport
+) {
+	background-color: var(--bhq-code) !important;
+	backdrop-filter: none !important;
+}
+
+html[data-bhq] [data-split-pane]:has([data-slot="terminal-host"]) {
+	background-color: var(--bhq-code);
+}
+
+html[data-bhq] [data-tab-dock-strip="center"] [data-terminal-tab-frame][data-active] {
+	background-color: var(--bhq-code);
+	box-shadow: inset 0 2px 0 var(--bhq-accent);
+}
+
+/* ── Details panel & Files diff code plate ── */
+
+html[data-bhq] [data-slot="inspector-container"] {
+	border-left: 1px solid var(--bhq-line, var(--border));
+	background-color: color-mix(in srgb, var(--bhq-panel, var(--card)) 82%, transparent);
+}
+
+html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] [data-slot="inspector-container"] {
+	backdrop-filter: blur(30px);
+}
+
+html[data-bhq] [data-slot="inspector-container"] pre,
+html[data-bhq] [data-slot="inspector-container"] [data-diff-view] {
+	background-color: var(--bhq-code);
+}

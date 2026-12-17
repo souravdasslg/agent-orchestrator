@@ -8,6 +8,7 @@ import { ArtifactShareMark } from "./ArtifactShareMark";
 import { useReconciledShareLinks, type ShareAccessByUrl } from "./ShareArtifactPopover";
 import { Chat, CheckWaves, CircleCheck, Folder, Frame, List, ListChecks, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { isArchivedSession } from "../lib/standalone-archive"; // Fork addition (Shell)
 import { ChecksTab } from "./shell/details/ChecksTab"; // Fork addition (Shell)
 import { DetailsTabStrip } from "./shell/details/DetailsTabStrip"; // Fork addition (Shell)
 import { buildDetailsTabs, hasAnyFailingChecks } from "./shell/details/details-tabs"; // Fork addition (Shell)
@@ -1119,9 +1120,9 @@ const SummaryView = memo(function SummaryView({
 	const prView = usePRViewEnabled();
 	return (
 		<SessionInspectorSummaryView
-			// Activity is hidden for now. To restore it, uncomment these two props:
-			// activity={<ActivityTimeline hostId={hostId} prs={prSummaries} session={session} />}
-			// activityTitle={t("inspector.activity")}
+			activity={shellEnabled() ? <ActivityTimeline hostId={hostId} prs={prSummaries} session={session} /> : undefined} // Fork addition (Shell)
+			activityTitle={shellEnabled() ? t("shell.session.timeline") : undefined} // Fork addition (Shell)
+			showActivity={shellEnabled()} // Fork addition (Shell)
 			footer={
 				<>
 					<SessionAccountSummary session={session} hostId={hostId} />
@@ -2225,7 +2226,7 @@ export function ActivityTimeline({ hostId, prs, session }: { hostId?: string; pr
 	};
 	const createdAt = session.createdAt ?? session.updatedAt;
 	const isStandalone = session.workspaceId === STANDALONE_WORKSPACE_ID;
-	const creationLabel = appI18n.t(isStandalone ? "inspector.timeline.createdSession" : "inspector.timeline.createdWorkspace");
+	const creationLabel = appI18n.t(isStandalone ? "inspector.timeline.createdSession" : shellEnabled() ? "shell.session.createdWorktree" : "inspector.timeline.createdWorkspace"); // Fork addition (Shell)
 
 	pushEvent(
 		{
@@ -2305,6 +2306,10 @@ export function ActivityTimeline({ hostId, prs, session }: { hostId?: string; pr
 		? { ...getAgentActivityView({ state: "active", lastActivityAt: transition?.updatedAt ?? "" }), label: appI18n.t("settings.agentAccounts.switchingAccount") }
 		: getAgentActivityView(session.activity);
 	const activityAt = (accountMoving ? transition?.createdAt : undefined) ?? session.activity?.lastActivityAt ?? session.updatedAt ?? session.createdAt;
+	if (shellEnabled() && isArchivedSession(session)) { // Fork addition (Shell)
+		const archivedAt = session.updatedAt ?? activityAt;
+		pushEvent({ tone: "now", content: <>{appI18n.t("shell.session.statusArchived")}</>, timestamp: archivedAt ? formatTimeCompact(archivedAt) : null }, archivedAt);
+	} else {
 	pushEvent(
 		{
 			tone: "now",
@@ -2331,6 +2336,7 @@ export function ActivityTimeline({ hostId, prs, session }: { hostId?: string; pr
 		} satisfies InspectorTimelineEvent,
 		activityAt,
 	);
+	}
 
 	return <InspectorActivityTimelineView events={[...events].sort((a, b) => b.sortTime - a.sortTime)} />;
 }

@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, ChevronDown, ChevronLeft, ExternalLink, Loader2 } from "@/components/app-icons";
+import { appI18n } from "../../i18n"; // Fork addition (Shell)
 import { aoBridge } from "../../lib/bridge";
+import { shellEnabled } from "../../lib/shell/shell-flag"; // Fork addition (Shell)
 import { cn } from "../../lib/utils";
 import { ChatMarkdown } from "./ChatMarkdown";
 import type { ConversationActivity } from "../../types/conversation";
@@ -56,6 +58,7 @@ export function ElicitationDock({
 			role="group"
 			aria-label="Agent question"
 			data-testid="elicitation-dock"
+			data-bhq-question-dock={shellEnabled() ? "true" : undefined} // Fork addition (Shell)
 			className="elicitation-dock animate-in fade-in-0 slide-in-from-bottom-1 duration-moderate flex max-h-[min(65vh,32rem)] flex-col overflow-hidden rounded-[var(--radius-chat-composer)] border border-border-strong bg-surface shadow-sm"
 		>
 			{activity.detail?.inputMode === "url" ? (
@@ -190,7 +193,10 @@ function DockHeader({
 	return (
 		<div className="flex shrink-0 items-start gap-2 px-4 pb-2 pt-3">
 			<div className="min-w-0 flex-1">
-				<p className="text-caption leading-snug text-muted-foreground">
+				<p
+					className="text-caption leading-snug text-muted-foreground"
+					data-bhq-question-caption={shellEnabled() ? "true" : undefined} // Fork addition (Shell)
+				>
 					Question{pager ? <span className="tabular-nums"> · {pager}</span> : null}
 				</p>
 				{/* A long question scrolls inside its own cap so the answers and actions below keep their room. */}
@@ -567,6 +573,7 @@ function FormRequest({
 						size="sm"
 						shape="pill"
 						className="min-w-20"
+						data-bhq-tone={shellEnabled() ? "warn" : undefined} // Fork addition (Shell)
 						disabled={disabled}
 					>
 						{disabled ? (
@@ -575,7 +582,7 @@ function FormRequest({
 							"Next"
 						) : (
 							<>
-								Continue
+								{shellEnabled() ? appI18n.t("shell.session.question.sendAnswer") : "Continue"} {/* Fork addition (Shell) */}
 								<ArrowUp aria-hidden="true" className="size-icon-sm" />
 							</>
 						)}

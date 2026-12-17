@@ -714,6 +714,7 @@ export function SessionInspectorSummaryView({
 	pullRequestTitle,
 	reviews,
 	scripts,
+	showActivity = false, // Fork addition (Shell)
 	usage,
 	workers,
 }: {
@@ -736,6 +737,7 @@ export function SessionInspectorSummaryView({
 	reviews?: ReactNode;
 	/** The project's Setup and Cleanup runs (Cloud sessions), just before the footer. */
 	scripts?: ReactNode;
+	showActivity?: boolean; // Fork addition (Shell)
 	usage?: ReactNode;
 	/**
 	 * The sessions this orchestrator spawned. Rendered first: for an
@@ -769,6 +771,7 @@ export function SessionInspectorSummaryView({
 			{/* Activity is hidden for now. To restore it, uncomment this:
 			{_activityTitle ? <InspectorSection title={_activityTitle}>{_activity}</InspectorSection> : null}
 			*/}
+			{showActivity && _activityTitle ? <InspectorSection title={_activityTitle}>{_activity}</InspectorSection> : null} {/* Fork addition (Shell) */}
 			{/* No divider above the first row: sections are set apart by spacing alone. */}
 			{footer ? (
 				<div className="min-w-0 px-3 empty:hidden [&>:first-child]:mt-0 [&>:first-child]:border-t-0 [&>:first-child]:pt-0" data-inspector-footer="">
