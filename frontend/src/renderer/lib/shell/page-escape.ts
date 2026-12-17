@@ -60,7 +60,7 @@ export function isEditableElement(target: EventTarget | null): boolean {
 	return target.closest(EDITABLE_SELECTOR) !== null;
 }
 
-export function isOverlayLayerOpen(): boolean {
+export function isManagedOverlayOpen(): boolean {
 	const ui = useUiStore.getState();
 	if (
 		ui.isCommandPaletteOpen ||
@@ -73,7 +73,12 @@ export function isOverlayLayerOpen(): boolean {
 	}
 	if (typeof document === "undefined") return false;
 	if (isDialogOrMenuOpen()) return true;
-	if (document.querySelector(OPEN_RADIX_OVERLAY_SELECTOR) !== null) return true;
+	return document.querySelector(OPEN_RADIX_OVERLAY_SELECTOR) !== null;
+}
+
+export function isOverlayLayerOpen(): boolean {
+	if (isManagedOverlayOpen()) return true;
+	if (typeof document === "undefined") return false;
 	return queryShown(OPEN_UNMANAGED_OVERLAY_SELECTOR) !== null;
 }
 
@@ -104,7 +109,16 @@ export function usePageEscape(options?: UsePageEscapeOptions): void {
 		let capturedOverlayEvent: KeyboardEvent | null = null;
 
 		const onCapture = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") return;
+			if (
+				event.key !== "Escape" ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey ||
+				event.repeat
+			) {
+				return;
+			}
 			capturedOverlayEvent = isOverlayLayerOpen() ? event : null;
 		};
 
@@ -124,7 +138,12 @@ export function usePageEscape(options?: UsePageEscapeOptions): void {
 			) {
 				return;
 			}
-			if (isEditableElement(event.target) || isEditableElement(document.activeElement)) return;
+			if (
+				isEditableElement(event.target) ||
+				(document.activeElement !== event.target && isEditableElement(document.activeElement))
+			) {
+				return;
+			}
 			if (hadOverlay || isOverlayLayerOpen()) return;
 			if (queryShown(OPEN_HOVER_CARD_SELECTOR) !== null) {
 				event.preventDefault();

@@ -128,7 +128,7 @@ export function ShellTitlebar({
 			observer.disconnect();
 			window.removeEventListener("resize", measure);
 		};
-	}, [belowTrafficLights, hasTrafficLights, isFullScreen, isLinux, isMac, showBrand, zoomFactor]);
+	}, [hasTrafficLights, isFullScreen, isLinux, isMac, showBrand, zoomFactor]);
 
 	if (!isMac && !isLinux) return null;
 

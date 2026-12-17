@@ -114,7 +114,7 @@ describe("usePageEscape", () => {
 		{ label: "non-Radix dialog", html: '<div role="dialog">Modal</div>' },
 		{ label: "non-Radix menu", html: '<div role="menu">Layer menu</div>' },
 		{ label: "non-Radix listbox", html: '<div role="listbox">Choices</div>' },
-	])("yields when an $label is open in the DOM", ({ html }) => {
+	])("yields when $label is open in the DOM", ({ html }) => {
 		render(<PageHarness />);
 		const host = document.createElement("div");
 		host.innerHTML = html;

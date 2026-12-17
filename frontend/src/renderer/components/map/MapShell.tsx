@@ -17,11 +17,9 @@ import { useRouter } from "@tanstack/react-router";
 import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { isDialogOrMenuOpen } from "../../lib/dom-selectors";
 import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
-import { isEditableElement, usePageEscape } from "../../lib/shell/page-escape";
-import { useUiStore } from "../../stores/ui-store";
+import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
 import { MapChanges } from "./MapChanges";
 import { MapCrew } from "./MapCrew";
 import { MapData } from "./MapData";
@@ -244,15 +242,7 @@ export function MapShell({
 				return;
 			}
 			if (e.key === "Escape") {
-				const ui = useUiStore.getState();
-				if (
-					searchOpen &&
-					!e.defaultPrevented &&
-					!isDialogOrMenuOpen() &&
-					!ui.isCommandPaletteOpen &&
-					ui.settingsModal === null &&
-					ui.archiveModal === null
-				) {
+				if (searchOpen && !e.defaultPrevented && !isManagedOverlayOpen()) {
 					e.preventDefault();
 					setSearchOpen(false);
 				}

@@ -37,7 +37,7 @@ test("titlebar Back and Forward navigate between board and session with the side
 	await expect(page).toHaveURL(/#\/projects\/ao-demo\/sessions\/ao-demo-1$/);
 });
 
-test("Escape on Plans returns to the board and falls back to Home without history", async ({ page }) => {
+test("Escape on Plans returns to the board", async ({ page }) => {
 	await setupPlansE2E(page, { projectId: "ao-demo" });
 
 	await page.goto("/#/projects/ao-demo");

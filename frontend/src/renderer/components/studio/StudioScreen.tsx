@@ -12,15 +12,13 @@ import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { mentionText } from "../../lib/cloud-mentions";
 import { isOpenJob, jobToOpen } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
-import { isDialogOrMenuOpen } from "../../lib/dom-selectors";
 import { isMacPlatform } from "../../lib/platform";
-import { isEditableElement, usePageEscape } from "../../lib/shell/page-escape";
+import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
 import { FLOOR_CSS_VARS } from "../../lib/studio/floor-colors";
 import { buildFloor, type FloorModel, type FloorPerson } from "../../lib/studio/floor-model";
 import { type StudioSelection, useStudioSelectionStore } from "../../lib/studio/studio-selection";
 import { studioBridge, useStudioWindow } from "../../lib/studio/studio-window";
 import { cn } from "../../lib/utils";
-import { useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { CrewFaceStack } from "../crew/CrewFace";
 import "../shell/shell.css";
@@ -230,14 +228,7 @@ export function StudioScreen({
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || isEditableElement(event.target)) return;
 			if (event.key === "Escape") {
-				const ui = useUiStore.getState();
-				if (
-					effectiveHasPopover &&
-					!isDialogOrMenuOpen() &&
-					!ui.isCommandPaletteOpen &&
-					ui.settingsModal === null &&
-					ui.archiveModal === null
-				) {
+				if (effectiveHasPopover && !isManagedOverlayOpen()) {
 					event.preventDefault();
 					closePopoverFn();
 				}
