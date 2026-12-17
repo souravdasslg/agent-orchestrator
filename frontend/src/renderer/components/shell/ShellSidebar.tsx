@@ -39,8 +39,7 @@ import { BuildInfoTooltip } from "../BuildInfoTooltip";
 import { CreateProjectFlow, type CloneProjectInput, type CreateProjectInput } from "../CreateProjectFlow";
 import { ResizeHandle } from "../ResizeHandle";
 import { useSettingsPage } from "../SettingsDialog";
-import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SettingsSidebarNav } from "../Sidebar";
-import { SidebarUpdateRow } from "../SidebarUpdate";
+import { SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH } from "../Sidebar";
 import { Pressable } from "../ui/pressable";
 import {
 	Sidebar as SidebarRoot,
@@ -55,6 +54,7 @@ import { BrandWordmark } from "./BrandMark";
 import { SessionArchiveConfirmHost, useConfirmedSessionArchive } from "./menus";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
+import { ForkSettingsSidebarFooter, ForkSettingsSidebarNav } from "./settings/ForkSettingsSidebarNav";
 import { useCommandPaletteShortcutLabel } from "./ShellStrip";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
@@ -350,7 +350,7 @@ export function ShellSidebar({
 				</SidebarHeader>
 
 				{settingsPage ? (
-					<SettingsSidebarNav layer={settingsPage} />
+					<ForkSettingsSidebarNav collapsed={isCollapsed} layer={settingsPage} />
 				) : isCollapsed ? (
 					railSlot ?? (
 						<ShellSidebarRail
@@ -431,11 +431,10 @@ export function ShellSidebar({
 
 				{!isCollapsed ? (
 					settingsPage ? (
-						<SidebarFooterSlot className="gap-0 p-0 px-2 py-[6px]">
-							<SidebarUpdateRow
+						<SidebarFooterSlot className="gap-0 border-t border-border p-0 px-2 py-[6px]">
+							<ForkSettingsSidebarFooter
 								status={updateStatus}
 								onRequestInstall={() => void aoBridge.updates.install()}
-								tabIndex={0}
 							/>
 						</SidebarFooterSlot>
 					) : (
