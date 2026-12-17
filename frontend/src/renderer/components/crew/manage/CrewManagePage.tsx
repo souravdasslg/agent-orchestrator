@@ -73,9 +73,15 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 				<header className="flex items-center gap-[14px]">
 					<CrewFaceStack members={members} max={6} />
 					<div className="min-w-0 flex-1">
-						<h1 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
-							{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
-						</h1>
+						{inShell ? (
+							<h2 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
+								{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
+							</h2>
+						) : (
+							<h1 className="truncate text-heading-sm font-semibold leading-tight tracking-[-0.2px] text-foreground">
+								{t("crew.manage.pageTitle", { name: projectName, defaultValue: "{{name}} crew" })}
+							</h1>
+						)}
 						<p className="mt-1 text-control font-[450] text-muted-foreground">{subtitle}</p>
 					</div>
 					<button

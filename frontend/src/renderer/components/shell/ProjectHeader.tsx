@@ -3,10 +3,9 @@
 // non-spawning Open lead chat action, project menu, and keyboard tab switching.
 
 import { useNavigate } from "@tanstack/react-router";
-import { Map as MapIcon, SquareKanban } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Building2, Ellipsis, Plus, SlidersHorizontal, Users } from "@/components/app-icons";
+import { Ellipsis, Plus } from "@/components/app-icons";
 import { useSessionShortcut } from "../../hooks/useAppShortcut";
 import { useCrewJobs, useCrewJobsAvailable } from "../../hooks/useCrew";
 import { useProjectOrchestratorAction } from "../../hooks/useProjectOrchestratorAction";
@@ -16,6 +15,7 @@ import { crewEnabled } from "../../lib/crew/crew-flag";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { useShellMaybe } from "../../lib/shell-context";
+import type { ShellMenuIconName } from "../../lib/shell/menus";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import {
 	availableProjectTabs,
@@ -34,7 +34,7 @@ import { useCopyToClipboard } from "../SessionContextMenuItems";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, type ProjectMenuProps } from "./menus";
+import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, shellMenuIcon, type ProjectMenuProps } from "./menus";
 import "./project-header.css";
 
 const TAB_LABEL_KEY: Record<ProjectTabId, MessageKey> = {
@@ -45,21 +45,15 @@ const TAB_LABEL_KEY: Record<ProjectTabId, MessageKey> = {
 	settings: "shell.project.tabSettings",
 };
 
-function tabIcon(tab: ProjectTabId): ReactNode {
-	const iconClass = "bhq-ptab-icon size-icon-sm shrink-0";
-	switch (tab) {
-		case "board":
-			return <SquareKanban className={iconClass} aria-hidden="true" />;
-		case "map":
-			return <MapIcon className={iconClass} aria-hidden="true" />;
-		case "studio":
-			return <Building2 className={iconClass} aria-hidden="true" />;
-		case "crew":
-			return <Users className={iconClass} aria-hidden="true" />;
-		case "settings":
-			return <SlidersHorizontal className={iconClass} aria-hidden="true" />;
-	}
-}
+const TAB_ICON_NAME: Record<ProjectTabId, ShellMenuIconName> = {
+	board: "square-kanban",
+	map: "map",
+	studio: "building",
+	crew: "users",
+	settings: "sliders",
+};
+
+const TAB_ICON_CLASS = "bhq-ptab-icon size-icon-sm shrink-0";
 
 export interface ProjectHeaderProps {
 	projectId: string;
@@ -88,7 +82,7 @@ export function ProjectHeader({
 	const [confirmStartLead, setConfirmStartLead] = useState(false);
 	const [confirmRemove, setConfirmRemove] = useState(false);
 
-	const localWorkspaceQuery = useWorkspaceQuery();
+	const localWorkspaceQuery = useWorkspaceQuery({ enabled: !hostId });
 	const remoteProjectQuery = useRemoteProjectQuery(hostId ?? "", projectId);
 	const workspace = useMemo(
 		() =>
@@ -109,8 +103,11 @@ export function ProjectHeader({
 		[studioAvailable, workspace],
 	);
 
-	const crewJobs = useCrewJobs(projectId, canCrew).data ?? [];
-	const counts = useMemo(() => projectHeaderCounts(workspace, crewJobs), [workspace, crewJobs]);
+	const crewJobs = useCrewJobs(projectId, canCrew && !compact).data ?? [];
+	const counts = useMemo(
+		() => (compact ? null : projectHeaderCounts(workspace, crewJobs)),
+		[compact, crewJobs, workspace],
+	);
 	const orchestrator = useMemo(
 		() => (workspace ? newestActiveOrchestrator(workspace.sessions) : undefined),
 		[workspace],
@@ -181,25 +178,45 @@ export function ProjectHeader({
 
 	usePageEscape({ enabled: activeTab === "board" || activeTab === "settings" });
 
-	const projectMenuProps: ProjectMenuProps = {
-		pinned,
-		archivedCount,
-		canCrew,
-		hasPath: Boolean(workspace?.path),
-		onNewSession: guest ? undefined : handleNewSession,
-		onOpenLeadChat: guest ? undefined : handleLeadAction,
-		onOpenBoard: () => selectTab("board"),
-		onOpenMap: tabs.includes("map") ? () => selectTab("map") : undefined,
-		onOpenStudio: tabs.includes("studio") ? () => selectTab("studio") : undefined,
-		onOpenCrew: tabs.includes("crew") ? () => selectTab("crew") : undefined,
-		onOpenArchive: () => void navigate({ to: "/archive", search: { project: projectId } }),
-		onCopyPath: workspace?.path ? () => copyToClipboard(workspace.path) : undefined,
-		onTogglePin: () => setProjectPinned(projectId, !pinned),
-		onOpenSettings: () => selectTab("settings"),
-		onRemoveProject: shell?.removeProject && workspace ? () => setConfirmRemove(true) : undefined,
-	};
+	const projectMenuProps = useMemo<ProjectMenuProps>(
+		() => ({
+			pinned,
+			archivedCount,
+			canCrew,
+			hasPath: Boolean(workspace?.path),
+			onNewSession: guest ? undefined : handleNewSession,
+			onOpenLeadChat: guest ? undefined : handleLeadAction,
+			onOpenBoard: () => selectTab("board"),
+			onOpenMap: tabs.includes("map") ? () => selectTab("map") : undefined,
+			onOpenStudio: tabs.includes("studio") ? () => selectTab("studio") : undefined,
+			onOpenCrew: tabs.includes("crew") ? () => selectTab("crew") : undefined,
+			onOpenArchive: () => void navigate({ to: "/archive", search: { project: projectId } }),
+			onCopyPath: workspace?.path ? () => copyToClipboard(workspace.path) : undefined,
+			onTogglePin: () => setProjectPinned(projectId, !pinned),
+			onOpenSettings: () => selectTab("settings"),
+			onRemoveProject: shell?.removeProject && workspace ? () => setConfirmRemove(true) : undefined,
+		}),
+		[
+			archivedCount,
+			canCrew,
+			copyToClipboard,
+			guest,
+			handleLeadAction,
+			handleNewSession,
+			navigate,
+			pinned,
+			projectId,
+			selectTab,
+			setProjectPinned,
+			shell?.removeProject,
+			tabs,
+			workspace,
+		],
+	);
 
-	const readoutText = `${t("shell.project.readoutSessions", { count: counts.sessions })} · ${t("shell.project.readoutRunning", { count: counts.running })} · ${t("shell.project.readoutNeedsYou", { count: counts.needsYou })}`;
+	const readoutText = counts
+		? `${t("shell.project.readoutSessions", { count: counts.sessions })} · ${t("shell.project.readoutRunning", { count: counts.running })} · ${t("shell.project.readoutNeedsYou", { count: counts.needsYou })}`
+		: null;
 
 	const tabStrip = (
 		<div role="tablist" aria-label={t("shell.project.tabsAria")} className="bhq-ptabs" data-testid="project-header-tabs">
@@ -218,7 +235,7 @@ export function ProjectHeader({
 								className="bhq-ptab"
 								onClick={() => selectTab(tab)}
 							>
-								{tabIcon(tab)}
+								{shellMenuIcon(TAB_ICON_NAME[tab], TAB_ICON_CLASS)}
 								<span>{t(TAB_LABEL_KEY[tab])}</span>
 							</button>
 						</TooltipTrigger>

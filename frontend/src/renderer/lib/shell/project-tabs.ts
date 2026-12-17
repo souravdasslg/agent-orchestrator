@@ -6,7 +6,7 @@ import { crewEnabled } from "../crew/crew-flag";
 import { readCrewPref, writeCrewPref } from "../crew/crew-prefs";
 import { crewAvailable, type CrewProjectFields } from "../crew/crew-scope";
 import { projectTabNavigateTarget } from "./fork-routes";
-import { needsYouForProject, visibleProjectSessions } from "./needs-you";
+import { visibleProjectSessions } from "./needs-you";
 import { projectCounts } from "./rollups";
 
 export type ProjectTabId = "board" | "map" | "studio" | "crew" | "settings";
@@ -117,8 +117,6 @@ export function projectHeaderCounts(
 		return { sessions: 0, running: 0, needsYou: 0 };
 	}
 	const sessions = visibleProjectSessions(workspace).length;
-	const { working } = projectCounts(workspace, crewJobs);
-	const crewJobsByProject = crewJobs.length > 0 ? { [workspace.id]: crewJobs } : undefined;
-	const needsYou = needsYouForProject([workspace], workspace.id, crewJobsByProject).length;
+	const { working, needsYou } = projectCounts(workspace, crewJobs);
 	return { sessions, running: working, needsYou };
 }

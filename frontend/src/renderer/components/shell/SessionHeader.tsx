@@ -28,10 +28,9 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
-import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { openPR } from "../../lib/pr-tabs";
 import { isSessionRowWorking } from "../../lib/session-presentation";
-import { classifySessionNeedsYou, sessionTimestamp } from "../../lib/shell/needs-you";
+import { classifySessionNeedsYou, isCrewSeatWaitingForInput, sessionTimestamp } from "../../lib/shell/needs-you";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
 import { isArchivedSession } from "../../lib/standalone-archive";
@@ -41,18 +40,13 @@ import {
 	canArchiveWorkerSession,
 	CLOUD_PROJECT_KIND,
 	isOrchestratorSession,
-	isScratchpadWorkspace,
 	primaryPR,
-	resolveNextNavigationAfterSessionKill,
-	STANDALONE_WORKSPACE_ID,
 	type WorkspaceSession,
 	type WorkspaceSummary,
 } from "../../types/workspace";
-import { workspaceQueryKeyForHost } from "../../hooks/useWorkspaceQuery";
 import { AgentAvatar } from "../AgentAvatar";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CrewFaceStack } from "../crew/CrewFace";
-import { SessionArchiveShortcut } from "../SessionTopbarActions";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
@@ -131,10 +125,7 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeade
 	if (job.phase === "awaiting_approval") {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusPlanNeedsYes"), showAge: false };
 	}
-	const seatAsking = job.seats.some(
-		(seat) => !seat.standby && (seat.waiting?.kind === "input" || (!seat.waiting && seat.state === "waiting" && job.phase === "running")),
-	);
-	if (seatAsking) {
+	if (job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))) {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
 	if (job.phase === "planning" || job.phase === "running") {
@@ -210,18 +201,37 @@ export function useSessionModelName(sessionId: string | undefined, hostId?: stri
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+function SessionBranchChip({ branch }: { branch: string }) {
+	return (
+		<>
+			<span className="bhq-sh-dot" aria-hidden="true" />
+			<span className="bhq-chip" data-testid="session-header-branch" title={branch}>
+				<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
+				<span className="truncate">{branch}</span>
+			</span>
+		</>
+	);
+}
+
+function SessionStatusBadge({ status, age }: { status: SessionHeaderStatusView; age?: string }) {
+	return (
+		<span className="bhq-sh-status" data-tone={status.tone} data-testid="session-header-status">
+			<StatusGlyph glyph={status.glyph} />
+			<span>{age ? `${status.label} · ${age}` : status.label}</span>
+		</span>
+	);
+}
+
 function SessionOpenEditorButton({
 	sessionId,
 	projectId,
 	sessionCreatedAt,
 	sessionTerminated,
-	registerShortcut = true,
 }: {
 	sessionId: string;
 	projectId: string;
 	sessionCreatedAt?: string;
 	sessionTerminated?: boolean;
-	registerShortcut?: boolean;
 }) {
 	const { t } = useTranslation();
 	const stateQuery = useEditorHandoffState(sessionId, { sessionCreatedAt, sessionTerminated });
@@ -256,18 +266,14 @@ function SessionOpenEditorButton({
 		else if (mainTarget) launch(mainTarget.id);
 	}, [launch, mainTarget, preferred]);
 
-	useSessionShortcut(
-		"open-in-editor",
-		() => {
-			if (busy || !workspaceAvailable) return;
-			launchMain();
-		},
-		registerShortcut,
-	);
-	useSessionMenuAvailable("open-in-editor", registerShortcut && !mainDisabled);
-	useSessionMenuAvailable("open-in-file-manager", registerShortcut && !busy && workspaceAvailable && Boolean(fileManager));
+	useSessionShortcut("open-in-editor", () => {
+		if (busy || !workspaceAvailable) return;
+		launchMain();
+	});
+	useSessionMenuAvailable("open-in-editor", !mainDisabled);
+	useSessionMenuAvailable("open-in-file-manager", !busy && workspaceAvailable && Boolean(fileManager));
 	useAppMenuAction("open-in-file-manager", () => {
-		if (registerShortcut && fileManager) launch(fileManager.id);
+		if (fileManager) launch(fileManager.id);
 	});
 
 	const label = preferred
@@ -289,7 +295,7 @@ function SessionOpenEditorButton({
 					<span>{label}</span>
 				</Button>
 			</TooltipTrigger>
-			<TooltipContent side="bottom" shortcut={registerShortcut ? "open-in-editor" : undefined}>
+			<TooltipContent side="bottom" shortcut="open-in-editor">
 				{label}
 			</TooltipContent>
 		</Tooltip>
@@ -366,11 +372,8 @@ export function SessionHeader({
 	onToggleInspector,
 }: SessionHeaderProps) {
 	const { t } = useTranslation();
-	const navigate = useNavigate();
-	const queryClient = useQueryClient();
 	const [renameOpen, setRenameOpen] = useState(false);
 	const archive = useConfirmedSessionArchive();
-	const nowMs = useClockNowMs(Boolean(session), 60_000);
 	const model = useSessionModelName(session?.id, hostId);
 
 	usePageEscape({ enabled: Boolean(session) });
@@ -379,10 +382,21 @@ export function SessionHeader({
 		() => (session ? deriveSessionHeaderStatus(session, t) : null),
 		[session, t],
 	);
+	const nowMs = useClockNowMs(Boolean(session && status?.showAge), 60_000);
+	const isOrchestrator = session ? isOrchestratorSession(session) : false;
+	const archiveTarget = session && !isOrchestrator && canArchiveWorkerSession(session) ? session : undefined;
+
+	useSessionShortcut(
+		"archive-session",
+		() => {
+			if (archiveTarget) archive.requestArchive(archiveTarget);
+		},
+		Boolean(archiveTarget),
+	);
+	useSessionMenuAvailable("archive-session", Boolean(archiveTarget));
 
 	if (!session) return null;
 
-	const isOrchestrator = isOrchestratorSession(session);
 	const title = session.title || (isOrchestrator ? t("shell.session.lead") : session.id);
 	const pr = primaryPR(session);
 	const branch = session.branch && !session.branchNaming ? session.branch : undefined;
@@ -391,7 +405,6 @@ export function SessionHeader({
 	const canSwitch = Boolean(interfaceSwitch?.switchAction && !interfaceSwitch.switchAction.disabled && !interfaceSwitch.switchPending);
 	const switchDisabledReason = interfaceSwitch?.switchAction?.reason ?? t("shell.session.switchUnavailable");
 	const showLocalEditor = !hostId && !session.cloud && workspace?.kind !== CLOUD_PROJECT_KIND;
-	const archiveTarget = !isOrchestrator && canArchiveWorkerSession(session) ? session : undefined;
 
 	const handleModeClick = (targetMode: "chat" | "tui") => {
 		if (targetMode === activeMode || !canSwitch) return;
@@ -450,15 +463,7 @@ export function SessionHeader({
 								<span data-testid="session-header-model">{model}</span>
 							</>
 						) : null}
-						{branch ? (
-							<>
-								<span className="bhq-sh-dot" aria-hidden="true" />
-								<span className="bhq-chip" data-testid="session-header-branch" title={branch}>
-									<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-									<span className="truncate">{branch}</span>
-								</span>
-							</>
-						) : null}
+						{branch ? <SessionBranchChip branch={branch} /> : null}
 						{pr ? (
 							<button
 								type="button"
@@ -471,12 +476,7 @@ export function SessionHeader({
 								<span>#{pr.number}</span>
 							</button>
 						) : null}
-						{status ? (
-							<span className="bhq-sh-status" data-tone={status.tone} data-testid="session-header-status">
-								<StatusGlyph glyph={status.glyph} />
-								<span>{age ? `${status.label} · ${age}` : status.label}</span>
-							</span>
-						) : null}
+						{status ? <SessionStatusBadge status={status} age={age} /> : null}
 					</div>
 				</div>
 
@@ -553,26 +553,6 @@ export function SessionHeader({
 				onCancel={archive.cancelArchive}
 				onConfirm={archive.confirmArchive}
 			/>
-			{archiveTarget ? (
-				<SessionArchiveShortcut
-					key={archiveTarget.id}
-					session={archiveTarget}
-					onKilled={(workspaceId) => {
-						const workspaces = queryClient.getQueryData<WorkspaceSummary[]>(workspaceQueryKeyForHost(hostId)) ?? [];
-						const fullWorkspace = workspaces.find((candidate) => candidate.id === workspaceId);
-						const nextRoute = resolveNextNavigationAfterSessionKill(fullWorkspace, archiveTarget.id);
-						if (nextRoute.target === "session") {
-							void navigate(sessionNavigateTarget(workspaceId, nextRoute.sessionId, hostId));
-							return;
-						}
-						if (workspaceId === STANDALONE_WORKSPACE_ID || (workspaceId === workspace?.id && isScratchpadWorkspace(workspace))) {
-							void navigate({ to: "/" });
-							return;
-						}
-						void navigate(projectNavigateTarget(workspaceId, hostId));
-					}}
-				/>
-			) : null}
 		</>
 	);
 }
@@ -644,19 +624,8 @@ export function CrewSessionHeader({
 							<CrewFaceStack members={members} max={4} />
 							<span>{t("shell.session.crewCount", { count: activeCount })}</span>
 						</span>
-						{branch ? (
-							<>
-								<span className="bhq-sh-dot" aria-hidden="true" />
-								<span className="bhq-chip" data-testid="session-header-branch" title={branch}>
-									<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-									<span className="truncate">{branch}</span>
-								</span>
-							</>
-						) : null}
-						<span className="bhq-sh-status" data-tone={status.tone} data-testid="session-header-status">
-							<StatusGlyph glyph={status.glyph} />
-							<span>{status.label}</span>
-						</span>
+						{branch ? <SessionBranchChip branch={branch} /> : null}
+						<SessionStatusBadge status={status} />
 					</div>
 				</div>
 

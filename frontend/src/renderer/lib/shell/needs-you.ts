@@ -136,7 +136,7 @@ export function isSessionNeedingYou(session: WorkspaceSession): boolean {
 	return classifySessionNeedsYou(session) !== null;
 }
 
-function isCrewSeatWaitingForInput(job: CrewJob, seat: CrewSeat): boolean {
+export function isCrewSeatWaitingForInput(job: CrewJob, seat: CrewSeat): boolean {
 	if (seat.standby) return false;
 	if (seat.waiting?.kind === "input") return true;
 	return !seat.waiting && seat.state === "waiting" && job.phase === "running";

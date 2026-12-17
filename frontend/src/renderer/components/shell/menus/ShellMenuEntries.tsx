@@ -32,48 +32,48 @@ export interface SubmenuOverride {
 	onOpenChange?: (open: boolean) => void;
 }
 
-export function shellMenuIcon(name: ShellMenuIconName): ReactNode {
+export function shellMenuIcon(name: ShellMenuIconName, className?: string): ReactNode {
 	switch (name) {
 		case "plus":
-			return <Plus aria-hidden="true" />;
+			return <Plus className={className} aria-hidden="true" />;
 		case "message-square":
-			return <MessageSquare aria-hidden="true" />;
+			return <MessageSquare className={className} aria-hidden="true" />;
 		case "messages-square":
-			return <MessagesSquare aria-hidden="true" />;
+			return <MessagesSquare className={className} aria-hidden="true" />;
 		case "square-kanban":
-			return <SquareKanban aria-hidden="true" />;
+			return <SquareKanban className={className} aria-hidden="true" />;
 		case "map":
-			return <MapIcon aria-hidden="true" />;
+			return <MapIcon className={className} aria-hidden="true" />;
 		case "building":
-			return <Building2 aria-hidden="true" />;
+			return <Building2 className={className} aria-hidden="true" />;
 		case "users":
-			return <Users aria-hidden="true" />;
+			return <Users className={className} aria-hidden="true" />;
 		case "archive":
-			return <Archive aria-hidden="true" />;
+			return <Archive className={className} aria-hidden="true" />;
 		case "copy":
-			return <Copy aria-hidden="true" />;
+			return <Copy className={className} aria-hidden="true" />;
 		case "pin":
-			return <Pin aria-hidden="true" />;
+			return <Pin className={className} aria-hidden="true" />;
 		case "pin-off":
-			return <PinOff aria-hidden="true" />;
+			return <PinOff className={className} aria-hidden="true" />;
 		case "sliders":
-			return <SlidersHorizontal aria-hidden="true" />;
+			return <SlidersHorizontal className={className} aria-hidden="true" />;
 		case "trash":
-			return <Trash2 aria-hidden="true" />;
+			return <Trash2 className={className} aria-hidden="true" />;
 		case "open-external":
-			return <SquareArrowOutUpRight aria-hidden="true" />;
+			return <SquareArrowOutUpRight className={className} aria-hidden="true" />;
 		case "pencil":
-			return <Pencil aria-hidden="true" />;
+			return <Pencil className={className} aria-hidden="true" />;
 		case "git-fork":
-			return <GitFork aria-hidden="true" />;
+			return <GitFork className={className} aria-hidden="true" />;
 		case "code":
-			return <Code2 aria-hidden="true" />;
+			return <Code2 className={className} aria-hidden="true" />;
 		case "git-pull-request":
-			return <GitPullRequest aria-hidden="true" />;
+			return <GitPullRequest className={className} aria-hidden="true" />;
 		case "git-branch":
-			return <GitBranch aria-hidden="true" />;
+			return <GitBranch className={className} aria-hidden="true" />;
 		case "link":
-			return <Link aria-hidden="true" />;
+			return <Link className={className} aria-hidden="true" />;
 	}
 }
 
