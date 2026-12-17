@@ -73,7 +73,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew and Plan inspector panels | +17/-3 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan views to session inspector | +6/-0 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards and Plan glance footer on board | +15/-4 |
-| `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards | +4/-1 |
+| `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +16/-10 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog | +6/-0 |
 | `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |

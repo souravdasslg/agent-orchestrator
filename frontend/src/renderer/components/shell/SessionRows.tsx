@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { conversationQueryKey, conversationQueryOptions, refreshLocalConversationOnce, refreshRemoteConversationOnce } from "../../hooks/useConversation";
+import { prefetchEditorHandoffState } from "../../hooks/useEditorHandoff";
 import { hasTrustedApiBaseUrl } from "../../lib/api-client";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
@@ -20,8 +21,11 @@ import { SpinningIcon } from "../app-icons";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import { SessionMarkerIcon } from "../SessionMarkerGlyph";
 import { SessionPreviewCardAdapter } from "../SessionsBoardAdapters";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "../ui/context-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { ForkSessionMenuItems, ForkSessionRenameDialog, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope } from "./menus";
 import { ShellIcons } from "./shell-icons";
 import "./shell.css";
 
@@ -111,9 +115,15 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 	const timestamp = session.lastInteractionAt ?? session.lastUserMessageAt ?? session.updatedAt ?? session.createdAt;
 	const age = timestamp ? formatTimeTerse(timestamp) : "";
 	const hoverTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const menuPrefetchTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const [renameOpen, setRenameOpen] = useState(false);
 	const canPrefetchChat = session.mode === "chat" && !session.cloud && !active;
+	const canArchive = Boolean(onArchive) && session.isTerminated !== true && !session.cloud?.shared;
 
-	useEffect(() => () => clearTimeout(hoverTimerRef.current), []);
+	useEffect(() => () => {
+		clearTimeout(hoverTimerRef.current);
+		clearTimeout(menuPrefetchTimerRef.current);
+	}, []);
 
 	const prefetchConversation = () => {
 		if (!canPrefetchChat || (!session.hostId && !hasTrustedApiBaseUrl())) return;
@@ -138,6 +148,14 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 		if (Number.isFinite(updated)) markRead(sessionReadKey(session), updated);
 	}, [active, markRead, session]);
 
+	const sessionMenuProps = {
+		session,
+		isCurrentSession: active,
+		onOpen: onSelect,
+		onRename: session.cloud?.shared ? undefined : () => setRenameOpen(true),
+		onArchive: canArchive ? () => onArchive?.(session) : undefined,
+	};
+
 	const rowButton = (
 		<div
 			className={cn(
@@ -145,6 +163,13 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 				active && "bg-[var(--color-interactive-active)]",
 			)}
 			data-session-row={session.id}
+			onFocusCapture={() => prefetchEditorHandoffState(queryClient, session)}
+			onPointerDownCapture={() => prefetchEditorHandoffState(queryClient, session)}
+			onPointerEnter={() => {
+				clearTimeout(menuPrefetchTimerRef.current);
+				menuPrefetchTimerRef.current = setTimeout(() => prefetchEditorHandoffState(queryClient, session), CHAT_PREFETCH_REST_MS);
+			}}
+			onPointerLeave={() => clearTimeout(menuPrefetchTimerRef.current)}
 		>
 			<button
 				type="button"
@@ -168,55 +193,76 @@ export function SessionRowItem({ session, active, standalone = false, onSelect, 
 					<SessionRowGlyph session={session} active={active} />
 				</span>
 				<span className="relative z-[1] min-w-0 flex-1 truncate">{session.title || session.id}</span>
-				<span
-					className={cn(
-						"shell-tabular relative z-[1] shrink-0 text-caption text-[var(--shell-faint)]",
-						(onPinToggle || onArchive) && "group-hover/sess:hidden group-focus-within/sess:hidden",
-					)}
-				>
+				<span className="shell-tabular relative z-[1] shrink-0 text-caption text-[var(--shell-faint)] group-hover/sess:hidden group-focus-within/sess:hidden">
 					{age}
 				</span>
 			</button>
-			{onPinToggle || onArchive ? (
-				<div className="absolute right-1.5 z-[2] hidden items-center gap-0.5 group-hover/sess:flex group-focus-within/sess:flex">
-					{onPinToggle ? (
+			<div className="absolute right-1.5 z-[2] hidden items-center gap-0.5 group-hover/sess:flex group-focus-within/sess:flex">
+				{onPinToggle ? (
+					<button
+						type="button"
+						aria-label={session.isPinned ? t("shell.unpin", "Unpin") : t("shell.pin", "Pin")}
+						onClick={(e) => {
+							e.stopPropagation();
+							onPinToggle(session);
+						}}
+						className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+					>
+						<ShellIcons.Pin size={12} />
+					</button>
+				) : null}
+				{canArchive ? (
+					<button
+						type="button"
+						aria-label={t("shell.archive", "Archive")}
+						onClick={(e) => {
+							e.stopPropagation();
+							onArchive?.(session);
+						}}
+						className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+					>
+						<ShellIcons.Archive size={12} />
+					</button>
+				) : null}
+				<DropdownMenu>
+					<DropdownMenuTrigger asChild>
 						<button
 							type="button"
-							aria-label={session.isPinned ? t("shell.unpin", "Unpin") : t("shell.pin", "Pin")}
-							onClick={(e) => {
-								e.stopPropagation();
-								onPinToggle(session);
-							}}
+							aria-label={t("shell.menu.session.moreActions")}
+							data-session-menu-trigger={session.id}
+							onClick={(e) => e.stopPropagation()}
 							className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
 						>
-							<ShellIcons.Pin size={12} />
+							<ShellIcons.EllipsisVertical size={13} />
 						</button>
-					) : null}
-					{onArchive ? (
-						<button
-							type="button"
-							aria-label={t("shell.archive", "Archive")}
-							onClick={(e) => {
-								e.stopPropagation();
-								onArchive(session);
-							}}
-							className="grid size-5 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-						>
-							<ShellIcons.Archive size={12} />
-						</button>
-					) : null}
-				</div>
-			) : null}
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="start" side="right" className={SHELL_MENU_WIDTH_CLASS}>
+						<ShellDropdownMenuScope>
+							<ForkSessionMenuItems {...sessionMenuProps} />
+						</ShellDropdownMenuScope>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			</div>
 		</div>
 	);
 
 	return (
-		<HoverCard openDelay={450} closeDelay={100}>
-			<HoverCardTrigger asChild>{rowButton}</HoverCardTrigger>
-			<HoverCardContent side="right" align="start" sideOffset={8} className="w-auto border-0 bg-transparent p-0 shadow-none">
-				<SessionPreviewCardAdapter session={session} />
-			</HoverCardContent>
-		</HoverCard>
+		<>
+			<ContextMenu>
+				<HoverCard openDelay={450} closeDelay={100}>
+					<ContextMenuTrigger asChild>
+						<HoverCardTrigger asChild>{rowButton}</HoverCardTrigger>
+					</ContextMenuTrigger>
+					<HoverCardContent side="right" align="start" sideOffset={8} className="w-auto border-0 bg-transparent p-0 shadow-none">
+						<SessionPreviewCardAdapter session={session} />
+					</HoverCardContent>
+				</HoverCard>
+				<ContextMenuContent className={SHELL_MENU_WIDTH_CLASS}>
+					<ForkSessionMenuItems {...sessionMenuProps} />
+				</ContextMenuContent>
+			</ContextMenu>
+			<ForkSessionRenameDialog open={renameOpen} onOpenChange={setRenameOpen} session={session} />
+		</>
 	);
 }
 

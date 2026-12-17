@@ -288,7 +288,7 @@ export function CrewJobRow({
 
 			{!renaming ? (
 				<div className="absolute right-1 z-[3] flex items-center opacity-0 group-hover/crewjob:opacity-100 group-focus-within/crewjob:opacity-100">
-					<CrewJobHoverMenu job={job} actions={menuActions} />
+					<CrewJobHoverMenu job={job} isCurrentCrewSession={isRoomActive} actions={menuActions} />
 				</div>
 			) : null}
 		</div>
@@ -296,7 +296,7 @@ export function CrewJobRow({
 
 	return (
 		<div className="relative" data-crew-job-group={job.id}>
-			<CrewJobContextMenu job={job} actions={menuActions}>
+			<CrewJobContextMenu job={job} isCurrentCrewSession={isRoomActive} actions={menuActions}>
 				{rowInner}
 			</CrewJobContextMenu>
 
