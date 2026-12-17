@@ -7,13 +7,13 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `.github/workflows/pr-review-leaderboard.yml` | Guard leaderboard job to upstream repository only | +1/-0 |
 | `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
 | `CLAUDE.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
-| `README.md` | Builder HQ top header and Apache-2.0 upstream credit | +4/-2 |
+| `README.md` | Builder HQ top header and Apache-2.0 upstream credit | +7/-8 |
 | `backend/go.mod` | Add gotreesitter dependency for code map | +1/-0 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +2/-0 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook | +5/-0 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
-| `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +5/-3 |
+| `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +6/-3 |
 | `backend/internal/cli/serve.go` | Use `fork.Name` in `ao serve` descriptions and banner | +7/-6 |
 | `backend/internal/cli/serve_test.go` | Match `fork.Name` in serve lock error assertion | +1/-1 |
 | `backend/internal/cli/service.go` | Use `fork.Name` in `ao service` status and unit description | +7/-6 |
@@ -48,17 +48,20 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/makers/maker-dmg.test.ts` | Expect Builder HQ DMG volume title | +1/-1 |
 | `frontend/native/dictation-helper/Info.plist` | Set dictation helper display name and privacy prompts to Builder HQ | +4/-4 |
 | `frontend/native/dictation-helper/main.swift` | Use Builder HQ in dictation permission prompts | +2/-2 |
+| `frontend/native/repair-installer/guard.sh` | Use Builder HQ in repair installer messages | +3/-3 |
 | `frontend/native/update-helper/UpdateProgressState.swift` | Use Builder HQ in update recovery messages | +2/-2 |
 | `frontend/native/update-helper/main.swift` | Use Builder HQ in update helper window title and labels | +8/-8 |
+| `frontend/native/wake-helper/WakeBrowserActions.swift` | Use Builder HQ in wake helper browser error domain | +1/-1 |
 | `frontend/native/wake-helper/WakeLowPower.swift` | Use Builder HQ in sudoers rule header comment | +1/-1 |
-| `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +3/-3 |
+| `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
+| `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +5/-5 |
 | `frontend/package-lock.json` | Lockfile entries for fork frontend dependencies | +191/-14 |
-| `frontend/package.json` | Add three and react-three-fiber dependencies | +5/-2 |
+| `frontend/package.json` | Add three and react-three-fiber dependencies | +9/-6 |
 | `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +2/-2 |
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +19/-6 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval and dev icon | +21/-7 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |
@@ -113,7 +116,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar` and register Studio, Plans, Map hooks | +14/-4 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `"crew"` project settings section union member | +2/-2 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader | +2/-1 |
-| `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +4/-1 |
+| `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
 | `package.json` | Add `fork:check` and `fork:brand-sweep` root scripts | +3/-1 |

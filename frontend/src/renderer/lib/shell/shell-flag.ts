@@ -10,7 +10,7 @@ function readShellPref(key: string): string | null {
 }
 
 export function resolveShellEnabled(envValue: string | undefined, prefValue: string | null): boolean {
-	return envValue === "1" || prefValue === "1";
+	return envValue === "1" && prefValue !== "0";
 }
 
 const SHELL_ASKED = resolveShellEnabled(import.meta.env.VITE_AO_SHELL, readShellPref("ao.shell"));

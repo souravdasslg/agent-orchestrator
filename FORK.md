@@ -73,4 +73,4 @@ GitHub refuses pushes through the default `GITHUB_TOKEN` that touch `.github/wor
 
 ## Licence
 
-Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `main`. The Orchestrator.inc name and logo belong to their owners; nothing this fork ships uses them as its own.
+Apache License 2.0, the same as upstream. Files we changed are marked by the git history of `main`. The Orchestrator.inc name and logo belong to their owners; user-facing surfaces in this fork present the Builder HQ name while preserving upstream technical identifiers (bundle IDs, schemes, CLI binary `ao`, and existing Keychain item names) for compatibility.

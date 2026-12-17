@@ -42,7 +42,7 @@ func relaunchWakeBrowser(_ id: String) throws {
         throw NSError(domain: "Select an installed, signed supported browser", code: 1)
     }
     let apps = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == id }
-    guard !apps.contains(where: browserManaged) else { throw NSError(domain: "AO-managed or agent browsers cannot be relaunched", code: 2) }
+    guard !apps.contains(where: browserManaged) else { throw NSError(domain: "Builder HQ-managed or agent browsers cannot be relaunched", code: 2) }
     for app in apps where !app.isTerminated {
         guard app.terminate() else { throw NSError(domain: "The browser declined to quit; no force quit was attempted", code: 3) }
     }

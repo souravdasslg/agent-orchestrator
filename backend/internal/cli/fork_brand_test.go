@@ -66,4 +66,65 @@ func TestForkBrandOutputs(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("subcommand help branding preserves concepts", func(t *testing.T) {
+		cmd := NewRootCommand(Deps{})
+		for _, path := range [][]string{{"doctor", "--help"}, {"status", "--help"}, {"stop", "--help"}, {"mcp", "--help"}} {
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs(path)
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("ao %v failed: %v", path, err)
+			}
+			text := out.String()
+			if !strings.Contains(text, fork.Name) {
+				t.Fatalf("ao %v missing %q:\n%s", path, fork.Name, text)
+			}
+			if strings.Contains(text, "Orchestrator") {
+				t.Fatalf("ao %v leaked upstream brand:\n%s", path, text)
+			}
+		}
+		var importOut bytes.Buffer
+		cmd.SetOut(&importOut)
+		cmd.SetErr(&importOut)
+		cmd.SetArgs([]string{"import", "--help"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("ao import --help failed: %v", err)
+		}
+		if !strings.Contains(importOut.String(), "legacy Agent Orchestrator") {
+			t.Fatalf("ao import --help lost legacy concept name:\n%s", importOut.String())
+		}
+	})
+
+	t.Run("service files keep technical identity and brand description", func(t *testing.T) {
+		spec := serviceSpec{
+			Manager: serviceManagerSystemd,
+			Name:    serviceSystemdUnit,
+			File:    "/tmp/agent-orchestrator-serve.service",
+			Args:    []string{"/usr/local/bin/ao", "serve", "--foreground"},
+			Env:     map[string]string{"HOME": "/tmp"},
+		}
+		unit := renderSystemdUnit(spec)
+		if !strings.Contains(unit, "Description="+fork.Name+" daemon") {
+			t.Fatalf("systemd unit missing branded Description:\n%s", unit)
+		}
+		if !strings.Contains(unit, serviceMarker) {
+			t.Fatalf("systemd unit missing serviceMarker:\n%s", unit)
+		}
+		plistSpec := serviceSpec{
+			Manager: serviceManagerLaunchd,
+			Name:    serviceLaunchdLabel,
+			File:    "/tmp/dev.agent-orchestrator.serve.plist",
+			Args:    []string{"/usr/local/bin/ao", "serve", "--foreground"},
+			Env:     map[string]string{"HOME": "/tmp"},
+		}
+		plist := renderLaunchdPlist(plistSpec)
+		if !strings.Contains(plist, "<string>"+serviceLaunchdLabel+"</string>") {
+			t.Fatalf("launchd plist altered technical Label:\n%s", plist)
+		}
+		if !strings.Contains(plist, serviceMarker) {
+			t.Fatalf("launchd plist missing serviceMarker:\n%s", plist)
+		}
+	})
 }

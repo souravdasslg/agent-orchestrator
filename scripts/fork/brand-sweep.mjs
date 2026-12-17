@@ -24,20 +24,25 @@ const backendDir = resolve(root, "backend");
 
 export const PRODUCT_NAME_RE = /Agent Orchestrator|Orchestrator(?:\.inc)?|\bAO\b/;
 
-// Explicit exemptions: plan identity values, concept terms, and agent-facing text only.
+// Explicit exemptions: plan identity values, concept terms, internal logs/headers, and agent-facing text only.
 export const STATIC_EXEMPTIONS = [
 	{
 		reason: "identity: bundle, installer, app path, and dictation helper executable",
-		re: /Agent Orchestrator\.app|Agent Orchestrator Setup|Agent Orchestrator-\$\{version\}|dictation-helper\/Orchestrator\.app|Contents\/MacOS\/Orchestrator|Programs[\\/]Agent Orchestrator|\/Applications\/Agent Orchestrator\.app/,
+		re: /Agent Orchestrator(?:\.app| Setup|-\$\{version\})|Orchestrator\.app|dictation-helper\/Orchestrator\.app|Contents\/MacOS\/Orchestrator|Programs[\\/]Agent Orchestrator|\/Applications\/Agent Orchestrator\.app|\/\\\/Agent Orchestrator\[\.\]app/,
 	},
-	{ reason: "identity: forge packager name constant", re: /^Agent Orchestrator$/ },
-	{ reason: "identity: dictation helper CFBundleExecutable XML line", re: /^<string>Orchestrator<\/string>$/ },
+	{ reason: "identity: forge packager name, bundle/app display constant, or XML executable", re: /^(?:Agent Orchestrator|Orchestrator|<string>Orchestrator<\/string>)$/ },
 	{ reason: "identity: safeStorage app.setName key (preserves macOS Keychain logins)", re: /^Orchestrator\.inc(?: \(dev\))?$/ },
-	{ reason: "identity: HTTP User-Agent header", re: /^Agent-Orchestrator$/ },
+	{ reason: "identity: HTTP headers and User-Agent", re: /^(?:Agent-Orchestrator|X-AO-[A-Za-z-]+)$/ },
 	{ reason: "identity: repository URL, org, domain, scheme, env var, bundle id", re: /github\.com\/(?:OrchestratorInc|Untrivial-ai|aoagents)\/agent-orchestrator|aoagents\.dev|orchestrator\.inc|AO_[A-Z0-9_]+|VITE_AO_[A-Z0-9_]+|dev\.agent-orchestrator/ },
 	{ reason: "identity: Chrome extension listed name", re: /Orchestrator Browser Bridge/ },
+	{ reason: "identity: legacy flat-file store import", re: /[Ll]egacy (?:Agent )?Orchestrator/ },
+	{ reason: "identity: upstream Cloud / GitHub App / Account / Phone App external services", re: /Orchestrator Cloud|Orchestrator GitHub App|Orchestrator account|Orchestrator phone app|Sign in to Orchestrator Cloud|to Orchestrator Cloud|on Orchestrator Cloud|from Orchestrator Cloud|of Orchestrator Cloud|in Orchestrator Cloud|is not an Orchestrator Cloud|no Orchestrator Cloud|Orchestrator Cloud did not|Orchestrator Cloud answered|Orchestrator Cloud could not|Orchestrator Cloud unreachable|Orchestrator Cloud sign-in|Orchestrator Cloud session|Orchestrator Cloud host sync|Orchestrator Cloud control plane|Orchestrator Cloud repository|Orchestrator Cloud API keys|Orchestrator Cloud organization|Set VITE_WORKOS_CLIENT_ID and restart Orchestrator/ },
+	{ reason: "internal: main-process console log prefix, Error class name, or diagnostic marker", re: /^AO:|^stale AO copy cleanup failed:|^OrchestratorSpawnError$|^AO preview$/ },
 	{ reason: "concept: orchestrator agent/session role", re: /\b(?:orchestrator|Orchestrator) (?:agent|session|thread|model|mode|conversation|instructions|sandbox|prompt|chat|worker|board|rules|settings|state)\b|\bOpen orchestrator\b|\bSpawn orchestrator\b|\bOrchestrators\b/ },
-	{ reason: "agent-facing: browser automation runtime errors returned to coding agents", re: /AGENT_BROWSER_|agent-browser|Orchestrator browser tab|Orchestrator tab |Orchestrator CDP endpoint|Orchestrator's browser automation|Orchestrator needs a shorter socket|Browser screenshot exceeded Orchestrator|ao browser|Orchestrator's shared browser/ },
+	{
+		reason: "agent-facing: browser automation, CDP, password-guard, and cloud-upload errors returned to coding agents (Decision 2)",
+		re: /AGENT_BROWSER_|agent-browser|Orchestrator browser tab|Orchestrator tab\b|Orchestrator CDP endpoint|Orchestrator's browser automation|Orchestrator needs a shorter socket|Browser screenshot exceeded Orchestrator|exceeded Orchestrator's (?:size )?limit|is not enabled in Orchestrator:|is managed by Orchestrator:|Only snapshot diff is enabled in Orchestrator|ao browser|Orchestrator's shared browser|Orchestrator browser session closed|Browser\.close is not permitted for Orchestrator-owned previews|Orchestrator page debugger was released|CDP method is not permitted by Orchestrator:|No focused text field that Orchestrator can verify|This fill was not approved in Orchestrator|Orchestrator could not check whether a filled password|password or 2FA code Orchestrator filled|Orchestrator could not check whether focus is in a filled password|Keys cannot be sent to a field Orchestrator filled|holds a password Orchestrator filled|before Orchestrator could find the element|changed while Orchestrator was reading it|Orchestrator only uploads a folder|so Orchestrator does not upload it|holds Orchestrator's own data cannot be uploaded|so Orchestrator cannot tell whether to upload|which Orchestrator cannot upload yet|Run these from inside an AO session/,
+	},
 	{ reason: "third-party/minified/code token", re: /^AO$|^AO[A-Z0-9_-]*$|^\/AO\b|AO\/|\bAO_[a-z]/ },
 ];
 
@@ -161,7 +166,7 @@ try {
 	mkdirSync(dataDir, { recursive: true });
 	execFileSync("go", ["build", "-o", aoBin, "./cmd/ao"], {
 		cwd: backendDir,
-		env: { ...process.env, GOPROXY: "off" },
+		env: { ...process.env, GOPROXY: process.env.GOPROXY ?? "off" },
 		stdio: "pipe",
 	});
 	const cliEnv = {

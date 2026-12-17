@@ -402,6 +402,7 @@ func NewRootCommand(deps Deps) *cobra.Command {
 		}
 	}
 
+	brandCommandTree(root) // Fork addition (Brand).
 	return root
 }
 
