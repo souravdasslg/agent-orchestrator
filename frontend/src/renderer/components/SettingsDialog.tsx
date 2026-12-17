@@ -49,7 +49,9 @@ import { fetchDevices, mobileDevicesQueryKey } from "./settings/MobileDevicesSec
 import { fetchPairingCode, mobilePairingCodeQueryKey, PAIRING_CODE_REFRESH_MS } from "../lib/mobile-pairing-code";
 import { findSettingsTarget, highlightSettingsTarget, SETTINGS_FOCUS_HIGHLIGHT_MS } from "../lib/settings-focus";
 import { useEdgeFade } from "../hooks/useEdgeFade";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { SettingsBrowserLinkContext, SettingsBrowserOverlay } from "./settings/SettingsBrowserOverlay";
+import { ForkSettingsPane } from "./shell/settings/ForkSettingsPane"; // Fork addition (Shell)
 
 function initialProjectSaveState(): ProjectSettingsSaveState {
 	return { phase: "idle" };
@@ -637,6 +639,11 @@ function ActiveSettingsBridge({
 let nextSettingsBrowserRequestId = 0;
 
 export function SettingsPane() {
+	if (shellEnabled()) return <ForkSettingsPane />; // Fork addition (Shell)
+	return <UpstreamSettingsPane />; // Fork addition (Shell)
+}
+
+function UpstreamSettingsPane() {
 	const page = useSettingsPageValue();
 	const scrollerRef = useRef<HTMLDivElement>(null);
 	const [browserRequest, setBrowserRequest] = useState<{ id: number; url: string } | null>(null);

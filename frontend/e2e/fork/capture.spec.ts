@@ -512,9 +512,10 @@ async function openCommandPaletteWithQuery(page: Page, query: string): Promise<v
 }
 
 async function openSettingsSection(page: Page, sectionLabel: string): Promise<void> {
-	await expect(page.getByRole("button", { name: "General", exact: true })).toBeVisible({ timeout: 15_000 });
-	if (sectionLabel !== "General") {
-		const btn = page.getByRole("button", { name: sectionLabel, exact: true }).first();
+	const settingsSidebar = page.locator('[data-slot="sidebar-container"]');
+	await expect(settingsSidebar.getByRole("button", { name: "Appearance", exact: true })).toBeVisible({ timeout: 15_000 });
+	if (sectionLabel !== "Appearance") {
+		const btn = settingsSidebar.getByRole("button", { name: sectionLabel, exact: true }).first();
 		await expect(btn).toBeVisible({ timeout: 10_000 });
 		await btn.click();
 	}
@@ -794,7 +795,7 @@ const SHOTS: readonly CaptureShot[] = [
 		theme: "dark",
 		material: "solid",
 		profile: "standard",
-		prepare: (page) => openSettingsSection(page, "General"),
+		prepare: (page) => openSettingsSection(page, "Appearance"),
 		cleanup: closeOverlay,
 	},
 	{
@@ -804,7 +805,7 @@ const SHOTS: readonly CaptureShot[] = [
 		theme: "light",
 		material: "solid",
 		profile: "standard",
-		prepare: (page) => openSettingsSection(page, "General"),
+		prepare: (page) => openSettingsSection(page, "Appearance"),
 		cleanup: closeOverlay,
 	},
 	{
@@ -818,13 +819,37 @@ const SHOTS: readonly CaptureShot[] = [
 		cleanup: closeOverlay,
 	},
 	{
+		name: "app-settings-sessions-dark",
+		board: "app-settings-sessions-dark",
+		route: "/#/settings",
+		theme: "dark",
+		material: "solid",
+		profile: "standard",
+		prepare: (page) => openSettingsSection(page, "Sessions and chat"),
+		cleanup: closeOverlay,
+	},
+	{
+		name: "app-settings-find-dark",
+		board: "app-settings-find-dark",
+		route: "/#/settings",
+		theme: "dark",
+		material: "solid",
+		profile: "standard",
+		prepare: async (page) => {
+			await openSettingsSection(page, "Sessions and chat");
+			await page.getByTestId("fork-settings-search").fill("term");
+			await waitForSettledPaint(page);
+		},
+		cleanup: closeOverlay,
+	},
+	{
 		name: "app-settings-browser-dark",
 		board: "app-settings-browser-dark",
 		route: "/#/settings",
 		theme: "dark",
 		material: "solid",
 		profile: "standard",
-		prepare: (page) => openSettingsSection(page, "Browser"),
+		prepare: (page) => openSettingsSection(page, "Browser and computer use"),
 		cleanup: closeOverlay,
 	},
 	{
@@ -838,13 +863,40 @@ const SHOTS: readonly CaptureShot[] = [
 		cleanup: closeOverlay,
 	},
 	{
+		name: "app-settings-mac-dark",
+		board: "app-settings-mac-dark",
+		route: "/#/settings",
+		theme: "dark",
+		material: "solid",
+		profile: "standard",
+		prepare: (page) => openSettingsSection(page, "This Mac"),
+		cleanup: closeOverlay,
+	},
+	{
+		name: "app-settings-labs-dark",
+		board: "app-settings-labs-dark",
+		route: "/#/settings",
+		theme: "dark",
+		material: "solid",
+		profile: "standard",
+		prepare: async (page) => {
+			await openSettingsSection(page, "Labs");
+			const master = page.getByRole("switch", { name: "Show experiments" });
+			if ((await master.getAttribute("aria-checked")) !== "true") {
+				await master.click();
+			}
+			await waitForSettledPaint(page);
+		},
+		cleanup: closeOverlay,
+	},
+	{
 		name: "app-settings-about-dark",
 		board: "app-settings-about-dark",
 		route: "/#/settings",
 		theme: "dark",
 		material: "solid",
 		profile: "standard",
-		prepare: (page) => openSettingsSection(page, "Updates"),
+		prepare: (page) => openSettingsSection(page, "Updates and about"),
 		cleanup: closeOverlay,
 	},
 
