@@ -13,6 +13,7 @@ import { isMacPlatform } from "../../lib/platform";
 import { usesPreviewWorkspaceData } from "../../lib/preview-mode";
 import { useShellMaybe } from "../../lib/shell-context";
 import { registerShellArchiveNavigator } from "../../lib/shell/archive-navigation";
+import { registerProjectSettingsNavigator } from "../../lib/shell/project-settings-nav";
 import { buildRunningList } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { useKeybindingsStore } from "../../stores/keybindings-store";
@@ -70,9 +71,19 @@ export function ShellStrip({ daemonState }: ShellStripProps = {}) {
 
 	useEffect(() => {
 		if (!router) return;
-		return registerShellArchiveNavigator((projectId) => {
+		const unregisterArchive = registerShellArchiveNavigator((projectId) => {
 			void router.navigate({ to: "/archive", search: projectId ? { project: projectId } : {} });
 		});
+		const unregisterProjectSettings = registerProjectSettingsNavigator((target) => {
+			if (useUiStore.getState().settingsModal !== null) {
+				useUiStore.getState().closeSettings();
+			}
+			void router.navigate(target);
+		});
+		return () => {
+			unregisterArchive();
+			unregisterProjectSettings();
+		};
 	}, [router]);
 
 	useSessionShortcut("go-needs-you", () => {

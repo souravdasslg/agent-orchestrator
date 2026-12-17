@@ -1,0 +1,217 @@
+/* Fork addition (Shell). Bridge-styled Project Settings page layout
+ * (General, Agents, Scripts, Environment) using --bhq-* tokens and scoped CSS
+ * around the reused upstream project settings bodies. */
+
+.bhq-ps-page {
+	position: relative;
+	display: flex;
+	flex: 1 1 0%;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	overflow: hidden;
+	background: var(--bhq-bg-main, var(--background));
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ps-scroll {
+	position: relative;
+	z-index: 1;
+	flex: 1 1 0%;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.bhq-ps-wrap {
+	width: 1040px;
+	max-width: calc(100% - 64px);
+	margin: 0 auto;
+	padding: 18px 0 64px;
+}
+
+.bhq-ps-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 18px;
+}
+
+.bhq-ps-segg {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	--bhq-cut: var(--bhq-cut-control, 7px);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+}
+
+.bhq-ps-segg-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 13px;
+	border: 0;
+	background: transparent;
+	font-size: var(--font-size-base, 13px);
+	font-weight: 500;
+	color: var(--bhq-muted, var(--muted-foreground));
+	white-space: nowrap;
+}
+
+.bhq-ps-segg-btn:hover {
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ps-segg-btn:focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-ps-segg-btn[aria-selected="true"] {
+	--bhq-cut: var(--bhq-cut-menu, 5px);
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 18%, transparent);
+	color: var(--bhq-fg, var(--foreground));
+	box-shadow: inset 0 -1px 0 var(--bhq-accent, var(--primary));
+}
+
+.bhq-ps-segg-btn[aria-selected="true"] .bhq-ps-segg-icon {
+	color: var(--bhq-accent-text, var(--primary));
+}
+
+.bhq-ps-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-family: var(--font-family-mono, ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-ps-status[data-phase="saved"],
+.bhq-ps-status[data-phase="idle"] {
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-ps-status[data-phase="pending"],
+.bhq-ps-status[data-phase="saving"] {
+	color: var(--bhq-accent-text, var(--primary));
+}
+
+.bhq-ps-status[data-phase="failed"] {
+	color: var(--bhq-hot-text, var(--destructive));
+}
+
+.bhq-ps-status-check {
+	color: var(--bhq-ok-text, var(--color-status-ready));
+}
+
+.bhq-ps-body {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+}
+
+/* General section: 2-column Bridge grid on desktop matching reference board. */
+@media (min-width: 900px) {
+	.bhq-ps-body[data-project-settings-section="general"] .project-settings-form > fieldset {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 20px;
+		align-items: start;
+	}
+}
+
+/* Group headings inside upstream ProjectSettingsSection take the Bridge square accent cue. */
+.bhq-ps-body section > h2,
+.bhq-ps-body section > h3 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--font-size-base, 13px);
+	font-weight: 600;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ps-body section > h2::before,
+.bhq-ps-body section > h3::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	flex: none;
+	background: var(--bhq-accent, var(--primary));
+	box-shadow: 0 0 8px var(--bhq-accent, var(--primary));
+}
+
+/* Agents > Lead and worker rules section header + 2-column rules grid. */
+.bhq-ps-rules-block {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin-top: 8px;
+}
+
+.bhq-ps-rules-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.bhq-ps-rules-sub {
+	margin: 6px 0 0 13px;
+	font-family: var(--font-family-mono, ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+@media (min-width: 900px) {
+	.bhq-ps-rules-body > form {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 20px;
+		align-items: start;
+	}
+
+	.bhq-ps-rules-body > form > .flex-1 {
+		display: none;
+	}
+
+	.bhq-ps-rules-body > form > [role="alert"],
+	.bhq-ps-rules-body > form > :last-child {
+		grid-column: 1 / -1;
+	}
+}
+
+.bhq-ps-rules-body textarea {
+	font-family: var(--font-family-mono, ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-base, 13px);
+	line-height: 1.6;
+}
+
+.bhq-ps-empty-panel {
+	padding: 20px 22px;
+}

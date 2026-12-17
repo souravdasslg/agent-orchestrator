@@ -1,9 +1,19 @@
 // Fork addition (Crew). Memory tab of the Crew page: numbered M-n notes with
-// pin/edit/archive/delete, an Archived toggle, and the PM's read-only records
-// (Decisions / Changes / Features) with Export to docs/.
+// pin/edit/archive/delete rendered through the shared shell menu model, an
+// Archived toggle, and the PM's read-only records (Decisions / Changes / Features)
+// with Export to docs/.
 
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+	Archive,
+	ChevronDown,
+	ChevronRight,
+	Ellipsis,
+	Lock,
+	Pin,
+	Plus,
+} from "@/components/app-icons";
 import {
 	useCreateCrewMemory,
 	useCrewMemory,
@@ -14,21 +24,28 @@ import {
 } from "../../../hooks/useCrew";
 import { apiErrorMessage } from "../../../lib/api-client";
 import { formatTimeTerse } from "../../../lib/format-time";
-import { cn } from "../../../lib/utils";
+import { buildCrewMemoryNoteMenuModel } from "../../../lib/shell/menus";
+import { shellEnabled } from "../../../lib/shell/shell-flag";
 import type { CrewMemoryNote, CrewRecord } from "../../../types/crew";
-import { ShellIcons } from "../../shell/shell-icons";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "../../ui/dropdown-menu";
+import { BridgePanel } from "../../fork/BridgePanel";
+import { MenuEntries } from "../../menu-model";
+import { ShellDropdownMenuScope, toMenuEntries } from "../../shell/menus";
+import { FileDown } from "../../shell/shell-icons";
+import { Button } from "../../ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
+import { Input } from "../../ui/input";
+import { Pressable } from "../../ui/pressable";
+import { CrewFace } from "../CrewFace";
 
 type RecordTab = "decision" | "change" | "feature";
 
+const PM_FACE_MEMBER = { look: "gold.pianist" } as const;
+const EMPTY_NOTES: readonly CrewMemoryNote[] = [];
+const EMPTY_RECORDS: readonly CrewRecord[] = [];
+
 export function CrewMemoryTab({ projectId }: { projectId: string }) {
 	const { t } = useTranslation();
+	const inShell = shellEnabled();
 	const memoryQuery = useCrewMemory(projectId, true);
 	const createMemory = useCreateCrewMemory(projectId);
 	const updateMemory = useUpdateCrewMemory(projectId);
@@ -45,15 +62,29 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 	const [exportNotice, setExportNotice] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 
-	const allNotes = memoryQuery.data ?? [];
-	const activeNotes = useMemo(() => allNotes.filter((n) => !n.archived), [allNotes]);
-	const archivedNotes = useMemo(() => allNotes.filter((n) => n.archived), [allNotes]);
+	const allNotes = memoryQuery.data ?? EMPTY_NOTES;
+	const { activeNotes, archivedNotes } = useMemo(() => {
+		const active: CrewMemoryNote[] = [];
+		const archived: CrewMemoryNote[] = [];
+		for (const note of allNotes) {
+			if (note.archived) archived.push(note);
+			else active.push(note);
+		}
+		return { activeNotes: active, archivedNotes: archived };
+	}, [allNotes]);
 
-	const allRecords = recordsQuery.data ?? [];
-	const decisions = useMemo(() => allRecords.filter((r) => r.kind === "decision"), [allRecords]);
-	const changes = useMemo(() => allRecords.filter((r) => r.kind === "change"), [allRecords]);
-	const features = useMemo(() => allRecords.filter((r) => r.kind === "feature"), [allRecords]);
-	const visibleRecords: CrewRecord[] = recordTab === "decision" ? decisions : recordTab === "change" ? changes : features;
+	const allRecords = recordsQuery.data ?? EMPTY_RECORDS;
+	const { decisions, changes, features } = useMemo(() => {
+		const grouped = { decision: [] as CrewRecord[], change: [] as CrewRecord[], feature: [] as CrewRecord[] };
+		for (const record of allRecords) {
+			if (record.kind === "decision" || record.kind === "change" || record.kind === "feature") {
+				grouped[record.kind].push(record);
+			}
+		}
+		return { decisions: grouped.decision, changes: grouped.change, features: grouped.feature };
+	}, [allRecords]);
+	const visibleRecords: CrewRecord[] =
+		recordTab === "decision" ? decisions : recordTab === "change" ? changes : features;
 
 	const handleAdd = async (event: FormEvent) => {
 		event.preventDefault();
@@ -86,48 +117,64 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 		setExportNotice(null);
 		try {
 			const files = await exportRecords.mutateAsync(undefined);
-			setExportNotice(
-				t("crew.manage.exportedFiles", {
-					count: files.length,
-					defaultValue: "Exported {{count}} files to docs/crew/.",
-				}),
-			);
+			setExportNotice(t("crew.manage.exportedFiles", { count: files.length }));
 		} catch (err) {
 			setError(apiErrorMessage(err));
 		}
 	};
 
-	const renderNoteRow = (note: CrewMemoryNote, idx: number) => {
+	const formatRecordStatus = (rec: CrewRecord): string => {
+		if (!rec.decidedBy) return rec.status;
+		if (inShell && rec.status === "decided") {
+			if (rec.decidedBy === "user") return t("crew.memory.decidedByYou");
+			if (rec.decidedBy === "crew") return t("crew.memory.decidedByCrew");
+		}
+		return t("crew.memory.decidedByOther", { status: rec.status, by: rec.decidedBy });
+	};
+
+	const renderNoteRow = (note: CrewMemoryNote) => {
 		const isEditing = editingId === note.id;
 		const sourceTag =
 			note.source === "pm"
 				? note.sourceRecordCode
 					? `PM · ${note.sourceRecordCode}`
 					: "PM"
-				: t("crew.manage.sourceYou", "You");
+				: t("crew.manage.sourceYou");
+
+		const noteMenuEntries = toMenuEntries(
+			buildCrewMemoryNoteMenuModel({
+				pinned: note.pinned,
+				archived: note.archived,
+				onTogglePin: () => void updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned }),
+				onEdit: () => {
+					setEditingId(note.id);
+					setEditText(note.text);
+				},
+				onToggleArchive: () => void updateMemory.mutateAsync({ noteId: note.id, archived: !note.archived }),
+				onDelete: () => void deleteMemory.mutateAsync(note.id),
+			}),
+			t,
+		);
+
 		return (
 			<div
 				key={note.id}
 				data-crew-memory-note={note.id}
 				data-pinned={note.pinned ? "true" : undefined}
-				className={cn(
-					"flex min-h-[48px] items-center gap-3 px-[14px] py-2",
-					idx > 0 && "border-t border-border",
-					note.archived && "opacity-65",
-				)}
+				className="bhq-crew-nt"
 			>
-				<button
+				<Button
 					type="button"
-					aria-label={note.pinned ? t("shell.unpin", "Unpin") : t("shell.pin", "Pin")}
+					variant="quiet"
+					size="icon-xs"
+					aria-label={note.pinned ? t("shell.unpin") : t("shell.pin")}
+					data-pinned={note.pinned ? "true" : undefined}
 					onClick={() => void updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned })}
-					className={cn(
-						"grid size-5 shrink-0 place-items-center rounded-sm hover:bg-accent",
-						note.pinned ? "text-[var(--shell-row-text)]" : "text-transparent hover:text-muted-foreground",
-					)}
+					className="bhq-crew-pin-btn"
 				>
-					<ShellIcons.Pin size={14} />
-				</button>
-				<span className="w-[34px] shrink-0 font-mono text-xs text-[var(--shell-faint)]">{note.code}</span>
+					<Pin className="size-icon-sm" aria-hidden="true" />
+				</Button>
+				<span className="bhq-crew-code">{note.code}</span>
 				{isEditing ? (
 					<form
 						className="flex min-w-0 flex-1 items-center gap-2"
@@ -136,61 +183,44 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 							void handleEditSave(note.id);
 						}}
 					>
-						<input
+						<Input
 							value={editText}
 							onChange={(e) => setEditText(e.target.value)}
 							maxLength={1000}
 							autoFocus
-							className="h-7 min-w-0 flex-1 rounded-sm bg-background px-2 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
+							className="h-7 min-w-0 flex-1"
 						/>
-						<button type="submit" className="shell-btn-accent flex h-7 items-center rounded-sm px-2.5 text-xs font-medium">
-							{t("common.save", "Save")}
-						</button>
-						<button type="button" onClick={() => setEditingId(null)} className="shell-btn-secondary flex h-7 items-center rounded-sm px-2.5 text-xs font-medium">
-							{t("common.cancel", "Cancel")}
-						</button>
+						<Button type="submit" variant="primary" size="xs">
+							{t("common.save")}
+						</Button>
+						<Button type="button" variant="secondary" size="xs" onClick={() => setEditingId(null)}>
+							{t("common.cancel")}
+						</Button>
 					</form>
 				) : (
-					<div className="min-w-0 flex-1 text-control font-[450] text-[var(--shell-row-text)]">{note.text}</div>
+					<div className="bhq-crew-note-text" data-archived={note.archived ? "true" : undefined}>
+						{note.text}
+					</div>
 				)}
-				<span className="inline-flex h-5 shrink-0 items-center rounded-sm bg-[var(--shell-surface-raised,var(--accent))] px-[7px] text-caption font-medium text-muted-foreground">
+				<span className="bhq-crew-chip" data-tone="muted">
 					{sourceTag}
 				</span>
-				<span className="shell-tabular w-[30px] shrink-0 text-right text-xs text-[var(--shell-faint)]">
-					{formatTimeTerse(note.updatedAt)}
-				</span>
+				<span className="bhq-crew-age">{formatTimeTerse(note.updatedAt)}</span>
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
-						<button
+						<Button
 							type="button"
-							aria-label={t("crew.manage.noteActions", { code: note.code, defaultValue: "Actions for {{code}}" })}
-							className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+							variant="quiet"
+							size="icon-xs"
+							aria-label={t("crew.manage.noteActions", { code: note.code })}
 						>
-							<ShellIcons.Ellipsis size={14} />
-						</button>
+							<Ellipsis className="size-icon-sm" aria-hidden="true" />
+						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuItem onSelect={() => void updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned })}>
-							{note.pinned ? t("shell.unpin", "Unpin") : t("shell.pin", "Pin")}
-						</DropdownMenuItem>
-						<DropdownMenuItem
-							onSelect={() => {
-								setEditingId(note.id);
-								setEditText(note.text);
-							}}
-						>
-							{t("crew.settings.edit", "Edit")}
-						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={() => void updateMemory.mutateAsync({ noteId: note.id, archived: !note.archived })}>
-							{note.archived ? t("crew.manage.unarchive", "Restore") : t("shell.archive", "Archive")}
-						</DropdownMenuItem>
-						<DropdownMenuSeparator />
-						<DropdownMenuItem
-							onSelect={() => void deleteMemory.mutateAsync(note.id)}
-							className="text-destructive focus:text-destructive"
-						>
-							{t("common.delete", "Delete")}
-						</DropdownMenuItem>
+						<ShellDropdownMenuScope>
+							<MenuEntries entries={noteMenuEntries} />
+						</ShellDropdownMenuScope>
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
@@ -199,138 +229,137 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 
 	return (
 		<div data-testid="crew-manage-memory">
-			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-control font-[450] text-muted-foreground">
-					{t(
-						"crew.manage.memoryHint",
-						"Notes the crew keeps between jobs. Pinned ones always reach every member; your rules come first.",
-					)}
+			<div className="bhq-crew-tb">
+				<span className="bhq-crew-hint">
+					{inShell ? t("crew.manage.memorySessionsHint") : t("crew.manage.memoryHint")}
 				</span>
-				<button
-					type="button"
-					onClick={() => setAdding(true)}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
-				>
-					<ShellIcons.Plus size={13} />
-					<span>{t("crew.manage.addNote", "Add note")}</span>
-				</button>
+				<Button type="button" variant="primary" size="sm" onClick={() => setAdding(true)}>
+					<Plus className="size-icon-sm" aria-hidden="true" />
+					<span>{t("crew.manage.addNote")}</span>
+				</Button>
 			</div>
 
 			{error ? (
-				<p role="alert" className="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+				<p role="alert" className="mb-3 text-xs text-destructive">
 					{error}
 				</p>
 			) : null}
 
 			{adding ? (
-				<form onSubmit={(e) => void handleAdd(e)} className="shell-card mb-3 flex items-center gap-2 rounded-lg p-3 shadow-[0_0_0_1px_var(--border)]">
-					<input
-						aria-label={t("crew.manage.addNotePlaceholder", "What should the crew remember?")}
-						value={newNoteText}
-						onChange={(e) => setNewNoteText(e.target.value)}
-						maxLength={1000}
-						autoFocus
-						placeholder={t("crew.manage.addNotePlaceholder", "What should the crew remember?")}
-						className="h-8 min-w-0 flex-1 rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none"
-					/>
-					<button type="button" onClick={() => setAdding(false)} className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium">
-						{t("common.cancel", "Cancel")}
-					</button>
-					<button type="submit" disabled={createMemory.isPending || !newNoteText.trim()} className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50">
-						{t("common.save", "Save")}
-					</button>
-				</form>
+				<BridgePanel className="bhq-crew-inline-form" faceClassName="bhq-crew-inline-form-face">
+					<form onSubmit={(e) => void handleAdd(e)} className="flex items-center gap-2">
+						<Input
+							aria-label={t("crew.manage.addNotePlaceholder")}
+							value={newNoteText}
+							onChange={(e) => setNewNoteText(e.target.value)}
+							maxLength={1000}
+							autoFocus
+							placeholder={t("crew.manage.addNotePlaceholder")}
+							className="min-w-0 flex-1"
+						/>
+						<Button type="button" variant="secondary" size="sm" onClick={() => setAdding(false)}>
+							{t("common.cancel")}
+						</Button>
+						<Button type="submit" variant="primary" size="sm" disabled={createMemory.isPending || !newNoteText.trim()}>
+							{t("common.save")}
+						</Button>
+					</form>
+				</BridgePanel>
 			) : null}
 
 			{activeNotes.length === 0 ? (
-				<p className="shell-card rounded-lg px-4 py-6 text-center text-control text-[var(--shell-faint)]">
-					{t("crew.manage.memoryEmpty", "No crew memory notes yet.")}
-				</p>
+				<BridgePanel faceClassName="bhq-crew-empty">
+					<p>{t("crew.manage.memoryEmpty")}</p>
+				</BridgePanel>
 			) : (
-				<div className="shell-card overflow-hidden rounded-lg">
-					{activeNotes.map((note, idx) => renderNoteRow(note, idx))}
-				</div>
+				<BridgePanel faceClassName="bhq-crew-list">
+					{activeNotes.map((note) => renderNoteRow(note))}
+				</BridgePanel>
 			)}
 
 			{archivedNotes.length > 0 ? (
-				<div className="mt-2">
-					<button
-						type="button"
+				<div>
+					<Pressable
+						aria-expanded={showArchived}
 						onClick={() => setShowArchived((v) => !v)}
-						className="px-0.5 text-xs text-[var(--shell-faint)] hover:text-muted-foreground"
+						className="bhq-crew-arch-toggle"
 					>
-						{t("crew.manage.archivedCount", { count: archivedNotes.length, defaultValue: "Archived {{count}}" })}
-					</button>
+						<Archive className="size-icon-sm text-passive" aria-hidden="true" />
+						<span>{t("crew.manage.archivedCount", { count: archivedNotes.length })}</span>
+						{showArchived ? (
+							<ChevronDown className="size-icon-xs text-passive" aria-hidden="true" />
+						) : (
+							<ChevronRight className="size-icon-xs text-passive" aria-hidden="true" />
+						)}
+					</Pressable>
 					{showArchived ? (
-						<div className="shell-card mt-2 overflow-hidden rounded-lg">
-							{archivedNotes.map((note, idx) => renderNoteRow(note, idx))}
-						</div>
+						<BridgePanel className="mt-2" faceClassName="bhq-crew-list">
+							{archivedNotes.map((note) => renderNoteRow(note))}
+						</BridgePanel>
 					) : null}
 				</div>
 			) : null}
 
-			<div className="mb-2.5 mt-[26px] flex flex-wrap items-center gap-2">
-				<h3 className="text-sm font-semibold text-foreground">
-					{t("crew.manage.pmRecordsTitle", "From the PM's records")}
-				</h3>
-				<div className="ml-1 inline-flex rounded-md bg-background p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
+			<div className="bhq-crew-rh2" data-testid="crew-pm-records-header">
+				<CrewFace member={PM_FACE_MEMBER} size="sm" />
+				<h3 className="bhq-crew-rh2-title">{t("crew.manage.pmRecordsTitle")}</h3>
+				<span
+					title={t("crew.manage.readOnlyRecords")}
+					aria-label={t("crew.manage.readOnlyRecords")}
+					className="inline-flex text-passive"
+				>
+					<Lock className="size-icon-xs" aria-hidden="true" />
+				</span>
+				<div role="tablist" aria-label={t("crew.manage.pmRecordsTitle")} className="bhq-crew-segg">
 					{(
 						[
-							["decision", t("crew.manage.recordsDecisions", "Decisions"), decisions.length],
-							["change", t("crew.manage.recordsChanges", "Changes"), changes.length],
-							["feature", t("crew.manage.recordsFeatures", "Features"), features.length],
+							["decision", t("crew.manage.recordsDecisions"), decisions.length],
+							["change", t("crew.manage.recordsChanges"), changes.length],
+							["feature", t("crew.manage.recordsFeatures"), features.length],
 						] as const
 					).map(([id, label, count]) => (
-						<button
+						<Pressable
 							key={id}
-							type="button"
+							role="tab"
+							aria-selected={recordTab === id}
 							onClick={() => setRecordTab(id)}
-							className={cn(
-								"inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs",
-								recordTab === id ? "bg-accent text-foreground" : "text-muted-foreground",
-							)}
+							className="bhq-crew-segg-btn"
 						>
 							<span>{label}</span>
-							<span className="shell-tabular text-[var(--shell-faint)]">{count}</span>
-						</button>
+							<span className="bhq-crew-segg-count">{count}</span>
+						</Pressable>
 					))}
 				</div>
-				<span className="flex-1" />
-				<button
-					type="button"
-					disabled={exportRecords.isPending}
-					onClick={() => void handleExport()}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent disabled:opacity-50"
-				>
-					<ShellIcons.FileDown size={13} />
-					<span>{t("crew.manage.exportToDocs", "Export to docs/")}</span>
-				</button>
+				<div className="bhq-crew-rh2-right">
+					<Button
+						type="button"
+						variant="secondary"
+						size="sm"
+						disabled={exportRecords.isPending}
+						onClick={() => void handleExport()}
+					>
+						<FileDown className="size-icon-sm" aria-hidden="true" />
+						<span>{t("crew.manage.exportToDocs")}</span>
+					</Button>
+				</div>
 			</div>
 
 			{exportNotice ? <p className="mb-2 text-xs text-muted-foreground">{exportNotice}</p> : null}
 
 			{visibleRecords.length === 0 ? (
-				<p className="shell-card rounded-lg px-4 py-4 text-center text-control text-[var(--shell-faint)]">
-					{t("crew.manage.recordsEmpty", "No records in this category yet.")}
-				</p>
+				<BridgePanel faceClassName="bhq-crew-empty" data-testid="crew-pm-records">
+					<p>{t("crew.manage.recordsEmpty")}</p>
+				</BridgePanel>
 			) : (
-				<div className="shell-card overflow-hidden rounded-lg">
-					{visibleRecords.map((rec, idx) => (
-						<div
-							key={rec.id}
-							className={cn(
-								"flex min-h-[40px] items-center gap-3 px-[14px] py-2",
-								idx > 0 && "border-t border-border",
-							)}
-						>
-							<span className="w-[34px] shrink-0 font-mono text-xs text-[var(--shell-faint)]">{rec.code}</span>
-							<span className="min-w-0 flex-1 truncate text-control font-[450] text-[var(--shell-row-text)]">{rec.title}</span>
-							<span className="shrink-0 text-xs text-[var(--shell-faint)]">
-								{rec.decidedBy ? `${rec.status} · by ${rec.decidedBy}` : rec.status}
-							</span>
+				<BridgePanel faceClassName="bhq-crew-list" data-testid="crew-pm-records">
+					{visibleRecords.map((rec) => (
+						<div key={rec.id} data-crew-record={rec.id} className="bhq-crew-rr2">
+							<span className="bhq-crew-code">{rec.code}</span>
+							<span className="bhq-crew-rr2-title">{rec.title}</span>
+							<span className="bhq-crew-rr2-status">{formatRecordStatus(rec)}</span>
 						</div>
 					))}
-				</div>
+				</BridgePanel>
 			)}
 		</div>
 	);

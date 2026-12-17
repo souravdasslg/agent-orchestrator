@@ -4,7 +4,7 @@
 		"role": "captain",
 		"name": "Captain",
 		"look": "violet.conductor",
-		"description": "Plans every job and asks for your yes",
+		"description": "Plans every session and asks for your yes",
 		"instructions": "Read the request and the roster. Post a short plan and wait for the user's yes. Then hand each part to one member, keep the task list true, and open one PR from the job branch when the work is done.",
 		"callWhen": [],
 		"access": "reads"

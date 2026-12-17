@@ -1425,6 +1425,76 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
+	test("lands on Crew and Project Settings tabs via project menu, cross-tab links, and Esc", async ({ page }) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+		});
+		await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", expandProject: true, workers: [] });
+		await page.route("**/api/v1/projects/ao-demo", (route) =>
+			route.fulfill({
+				json: {
+					status: "ok",
+					project: {
+						id: "ao-demo",
+						name: "ao-demo",
+						path: "/repos/ao-demo",
+						kind: "single_repo",
+						defaultBranch: "main",
+						config: { worker: { agent: "claude-code" }, orchestrator: { agent: "claude-code" } },
+					},
+				},
+			}),
+		);
+		await page.route("**/api/v1/agents/readiness*", (route) =>
+			route.fulfill({
+				json: {
+					status: "ok",
+					agents: [
+						{
+							id: "claude-code",
+							name: "Claude Code",
+							installation: { state: "installed" },
+							authentication: { state: "authorized" },
+						},
+					],
+				},
+			}),
+		);
+
+		// Project menu Crew -> Crew tab (not a crew session).
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
+		await page.getByTestId("project-header-menu-trigger").click();
+		await page.getByRole("menuitem", { name: "Crew" }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\/manage$/);
+		await expect(page.getByTestId("crew-manage-page")).toBeVisible();
+
+		// Crew > Rules -> Open Settings > Agents -> Project Settings tab on Agents.
+		await page.getByTestId("crew-manage-tab-rules").click();
+		await page.getByTestId("crew-rules-open-settings-agents").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/settings$/);
+		await expect(page.getByTestId("shell-project-settings")).toBeVisible();
+		await expect(page.getByTestId("project-settings-section-agents")).toHaveAttribute("aria-selected", "true");
+
+		// Project Settings > Agents -> Crew rules link -> Crew tab on Rules.
+		await page.getByTestId("project-settings-crew-rules-link").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\/manage$/);
+		await expect(page.getByTestId("crew-manage-tab-rules")).toHaveAttribute("aria-selected", "true");
+
+		// Project menu Project settings -> Settings tab, then Esc returns to previous page.
+		await page.goto("/#/projects/ao-demo");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
+		await page.getByTestId("project-header-menu-trigger").click();
+		await page.getByRole("menuitem", { name: "Project settings" }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/settings$/);
+		await expect(page.getByTestId("shell-project-settings")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
+	});
+
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, {

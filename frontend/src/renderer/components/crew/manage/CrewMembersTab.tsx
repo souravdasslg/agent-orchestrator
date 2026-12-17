@@ -1,14 +1,35 @@
-// Fork addition (Crew). Members tab of the Crew page: shared member list,
-// right-side edit drawer, and .claude/agents import modal.
+// Fork addition (Crew). Members tab of the Crew page: Bridge roster table,
+// member edit dialog, remove confirmation, and agent import modal.
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Download, Ellipsis, Eye, Pencil, Plus, Trash2 } from "@/components/app-icons";
 import { useCrewAgentFiles, useImportCrewMember, useSaveCrewMembers } from "../../../hooks/useCrew";
 import { apiErrorMessage } from "../../../lib/api-client";
 import { BOT_CHARACTERS, botLookToken, nextBotColor, parseBotLook } from "../../../lib/bot-palette";
+import { shellEnabled } from "../../../lib/shell/shell-flag";
 import { cn } from "../../../lib/utils";
 import type { CrewAccess, CrewMember } from "../../../types/crew";
-import { ShellIcons } from "../../shell/shell-icons";
+import { ConfirmDialog } from "../../ConfirmDialog";
+import { BridgePanel } from "../../fork/BridgePanel";
+import { MenuEntries, type MenuEntry } from "../../menu-model";
+import { ShellDropdownMenuScope } from "../../shell/menus";
+import { Button } from "../../ui/button";
+import { Checkbox } from "../../ui/checkbox";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+	settingsDialogBodyClass,
+	settingsDialogContentClass,
+	settingsDialogFooterClass,
+	settingsDialogHeaderClass,
+} from "../../ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
+import { Input } from "../../ui/input";
+import { Pressable } from "../../ui/pressable";
+import { Textarea } from "../../ui/textarea";
 import { CrewFace } from "../CrewFace";
 
 const LOOK_PRESETS = [
@@ -19,6 +40,8 @@ const LOOK_PRESETS = [
 	"green.tuner",
 	"gold.pianist",
 ] as const;
+
+const LEGACY_CAPTAIN_DESCRIPTION = "Plans every job and asks for your yes";
 
 function makeNewMember(crew: readonly CrewMember[], fallbackName: string): CrewMember {
 	const color = nextBotColor(crew.map((m) => parseBotLook(m.look).color));
@@ -37,9 +60,11 @@ function makeNewMember(crew: readonly CrewMember[], fallbackName: string): CrewM
 
 export function CrewMembersTab({ projectId, members }: { projectId: string; members: readonly CrewMember[] }) {
 	const { t } = useTranslation();
+	const inShell = shellEnabled();
 	const save = useSaveCrewMembers(projectId);
 	const importMember = useImportCrewMember(projectId);
 	const [editing, setEditing] = useState<CrewMember | null>(null);
+	const [removing, setRemoving] = useState<CrewMember | null>(null);
 	const [importOpen, setImportOpen] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -48,165 +73,260 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 		try {
 			await save.mutateAsync(next);
 			setEditing(null);
+			setRemoving(null);
 		} catch (err) {
 			setError(apiErrorMessage(err));
 		}
 	};
 
-	const removeMember = (memberId: string) => {
-		void persist(members.filter((m) => m.id !== memberId));
+	const describeMember = (member: CrewMember): string => {
+		if (inShell && member.role === "captain" && member.description.trim() === LEGACY_CAPTAIN_DESCRIPTION) {
+			return t("crew.start.captainDescription");
+		}
+		return member.description;
 	};
 
 	return (
 		<div data-testid="crew-manage-members">
-			<div className="mb-2.5 mt-[18px] flex items-center gap-2">
-				<span className="flex-1 text-control font-[450] text-muted-foreground">
-					{t("crew.manage.membersHint", "Each member's instructions apply on this project only.")}
-				</span>
-				<button
+			<div className="bhq-crew-tb">
+				<span className="bhq-crew-hint">{t("crew.manage.membersHint")}</span>
+				<Button type="button" variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
+					<Download className="size-icon-sm" aria-hidden="true" />
+					<span>{inShell ? t("crew.manage.importAgents") : t("crew.settings.import")}</span>
+				</Button>
+				<Button
 					type="button"
-					onClick={() => setImportOpen(true)}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
+					variant="primary"
+					size="sm"
+					onClick={() => setEditing(makeNewMember(members, t("crew.settings.newName")))}
 				>
-					<ShellIcons.Download size={13} />
-					<span>{t("crew.settings.import", "Import")}</span>
-				</button>
-				<button
-					type="button"
-					onClick={() => setEditing(makeNewMember(members, t("crew.settings.newName", "New member")))}
-					className="inline-flex h-[28px] items-center gap-1.5 rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
-				>
-					<ShellIcons.Plus size={13} />
-					<span>{t("crew.settings.add", "Add member")}</span>
-				</button>
+					<Plus className="size-icon-sm" aria-hidden="true" />
+					<span>{t("crew.settings.add")}</span>
+				</Button>
 			</div>
 
 			{error ? (
-				<p role="alert" className="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+				<p role="alert" className="mb-3 text-xs text-destructive">
 					{error}
 				</p>
 			) : null}
 
-			<div className="shell-card overflow-hidden rounded-lg">
-				{members.map((member, idx) => {
-					const calledFor =
-						member.role === "captain"
-							? t("crew.settings.everyJob", "Every job")
-							: member.callWhen.length > 0
-								? member.callWhen.join(", ")
-								: t("crew.settings.whenAsked", "When asked");
-					return (
-						<div
-							key={member.id}
-							data-crew-member={member.id}
-							className={cn(
-								"group/member flex min-h-[56px] items-center gap-3 px-[14px] py-[9px] hover:bg-[var(--color-interactive-hover)]",
-								idx > 0 && "border-t border-border",
-							)}
-						>
-							<CrewFace member={member} size="md" />
-							<div className="min-w-0 flex-1">
-								<div className="truncate text-sm font-medium text-foreground">{member.name}</div>
-								<div className="mt-1 truncate text-xs font-[450] text-muted-foreground">
-									<span>{member.description || ""}</span>
-									<span className="text-[var(--shell-faint)]">
-										{member.description ? " · " : ""}
-										{`${t("crew.settings.calledFor", "Called for")} ${calledFor}`}
+			<BridgePanel>
+				{inShell ? (
+					<div className="bhq-crew-colh" aria-hidden="true">
+						<span className="bhq-crew-colh-desc">{t("crew.manage.whatIDo")}</span>
+						<span className="bhq-crew-colh-call">{t("crew.manage.calledInBy")}</span>
+						<span className="bhq-crew-colh-access">{t("crew.manage.access")}</span>
+						<span className="bhq-crew-colh-act" />
+					</div>
+				) : null}
+				<div className="bhq-crew-list">
+					{members.map((member) => {
+						const description = describeMember(member);
+						const triggers =
+							member.role === "captain"
+								? [inShell ? t("crew.manage.everySession") : t("crew.settings.everyJob")]
+								: member.callWhen.length > 0
+									? member.callWhen
+									: [t("crew.settings.whenAsked")];
+						const accessLabel =
+							member.access === "writes" ? t("crew.manage.writes") : t("crew.manage.reads");
+						const menuEntries: MenuEntry[] = [
+							{
+								kind: "item",
+								id: "member-edit",
+								label: t("crew.settings.edit"),
+								icon: <Pencil className="size-icon-sm" aria-hidden="true" />,
+								onSelect: () => setEditing(member),
+							},
+							...(member.role !== "captain"
+								? [
+										{ kind: "separator" as const, id: "member-remove-sep" },
+										{
+											kind: "item" as const,
+											id: "member-remove",
+											label: t("common.remove"),
+											icon: <Trash2 className="size-icon-sm" aria-hidden="true" />,
+											destructive: true,
+											onSelect: () => setRemoving(member),
+										},
+									]
+								: []),
+						];
+
+						return (
+							<div key={member.id} data-crew-member={member.id} className="bhq-crew-mm">
+								<CrewFace member={member} size="md" />
+								<div className="bhq-crew-tx">
+									<div className="bhq-crew-nm">{member.name}</div>
+									<div className="bhq-crew-sub">
+										<span>{description}</span>
+										{!inShell ? (
+											<span className="text-passive">
+												{description ? " · " : ""}
+												{`${t("crew.settings.calledFor")} ${triggers.join(", ")}`}
+											</span>
+										) : null}
+									</div>
+								</div>
+
+								{inShell ? (
+									<div className="bhq-crew-cf">
+										{triggers.map((trigger) => (
+											<span key={trigger} className="bhq-crew-chip">
+												{trigger}
+											</span>
+										))}
+									</div>
+								) : null}
+
+								<div className="bhq-crew-ac">
+									<span
+										className="bhq-crew-chip"
+										data-tone={member.access === "writes" ? "accent" : "muted"}
+									>
+										{accessLabel}
 									</span>
 								</div>
-							</div>
-							<span className="w-[52px] shrink-0 text-right text-xs text-muted-foreground group-hover/member:hidden group-focus-within/member:hidden">
-								{member.access === "writes"
-									? t("crew.manage.writes", "Writes")
-									: t("crew.manage.reads", "Reads")}
-							</span>
-							<div className="hidden shrink-0 items-center gap-1 group-hover/member:flex group-focus-within/member:flex">
-								<button
-									type="button"
-									onClick={() => setEditing(member)}
-									className="inline-flex h-[28px] items-center rounded-md px-[11px] text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent"
-								>
-									{t("crew.settings.edit", "Edit")}
-								</button>
-								{member.role !== "captain" ? (
-									<button
-										type="button"
-										aria-label={t("crew.manage.removeMember", { name: member.name, defaultValue: "Remove {{name}}" })}
-										onClick={() => removeMember(member.id)}
-										className="grid size-7 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-destructive"
-									>
-										<ShellIcons.Trash2 size={14} />
-									</button>
-								) : null}
-							</div>
-						</div>
-					);
-				})}
-			</div>
 
-			{editing ? (
-				<CrewMemberDrawer
-					member={editing}
-					saving={save.isPending}
-					onCancel={() => setEditing(null)}
-					onSave={(updated) => {
-						const isNew = editing.id === "";
-						const next = isNew
-							? [...members, updated]
-							: members.map((m) => (m.id === updated.id ? updated : m));
-						void persist(next);
-					}}
-				/>
-			) : null}
+								<div className="bhq-crew-act">
+									<div className="bhq-crew-row-quick">
+										<Button
+											type="button"
+											variant="secondary"
+											size="sm"
+											onClick={() => setEditing(member)}
+										>
+											{t("crew.settings.edit")}
+										</Button>
+										{member.role !== "captain" ? (
+											<Button
+												type="button"
+												variant="destructive-ghost"
+												size="icon-xs"
+												aria-label={t("crew.manage.removeMember", { name: member.name })}
+												onClick={() => setRemoving(member)}
+											>
+												<Trash2 className="size-icon-sm" aria-hidden="true" />
+											</Button>
+										) : null}
+									</div>
+									<DropdownMenu>
+										<DropdownMenuTrigger asChild>
+											<Button
+												type="button"
+												variant="quiet"
+												size="icon-xs"
+												aria-label={t("crew.manage.memberActions", { name: member.name })}
+											>
+												<Ellipsis className="size-icon-sm" aria-hidden="true" />
+											</Button>
+										</DropdownMenuTrigger>
+										<DropdownMenuContent align="end">
+											<ShellDropdownMenuScope>
+												<MenuEntries entries={menuEntries} />
+											</ShellDropdownMenuScope>
+										</DropdownMenuContent>
+									</DropdownMenu>
+								</div>
+							</div>
+						);
+					})}
+				</div>
+			</BridgePanel>
 
-			{importOpen ? (
-				<CrewImportModal
-					projectId={projectId}
-					members={members}
-					importing={importMember.isPending}
-					onClose={() => setImportOpen(false)}
-					onImport={async (paths) => {
-						setError(null);
-						try {
-							const usedColors = members.map((m) => parseBotLook(m.look).color);
-							for (let i = 0; i < paths.length; i++) {
-								const color = nextBotColor(usedColors);
-								usedColors.push(color);
-								const look = botLookToken(color, BOT_CHARACTERS[(members.length + i) % BOT_CHARACTERS.length]);
-								await importMember.mutateAsync({ path: paths[i], look });
-							}
-							setImportOpen(false);
-						} catch (err) {
-							setError(apiErrorMessage(err));
+			<CrewMemberDialog
+				member={editing}
+				saving={save.isPending}
+				onCancel={() => setEditing(null)}
+				onSave={(updated) => {
+					if (!editing) return;
+					const isNew = editing.id === "";
+					const next = isNew
+						? [...members, updated]
+						: members.map((m) => (m.id === updated.id ? updated : m));
+					void persist(next);
+				}}
+			/>
+
+			<CrewImportModal
+				open={importOpen}
+				projectId={projectId}
+				members={members}
+				importing={importMember.isPending}
+				onOpenChange={setImportOpen}
+				onImport={async (paths) => {
+					setError(null);
+					try {
+						const usedColors = members.map((m) => parseBotLook(m.look).color);
+						for (let i = 0; i < paths.length; i++) {
+							const color = nextBotColor(usedColors);
+							usedColors.push(color);
+							const look = botLookToken(
+								color,
+								BOT_CHARACTERS[(members.length + i) % BOT_CHARACTERS.length],
+							);
+							await importMember.mutateAsync({ path: paths[i], look });
 						}
-					}}
-				/>
-			) : null}
+						setImportOpen(false);
+					} catch (err) {
+						setError(apiErrorMessage(err));
+					}
+				}}
+			/>
+
+			<ConfirmDialog
+				open={removing !== null}
+				onOpenChange={(open) => {
+					if (!open) setRemoving(null);
+				}}
+				title={removing ? t("crew.manage.removeMemberConfirmTitle", { name: removing.name }) : ""}
+				description={removing ? t("crew.manage.removeMemberConfirmBody", { name: removing.name }) : ""}
+				confirmLabel={t("common.remove")}
+				destructive
+				busy={save.isPending}
+				onConfirm={() => {
+					if (!removing) return;
+					void persist(members.filter((m) => m.id !== removing.id));
+				}}
+			/>
 		</div>
 	);
 }
 
-function CrewMemberDrawer({
+function CrewMemberDialog({
 	member,
 	saving,
 	onCancel,
 	onSave,
 }: {
-	member: CrewMember;
+	member: CrewMember | null;
 	saving: boolean;
 	onCancel: () => void;
 	onSave: (member: CrewMember) => void;
 }) {
 	const { t } = useTranslation();
-	const [look, setLook] = useState(member.look);
-	const [name, setName] = useState(member.name);
-	const [description, setDescription] = useState(member.description);
-	const [hintsText, setHintsText] = useState(member.callWhen.join(", "));
-	const [access, setAccess] = useState<CrewAccess>(member.access);
-	const [instructions, setInstructions] = useState(member.instructions);
+	const inShell = shellEnabled();
+	const [look, setLook] = useState(member?.look ?? LOOK_PRESETS[0]);
+	const [name, setName] = useState(member?.name ?? "");
+	const [description, setDescription] = useState(member?.description ?? "");
+	const [hintsText, setHintsText] = useState(member ? member.callWhen.join(", ") : "");
+	const [access, setAccess] = useState<CrewAccess>(member?.access ?? "writes");
+	const [instructions, setInstructions] = useState(member?.instructions ?? "");
+
+	useEffect(() => {
+		if (!member) return;
+		setLook(member.look);
+		setName(member.name);
+		setDescription(member.description);
+		setHintsText(member.callWhen.join(", "));
+		setAccess(member.access);
+		setInstructions(member.instructions);
+	}, [member]);
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
+		if (!member) return;
 		const callWhen = hintsText
 			.split(",")
 			.map((s) => s.trim())
@@ -223,172 +343,166 @@ function CrewMemberDrawer({
 	};
 
 	return (
-		<div role="dialog" aria-modal="true" className="fixed inset-0 z-modal flex justify-end bg-black/35" data-testid="crew-member-drawer">
-			<form
-				onSubmit={submit}
-				className="flex h-full w-[420px] max-w-full flex-col overflow-y-auto border-l border-border bg-[var(--shell-surface-raised,var(--popover))] px-5 py-[18px] shadow-2xl"
+		<Dialog open={member !== null} onOpenChange={(next) => { if (!next && !saving) onCancel(); }}>
+			<DialogContent
+				showCloseButton={false}
+				data-testid="crew-member-drawer"
+				className={cn(settingsDialogContentClass, "w-[min(480px,calc(100vw-32px))]")}
 			>
-				<div className="flex items-center gap-2.5">
-					<CrewFace member={{ ...member, look }} size="md" />
-					<h2 className="flex-1 truncate text-subtitle font-semibold text-foreground">
-						{name.trim() || t("crew.settings.newName", "New member")}
-					</h2>
-					<button
-						type="button"
-						aria-label={t("common.close", "Close")}
-						onClick={onCancel}
-						className="grid size-7 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-					>
-						<ShellIcons.X size={16} />
-					</button>
-				</div>
-
-				<div className="mt-4">
-					<label className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.look", "Look")}</label>
-					<div className="flex gap-2">
-						{LOOK_PRESETS.map((preset) => (
-							<button
-								key={preset}
-								type="button"
-								aria-label={preset}
-								aria-pressed={look === preset}
-								onClick={() => setLook(preset)}
-								className={cn(
-									"grid size-[34px] place-items-center rounded-lg",
-									look === preset && "ring-2 ring-foreground",
-								)}
-							>
-								<CrewFace member={{ ...member, look: preset }} size="md" />
-							</button>
-						))}
-					</div>
-				</div>
-
-				<div className="mt-4">
-					<label htmlFor="crew-drawer-name" className="mb-1.5 block text-xs text-muted-foreground">
-						{t("crew.manage.name", "Name")}
-					</label>
-					<input
-						id="crew-drawer-name"
-						value={name}
-						onChange={(e) => setName(e.target.value)}
-						maxLength={40}
-						required
-						className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
-					/>
-				</div>
-
-				<div className="mt-4">
-					<label htmlFor="crew-drawer-desc" className="mb-1.5 block text-xs text-muted-foreground">
-						{t("crew.manage.whatIDo", "What I do")}
-					</label>
-					<input
-						id="crew-drawer-desc"
-						value={description}
-						onChange={(e) => setDescription(e.target.value)}
-						maxLength={200}
-						className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
-					/>
-				</div>
-
-				{member.role !== "captain" ? (
-					<>
-						<div className="mt-4">
-							<label htmlFor="crew-drawer-hints" className="mb-1.5 block text-xs text-muted-foreground">
-								{t("crew.settings.calledFor", "Called for")}
-							</label>
-							<input
-								id="crew-drawer-hints"
-								value={hintsText}
-								onChange={(e) => setHintsText(e.target.value)}
-								placeholder={t("crew.settings.callWhenPlaceholder", "figma.com, design, screen")}
-								className="h-8 w-full rounded-md bg-background px-2.5 text-control text-foreground shadow-[inset_0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
-							/>
-						</div>
-
-						<div className="mt-4">
-							<span className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.access", "Access")}</span>
-							<div className="inline-flex rounded-md bg-background p-0.5 shadow-[inset_0_0_0_1px_var(--border)]">
-								<button
-									type="button"
-									onClick={() => setAccess("writes")}
-									className={cn(
-										"inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs",
-										access === "writes" ? "bg-accent text-foreground" : "text-muted-foreground",
-									)}
-								>
-									<ShellIcons.Pencil size={12} />
-									<span>{t("crew.manage.writes", "Writes")}</span>
-								</button>
-								<button
-									type="button"
-									onClick={() => setAccess("reads")}
-									className={cn(
-										"inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-xs",
-										access === "reads" ? "bg-accent text-foreground" : "text-muted-foreground",
-									)}
-								>
-									<ShellIcons.Eye size={12} />
-									<span>{t("crew.manage.reads", "Reads")}</span>
-								</button>
+				{member ? (
+					<form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+						<div data-slot="dialog-header" className={settingsDialogHeaderClass}>
+							<div className="flex items-center gap-2.5">
+								<CrewFace member={{ ...member, look }} size="md" />
+								<div className="min-w-0 flex-1">
+									<DialogTitle className="truncate text-subtitle font-semibold text-foreground">
+										{name.trim() || t("crew.settings.newName")}
+									</DialogTitle>
+									<DialogDescription className="text-xs text-muted-foreground">
+										{t("crew.manage.memberDialogDescription")}
+									</DialogDescription>
+								</div>
 							</div>
 						</div>
-					</>
+
+						<div data-slot="dialog-body" className={settingsDialogBodyClass}>
+							<div>
+								<span className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.look")}</span>
+								<div className="flex gap-2">
+									{LOOK_PRESETS.map((preset) => (
+										<Pressable
+											key={preset}
+											aria-label={preset}
+											aria-pressed={look === preset}
+											onClick={() => setLook(preset)}
+											className="bhq-crew-look-tile"
+										>
+											<CrewFace member={{ ...member, look: preset }} size="md" />
+										</Pressable>
+									))}
+								</div>
+							</div>
+
+							<div>
+								<label htmlFor="crew-drawer-name" className="mb-1.5 block text-xs text-muted-foreground">
+									{t("crew.manage.name")}
+								</label>
+								<Input
+									id="crew-drawer-name"
+									value={name}
+									onChange={(e) => setName(e.target.value)}
+									maxLength={40}
+									required
+								/>
+							</div>
+
+							<div>
+								<label htmlFor="crew-drawer-desc" className="mb-1.5 block text-xs text-muted-foreground">
+									{t("crew.manage.whatIDo")}
+								</label>
+								<Input
+									id="crew-drawer-desc"
+									value={description}
+									onChange={(e) => setDescription(e.target.value)}
+									maxLength={200}
+								/>
+							</div>
+
+							{member.role !== "captain" ? (
+								<>
+									<div>
+										<label htmlFor="crew-drawer-hints" className="mb-1.5 block text-xs text-muted-foreground">
+											{inShell ? t("crew.manage.calledInBy") : t("crew.settings.calledFor")}
+										</label>
+										<Input
+											id="crew-drawer-hints"
+											value={hintsText}
+											onChange={(e) => setHintsText(e.target.value)}
+											placeholder={t("crew.settings.callWhenPlaceholder")}
+										/>
+									</div>
+
+									<div>
+										<span className="mb-1.5 block text-xs text-muted-foreground">
+											{t("crew.manage.access")}
+										</span>
+										<div className="bhq-crew-segg">
+											<Pressable
+												aria-pressed={access === "writes"}
+												onClick={() => setAccess("writes")}
+												className="bhq-crew-segg-btn"
+											>
+												<Pencil className="size-icon-xs" aria-hidden="true" />
+												<span>{t("crew.manage.writes")}</span>
+											</Pressable>
+											<Pressable
+												aria-pressed={access === "reads"}
+												onClick={() => setAccess("reads")}
+												className="bhq-crew-segg-btn"
+											>
+												<Eye className="size-icon-xs" aria-hidden="true" />
+												<span>{t("crew.manage.reads")}</span>
+											</Pressable>
+										</div>
+									</div>
+								</>
+							) : null}
+
+							<div>
+								<label htmlFor="crew-drawer-instructions" className="mb-1.5 block text-xs text-muted-foreground">
+									{t("crew.manage.memberInstructions")}
+								</label>
+								<Textarea
+									id="crew-drawer-instructions"
+									value={instructions}
+									onChange={(e) => setInstructions(e.target.value)}
+									rows={6}
+									maxLength={20000}
+									className="min-h-36"
+								/>
+							</div>
+						</div>
+
+						<div data-slot="dialog-footer" className={settingsDialogFooterClass}>
+							<Button type="button" variant="secondary" disabled={saving} onClick={onCancel}>
+								{t("common.cancel")}
+							</Button>
+							<Button type="submit" variant="primary" disabled={saving || !name.trim()}>
+								{t("common.save")}
+							</Button>
+						</div>
+					</form>
 				) : null}
-
-				<div className="mt-4 flex-1">
-					<label htmlFor="crew-drawer-instructions" className="mb-1.5 block text-xs text-muted-foreground">
-						{t("crew.manage.memberInstructions", "Instructions on this project")}
-					</label>
-					<textarea
-						id="crew-drawer-instructions"
-						value={instructions}
-						onChange={(e) => setInstructions(e.target.value)}
-						rows={7}
-						maxLength={20000}
-						className="shell-card min-h-[150px] w-full resize-y rounded-lg p-3 text-control leading-relaxed text-[var(--shell-row-text)] shadow-[0_0_0_1px_var(--border)] outline-none focus:ring-1 focus:ring-foreground"
-					/>
-				</div>
-
-				<div className="mt-5 flex justify-end gap-2">
-					<button
-						type="button"
-						onClick={onCancel}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium"
-					>
-						{t("common.cancel", "Cancel")}
-					</button>
-					<button
-						type="submit"
-						disabled={saving || !name.trim()}
-						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
-					>
-						{t("common.save", "Save")}
-					</button>
-				</div>
-			</form>
-		</div>
+			</DialogContent>
+		</Dialog>
 	);
 }
 
 function CrewImportModal({
+	open,
 	projectId,
 	members,
 	importing,
-	onClose,
+	onOpenChange,
 	onImport,
 }: {
+	open: boolean;
 	projectId: string;
 	members: readonly CrewMember[];
 	importing: boolean;
-	onClose: () => void;
+	onOpenChange: (open: boolean) => void;
 	onImport: (paths: string[]) => Promise<void>;
 }) {
 	const { t } = useTranslation();
-	const filesQuery = useCrewAgentFiles(projectId, true);
+	const inShell = shellEnabled();
+	const filesQuery = useCrewAgentFiles(projectId, open);
 	const files = filesQuery.data ?? [];
 	const alreadyImported = new Set(members.map((m) => m.importedFrom).filter(Boolean));
 	const [selected, setSelected] = useState<Set<string>>(new Set());
+
+	useEffect(() => {
+		if (!open) setSelected(new Set());
+	}, [open]);
 
 	const toggle = (path: string) => {
 		setSelected((prev) => {
@@ -400,69 +514,72 @@ function CrewImportModal({
 	};
 
 	return (
-		<div role="dialog" aria-modal="true" className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-import-modal">
-			<div className="w-[520px] max-w-[92vw] rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
-				<h2 className="text-subtitle font-semibold text-foreground">
-					{t("crew.manage.importTitle", "Import from .claude/agents")}
-				</h2>
-				<p className="mt-1.5 text-control leading-snug text-muted-foreground">
-					{t("crew.manage.importLead", "Agent files found in this repo. Each becomes a crew member with its own instructions.")}
-				</p>
-
-				<div className="mt-3 flex max-h-64 flex-col gap-1.5 overflow-y-auto">
-					{files.length === 0 ? (
-						<p className="py-4 text-control text-[var(--shell-faint)]">
-							{t("crew.settings.importNone", "No agent files found in .claude/agents.")}
-						</p>
-					) : (
-						files.map((file) => {
-							const checked = selected.has(file.path);
-							const disabled = alreadyImported.has(file.path);
-							return (
-								<label
-									key={file.path}
-									className={cn(
-										"flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-[var(--color-interactive-hover)]",
-										disabled && " opacity-50",
-									)}
-								>
-									<input
-										type="checkbox"
-										checked={checked}
-										disabled={disabled}
-										onChange={() => toggle(file.path)}
-										className="size-4 accent-[var(--shell-action-accent)]"
-									/>
-									<span className="min-w-0 flex-1">
-										<span className="block truncate text-control text-[var(--shell-row-text)]">{file.name}</span>
-										{file.description ? (
-											<span className="block truncate text-xs text-[var(--shell-faint)]">{file.description}</span>
-										) : null}
-									</span>
-								</label>
-							);
-						})
-					)}
+		<Dialog open={open} onOpenChange={(next) => { if (!importing) onOpenChange(next); }}>
+			<DialogContent
+				showCloseButton={false}
+				data-testid="crew-import-modal"
+				className={cn(settingsDialogContentClass, "w-[min(520px,calc(100vw-32px))]")}
+			>
+				<div data-slot="dialog-header" className={settingsDialogHeaderClass}>
+					<DialogTitle className="text-subtitle font-semibold text-foreground">
+						{inShell ? t("crew.manage.importAgents") : t("crew.manage.importTitle")}
+					</DialogTitle>
+					<DialogDescription className="text-control leading-snug text-muted-foreground">
+						{t("crew.manage.importLead")}
+					</DialogDescription>
 				</div>
 
-				<div className="mt-5 flex justify-end gap-2">
-					<button
+				<div data-slot="dialog-body" className={settingsDialogBodyClass}>
+					<div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+						{files.length === 0 ? (
+							<p className="py-4 text-control text-passive">{t("crew.settings.importNone")}</p>
+						) : (
+							files.map((file) => {
+								const checked = selected.has(file.path);
+								const disabled = alreadyImported.has(file.path);
+								const checkboxId = `crew-import-${file.path}`;
+								return (
+									<label
+										key={file.path}
+										htmlFor={checkboxId}
+										className={cn(
+											"flex items-center gap-2.5 rounded-sm px-2 py-1.5 hover:bg-interactive-hover",
+											disabled && "opacity-50",
+										)}
+									>
+										<Checkbox
+											id={checkboxId}
+											checked={checked}
+											disabled={disabled}
+											onCheckedChange={() => toggle(file.path)}
+										/>
+										<span className="min-w-0 flex-1">
+											<span className="block truncate text-control text-foreground">{file.name}</span>
+											{file.description ? (
+												<span className="block truncate text-xs text-passive">{file.description}</span>
+											) : null}
+										</span>
+									</label>
+								);
+							})
+						)}
+					</div>
+				</div>
+
+				<div data-slot="dialog-footer" className={settingsDialogFooterClass}>
+					<Button type="button" variant="secondary" disabled={importing} onClick={() => onOpenChange(false)}>
+						{t("common.cancel")}
+					</Button>
+					<Button
 						type="button"
-						onClick={onClose}
-						className="shell-btn-secondary flex h-[28px] items-center rounded-md px-3 text-control font-medium"
-					>
-						{t("common.cancel", "Cancel")}
-					</button>
-					<button
-						type="button"
+						variant="primary"
 						disabled={importing || selected.size === 0}
 						onClick={() => void onImport([...selected])}
-						className="shell-btn-accent flex h-[28px] items-center rounded-md px-3 text-control font-medium disabled:opacity-50"
 					>
-						{t("crew.manage.importCount", { count: selected.size, defaultValue: "Import {{count}}" })}
-					</button>
+						{t("crew.manage.importCount", { count: selected.size })}
+					</Button>
 				</div>
-			</div>
-		</div>
+			</DialogContent>
+		</Dialog>
 	);
 }

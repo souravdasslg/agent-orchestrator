@@ -358,6 +358,54 @@ export function buildCrewSessionMenuModel(options: CrewSessionMenuModelOptions):
 	return items;
 }
 
+export interface CrewMemoryNoteMenuModelOptions {
+	pinned: boolean;
+	archived: boolean;
+	onTogglePin?: () => void;
+	onEdit?: () => void;
+	onToggleArchive?: () => void;
+	onDelete?: () => void;
+}
+
+export function buildCrewMemoryNoteMenuModel(options: CrewMemoryNoteMenuModelOptions): ShellMenuItem[] {
+	return [
+		{
+			kind: "item",
+			id: "crew-note-pin",
+			labelKey: options.pinned ? "shell.unpin" : "shell.pin",
+			icon: options.pinned ? "pin-off" : "pin",
+			enabled: Boolean(options.onTogglePin),
+			action: options.onTogglePin,
+		},
+		{
+			kind: "item",
+			id: "crew-note-edit",
+			labelKey: "crew.settings.edit",
+			icon: "pencil",
+			enabled: Boolean(options.onEdit),
+			action: options.onEdit,
+		},
+		{
+			kind: "item",
+			id: "crew-note-archive",
+			labelKey: options.archived ? "crew.manage.unarchive" : "shell.archive",
+			icon: "archive",
+			enabled: Boolean(options.onToggleArchive),
+			action: options.onToggleArchive,
+		},
+		{ kind: "separator", id: "crew-note-delete-sep" },
+		{
+			kind: "item",
+			id: "crew-note-delete",
+			labelKey: "common.delete",
+			icon: "trash",
+			destructive: true,
+			enabled: Boolean(options.onDelete),
+			action: options.onDelete,
+		},
+	];
+}
+
 export function flattenMenuActions(items: readonly ShellMenuItem[]): ShellMenuActionItem[] {
 	return items.filter(
 		(item): item is ShellMenuActionItem => item.kind === "item" && item.enabled && typeof item.action === "function",
