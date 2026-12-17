@@ -129,6 +129,15 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeade
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
 	if (job.phase === "planning" || job.phase === "running") {
+		if (job.phase === "running" && job.tasks.length > 0) {
+			const done = job.tasks.filter((task) => task.state === "done").length;
+			return {
+				tone: "accent",
+				glyph: "spin",
+				label: t("crew.session.workingProgress", { done, total: job.tasks.length }),
+				showAge: false,
+			};
+		}
 		return { tone: "accent", glyph: "spin", label: t("shell.session.statusWorking"), showAge: true };
 	}
 	if (job.phase === "done") {
@@ -592,7 +601,7 @@ export function CrewSessionHeader({
 	const status = useMemo(() => deriveCrewHeaderStatus(job, t), [job, t]);
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
 	const activeCount = job.seats.length;
-	const branch = ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined;
+	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 
 	const openCrewTab = () => {
 		writeLastProjectTab(job.projectId, "crew");

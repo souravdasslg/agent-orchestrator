@@ -260,6 +260,27 @@ describe("deriveCrewHeaderStatus", () => {
 			label: "Working",
 			showAge: true,
 		});
+		expect(
+			deriveCrewHeaderStatus(
+				{
+					...baseJob,
+					phase: "running",
+					seats: [{ memberId: "builder", state: "working" }],
+					tasks: [
+						{ id: "t1", jobId: "job-1", title: "Palette", state: "done", updatedAt: "2026-12-10T10:00:00Z" },
+						{ id: "t2", jobId: "job-1", title: "Theme", state: "in_progress", updatedAt: "2026-12-10T10:00:00Z" },
+						{ id: "t3", jobId: "job-1", title: "Tests", state: "pending", updatedAt: "2026-12-10T10:00:00Z" },
+						{ id: "t4", jobId: "job-1", title: "Review", state: "pending", updatedAt: "2026-12-10T10:00:00Z" },
+					],
+				},
+				t,
+			),
+		).toEqual({
+			tone: "accent",
+			glyph: "spin",
+			label: "Working · 1 of 4 tasks",
+			showAge: false,
+		});
 	});
 });
 
@@ -390,5 +411,18 @@ describe("CrewSessionHeader", () => {
 			to: "/projects/$projectId/crew/manage",
 			params: { projectId: "ao-demo" },
 		});
+	});
+
+	it("shows job.branch even when ownerSession has not attached yet", () => {
+		renderWithClient(
+			<CrewSessionHeader
+				job={job}
+				projectName="ao-demo"
+				members={members}
+				inspectorOpen
+				onToggleInspector={vi.fn()}
+			/>,
+		);
+		expect(screen.getByTestId("session-header-branch")).toHaveTextContent("crew/dark-mode");
 	});
 });

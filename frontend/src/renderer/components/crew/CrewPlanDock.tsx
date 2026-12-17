@@ -4,12 +4,17 @@
 // plan" opens a field here that sends the change to the Captain.
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { stepAssignee } from "../../lib/crew/crew-jobs";
+import { Check, Lock, MessageSquare } from "@/components/app-icons";
+import { resolveStepOwnerId } from "../../lib/crew/crew-jobs";
+import { shellEnabled } from "../../lib/shell/shell-flag";
 import type { CrewJob, CrewMember } from "../../types/crew";
+import { BridgePanel } from "../fork/BridgePanel";
 import { SessionMarkerIcon } from "../SessionMarkerGlyph";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Textarea } from "../ui/textarea";
 import { CrewFace } from "./CrewFace";
+import "./crew-session.css";
 
 export function CrewPlanDock({ captainName, captain, job, members, approving, error, onApprove, onChange }: {
 	captainName: string;
@@ -23,9 +28,12 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 	onChange: (text: string) => Promise<unknown> | void;
 }) {
 	const { t } = useTranslation();
+	const shellOn = shellEnabled();
 	const [changing, setChanging] = useState(false);
 	const [draft, setDraft] = useState("");
 	const steps = job?.plan?.steps ?? [];
+	const membersById = members ? new Map(members.map((member) => [member.id, member])) : undefined;
+	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
 	const submitChange = async (event: FormEvent) => {
 		event.preventDefault();
 		const text = draft.trim();
@@ -34,6 +42,118 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 		setDraft("");
 		setChanging(false);
 	};
+
+	const changeForm = changing ? (
+		<form className="flex items-end gap-2 px-5 pb-4" onSubmit={(event) => void submitChange(event)}>
+			<Textarea
+				aria-label={t("crew.plan.changeAria", { name: captainName })}
+				autoFocus
+				className="min-h-9 flex-1 resize-none text-sm"
+				onChange={(event) => setDraft(event.target.value)}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+						event.preventDefault();
+						event.currentTarget.form?.requestSubmit();
+					}
+				}}
+				placeholder={t("crew.plan.changePlaceholder", { name: captainName })}
+				rows={1}
+				value={draft}
+			/>
+			<Button type="submit" variant="secondary" size="sm" disabled={!draft.trim()}>
+				{t("crew.plan.send")}
+			</Button>
+		</form>
+	) : null;
+
+	if (shellOn) {
+		return (
+			<BridgePanel
+				tone="amber"
+				className="bhq-plan-dock-wrap"
+				role="group"
+				aria-label={t("crew.session.waitApproval")}
+				data-testid="crew-plan-dock"
+			>
+				<div className="bhq-plan-dock-body">
+					<div className="bhq-plan-dock-head">
+						{captain ? (
+							<CrewFace member={captain} size="xs" />
+						) : (
+							<span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
+								<SessionMarkerIcon marker="input" />
+							</span>
+						)}
+						<span className="min-w-0 truncate">
+							<strong className="font-semibold text-foreground">{captainName}</strong>
+							{" · "}
+							{t("crew.session.planNeedsYes")}
+						</span>
+						{steps.length > 0 ? (
+							<Badge variant="warning" className="ml-auto shrink-0" data-testid="crew-plan-step-count">
+								{t("crew.session.planStepCount", { count: steps.length })}
+							</Badge>
+						) : null}
+					</div>
+					{job?.title ? <p className="bhq-plan-dock-title">{job.title}</p> : null}
+					{steps.length > 0 ? (
+						<ol className="bhq-plan-steps" data-testid="crew-plan-steps">
+							{steps.map((step, idx) => {
+								const ownerId = resolveStepOwnerId(job, step, members);
+								const owner = ownerId ? membersById?.get(ownerId) : undefined;
+								const seat = ownerId ? seatsById?.get(ownerId) : undefined;
+								const standby = Boolean(seat?.standby);
+								const ownerLabel = standby ? t("crew.sidebar.calledLast") : owner?.name;
+								return (
+									// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
+									<li key={idx} className="bhq-plan-step" data-standby={standby ? "true" : undefined}>
+										<span className="bhq-plan-step-num">{String(idx + 1).padStart(2, "0")}</span>
+										{owner ? <CrewFace member={owner} size="xs" /> : null}
+										<span className="min-w-0 flex-1 truncate">{step}</span>
+										{ownerLabel ? <span className="bhq-plan-step-owner">{ownerLabel}</span> : null}
+									</li>
+								);
+							})}
+						</ol>
+					) : null}
+					<div className="bhq-plan-dock-footer">
+						<span className="bhq-plan-dock-note">
+							<Lock className="size-icon-xs shrink-0" aria-hidden="true" />
+							<span>{t("crew.plan.noCode")}</span>
+						</span>
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							aria-expanded={changing}
+							onClick={() => setChanging((open) => !open)}
+						>
+							<MessageSquare className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.plan.change")}</span>
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							variant="primary"
+							data-bhq-tone="warn"
+							disabled={approving}
+							onClick={onApprove}
+						>
+							<Check className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.plan.approve")}</span>
+						</Button>
+					</div>
+				</div>
+				{error ? (
+					<p role="alert" className="px-5 pb-3 text-xs text-destructive">
+						{error}
+					</p>
+				) : null}
+				{changeForm}
+			</BridgePanel>
+		);
+	}
+
 	return (
 		<div
 			role="group"
@@ -56,8 +176,8 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 				{steps.length > 0 ? (
 					<ol className="m-0 flex list-none flex-col p-0" data-testid="crew-plan-steps">
 						{steps.map((step, idx) => {
-							const ownerId = job ? stepAssignee(job, step) : undefined;
-							const owner = ownerId ? members?.find((m) => m.id === ownerId) : undefined;
+							const ownerId = resolveStepOwnerId(job, step, members);
+							const owner = ownerId ? membersById?.get(ownerId) : undefined;
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
 								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]">
@@ -93,28 +213,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 			{error ? (
 				<p role="alert" className="px-4 pb-2.5 text-xs text-destructive">{error}</p>
 			) : null}
-			{changing ? (
-				<form className="flex items-end gap-2 px-4 pb-3" onSubmit={(event) => void submitChange(event)}>
-					<Textarea
-						aria-label={t("crew.plan.changeAria", { name: captainName })}
-						autoFocus
-						className="min-h-9 flex-1 resize-none text-sm"
-						onChange={(event) => setDraft(event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-								event.preventDefault();
-								event.currentTarget.form?.requestSubmit();
-							}
-						}}
-						placeholder={t("crew.plan.changePlaceholder", { name: captainName })}
-						rows={1}
-						value={draft}
-					/>
-					<Button type="submit" variant="secondary" size="sm" disabled={!draft.trim()}>
-						{t("crew.plan.send")}
-					</Button>
-				</form>
-			) : null}
+			{changeForm}
 		</div>
 	);
 }
