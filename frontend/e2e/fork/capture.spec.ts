@@ -697,11 +697,24 @@ const SHOTS: readonly CaptureShot[] = [
 	{
 		name: "app-lists-archive-dark",
 		board: "app-lists-archive-dark",
-		route: "/#/sessions",
+		route: `/#/archive?project=${PROJECT_ID}`,
 		theme: "dark",
 		material: "solid",
 		profile: "standard",
-		prepare: waitForMain,
+		prepare: async (page) => {
+			await expect(page.getByTestId("shell-archive")).toBeVisible({ timeout: 15_000 });
+		},
+	},
+	{
+		name: "app-lists-search-dark",
+		board: "app-lists-search-dark",
+		route: "/#/search?q=csv%20export",
+		theme: "dark",
+		material: "solid",
+		profile: "standard",
+		prepare: async (page) => {
+			await expect(page.getByTestId("shell-search")).toBeVisible({ timeout: 15_000 });
+		},
 	},
 
 	// Crew, Plans, Map, Studio

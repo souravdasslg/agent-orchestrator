@@ -1,0 +1,404 @@
+/* Fork addition (Shell). Full-page Archive layout and Bridge cards using
+ * --bhq-* tokens with theme-safe fallbacks. Sizes follow the design-guard scale. */
+
+.bhq-arch-page {
+	position: relative;
+	display: flex;
+	flex: 1 1 0%;
+	min-height: 0;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--bhq-bg-main, var(--background));
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-arch-scroll {
+	position: relative;
+	z-index: 1;
+	flex: 1 1 0%;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.bhq-arch-col {
+	width: 1000px;
+	max-width: calc(100% - 64px);
+	margin: 0 auto;
+	padding: 44px 0 48px;
+}
+
+.bhq-arch-hd {
+	margin-top: 22px;
+}
+
+.bhq-arch-title {
+	margin: 0;
+	font-size: var(--font-size-heading, 22px);
+	font-weight: 300;
+	line-height: 1.05;
+	letter-spacing: 0.2px;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-arch-rd {
+	margin: 12px 0 0;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-sm, 12px);
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.3px;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-accent-text, var(--color-brand-logo-text, var(--foreground)));
+}
+
+/* ── Toolbar ── */
+
+.bhq-arch-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 26px;
+}
+
+.bhq-arch-search {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 240px;
+	height: 30px;
+	padding: 0 8px 0 11px;
+	clip-path: polygon(
+		var(--bhq-cut-control, 7px) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut-control, 7px)),
+		calc(100% - var(--bhq-cut-control, 7px)) 100%,
+		0 100%,
+		0 var(--bhq-cut-control, 7px)
+	);
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-arch-search:focus-within {
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-arch-search-icon {
+	flex: none;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-arch-search-input {
+	flex: 1 1 0%;
+	min-width: 0;
+	height: 100%;
+	border: 0;
+	background: transparent;
+	padding: 0;
+	font-family: inherit;
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-fg, var(--foreground));
+	outline: none;
+}
+
+.bhq-arch-search-input::placeholder {
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arch-search-input::-webkit-search-cancel-button {
+	display: none;
+}
+
+.bhq-arch-scope-btn {
+	min-width: 170px;
+	justify-content: space-between;
+}
+
+.bhq-arch-scope-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.bhq-arch-scope-menu {
+	width: 224px;
+}
+
+.bhq-arch-scope-count {
+	margin-left: auto;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arch-scope-check {
+	color: var(--bhq-accent-text, var(--color-brand-logo-text));
+}
+
+.bhq-arch-spacer {
+	flex: 1 1 0%;
+}
+
+.bhq-arch-hints {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arch-hint {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	white-space: nowrap;
+}
+
+.bhq-arch-k {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-muted, var(--muted-foreground));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+}
+
+/* ── Time-grouped 3-column card grid ── */
+
+.bhq-arch-groups {
+	margin-top: 6px;
+}
+
+.bhq-arch-group-label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 18px 0 8px;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-arch-group-count {
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arch-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+}
+
+@media (max-width: 980px) {
+	.bhq-arch-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 640px) {
+	.bhq-arch-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.bhq-arch-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	padding: 13px 14px;
+	clip-path: polygon(
+		var(--bhq-cut-bubble, 8px) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut-bubble, 8px)),
+		calc(100% - var(--bhq-cut-bubble, 8px)) 100%,
+		0 100%,
+		0 var(--bhq-cut-bubble, 8px)
+	);
+	background: var(--bhq-field, var(--secondary));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	transition: background-color var(--duration-quick, 80ms) var(--ease-out, ease-out),
+		box-shadow var(--duration-quick, 80ms) var(--ease-out, ease-out);
+}
+
+.bhq-arch-card:hover {
+	background: var(--bhq-hover, var(--color-interactive-hover));
+}
+
+.bhq-arch-card[data-active="true"] {
+	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent, var(--primary)) 60%, transparent);
+}
+
+.bhq-arch-card-trigger {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	width: 100%;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+	padding: 0;
+	text-align: left;
+	color: inherit;
+	outline: none;
+}
+
+.bhq-arch-card-trigger:focus-visible {
+	outline: none;
+}
+
+.bhq-arch-card:has(.bhq-arch-card-trigger:focus-visible) {
+	box-shadow: var(--bhq-focus-glow, inset 0 0 0 1px var(--ring));
+}
+
+.bhq-arch-card-top {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+
+.bhq-arch-card[data-active="true"] .bhq-arch-card-top,
+.bhq-arch-card:hover .bhq-arch-card-top,
+.bhq-arch-card:focus-within .bhq-arch-card-top {
+	padding-right: 112px;
+}
+
+.bhq-arch-card-title {
+	min-width: 0;
+	flex: 1 1 0%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-size-md, 14px);
+	font-weight: 500;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-arch-card-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
+	font-size: var(--font-size-caption, 11px);
+	font-weight: 500;
+	line-height: 1;
+	color: var(--bhq-muted, var(--muted-foreground));
+	white-space: nowrap;
+}
+
+.bhq-arch-card-meta-icon {
+	flex: none;
+	color: var(--faint-line, var(--bhq-faint, var(--color-text-passive)));
+}
+
+.bhq-arch-card-branch {
+	flex: 1 1 0%;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bhq-arch-card-pr {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.bhq-arch-card-status {
+	flex: none;
+	font-family: var(--font-family-base, system-ui, sans-serif);
+	font-size: var(--font-size-sm, 12px);
+	font-weight: 500;
+	line-height: 1;
+}
+
+.bhq-arch-card-status[data-outcome="merged"] {
+	color: var(--bhq-ok-text, var(--color-status-ready));
+}
+
+.bhq-arch-card-status[data-outcome="closed"],
+.bhq-arch-card-status[data-outcome="terminated"] {
+	color: var(--bhq-fg2, var(--muted-foreground));
+}
+
+.bhq-arch-card-age {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-arch-card-actions {
+	position: absolute;
+	right: 10px;
+	top: 8px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+.bhq-arch-card[data-active="true"] .bhq-arch-card-actions,
+.bhq-arch-card:hover .bhq-arch-card-actions,
+.bhq-arch-card:focus-within .bhq-arch-card-actions {
+	visibility: visible;
+	pointer-events: auto;
+}
+
+.bhq-arch-card-error {
+	margin-top: 8px;
+	font-size: var(--font-size-sm, 12px);
+	color: var(--bhq-hot-text, var(--destructive));
+}
+
+/* ── Empty / status states ── */
+
+.bhq-arch-empty {
+	margin-top: 26px;
+}
+
+.bhq-arch-empty-face {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 36px 24px;
+	text-align: center;
+}
+
+.bhq-arch-empty-title {
+	margin: 0;
+	font-size: var(--font-size-subtitle, 16px);
+	font-weight: 500;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-arch-empty-body {
+	margin: 0;
+	max-width: 440px;
+	font-size: var(--font-size-base, 13px);
+	color: var(--bhq-muted, var(--muted-foreground));
+}

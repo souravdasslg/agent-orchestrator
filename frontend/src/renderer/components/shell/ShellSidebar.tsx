@@ -126,6 +126,7 @@ export function ShellSidebar({
 	const navigate = useNavigate();
 	const params = useParams({ strict: false }) as { projectId?: string; sessionId?: string };
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const locationSearch = useRouterState({ select: (state) => state.location.search as Record<string, unknown> | undefined });
 	const { state: sidebarState, isMobile, setOpen, toggleSidebar } = useSidebar();
 	const settingsPage = useSettingsPage();
 	const shell = useShellMaybe();
@@ -214,8 +215,16 @@ export function ShellSidebar({
 	}, [pathname]);
 
 	const usageActive = pathname === "/usage" || pathname.startsWith("/usage/");
-	const archiveActive = pathname === "/archive" || pathname.startsWith("/archive/");
-	const sidebarActiveProjectId = activeProjectTab?.projectId ?? (params.sessionId ? params.projectId : undefined);
+	const onArchivePage = pathname === "/archive" || pathname.startsWith("/archive/");
+	const archiveProjectParam =
+		onArchivePage && typeof locationSearch?.project === "string" && locationSearch.project.length > 0
+			? locationSearch.project
+			: undefined;
+	const archiveActive = onArchivePage && (!archiveProjectParam || archiveProjectParam === STANDALONE_WORKSPACE_ID);
+	const sidebarActiveProjectId =
+		activeProjectTab?.projectId ??
+		(params.sessionId ? params.projectId : undefined) ??
+		(archiveProjectParam && archiveProjectParam !== STANDALONE_WORKSPACE_ID ? archiveProjectParam : undefined);
 
 	const goHome = useCallback(() => {
 		settingsPage?.close();
