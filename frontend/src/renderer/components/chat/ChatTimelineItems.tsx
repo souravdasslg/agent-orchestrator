@@ -1,4 +1,6 @@
 import { uiUsage } from "../../lib/ui-usage-telemetry";
+import { appI18n } from "../../i18n"; // Fork addition (Shell)
+import { shellEnabled } from "../../lib/shell/shell-flag"; // Fork addition (Shell)
 import { AppLink } from "../AppLink";
 import { TurnForkButton } from "../SessionForkControls";
 import { useAgentAccountLabel } from "../../hooks/useAgentAccounts";
@@ -4924,6 +4926,7 @@ export function ApprovalCard({
 			role="group"
 			tabIndex={-1}
 			aria-label={`Approval request ${requestId}`.trim()}
+			data-bhq-approval-card={shellEnabled() ? "true" : undefined} // Fork addition (Shell)
 			className={cn(
 				"cursor-chat-activity-panel",
 				embedded ? "px-1 py-0.5" : "rounded-lg border border-border px-3 py-2.5",
@@ -4983,6 +4986,7 @@ export function ApprovalCard({
 								variant="accent"
 								size="sm"
 								className="rounded-none"
+								data-bhq-tone={shellEnabled() ? "warn" : undefined} // Fork addition (Shell)
 								disabled={busy}
 								onClick={() => onDecide?.(requestId, allowOnceDecision.id)}
 							>
@@ -5390,7 +5394,7 @@ export function TurnChangedFiles({
 						size="xs"
 						onClick={onReview}
 					>
-						Review
+						{shellEnabled() ? appI18n.t("shell.session.reviewChanges") : "Review"} {/* Fork addition (Shell) */}
 					</Button>
 				) : null}
 			</div>

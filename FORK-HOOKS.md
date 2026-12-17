@@ -79,8 +79,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count when shell is enabled | +4/-1 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
-| `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels | +32/-7 |
-| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views and render fork `SessionHeader` when shell is enabled | +19/-2 |
+| `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +42/-11 |
+| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, and hide composer on archived sessions when shell is enabled | +21/-2 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
 | `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +16/-10 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog | +6/-0 |
@@ -92,9 +92,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
-| `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata on timeline messages | +5/-0 |
+| `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +10/-1 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +9/-4 |
 | `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar in `@` suggest menu | +5/-2 |
+| `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
 | `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
 | `frontend/src/renderer/components/onboarding/FirstRunOnboarding.tsx` | Skip Cloud sign-in onboarding step when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +1/-1 |
@@ -131,6 +132,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
+| `frontend/src/renderer/lib/split-panes.ts` | Enable terminal split panes by default when fork shell is enabled | +2/-0 |
 | `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
@@ -149,5 +151,5 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
 | `package.json` | Add `fork:check` and `fork:brand-sweep` root scripts | +3/-1 |
-| `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew`, `plan`, and `checks` inspector panel types and fork `customTopbar` slot | +17/-1 |
+| `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew`, `plan`, and `checks` inspector panel types, fork `customTopbar` slot, and opt-in `showActivity` timeline rendering | +20/-1 |
 | `packages/product-ui/src/SessionsBoardView.tsx` | Add `data-slot="board-card"` for Bridge card styling | +1/-0 |

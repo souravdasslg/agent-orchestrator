@@ -128,6 +128,7 @@ import type { ArtifactOpenRequest } from "./SessionArtifactsView";
 import { SessionTopbarActions } from "./SessionTopbarActions";
 import { SessionHeader } from "./shell/SessionHeader"; // Fork addition (Shell)
 import { SessionHeaderPresenceContext } from "./shell/SessionCrumb"; // Fork addition (Shell)
+import { isArchivedSession } from "../lib/standalone-archive"; // Fork addition (Shell)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { captureTopbarAction } from "../lib/topbar-telemetry";
 import { PageTopbar, PageTopbarTrailingAction } from "./PageTopbar";
@@ -3885,6 +3886,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 							{showChatSurface && chatSession && !session?.cloud ? (
 								<SessionTopbarScope>
 								<SessionChatSurface
+									hideComposer={shellOn && Boolean(session && isArchivedSession(session))} // Fork addition (Shell)
 									sideChatContainer={sideChatContainer}
 									onSideChatsChange={onSideChatsChange}
 									subagentContainer={subagentContainer}

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { isWindowMaterial, type WindowMaterial } from "../../../shared/window-material";
 import { aoBridge } from "../bridge";
-import { isMacPlatform, isWindowsPlatform } from "../platform";
+import * as platform from "../platform";
 import { windowTranslucencyStorageKey } from "../window-translucency";
 import { shellEnabled } from "./shell-flag";
 
@@ -35,12 +35,20 @@ export function useWindowMaterialRestartRequired(): boolean {
 	);
 }
 
+function isMac(): boolean {
+	return "isMacPlatform" in platform && typeof platform.isMacPlatform === "function" ? platform.isMacPlatform() : false;
+}
+
+function isWindows(): boolean {
+	return "isWindowsPlatform" in platform && typeof platform.isWindowsPlatform === "function" ? platform.isWindowsPlatform() : false;
+}
+
 export function windowMaterialSupported(): boolean {
-	return isMacPlatform() || isWindowsPlatform();
+	return isMac() || isWindows();
 }
 
 export function defaultWindowMaterial(): WindowMaterial {
-	if (isMacPlatform()) return "subtle";
+	if (isMac()) return "subtle";
 	return "solid";
 }
 

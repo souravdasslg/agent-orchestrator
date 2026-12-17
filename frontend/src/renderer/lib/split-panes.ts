@@ -1,3 +1,4 @@
+import { shellEnabled } from "./shell/shell-flag"; // Fork addition (Shell)
 import { useUiStore, type UiState } from "../stores/ui-store";
 
 /**
@@ -5,6 +6,7 @@ import { useUiStore, type UiState } from "../stores/ui-store";
  * strip, the split shortcuts do nothing and no split is shown.
  */
 export function splitPanesEnabled(state: Pick<UiState, "developerMode" | "splitPanes">): boolean {
+	if (shellEnabled()) return true; // Fork addition (Shell)
 	return state.developerMode && state.splitPanes;
 }
 

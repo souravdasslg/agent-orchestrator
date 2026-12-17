@@ -4,10 +4,10 @@
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	height: var(--size-inspector-tabs, 36px);
-	padding: 0 10px 0 12px;
-	border-bottom: 1px solid var(--line, var(--border-strong));
-	background: var(--bg-panel, var(--background));
+	height: var(--size-inspector-tabs, 44px);
+	padding: 0 12px;
+	border-bottom: 1px solid var(--bhq-line, var(--border-strong));
+	background: transparent;
 }
 
 [data-shell-details-tab="true"] {
@@ -26,12 +26,12 @@
 [data-shell-details-tab="true"][data-active="true"]::after {
 	content: "";
 	position: absolute;
-	left: 7px;
-	right: 7px;
-	bottom: 0;
+	left: 6px;
+	right: 6px;
+	bottom: -1px;
 	height: 2px;
-	border-radius: 1px;
-	background: var(--accent, var(--primary));
+	background: var(--bhq-accent, var(--primary));
+	box-shadow: 0 0 10px var(--bhq-accent, var(--primary));
 }
 
 [data-shell-details-checks="true"] {
@@ -41,22 +41,39 @@
 	padding: 14px 16px 16px;
 }
 
+:is([data-shell-checks-banner], [data-shell-checks-failed-card="true"]) {
+	border-radius: 0;
+	clip-path: polygon(
+		var(--bhq-cut) 0,
+		100% 0,
+		100% calc(100% - var(--bhq-cut)),
+		calc(100% - var(--bhq-cut)) 100%,
+		0 100%,
+		0 var(--bhq-cut)
+	);
+}
+
+[data-shell-checks-banner] {
+	--bhq-cut: var(--bhq-cut-control, 7px);
+}
+
 [data-shell-checks-banner="failed"] {
-	border: 1px solid color-mix(in oklch, var(--bad, var(--destructive)) 38%, transparent);
-	background: color-mix(in oklch, var(--bad, var(--destructive)) 10%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-hot, var(--destructive)) 38%, transparent);
+	background: color-mix(in srgb, var(--bhq-hot, var(--destructive)) 10%, transparent);
 }
 
 [data-shell-checks-banner="passed"] {
-	border: 1px solid color-mix(in oklch, var(--ok, var(--success)) 34%, transparent);
-	background: color-mix(in oklch, var(--ok, var(--success)) 9%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-ok, var(--color-status-ready)) 38%, transparent);
+	background: color-mix(in srgb, var(--bhq-ok, var(--color-status-ready)) 10%, transparent);
 }
 
 [data-shell-checks-banner="running"] {
-	border: 1px solid var(--line, var(--border));
-	background: var(--bg-card, var(--card));
+	box-shadow: inset 0 0 0 1px var(--bhq-line, var(--border));
+	background: var(--bhq-panel, var(--card));
 }
 
 [data-shell-checks-failed-card="true"] {
-	border: 1px solid var(--line, var(--border));
-	background: var(--bg-card, var(--card));
+	--bhq-cut: var(--bhq-cut-panel, 10px);
+	box-shadow: inset 0 0 0 1px var(--bhq-edge, var(--border));
+	background: var(--bhq-panel, var(--card));
 }
