@@ -358,7 +358,18 @@ describe("ShellRemoveProjectDialog and ForkSessionRenameDialog", () => {
 			sessions: [
 				makeSession({
 					id: "s-1",
-					prs: [{ number: 142, url: "https://github.com/acme/ao-demo/pull/142", state: "open" }],
+					prs: [
+						{
+							number: 142,
+							url: "https://github.com/acme/ao-demo/pull/142",
+							state: "open",
+							ci: "passing",
+							review: "approved",
+							mergeability: "clean",
+							reviewComments: false,
+							updatedAt: "2026-12-17T08:00:00Z",
+						},
+					],
 				}),
 				makeSession({ id: "s-2" }),
 			],
