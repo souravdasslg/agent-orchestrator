@@ -858,6 +858,116 @@ test.describe("fork shell route landings", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 	});
 
+	test("lands across Map and Studio project menu items, Pop out, Open crew session, last-tab memory, and Escape", async ({
+		page,
+	}) => {
+		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+		const projectId = "ao-demo";
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.addInitScript(() => {
+			localStorage.setItem("ao.shell", "1");
+			localStorage.setItem("ao.crew", "1");
+			localStorage.setItem("ao.crew.autoplay", "0");
+			const mapCalls: string[] = [];
+			const studioCalls: string[] = [];
+			(window as unknown as Record<string, unknown>).__landingMapCalls = mapCalls;
+			(window as unknown as Record<string, unknown>).__landingStudioCalls = studioCalls;
+			(window as unknown as Record<string, unknown>).aoMap = {
+				popOut: async (id: string) => {
+					mapCalls.push(id);
+				},
+				dockBack: async () => undefined,
+				focus: async () => undefined,
+				setKeepOnTop: async () => undefined,
+				state: async () => ({ projectId: null, keepOnTop: false }),
+				onChange: () => () => undefined,
+				onDockedBack: () => () => undefined,
+				openFile: async () => undefined,
+				openRoom: async () => undefined,
+				onShowRoom: () => () => undefined,
+			};
+			(window as unknown as Record<string, unknown>).aoStudio = {
+				popOut: async (id: string) => {
+					studioCalls.push(id);
+				},
+				dockBack: async () => undefined,
+				focus: async () => undefined,
+				setKeepOnTop: async () => undefined,
+				state: async () => ({ projectId: null, keepOnTop: false }),
+				onChange: () => () => undefined,
+				onDockedBack: () => () => undefined,
+				openRoom: async () => undefined,
+				onShowRoom: () => () => undefined,
+				openSession: async () => undefined,
+				onShowSession: () => () => undefined,
+			};
+		});
+		await installFakeAgent(page, { projectId, projectName: projectId, expandProject: true, workers: [] });
+		const codemap = loadCodemapFixtures(projectId);
+		await page.route(`**/api/v1/projects/${projectId}`, (route) =>
+			route.fulfill({
+				json: {
+					project: {
+						id: projectId,
+						name: projectId,
+						path: `/repos/${projectId}`,
+						kind: "single_repo",
+						defaultBranch: "main",
+						config: {},
+					},
+				},
+			}),
+		);
+		await page.route(`**/api/v1/projects/${projectId}/codemap**`, (route) => {
+			if (route.request().url().includes("/events")) {
+				return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream" }, body: "" });
+			}
+			return route.fulfill({ json: codemap.overview });
+		});
+
+		await page.goto("/#/");
+		await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
+
+		// Project menu -> Map lands on Map tab; Pop out keeps main window on Map.
+		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
+		await page.getByRole("menuitem", { name: /^Map/ }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+		await expect(page.getByTestId("map-overview-canvas")).toBeVisible();
+		await page.getByTestId("map-pop-out").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+		expect(
+			await page.evaluate(() => (window as unknown as { __landingMapCalls?: string[] }).__landingMapCalls ?? []),
+		).toEqual(["ao-demo"]);
+
+		// Returning Home then clicking the project row opens the last used tab (Map).
+		await page.getByTestId("shell-menu-home").click();
+		await expect(page).toHaveURL(/#\/$/);
+		await page.locator('[data-project-open="ao-demo"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+
+		// Project menu -> Studio lands on Studio tab; Pop out keeps main window on Studio.
+		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
+		await page.getByRole("menuitem", { name: /^Studio/ }).click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
+		await expect(page.getByTestId("studio")).toBeVisible();
+		await page.getByTestId("studio-pop-out").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
+		expect(
+			await page.evaluate(() => (window as unknown as { __landingStudioCalls?: string[] }).__landingStudioCalls ?? []),
+		).toEqual(["ao-demo"]);
+
+		// Studio "Open crew session" lands on the crew session page, Back returns to Studio, Escape returns to Map.
+		await page.getByTestId("studio-open-crew-session").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=/);
+		await expect(page.getByTestId("crew-room")).toBeVisible();
+
+		await page.locator('[data-slot="titlebar-nav"] button[aria-label="Go back"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
+
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+	});
+
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {
 		test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
 		await installFakeAgent(page, {
