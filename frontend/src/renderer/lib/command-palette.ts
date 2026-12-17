@@ -35,6 +35,8 @@ import type { ArtifactRow } from "./artifacts";
 import type { PickerArtifact } from "./artifact-picker";
 import type { MenuEntry } from "../components/menu-model";
 import type { ForkNavigateTarget } from "./shell/fork-routes"; // Fork addition (Shell)
+import { shellEnabled } from "./shell/shell-flag"; // Fork addition (Shell)
+import { buildForkCommands } from "./shell/command-bar"; // Fork addition (Shell)
 
 export type CommandGroupId =
 	| "session"
@@ -582,6 +584,7 @@ export function findSession(workspaces: WorkspaceSummary[], sessionId: string): 
 const IMPORT_SESSION_KEYWORDS = ["import", "chats", "sessions", "conversations", "history", "existing", "resume", "continue", "claude code", "codex", "terminal"];
 
 export function buildCommands(ctx: CommandPaletteContext, t: TFunction = appI18n.t): CommandItem[] {
+	if (shellEnabled()) return buildForkCommands(ctx, t); // Fork addition (Shell)
 	const { workspaces, currentProjectId, currentSessionId, currentHostId, restartingProjectIds, reviewStatesBySessionId } = ctx;
 	const items: CommandItem[] = [];
 

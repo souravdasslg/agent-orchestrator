@@ -6,7 +6,11 @@ import { GitHubIcon } from "./GitHubIcon";
 import { artifactFileIcon } from "./artifact-file-icon";
 import { ArtifactShareMark } from "./ArtifactShareMark";
 import { useReconciledShareLinks, type ShareAccessByUrl } from "./ShareArtifactPopover";
-import { Chat, CheckWaves, Folder, Frame, List, ListChecks, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
+import { Chat, CheckWaves, CircleCheck, Folder, Frame, List, ListChecks, MousePointerClick, Package, Smartphone, SquareTerminal, Users } from "@/components/app-icons";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ChecksTab } from "./shell/details/ChecksTab"; // Fork addition (Shell)
+import { DetailsTabStrip } from "./shell/details/DetailsTabStrip"; // Fork addition (Shell)
+import { buildDetailsTabs, hasAnyFailingChecks } from "./shell/details/details-tabs"; // Fork addition (Shell)
 import { SessionCanvasView } from "./SessionCanvasView";
 import { type CanvasFrame, useCanvasEnabled, useSessionCanvas } from "../hooks/useSessionCanvas";
 import { useCanvasDrawing } from "../hooks/usePendingCanvasDraws";
@@ -174,6 +178,7 @@ const INSPECTOR_SURFACES: Record<InspectorPanel, UiSurface> = {
 	pr: "pr_tab",
 	crew: "inspector_subagents", // Fork addition (Crew)
 	plan: "inspector_plan", // Fork addition (Plans)
+	checks: "pr_tab", // Fork addition (Shell)
 	pullRequests: "inspector_pull_requests",
 };
 
@@ -184,17 +189,18 @@ type ReviewerSurface = components["schemas"]["DomainReviewerSurface"];
 export type { InspectorView } from "@aoagents/product-ui";
 
 // Computer use is listed only once the session has made a call (availableViewDefs).
-const LAUNCHER_ORDER: readonly InspectorPanel[] = ["plan", "crew", "summary", "browser", "files", "reviews", "pullRequests", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
+const LAUNCHER_ORDER: readonly InspectorPanel[] = ["plan", "crew", "summary", "browser", "files", "checks", "reviews", "pullRequests", "device", "computerUse", "artifacts", "canvas", "sideChat", "subagents", "task"];
 
 const VIEW_DEFS: {
 	id: InspectorPanel;
-	labelKey: "plans.tab.title" | "crew.panel.title" | "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest" | "pullRequests.title";
+	labelKey: "plans.tab.title" | "crew.panel.title" | "shell.details.tabs.checks" | "inspector.summary" | "inspector.reviewTab" | "inspector.browser" | "inspector.device" | "inspector.computerUse" | "inspector.sideChat" | "inspector.subagents" | "inspector.files" | "artifacts.title" | "inspector.canvas" | "backgroundTasks.title" | "inspector.pullRequest" | "pullRequests.title";
 	icon: ReactNode;
 }[] = [
 	{ id: "plan", labelKey: "plans.tab.title", icon: <ListChecks aria-hidden="true" /> },
 	{ id: "crew", labelKey: "crew.panel.title", icon: <Users aria-hidden="true" /> },
 	{ id: "summary", labelKey: "inspector.summary", icon: <List /> },
 	{ id: "files", labelKey: "inspector.files", icon: <Folder data-testid="files-viewer-icon" /> },
+	{ id: "checks", labelKey: "shell.details.tabs.checks", icon: <CircleCheck aria-hidden="true" /> }, // Fork addition (Shell)
 	{ id: "reviews", labelKey: "inspector.reviewTab", icon: <CheckWaves /> },
 	{ id: "browser", labelKey: "inspector.browser", icon: <BrowserIcon aria-hidden="true" /> },
 	{ id: "device", labelKey: "inspector.device", icon: <Smartphone aria-hidden="true" /> },
@@ -295,6 +301,7 @@ export const SessionInspector = memo(function SessionInspector({
 	const { t } = useTranslation();
 	const panelVisible = useContext(InspectorPanelVisibleContext);
 	const isInspectorVisible = isInspectorVisibleProp ?? panelVisible;
+	const shellMode = shellEnabled(); // Fork addition (Shell)
 	const modularSidebar = useModularSidebarEnabled();
 	const hostId = hostIdProp ?? session?.hostId;
 	const uiSessionId = session ? sessionUiKey(session.id, hostId) : undefined;
@@ -518,7 +525,7 @@ export const SessionInspector = memo(function SessionInspector({
 	// tab comes from the launcher or that PR is gone.
 	// Candidates come from the same list the Summary card shows, so a PR
 	// known only from the SCM summary stays selectable once clicked.
-	const sidebarPRsEnabled = modularSidebar && session !== undefined && !session.cloud;
+	const sidebarPRsEnabled = (modularSidebar || shellMode) && session !== undefined && !session.cloud; // Fork addition (Shell)
 	const sidebarScmSummary = useSessionScmSummary(sidebarPRsEnabled ? session.id : undefined, sidebarPRsEnabled, undefined, false, hostId);
 	const sidebarPRs = sidebarPRsEnabled ? sessionPRDisplaySummaries(session, sidebarScmSummary.data?.prs).filter((pr) => Boolean(pr.url)) : [];
 	// A PR tab's name says "Checks starting" only until its empty rollup settles.
@@ -567,6 +574,7 @@ export const SessionInspector = memo(function SessionInspector({
 			&& (entry.id !== "subagents" || subagentsView !== undefined)
 			&& (entry.id !== "crew" || crewView !== undefined)
 			&& (entry.id !== "plan" || planView !== undefined)
+			&& (entry.id !== "checks" || (shellMode && sidebarPRs.length > 0)) // Fork addition (Shell)
 			&& (entry.id !== "device" || deviceAvailable)
 			&& (entry.id !== "computerUse" || hasComputerUse)
 			&& ((entry.id !== "pr" && entry.id !== "pullRequests") || sidebarPRs.length > 0)
@@ -579,7 +587,7 @@ export const SessionInspector = memo(function SessionInspector({
 			&& (entry.id !== "task" || Boolean(taskTabs?.length)));
 	const viewAvailable = (target: InspectorView) => prSidebarUrl(target) !== undefined
 		? sidebarPRFor(target) !== undefined
-		: target !== "pr" && (target !== "pullRequests" || modularSidebar) && !dockedSet.has(target) && availableViewDefs.some((entry) => entry.id === target);
+		: target !== "pr" && (target !== "pullRequests" || modularSidebar || shellMode) && !dockedSet.has(target) && availableViewDefs.some((entry) => entry.id === target); // Fork addition (Shell)
 	const view: InspectorView = viewAvailable(resolvedRequestedView) ? resolvedRequestedView : "summary";
 	const activePR = sidebarPRFor(view);
 	// Canvas on screen has been seen, however it got there. The tab is only
@@ -867,6 +875,7 @@ export const SessionInspector = memo(function SessionInspector({
 		// Only that tab: another one brought forward in the same commit stays in front.
 		if (emptyDocked && uiSessionId) deactivatePRTab(uiSessionId, panelTabId(emptyDocked));
 	}, [emptyDocked, uiSessionId]);
+	const detailsTabs = shellMode ? buildDetailsTabs({ availablePanels: availableViewDefs.map((entry) => ({ id: entry.id, fallbackLabel: t(entry.labelKey) })), openTabIds, activeView: view, primaryPRView: launcherPRView, hasCrew: crewView !== undefined, hasFailingChecks: hasAnyFailingChecks(sidebarPRs), badges: { browser: browserUnseen, artifacts: artifactsUnseen, canvas: canvasUnseen, computerUse: computerUseUnseen, device: deviceOn }, t }) : undefined; // Fork addition (Shell)
 	return (
 		// SessionInspectorShellView (packages/product-ui) doesn't accept a
 		// className, but styles.css's native-composition transparency cascade
@@ -879,10 +888,12 @@ export const SessionInspector = memo(function SessionInspector({
 			<SessionInspectorShellView
 				crewView={crewView}
 				planView={planView}
+				checksView={shellMode && session && sidebarPRs.length > 0 ? <ChecksTab hostId={hostId} key={sessionUiKey(session.id, hostId)} onOpenPullRequest={(url) => setView(prSidebarView(url))} prs={sidebarPRs} session={session} /> : undefined} // Fork addition (Shell)
+				customTopbar={detailsTabs ? <DetailsTabStrip activeView={view} hasCrew={crewView !== undefined} isVisible={isInspectorVisible} launcherTabs={launcherTabs} onOpenLauncherTab={openLauncherTab} onTabMenuOpenChange={setTabMenuOpen} onViewChange={setView} tabMenuOpen={tabMenuOpen} tabs={detailsTabs} /> : undefined} // Fork addition (Shell)
 				sideChatView={dockedSet.has("sideChat") ? undefined : panelNodes.sideChat}
 				subagentsView={dockedSet.has("subagents") ? undefined : panelNodes.subagents}
 				activeView={view}
-				ariaLabel={t("inspector.aria")}
+				ariaLabel={shellMode ? t("shell.details.aria") : t("inspector.aria")} // Fork addition (Shell)
 				artifactsView={dockedSet.has("artifacts") ? undefined : panelNodes.artifacts}
 				pullRequestsView={session && sidebarPRs.length > 0 ? <SessionPullRequestsList onOpen={(url) => setView(storedTabIds.find((id) => samePRUrl(prSidebarUrl(id), url)) ?? prSidebarView(url))} prs={sidebarPRs} session={session} /> : undefined}
 				browserPoppedOut={browserPoppedOut}
@@ -965,7 +976,7 @@ export const SessionInspector = memo(function SessionInspector({
 				taskView={session && taskTabs?.length ? (
 					<BackgroundTasksPanel hostId={hostId} isVisible={isInspectorVisible} openTask={activeTaskTab} sessionId={session.id} stale={tasksStale} tasks={taskTabs} uiKey={uiKey} />
 				) : undefined}
-				toolbar={modularSidebar ? toolbar : undefined}
+				toolbar={shellMode || modularSidebar ? toolbar : undefined} // Fork addition (Shell)
 			/>
 			</InspectorPanelVisibleContext.Provider>
 			{dockedViews.map((docked) => {
