@@ -28,13 +28,17 @@ import { conversationQueryKey } from "../../hooks/useConversation";
 import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
+import { crewEnabled } from "../../lib/crew/crew-flag";
+import { crewAvailable } from "../../lib/crew/crew-scope";
 import { queryShown } from "../../lib/dom-selectors";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
+import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { openPR } from "../../lib/pr-tabs";
 import { isSessionRowWorking } from "../../lib/session-presentation";
+import { useForkSessionMenuAvailable } from "../../lib/shell/fork-menu-commands";
 import { classifySessionNeedsYou, isCrewSeatWaitingForInput, sessionTimestamp } from "../../lib/shell/needs-you";
 import { usePageEscape } from "../../lib/shell/page-escape";
-import { writeLastProjectTab } from "../../lib/shell/project-tabs";
+import { projectTabRoute, writeLastProjectTab, type ProjectTabId } from "../../lib/shell/project-tabs";
 import { isArchivedSession } from "../../lib/standalone-archive";
 import { inspectorIsOpen, useUiStore } from "../../stores/ui-store";
 import type { CrewJob, CrewMember } from "../../types/crew";
@@ -42,7 +46,10 @@ import {
 	canArchiveWorkerSession,
 	CLOUD_PROJECT_KIND,
 	isOrchestratorSession,
+	newestActiveOrchestrator,
 	primaryPR,
+	STANDALONE_PROJECT_KIND,
+	STANDALONE_WORKSPACE_ID,
 	type WorkspaceSession,
 	type WorkspaceSummary,
 } from "../../types/workspace";
@@ -377,6 +384,33 @@ export interface SessionHeaderProps {
 	onToggleInspector?: () => void;
 }
 
+function useSessionProjectTabMenu(
+	projectId: string | undefined,
+	canCrewTabs: boolean,
+	hostId?: string,
+) {
+	const navigate = useNavigate();
+	const hasProject = Boolean(projectId);
+	const goTab = useCallback(
+		(tab: ProjectTabId) => {
+			if (!projectId) return;
+			writeLastProjectTab(projectId, tab);
+			if (hostId && tab === "board") {
+				void navigate(projectNavigateTarget(projectId, hostId));
+				return;
+			}
+			void navigate(projectTabRoute(tab, projectId));
+		},
+		[hostId, navigate, projectId],
+	);
+	useSessionShortcut("project-tab-board", () => goTab("board"), hasProject);
+	useSessionShortcut("project-tab-map", () => goTab("map"), hasProject && canCrewTabs);
+	useSessionShortcut("project-tab-studio", () => goTab("studio"), hasProject && canCrewTabs);
+	useForkSessionMenuAvailable("project-tab-board", hasProject);
+	useForkSessionMenuAvailable("project-tab-map", hasProject && canCrewTabs);
+	useForkSessionMenuAvailable("project-tab-studio", hasProject && canCrewTabs);
+}
+
 export function SessionHeader({
 	session,
 	workspace,
@@ -387,6 +421,7 @@ export function SessionHeader({
 	onToggleInspector,
 }: SessionHeaderProps) {
 	const { t } = useTranslation();
+	const navigate = useNavigate();
 	const [renameOpen, setRenameOpen] = useState(false);
 	const archive = useConfirmedSessionArchive();
 	const model = useSessionModelName(session?.id, hostId);
@@ -407,6 +442,31 @@ export function SessionHeader({
 	const nowMs = useClockNowMs(Boolean(session && status?.showAge), 60_000);
 	const isOrchestrator = session ? isOrchestratorSession(session) : false;
 	const archiveTarget = session && !isOrchestrator && canArchiveWorkerSession(session) ? session : undefined;
+	const isProjectSession = Boolean(
+		session &&
+		session.workspaceId &&
+		session.workspaceId !== STANDALONE_WORKSPACE_ID &&
+		workspace?.kind !== STANDALONE_PROJECT_KIND &&
+		!workspace?.standaloneAgent,
+	);
+	const canCrewTabs = isProjectSession && !hostId && crewEnabled() && crewAvailable(workspace);
+	const activeLead = useMemo(
+		() => (workspace ? newestActiveOrchestrator(workspace.sessions) : undefined),
+		[workspace],
+	);
+	const canOpenLead = isProjectSession && !isOrchestrator && !workspace?.shared && Boolean(activeLead);
+
+	useSessionProjectTabMenu(isProjectSession ? session?.workspaceId : undefined, canCrewTabs, hostId);
+
+	useSessionShortcut(
+		"open-orchestrator",
+		() => {
+			if (!session || !activeLead) return;
+			void navigate(sessionNavigateTarget(session.workspaceId, activeLead.id, hostId));
+		},
+		canOpenLead,
+	);
+	useForkSessionMenuAvailable("open-orchestrator", canOpenLead);
 
 	useSessionShortcut(
 		"archive-session",
@@ -618,6 +678,9 @@ export function CrewSessionHeader({
 	const activeCount = job.seats.length;
 	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 
+	useSessionProjectTabMenu(job.projectId, crewEnabled());
+	useSessionMenuAvailable("toggle-inspector", true);
+
 	const openCrewTab = () => {
 		writeLastProjectTab(job.projectId, "crew");
 		void navigate({ to: "/projects/$projectId/crew/manage", params: { projectId: job.projectId } });
@@ -700,6 +763,7 @@ export function CrewSessionHeader({
 				description={null}
 				confirmLabel={t("shell.menu.crew.rename")}
 				confirmDisabled={!draftTitle.trim()}
+				initialFocusRef={inputRef}
 				onConfirm={commitRename}
 			>
 				<Input

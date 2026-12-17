@@ -55,6 +55,7 @@ import { BrandWordmark } from "./BrandMark";
 import { SessionArchiveConfirmHost, useConfirmedSessionArchive } from "./menus";
 import { ProjectRows } from "./ProjectRows";
 import { StandaloneSessionsSection } from "./SessionRows";
+import { ShellAppMenuRuntime } from "./ShellAppMenuRuntime";
 import { useCommandPaletteShortcutLabel } from "./ShellStrip";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarMenu, type SidebarMenuItemId } from "./SidebarMenu";
@@ -464,6 +465,11 @@ export function ShellSidebar({
 			</SidebarRoot>
 
 			{/* Always mounted so createProjectNonce, cloud nonce, and folder drops keep working. */}
+			<ShellAppMenuRuntime
+				needsYouCount={needsYouCount}
+				plansOn={showPlans}
+				onNewProject={() => (openCreateProjectRef.current ? openCreateProjectRef.current() : requestCreateProject())}
+			/>
 			<CreateProjectFlow
 				mode="choose"
 				droppedPath={folderDropRequest}

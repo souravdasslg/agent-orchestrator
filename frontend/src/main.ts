@@ -329,6 +329,7 @@ import {
 	toastSilent,
 } from "./main/notification-signals";
 import { buildLinuxAppMenuTemplate, buildMacAppMenuTemplate, buildWindowsAppMenuTemplate, coerceAppMenuAvailability, type AppMenuCommands } from "./main/menu";
+import { applyForkAppMenuAvailability, createForkAppMenuCommands, isMainShellEnabled, type ForkAppMenuAvailability } from "./main/fork/menu"; // Fork addition (Shell)
 import { FORK_BRAND_NAME, visibleAppName } from "./main/fork/brand"; // Fork addition (Brand)
 import { ancestorRepositorySetupWarning, resolveCheckedOutBranch, scanImportFolder } from "./main/import-folder-scan";
 import { parseOpenFolderPathArg } from "./main/open-folder-arg";
@@ -1211,11 +1212,17 @@ const appMenuCommands: AppMenuCommands = {
 function applyAppMenuAvailability(next: AppMenuAvailability): void {
 	appMenuAvailability = next;
 	const menu = Menu.getApplicationMenu();
+	if (isMainShellEnabled()) { // Fork addition (Shell)
+		applyForkAppMenuAvailability(menu, next as ForkAppMenuAvailability);
+		return;
+	}
 	for (const id of APP_MENU_COMMAND_IDS) {
 		const item = menu?.getMenuItemById(id);
 		if (item) item.enabled = next[id] === true;
 	}
 }
+
+const forkMenuCommands = (isMac: boolean) => createForkAppMenuCommands({ isMac, getAvailability: () => appMenuAvailability as ForkAppMenuAvailability, getKeybindingOverrides: () => keybindingOverrides, canRunAccelerator: menuAcceleratorMayRun, getShell: () => getShellWebContents() ?? undefined }); // Fork addition (Shell)
 
 function installMacAppMenu(): void {
 	const menuAppName = visibleAppName(process.env.VITE_AO_SHELL, app.isPackaged, APP_DISPLAY_NAME); // Fork addition (Brand)
@@ -1223,7 +1230,7 @@ function installMacAppMenu(): void {
 		Menu.buildFromTemplate(
 			buildMacAppMenuTemplate(() => {
 				void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-			}, { appName: menuAppName, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: appMenuCommands }), // Fork addition (Brand)
+			}, { appName: menuAppName, onQuit: menuQuitWithTelemetry }, { ...appMenuOptions(), commands: isMainShellEnabled() ? forkMenuCommands(true) : appMenuCommands }), // Fork addition (Brand)
 		),
 	);
 }
@@ -1232,7 +1239,7 @@ function buildWindowsAppMenu(): Menu {
 	return Menu.buildFromTemplate(
 		buildWindowsAppMenuTemplate(() => {
 			void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-		}, appMenuOptions()),
+		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkMenuCommands(false) } : {}) }), // Fork addition (Shell)
 	);
 }
 
@@ -1240,7 +1247,7 @@ function buildLinuxAppMenu(): Menu {
 	return Menu.buildFromTemplate(
 		buildLinuxAppMenuTemplate(() => {
 			void toggleAppDevTools(browserViewHost, getShellWebContents, isDev);
-		}, appMenuOptions()),
+		}, { ...appMenuOptions(), ...(isMainShellEnabled() ? { commands: forkMenuCommands(false) } : {}) }), // Fork addition (Shell)
 	);
 }
 

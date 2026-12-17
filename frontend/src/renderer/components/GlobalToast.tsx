@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Check } from "@/components/app-icons";
 import { useTranslation } from "react-i18next";
 import { type GlobalToast as Toast, useUiStore } from "../stores/ui-store";
+import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
+import { ShellGlobalToast } from "./shell/ShellGlobalToast"; // Fork addition (Shell)
 import { CloseButton } from "./ui/close-button";
 import { Button } from "./ui/button";
 
@@ -14,6 +16,7 @@ export function GlobalToast() {
 	const toasts = useUiStore((state) => state.globalToasts);
 
 	if (toasts.length === 0) return null;
+	if (shellEnabled()) return <ShellGlobalToast toasts={toasts} />; // Fork addition (Shell)
 
 	return (
 		<>
