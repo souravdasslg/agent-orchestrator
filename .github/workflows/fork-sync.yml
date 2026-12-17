@@ -5,14 +5,15 @@ on:
     - cron: "0 7 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
+
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
-    if: github.repository != 'OrchestratorInc/agent-orchestrator'
+    if: github.repository == 'souravdasslg/agent-orchestrator'
     runs-on: ubuntu-latest
     env:
       CI: "true"
@@ -21,74 +22,69 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
-          token: ${{ secrets.FORK_SYNC_TOKEN }}
+          persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        uses: ./.github/actions/setup-go-cached
         with:
-          go-version-file: backend/go.mod
+          name: fork-sync
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
 
-      - name: Configure git and remotes
+      - name: Configure git and fetch upstream
+        id: upstream
         run: |
           git config user.name "Builder HQ Sync Bot"
           git config user.email "builder-hq-sync[bot]@users.noreply.github.com"
           git remote remove upstream 2>/dev/null || true
           git remote add upstream https://github.com/OrchestratorInc/agent-orchestrator.git
+          git fetch upstream main
+          git fetch upstream --tags
+          if git ls-remote --heads upstream stable | grep -q 'refs/heads/stable'; then
+            git fetch upstream stable:refs/remotes/upstream/stable
+          fi
+          COUNT="$(git rev-list --count main..upstream/main)"
+          echo "behind=${COUNT}" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
+        if: steps.upstream.outputs.behind != '0'
         run: |
+          cd backend && go mod download && cd ..
           npm ci --ignore-scripts
           npm --prefix frontend ci --ignore-scripts
           npm --prefix packages/product-ui ci --ignore-scripts
 
-      - name: Run upstream sync
+      - name: Run upstream sync (untrusted code, no credentials)
         id: sync
+        if: steps.upstream.outputs.behind != '0'
         run: |
           DATE_STR="$(date +%Y-%m-%d)"
           echo "date=${DATE_STR}" >> "$GITHUB_OUTPUT"
           echo "branch=sync/${DATE_STR}" >> "$GITHUB_OUTPUT"
           echo "report=fork/sync-reports/${DATE_STR}.md" >> "$GITHUB_OUTPUT"
           set +e
-          bash scripts/fork/sync-upstream.sh --branch "sync/${DATE_STR}" --report "fork/sync-reports/${DATE_STR}.md"
+          bash scripts/fork/sync-upstream.sh --in-place --no-fetch --branch "sync/${DATE_STR}" --report "fork/sync-reports/${DATE_STR}.md"
           STATUS=$?
           set -e
           echo "status=${STATUS}" >> "$GITHUB_OUTPUT"
 
-      - name: Commit, push, and open sync pull request
-        if: steps.sync.outputs.status == '0' || steps.sync.outputs.status == '1'
-        env:
-          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+      - name: Fail on unexpected sync abort
+        if: steps.upstream.outputs.behind != '0' && steps.sync.outputs.status != '0' && steps.sync.outputs.status != '2' && steps.sync.outputs.status != '3'
         run: |
-          BRANCH="${{ steps.sync.outputs.branch }}"
-          REPORT="${{ steps.sync.outputs.report }}"
-          DATE_STR="${{ steps.sync.outputs.date }}"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(sync): merge upstream main (${DATE_STR})"
-          fi
-          git push -u origin "$BRANCH" --force-with-lease
-          gh label create upstream-sync --description "Automated upstream sync pull request" --color "0E8A16" 2>/dev/null || true
-          EXISTING="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
-          TITLE="chore(sync): upstream main (${DATE_STR})"
-          if [ -n "$EXISTING" ]; then
-            gh pr edit "$EXISTING" --title "$TITLE" --body-file "$REPORT" --add-label upstream-sync
-          else
-            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$REPORT" --label upstream-sync
-          fi
+          echo "sync-upstream aborted unexpectedly with exit code ${{ steps.sync.outputs.status }}" >&2
+          exit 1
 
-      - name: Open conflict issue when merge cannot finish
-        if: steps.sync.outputs.status == '2'
+      - name: Publish sync pull request or conflict issue
+        if: steps.upstream.outputs.behind != '0' && (steps.sync.outputs.status == '0' || steps.sync.outputs.status == '2' || steps.sync.outputs.status == '3')
         env:
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
         run: |
-          REPORT="${{ steps.sync.outputs.report }}"
-          DATE_STR="${{ steps.sync.outputs.date }}"
-          COUNT="$(git diff --name-only --diff-filter=U | wc -l | tr -d ' ')"
-          TITLE="Upstream sync conflict (${DATE_STR}): ${COUNT} file(s)"
-          gh label create upstream-sync --description "Automated upstream sync" --color "D93F0B" 2>/dev/null || true
-          gh issue create --title "$TITLE" --body-file "$REPORT" --label upstream-sync
+          node scripts/fork/workflow-sync.mjs \
+            --status "${{ steps.sync.outputs.status }}" \
+            --branch "${{ steps.sync.outputs.branch }}" \
+            --report "${{ steps.sync.outputs.report }}" \
+            --date "${{ steps.sync.outputs.date }}" \
+            --repo "${{ github.repository }}"

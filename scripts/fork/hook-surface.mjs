@@ -1,18 +1,31 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitIn, matchesUpstreamBlob, resolveRepoRoot, resolveUpstreamBase } from "./git-base.mjs";
 
-const defaultRoot = fileURLToPath(new URL("../../", import.meta.url));
+export const GENERATED_FILES = new Set([
+	"backend/internal/httpd/apispec/openapi.yaml",
+	"backend/internal/storage/sqlite/gen/models.go",
+	"frontend/package-lock.json",
+	"frontend/src/api/schema.ts",
+	"frontend/src/renderer/routeTree.gen.ts",
+	"go.work.sum",
+]);
+
+export function parseRegistryEntries(markdown) {
+	const entries = new Map();
+	for (const line of markdown.split(/\r?\n/)) {
+		const match = line.match(/^\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|/);
+		if (match) {
+			entries.set(match[1].trim(), { purpose: match[2].trim(), lines: match[3].trim() });
+		}
+	}
+	return entries;
+}
 
 export function parseRegistry(markdown) {
-	const files = new Set();
-	for (const line of markdown.split(/\r?\n/)) {
-		const match = line.match(/^\|\s*`([^`]+)`\s*\|/);
-		if (match) files.add(match[1].trim());
-	}
-	return files;
+	return new Set(parseRegistryEntries(markdown).keys());
 }
 
 export function parseNumstat(output) {
@@ -31,48 +44,125 @@ export function parseNumstat(output) {
 	return rows;
 }
 
-export function checkHookSurface(registered, rows) {
+export function formatDelta(row) {
+	return row.binary ? "binary" : `+${row.added}/-${row.deleted}`;
+}
+
+export function checkHookSurface(registered, rows, registeredEntries = null) {
 	const missing = rows.filter((row) => !registered.has(row.file)).map((row) => row.file);
 	const changedSet = new Set(rows.map((row) => row.file));
 	const stale = [...registered].filter((file) => !changedSet.has(file)).sort();
-	let totalAdded = 0;
-	let totalDeleted = 0;
+	const countMismatches = [];
+	let hookAdded = 0;
+	let hookDeleted = 0;
+	let hookCount = 0;
+	let generatedAdded = 0;
+	let generatedDeleted = 0;
+	let generatedCount = 0;
+
 	for (const row of rows) {
-		totalAdded += row.added;
-		totalDeleted += row.deleted;
+		if (GENERATED_FILES.has(row.file)) {
+			generatedAdded += row.added;
+			generatedDeleted += row.deleted;
+			generatedCount += 1;
+		} else {
+			hookAdded += row.added;
+			hookDeleted += row.deleted;
+			hookCount += 1;
+		}
+		if (registeredEntries?.has(row.file)) {
+			const recorded = registeredEntries.get(row.file).lines;
+			const actual = formatDelta(row);
+			if (recorded !== actual) {
+				countMismatches.push({ file: row.file, recorded, actual });
+			}
+		}
 	}
-	return { missing, stale, totalAdded, totalDeleted, count: rows.length };
+
+	return {
+		missing,
+		stale,
+		countMismatches,
+		totalAdded: hookAdded + generatedAdded,
+		totalDeleted: hookDeleted + generatedDeleted,
+		hookAdded,
+		hookDeleted,
+		hookCount,
+		generatedAdded,
+		generatedDeleted,
+		generatedCount,
+		count: rows.length,
+	};
+}
+
+export function updateHookRegistryLines(markdown, rows) {
+	const byFile = new Map(rows.map((r) => [r.file, formatDelta(r)]));
+	return markdown
+		.split(/\r?\n/)
+		.map((line) => {
+			const match = line.match(/^(\|\s*`([^`]+)`\s*\|\s*[^|]+?\s*\|\s*)([^|]+?)(\s*\|.*)$/);
+			if (!match || !byFile.has(match[2].trim())) return line;
+			return `${match[1]}${byFile.get(match[2].trim())}${match[4]}`;
+		})
+		.join("\n");
 }
 
 export function runHookSurface(options = {}) {
-	const root = options.root ?? defaultRoot;
-	const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
-	const base = options.base ?? git("merge-base", "HEAD", "upstream/main").trim();
-	const numstat = git("-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "--diff-filter=DM", base);
-	const rows = parseNumstat(numstat);
-	const registryText = readFileSync(resolve(root, "FORK-HOOKS.md"), "utf8");
-	const registered = parseRegistry(registryText);
-	const summary = checkHookSurface(registered, rows);
-	return { base, rows, ...summary };
+	const root = resolveRepoRoot(options.root);
+	const base = resolveUpstreamBase(root, options.base);
+	const numstat = gitIn(root, ["-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "--diff-filter=DM", base]);
+	const rawRows = parseNumstat(numstat);
+	// Files whose working-tree blob equals upstream/main are cherry-picked upstream
+	// hotfixes rather than fork hooks.
+	const rows = rawRows.filter((row) => !matchesUpstreamBlob(root, row.file, options.upstreamRef ?? "upstream/main"));
+	const registryPath = resolve(root, "FORK-HOOKS.md");
+	const registryText = readFileSync(registryPath, "utf8");
+	const registeredEntries = parseRegistryEntries(registryText);
+	const registered = new Set(registeredEntries.keys());
+	const summary = checkHookSurface(registered, rows, registeredEntries);
+	return { root, base, rows, registryPath, registryText, ...summary };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	const baseIndex = process.argv.indexOf("--base");
-	const base = baseIndex !== -1 ? process.argv[baseIndex + 1] : undefined;
-	const result = runHookSurface({ base });
+	const argVal = (flag) => {
+		const idx = process.argv.indexOf(flag);
+		return idx !== -1 ? process.argv[idx + 1] : undefined;
+	};
+	const updateLines = process.argv.includes("--update-lines");
+	const checkCounts = !process.argv.includes("--no-count-check");
+	const result = runHookSurface({ root: argVal("--root"), base: argVal("--base") });
+
+	if (updateLines) {
+		const updated = updateHookRegistryLines(result.registryText, result.rows);
+		writeFileSync(result.registryPath, updated);
+		console.log(`hook-surface: updated line counts in ${result.registryPath}`);
+		process.exit(0);
+	}
+
 	for (const row of result.rows) {
-		const delta = row.binary ? "binary" : `+${row.added}/-${row.deleted}`;
+		const delta = formatDelta(row);
+		const tag = GENERATED_FILES.has(row.file) ? " [generated]" : "";
 		const marker = result.missing.includes(row.file) ? " [UNREGISTERED]" : "";
-		console.log(`  ${delta.padEnd(14)} ${row.file}${marker}`);
+		console.log(`  ${delta.padEnd(14)} ${row.file}${tag}${marker}`);
 	}
 	console.log(
-		`hook-surface: ${result.count} upstream files touched (+${result.totalAdded}/-${result.totalDeleted}) against ${result.base.slice(0, 9)}`,
+		`hook-surface: ${result.hookCount} hooked files (+${result.hookAdded}/-${result.hookDeleted}), ${result.generatedCount} generated files (+${result.generatedAdded}/-${result.generatedDeleted}) against ${result.base.slice(0, 9)}`,
 	);
 	if (result.stale.length > 0) {
 		console.warn(`hook-surface: ${result.stale.length} registered file(s) currently match upstream: ${result.stale.join(", ")}`);
 	}
+	let failed = false;
 	if (result.missing.length > 0) {
 		console.error(`hook-surface: ${result.missing.length} unregistered upstream file(s):\n  ${result.missing.join("\n  ")}`);
-		process.exit(1);
+		failed = true;
 	}
+	if (checkCounts && result.countMismatches.length > 0) {
+		console.error(
+			`hook-surface: ${result.countMismatches.length} stale line count(s) in FORK-HOOKS.md (run --update-lines):\n  ${result.countMismatches
+				.map((m) => `${m.file}: recorded ${m.recorded}, actual ${m.actual}`)
+				.join("\n  ")}`,
+		);
+		failed = true;
+	}
+	if (failed) process.exit(1);
 }
