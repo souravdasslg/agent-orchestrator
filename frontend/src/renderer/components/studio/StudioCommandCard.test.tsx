@@ -48,6 +48,7 @@ describe("StudioCommandCard", () => {
 		);
 		render(<StudioCommandCard items={items} />);
 		expect(items.map((i) => i.id)).toEqual(["pass-pen", "stop-turn", "message", "open-in-app"]);
+		expect(items[0]?.accent).toBe(true);
 		expect(screen.getByRole("button", { name: /Pass the pen/ })).toBeTruthy();
 		expect(screen.getByRole("button", { name: /Stop turn/ })).toBeTruthy();
 	});

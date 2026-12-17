@@ -271,6 +271,61 @@ describe("Studio in the main window", () => {
 			Object.defineProperty(window, "innerWidth", { value: originalWidth, configurable: true });
 		}
 	});
+	it("shows embedded project tab chrome with crew session switcher, Open crew session, and Pop out leaving the main window on Studio", async () => {
+		const bridge = bridgeWith();
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		const { onOpenRoom, onExit } = renderStudio(fake, { embeddedInShell: true });
+
+		expect(screen.getByRole("main", { name: "Studio" })).toBeTruthy();
+		expect(screen.queryByTestId("studio-rail")).toBeNull();
+		expect(screen.queryByRole("button", { name: /Exit studio/ })).toBeNull();
+
+		await waitFor(() => {
+			expect(screen.getByTestId("studio-crew-session-switcher").textContent).toContain(job.title);
+		});
+		expect(screen.getByTestId("studio-floor-label").textContent).toBe(`Notes · ${job.title}`);
+
+		fireEvent.click(screen.getByRole("button", { name: "Open crew session" }));
+		expect(onOpenRoom).toHaveBeenCalledWith(job.id);
+
+		fireEvent.click(screen.getByTestId("studio-pop-out"));
+		expect(bridge.popOut).toHaveBeenCalledWith(PROJECT);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(onExit).not.toHaveBeenCalled();
+	});
+
+	it("matches the shared Needs you selector count across all five rules and ignores excluded sessions", async () => {
+		mockWorkspaces = [
+			{
+				id: PROJECT,
+				name: "Notes",
+				path: "/repos/notes",
+				sessions: [
+					{ id: "s-ask", workspaceId: PROJECT, workspaceName: "Notes", title: "Confirm API key", provider: "codex", kind: "worker", status: "needs_input", activity: { state: "waiting_input" }, updatedAt: "2026-12-09T10:05:00Z", prs: [] },
+					{ id: "s-ci-off", workspaceId: PROJECT, workspaceName: "Notes", title: "Checks failed", provider: "codex", kind: "worker", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: false, updatedAt: "2026-12-09T10:04:00Z", prs: [] },
+					{ id: "s-ci-on", workspaceId: PROJECT, workspaceName: "Notes", title: "Auto fixing CI", provider: "codex", kind: "worker", status: "ci_failed", displayStatus: "CI failing", autoInjectCI: true, updatedAt: "2026-12-09T10:03:00Z", prs: [] },
+					{ id: "s-conflict-idle", workspaceId: PROJECT, workspaceName: "Notes", title: "Rebase conflict", provider: "codex", kind: "worker", status: "idle", displayStatus: "Merge conflicts", activity: { state: "idle" }, updatedAt: "2026-12-09T10:02:00Z", prs: [] },
+					{ id: "s-conflict-working", workspaceId: PROJECT, workspaceName: "Notes", title: "Agent resolving conflict", provider: "codex", kind: "worker", status: "working", displayStatus: "Merge conflicts", activity: { state: "active" }, updatedAt: "2026-12-09T10:02:00Z", prs: [] },
+					{ id: "s-review", workspaceId: PROJECT, workspaceName: "Notes", title: "Review PR #207", provider: "codex", kind: "worker", status: "in_review", kanbanColumn: "needs_review", updatedAt: "2026-12-09T10:01:00Z", prs: [] },
+					{ id: "s-changes", workspaceId: PROJECT, workspaceName: "Notes", title: "Changes requested", provider: "codex", kind: "worker", status: "changes_requested", displayStatus: "Changes requested", kanbanColumn: "needs_review", updatedAt: "2026-12-09T10:01:00Z", prs: [] },
+					{ id: "s-approved", workspaceId: PROJECT, workspaceName: "Notes", title: "Approved PR", provider: "codex", kind: "worker", status: "approved", displayStatus: "Approved", kanbanColumn: "ready", updatedAt: "2026-12-09T10:01:00Z", prs: [] },
+				],
+			},
+		];
+		renderStudio(engine("awaiting"), { embeddedInShell: true });
+		// 1 crew awaiting_approval plan + 4 qualifying sessions (ask, ci-off, idle merge conflict, review) = 5.
+		await waitFor(() => {
+			expect(screen.getByTestId("studio-needs-you-pill").textContent).toContain("Needs you 5");
+		});
+	});
+
+	it("uses Builder HQ start copy when embedded with no open crew sessions", async () => {
+		const { onStartJob } = renderStudio(engine("empty"), { embeddedInShell: true });
+		fireEvent.click(await screen.findByRole("button", { name: "Start crew session" }));
+		expect(onStartJob).toHaveBeenCalledOnce();
+		expect(screen.getByTestId("studio-crew-session-switcher").textContent).toContain("No crew session");
+	});
 });
 
 describe("Studio in its own window", () => {
