@@ -3,15 +3,15 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { appI18n } from "../../i18n/instance";
 import { PlansClientContext, type PlansClient } from "../../lib/plans/plans-client";
 import { PlansFake } from "../../lib/plans/plans-fake";
+import { usePageEscape } from "../../lib/shell/page-escape";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
 import { PlanDetail } from "./PlanDetail";
-import { handlePlansEscapeKey, PlansPage } from "./PlansPage";
+import { PlansPage } from "./PlansPage";
 
 function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}) {
 	const fake = new PlansFake();
@@ -113,11 +113,7 @@ describe("PlansPage", () => {
 	it("pressing Escape with an open hover card closes the card only and leaves the page on the next Escape", async () => {
 		const onLeave = vi.fn();
 		function Harness() {
-			useEffect(() => {
-				const onKeyDown = (ev: KeyboardEvent) => handlePlansEscapeKey(ev, onLeave);
-				window.addEventListener("keydown", onKeyDown);
-				return () => window.removeEventListener("keydown", onKeyDown);
-			}, []);
+			usePageEscape({ onNavigateBack: onLeave });
 			return (
 				<HoverCard defaultOpen>
 					<HoverCardTrigger asChild>

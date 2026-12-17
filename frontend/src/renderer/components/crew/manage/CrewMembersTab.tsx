@@ -223,7 +223,7 @@ function CrewMemberDrawer({
 	};
 
 	return (
-		<div className="fixed inset-0 z-modal flex justify-end bg-black/35" data-testid="crew-member-drawer">
+		<div role="dialog" aria-modal="true" className="fixed inset-0 z-modal flex justify-end bg-black/35" data-testid="crew-member-drawer">
 			<form
 				onSubmit={submit}
 				className="flex h-full w-[420px] max-w-full flex-col overflow-y-auto border-l border-border bg-[var(--shell-surface-raised,var(--popover))] px-5 py-[18px] shadow-2xl"
@@ -400,7 +400,7 @@ function CrewImportModal({
 	};
 
 	return (
-		<div className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-import-modal">
+		<div role="dialog" aria-modal="true" className="fixed inset-0 z-modal flex items-center justify-center bg-black/55" data-testid="crew-import-modal">
 			<div className="w-[520px] max-w-[92vw] rounded-lg bg-[var(--shell-surface-raised,var(--popover))] p-5 shadow-2xl ring-1 ring-border">
 				<h2 className="text-subtitle font-semibold text-foreground">
 					{t("crew.manage.importTitle", "Import from .claude/agents")}

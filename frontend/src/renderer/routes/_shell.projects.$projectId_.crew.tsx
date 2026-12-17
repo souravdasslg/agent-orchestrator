@@ -10,6 +10,7 @@ import { PageTopbar } from "../components/PageTopbar";
 import { useCrewJobs, useCrewJobsAvailable } from "../hooks/useCrew";
 import { useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
 import { jobToOpen } from "../lib/crew/crew-jobs";
+import { usePageEscape } from "../lib/shell/page-escape";
 
 type CrewSearch = { job?: string };
 
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/_shell/projects/$projectId_/crew")({
 function CrewRoute() {
 	const { projectId } = Route.useParams();
 	const available = useCrewJobsAvailable(projectId);
+	usePageEscape({ enabled: Boolean(available) });
 	if (available === false) return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
 	// Nothing to draw for the moment the project list takes to load.
 	return available ? <CrewRouteBody projectId={projectId} /> : null;

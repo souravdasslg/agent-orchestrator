@@ -13,11 +13,13 @@ import {
 	Route as RouteIcon,
 	Search,
 } from "../app-icons";
+import { useRouter } from "@tanstack/react-router";
 import { Component, useCallback, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
+import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
 import { MapChanges } from "./MapChanges";
 import { MapCrew } from "./MapCrew";
 import { MapData } from "./MapData";
@@ -229,38 +231,24 @@ export function MapShell({
 		[bridge, onOpenRoom, projectId],
 	);
 
-	// Keyboard shortcuts: Cmd/Ctrl+K search, 2 toggle 2.5D, Esc step back or exit.
+	const router = useRouter({ warn: false });
+
+	// Keyboard shortcuts: Cmd/Ctrl+K search, 2 toggle 2.5D, Esc closes search.
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			const target = e.target as HTMLElement | null;
-			const inInput = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
 				e.preventDefault();
 				setSearchOpen((prev) => !prev);
 				return;
 			}
 			if (e.key === "Escape") {
-				if (e.defaultPrevented) return;
-				if (typeof document !== "undefined" && document.querySelector('[data-testid="map-layer-menu"]')) {
-					return;
-				}
-				if (searchOpen) {
+				if (searchOpen && !e.defaultPrevented && !isManagedOverlayOpen()) {
 					e.preventDefault();
 					setSearchOpen(false);
-				} else if (focusedNode) {
-					e.preventDefault();
-					setFocusedNode(null);
-				} else if (drilledGroup) {
-					e.preventDefault();
-					setDrilledGroup(null);
-				} else if (mode === "main" && onExit) {
-					e.preventDefault();
-					onExit();
 				}
 				return;
 			}
-			if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "2") {
+			if (!isEditableElement(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === "2") {
 				e.preventDefault();
 				setTab("overview");
 				setDrilledGroup(null);
@@ -270,7 +258,23 @@ export function MapShell({
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [drilledGroup, focusedNode, mode, onExit, searchOpen]);
+	}, [searchOpen]);
+
+	usePageEscape({
+		enabled: mode === "main" || Boolean(focusedNode) || Boolean(drilledGroup),
+		onDismissLayer: () => {
+			if (focusedNode) {
+				setFocusedNode(null);
+				return true;
+			}
+			if (drilledGroup) {
+				setDrilledGroup(null);
+				return true;
+			}
+			return false;
+		},
+		onNavigateBack: mode === "main" ? (router ? undefined : onExit) : () => undefined,
+	});
 
 	const projectName = overview.data?.projectName || projectId;
 	const subRef =
