@@ -162,6 +162,18 @@ html[data-ao-platform="darwin"] .map-top {
 	padding-left: 86px;
 }
 
+.map-root[data-map-embedded="true"] {
+	position: relative;
+	inset: auto;
+	z-index: 1;
+	flex: 1;
+	min-height: 0;
+}
+
+.map-root[data-map-embedded="true"] .map-top {
+	padding-left: 14px;
+}
+
 .map-top button,
 .map-top [role="button"],
 .map-top input,

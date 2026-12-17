@@ -55,6 +55,7 @@ const noDragStyle = isMacPlatform() ? ({ WebkitAppRegion: "no-drag" } as CSSProp
 export interface StudioScreenProps {
 	projectId: string;
 	mode: StudioMode;
+	embeddedInShell?: boolean;
 	/** In the main window: back to the board. */
 	onExit?: () => void;
 	/** The crew room, at a job when given; from the Studio window it opens in the main window. */
@@ -83,6 +84,7 @@ export interface StudioScreenProps {
 export function StudioScreen({
 	projectId,
 	mode,
+	embeddedInShell = false,
 	onExit,
 	onOpenRoom,
 	onOpenSession,
@@ -384,23 +386,31 @@ export function StudioScreen({
 		onNavigateBack: mode === "main" ? (router ? undefined : onExit) : () => undefined,
 	});
 
+	const overlayMain = mode === "main" && !embeddedInShell;
 	const screen = (
 		<div
-			className={mode === "main" ? "fixed inset-0 z-overlay flex flex-col bg-background outline-none" : "relative flex h-screen flex-col bg-background"}
-			role={mode === "main" ? "dialog" : "main"}
-			aria-modal={mode === "main" ? true : undefined}
+			className={
+				overlayMain
+					? "fixed inset-0 z-overlay flex flex-col bg-background outline-none"
+					: embeddedInShell
+						? "relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background outline-none"
+						: "relative flex h-screen flex-col bg-background"
+			}
+			role={overlayMain ? "dialog" : "main"}
+			aria-modal={overlayMain ? true : undefined}
 			aria-label={t("studio.title")}
 			data-page-escape-root=""
 			data-testid="studio"
 			data-studio-mode={mode}
+			data-studio-embedded={embeddedInShell ? "true" : undefined}
 			style={FLOOR_CSS_VARS}
 		>
 			<header
 				className={cn(
 					"studio-bar relative z-10 flex h-[48px] shrink-0 items-center gap-2.5 border-b border-border bg-sidebar px-3.5",
-					isMacPlatform() && MAC_HEADER_CLASS,
+					!embeddedInShell && isMacPlatform() && MAC_HEADER_CLASS,
 				)}
-				style={dragStyle}
+				style={embeddedInShell ? undefined : dragStyle}
 			>
 				<ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />
 
@@ -425,7 +435,7 @@ export function StudioScreen({
 						<MessagesSquare className="size-icon-sm text-muted-foreground" aria-hidden="true" />
 						<span>{t("studio.openRoom")}</span>
 					</Button>
-					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} /> : <StudioWindowActions />}
+					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} embeddedInShell={embeddedInShell} /> : <StudioWindowActions />}
 				</div>
 			</header>
 
@@ -563,7 +573,7 @@ export function StudioScreen({
 			</div>
 		</div>
 	);
-	return mode === "main" ? createPortal(screen, document.body) : screen;
+	return overlayMain ? createPortal(screen, document.body) : screen;
 }
 
 /** The floor for the jobs and crew, keeping each job's island from the floor before. */
@@ -591,7 +601,7 @@ function IconAction({ label, pressed, onClick, children }: { label: string; pres
 }
 
 /** The main window's bar: Pop out (desktop app only), then Exit studio. */
-function MainWindowActions({ projectId, onExit }: { projectId: string; onExit?: () => void }) {
+function MainWindowActions({ projectId, onExit, embeddedInShell = false }: { projectId: string; onExit?: () => void; embeddedInShell?: boolean }) {
 	const { t } = useTranslation();
 	const bridge = studioBridge();
 	return (
@@ -606,12 +616,16 @@ function MainWindowActions({ projectId, onExit }: { projectId: string; onExit?: 
 					<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
 				</IconAction>
 			) : null}
-			<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-			<Button type="button" size="sm" variant="quiet" onClick={onExit}>
-				<LogOut className="size-icon-md" aria-hidden="true" />
-				<span>{t("studio.exit")}</span>
-				<ShortcutCaps keys={["esc"]} />
-			</Button>
+			{!embeddedInShell ? (
+				<>
+					<span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+					<Button type="button" size="sm" variant="quiet" onClick={onExit}>
+						<LogOut className="size-icon-md" aria-hidden="true" />
+						<span>{t("studio.exit")}</span>
+						<ShortcutCaps keys={["esc"]} />
+					</Button>
+				</>
+			) : null}
 		</>
 	);
 }
