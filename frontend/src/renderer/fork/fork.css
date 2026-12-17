@@ -53,6 +53,7 @@ html[data-bhq]:root {
 	--bhq-cut-control: 7px;
 	--bhq-cut-row: 6px;
 	--bhq-cut-menu: 5px;
+	--bhq-focus-glow: inset 0 0 0 1px var(--bhq-accent), 0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
 
 	--bhq-scrim: rgba(2, 4, 8, 0.62);
 	--bhq-shadow-dialog: drop-shadow(0 24px 60px rgba(0, 0, 0, 0.55));
@@ -512,11 +513,42 @@ html[data-bhq] [data-bhq-lamp="off"] {
 	box-shadow: inset 0 0 0 1.3px var(--faint-line);
 }
 
-/* ── Two-layer chamfered panel (BridgePanel) ── */
+/* ── Shared chamfer cut, luminous top-left edge, and focus-visible glow ── */
 
-html[data-bhq] [data-bhq-panel] {
-	--bhq-cut: var(--bhq-cut-panel);
-	position: relative;
+html[data-bhq] :is(
+	[data-bhq-panel],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"],
+	[data-slot="button"]:not([data-variant="link"]),
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"],
+	[data-slot="tabs-list"][data-variant="segmented"],
+	[data-slot="tabs-trigger"][data-variant="segmented"][data-state="active"],
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"],
+	[data-slot="dropdown-menu-item"],
+	[data-slot="dropdown-menu-radio-item"],
+	[data-slot="dropdown-menu-checkbox-item"],
+	[data-slot="context-menu-item"],
+	[data-slot="option-menu-item"],
+	[data-slot="select-item"],
+	[data-slot="dialog-content"]:not([data-dialog-surface="bare"]),
+	[data-slot="command-dialog-content"],
+	[data-slot="command-item"],
+	[data-slot="toast"],
+	[data-bhq-material-preview]
+) {
 	clip-path: polygon(
 		var(--bhq-cut) 0,
 		100% 0,
@@ -525,15 +557,60 @@ html[data-bhq] [data-bhq-panel] {
 		0 100%,
 		0 var(--bhq-cut)
 	);
-	background: var(--bhq-edge);
 }
 
-html[data-bhq] [data-bhq-panel]::after {
+html[data-bhq] :is(
+	[data-bhq-panel],
+	[data-slot="card"],
+	[data-slot="settings-group"],
+	[data-slot="board-card"],
+	[data-slot="dropdown-menu-content"],
+	[data-slot="dropdown-menu-sub-content"],
+	[data-slot="context-menu-content"],
+	[data-slot="context-menu-sub-content"],
+	[data-slot="option-menu-content"],
+	[data-slot="option-menu-sub-content"],
+	[data-slot="select-content"],
+	[data-slot="popover-content"],
+	[data-slot="hover-card-content"],
+	[data-slot="dialog-content"]:not([data-dialog-surface="bare"]),
+	[data-slot="command-dialog-content"]
+)::after {
 	content: "";
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
 	background: linear-gradient(90deg, var(--bhq-edge-hi), transparent 28%) top left / 100% 1px no-repeat;
+}
+
+html[data-bhq] :is(
+	[data-slot="button"],
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"],
+	[data-slot="switch"],
+	[data-slot="checkbox"],
+	[data-slot="tabs-trigger"]
+):focus-visible,
+html[data-bhq][data-new-desktop-ui] :is(
+	[data-slot="input"],
+	[data-slot="textarea"],
+	[data-slot="select-trigger"],
+	[data-slot="option-menu-trigger"],
+	[data-slot="settings-menu-trigger"]
+):focus-visible {
+	outline: none;
+	box-shadow: var(--bhq-focus-glow);
+}
+
+/* ── Two-layer chamfered panel (BridgePanel) ── */
+
+html[data-bhq] [data-bhq-panel] {
+	--bhq-cut: var(--bhq-cut-panel);
+	position: relative;
+	background: var(--bhq-edge);
 }
 
 html[data-bhq] [data-bhq-panel-face] {
@@ -575,22 +652,6 @@ html[data-bhq] :is([data-slot="card"], [data-slot="settings-group"], [data-slot=
 	border-radius: 0;
 	background-color: var(--bhq-panel);
 	box-shadow: inset 0 0 0 1px var(--bhq-edge);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
-}
-
-html[data-bhq] :is([data-slot="card"], [data-slot="settings-group"], [data-slot="board-card"])::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background: linear-gradient(90deg, var(--bhq-edge-hi), transparent 28%) top left / 100% 1px no-repeat;
 }
 
 html[data-bhq] [data-slot="board-card"]:hover {
@@ -614,14 +675,6 @@ html[data-bhq] [data-slot="button"] {
 	border-radius: 0;
 	font-size: var(--font-size-base);
 	font-weight: 500;
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="button"][data-size="default"] {
@@ -723,7 +776,6 @@ html[data-bhq] [data-slot="button"][data-variant="destructive-ghost"]:hover:not(
 }
 
 html[data-bhq] [data-slot="button"][data-variant="link"] {
-	clip-path: none;
 	height: auto;
 	padding: 0;
 	background: none;
@@ -735,13 +787,6 @@ html[data-bhq] [data-slot="button"]:not([data-variant="primary"], [data-variant=
 	color: var(--bhq-accent-text);
 	background-color: color-mix(in srgb, var(--bhq-accent) 12%, transparent);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bhq-accent) 45%, transparent);
-}
-
-html[data-bhq] [data-slot="button"]:focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
 }
 
 html[data-bhq] [data-slot="button"]:is(:disabled, [aria-disabled="true"]) {
@@ -760,21 +805,13 @@ html[data-bhq] [data-slot="input"],
 html[data-bhq][data-new-desktop-ui] [data-slot="input"] {
 	--bhq-cut: var(--bhq-cut-control);
 	height: 34px;
-	padding: 0 12px;
+	padding-block: 0;
 	border: 0;
 	border-radius: 0;
 	background-color: var(--bhq-field);
 	box-shadow: inset 0 0 0 1px var(--bhq-line);
 	color: var(--bhq-fg);
 	font-size: var(--font-size-base);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="textarea"],
@@ -788,14 +825,6 @@ html[data-bhq][data-new-desktop-ui] [data-slot="textarea"] {
 	color: var(--bhq-fg2);
 	font-size: var(--font-size-base);
 	line-height: 1.5;
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] :is([data-slot="input"], [data-slot="textarea"])::placeholder {
@@ -804,14 +833,6 @@ html[data-bhq] :is([data-slot="input"], [data-slot="textarea"])::placeholder {
 
 html[data-bhq] :is([data-slot="input"], [data-slot="textarea"]):hover:not(:disabled) {
 	background-color: var(--bhq-hover);
-}
-
-html[data-bhq] :is([data-slot="input"], [data-slot="textarea"]):focus-visible,
-html[data-bhq][data-new-desktop-ui] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 30%, transparent);
 }
 
 html[data-bhq] :is([data-slot="input"], [data-slot="textarea"]):disabled {
@@ -831,14 +852,6 @@ html[data-bhq][data-new-desktop-ui] :is([data-slot="select-trigger"], [data-slot
 	box-shadow: inset 0 0 0 1px var(--bhq-line);
 	color: var(--bhq-fg);
 	font-size: var(--font-size-base);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):hover:not(:disabled) {
@@ -847,14 +860,6 @@ html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger
 
 html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):active:not(:disabled) {
 	background-color: var(--bhq-active);
-}
-
-html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):focus-visible,
-html[data-bhq][data-new-desktop-ui] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
 }
 
 html[data-bhq] :is([data-slot="select-trigger"], [data-slot="option-menu-trigger"], [data-slot="settings-menu-trigger"]):disabled {
@@ -882,6 +887,7 @@ html[data-bhq][data-new-desktop-ui] [data-slot="switch"] [data-slot="switch-thum
 	border-radius: 1px;
 	background-color: var(--bhq-muted);
 	box-shadow: none;
+	translate: none;
 	transform: translateX(3px);
 }
 
@@ -898,13 +904,6 @@ html[data-bhq][data-new-desktop-ui] [data-slot="switch"][data-state="checked"] [
 	background-color: var(--bhq-accent);
 	box-shadow: 0 0 8px var(--bhq-accent);
 	transform: translateX(21px);
-}
-
-html[data-bhq] [data-slot="switch"]:focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
 }
 
 html[data-bhq] [data-slot="switch"]:disabled {
@@ -926,13 +925,6 @@ html[data-bhq] [data-slot="checkbox"][data-state="checked"] {
 	box-shadow: 0 0 10px color-mix(in srgb, var(--bhq-accent) 55%, transparent);
 }
 
-html[data-bhq] [data-slot="checkbox"]:focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
-}
-
 /* ── Tabs & Segmented controls ── */
 
 html[data-bhq] [data-slot="tabs-list"][data-variant="segmented"] {
@@ -943,14 +935,6 @@ html[data-bhq] [data-slot="tabs-list"][data-variant="segmented"] {
 	border-radius: 0;
 	background-color: var(--bhq-field);
 	box-shadow: inset 0 0 0 1px var(--bhq-line);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"] {
@@ -973,14 +957,6 @@ html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"][data-state="
 	background-color: color-mix(in srgb, var(--bhq-accent) 18%, transparent);
 	color: var(--bhq-fg);
 	box-shadow: inset 0 -1px 0 var(--bhq-accent);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="tabs-trigger"][data-variant="segmented"][data-state="active"] svg {
@@ -1031,13 +1007,6 @@ html[data-bhq] [data-slot="tabs-trigger"][data-variant="pill"][data-state="activ
 	height: 2px;
 	background: var(--bhq-accent);
 	box-shadow: 0 0 10px var(--bhq-accent);
-}
-
-html[data-bhq] [data-slot="tabs-trigger"]:focus-visible {
-	outline: none;
-	box-shadow:
-		inset 0 0 0 1px var(--bhq-accent),
-		0 0 12px color-mix(in srgb, var(--bhq-accent) 35%, transparent);
 }
 
 /* ── Badges / Status chips & Shortcut caps ── */
@@ -1126,32 +1095,6 @@ html[data-bhq][data-new-desktop-ui] :is(
 	border-radius: 0;
 	background-color: var(--bhq-panel-solid);
 	box-shadow: inset 0 0 0 1px var(--bhq-edge);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
-}
-
-html[data-bhq] :is(
-	[data-slot="dropdown-menu-content"],
-	[data-slot="dropdown-menu-sub-content"],
-	[data-slot="context-menu-content"],
-	[data-slot="context-menu-sub-content"],
-	[data-slot="option-menu-content"],
-	[data-slot="option-menu-sub-content"],
-	[data-slot="select-content"],
-	[data-slot="popover-content"],
-	[data-slot="hover-card-content"]
-)::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background: linear-gradient(90deg, var(--bhq-edge-hi), transparent 28%) top left / 100% 1px no-repeat;
 }
 
 html[data-bhq] :is(
@@ -1177,14 +1120,6 @@ html[data-bhq][data-new-desktop-ui] :is(
 	border-radius: 0;
 	font-size: var(--font-size-base);
 	color: var(--bhq-fg2);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] :is(
@@ -1291,23 +1226,6 @@ html[data-bhq] [data-slot="command-dialog-content"] {
 	border-radius: 0;
 	background-color: var(--bhq-panel-solid);
 	box-shadow: inset 0 0 0 1px var(--bhq-edge);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
-}
-
-html[data-bhq] [data-slot="dialog-content"]:not([data-dialog-surface="bare"])::after,
-html[data-bhq] [data-slot="command-dialog-content"]::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	background: linear-gradient(90deg, var(--bhq-edge-hi), transparent 28%) top left / 100% 1px no-repeat;
 }
 
 html[data-bhq] [data-slot="dialog-title"] {
@@ -1344,14 +1262,6 @@ html[data-bhq] [data-slot="command-item"] {
 	border-radius: 0;
 	font-size: var(--font-size-md);
 	color: var(--bhq-fg2);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="command-item"][data-selected="true"],
@@ -1397,14 +1307,6 @@ html[data-bhq] [data-slot="toast"] {
 	border-radius: 0;
 	background-color: var(--bhq-panel-solid);
 	box-shadow: inset 0 0 0 1px var(--bhq-edge);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-slot="toast"][data-toast-tone="success"] {
@@ -1435,6 +1337,9 @@ html[data-bhq] [data-slot="table-row"]:hover {
 /* ── Live terminal plate: always opaque, always above horizon ── */
 
 html[data-bhq] [data-slot="terminal-host"] {
+	--color-bg-terminal: var(--bhq-code);
+	--color-bg-terminal-opaque: var(--bhq-code);
+	--term-bg: var(--bhq-code);
 	position: relative;
 	z-index: 2;
 	background-color: var(--bhq-code);
@@ -1529,14 +1434,6 @@ html[data-bhq] [data-bhq-material-preview] {
 	height: 84px;
 	overflow: hidden;
 	background: #070b12;
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
 }
 
 html[data-bhq] [data-bhq-material-horizon] {

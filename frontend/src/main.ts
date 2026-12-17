@@ -287,7 +287,6 @@ import {
 	readWindowState,
 	resolveRestoredWindowState,
 	writeWindowState,
-	writeWindowTranslucencyPreference,
 } from "./main/window-state";
 import { AgentBrowserRuntime } from "./main/agent-browser-runtime";
 import { sameBrowserRuntimeIdentity, type BrowserRuntimeIdentity } from "./main/browser-runtime-identity";
@@ -3958,12 +3957,13 @@ ipcMain.handle("theme:set-window-translucent", (_event, enabled: unknown) => {
 	if (process.platform !== "darwin" || typeof enabled !== "boolean") {
 		return { applied: true, requiresRestart: false };
 	}
-	const persisted = writeWindowTranslucencyPreference(app.getPath("userData"), enabled);
+	const nextMaterial: WindowMaterial = enabled ? (windowMaterial === "solid" ? "subtle" : windowMaterial) : "solid";
+	const persisted = writeWindowMaterialPreference(app.getPath("userData"), nextMaterial);
+	windowMaterial = nextMaterial;
 	if (!mainWindow || mainWindow.isDestroyed()) {
 		return { applied: !enabled, requiresRestart: enabled && persisted };
 	}
 	windowTranslucent = enabled;
-	windowMaterial = enabled ? (windowMaterial === "solid" ? "subtle" : windowMaterial) : "solid";
 	syncNativeWindowBackground(true);
 	const needsTransparentWindow = enabled && !mainWindowTransparent;
 	return { applied: !needsTransparentWindow, requiresRestart: needsTransparentWindow && persisted };

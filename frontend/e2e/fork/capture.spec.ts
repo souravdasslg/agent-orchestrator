@@ -306,7 +306,7 @@ async function installCaptureEnvironment(
 					if (!document.head || document.getElementById("bhq-capture-wallpaper")) return;
 					const style = document.createElement("style");
 					style.id = "bhq-capture-wallpaper";
-					style.textContent = `html[data-window-translucent="true"] { background: ${wallpaper}; }`;
+					style.textContent = `html:root[data-window-translucent="true"] { background: ${wallpaper}; }`;
 					document.head.appendChild(style);
 				};
 				if (document.head) injectBackdrop();

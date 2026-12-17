@@ -209,6 +209,7 @@ export function CrewJobRow({
 				isRoomActive && "bg-[var(--color-interactive-active)]",
 			)}
 			data-crew-job-row={job.id}
+			data-session-row={job.id}
 			data-crew-job-phase={job.phase}
 			data-crew-job-expanded={expanded ? "true" : "false"}
 			data-active={isRoomActive ? "true" : undefined}

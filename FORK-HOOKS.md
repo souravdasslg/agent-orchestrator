@@ -62,7 +62,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, and dev icon | +63/-14 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, and dev icon | +65/-16 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/menu.ts` | Set explicit About and Hide labels from `quit.appName` | +2/-2 |

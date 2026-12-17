@@ -65,4 +65,15 @@ it("scopes every style rule in fork.css strictly under html[data-bhq] and avoids
 			/\.(?:bg|text|border|rounded|px|py|p|mx|my|m|flex|grid|gap|h|w|size|shadow|ring|opacity)-/,
 		);
 	}
+	for (const required of [
+		"--bhq-bg-main:",
+		"--bhq-accent:",
+		"--bhq-warn:",
+		"--bhq-code:",
+		"--bhq-faint:",
+		'data-bhq-material="subtle"',
+		'data-bhq-material="glass"',
+	]) {
+		expect(css).toContain(required);
+	}
 });

@@ -337,7 +337,8 @@ function ProjectRowItem({
 		if (!activeProject || !expanded || !header || !content || !scroller) return;
 		const updateClip = () => {
 			const covered = Math.max(0, header.getBoundingClientRect().bottom - content.getBoundingClientRect().top);
-			content.style.clipPath = `inset(${covered}px 0 0 0)`;
+			if (covered > 0) content.style.clipPath = `inset(${covered}px 0 0 0)`;
+			else content.style.removeProperty("clip-path");
 		};
 		updateClip();
 		scroller.addEventListener("scroll", updateClip, { passive: true });
