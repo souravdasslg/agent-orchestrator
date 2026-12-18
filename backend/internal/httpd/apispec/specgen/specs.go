@@ -36,6 +36,7 @@ func init() {
 	schemaNames["SpecsLinkedPlanSummary"] = "SpecLinkedPlanSummary"
 	schemaNames["SpecsDismissRecheckInput"] = "DismissSpecRecheckRequest"
 	schemaNames["SpecsSpecExportResult"] = "SpecExportResponse"
+	schemaNames["SpecsMoveCrewFeaturesResult"] = "MoveCrewFeaturesResponse"
 	schemaNames["StoreSpecRequirementState"] = "SpecRequirementState"
 }
 
@@ -257,6 +258,21 @@ func specsOperations() []operation {
 			resps: []respUnit{
 				{http.StatusOK, specs.SpecExportResult{}},
 				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/projects/{id}/specs/move-crew-features",
+			id:         "moveCrewFeaturesToSpecs",
+			tag:        "projects",
+			summary:    "Move existing crew F-n feature records to specs/features/ in one commit (desktop app only)",
+			pathParams: []any{controllers.ProjectIDParam{}},
+			resps: []respUnit{
+				{http.StatusOK, specs.MoveCrewFeaturesResult{}},
+				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusConflict, envelope.APIError{}},
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},
 		},

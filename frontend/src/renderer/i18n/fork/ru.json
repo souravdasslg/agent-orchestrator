@@ -1354,5 +1354,8 @@
 	"specs.newDialog.whyPlaceholder": "Why this feature matters",
 	"specs.newDialog.reqLabel": "First requirement (optional)",
 	"specs.newDialog.reqPlaceholder": "Any report exports as CSV",
-	"specs.newDialog.createAndCommit": "Create and commit"
+	"specs.newDialog.createAndCommit": "Create and commit",
+	"specs.action.moveCrewFeatures": "Move feature records to specs/",
+	"specs.movedToSpecsBadge": "moved to specs/",
+	"specs.movedNotice": "Moved {{count}} feature records to specs/."
 }

@@ -42,6 +42,7 @@ export interface SpecsClient {
 	replyProposal(projectId: string, proposalId: string, message: string): Promise<SpecProposal>;
 	dismissRecheck(projectId: string, featureId: string, requirementId?: string): Promise<void>;
 	exportMarkdown(projectId: string): Promise<SpecExportResponse>;
+	moveCrewFeatures?(projectId: string): Promise<{ movedCount: number; alreadyMoved?: boolean; commitSha?: string; paths: string[] }>;
 	subscribe(projectId: string, onChange: () => void): () => void;
 }
 
@@ -161,6 +162,15 @@ export const daemonSpecsClient: SpecsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
+	async moveCrewFeatures(projectId) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/move-crew-features", {
+			params: { path: { id: projectId } },
+			headers,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
 	subscribe(projectId, onChange) {
 		if (typeof EventSource === "undefined") return () => {};
 		const base = getApiBaseUrl();
@@ -197,6 +207,7 @@ export const previewSpecsClient: SpecsClient = {
 	replyProposal: async (projectId, proposalId) => (await loadSpecsFake()).replyProposal(projectId, proposalId),
 	dismissRecheck: async (projectId, featureId, reqId) => (await loadSpecsFake()).dismissRecheck(projectId, featureId, reqId),
 	exportMarkdown: async (projectId) => (await loadSpecsFake()).exportMarkdown(projectId),
+	moveCrewFeatures: async () => ({ movedCount: 0, alreadyMoved: true, paths: [] }),
 	subscribe(projectId, onChange) {
 		let unsub: (() => void) | undefined;
 		let disposed = false;

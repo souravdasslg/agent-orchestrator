@@ -34,6 +34,7 @@ type SpecsService interface {
 	ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (specs.SpecProposalView, error)
 	DismissRecheck(ctx context.Context, projectID string, input specs.DismissRecheckInput, secret string) error
 	ExportMarkdown(ctx context.Context, projectID string) (specs.SpecExportResult, error)
+	MoveCrewFeatures(ctx context.Context, projectID, secret string) (specs.MoveCrewFeaturesResult, error)
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
 }
 
@@ -93,6 +94,7 @@ func (c *SpecsController) Register(r chi.Router) {
 	r.Post("/projects/{id}/specs/proposals/{proposalId}/reply", c.replyProposal)
 	r.Post("/projects/{id}/specs/recheck/dismiss", c.dismissRecheck)
 	r.Get("/projects/{id}/specs/export", c.exportSpecs)
+	r.Post("/projects/{id}/specs/move-crew-features", c.moveCrewFeatures)
 }
 
 func (c *SpecsController) RegisterStream(r chi.Router) {
@@ -334,6 +336,23 @@ func (c *SpecsController) exportSpecs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := c.Svc.ExportMarkdown(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) moveCrewFeatures(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/move-crew-features")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := c.Svc.MoveCrewFeatures(r.Context(), chi.URLParam(r, "id"), secret)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return

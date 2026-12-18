@@ -64,6 +64,9 @@ func (s *Service) CreateRecord(ctx context.Context, projectID domain.ProjectID, 
 	if err := s.requirePMOrUser(ctx, input.CallerSession); err != nil {
 		return domain.CrewRecord{}, err
 	}
+	if input.Kind == domain.CrewRecordFeature && s.featuresMovedToSpecs != nil && s.featuresMovedToSpecs(ctx, projectID) {
+		return domain.CrewRecord{}, apierr.Conflict("CREW_FEATURES_MOVED_TO_SPECS", "Feature records have moved to specs/; propose changes through spec_propose instead", nil)
+	}
 	now := s.now()
 	status := strings.TrimSpace(input.Status)
 	if status == "" {
@@ -107,6 +110,9 @@ func (s *Service) UpdateRecord(ctx context.Context, projectID domain.ProjectID, 
 	}
 	if !found || rec.ProjectID != projectID {
 		return domain.CrewRecord{}, apierr.NotFound("CREW_RECORD_NOT_FOUND", fmt.Sprintf("Unknown crew record %q", recordID))
+	}
+	if rec.Kind == domain.CrewRecordFeature && s.featuresMovedToSpecs != nil && s.featuresMovedToSpecs(ctx, projectID) {
+		return domain.CrewRecord{}, apierr.Conflict("CREW_FEATURES_MOVED_TO_SPECS", "Feature records have moved to specs/; propose changes through spec_propose instead", nil)
 	}
 	if input.Title != nil {
 		rec.Title = strings.TrimSpace(*input.Title)

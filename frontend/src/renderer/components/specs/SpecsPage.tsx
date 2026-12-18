@@ -58,6 +58,19 @@ export function SpecsPage({
 	const proposalsQuery = useSpecProposals(projectId, "pending");
 	const decisionsQuery = useCrewRecords(projectId, { kind: "decision" });
 	const changesQuery = useCrewRecords(projectId, { kind: "change" });
+	const crewFeaturesQuery = useCrewRecords(projectId, { kind: "feature" });
+
+	const moveCrewFeaturesMutation = useMutation({
+		mutationFn: async () => {
+			if (!client.moveCrewFeatures) return null;
+			return client.moveCrewFeatures(projectId);
+		},
+		onSuccess: () => {
+			setActionError(null);
+			invalidate();
+		},
+		onError: (err) => setActionError(err instanceof Error ? err.message : String(err)),
+	});
 
 	const [view, setView] = useState<"files" | "graph">(initialView);
 	const [filterText, setFilterText] = useState("");
@@ -306,6 +319,18 @@ export function SpecsPage({
 								<Plus className="size-icon-sm" aria-hidden="true" />
 								<span>{t("specs.action.newFeature")}</span>
 							</Button>
+							{(crewFeaturesQuery.data?.length ?? 0) > 0 && client.moveCrewFeatures ? (
+								<Button
+									type="button"
+									variant="secondary"
+									size="sm"
+									disabled={moveCrewFeaturesMutation.isPending}
+									data-testid="specs-move-crew-features"
+									onClick={() => moveCrewFeaturesMutation.mutate()}
+								>
+									<span>{t("specs.action.moveCrewFeatures")}</span>
+								</Button>
+							) : null}
 							{extraEmptyAction}
 						</div>
 					</div>

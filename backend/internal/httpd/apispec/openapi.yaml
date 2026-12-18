@@ -12323,6 +12323,52 @@ paths:
       summary: List git commit versions touching a spec file
       tags:
       - projects
+  /api/v1/projects/{id}/specs/move-crew-features:
+    post:
+      operationId: moveCrewFeaturesToSpecs
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveCrewFeaturesResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Move existing crew F-n feature records to specs/features/ in one commit
+        (desktop app only)
+      tags:
+      - projects
   /api/v1/projects/{id}/specs/proposals:
     get:
       operationId: listProjectSpecProposals
@@ -38119,6 +38165,25 @@ components:
           $ref: '#/components/schemas/ControllersSessionView'
       required:
       - session
+      type: object
+    MoveCrewFeaturesResponse:
+      properties:
+        alreadyMoved:
+          type: boolean
+        commitSha:
+          type: string
+        movedCount:
+          type: integer
+        paths:
+          items:
+            type: string
+          type: array
+        projectId:
+          type: string
+      required:
+      - projectId
+      - movedCount
+      - paths
       type: object
     MoveExportRequest:
       properties:

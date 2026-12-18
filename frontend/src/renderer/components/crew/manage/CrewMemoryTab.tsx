@@ -3,6 +3,7 @@
 // Archived toggle, and the PM's read-only records (Decisions / Changes / Features)
 // with Export to docs/.
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,11 +27,13 @@ import { apiErrorMessage } from "../../../lib/api-client";
 import { formatTimeTerse } from "../../../lib/format-time";
 import { buildCrewMemoryNoteMenuModel } from "../../../lib/shell/menus";
 import { shellEnabled } from "../../../lib/shell/shell-flag";
+import { SPECS_QUERY_ROOT, useSpecsClient, useSpecsTree } from "../../../lib/specs/specs-client";
 import type { CrewMemoryNote, CrewRecord } from "../../../types/crew";
 import { BridgePanel } from "../../fork/BridgePanel";
 import { MenuEntries } from "../../menu-model";
 import { ShellDropdownMenuScope, toMenuEntries } from "../../shell/menus";
 import { FileDown } from "../../shell/shell-icons";
+import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
 import { Input } from "../../ui/input";
@@ -52,6 +55,21 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 	const deleteMemory = useDeleteCrewMemory(projectId);
 	const recordsQuery = useCrewRecords(projectId);
 	const exportRecords = useExportCrewRecords(projectId);
+	const specsClient = useSpecsClient();
+	const specsTree = useSpecsTree(projectId, true);
+	const queryClient = useQueryClient();
+	const featuresMovedToSpecs = (specsTree.data?.features.length ?? 0) > 0;
+	const moveFeaturesMutation = useMutation({
+		mutationFn: async () => {
+			if (!specsClient.moveCrewFeatures) return null;
+			return specsClient.moveCrewFeatures(projectId);
+		},
+		onSuccess: (res) => {
+			void queryClient.invalidateQueries({ queryKey: [...SPECS_QUERY_ROOT, projectId] });
+			if (res) setExportNotice(t("specs.movedNotice", { count: res.movedCount }));
+		},
+		onError: (err) => setExportNotice(apiErrorMessage(err, t("specs.action.moveCrewFeatures"))),
+	});
 
 	const [showArchived, setShowArchived] = useState(false);
 	const [adding, setAdding] = useState(false);
@@ -331,6 +349,22 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 					))}
 				</div>
 				<div className="bhq-crew-rh2-right">
+					{recordTab === "feature" && featuresMovedToSpecs ? (
+						<Badge variant="outline" data-testid="crew-features-moved-badge">
+							{t("specs.movedToSpecsBadge")}
+						</Badge>
+					) : recordTab === "feature" && features.length > 0 && specsClient.moveCrewFeatures ? (
+						<Button
+							type="button"
+							variant="secondary"
+							size="sm"
+							disabled={moveFeaturesMutation.isPending}
+							data-testid="crew-move-features-to-specs"
+							onClick={() => moveFeaturesMutation.mutate()}
+						>
+							<span>{t("specs.action.moveCrewFeatures")}</span>
+						</Button>
+					) : null}
 					<Button
 						type="button"
 						variant="secondary"

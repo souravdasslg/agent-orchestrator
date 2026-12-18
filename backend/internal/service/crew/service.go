@@ -96,6 +96,11 @@ func WithStructuredPlanApprover(fn func(ctx context.Context, jobID, secret strin
 	return func(s *Service) { s.structuredApprover = fn }
 }
 
+// WithFeaturesMovedToSpecs reports whether a project's F-n feature ledger has moved to specs/.
+func WithFeaturesMovedToSpecs(fn func(ctx context.Context, projectID domain.ProjectID) bool) Option {
+	return func(s *Service) { s.featuresMovedToSpecs = fn }
+}
+
 // WithClock overrides the service clock (used in tests).
 func WithClock(clock func() time.Time) Option {
 	return func(s *Service) {
@@ -119,9 +124,10 @@ type Service struct {
 	bgCtx          context.Context
 	prRunner           PRRunner
 	prClaimer          PRClaimer
-	approvalSecret     string
-	structuredApprover func(ctx context.Context, jobID, secret string) error
-	now                func() time.Time
+	approvalSecret       string
+	structuredApprover   func(ctx context.Context, jobID, secret string) error
+	featuresMovedToSpecs func(ctx context.Context, projectID domain.ProjectID) bool
+	now                  func() time.Time
 	newID          func(prefix string) string
 
 	namingWG    sync.WaitGroup
