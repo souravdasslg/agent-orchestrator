@@ -12,9 +12,10 @@ import { forkHidesCloud, forkHidesGlobalSettingsSection } from "../lib/shell/she
 import { CLOUD_PROJECT_KIND, STANDALONE_PROJECT_KIND, STANDALONE_WORKSPACE_ID } from "../types/workspace";
 
 export const Route = createFileRoute("/_shell/plans")({
-	validateSearch: (search: Record<string, unknown>): { plan?: string; project?: string } => ({
+	validateSearch: (search: Record<string, unknown>): { plan?: string; project?: string; step?: string } => ({
 		plan: typeof search.plan === "string" && search.plan ? search.plan : undefined,
 		project: typeof search.project === "string" && search.project ? search.project : undefined,
+		step: typeof search.step === "string" && search.step ? search.step : undefined,
 	}),
 	component: PlansRoute,
 });

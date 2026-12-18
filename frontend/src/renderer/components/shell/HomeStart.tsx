@@ -296,6 +296,13 @@ function HomeStartContent() {
 	};
 
 	const openNeedsYouItem = (item: NeedsYouItem) => {
+		if (item.group === "plan_gate" && item.planId) {
+			void navigate({
+				to: "/plans",
+				search: { plan: item.planId, step: item.stepId },
+			});
+			return;
+		}
 		if (item.jobId && item.reasonKey !== "planWaiting" && item.memberIds?.[0]) {
 			void navigate({
 				to: "/projects/$projectId/crew",

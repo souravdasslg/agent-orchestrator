@@ -1211,5 +1211,10 @@
 	"studio.where.room": "{{name}}, {{state}}, en la sala de reuniones para {{job}}",
 	"studio.where.sofa": "{{name}}, {{state}}, trabajando desde el sofá en {{job}}",
 	"studio.where.yourDesk": "{{name}}, en tu mesa con el plan para {{job}}",
-	"studio.you": "Tú"
+	"studio.you": "Tú",
+	"shell.home.reasonCheckFailed": "verificación fallida",
+	"shell.home.openPlan": "Abrir plan",
+	"shell.needsYou.reasonCheckFailed": "verificación fallida",
+	"shell.needsYou.checkFailedDetail": "Falló una verificación del plan y el paso no puede cerrarse hasta que lo aceptes o lo devuelvas.",
+	"shell.needsYou.openPlan": "Abrir plan"
 }

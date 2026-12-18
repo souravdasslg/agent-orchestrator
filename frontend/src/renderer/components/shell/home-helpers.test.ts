@@ -37,12 +37,14 @@ describe("home helpers", () => {
 
 	it("maps every Needs you reason to its vocabulary reason and action key", () => {
 		expect(needsYouReasonLabelKey("planWaiting")).toBe("shell.home.reasonPlanWaiting");
+		expect(needsYouReasonLabelKey("checkFailed")).toBe("shell.home.reasonCheckFailed");
 		expect(needsYouReasonLabelKey("askedQuestion")).toBe("shell.home.reasonAskedQuestion");
 		expect(needsYouReasonLabelKey("ciFailing")).toBe("shell.home.reasonCiFailing");
 		expect(needsYouReasonLabelKey("mergeConflicts")).toBe("shell.home.reasonMergeConflicts");
 		expect(needsYouReasonLabelKey("needsReview")).toBe("shell.home.reasonNeedsReview");
 
 		expect(needsYouActionLabelKey({ reasonKey: "planWaiting" })).toBe("shell.home.reviewPlan");
+		expect(needsYouActionLabelKey({ reasonKey: "checkFailed" })).toBe("shell.home.openPlan");
 		expect(needsYouActionLabelKey({ reasonKey: "askedQuestion" })).toBe("shell.home.answer");
 		expect(needsYouActionLabelKey({ reasonKey: "ciFailing" })).toBe("shell.home.fixChecks");
 		expect(needsYouActionLabelKey({ reasonKey: "needsReview" })).toBe("shell.home.reviewChanges");

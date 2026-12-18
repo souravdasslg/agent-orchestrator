@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}, {{state}}, im Besprechungsraum für {{job}}",
 	"studio.where.sofa": "{{name}}, {{state}}, arbeitet vom Sofa aus an {{job}}",
 	"studio.where.yourDesk": "{{name}}, an deinem Schreibtisch mit dem Plan für {{job}}",
-	"studio.you": "Du"
+	"studio.you": "Du",
+	"shell.home.reasonCheckFailed": "Prüfung fehlgeschlagen",
+	"shell.home.openPlan": "Plan öffnen",
+	"shell.needsYou.reasonCheckFailed": "Prüfung fehlgeschlagen",
+	"shell.needsYou.checkFailedDetail": "Eine Planprüfung ist fehlgeschlagen. Der Schritt kann erst abgeschlossen werden, wenn du ihn trotzdem akzeptierst oder zurückschickst.",
+	"shell.needsYou.openPlan": "Plan öffnen"
 }

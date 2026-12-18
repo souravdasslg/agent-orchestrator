@@ -1211,5 +1211,10 @@
 	"studio.where.room": "{{name}}, {{state}}, en salle de réunion pour {{job}}",
 	"studio.where.sofa": "{{name}}, {{state}}, travaille depuis le canapé sur {{job}}",
 	"studio.where.yourDesk": "{{name}}, à votre bureau avec le plan pour {{job}}",
-	"studio.you": "Vous"
+	"studio.you": "Vous",
+	"shell.home.reasonCheckFailed": "vérification échouée",
+	"shell.home.openPlan": "Ouvrir le plan",
+	"shell.needsYou.reasonCheckFailed": "vérification échouée",
+	"shell.needsYou.checkFailedDetail": "Une vérification du plan a échoué et l'étape ne peut pas se fermer tant que vous ne l'acceptez pas ou ne la renvoyez pas.",
+	"shell.needsYou.openPlan": "Ouvrir le plan"
 }

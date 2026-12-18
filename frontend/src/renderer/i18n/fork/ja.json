@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}、{{state}}、{{job}} の会議室",
 	"studio.where.sofa": "{{name}}、{{state}}、ソファで {{job}} を作業中",
 	"studio.where.yourDesk": "{{name}}、{{job}} の計画を持ってあなたの席に",
-	"studio.you": "あなた"
+	"studio.you": "あなた",
+	"shell.home.reasonCheckFailed": "チェック失敗",
+	"shell.home.openPlan": "プランを開く",
+	"shell.needsYou.reasonCheckFailed": "チェック失敗",
+	"shell.needsYou.checkFailedDetail": "プランのチェックが失敗しました。そのまま承認するか差し戻すまでステップを完了できません。",
+	"shell.needsYou.openPlan": "プランを開く"
 }

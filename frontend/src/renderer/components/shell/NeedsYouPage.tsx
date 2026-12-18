@@ -234,7 +234,7 @@ function ItemLeadingMark({
 			</span>
 		);
 	}
-	if (item.reasonKey === "ciFailing") {
+	if (item.reasonKey === "ciFailing" || item.reasonKey === "checkFailed") {
 		return (
 			<span className="bhq-ny-ib bhq-ny-ib--hot" aria-hidden="true">
 				<CircleX className="size-icon-lg" />
@@ -275,11 +275,13 @@ function ItemSubtitle({
 	const reason =
 		item.reasonKey === "askedQuestion"
 			? t("shell.needsYou.reasonAskedQuestion")
-			: item.reasonKey === "ciFailing"
-				? t("shell.needsYou.reasonCiFailing")
-				: item.reasonKey === "mergeConflicts"
-					? t("shell.needsYou.reasonMergeConflicts")
-					: t("shell.needsYou.reasonNeedsReview");
+			: item.reasonKey === "checkFailed"
+				? t("shell.needsYou.reasonCheckFailed")
+				: item.reasonKey === "ciFailing"
+					? t("shell.needsYou.reasonCiFailing")
+					: item.reasonKey === "mergeConflicts"
+						? t("shell.needsYou.reasonMergeConflicts")
+						: t("shell.needsYou.reasonNeedsReview");
 	const parts = [item.projectName];
 	if (prNumber !== undefined) parts.push(`#${prNumber}`);
 	parts.push(reason);
@@ -868,6 +870,13 @@ export function NeedsYouPage() {
 
 	const openItem = useCallback(
 		(item: NeedsYouItem) => {
+			if (item.group === "plan_gate" && item.planId) {
+				void navigate({
+					to: "/plans",
+					search: { plan: item.planId, step: item.stepId },
+				});
+				return;
+			}
 			if (item.jobId && (item.action === "review_plan" || !item.sessionId)) {
 				const member = item.group === "input" && item.memberIds?.length === 1 ? item.memberIds[0] : undefined;
 				void navigate({
@@ -1097,6 +1106,20 @@ export function NeedsYouPage() {
 																job={job}
 																onReviewPlan={() => openItem(item)}
 															/>
+														) : item.reasonKey === "checkFailed" ? (
+															<div className="bhq-ny-ask" data-testid="needs-you-open-plan-gate">
+																<p className="bhq-ny-detail-note">{t("shell.needsYou.checkFailedDetail")}</p>
+																<div className="bhq-ny-actions-row">
+																	<Button
+																		type="button"
+																		variant="primary"
+																		data-testid="needs-you-open-plan-gate-btn"
+																		onClick={() => openItem(item)}
+																	>
+																		{t("shell.needsYou.openPlan")}
+																	</Button>
+																</div>
+															</div>
 														) : item.reasonKey === "ciFailing" ? (
 															<div className="bhq-ny-ask" data-testid="needs-you-open-checks">
 																<p className="bhq-ny-detail-note">{t("shell.needsYou.checksDetail")}</p>

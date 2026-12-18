@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}，{{state}}，在 {{job}} 的会议室",
 	"studio.where.sofa": "{{name}}，{{state}}，在沙发上做 {{job}}",
 	"studio.where.yourDesk": "{{name}}，带着 {{job}} 的计划在你的桌前",
-	"studio.you": "你"
+	"studio.you": "你",
+	"shell.home.reasonCheckFailed": "检查失败",
+	"shell.home.openPlan": "打开计划",
+	"shell.needsYou.reasonCheckFailed": "检查失败",
+	"shell.needsYou.checkFailedDetail": "一项计划检查失败，在你选择仍然接受或打回之前，该步骤无法关闭。",
+	"shell.needsYou.openPlan": "打开计划"
 }

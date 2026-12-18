@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}, {{state}}, {{job}} 회의실",
 	"studio.where.sofa": "{{name}}, {{state}}, 소파에서 {{job}} 작업 중",
 	"studio.where.yourDesk": "{{name}}, {{job}} 계획을 들고 내 자리에",
-	"studio.you": "나"
+	"studio.you": "나",
+	"shell.home.reasonCheckFailed": "검사 실패",
+	"shell.home.openPlan": "계획 열기",
+	"shell.needsYou.reasonCheckFailed": "검사 실패",
+	"shell.needsYou.checkFailedDetail": "계획 검사가 실패하여 그대로 수락하거나 반려할 때까지 단계를 완료할 수 없습니다.",
+	"shell.needsYou.openPlan": "계획 열기"
 }

@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}, {{state}}, {{job}} için toplantı odasında",
 	"studio.where.sofa": "{{name}}, {{state}}, kanepeden {{job}} üzerinde çalışıyor",
 	"studio.where.yourDesk": "{{name}}, {{job}} planıyla senin masanda",
-	"studio.you": "Sen"
+	"studio.you": "Sen",
+	"shell.home.reasonCheckFailed": "kontrol başarısız",
+	"shell.home.openPlan": "Planı aç",
+	"shell.needsYou.reasonCheckFailed": "kontrol başarısız",
+	"shell.needsYou.checkFailedDetail": "Bir plan kontrolü başarısız oldu; yine de kabul etmeden veya geri göndermeden adım kapanamaz.",
+	"shell.needsYou.openPlan": "Planı aç"
 }

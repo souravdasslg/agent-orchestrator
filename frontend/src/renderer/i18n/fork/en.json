@@ -1188,5 +1188,10 @@
 	"studio.where.room": "{{name}}, {{state}}, in the meeting room for {{job}}",
 	"studio.where.sofa": "{{name}}, {{state}}, working from the sofa on {{job}}",
 	"studio.where.yourDesk": "{{name}}, at your desk with the plan for {{job}}",
-	"studio.you": "You"
+	"studio.you": "You",
+	"shell.home.reasonCheckFailed": "check failed",
+	"shell.home.openPlan": "Open plan",
+	"shell.needsYou.reasonCheckFailed": "check failed",
+	"shell.needsYou.checkFailedDetail": "A plan check failed and the step cannot close until you accept it anyway or send it back.",
+	"shell.needsYou.openPlan": "Open plan"
 }

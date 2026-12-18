@@ -10,6 +10,7 @@ export type HomeGreetingKey =
 
 export type HomeNeedsYouActionKey =
 	| "shell.home.reviewPlan"
+	| "shell.home.openPlan"
 	| "shell.home.answer"
 	| "shell.home.fixChecks"
 	| "shell.home.reviewChanges"
@@ -17,6 +18,7 @@ export type HomeNeedsYouActionKey =
 
 export type HomeNeedsYouReasonLabelKey =
 	| "shell.home.reasonPlanWaiting"
+	| "shell.home.reasonCheckFailed"
 	| "shell.home.reasonAskedQuestion"
 	| "shell.home.reasonCiFailing"
 	| "shell.home.reasonMergeConflicts"
@@ -43,6 +45,8 @@ export function needsYouReasonLabelKey(key: NeedsYouReasonKey): HomeNeedsYouReas
 	switch (key) {
 		case "planWaiting":
 			return "shell.home.reasonPlanWaiting";
+		case "checkFailed":
+			return "shell.home.reasonCheckFailed";
 		case "askedQuestion":
 			return "shell.home.reasonAskedQuestion";
 		case "ciFailing":
@@ -58,6 +62,8 @@ export function needsYouActionLabelKey(item: Pick<NeedsYouItem, "reasonKey">): H
 	switch (item.reasonKey) {
 		case "planWaiting":
 			return "shell.home.reviewPlan";
+		case "checkFailed":
+			return "shell.home.openPlan";
 		case "askedQuestion":
 			return "shell.home.answer";
 		case "ciFailing":

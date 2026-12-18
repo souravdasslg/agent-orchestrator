@@ -9,7 +9,7 @@ import { LOCAL_HOST, sessionUiKey } from "../hosts";
 import { sessionNavigateTarget } from "../navigate-to-session";
 import { recordManualWorkerOpen } from "../session-management-telemetry";
 import { selectNeedsYou, stepNeedsYouItem } from "./needs-you";
-import { readCachedCrewJobsByProject } from "./use-needs-you";
+import { readCachedCrewJobsByProject, readCachedFailedGatePlans } from "./use-needs-you";
 
 export interface NavigateNeedsYouOptions {
 	workspaces: readonly WorkspaceSummary[];
@@ -37,7 +37,8 @@ export function navigateNeedsYou(direction: -1 | 1, options: NavigateNeedsYouOpt
 		? [...options.workspaces, ...options.remoteWorkspaces]
 		: options.workspaces;
 	const crewJobsByProject = readCachedCrewJobsByProject(options.queryClient, allWorkspaces);
-	const items = selectNeedsYou(allWorkspaces, crewJobsByProject);
+	const failedGatePlans = readCachedFailedGatePlans(options.queryClient);
+	const items = selectNeedsYou(allWorkspaces, crewJobsByProject, failedGatePlans);
 	const target = stepNeedsYouItem(
 		items,
 		{
@@ -50,6 +51,13 @@ export function navigateNeedsYou(direction: -1 | 1, options: NavigateNeedsYouOpt
 	if (!target) {
 		useUiStore.getState().showGlobalToast(options.noItemsMessage);
 		return false;
+	}
+	if (target.group === "plan_gate" && target.planId) {
+		void options.navigate({
+			to: "/plans",
+			search: { plan: target.planId, step: target.stepId },
+		});
+		return true;
 	}
 	if ((target.action === "review_plan" || !target.sessionId) && target.jobId) {
 		void options.navigate({

@@ -1234,5 +1234,10 @@
 	"studio.where.room": "{{name}}, {{state}}, в переговорной, {{job}}",
 	"studio.where.sofa": "{{name}}, {{state}}, работает с дивана, {{job}}",
 	"studio.where.yourDesk": "{{name}}, у вашего стола с планом, {{job}}",
-	"studio.you": "Вы"
+	"studio.you": "Вы",
+	"shell.home.reasonCheckFailed": "проверка не пройдена",
+	"shell.home.openPlan": "Открыть план",
+	"shell.needsYou.reasonCheckFailed": "проверка не пройдена",
+	"shell.needsYou.checkFailedDetail": "Проверка плана не пройдена; шаг не может завершиться, пока вы не примете его или не вернёте на доработку.",
+	"shell.needsYou.openPlan": "Открыть план"
 }
