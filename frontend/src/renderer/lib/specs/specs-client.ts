@@ -1,9 +1,9 @@
 // Fork addition (Specs): daemon HTTP + SSE client, preview fake adapter, and React query hooks.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect } from "react";
-import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
 import { apiClient, getApiBaseUrl } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
+import { desktopApprovalHeaders as desktopSpecHeaders } from "../desktop-approval";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import type {
 	CreateSpecRequest,
@@ -17,16 +17,6 @@ import type {
 	SpecWriteResult,
 	UpdateSpecRequest,
 } from "./specs-types";
-
-async function desktopSpecHeaders(): Promise<Record<string, string>> {
-	if (typeof window === "undefined" || !window.aoCrewApproval) return {};
-	try {
-		const secret = await window.aoCrewApproval.getSecret();
-		return secret ? { [CREW_APPROVAL_HEADER]: secret } : {};
-	} catch {
-		return {};
-	}
-}
 
 export interface SpecsClient {
 	getTree(projectId: string, signal?: AbortSignal): Promise<SpecTree>;

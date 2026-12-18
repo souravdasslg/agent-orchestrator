@@ -21,13 +21,16 @@ export interface NavigateNeedsYouOptions {
 	noItemsMessage: string;
 }
 
-function readCurrentCrewJobId(router: Pick<ReturnType<typeof useRouter>, "state">): string | undefined {
+function readCurrentSearchParam(
+	router: Pick<ReturnType<typeof useRouter>, "state">,
+	key: "job" | "plan",
+): string | undefined {
 	const location = router.state.location;
-	const search = location.search as { job?: unknown } | undefined;
-	if (typeof search?.job === "string" && search.job) return search.job;
+	const search = location.search as Record<string, unknown> | undefined;
+	if (typeof search?.[key] === "string" && search[key]) return search[key] as string;
 	const searchStr = typeof location.searchStr === "string" ? location.searchStr : "";
 	if (!searchStr) return undefined;
-	const value = new URLSearchParams(searchStr).get("job");
+	const value = new URLSearchParams(searchStr).get(key);
 	return value || undefined;
 }
 
@@ -44,7 +47,8 @@ export function navigateNeedsYou(direction: -1 | 1, options: NavigateNeedsYouOpt
 		{
 			sessionId: options.routeParams.sessionId,
 			hostId: options.routeParams.hostId,
-			jobId: readCurrentCrewJobId(options.router),
+			jobId: readCurrentSearchParam(options.router, "job"),
+			planId: readCurrentSearchParam(options.router, "plan"),
 		},
 		direction,
 	);

@@ -145,10 +145,21 @@ type SpecWriteResult struct {
 }
 
 type cachedFileScan struct {
-	modUnixNano int64
-	size        int64
-	hash        string
-	doc         *SpecDoc
+	modUnixNano  int64
+	size         int64
+	hash         string
+	doc          *SpecDoc
+	headSHA      string
+	lastCommit   string
+	lastCommitAt *time.Time
+}
+
+func parseErrToAPI(err error) error {
+	var pe *ParseError
+	if errors.As(err, &pe) {
+		return apierr.Invalid(string(pe.Code), pe.Message, nil)
+	}
+	return apierr.Invalid("SPEC_INVALID", err.Error(), nil)
 }
 
 type projectWatcher struct {
@@ -391,6 +402,7 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store
 	prevEntries, _ := s.store.ListSpecIndex(ctx, pid)
 
 	dirtyMap, _ := gitexec.StatusPorcelainPaths(ctx, root, "specs")
+	headSHA, _ := gitexec.HeadShortSHA(ctx, root)
 	featuresRoot := filepath.Join(root, "specs", "features")
 	entries := []store.SpecIndexEntry{}
 	highestFeature := 0
@@ -416,7 +428,7 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store
 				return nil //nolint:nilerr // skip disappearing files during scan
 			}
 
-			doc, hash, readErr := s.readAndParseCached(absPath, fi.ModTime().UnixNano(), fi.Size())
+			doc, hash, lastCommit, lastCommitAt, readErr := s.readAndParseCached(ctx, root, rel, absPath, headSHA, fi.ModTime().UnixNano(), fi.Size())
 			if readErr != nil || doc == nil {
 				return nil //nolint:nilerr // keep indexing other valid spec files
 			}
@@ -430,14 +442,6 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store
 				if rn, ok := ParseRequirementID(r.ID); ok && rn > highestReqs[doc.ID] {
 					highestReqs[doc.ID] = rn
 				}
-			}
-
-			var lastCommit string
-			var lastCommitAt *time.Time
-			if commits, err := gitexec.LogFile(ctx, root, rel, 1); err == nil && len(commits) > 0 {
-				lastCommit = commits[0].ShortSHA
-				ts := commits[0].Timestamp
-				lastCommitAt = &ts
 			}
 
 			_, isDirty := dirtyMap[rel]
@@ -482,33 +486,48 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store
 	return entries, nil
 }
 
-func (s *Service) readAndParseCached(absPath string, modUnixNano, size int64) (*SpecDoc, string, error) {
+func (s *Service) readAndParseCached(
+	ctx context.Context,
+	root, rel, absPath, headSHA string,
+	modUnixNano, size int64,
+) (*SpecDoc, string, string, *time.Time, error) {
 	s.mu.Lock()
 	cached, ok := s.scanCache[absPath]
 	s.mu.Unlock()
-	if ok && cached.modUnixNano == modUnixNano && cached.size == size && cached.doc != nil {
-		return cached.doc, cached.hash, nil
+	if ok && cached.modUnixNano == modUnixNano && cached.size == size && cached.doc != nil && cached.headSHA == headSHA {
+		return cached.doc, cached.hash, cached.lastCommit, cached.lastCommitAt, nil
 	}
 
 	raw, err := os.ReadFile(absPath)
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", nil, err
 	}
 	hash := sha256Hex(raw)
 	doc, err := Parse(string(raw))
 	if err != nil {
-		return nil, hash, err
+		return nil, hash, "", nil, err
+	}
+
+	var lastCommit string
+	var lastCommitAt *time.Time
+	if commits, logErr := gitexec.LogFile(ctx, root, rel, 1); logErr == nil && len(commits) > 0 {
+		lastCommit = commits[0].ShortSHA
+		ts := commits[0].Timestamp
+		lastCommitAt = &ts
 	}
 
 	s.mu.Lock()
 	s.scanCache[absPath] = cachedFileScan{
-		modUnixNano: modUnixNano,
-		size:        size,
-		hash:        hash,
-		doc:         doc,
+		modUnixNano:  modUnixNano,
+		size:         size,
+		hash:         hash,
+		doc:          doc,
+		headSHA:      headSHA,
+		lastCommit:   lastCommit,
+		lastCommitAt: lastCommitAt,
 	}
 	s.mu.Unlock()
-	return doc, hash, nil
+	return doc, hash, lastCommit, lastCommitAt, nil
 }
 
 func sha256Hex(data []byte) string {
@@ -817,11 +836,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 	if strings.TrimSpace(input.Raw) != "" {
 		parsed, err := Parse(input.Raw)
 		if err != nil {
-			var pe *ParseError
-			if errors.As(err, &pe) {
-				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
-			}
-			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
+			return SpecWriteResult{}, parseErrToAPI(err)
 		}
 		doc = parsed
 		content = input.Raw
@@ -852,11 +867,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		content = Format(doc)
 		parsed, err := Parse(content)
 		if err != nil {
-			var pe *ParseError
-			if errors.As(err, &pe) {
-				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
-			}
-			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
+			return SpecWriteResult{}, parseErrToAPI(err)
 		}
 		doc = parsed
 	}
@@ -930,11 +941,7 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 
 	doc, parseErr := Parse(input.Content)
 	if parseErr != nil {
-		var pe *ParseError
-		if errors.As(parseErr, &pe) {
-			return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
-		}
-		return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", parseErr.Error(), nil)
+		return SpecWriteResult{}, parseErrToAPI(parseErr)
 	}
 
 	absPath := filepath.Join(root, filepath.FromSlash(relPath))

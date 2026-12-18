@@ -10,7 +10,7 @@ import { apiErrorException } from "../api-error-exception";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { sharedPlansEventStream } from "./plans-events";
 import { readPlansEnginePref } from "./plans-flag";
-import { CREW_APPROVAL_HEADER } from "../../../shared/crew-approval";
+import { desktopApprovalHeaders } from "../desktop-approval";
 import type {
 	PlanChangeEvent,
 	PlanDetail,
@@ -21,16 +21,6 @@ import type {
 	PlanSummary,
 	StepEvidenceResponse,
 } from "./plans-types";
-
-async function desktopApprovalHeaders(): Promise<Record<string, string>> {
-	if (typeof window === "undefined" || !window.aoCrewApproval) return {};
-	try {
-		const secret = await window.aoCrewApproval.getSecret();
-		return secret ? { [CREW_APPROVAL_HEADER]: secret } : {};
-	} catch {
-		return {};
-	}
-}
 
 export interface PlansClient {
 	list(opts?: { projectId?: string; older?: boolean; source?: PlanSourceScope; signal?: AbortSignal }): Promise<PlanSummary[]>;

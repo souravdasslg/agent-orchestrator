@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -85,11 +84,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 	}
 	doc, parseErr := Parse(rawContent)
 	if parseErr != nil {
-		var pe *ParseError
-		if errors.As(parseErr, &pe) {
-			return SpecProposalView{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
-		}
-		return SpecProposalView{}, apierr.Invalid("SPEC_INVALID", parseErr.Error(), nil)
+		return SpecProposalView{}, parseErrToAPI(parseErr)
 	}
 
 	fid := strings.TrimSpace(input.FeatureID)
