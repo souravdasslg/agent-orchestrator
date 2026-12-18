@@ -26,6 +26,7 @@ type StructuredPlansService interface {
 	ApproveStructuredPlan(ctx context.Context, planID, secret string) (domain.StructuredPlan, error)
 	DecideStructuredCheck(ctx context.Context, planID, checkID string, input planviz.StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error)
 	SendBackStructuredStep(ctx context.Context, planID, stepID string, input planviz.StructuredStepSendBackInput, secret string) (domain.StructuredPlan, error)
+	GetStepEvidence(ctx context.Context, planID, stepID string) (planviz.StepEvidenceResponse, error)
 }
 
 type SessionStepPathParam struct {
@@ -69,6 +70,7 @@ func (c *StructuredPlansController) Register(r chi.Router) {
 	r.Post("/plans/{planId}/approve", c.approve)
 	r.Post("/plans/{planId}/checks/{checkId}/decide", c.decideCheck)
 	r.Post("/plans/{planId}/steps/{stepId}/send-back", c.sendBackStep)
+	r.Get("/plans/{planId}/steps/{stepId}/evidence", c.stepEvidence)
 }
 
 func requireDesktopUserCaller(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -251,4 +253,19 @@ func (c *StructuredPlansController) sendBackStep(w http.ResponseWriter, r *http.
 		return
 	}
 	envelope.WriteJSON(w, http.StatusOK, StructuredPlanResponse{Plan: plan})
+}
+
+func (c *StructuredPlansController) stepEvidence(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/plans/{planId}/steps/{stepId}/evidence")
+		return
+	}
+	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
+	stepID := strings.TrimSpace(chi.URLParam(r, "stepId"))
+	res, err := c.Svc.GetStepEvidence(r.Context(), planID, stepID)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
 }

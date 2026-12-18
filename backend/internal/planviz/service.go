@@ -39,6 +39,7 @@ type Service struct {
 	approvalSecret string
 	onPlanProposed func(ctx context.Context, plan domain.StructuredPlan) error
 	onPlanApproved func(ctx context.Context, plan domain.StructuredPlan) error
+	onGateNotice   GateOwnerNotifier
 	crewStop       func()
 	crewDone       chan struct{}
 	crewStateMu    sync.Mutex

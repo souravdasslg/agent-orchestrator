@@ -8868,6 +8868,43 @@ paths:
       summary: Accept anyway or manually tick a plan check (desktop app only)
       tags:
       - sessions
+  /api/v1/plans/{planId}/steps/{stepId}/evidence:
+    get:
+      operationId: getStructuredPlanStepEvidence
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: stepId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StepEvidenceResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Read commands, file diffs, commits, check runs, and cost in a step's
+        time window
+      tags:
+      - sessions
   /api/v1/plans/{planId}/steps/{stepId}/send-back:
     post:
       operationId: sendBackStructuredPlanStep
@@ -43475,6 +43512,84 @@ components:
       required:
       - outcome
       - duplicate
+      type: object
+    StepEvidenceItem:
+      properties:
+        additions:
+          type: integer
+        command:
+          type: string
+        commitSha:
+          type: string
+        deletions:
+          type: integer
+        exitCode:
+          type:
+          - "null"
+          - integer
+        kind:
+          enum:
+          - check
+          - command
+          - file
+          - commit
+          type: string
+        path:
+          type: string
+        status:
+          type: string
+        subtitle:
+          type: string
+        timestamp:
+          format: date-time
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+      required:
+      - kind
+      - title
+      - timestamp
+      type: object
+    StepEvidenceResponse:
+      properties:
+        costNanos:
+          format: int64
+          type: integer
+        endedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        inputTokens:
+          format: int64
+          type: integer
+        items:
+          items:
+            $ref: '#/components/schemas/StepEvidenceItem'
+          type: array
+        outputTokens:
+          format: int64
+          type: integer
+        planId:
+          type: string
+        sessionId:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        stepId:
+          type: string
+      required:
+      - planId
+      - stepId
+      - costNanos
+      - inputTokens
+      - outputTokens
+      - items
       type: object
     StructuredCheckClaimRequest:
       properties:

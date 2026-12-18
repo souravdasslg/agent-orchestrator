@@ -3229,6 +3229,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans/{planId}/steps/{stepId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read commands, file diffs, commits, check runs, and cost in a step's time window */
+        get: operations["getStructuredPlanStepEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plans/{planId}/steps/{stepId}/send-back": {
         parameters: {
             query?: never;
@@ -15007,6 +15024,38 @@ export interface components {
             /** @enum {string} */
             state?: "queued" | "running" | "completed" | "recovered" | "interrupted" | "failed";
             turnId?: string;
+        };
+        StepEvidenceItem: {
+            additions?: number;
+            command?: string;
+            commitSha?: string;
+            deletions?: number;
+            exitCode?: null | number;
+            /** @enum {string} */
+            kind: "check" | "command" | "file" | "commit";
+            path?: string;
+            status?: string;
+            subtitle?: string;
+            /** Format: date-time */
+            timestamp: string;
+            title: string;
+            url?: string;
+        };
+        StepEvidenceResponse: {
+            /** Format: int64 */
+            costNanos: number;
+            /** Format: date-time */
+            endedAt?: null | string;
+            /** Format: int64 */
+            inputTokens: number;
+            items: components["schemas"]["StepEvidenceItem"][];
+            /** Format: int64 */
+            outputTokens: number;
+            planId: string;
+            sessionId?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+            stepId: string;
         };
         StructuredCheckClaimRequest: {
             value?: string;
@@ -27473,6 +27522,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getStructuredPlanStepEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepEvidenceResponse"];
                 };
             };
             /** @description Not Found */

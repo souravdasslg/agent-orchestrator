@@ -32,6 +32,8 @@ func init() {
 	schemaNames["DomainStructuredPlanStepState"] = "StructuredPlanStepState"
 	schemaNames["DomainStructuredPlanCheckKind"] = "StructuredPlanCheckKind"
 	schemaNames["DomainStructuredPlanCheckState"] = "StructuredPlanCheckState"
+	schemaNames["PlanvizStepEvidenceResponse"] = "StepEvidenceResponse"
+	schemaNames["PlanvizStepEvidenceItem"] = "StepEvidenceItem"
 }
 
 func structuredPlansOperations() []operation {
@@ -155,6 +157,19 @@ func structuredPlansOperations() []operation {
 				{http.StatusOK, controllers.StructuredPlanResponse{}},
 				{http.StatusBadRequest, envelope.APIError{}},
 				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodGet,
+			path:       "/api/v1/plans/{planId}/steps/{stepId}/evidence",
+			id:         "getStructuredPlanStepEvidence",
+			tag:        "sessions",
+			summary:    "Read commands, file diffs, commits, check runs, and cost in a step's time window",
+			pathParams: []any{controllers.PlanStepPathParam{}},
+			resps: []respUnit{
+				{http.StatusOK, planviz.StepEvidenceResponse{}},
 				{http.StatusNotFound, envelope.APIError{}},
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},
