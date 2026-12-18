@@ -1,5 +1,5 @@
 // Fork addition (Specs): interactive dagre feature graph (part_of, needs, replaces, recheck).
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, FileText, RefreshCw } from "../app-icons";
 import { computeDagLayout, type DagEdgeInput } from "../../lib/plans/run-graph-layout";
@@ -74,12 +74,36 @@ export function SpecGraphView({
 	}, [byId, features]);
 
 	const selected = (selectedFeatureId ? byId.get(selectedFeatureId) : undefined) ?? features[0] ?? null;
+	const stageRef = useRef<HTMLDivElement | null>(null);
+	const [stageWidth, setStageWidth] = useState(0);
+
+	useEffect(() => {
+		const el = stageRef.current;
+		if (!el) return;
+		const measure = () => setStageWidth(el.clientWidth);
+		measure();
+		if (typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+
+	const scale = stageWidth > 0 && layout.width > 0 ? Math.min(1, Math.max(0.55, (stageWidth - 24) / layout.width)) : 1;
 
 	return (
 		<div className="sp-graph-grid" data-testid="specs-graph-view">
 			<BridgePanel tone="default" className="flex min-h-0 flex-col overflow-hidden">
-				<div className="sp-graph-stage">
-					<div className="relative" style={{ width: layout.width, height: layout.height }}>
+				<div className="sp-graph-stage" ref={stageRef}>
+					<div style={{ width: layout.width * scale, height: layout.height * scale }}>
+						<div
+							className="relative"
+							style={{
+								width: layout.width,
+								height: layout.height,
+								transform: scale < 1 ? `scale(${scale})` : undefined,
+								transformOrigin: "0 0",
+							}}
+						>
 						<svg width={layout.width} height={layout.height} className="absolute left-0 top-0" aria-hidden="true">
 							{layout.edges.map((edge) => {
 								const meta = edgeMeta.get(edge.key);
@@ -131,6 +155,7 @@ export function SpecGraphView({
 								</button>
 							);
 						})}
+						</div>
 					</div>
 				</div>
 

@@ -1252,6 +1252,15 @@ export function NeedsYouPage() {
 																	>
 																		{t("shell.needsYou.answer")}
 																	</Button>
+																) : item.group === "plan_gate" ? (
+																	<Button
+																		type="button"
+																		variant="secondary"
+																		data-testid={`needs-you-action-${item.id}`}
+																		onClick={() => openItem(item)}
+																	>
+																		{t("shell.needsYou.openPlan")}
+																	</Button>
 																) : (
 																	<Button
 																		type="button"

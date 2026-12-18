@@ -13,17 +13,17 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook | +5/-0 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
-| `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +6/-3 |
+| `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +8/-3 |
 | `backend/internal/cli/serve.go` | Use `fork.Name` in `ao serve` descriptions and banner | +7/-6 |
 | `backend/internal/cli/serve_test.go` | Match `fork.Name` in serve lock error assertion | +1/-1 |
 | `backend/internal/cli/service.go` | Use `fork.Name` in `ao service` status and unit description | +7/-6 |
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +15/-2 |
-| `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +14/-0 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +14862/-9823 |
-| `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +3/-0 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +25/-2 |
+| `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +23/-0 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +16999/-9544 |
+| `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
 | `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
 | `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
@@ -36,10 +36,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/service/usage/collector.go` | Skip git stats when multiple crew sessions share a workspace | +1/-1 |
 | `backend/internal/session_manager/chat_spawn.go` | Apply crew read-only env on chat spawn | +4/-0 |
 | `backend/internal/session_manager/chat_spawn_async.go` | Skip setup steps when joining a shared crew checkout | +2/-2 |
-| `backend/internal/session_manager/manager.go` | Validate shared checkout join and crew lifecycle hooks | +25/-3 |
-| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +155/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +6/-0 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +30/-0 |
+| `backend/internal/session_manager/manager.go` | Validate shared checkout join and crew lifecycle hooks | +28/-3 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +308/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +11/-0 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +37/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
@@ -56,12 +56,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeLowPower.swift` | Use Builder HQ in sudoers rule header comment | +1/-1 |
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +5/-5 |
-| `frontend/package-lock.json` | Lockfile entries for fork frontend dependencies | +191/-14 |
-| `frontend/package.json` | Add three and react-three-fiber dependencies | +9/-6 |
+| `frontend/package-lock.json` | Lockfile entries for fork frontend dependencies | +207/-14 |
+| `frontend/package.json` | Add three and react-three-fiber dependencies | +10/-6 |
 | `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +2/-2 |
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
-| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +9089/-4318 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +17384/-10214 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +75/-18 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
@@ -143,7 +143,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
-| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +172/-0 |
+| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +194/-0 |
 | `frontend/src/renderer/routes/_shell.artifacts.tsx` | Delegate Artifacts route to Bridge `ShellArtifactsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.automations.tsx` | Delegate Automations route to Bridge `ShellAutomationsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |

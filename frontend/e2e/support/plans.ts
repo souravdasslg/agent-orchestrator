@@ -278,6 +278,7 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		async syncCustomPlans() {
 			if (!customPlans) return;
 			const all = Array.from(customPlans.values());
+			await page.waitForFunction(() => Boolean((window as unknown as { __aoPlansFake?: unknown }).__aoPlansFake));
 			await page.evaluate((details) => {
 				(window as unknown as { __aoPlansFake?: { loadPlans(d: unknown[]): void } }).__aoPlansFake?.loadPlans(details);
 			}, all);

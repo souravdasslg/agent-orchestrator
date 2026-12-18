@@ -2,18 +2,21 @@
 import { parsePatchFiles } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import { useMemo } from "react";
-import { AO_PIERRE_SURFACE_CSS } from "../diffs/pierreTheme";
+import { useUiStore } from "../../stores/ui-store";
+import { AO_PIERRE_SURFACE_CSS, PIERRE_HIGHLIGHTER } from "../diffs/pierreTheme";
 
 export function SpecDiffViewer({ patch, path }: { patch: string; path: string }) {
+	const resolvedTheme = useUiStore((state) => state.resolvedTheme);
 	const parsedFileDiff = useMemo(() => {
 		if (!patch.trim()) return null;
 		try {
-			const files = parsePatchFiles(patch);
-			return files[0]?.files[0] ?? null;
+			const files = parsePatchFiles(patch, path, true);
+			const first = files[0]?.files[0] ?? null;
+			return first && first.hunks.length > 0 ? first : null;
 		} catch {
 			return null;
 		}
-	}, [patch]);
+	}, [patch, path]);
 
 	const rawLines = useMemo(() => {
 		if (!patch.trim()) return [];
@@ -23,14 +26,16 @@ export function SpecDiffViewer({ patch, path }: { patch: string; path: string })
 	}, [patch]);
 
 	if (parsedFileDiff && typeof document !== "undefined" && typeof CSS !== "undefined" && typeof CSS.supports === "function") {
-		const isDark = document.documentElement.classList.contains("dark");
 		return (
 			<div className="overflow-x-auto rounded-sm border border-border" data-testid="spec-diff-viewer" data-path={path}>
 				<FileDiff
+					disableWorkerPool
 					fileDiff={parsedFileDiff}
 					options={{
 						diffStyle: "unified",
-						themeType: isDark ? "dark" : "light",
+						preferredHighlighter: PIERRE_HIGHLIGHTER,
+						theme: { dark: "github-dark", light: "github-light" },
+						themeType: resolvedTheme,
 						unsafeCSS: AO_PIERRE_SURFACE_CSS,
 						disableFileHeader: true,
 					}}
