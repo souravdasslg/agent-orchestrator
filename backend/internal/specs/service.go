@@ -1,0 +1,927 @@
+// Fork addition (Specs): project-level spec service, watcher, indexer, git history/diffs, and commit-on-write.
+package specs
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
+	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
+	"github.com/aoagents/agent-orchestrator/backend/internal/workspacewatch"
+)
+
+type SpecEvent struct {
+	Kind      string `json:"kind"`
+	ProjectID string `json:"projectId"`
+}
+
+type PendingPlanSpecVersion struct {
+	PlanID    string `json:"planId"`
+	PlanTitle string `json:"planTitle"`
+	Branch    string `json:"branch,omitempty"`
+	Relation  string `json:"relation"`
+	Status    string `json:"status,omitempty"`
+}
+
+type SpecTreeEntry struct {
+	FeatureID    string                   `json:"featureId"`
+	Path         string                   `json:"path"`
+	Area         string                   `json:"area"`
+	Slug         string                   `json:"slug"`
+	Title        string                   `json:"title"`
+	Status       Status                   `json:"status"`
+	Owner        string                   `json:"owner,omitempty"`
+	PartOf       string                   `json:"partOf,omitempty"`
+	Needs        []string                 `json:"needs"`
+	Replaces     []string                 `json:"replaces"`
+	Requirements []Requirement            `json:"requirements"`
+	FileHash     string                   `json:"fileHash"`
+	LastCommit   string                   `json:"lastCommit,omitempty"`
+	LastCommitAt *time.Time               `json:"lastCommitAt,omitempty"`
+	Dirty        bool                     `json:"dirty"`
+	PendingIn    []PendingPlanSpecVersion `json:"pendingIn,omitempty"`
+}
+
+type SpecTree struct {
+	ProjectID        string          `json:"projectId"`
+	Branch           string          `json:"branch,omitempty"`
+	HeadShortSHA     string          `json:"headShortSha,omitempty"`
+	DirtyCount       int             `json:"dirtyCount"`
+	HighestFeatureID int             `json:"highestFeatureId"`
+	Features         []SpecTreeEntry `json:"features"`
+}
+
+type SpecFileDetail struct {
+	Path      string                   `json:"path"`
+	Hash      string                   `json:"hash"`
+	Dirty     bool                     `json:"dirty"`
+	Raw       string                   `json:"raw"`
+	Doc       *SpecDoc                 `json:"doc,omitempty"`
+	ParseErr  *ParseError              `json:"parseError,omitempty"`
+	PendingIn []PendingPlanSpecVersion `json:"pendingIn,omitempty"`
+}
+
+type SpecVersionEntry struct {
+	Version   int       `json:"version"`
+	SHA       string    `json:"sha"`
+	ShortSHA  string    `json:"shortSha"`
+	Subject   string    `json:"subject"`
+	Author    string    `json:"author"`
+	Timestamp time.Time `json:"timestamp"`
+}
+
+type SpecVersionContent struct {
+	Path string   `json:"path"`
+	SHA  string   `json:"sha"`
+	Raw  string   `json:"raw"`
+	Doc  *SpecDoc `json:"doc,omitempty"`
+}
+
+type SpecDiffResult struct {
+	Path  string `json:"path"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Patch string `json:"patch"`
+}
+
+type CreateSpecInput struct {
+	Area         string        `json:"area"`
+	Slug         string        `json:"slug,omitempty"`
+	FeatureID    string        `json:"featureId,omitempty"`
+	Title        string        `json:"title"`
+	Status       Status        `json:"status,omitempty"`
+	Owner        string        `json:"owner,omitempty"`
+	PartOf       string        `json:"partOf,omitempty"`
+	Needs        []string      `json:"needs,omitempty"`
+	Replaces     []string      `json:"replaces,omitempty"`
+	Why          string        `json:"why,omitempty"`
+	Requirements []Requirement `json:"requirements,omitempty"`
+	NotInFeature string        `json:"notInFeature,omitempty"`
+	Raw          string        `json:"raw,omitempty"`
+	Summary      string        `json:"summary,omitempty"`
+}
+
+type UpdateSpecInput struct {
+	Path         string `json:"path"`
+	Content      string `json:"content"`
+	ExpectedHash string `json:"expectedHash"`
+	Summary      string `json:"summary,omitempty"`
+}
+
+type SpecWriteResult struct {
+	Path      string   `json:"path"`
+	FeatureID string   `json:"featureId"`
+	Hash      string   `json:"hash"`
+	CommitSHA string   `json:"commitSha"`
+	Doc       *SpecDoc `json:"doc"`
+}
+
+type cachedFileScan struct {
+	modUnixNano int64
+	size        int64
+	hash        string
+	doc         *SpecDoc
+}
+
+type projectWatcher struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+}
+
+type Service struct {
+	store          *store.Store
+	approvalSecret string
+	now            func() time.Time
+	debounce       time.Duration
+
+	mu          sync.Mutex
+	scanCache   map[string]cachedFileScan
+	watchers    map[string]*projectWatcher
+	subscribers map[string]map[chan SpecEvent]struct{}
+	onIndexed   func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)
+}
+
+type ServiceOption func(*Service)
+
+func WithApprovalSecret(secret string) ServiceOption {
+	return func(s *Service) {
+		s.approvalSecret = strings.TrimSpace(secret)
+	}
+}
+
+func WithClock(now func() time.Time) ServiceOption {
+	return func(s *Service) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
+func WithDebounce(d time.Duration) ServiceOption {
+	return func(s *Service) {
+		if d > 0 {
+			s.debounce = d
+		}
+	}
+}
+
+func NewService(st *store.Store, opts ...ServiceOption) *Service {
+	svc := &Service{
+		store:       st,
+		now:         func() time.Time { return time.Now().UTC() },
+		debounce:    250 * time.Millisecond,
+		scanCache:   make(map[string]cachedFileScan),
+		watchers:    make(map[string]*projectWatcher),
+		subscribers: make(map[string]map[chan SpecEvent]struct{}),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(svc)
+		}
+	}
+	return svc
+}
+
+func (s *Service) SetOnIndexed(fn func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)) {
+	s.mu.Lock()
+	s.onIndexed = fn
+	s.mu.Unlock()
+}
+
+func (s *Service) Close() {
+	s.mu.Lock()
+	watchers := make([]*projectWatcher, 0, len(s.watchers))
+	for _, w := range s.watchers {
+		watchers = append(watchers, w)
+	}
+	s.watchers = make(map[string]*projectWatcher)
+	s.mu.Unlock()
+
+	for _, w := range watchers {
+		w.cancel()
+		<-w.done
+	}
+}
+
+func (s *Service) VerifyApprovalSecret(candidate string) bool {
+	if s == nil || s.approvalSecret == "" || candidate == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(candidate)) == 1
+}
+
+func (s *Service) Subscribe(projectID string) (<-chan SpecEvent, func()) {
+	projectID = strings.TrimSpace(projectID)
+	ch := make(chan SpecEvent, 16)
+	s.mu.Lock()
+	if s.subscribers[projectID] == nil {
+		s.subscribers[projectID] = make(map[chan SpecEvent]struct{})
+	}
+	s.subscribers[projectID][ch] = struct{}{}
+	s.mu.Unlock()
+
+	if projectID != "" {
+		s.ensureWatcher(projectID)
+	}
+
+	unsub := func() {
+		s.mu.Lock()
+		if subs := s.subscribers[projectID]; subs != nil {
+			delete(subs, ch)
+			if len(subs) == 0 {
+				delete(s.subscribers, projectID)
+			}
+		}
+		s.mu.Unlock()
+	}
+	return ch, unsub
+}
+
+func (s *Service) publish(projectID, kind string) {
+	s.mu.Lock()
+	subs := make([]chan SpecEvent, 0, len(s.subscribers[projectID]))
+	for ch := range s.subscribers[projectID] {
+		subs = append(subs, ch)
+	}
+	s.mu.Unlock()
+
+	ev := SpecEvent{Kind: kind, ProjectID: projectID}
+	for _, ch := range subs {
+		select {
+		case ch <- ev:
+		default:
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- ev:
+			default:
+			}
+		}
+	}
+}
+
+func (s *Service) resolveProjectRoot(ctx context.Context, projectID string) (string, error) {
+	if s.store == nil {
+		return "", apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Spec store is unavailable", nil)
+	}
+	proj, found, err := s.store.GetProject(ctx, strings.TrimSpace(projectID))
+	if err != nil {
+		return "", err
+	}
+	if !found || strings.TrimSpace(proj.Path) == "" {
+		return "", apierr.NotFound("SPEC_PROJECT_NOT_FOUND", fmt.Sprintf("Unknown project %q", projectID))
+	}
+	return proj.Path, nil
+}
+
+func (s *Service) ensureWatcher(projectID string) {
+	s.mu.Lock()
+	if _, exists := s.watchers[projectID]; exists {
+		s.mu.Unlock()
+		return
+	}
+	wctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.watchers[projectID] = &projectWatcher{cancel: cancel, done: done}
+	s.mu.Unlock()
+
+	go func() {
+		defer close(done)
+		root, err := s.resolveProjectRoot(wctx, projectID)
+		if err != nil {
+			return
+		}
+		skip := func(rel string) bool {
+			rel = filepath.ToSlash(strings.TrimPrefix(rel, "./"))
+			if rel == "" || rel == "." {
+				return false
+			}
+			return rel != "specs" && !strings.HasPrefix(rel, "specs/")
+		}
+		signals, err := workspacewatch.WatchSkipping(wctx, root, skip)
+		if err != nil {
+			return
+		}
+
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		for {
+			select {
+			case <-wctx.Done():
+				if timer != nil {
+					timer.Stop()
+				}
+				return
+			case _, ok := <-signals:
+				if !ok {
+					return
+				}
+				if timer == nil {
+					timer = time.NewTimer(s.debounce)
+					timerCh = timer.C
+				} else {
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+					timer.Reset(s.debounce)
+				}
+			case <-timerCh:
+				timer = nil
+				timerCh = nil
+				if _, err := s.ReindexProject(wctx, projectID); err == nil {
+					s.publish(projectID, "changed")
+				}
+			}
+		}
+	}()
+}
+
+func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store.SpecIndexEntry, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	pid := domain.ProjectID(projectID)
+	prevEntries, _ := s.store.ListSpecIndex(ctx, pid)
+
+	dirtyMap, _ := gitexec.StatusPorcelainPaths(ctx, root, "specs")
+	featuresRoot := filepath.Join(root, "specs", "features")
+	entries := []store.SpecIndexEntry{}
+	highestFeature := 0
+	highestReqs := map[string]int{}
+	now := s.now().UTC()
+
+	if info, err := os.Stat(featuresRoot); err == nil && info.IsDir() {
+		_ = filepath.WalkDir(featuresRoot, func(absPath string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
+				return nil
+			}
+			relOS, err := filepath.Rel(root, absPath)
+			if err != nil {
+				return nil
+			}
+			rel := filepath.ToSlash(relOS)
+			area, slug, pathErr := ValidateFeaturePath(rel)
+			if pathErr != nil {
+				return nil
+			}
+			fi, err := d.Info()
+			if err != nil {
+				return nil
+			}
+
+			doc, hash, err := s.readAndParseCached(absPath, fi.ModTime().UnixNano(), fi.Size())
+			if err != nil || doc == nil {
+				return nil
+			}
+
+			if n, ok := ParseFeatureID(doc.ID); ok && n > highestFeature {
+				highestFeature = n
+			}
+			reqs := make([]store.SpecIndexRequirement, 0, len(doc.Requirements))
+			for _, r := range doc.Requirements {
+				reqs = append(reqs, store.SpecIndexRequirement{ID: r.ID, Text: r.Text})
+				if rn, ok := ParseRequirementID(r.ID); ok && rn > highestReqs[doc.ID] {
+					highestReqs[doc.ID] = rn
+				}
+			}
+
+			var lastCommit string
+			var lastCommitAt *time.Time
+			if commits, err := gitexec.LogFile(ctx, root, rel, 1); err == nil && len(commits) > 0 {
+				lastCommit = commits[0].ShortSHA
+				ts := commits[0].Timestamp
+				lastCommitAt = &ts
+			}
+
+			_, isDirty := dirtyMap[rel]
+			entries = append(entries, store.SpecIndexEntry{
+				ProjectID:    pid,
+				FeatureID:    doc.ID,
+				RelPath:      rel,
+				Area:         area,
+				Slug:         slug,
+				Title:        doc.Title,
+				Status:       string(doc.Status),
+				Owner:        doc.Owner,
+				PartOf:       doc.PartOf,
+				Needs:        doc.Needs,
+				Replaces:     doc.Replaces,
+				Requirements: reqs,
+				FileHash:     hash,
+				LastCommit:   lastCommit,
+				LastCommitAt: lastCommitAt,
+				Dirty:        isDirty,
+				UpdatedAt:    now,
+			})
+			return nil
+		})
+	}
+
+	slices.SortFunc(entries, func(a, b store.SpecIndexEntry) int {
+		return strings.Compare(a.RelPath, b.RelPath)
+	})
+
+	if err := s.store.ReplaceSpecIndex(ctx, pid, entries, highestFeature, highestReqs, now); err != nil {
+		return nil, err
+	}
+
+	s.mu.Lock()
+	cb := s.onIndexed
+	s.mu.Unlock()
+	if cb != nil {
+		cb(ctx, pid, prevEntries, entries)
+	}
+
+	return entries, nil
+}
+
+func (s *Service) readAndParseCached(absPath string, modUnixNano, size int64) (*SpecDoc, string, error) {
+	s.mu.Lock()
+	cached, ok := s.scanCache[absPath]
+	s.mu.Unlock()
+	if ok && cached.modUnixNano == modUnixNano && cached.size == size && cached.doc != nil {
+		return cached.doc, cached.hash, nil
+	}
+
+	raw, err := os.ReadFile(absPath)
+	if err != nil {
+		return nil, "", err
+	}
+	hash := sha256Hex(raw)
+	doc, err := Parse(string(raw))
+	if err != nil {
+		return nil, hash, err
+	}
+
+	s.mu.Lock()
+	s.scanCache[absPath] = cachedFileScan{
+		modUnixNano: modUnixNano,
+		size:        size,
+		hash:        hash,
+		doc:         doc,
+	}
+	s.mu.Unlock()
+	return doc, hash, nil
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecTree{}, err
+	}
+	s.ensureWatcher(projectID)
+
+	entries, err := s.ReindexProject(ctx, projectID)
+	if err != nil {
+		return SpecTree{}, err
+	}
+	ids, err := s.store.GetSpecIDs(ctx, domain.ProjectID(projectID))
+	if err != nil {
+		return SpecTree{}, err
+	}
+
+	branch, _ := gitexec.CurrentBranch(ctx, root)
+	headSHA, _ := gitexec.HeadShortSHA(ctx, root)
+	pendingByFeature := s.collectPendingVersions(ctx, domain.ProjectID(projectID), root)
+
+	dirtyCount := 0
+	features := make([]SpecTreeEntry, 0, len(entries))
+	for _, e := range entries {
+		if e.Dirty {
+			dirtyCount++
+		}
+		reqs := make([]Requirement, 0, len(e.Requirements))
+		for _, r := range e.Requirements {
+			reqs = append(reqs, Requirement{ID: r.ID, Text: r.Text})
+		}
+		features = append(features, SpecTreeEntry{
+			FeatureID:    e.FeatureID,
+			Path:         e.RelPath,
+			Area:         e.Area,
+			Slug:         e.Slug,
+			Title:        e.Title,
+			Status:       Status(e.Status),
+			Owner:        e.Owner,
+			PartOf:       e.PartOf,
+			Needs:        e.Needs,
+			Replaces:     e.Replaces,
+			Requirements: reqs,
+			FileHash:     e.FileHash,
+			LastCommit:   e.LastCommit,
+			LastCommitAt: e.LastCommitAt,
+			Dirty:        e.Dirty,
+			PendingIn:    pendingByFeature[e.FeatureID],
+		})
+	}
+
+	return SpecTree{
+		ProjectID:        projectID,
+		Branch:           branch,
+		HeadShortSHA:     headSHA,
+		DirtyCount:       dirtyCount,
+		HighestFeatureID: ids.HighestFeatureNum,
+		Features:         features,
+	}, nil
+}
+
+func (s *Service) collectPendingVersions(ctx context.Context, projectID domain.ProjectID, root string) map[string][]PendingPlanSpecVersion {
+	out := make(map[string][]PendingPlanSpecVersion)
+	plans, err := s.store.ListStructuredPlans(ctx, projectID)
+	if err != nil {
+		return out
+	}
+	for _, plan := range plans {
+		if plan.State == domain.StructuredPlanFinished || plan.State == domain.StructuredPlanCancelled {
+			continue
+		}
+		branch := ""
+		if plan.CrewJobID != "" {
+			if job, ok, err := s.store.GetCrewJob(ctx, plan.CrewJobID); err == nil && ok {
+				branch = job.Branch
+			}
+		} else if plan.SessionID != "" {
+			if sess, ok, err := s.store.GetSession(ctx, plan.SessionID); err == nil && ok {
+				branch = sess.Metadata.Branch
+			}
+		}
+		for _, f := range plan.Features {
+			status := ""
+			if branch != "" && f.Path != "" {
+				if raw, err := gitexec.ShowFile(ctx, root, branch, f.Path); err == nil {
+					if parsed, err := Parse(raw); err == nil {
+						status = string(parsed.Status)
+					}
+				}
+			}
+			out[f.FeatureID] = append(out[f.FeatureID], PendingPlanSpecVersion{
+				PlanID:    plan.ID,
+				PlanTitle: plan.Title,
+				Branch:    branch,
+				Relation:  string(f.Relation),
+				Status:    status,
+			})
+		}
+	}
+	return out
+}
+
+func (s *Service) GetFile(ctx context.Context, projectID, relPath string) (SpecFileDetail, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecFileDetail{}, err
+	}
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return SpecFileDetail{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+	absPath := filepath.Join(root, filepath.FromSlash(relPath))
+	rawBytes, err := os.ReadFile(absPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return SpecFileDetail{}, apierr.NotFound("SPEC_FILE_NOT_FOUND", fmt.Sprintf("Spec file %q not found", relPath))
+		}
+		return SpecFileDetail{}, err
+	}
+	dirtyMap, _ := gitexec.StatusPorcelainPaths(ctx, root, relPath)
+	_, isDirty := dirtyMap[relPath]
+	detail := SpecFileDetail{
+		Path:  relPath,
+		Hash:  sha256Hex(rawBytes),
+		Dirty: isDirty,
+		Raw:   string(rawBytes),
+	}
+	doc, parseErr := Parse(string(rawBytes))
+	if parseErr != nil {
+		if pe, ok := parseErr.(*ParseError); ok {
+			detail.ParseErr = pe
+		}
+	} else {
+		detail.Doc = doc
+		pending := s.collectPendingVersions(ctx, domain.ProjectID(projectID), root)
+		detail.PendingIn = pending[doc.ID]
+	}
+	return detail, nil
+}
+
+func (s *Service) GetHistory(ctx context.Context, projectID, relPath string) ([]SpecVersionEntry, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return nil, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+	commits, err := gitexec.LogFile(ctx, root, relPath, 100)
+	if err != nil {
+		return []SpecVersionEntry{}, nil
+	}
+	total := len(commits)
+	out := make([]SpecVersionEntry, 0, total)
+	for idx, c := range commits {
+		out = append(out, SpecVersionEntry{
+			Version:   total - idx,
+			SHA:       c.SHA,
+			ShortSHA:  c.ShortSHA,
+			Subject:   c.Subject,
+			Author:    c.Author,
+			Timestamp: c.Timestamp,
+		})
+	}
+	return out, nil
+}
+
+func (s *Service) GetVersion(ctx context.Context, projectID, relPath, sha string) (SpecVersionContent, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecVersionContent{}, err
+	}
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return SpecVersionContent{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+	sha = strings.TrimSpace(sha)
+	if sha == "" {
+		return SpecVersionContent{}, apierr.Invalid("SPEC_SHA_REQUIRED", "sha is required", nil)
+	}
+	raw, err := gitexec.ShowFile(ctx, root, sha, relPath)
+	if err != nil {
+		return SpecVersionContent{}, apierr.NotFound("SPEC_VERSION_NOT_FOUND", fmt.Sprintf("Version %q of %q not found", sha, relPath))
+	}
+	doc, _ := Parse(raw)
+	return SpecVersionContent{
+		Path: relPath,
+		SHA:  sha,
+		Raw:  raw,
+		Doc:  doc,
+	}, nil
+}
+
+func (s *Service) GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSHA string) (SpecDiffResult, error) {
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecDiffResult{}, err
+	}
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return SpecDiffResult{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+	patch, err := gitexec.DiffFile(ctx, root, fromSHA, toSHA, relPath)
+	if err != nil {
+		return SpecDiffResult{}, apierr.Invalid("SPEC_DIFF_FAILED", err.Error(), nil)
+	}
+	return SpecDiffResult{
+		Path:  relPath,
+		From:  fromSHA,
+		To:    toSHA,
+		Patch: patch,
+	}, nil
+}
+
+func (s *Service) CreateFeature(ctx context.Context, projectID string, input CreateSpecInput, secret string) (SpecWriteResult, error) {
+	if !s.VerifyApprovalSecret(secret) {
+		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can create a spec", nil)
+	}
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	if _, err := s.ReindexProject(ctx, projectID); err != nil {
+		return SpecWriteResult{}, err
+	}
+	ids, err := s.store.GetSpecIDs(ctx, domain.ProjectID(projectID))
+	if err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	area := Slugify(input.Area)
+	if strings.TrimSpace(input.Area) == "" {
+		area = "general"
+	}
+
+	var doc *SpecDoc
+	var content string
+	if strings.TrimSpace(input.Raw) != "" {
+		parsed, err := Parse(input.Raw)
+		if err != nil {
+			if pe, ok := err.(*ParseError); ok {
+				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
+			}
+			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
+		}
+		doc = parsed
+		content = input.Raw
+		if !strings.HasSuffix(content, "\n") {
+			content += "\n"
+		}
+	} else {
+		fid := strings.TrimSpace(input.FeatureID)
+		if fid == "" || strings.EqualFold(fid, "new") {
+			fid = NextFeatureID(ids.HighestFeatureNum)
+		}
+		status := input.Status
+		if status == "" {
+			status = StatusIdea
+		}
+		doc = &SpecDoc{
+			ID:           fid,
+			Title:        strings.TrimSpace(input.Title),
+			Status:       status,
+			Owner:        strings.TrimSpace(input.Owner),
+			PartOf:       strings.TrimSpace(input.PartOf),
+			Needs:        input.Needs,
+			Replaces:     input.Replaces,
+			Why:          strings.TrimSpace(input.Why),
+			Requirements: input.Requirements,
+			NotInFeature: strings.TrimSpace(input.NotInFeature),
+		}
+		content = Format(doc)
+		parsed, err := Parse(content)
+		if err != nil {
+			if pe, ok := err.(*ParseError); ok {
+				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
+			}
+			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
+		}
+		doc = parsed
+	}
+
+	if num, ok := ParseFeatureID(doc.ID); ok && num <= ids.HighestFeatureNum {
+		if _, exists, _ := s.store.GetSpecIndexByFeature(ctx, domain.ProjectID(projectID), doc.ID); exists {
+			return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_ID_EXISTS", fmt.Sprintf("Feature %s already exists", doc.ID), nil)
+		}
+		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_ID_REUSED", fmt.Sprintf("Feature id %s cannot be reused; next is %s", doc.ID, NextFeatureID(ids.HighestFeatureNum)), nil)
+	}
+
+	slug := Slugify(input.Slug)
+	if strings.TrimSpace(input.Slug) == "" {
+		slug = Slugify(doc.Title)
+	}
+	relPath := FeatureFilePath(area, slug)
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return SpecWriteResult{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+
+	absPath := filepath.Join(root, filepath.FromSlash(relPath))
+	if _, err := os.Stat(absPath); err == nil {
+		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_EXISTS", fmt.Sprintf("Spec file %q already exists", relPath), nil)
+	}
+	if dirty, err := gitexec.StatusPorcelainPaths(ctx, root, relPath); err == nil && len(dirty) > 0 {
+		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes", relPath), nil)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+		return SpecWriteResult{}, err
+	}
+	if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	summary := strings.TrimSpace(input.Summary)
+	if summary == "" {
+		summary = doc.Title
+	}
+	commitMsg := fmt.Sprintf("spec: %s v1, %s", doc.ID, summary)
+	sha, err := gitexec.CommitPaths(ctx, root, commitMsg, []string{relPath})
+	if err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	_, _ = s.ReindexProject(ctx, projectID)
+	s.publish(projectID, "changed")
+
+	return SpecWriteResult{
+		Path:      relPath,
+		FeatureID: doc.ID,
+		Hash:      sha256Hex([]byte(content)),
+		CommitSHA: sha,
+		Doc:       doc,
+	}, nil
+}
+
+func (s *Service) UpdateFeature(ctx context.Context, projectID string, input UpdateSpecInput, secret string) (SpecWriteResult, error) {
+	if !s.VerifyApprovalSecret(secret) {
+		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can edit a spec", nil)
+	}
+	root, err := s.resolveProjectRoot(ctx, projectID)
+	if err != nil {
+		return SpecWriteResult{}, err
+	}
+	relPath := strings.TrimSpace(input.Path)
+	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+		return SpecWriteResult{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+	}
+
+	doc, parseErr := Parse(input.Content)
+	if parseErr != nil {
+		if pe, ok := parseErr.(*ParseError); ok {
+			return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
+		}
+		return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", parseErr.Error(), nil)
+	}
+
+	absPath := filepath.Join(root, filepath.FromSlash(relPath))
+	existingRaw, err := os.ReadFile(absPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return SpecWriteResult{}, apierr.NotFound("SPEC_FILE_NOT_FOUND", fmt.Sprintf("Spec file %q not found", relPath))
+		}
+		return SpecWriteResult{}, err
+	}
+	if dirty, err := gitexec.StatusPorcelainPaths(ctx, root, relPath); err == nil && len(dirty) > 0 {
+		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes; commit or discard them first", relPath), nil)
+	}
+
+	currentHash := sha256Hex(existingRaw)
+	if strings.TrimSpace(input.ExpectedHash) != "" && strings.TrimSpace(input.ExpectedHash) != currentHash {
+		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_STALE", "Spec file changed since it was last read", map[string]any{
+			"currentHash": currentHash,
+		})
+	}
+
+	content := input.Content
+	if !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	commits, _ := gitexec.LogFile(ctx, root, relPath, 200)
+	nextVersion := len(commits) + 1
+	summary := strings.TrimSpace(input.Summary)
+	if summary == "" {
+		summary = "update " + doc.Title
+	}
+	commitMsg := fmt.Sprintf("spec: %s v%d, %s", doc.ID, nextVersion, summary)
+	sha, err := gitexec.CommitPaths(ctx, root, commitMsg, []string{relPath})
+	if err != nil {
+		return SpecWriteResult{}, err
+	}
+
+	_, _ = s.ReindexProject(ctx, projectID)
+	s.publish(projectID, "changed")
+
+	return SpecWriteResult{
+		Path:      relPath,
+		FeatureID: doc.ID,
+		Hash:      sha256Hex([]byte(content)),
+		CommitSHA: sha,
+		Doc:       doc,
+	}, nil
+}
+
+// CommitSpecFilesInDir writes and commits one or more spec files in a target worktree
+// (used for plan-branch commits without touching the project's checked-out branch).
+func CommitSpecFilesInDir(ctx context.Context, worktreeDir string, files map[string]string, commitMsg string) (string, error) {
+	if len(files) == 0 {
+		return "", fmt.Errorf("no spec files to commit")
+	}
+	relPaths := make([]string, 0, len(files))
+	for relPath := range files {
+		if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+			return "", apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
+		}
+		if dirty, err := gitexec.StatusPorcelainPaths(ctx, worktreeDir, relPath); err == nil && len(dirty) > 0 {
+			return "", apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes", relPath), nil)
+		}
+		relPaths = append(relPaths, relPath)
+	}
+	slices.Sort(relPaths)
+
+	for _, relPath := range relPaths {
+		content := files[relPath]
+		if !strings.HasSuffix(content, "\n") {
+			content += "\n"
+		}
+		absPath := filepath.Join(worktreeDir, filepath.FromSlash(relPath))
+		if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+			return "", err
+		}
+	}
+
+	return gitexec.CommitPaths(ctx, worktreeDir, commitMsg, relPaths)
+}

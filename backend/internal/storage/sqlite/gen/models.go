@@ -1317,6 +1317,33 @@ type ShellTerminal struct {
 	AgentConversationID       string
 }
 
+type SpecID struct {
+	ProjectID               string
+	HighestFeatureNum       int64
+	HighestReqByFeatureJson string
+	UpdatedAt               string
+}
+
+type SpecIndex struct {
+	ProjectID        string
+	FeatureID        string
+	RelPath          string
+	Area             string
+	Slug             string
+	Title            string
+	Status           string
+	Owner            string
+	PartOf           string
+	NeedsJson        string
+	ReplacesJson     string
+	RequirementsJson string
+	FileHash         string
+	LastCommit       string
+	LastCommitAt     string
+	Dirty            int64
+	UpdatedAt        string
+}
+
 type TelemetryEvent struct {
 	ID          string
 	OccurredAt  time.Time

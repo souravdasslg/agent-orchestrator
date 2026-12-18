@@ -3955,6 +3955,110 @@ export interface paths {
         patch: operations["setProjectPermissions"];
         trace?: never;
     };
+    "/api/v1/projects/{id}/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List indexed project feature specs and repo sync status */
+        get: operations["getProjectSpecsTree"];
+        put?: never;
+        /** Create a new feature spec file and commit it (desktop app only) */
+        post: operations["createProjectSpec"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read unified git diff between two versions of a spec file */
+        get: operations["getProjectSpecDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream live spec index change notifications */
+        get: operations["streamProjectSpecEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one spec file with parsed metadata and raw Markdown */
+        get: operations["getProjectSpecFile"];
+        /** Edit a spec file and commit it on the project branch (desktop app only) */
+        put: operations["updateProjectSpecFile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List git commit versions touching a spec file */
+        get: operations["getProjectSpecHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a spec file as it existed at a given commit SHA */
+        get: operations["getProjectSpecVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/tasks/prepare": {
         parameters: {
             query?: never;
@@ -11796,6 +11900,22 @@ export interface components {
         CreateReportResponse: {
             id: string;
         };
+        CreateSpecRequest: {
+            area: string;
+            featureId?: string;
+            needs?: string[];
+            notInFeature?: string;
+            owner?: string;
+            partOf?: string;
+            raw?: string;
+            replaces?: string[];
+            requirements?: components["schemas"]["SpecRequirement"][];
+            slug?: string;
+            status?: string;
+            summary?: string;
+            title: string;
+            why?: string;
+        };
         DegradedProject: {
             id: string;
             /** @enum {string} */
@@ -12774,6 +12894,13 @@ export interface components {
             number: number;
             open: boolean;
             url: string;
+        };
+        PendingPlanSpecVersion: {
+            branch?: string;
+            planId: string;
+            planTitle: string;
+            relation: string;
+            status?: string;
         };
         PlanDetailResponse: {
             /** Format: date-time */
@@ -14548,6 +14675,101 @@ export interface components {
             session: components["schemas"]["ControllersSessionView"];
             systemPromptBytes: number;
         };
+        SpecDiffResult: {
+            from: string;
+            patch: string;
+            path: string;
+            to: string;
+        };
+        SpecDoc: {
+            extra_sections: components["schemas"]["SpecSection"][];
+            id: string;
+            needs: string[];
+            not_in_feature: string;
+            owner?: string;
+            part_of?: string;
+            preamble?: string;
+            replaces: string[];
+            requirements: components["schemas"]["SpecRequirement"][];
+            status: string;
+            title: string;
+            why: string;
+        };
+        SpecFileDetail: {
+            dirty: boolean;
+            doc?: components["schemas"]["SpecDoc"];
+            hash: string;
+            parseError?: components["schemas"]["SpecParseError"];
+            path: string;
+            pendingIn?: components["schemas"]["PendingPlanSpecVersion"][];
+            raw: string;
+        };
+        SpecHistoryResponse: {
+            path: string;
+            versions: components["schemas"]["SpecVersionEntry"][];
+        };
+        SpecParseError: {
+            code: string;
+            line?: number;
+            message: string;
+        };
+        SpecRequirement: {
+            id: string;
+            text: string;
+        };
+        SpecSection: {
+            body: string;
+            heading: string;
+        };
+        SpecTree: {
+            branch?: string;
+            dirtyCount: number;
+            features: components["schemas"]["SpecTreeEntry"][];
+            headShortSha?: string;
+            highestFeatureId: number;
+            projectId: string;
+        };
+        SpecTreeEntry: {
+            area: string;
+            dirty: boolean;
+            featureId: string;
+            fileHash: string;
+            lastCommit?: string;
+            /** Format: date-time */
+            lastCommitAt?: null | string;
+            needs: string[];
+            owner?: string;
+            partOf?: string;
+            path: string;
+            pendingIn?: components["schemas"]["PendingPlanSpecVersion"][];
+            replaces: string[];
+            requirements: components["schemas"]["SpecRequirement"][];
+            slug: string;
+            status: string;
+            title: string;
+        };
+        SpecVersionContent: {
+            doc?: components["schemas"]["SpecDoc"];
+            path: string;
+            raw: string;
+            sha: string;
+        };
+        SpecVersionEntry: {
+            author: string;
+            sha: string;
+            shortSha: string;
+            subject: string;
+            /** Format: date-time */
+            timestamp: string;
+            version: number;
+        };
+        SpecWriteResult: {
+            commitSha: string;
+            doc: null | components["schemas"]["SpecDoc"];
+            featureId: string;
+            hash: string;
+            path: string;
+        };
         StageSessionAttachmentsRequest: {
             attachments: components["schemas"]["AttachmentInput"][];
             draft?: boolean;
@@ -15018,6 +15240,12 @@ export interface components {
         };
         UpdateSkillSharingRequest: {
             enabled: null | boolean;
+        };
+        UpdateSpecRequest: {
+            content: string;
+            expectedHash: string;
+            path: string;
+            summary?: string;
         };
         UpdateVersionRefreshRequest: {
             enabled: null | boolean;
@@ -30749,6 +30977,441 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getProjectSpecsTree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecTree"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    createProjectSpec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSpecRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecWriteResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getProjectSpecDiff: {
+        parameters: {
+            query?: {
+                /** @description Repository-relative spec path */
+                path?: string;
+                /** @description Base commit SHA (empty diffs against empty tree) */
+                from?: string;
+                /** @description Target commit SHA (defaults to HEAD) */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecDiffResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    streamProjectSpecEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getProjectSpecFile: {
+        parameters: {
+            query?: {
+                /** @description Repository-relative spec path (specs/features/<area>/<slug>.md) */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecFileDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateProjectSpecFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSpecRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecWriteResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getProjectSpecHistory: {
+        parameters: {
+            query?: {
+                /** @description Repository-relative spec path (specs/features/<area>/<slug>.md) */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecHistoryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getProjectSpecVersion: {
+        parameters: {
+            query?: {
+                /** @description Repository-relative spec path */
+                path?: string;
+                /** @description Git commit SHA */
+                sha?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecVersionContent"];
                 };
             };
             /** @description Bad Request */

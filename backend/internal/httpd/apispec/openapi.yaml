@@ -11858,6 +11858,376 @@ paths:
       summary: Remember project permissions for future sessions
       tags:
       - projects
+  /api/v1/projects/{id}/specs:
+    get:
+      operationId: getProjectSpecsTree
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecTree'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: List indexed project feature specs and repo sync status
+      tags:
+      - projects
+    post:
+      operationId: createProjectSpec
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpecRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecWriteResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Create a new feature spec file and commit it (desktop app only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/diff:
+    get:
+      operationId: getProjectSpecDiff
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Repository-relative spec path
+        in: query
+        name: path
+        schema:
+          description: Repository-relative spec path
+          type: string
+      - description: Base commit SHA (empty diffs against empty tree)
+        in: query
+        name: from
+        schema:
+          description: Base commit SHA (empty diffs against empty tree)
+          type: string
+      - description: Target commit SHA (defaults to HEAD)
+        in: query
+        name: to
+        schema:
+          description: Target commit SHA (defaults to HEAD)
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecDiffResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Read unified git diff between two versions of a spec file
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/events:
+    get:
+      operationId: streamProjectSpecEvents
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Stream live spec index change notifications
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/file:
+    get:
+      operationId: getProjectSpecFile
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Repository-relative spec path (specs/features/<area>/<slug>.md)
+        in: query
+        name: path
+        schema:
+          description: Repository-relative spec path (specs/features/<area>/<slug>.md)
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecFileDetail'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Read one spec file with parsed metadata and raw Markdown
+      tags:
+      - projects
+    put:
+      operationId: updateProjectSpecFile
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSpecRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecWriteResult'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Edit a spec file and commit it on the project branch (desktop app only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/history:
+    get:
+      operationId: getProjectSpecHistory
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Repository-relative spec path (specs/features/<area>/<slug>.md)
+        in: query
+        name: path
+        schema:
+          description: Repository-relative spec path (specs/features/<area>/<slug>.md)
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecHistoryResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: List git commit versions touching a spec file
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/version:
+    get:
+      operationId: getProjectSpecVersion
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Repository-relative spec path
+        in: query
+        name: path
+        schema:
+          description: Repository-relative spec path
+          type: string
+      - description: Git commit SHA
+        in: query
+        name: sha
+        schema:
+          description: Git commit SHA
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecVersionContent'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Read a spec file as it existed at a given commit SHA
+      tags:
+      - projects
   /api/v1/projects/{id}/tasks/prepare:
     post:
       operationId: prepareTask
@@ -35065,6 +35435,46 @@ components:
       required:
       - id
       type: object
+    CreateSpecRequest:
+      properties:
+        area:
+          type: string
+        featureId:
+          type: string
+        needs:
+          items:
+            type: string
+          type: array
+        notInFeature:
+          type: string
+        owner:
+          type: string
+        partOf:
+          type: string
+        raw:
+          type: string
+        replaces:
+          items:
+            type: string
+          type: array
+        requirements:
+          items:
+            $ref: '#/components/schemas/SpecRequirement'
+          type: array
+        slug:
+          type: string
+        status:
+          type: string
+        summary:
+          type: string
+        title:
+          type: string
+        why:
+          type: string
+      required:
+      - area
+      - title
+      type: object
     DegradedProject:
       properties:
         id:
@@ -37696,6 +38106,23 @@ components:
       - baseBranch
       - open
       - layers
+      type: object
+    PendingPlanSpecVersion:
+      properties:
+        branch:
+          type: string
+        planId:
+          type: string
+        planTitle:
+          type: string
+        relation:
+          type: string
+        status:
+          type: string
+      required:
+      - planId
+      - planTitle
+      - relation
       type: object
     PlanDetailResponse:
       properties:
@@ -42152,6 +42579,275 @@ components:
       - promptBytes
       - systemPromptBytes
       type: object
+    SpecDiffResult:
+      properties:
+        from:
+          type: string
+        patch:
+          type: string
+        path:
+          type: string
+        to:
+          type: string
+      required:
+      - path
+      - from
+      - to
+      - patch
+      type: object
+    SpecDoc:
+      properties:
+        extra_sections:
+          items:
+            $ref: '#/components/schemas/SpecSection'
+          type: array
+        id:
+          type: string
+        needs:
+          items:
+            type: string
+          type: array
+        not_in_feature:
+          type: string
+        owner:
+          type: string
+        part_of:
+          type: string
+        preamble:
+          type: string
+        replaces:
+          items:
+            type: string
+          type: array
+        requirements:
+          items:
+            $ref: '#/components/schemas/SpecRequirement'
+          type: array
+        status:
+          type: string
+        title:
+          type: string
+        why:
+          type: string
+      required:
+      - id
+      - title
+      - status
+      - needs
+      - replaces
+      - why
+      - requirements
+      - not_in_feature
+      - extra_sections
+      type: object
+    SpecFileDetail:
+      properties:
+        dirty:
+          type: boolean
+        doc:
+          $ref: '#/components/schemas/SpecDoc'
+        hash:
+          type: string
+        parseError:
+          $ref: '#/components/schemas/SpecParseError'
+        path:
+          type: string
+        pendingIn:
+          items:
+            $ref: '#/components/schemas/PendingPlanSpecVersion'
+          type: array
+        raw:
+          type: string
+      required:
+      - path
+      - hash
+      - dirty
+      - raw
+      type: object
+    SpecHistoryResponse:
+      properties:
+        path:
+          type: string
+        versions:
+          items:
+            $ref: '#/components/schemas/SpecVersionEntry'
+          type: array
+      required:
+      - path
+      - versions
+      type: object
+    SpecParseError:
+      properties:
+        code:
+          type: string
+        line:
+          type: integer
+        message:
+          type: string
+      required:
+      - code
+      - message
+      type: object
+    SpecRequirement:
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - text
+      type: object
+    SpecSection:
+      properties:
+        body:
+          type: string
+        heading:
+          type: string
+      required:
+      - heading
+      - body
+      type: object
+    SpecTree:
+      properties:
+        branch:
+          type: string
+        dirtyCount:
+          type: integer
+        features:
+          items:
+            $ref: '#/components/schemas/SpecTreeEntry'
+          type: array
+        headShortSha:
+          type: string
+        highestFeatureId:
+          type: integer
+        projectId:
+          type: string
+      required:
+      - projectId
+      - dirtyCount
+      - highestFeatureId
+      - features
+      type: object
+    SpecTreeEntry:
+      properties:
+        area:
+          type: string
+        dirty:
+          type: boolean
+        featureId:
+          type: string
+        fileHash:
+          type: string
+        lastCommit:
+          type: string
+        lastCommitAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        needs:
+          items:
+            type: string
+          type: array
+        owner:
+          type: string
+        partOf:
+          type: string
+        path:
+          type: string
+        pendingIn:
+          items:
+            $ref: '#/components/schemas/PendingPlanSpecVersion'
+          type: array
+        replaces:
+          items:
+            type: string
+          type: array
+        requirements:
+          items:
+            $ref: '#/components/schemas/SpecRequirement'
+          type: array
+        slug:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+      required:
+      - featureId
+      - path
+      - area
+      - slug
+      - title
+      - status
+      - needs
+      - replaces
+      - requirements
+      - fileHash
+      - dirty
+      type: object
+    SpecVersionContent:
+      properties:
+        doc:
+          $ref: '#/components/schemas/SpecDoc'
+        path:
+          type: string
+        raw:
+          type: string
+        sha:
+          type: string
+      required:
+      - path
+      - sha
+      - raw
+      type: object
+    SpecVersionEntry:
+      properties:
+        author:
+          type: string
+        sha:
+          type: string
+        shortSha:
+          type: string
+        subject:
+          type: string
+        timestamp:
+          format: date-time
+          type: string
+        version:
+          type: integer
+      required:
+      - version
+      - sha
+      - shortSha
+      - subject
+      - author
+      - timestamp
+      type: object
+    SpecWriteResult:
+      properties:
+        commitSha:
+          type: string
+        doc:
+          anyOf:
+          - type: "null"
+          - $ref: '#/components/schemas/SpecDoc'
+            type: object
+        featureId:
+          type: string
+        hash:
+          type: string
+        path:
+          type: string
+      required:
+      - path
+      - featureId
+      - hash
+      - commitSha
+      - doc
+      type: object
     StageSessionAttachmentsRequest:
       properties:
         attachments:
@@ -43381,6 +44077,21 @@ components:
           - boolean
       required:
       - enabled
+      type: object
+    UpdateSpecRequest:
+      properties:
+        content:
+          type: string
+        expectedHash:
+          type: string
+        path:
+          type: string
+        summary:
+          type: string
+      required:
+      - path
+      - content
+      - expectedHash
       type: object
     UpdateVersionRefreshRequest:
       properties:
