@@ -22,6 +22,7 @@ import { PlanLanes } from "./PlanLanes";
 import { PlanList } from "./PlanList";
 import { PlanChangedBanner, PlanEmptyState, PlanFinishedBanner, PlanWaitingBanner } from "./PlanStates";
 import { PlanTimeStrip } from "./PlanTimeStrip";
+import { RunGraphView } from "./RunGraph";
 import "./plans.css";
 
 const ALL_PROJECTS_VALUE = "__all__";
@@ -33,6 +34,7 @@ export interface PlansProjectOption {
 
 export interface PlansPageProps {
 	initialPlanId?: string;
+	initialStepId?: string;
 	projectId?: string;
 	projects?: readonly PlansProjectOption[];
 	mode?: "main" | "popout";
@@ -46,6 +48,7 @@ export interface PlansPageProps {
 
 export function PlansPage({
 	initialPlanId,
+	initialStepId,
 	projectId,
 	projects,
 	mode = "main",
@@ -339,7 +342,13 @@ export function PlansPage({
 								</div>
 							</div>
 
-							{detail.source === "claude_plan" ? (
+							{detail.structuredPlan ? (
+								<RunGraphView
+									detail={detail}
+									initialStepId={initialStepId}
+									onOpenTarget={onOpenTarget}
+								/>
+							) : detail.source === "claude_plan" ? (
 								<PlanLanes
 									stages={detail.stages ?? []}
 									selectedIndex={selectedStageItem?.index ?? null}
@@ -419,7 +428,7 @@ export function PlansPage({
 					) : null}
 				</div>
 
-				{showDetailPanel && detail ? (
+				{showDetailPanel && detail && !detail.structuredPlan ? (
 					<PlanDetail
 						plan={detail}
 						selectedStep={selectedStep}

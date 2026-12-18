@@ -12,6 +12,15 @@ export type PlanStageItem = components["schemas"]["PlanStageItem"];
 export type PlanStage = components["schemas"]["PlanStage"];
 export type PlanEdge = components["schemas"]["PlanEdge"];
 export type PlanRevisionSummary = components["schemas"]["PlanRevisionSummary"];
+export type StructuredPlan = components["schemas"]["StructuredPlan"];
+export type StructuredPlanFeature = components["schemas"]["StructuredPlanFeature"];
+export type StructuredPlanStep = components["schemas"]["StructuredPlanStep"];
+export type StructuredPlanCheck = components["schemas"]["StructuredPlanCheck"];
+export type StructuredPlanCheckEvidence = components["schemas"]["StructuredPlanCheckEvidence"];
+export type StepEvidenceResponse = components["schemas"]["StepEvidenceResponse"];
+export type StepEvidenceItem = components["schemas"]["StepEvidenceItem"];
+export type PlanReviewRecord = components["schemas"]["PlanReviewRecord"];
+export type PlanReviewNote = components["schemas"]["PlanReviewNote"];
 
 export type PlanTimedStep = Omit<components["schemas"]["PlanTimedStep"], "status"> & {
 	status: PlanStepStatus;

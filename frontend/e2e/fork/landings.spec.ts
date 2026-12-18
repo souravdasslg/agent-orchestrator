@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { PlansFake } from "../../src/renderer/lib/plans/plans-fake";
+import { installPlansRouteFake } from "../support/plans";
 import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
 import { openDetailsPanel } from "./open-details";
@@ -1286,24 +1287,7 @@ test.describe("fork shell route landings", () => {
 				},
 			];
 		});
-		await page.route("**/api/v1/plans**", async (route) => {
-			const url = new URL(route.request().url());
-			if (url.pathname === "/api/v1/plans") {
-				const plans = await plansFake.list({
-					projectId: url.searchParams.get("project") ?? undefined,
-					older: url.searchParams.get("older") === "1",
-					source: url.searchParams.get("source") === "ao" ? "ao" : "all",
-				});
-				return route.fulfill({ json: { plans } });
-			}
-			if (url.pathname.endsWith("/events")) return route.abort();
-			const planId = decodeURIComponent(url.pathname.split("/api/v1/plans/")[1] ?? "");
-			try {
-				return route.fulfill({ json: await plansFake.get(planId) });
-			} catch {
-				return route.fulfill({ status: 404, json: {} });
-			}
-		});
+		await installPlansRouteFake(page, plansFake);
 		await page.route("**/api/v1/automations**", (route) => route.fulfill({ json: { automations: [] } }));
 		await page.route("**/api/v1/artifacts/kept**", (route) => route.fulfill({ json: { kept: [] } }));
 		await page.route("**/api/v1/agents/accounts**", (route) =>

@@ -4,7 +4,8 @@
 
 import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import { onPreviewCrewPlanApproved } from "../crew/preview-approval-bus";
-import type { PlanChangeEvent, PlanDetail, PlanMemberFace, PlanSummary } from "./plans-types";
+import type { PlanChangeEvent, PlanDetail, PlanMemberFace, PlanSummary, StepEvidenceResponse } from "./plans-types";
+import { buildFixtureStepEvidence, buildStructuredCsvExportPlan } from "./structured-plan-fixtures";
 
 const FACE_CAPTAIN: PlanMemberFace = { id: "captain", name: "Captain", role: "captain", look: "violet.conductor" };
 const FACE_DESIGNER: PlanMemberFace = { id: "designer", name: "Designer", role: "member", look: "rose.beret" };
@@ -436,6 +437,115 @@ export class PlansFake {
 			throw new AoError("PLAN_NOT_FOUND", `Unknown plan "${planId}"`);
 		}
 		return structuredClone(found);
+	}
+
+	async getStepEvidence(planId: string, stepId: string): Promise<StepEvidenceResponse> {
+		return buildFixtureStepEvidence(planId, stepId, this.clock());
+	}
+
+	async approveStructuredPlan(planId: string): Promise<void> {
+		const plan = this.plans.get(planId);
+		if (!plan?.structuredPlan) return;
+		const now = new Date(this.clock()).toISOString();
+		plan.structuredPlan.state = "running";
+		plan.structuredPlan.approvedRevision = plan.structuredPlan.revision;
+		plan.structuredPlan.approvedAt = now;
+		plan.structuredPlan.pendingChangeRevision = 0;
+		plan.pendingChangePlan = undefined;
+		plan.pendingChange = false;
+		plan.state = "running";
+		plan.approvedAt = now;
+		plan.updatedAt = now;
+		const first = plan.structuredPlan.steps[0];
+		if (first && first.state === "pending") {
+			first.state = "running";
+			first.startedAt = now;
+		}
+		this.emit(planId);
+	}
+
+	async decideStructuredCheck(planId: string, checkId: string, decision: "accept" | "tick"): Promise<void> {
+		const plan = this.plans.get(planId);
+		if (!plan?.structuredPlan) return;
+		const now = new Date(this.clock()).toISOString();
+		for (const step of plan.structuredPlan.steps) {
+			for (const ck of step.checks) {
+				if (ck.id !== checkId) continue;
+				ck.state = decision === "accept" ? "accepted" : "checked";
+				ck.decidedBy = "user";
+				ck.decidedAt = now;
+			}
+		}
+		this.recomputeStructured(plan, now);
+		this.emit(planId);
+	}
+
+	async sendBackStructuredStep(planId: string, stepId: string, note?: string): Promise<void> {
+		const plan = this.plans.get(planId);
+		if (!plan?.structuredPlan) return;
+		const now = new Date(this.clock()).toISOString();
+		for (const step of plan.structuredPlan.steps) {
+			if (step.id !== stepId) continue;
+			step.state = "running";
+			step.tries += 1;
+			if (note) step.note = note;
+			for (const ck of step.checks) {
+				if (ck.state === "failed") ck.state = "pending";
+			}
+		}
+		this.recomputeStructured(plan, now);
+		this.emit(planId);
+	}
+
+	loadStructuredShowcase(): void {
+		const baseMs = this.clock();
+		this.loadPlans([
+			buildStructuredCsvExportPlan("waiting", { baseMs }),
+			buildStructuredCsvExportPlan("running", { baseMs }),
+			buildStructuredCsvExportPlan("failed", { baseMs }),
+			buildStructuredCsvExportPlan("finished", { baseMs }),
+		]);
+	}
+
+	private recomputeStructured(plan: PlanDetail, now: string): void {
+		const sp = plan.structuredPlan;
+		if (!sp) return;
+		const failedIds = new Set<string>();
+		for (const st of sp.steps) {
+			const hasFailed = st.checks.some((c) => c.state === "failed");
+			const allClosed = st.checks.length > 0 && st.checks.every((c) => c.state === "checked" || c.state === "accepted");
+			const anyAccepted = st.checks.some((c) => c.state === "accepted");
+			if (hasFailed) {
+				st.state = "failed";
+				failedIds.add(st.id);
+			} else if (allClosed) {
+				st.state = anyAccepted ? "accepted" : "checked";
+				st.checkedAt = st.checkedAt ?? now;
+			}
+		}
+		for (const st of sp.steps) {
+			if (st.state === "blocked" && !st.needs.some((n) => failedIds.has(n))) {
+				st.state = "pending";
+			} else if (st.state === "pending" && st.needs.some((n) => failedIds.has(n))) {
+				st.state = "blocked";
+			}
+		}
+		const done = sp.steps.filter((s) => s.state === "checked" || s.state === "accepted").length;
+		const failedStep = sp.steps.find((s) => s.state === "failed");
+		plan.done = done;
+		plan.total = sp.steps.length;
+		plan.hasFailedGate = Boolean(failedStep);
+		plan.failedStepId = failedStep?.id;
+		plan.failedStepPos = failedStep ? failedStep.position + 1 : undefined;
+		plan.failedChecks = sp.steps.reduce((acc, s) => acc + s.checks.filter((c) => c.state === "failed").length, 0);
+		if (done === sp.steps.length && sp.steps.length > 0) {
+			sp.state = "finished";
+			plan.state = "finished";
+		} else if (sp.state !== "proposed") {
+			sp.state = "running";
+			plan.state = "running";
+		}
+		plan.updatedAt = now;
 	}
 
 	subscribe(listener: (ev: PlanChangeEvent) => void, _opts?: { source?: "ao" | "all" }): () => void {

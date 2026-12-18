@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_shell/plans")({
 
 function PlansRoute() {
 	const navigate = useNavigate();
-	const { plan, project } = Route.useSearch();
+	const { plan, project, step } = Route.useSearch();
 	const bridge = plansBridge();
 	const popoutState = usePlansWindow();
 	const workspaces = useWorkspaceQuery({ includeCloud: !forkHidesCloud() }).data;
@@ -51,6 +51,7 @@ function PlansRoute() {
 	return (
 		<PlansPage
 			initialPlanId={plan}
+			initialStepId={step}
 			projectId={project}
 			projects={projects}
 			mode={popoutState.open ? "popout" : "main"}

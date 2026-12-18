@@ -2,6 +2,7 @@ import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { PlansFake } from "../../src/renderer/lib/plans/plans-fake";
+import { installPlansRouteFake } from "../support/plans";
 import { loadCodemapFixtures } from "../support/codemap";
 import { fakeCrew } from "../support/crew-studio";
 import { installFakeAgent, installFakeBridge, type FakeWorker } from "../support/fake-bridge";
@@ -409,28 +410,7 @@ async function installCaptureEnvironment(
 		return route.fulfill({ json: codemapBundle.overview });
 	});
 
-	await page.route("**/api/v1/plans**", async (route) => {
-		const url = new URL(route.request().url());
-		if (url.pathname === "/api/v1/plans") {
-			const project = url.searchParams.get("project") ?? undefined;
-			const older = url.searchParams.get("older") === "1";
-			const source = url.searchParams.get("source") === "ao" ? "ao" : "all";
-			const plans = await plansFake.list({ projectId: project, older, source });
-			await route.fulfill({ json: { plans } });
-			return;
-		}
-		if (url.pathname.endsWith("/events")) {
-			await route.abort();
-			return;
-		}
-		const planId = decodeURIComponent(url.pathname.split("/api/v1/plans/")[1] ?? "");
-		try {
-			const detail = await plansFake.get(planId);
-			await route.fulfill({ json: detail });
-		} catch {
-			await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
-		}
-	});
+	await installPlansRouteFake(page, plansFake);
 
 	await page.route(`**/api/v1/sessions/${CHAT_SESSION_ID}/**`, (route) => {
 		const pathname = new URL(route.request().url()).pathname;
