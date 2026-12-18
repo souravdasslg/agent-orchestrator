@@ -29,17 +29,18 @@ type ConversationSnapshotReader interface {
 // Service aggregates AO session plans, crew job plans, and Claude Code plans,
 // and streams live change notifications through Hub.
 type Service struct {
-	store       *store.Store
-	snapshots   ConversationSnapshotReader
-	recorder    *Recorder
-	hub         *Hub
-	claude      *ClaudeWatcher
-	crewFeed    CrewEventFeed
-	now         func() time.Time
-	crewStop    func()
-	crewDone    chan struct{}
-	crewStateMu sync.Mutex
-	crewState   map[string]string
+	store          *store.Store
+	snapshots      ConversationSnapshotReader
+	recorder       *Recorder
+	hub            *Hub
+	claude         *ClaudeWatcher
+	crewFeed       CrewEventFeed
+	now            func() time.Time
+	approvalSecret string
+	crewStop       func()
+	crewDone       chan struct{}
+	crewStateMu    sync.Mutex
+	crewState      map[string]string
 }
 
 // ServiceOption configures optional Service settings (primarily for tests).
@@ -75,6 +76,13 @@ func WithSnapshotReader(r ConversationSnapshotReader) ServiceOption {
 func WithCrewFeed(feed CrewEventFeed) ServiceOption {
 	return func(s *Service) {
 		s.crewFeed = feed
+	}
+}
+
+// WithApprovalSecret configures the per-launch desktop approval secret for app-only plan routes.
+func WithApprovalSecret(secret string) ServiceOption {
+	return func(s *Service) {
+		s.approvalSecret = strings.TrimSpace(secret)
 	}
 }
 
@@ -114,6 +122,11 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 	svc.hub = hub
 	if svc.recorder != nil {
 		svc.recorder.SetNotifier(hub)
+		if svc.store != nil {
+			svc.store.SetPlanvizPlanNotifier(svc.recorder.Notify)
+		}
+	} else if svc.store != nil {
+		svc.store.SetPlanvizPlanNotifier(hub.Notify)
 	}
 	if svc.crewFeed != nil && svc.store != nil {
 		svc.startCrewSubscriber()
@@ -380,6 +393,39 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 				out = append(out, detail.PlanSummary)
 			}
 		}
+
+		// 2b. Merge structured plans (replacing matching unstructured rows or adding new ones).
+		structuredPlans, err := s.store.ListStructuredPlans(ctx, domain.ProjectID(projectID))
+		if err != nil {
+			return nil, err
+		}
+		if len(structuredPlans) > 0 {
+			byID := make(map[string]int, len(out))
+			for idx, row := range out {
+				byID[row.ID] = idx
+			}
+			for _, sp := range structuredPlans {
+				if sp.State == domain.StructuredPlanCancelled {
+					continue
+				}
+				summary := s.buildStructuredPlanSummary(sp, projectNames[string(sp.ProjectID)])
+				if summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
+					continue
+				}
+				if idx, exists := byID[sp.ID]; exists {
+					if len(summary.Faces) == 0 && len(out[idx].Faces) > 0 {
+						summary.Faces = out[idx].Faces
+					}
+					if summary.Harness == "" {
+						summary.Harness = out[idx].Harness
+					}
+					out[idx] = summary
+				} else {
+					byID[sp.ID] = len(out)
+					out = append(out, summary)
+				}
+			}
+		}
 	}
 
 	// 3. Claude Code plans (included only when unfiltered by project and not AO-only).
@@ -393,6 +439,18 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 
 // Get returns the full detail for one plan by its URL-safe ID.
 func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, error) {
+	if s.store != nil {
+		if sp, found, err := s.store.GetStructuredPlan(ctx, planID); err != nil {
+			return PlanDetail{}, false, err
+		} else if found {
+			detail, err := s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID))
+			if err != nil {
+				return PlanDetail{}, false, err
+			}
+			return detail, true, nil
+		}
+	}
+
 	switch {
 	case strings.HasPrefix(planID, "session."):
 		if s.store == nil {

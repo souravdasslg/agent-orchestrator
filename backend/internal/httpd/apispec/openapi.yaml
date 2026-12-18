@@ -8777,6 +8777,152 @@ paths:
         edges
       tags:
       - sessions
+  /api/v1/plans/{planId}/approve:
+    post:
+      operationId: approveStructuredPlan
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Approve a structured plan or pending plan change (desktop app only)
+      tags:
+      - sessions
+  /api/v1/plans/{planId}/checks/{checkId}/decide:
+    post:
+      operationId: decideStructuredPlanCheck
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredCheckDecisionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanCheckResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Accept anyway or manually tick a plan check (desktop app only)
+      tags:
+      - sessions
+  /api/v1/plans/{planId}/steps/{stepId}/send-back:
+    post:
+      operationId: sendBackStructuredPlanStep
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: stepId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredStepSendBackRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Send a failed step back to its owner for another pass (desktop app
+        only)
+      tags:
+      - sessions
   /api/v1/plans/events:
     get:
       operationId: streamPlanEvents
@@ -20403,6 +20549,254 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Not Implemented
       summary: Pin a session
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/plan:
+    post:
+      operationId: proposeStructuredPlan
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposeStructuredPlanRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Propose or revise a structured plan with features, steps, and checks
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/plan/checks/{checkId}:
+    get:
+      operationId: getStructuredPlanCheck
+      parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanCheckResponse'
+          description: OK
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Read one check definition owned by the session's step
+      tags:
+      - sessions
+    post:
+      operationId: claimStructuredPlanCheck
+      parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredCheckClaimRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanCheckResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Claim a structured plan check ran and match evidence
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/plan/checks/{checkId}/runs:
+    post:
+      operationId: recordStructuredPlanCheckRun
+      parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: checkId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredCheckRunRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanCheckResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Record a command check run from ao plan run
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/plan/steps/{stepId}:
+    post:
+      operationId: updateStructuredPlanStep
+      parameters:
+      - in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: stepId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StructuredStepActionRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StructuredPlanResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Mark a structured plan step as started or ran
       tags:
       - sessions
   /api/v1/sessions/{sessionId}/pr:
@@ -37324,6 +37718,12 @@ components:
           items:
             $ref: '#/components/schemas/PlanMemberFace'
           type: array
+        failedChecks:
+          type: integer
+        failedStepId:
+          type: string
+        failedStepPos:
+          type: integer
         filePath:
           type: string
         graphNote:
@@ -37334,6 +37734,8 @@ components:
           type: array
         harness:
           type: string
+        hasFailedGate:
+          type: boolean
         id:
           type: string
         jobId:
@@ -37342,6 +37744,10 @@ components:
           type: boolean
         pen:
           $ref: '#/components/schemas/PlanPenHolder'
+        pendingChange:
+          type: boolean
+        pendingChangePlan:
+          $ref: '#/components/schemas/StructuredPlan'
         projectId:
           type: string
         projectName:
@@ -37391,6 +37797,10 @@ components:
           items:
             $ref: '#/components/schemas/PlanTimedStep'
           type: array
+        structured:
+          type: boolean
+        structuredPlan:
+          $ref: '#/components/schemas/StructuredPlan'
         title:
           type: string
         total:
@@ -37557,10 +37967,18 @@ components:
           items:
             $ref: '#/components/schemas/PlanMemberFace'
           type: array
+        failedChecks:
+          type: integer
+        failedStepId:
+          type: string
+        failedStepPos:
+          type: integer
         filePath:
           type: string
         harness:
           type: string
+        hasFailedGate:
+          type: boolean
         id:
           type: string
         jobId:
@@ -37569,6 +37987,8 @@ components:
           type: boolean
         pen:
           $ref: '#/components/schemas/PlanPenHolder'
+        pendingChange:
+          type: boolean
         projectId:
           type: string
         projectName:
@@ -37600,6 +38020,8 @@ components:
           items:
             type: string
           type: array
+        structured:
+          type: boolean
         title:
           type: string
         total:
@@ -37992,6 +38414,98 @@ components:
       - sourceTurnId
       - providerTurnId
       - activityId
+      type: object
+    ProposeStructuredPlanCheckRequest:
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        limit:
+          type: string
+        proof:
+          type: string
+        requirement:
+          type: string
+        stepId:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - text
+      - kind
+      type: object
+    ProposeStructuredPlanFeatureRequest:
+      properties:
+        area:
+          type: string
+        draft:
+          type: string
+        featureId:
+          type: string
+        path:
+          type: string
+        relation:
+          type: string
+        slug:
+          type: string
+      required:
+      - featureId
+      - relation
+      type: object
+    ProposeStructuredPlanRequest:
+      properties:
+        checks:
+          items:
+            $ref: '#/components/schemas/ProposeStructuredPlanCheckRequest'
+          type: array
+        features:
+          items:
+            $ref: '#/components/schemas/ProposeStructuredPlanFeatureRequest'
+          type: array
+        jobId:
+          type: string
+        proposedBy:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/ProposeStructuredPlanStepRequest'
+          type: array
+        title:
+          type: string
+        waiveEmptyChecks:
+          type: boolean
+        why:
+          type: string
+      required:
+      - title
+      - features
+      - steps
+      type: object
+    ProposeStructuredPlanStepRequest:
+      properties:
+        checks:
+          items:
+            $ref: '#/components/schemas/ProposeStructuredPlanCheckRequest'
+          type: array
+        id:
+          type: string
+        needs:
+          items:
+            type: string
+          type: array
+        owner:
+          type: string
+        requirements:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      required:
+      - id
+      - title
       type: object
     ProviderKey:
       properties:
@@ -41915,6 +42429,279 @@ components:
       required:
       - outcome
       - duplicate
+      type: object
+    StructuredCheckClaimRequest:
+      properties:
+        value:
+          type: string
+      type: object
+    StructuredCheckDecisionRequest:
+      properties:
+        decidedBy:
+          type: string
+        decision:
+          type: string
+      required:
+      - decision
+      type: object
+    StructuredCheckRunRequest:
+      properties:
+        endedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        exitCode:
+          type: integer
+        outputTail:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        value:
+          type: string
+      required:
+      - exitCode
+      type: object
+    StructuredPlan:
+      properties:
+        approvedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        approvedRevision:
+          type: integer
+        conversationId:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        crewJobId:
+          type: string
+        features:
+          items:
+            $ref: '#/components/schemas/StructuredPlanFeature'
+          type: array
+        finishedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        id:
+          type: string
+        pendingChangeRevision:
+          type: integer
+        projectId:
+          type: string
+        proposedBy:
+          type: string
+        revision:
+          type: integer
+        sessionId:
+          type: string
+        state:
+          type: string
+        steps:
+          items:
+            $ref: '#/components/schemas/StructuredPlanStep'
+          type: array
+        title:
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        why:
+          type: string
+      required:
+      - id
+      - projectId
+      - title
+      - state
+      - revision
+      - approvedRevision
+      - createdAt
+      - updatedAt
+      - features
+      - steps
+      type: object
+    StructuredPlanCheck:
+      properties:
+        decidedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        decidedBy:
+          type: string
+        evidence:
+          $ref: '#/components/schemas/StructuredPlanCheckEvidence'
+        id:
+          type: string
+        kind:
+          type: string
+        limit:
+          type: string
+        planId:
+          type: string
+        position:
+          type: integer
+        proof:
+          type: string
+        requirement:
+          type: string
+        state:
+          type: string
+        stepId:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - stepId
+      - position
+      - text
+      - kind
+      - state
+      type: object
+    StructuredPlanCheckEvidence:
+      properties:
+        activityId:
+          type: string
+        commitSha:
+          type: string
+        endedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        exitCode:
+          type:
+          - "null"
+          - integer
+        note:
+          type: string
+        outputTail:
+          type: string
+        reportedValue:
+          type: string
+        source:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+      type: object
+    StructuredPlanCheckResponse:
+      properties:
+        check:
+          $ref: '#/components/schemas/StructuredPlanCheck'
+      required:
+      - check
+      type: object
+    StructuredPlanFeature:
+      properties:
+        area:
+          type: string
+        draft:
+          type: string
+        featureId:
+          type: string
+        path:
+          type: string
+        planId:
+          type: string
+        position:
+          type: integer
+        relation:
+          type: string
+        slug:
+          type: string
+      required:
+      - featureId
+      - position
+      - relation
+      type: object
+    StructuredPlanResponse:
+      properties:
+        plan:
+          $ref: '#/components/schemas/StructuredPlan'
+      required:
+      - plan
+      type: object
+    StructuredPlanStep:
+      properties:
+        checkedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        checks:
+          items:
+            $ref: '#/components/schemas/StructuredPlanCheck'
+          type: array
+        id:
+          type: string
+        needs:
+          items:
+            type: string
+          type: array
+        note:
+          type: string
+        owner:
+          type: string
+        planId:
+          type: string
+        position:
+          type: integer
+        ranAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        requirements:
+          items:
+            type: string
+          type: array
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        state:
+          type: string
+        timeFromFirstActivity:
+          type: boolean
+        title:
+          type: string
+        tries:
+          type: integer
+      required:
+      - id
+      - position
+      - title
+      - needs
+      - requirements
+      - state
+      - tries
+      - checks
+      type: object
+    StructuredStepActionRequest:
+      properties:
+        action:
+          type: string
+        note:
+          type: string
+      required:
+      - action
+      type: object
+    StructuredStepSendBackRequest:
+      properties:
+        note:
+          type: string
       type: object
     SubmitAgentUILoginCodeRequest:
       properties:

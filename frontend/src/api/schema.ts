@@ -3195,6 +3195,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/plans/{planId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a structured plan or pending plan change (desktop app only) */
+        post: operations["approveStructuredPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{planId}/checks/{checkId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept anyway or manually tick a plan check (desktop app only) */
+        post: operations["decideStructuredPlanCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plans/{planId}/steps/{stepId}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a failed step back to its owner for another pass (desktop app only) */
+        post: operations["sendBackStructuredPlanStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plans/events": {
         parameters: {
             query?: never;
@@ -6522,6 +6573,75 @@ export interface paths {
         post: operations["pinSession"];
         /** Unpin a session */
         delete: operations["unpinSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Propose or revise a structured plan with features, steps, and checks */
+        post: operations["proposeStructuredPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/plan/checks/{checkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one check definition owned by the session's step */
+        get: operations["getStructuredPlanCheck"];
+        put?: never;
+        /** Claim a structured plan check ran and match evidence */
+        post: operations["claimStructuredPlanCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/plan/checks/{checkId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a command check run from ao plan run */
+        post: operations["recordStructuredPlanCheckRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/plan/steps/{stepId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a structured plan step as started or ran */
+        post: operations["updateStructuredPlanStep"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -12663,14 +12783,20 @@ export interface components {
             edges?: components["schemas"]["PlanEdge"][];
             explanation?: string;
             faces?: components["schemas"]["PlanMemberFace"][];
+            failedChecks?: number;
+            failedStepId?: string;
+            failedStepPos?: number;
             filePath?: string;
             graphNote?: string;
             handoffs?: components["schemas"]["PlanHandoff"][];
             harness?: string;
+            hasFailedGate?: boolean;
             id: string;
             jobId?: string;
             older?: boolean;
             pen?: components["schemas"]["PlanPenHolder"];
+            pendingChange?: boolean;
+            pendingChangePlan?: components["schemas"]["StructuredPlan"];
             projectId?: string;
             projectName?: string;
             proposalText?: string;
@@ -12688,6 +12814,8 @@ export interface components {
             state: "waiting" | "running" | "finished" | "idle";
             stepStates?: string[];
             steps?: components["schemas"]["PlanTimedStep"][];
+            structured?: boolean;
+            structuredPlan?: components["schemas"]["StructuredPlan"];
             title: string;
             total: number;
             /** Format: date-time */
@@ -12752,12 +12880,17 @@ export interface components {
             current?: string;
             done: number;
             faces?: components["schemas"]["PlanMemberFace"][];
+            failedChecks?: number;
+            failedStepId?: string;
+            failedStepPos?: number;
             filePath?: string;
             harness?: string;
+            hasFailedGate?: boolean;
             id: string;
             jobId?: string;
             older?: boolean;
             pen?: components["schemas"]["PlanPenHolder"];
+            pendingChange?: boolean;
             projectId?: string;
             projectName?: string;
             readError?: string;
@@ -12769,6 +12902,7 @@ export interface components {
             /** @enum {string} */
             state: "waiting" | "running" | "finished" | "idle";
             stepStates?: string[];
+            structured?: boolean;
             title: string;
             total: number;
             /** Format: date-time */
@@ -12924,6 +13058,41 @@ export interface components {
             activityId: string;
             providerTurnId: string;
             sourceTurnId: string;
+        };
+        ProposeStructuredPlanCheckRequest: {
+            id: string;
+            kind: string;
+            limit?: string;
+            proof?: string;
+            requirement?: string;
+            stepId?: string;
+            text: string;
+        };
+        ProposeStructuredPlanFeatureRequest: {
+            area?: string;
+            draft?: string;
+            featureId: string;
+            path?: string;
+            relation: string;
+            slug?: string;
+        };
+        ProposeStructuredPlanRequest: {
+            checks?: components["schemas"]["ProposeStructuredPlanCheckRequest"][];
+            features: components["schemas"]["ProposeStructuredPlanFeatureRequest"][];
+            jobId?: string;
+            proposedBy?: string;
+            steps: components["schemas"]["ProposeStructuredPlanStepRequest"][];
+            title: string;
+            waiveEmptyChecks?: boolean;
+            why?: string;
+        };
+        ProposeStructuredPlanStepRequest: {
+            checks?: components["schemas"]["ProposeStructuredPlanCheckRequest"][];
+            id: string;
+            needs?: string[];
+            owner?: string;
+            requirements?: string[];
+            title: string;
         };
         ProviderKey: {
             agents: string[];
@@ -14485,6 +14654,118 @@ export interface components {
             /** @enum {string} */
             state?: "queued" | "running" | "completed" | "recovered" | "interrupted" | "failed";
             turnId?: string;
+        };
+        StructuredCheckClaimRequest: {
+            value?: string;
+        };
+        StructuredCheckDecisionRequest: {
+            decidedBy?: string;
+            decision: string;
+        };
+        StructuredCheckRunRequest: {
+            /** Format: date-time */
+            endedAt?: null | string;
+            exitCode: number;
+            outputTail?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+            value?: string;
+        };
+        StructuredPlan: {
+            /** Format: date-time */
+            approvedAt?: null | string;
+            approvedRevision: number;
+            conversationId?: string;
+            /** Format: date-time */
+            createdAt: string;
+            crewJobId?: string;
+            features: components["schemas"]["StructuredPlanFeature"][];
+            /** Format: date-time */
+            finishedAt?: null | string;
+            id: string;
+            pendingChangeRevision?: number;
+            projectId: string;
+            proposedBy?: string;
+            revision: number;
+            sessionId?: string;
+            state: string;
+            steps: components["schemas"]["StructuredPlanStep"][];
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            why?: string;
+        };
+        StructuredPlanCheck: {
+            /** Format: date-time */
+            decidedAt?: null | string;
+            decidedBy?: string;
+            evidence?: components["schemas"]["StructuredPlanCheckEvidence"];
+            id: string;
+            kind: string;
+            limit?: string;
+            planId?: string;
+            position: number;
+            proof?: string;
+            requirement?: string;
+            state: string;
+            stepId: string;
+            text: string;
+        };
+        StructuredPlanCheckEvidence: {
+            activityId?: string;
+            commitSha?: string;
+            /** Format: date-time */
+            endedAt?: null | string;
+            exitCode?: null | number;
+            note?: string;
+            outputTail?: string;
+            reportedValue?: string;
+            source?: string;
+            /** Format: date-time */
+            startedAt?: null | string;
+        };
+        StructuredPlanCheckResponse: {
+            check: components["schemas"]["StructuredPlanCheck"];
+        };
+        StructuredPlanFeature: {
+            area?: string;
+            draft?: string;
+            featureId: string;
+            path?: string;
+            planId?: string;
+            position: number;
+            relation: string;
+            slug?: string;
+        };
+        StructuredPlanResponse: {
+            plan: components["schemas"]["StructuredPlan"];
+        };
+        StructuredPlanStep: {
+            /** Format: date-time */
+            checkedAt?: null | string;
+            checks: components["schemas"]["StructuredPlanCheck"][];
+            id: string;
+            needs: string[];
+            note?: string;
+            owner?: string;
+            planId?: string;
+            position: number;
+            /** Format: date-time */
+            ranAt?: null | string;
+            requirements: string[];
+            /** Format: date-time */
+            startedAt?: null | string;
+            state: string;
+            timeFromFirstActivity?: boolean;
+            title: string;
+            tries: number;
+        };
+        StructuredStepActionRequest: {
+            action: string;
+            note?: string;
+        };
+        StructuredStepSendBackRequest: {
+            note?: string;
         };
         SubmitAgentUILoginCodeRequest: {
             code: string;
@@ -26734,6 +27015,181 @@ export interface operations {
             };
             /** @description Not Implemented */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    approveStructuredPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    decideStructuredPlanCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredCheckDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanCheckResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    sendBackStructuredPlanStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredStepSendBackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40692,6 +41148,299 @@ export interface operations {
             };
             /** @description Not Implemented */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    proposeStructuredPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session identifier, e.g. project-1. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeStructuredPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getStructuredPlanCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanCheckResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    claimStructuredPlanCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredCheckClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanCheckResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    recordStructuredPlanCheckRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                checkId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredCheckRunRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanCheckResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    updateStructuredPlanStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                stepId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StructuredStepActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StructuredPlanResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

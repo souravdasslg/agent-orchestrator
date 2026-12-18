@@ -1,6 +1,10 @@
 package planviz
 
-import "time"
+import (
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+)
 
 // MaxRevisionsPerTurn is the upper bound on stored revisions per turn or crew job.
 // Past this bound, the oldest middle revisions are dropped while the first and latest are kept.
@@ -137,42 +141,50 @@ type TimedStep struct {
 
 // PlanSummary is one row returned by GET /api/v1/plans.
 type PlanSummary struct {
-	ID          string       `json:"id"`
-	Source      PlanSource   `json:"source" enum:"session,crew,claude_plan,claude_tasks"`
-	Title       string       `json:"title"`
-	ProjectID   string       `json:"projectId,omitempty"`
-	ProjectName string       `json:"projectName,omitempty"`
-	SessionID   string       `json:"sessionId,omitempty"`
-	JobID       string       `json:"jobId,omitempty"`
-	Harness     string       `json:"harness,omitempty"`
-	FilePath    string       `json:"filePath,omitempty"`
-	State       PlanState    `json:"state" enum:"waiting,running,finished,idle"`
-	Current     string       `json:"current,omitempty"`
-	Done        int          `json:"done"`
-	Total       int          `json:"total"`
-	StartedAt   *time.Time   `json:"startedAt,omitempty"`
-	UpdatedAt   *time.Time   `json:"updatedAt,omitempty"`
-	Faces       []MemberFace `json:"faces,omitempty"`
-	Pen         *PenHolder   `json:"pen,omitempty"`
-	StepStates  []StepStatus `json:"stepStates,omitempty"`
-	ReadError   string       `json:"readError,omitempty"`
-	Older       bool         `json:"older,omitempty"`
+	ID            string       `json:"id"`
+	Source        PlanSource   `json:"source" enum:"session,crew,claude_plan,claude_tasks"`
+	Title         string       `json:"title"`
+	ProjectID     string       `json:"projectId,omitempty"`
+	ProjectName   string       `json:"projectName,omitempty"`
+	SessionID     string       `json:"sessionId,omitempty"`
+	JobID         string       `json:"jobId,omitempty"`
+	Harness       string       `json:"harness,omitempty"`
+	FilePath      string       `json:"filePath,omitempty"`
+	State         PlanState    `json:"state" enum:"waiting,running,finished,idle"`
+	Current       string       `json:"current,omitempty"`
+	Done          int          `json:"done"`
+	Total         int          `json:"total"`
+	StartedAt     *time.Time   `json:"startedAt,omitempty"`
+	UpdatedAt     *time.Time   `json:"updatedAt,omitempty"`
+	Faces         []MemberFace `json:"faces,omitempty"`
+	Pen           *PenHolder   `json:"pen,omitempty"`
+	StepStates    []StepStatus `json:"stepStates,omitempty"`
+	ReadError     string       `json:"readError,omitempty"`
+	Older         bool         `json:"older,omitempty"`
+	Structured    bool         `json:"structured,omitempty"`
+	PendingChange bool         `json:"pendingChange,omitempty"`
+	FailedChecks  int          `json:"failedChecks,omitempty"`
+	HasFailedGate bool         `json:"hasFailedGate,omitempty"`
+	FailedStepID  string       `json:"failedStepId,omitempty"`
+	FailedStepPos int          `json:"failedStepPos,omitempty"`
 }
 
 // PlanDetail is the full representation returned by GET /api/v1/plans/{planId}.
 type PlanDetail struct {
 	PlanSummary
-	Explanation  string            `json:"explanation,omitempty"`
-	ProposalText string            `json:"proposalText,omitempty"`
-	ApprovedAt   *time.Time        `json:"approvedAt,omitempty"`
-	Steps        []TimedStep       `json:"steps,omitempty"`
-	Handoffs     []PlanHandoff     `json:"handoffs,omitempty"`
-	Stages       []PlanStage       `json:"stages,omitempty"`
-	Edges        []PlanEdge        `json:"edges,omitempty"`
-	GraphNote    string            `json:"graphNote,omitempty"`
-	RoomNote     *RoomNote         `json:"roomNote,omitempty"`
-	Revision     int               `json:"revision"`
-	Revisions    []RevisionSummary `json:"revisions,omitempty"`
+	Explanation       string                 `json:"explanation,omitempty"`
+	ProposalText      string                 `json:"proposalText,omitempty"`
+	ApprovedAt        *time.Time             `json:"approvedAt,omitempty"`
+	Steps             []TimedStep            `json:"steps,omitempty"`
+	Handoffs          []PlanHandoff          `json:"handoffs,omitempty"`
+	Stages            []PlanStage            `json:"stages,omitempty"`
+	Edges             []PlanEdge             `json:"edges,omitempty"`
+	GraphNote         string                 `json:"graphNote,omitempty"`
+	RoomNote          *RoomNote              `json:"roomNote,omitempty"`
+	Revision          int                    `json:"revision"`
+	Revisions         []RevisionSummary      `json:"revisions,omitempty"`
+	StructuredPlan    *domain.StructuredPlan `json:"structuredPlan,omitempty"`
+	PendingChangePlan *domain.StructuredPlan `json:"pendingChangePlan,omitempty"`
 }
 
 // RevisionSummary describes what changed in a single revision for the detail panel.
