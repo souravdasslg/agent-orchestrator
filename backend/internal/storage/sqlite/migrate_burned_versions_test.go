@@ -343,6 +343,7 @@ var shippedMigrations = map[int64]string{
 	20261218143137529: "20261218143137529_planviz_structured_plans.sql",    // Fork addition (Plans).
 	20261218145759391: "20261218145759391_project_specs.sql",               // Fork addition (Specs).
 	20261218150453619: "20261218150453619_spec_proposals.sql",              // Fork addition (Specs).
+	20261218153036942: "20261218153036942_planviz_plan_reviews.sql",        // Fork addition (Plans).
 }
 
 // burnedVersion reports version numbers that must never be (re)used: they

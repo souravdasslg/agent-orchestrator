@@ -34,6 +34,10 @@ func init() {
 	schemaNames["DomainStructuredPlanCheckState"] = "StructuredPlanCheckState"
 	schemaNames["PlanvizStepEvidenceResponse"] = "StepEvidenceResponse"
 	schemaNames["PlanvizStepEvidenceItem"] = "StepEvidenceItem"
+	schemaNames["PlanvizPlanReviewSubmitInput"] = "PlanReviewSubmitRequest"
+	schemaNames["ControllersPlanReviewResponse"] = "PlanReviewResponse"
+	schemaNames["StorePlanReviewRecord"] = "PlanReviewRecord"
+	schemaNames["StorePlanReviewNote"] = "PlanReviewNote"
 }
 
 func structuredPlansOperations() []operation {
@@ -170,6 +174,49 @@ func structuredPlansOperations() []operation {
 			pathParams: []any{controllers.PlanStepPathParam{}},
 			resps: []respUnit{
 				{http.StatusOK, planviz.StepEvidenceResponse{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/plans/{planId}/review/trigger",
+			id:         "triggerStructuredPlanReview",
+			tag:        "sessions",
+			summary:    "Start a read-only reviewer pass comparing the implementation against the approved plan",
+			pathParams: []any{controllers.PlanIDParam{}},
+			resps: []respUnit{
+				{http.StatusOK, controllers.PlanReviewResponse{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/plans/{planId}/review/submit",
+			id:         "submitStructuredPlanReview",
+			tag:        "sessions",
+			summary:    "Submit a plan reviewer verdict and notes for a plan",
+			pathParams: []any{controllers.PlanIDParam{}},
+			reqBody:    planviz.PlanReviewSubmitInput{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.PlanReviewResponse{}},
+				{http.StatusBadRequest, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/sessions/{sessionId}/plan/review",
+			id:         "submitSessionPlanReview",
+			tag:        "sessions",
+			summary:    "Submit a plan reviewer verdict from a reviewer session",
+			pathParams: []any{controllers.SessionIDParam{}},
+			reqBody:    planviz.PlanReviewSubmitInput{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.PlanReviewResponse{}},
+				{http.StatusBadRequest, envelope.APIError{}},
 				{http.StatusNotFound, envelope.APIError{}},
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},

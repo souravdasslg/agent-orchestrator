@@ -12,5 +12,6 @@ func init() {
 		onSession("plan.check.get", LevelRead, http.MethodGet, "/plan/checks/{checkId}"),
 		onSession("plan.check.run", LevelOperate, http.MethodPost, "/plan/checks/{checkId}/runs"),
 		onSession("plan.check.claim", LevelOperate, http.MethodPost, "/plan/checks/{checkId}"),
+		onSession("plan.review.submit", LevelOperate, http.MethodPost, "/plan/review"),
 	)
 }

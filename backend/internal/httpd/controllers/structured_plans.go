@@ -15,6 +15,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
 type StructuredPlansService interface {
@@ -27,6 +28,13 @@ type StructuredPlansService interface {
 	DecideStructuredCheck(ctx context.Context, planID, checkID string, input planviz.StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error)
 	SendBackStructuredStep(ctx context.Context, planID, stepID string, input planviz.StructuredStepSendBackInput, secret string) (domain.StructuredPlan, error)
 	GetStepEvidence(ctx context.Context, planID, stepID string) (planviz.StepEvidenceResponse, error)
+	TriggerPlanReview(ctx context.Context, planID string) (store.PlanReviewRecord, error)
+	SubmitPlanReview(ctx context.Context, planID string, input planviz.PlanReviewSubmitInput) (store.PlanReviewRecord, error)
+	SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input planviz.PlanReviewSubmitInput) (store.PlanReviewRecord, error)
+}
+
+type PlanReviewResponse struct {
+	Review store.PlanReviewRecord `json:"review"`
 }
 
 type SessionStepPathParam struct {
@@ -71,6 +79,9 @@ func (c *StructuredPlansController) Register(r chi.Router) {
 	r.Post("/plans/{planId}/checks/{checkId}/decide", c.decideCheck)
 	r.Post("/plans/{planId}/steps/{stepId}/send-back", c.sendBackStep)
 	r.Get("/plans/{planId}/steps/{stepId}/evidence", c.stepEvidence)
+	r.Post("/plans/{planId}/review/trigger", c.triggerReview)
+	r.Post("/plans/{planId}/review/submit", c.submitReview)
+	r.Post("/sessions/{sessionId}/plan/review", c.submitSessionReview)
 }
 
 func requireDesktopUserCaller(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -268,4 +279,54 @@ func (c *StructuredPlansController) stepEvidence(w http.ResponseWriter, r *http.
 		return
 	}
 	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *StructuredPlansController) triggerReview(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/trigger")
+		return
+	}
+	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
+	rec, err := c.Svc.TriggerPlanReview(r.Context(), planID)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, PlanReviewResponse{Review: rec})
+}
+
+func (c *StructuredPlansController) submitReview(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/submit")
+		return
+	}
+	var req planviz.PlanReviewSubmitInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
+	rec, err := c.Svc.SubmitPlanReview(r.Context(), planID, req)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, PlanReviewResponse{Review: rec})
+}
+
+func (c *StructuredPlansController) submitSessionReview(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/sessions/{sessionId}/plan/review")
+		return
+	}
+	var req planviz.PlanReviewSubmitInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	sid := domain.SessionID(strings.TrimSpace(chi.URLParam(r, "sessionId")))
+	rec, err := c.Svc.SubmitPlanReviewFromSession(r.Context(), sid, req)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, PlanReviewResponse{Review: rec})
 }

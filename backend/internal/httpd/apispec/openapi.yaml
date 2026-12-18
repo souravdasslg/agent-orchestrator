@@ -8868,6 +8868,81 @@ paths:
       summary: Accept anyway or manually tick a plan check (desktop app only)
       tags:
       - sessions
+  /api/v1/plans/{planId}/review/submit:
+    post:
+      operationId: submitStructuredPlanReview
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanReviewSubmitRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanReviewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Submit a plan reviewer verdict and notes for a plan
+      tags:
+      - sessions
+  /api/v1/plans/{planId}/review/trigger:
+    post:
+      operationId: triggerStructuredPlanReview
+      parameters:
+      - in: path
+        name: planId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanReviewResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Start a read-only reviewer pass comparing the implementation against
+        the approved plan
+      tags:
+      - sessions
   /api/v1/plans/{planId}/steps/{stepId}/evidence:
     get:
       operationId: getStructuredPlanStepEvidence
@@ -21349,6 +21424,51 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Internal Server Error
       summary: Record a command check run from ao plan run
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/plan/review:
+    post:
+      operationId: submitSessionPlanReview
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanReviewSubmitRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanReviewResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Submit a plan reviewer verdict from a reviewer session
       tags:
       - sessions
   /api/v1/sessions/{sessionId}/plan/steps/{stepId}:
@@ -38457,6 +38577,8 @@ components:
           type: string
         jobId:
           type: string
+        latestReview:
+          $ref: '#/components/schemas/PlanReviewRecord'
         older:
           type: boolean
         pen:
@@ -38597,6 +38719,100 @@ components:
       required:
       - id
       - name
+      type: object
+    PlanReviewNote:
+      properties:
+        kind:
+          enum:
+          - missing
+          - extra
+          - changed
+          type: string
+        stepId:
+          type: string
+        text:
+          type: string
+      required:
+      - kind
+      - text
+      type: object
+    PlanReviewRecord:
+      properties:
+        approvedRevision:
+          type: integer
+        createdAt:
+          format: date-time
+          type: string
+        endedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        harness:
+          type: string
+        id:
+          type: string
+        notes:
+          items:
+            $ref: '#/components/schemas/PlanReviewNote'
+          type: array
+        planId:
+          type: string
+        reviewerSessionId:
+          type: string
+        startedAt:
+          format: date-time
+          type:
+          - "null"
+          - string
+        status:
+          enum:
+          - queued
+          - running
+          - completed
+          - failed
+          - cancelled
+          type: string
+        summary:
+          type: string
+        verdict:
+          enum:
+          - ""
+          - matches
+          - differs
+          type: string
+      required:
+      - id
+      - planId
+      - approvedRevision
+      - status
+      - notes
+      - createdAt
+      type: object
+    PlanReviewResponse:
+      properties:
+        review:
+          $ref: '#/components/schemas/PlanReviewRecord'
+      required:
+      - review
+      type: object
+    PlanReviewSubmitRequest:
+      properties:
+        notes:
+          items:
+            $ref: '#/components/schemas/PlanReviewNote'
+          type: array
+        planId:
+          type: string
+        summary:
+          type: string
+        verdict:
+          enum:
+          - matches
+          - differs
+          type: string
+      required:
+      - verdict
       type: object
     PlanRevisionSummary:
       properties:

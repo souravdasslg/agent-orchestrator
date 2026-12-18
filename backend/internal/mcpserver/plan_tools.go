@@ -54,6 +54,20 @@ func init() {
 			required: []string{"checkId"},
 			call:     callPlanCheck,
 		}),
+		ownSession(routed(
+			"plan_review",
+			"Submit plan compliance review",
+			"Submits the read-only reviewer verdict comparing the implementation against the approved plan.",
+			true,
+			map[string]any{
+				"planId":  stringProp("Plan id being reviewed."),
+				"verdict": enumProp("Whether the implementation matches the approved plan.", "matches", "differs"),
+				"summary": stringProp("Short review summary."),
+				"notes":   map[string]any{"type": "array", "description": "Optional list of notes ({kind: missing|extra|changed, text, stepId?})."},
+			},
+			[]string{"verdict"},
+			routeTool{method: http.MethodPost, path: "sessions/{sessionId}/plan/review"},
+		)),
 	)
 
 	planOut := object(map[string]any{
@@ -74,6 +88,14 @@ func init() {
 	toolOutputs["plan_propose"] = planOut
 	toolOutputs["plan_step"] = planOut
 	toolOutputs["plan_check"] = checkOut
+	toolOutputs["plan_review"] = object(map[string]any{
+		"review": object(map[string]any{
+			"id":      textOut,
+			"planId":  textOut,
+			"status":  textOut,
+			"verdict": textOut,
+		}),
+	})
 }
 
 func callPlanStep(ctx context.Context, s *server, args map[string]any) (any, error) {

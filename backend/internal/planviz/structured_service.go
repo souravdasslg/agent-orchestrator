@@ -975,6 +975,10 @@ func (s *Service) buildStructuredPlanDetail(ctx context.Context, sp domain.Struc
 			})
 		}
 	}
+	if latestRev, ok, err := s.store.GetLatestPlanReview(ctx, sp.ID); err == nil && ok {
+		revCopy := latestRev
+		detail.LatestReview = &revCopy
+	}
 
 	return detail, nil
 }

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
 // MaxRevisionsPerTurn is the upper bound on stored revisions per turn or crew job.
@@ -183,8 +184,9 @@ type PlanDetail struct {
 	RoomNote          *RoomNote              `json:"roomNote,omitempty"`
 	Revision          int                    `json:"revision"`
 	Revisions         []RevisionSummary      `json:"revisions,omitempty"`
-	StructuredPlan    *domain.StructuredPlan `json:"structuredPlan,omitempty"`
-	PendingChangePlan *domain.StructuredPlan `json:"pendingChangePlan,omitempty"`
+	StructuredPlan    *domain.StructuredPlan  `json:"structuredPlan,omitempty"`
+	PendingChangePlan *domain.StructuredPlan  `json:"pendingChangePlan,omitempty"`
+	LatestReview      *store.PlanReviewRecord `json:"latestReview,omitempty"`
 }
 
 // RevisionSummary describes what changed in a single revision for the detail panel.

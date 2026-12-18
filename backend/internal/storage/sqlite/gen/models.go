@@ -894,6 +894,21 @@ type PlanvizPlanFeature struct {
 	Path      string
 }
 
+type PlanvizPlanReview struct {
+	ID                string
+	PlanID            string
+	ApprovedRevision  int64
+	Harness           string
+	ReviewerSessionID string
+	Status            string
+	Verdict           string
+	Summary           string
+	NotesJson         string
+	CreatedAt         string
+	StartedAt         string
+	EndedAt           string
+}
+
 type PlanvizPlanRevision struct {
 	PlanID     string
 	Revision   int64
