@@ -13,6 +13,7 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/access"
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
@@ -26,7 +27,29 @@ type SpecsService interface {
 	GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSHA string) (specs.SpecDiffResult, error)
 	CreateFeature(ctx context.Context, projectID string, input specs.CreateSpecInput, secret string) (specs.SpecWriteResult, error)
 	UpdateFeature(ctx context.Context, projectID string, input specs.UpdateSpecInput, secret string) (specs.SpecWriteResult, error)
+	ProposeSpec(ctx context.Context, sessionID domain.SessionID, input specs.ProposeSpecInput) (specs.SpecProposalView, error)
+	ListProposals(ctx context.Context, projectID, stateFilter string) ([]specs.SpecProposalView, error)
+	AcceptProposal(ctx context.Context, projectID, proposalID, secret string) (specs.SpecProposalView, error)
+	RejectProposal(ctx context.Context, projectID, proposalID, note, secret string) (specs.SpecProposalView, error)
+	ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (specs.SpecProposalView, error)
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
+}
+
+type SpecProposalPathParam struct {
+	ID         string `path:"id"`
+	ProposalID string `path:"proposalId"`
+}
+
+type SpecProposalsQuery struct {
+	State string `query:"state" description:"Optional proposal state filter (pending, accepted, rejected, superseded)"`
+}
+
+type SpecProposalResponse struct {
+	Proposal specs.SpecProposalView `json:"proposal"`
+}
+
+type ListSpecProposalsResponse struct {
+	Proposals []specs.SpecProposalView `json:"proposals"`
 }
 
 type SpecPathQuery struct {
@@ -61,6 +84,11 @@ func (c *SpecsController) Register(r chi.Router) {
 	r.Get("/projects/{id}/specs/diff", c.diff)
 	r.Put("/projects/{id}/specs/file", c.updateFile)
 	r.Post("/projects/{id}/specs", c.create)
+	r.Post("/sessions/{sessionId}/specs/propose", c.propose)
+	r.Get("/projects/{id}/specs/proposals", c.listProposals)
+	r.Post("/projects/{id}/specs/proposals/{proposalId}/accept", c.acceptProposal)
+	r.Post("/projects/{id}/specs/proposals/{proposalId}/reject", c.rejectProposal)
+	r.Post("/projects/{id}/specs/proposals/{proposalId}/reply", c.replyProposal)
 }
 
 func (c *SpecsController) RegisterStream(r chi.Router) {
@@ -184,6 +212,96 @@ func (c *SpecsController) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) propose(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/sessions/{sessionId}/specs/propose")
+		return
+	}
+	var req specs.ProposeSpecInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	sid := domain.SessionID(strings.TrimSpace(chi.URLParam(r, "sessionId")))
+	res, err := c.Svc.ProposeSpec(r.Context(), sid, req)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) listProposals(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/proposals")
+		return
+	}
+	items, err := c.Svc.ListProposals(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("state"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, ListSpecProposalsResponse{Proposals: items})
+}
+
+func (c *SpecsController) acceptProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/accept")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := c.Svc.AcceptProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) rejectProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/reject")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.ProposalDecisionInput
+	if !decodeStructuredJSON(w, r, &req, true) {
+		return
+	}
+	res, err := c.Svc.RejectProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), req.Note, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) replyProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/reply")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.ProposalDecisionInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	res, err := c.Svc.ReplyProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), req.Message, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
 }
 
 func (c *SpecsController) events(w http.ResponseWriter, r *http.Request) {

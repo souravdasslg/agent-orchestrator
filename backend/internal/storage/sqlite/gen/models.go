@@ -1344,6 +1344,26 @@ type SpecIndex struct {
 	UpdatedAt        string
 }
 
+type SpecProposal struct {
+	ID           string
+	ProjectID    string
+	FeatureID    string
+	RelPath      string
+	Kind         string
+	BaseHash     string
+	NewText      string
+	Summary      string
+	Reason       string
+	ProposedBy   string
+	PlanID       sql.NullString
+	State        string
+	DecisionNote string
+	CommitSha    string
+	CreatedAt    string
+	UpdatedAt    string
+	DecidedAt    string
+}
+
 type TelemetryEvent struct {
 	ID          string
 	OccurredAt  time.Time

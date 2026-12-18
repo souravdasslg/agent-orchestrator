@@ -149,8 +149,9 @@ type Service struct {
 	mu          sync.Mutex
 	scanCache   map[string]cachedFileScan
 	watchers    map[string]*projectWatcher
-	subscribers map[string]map[chan SpecEvent]struct{}
-	onIndexed   func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)
+	subscribers    map[string]map[chan SpecEvent]struct{}
+	onIndexed      func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)
+	notifyProposer ProposerNotifier
 }
 
 type ServiceOption func(*Service)

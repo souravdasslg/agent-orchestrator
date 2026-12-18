@@ -28,6 +28,11 @@ func init() {
 	schemaNames["SpecsCreateSpecInput"] = "CreateSpecRequest"
 	schemaNames["SpecsUpdateSpecInput"] = "UpdateSpecRequest"
 	schemaNames["SpecsSpecWriteResult"] = "SpecWriteResult"
+	schemaNames["SpecsProposeSpecInput"] = "ProposeSpecRequest"
+	schemaNames["SpecsProposalDecisionInput"] = "SpecProposalDecisionRequest"
+	schemaNames["SpecsSpecProposalView"] = "SpecProposal"
+	schemaNames["ControllersSpecProposalResponse"] = "SpecProposalResponse"
+	schemaNames["ControllersListSpecProposalsResponse"] = "ListSpecProposalsResponse"
 }
 
 func specsOperations() []operation {
@@ -147,6 +152,81 @@ func specsOperations() []operation {
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},
 			contentTypes: map[int]string{http.StatusOK: "text/event-stream"},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/sessions/{sessionId}/specs/propose",
+			id:         "proposeProjectSpec",
+			tag:        "sessions",
+			summary:    "Propose a new feature spec or edit an existing one from an agent session",
+			pathParams: []any{controllers.SessionIDParam{}},
+			reqBody:    specs.ProposeSpecInput{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.SpecProposalResponse{}},
+				{http.StatusBadRequest, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodGet,
+			path:       "/api/v1/projects/{id}/specs/proposals",
+			id:         "listProjectSpecProposals",
+			tag:        "projects",
+			summary:    "List pending or decided spec proposals for a project with live diffs and staleness",
+			pathParams: []any{controllers.ProjectIDParam{}, controllers.SpecProposalsQuery{}},
+			resps: []respUnit{
+				{http.StatusOK, controllers.ListSpecProposalsResponse{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/projects/{id}/specs/proposals/{proposalId}/accept",
+			id:         "acceptProjectSpecProposal",
+			tag:        "projects",
+			summary:    "Accept and commit a pending spec proposal (desktop app only)",
+			pathParams: []any{controllers.SpecProposalPathParam{}},
+			resps: []respUnit{
+				{http.StatusOK, controllers.SpecProposalResponse{}},
+				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusConflict, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/projects/{id}/specs/proposals/{proposalId}/reject",
+			id:         "rejectProjectSpecProposal",
+			tag:        "projects",
+			summary:    "Reject a pending spec proposal and notify the proposer (desktop app only)",
+			pathParams: []any{controllers.SpecProposalPathParam{}},
+			reqBody:    specs.ProposalDecisionInput{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.SpecProposalResponse{}},
+				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusConflict, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/projects/{id}/specs/proposals/{proposalId}/reply",
+			id:         "replyProjectSpecProposal",
+			tag:        "projects",
+			summary:    "Send a reply back to a spec proposal's author (desktop app only)",
+			pathParams: []any{controllers.SpecProposalPathParam{}},
+			reqBody:    specs.ProposalDecisionInput{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.SpecProposalResponse{}},
+				{http.StatusBadRequest, envelope.APIError{}},
+				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
 		},
 	}
 }

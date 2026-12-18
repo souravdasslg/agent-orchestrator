@@ -1,0 +1,143 @@
+// Fork addition (Specs): SQLite persistence for agent spec proposals.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
+)
+
+type SpecProposal struct {
+	ID           string           `json:"id"`
+	ProjectID    domain.ProjectID `json:"projectId"`
+	FeatureID    string           `json:"featureId"`
+	RelPath      string           `json:"relPath"`
+	Kind         string           `json:"kind"`
+	BaseHash     string           `json:"baseHash,omitempty"`
+	NewText      string           `json:"newText"`
+	Summary      string           `json:"summary,omitempty"`
+	Reason       string           `json:"reason,omitempty"`
+	ProposedBy   string           `json:"proposedBy,omitempty"`
+	PlanID       string           `json:"planId,omitempty"`
+	State        string           `json:"state"`
+	DecisionNote string           `json:"decisionNote,omitempty"`
+	CommitSHA    string           `json:"commitSha,omitempty"`
+	CreatedAt    time.Time        `json:"createdAt"`
+	UpdatedAt    time.Time        `json:"updatedAt"`
+	DecidedAt    *time.Time       `json:"decidedAt,omitempty"`
+}
+
+func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.InsertSpecProposal(ctx, gen.InsertSpecProposalParams{
+		ID:           p.ID,
+		ProjectID:    string(p.ProjectID),
+		FeatureID:    p.FeatureID,
+		RelPath:      p.RelPath,
+		Kind:         p.Kind,
+		BaseHash:     p.BaseHash,
+		NewText:      p.NewText,
+		Summary:      p.Summary,
+		Reason:       p.Reason,
+		ProposedBy:   p.ProposedBy,
+		PlanID:       nullableString(p.PlanID),
+		State:        p.State,
+		DecisionNote: p.DecisionNote,
+		CommitSha:    p.CommitSHA,
+		CreatedAt:    formatCrewTime(p.CreatedAt),
+		UpdatedAt:    formatCrewTime(p.UpdatedAt),
+		DecidedAt:    formatOptionalCrewTime(p.DecidedAt),
+	})
+}
+
+func (s *Store) GetSpecProposal(ctx context.Context, id string) (SpecProposal, bool, error) {
+	row, err := s.qr.GetSpecProposal(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SpecProposal{}, false, nil
+	}
+	if err != nil {
+		return SpecProposal{}, false, errors.Errorf("get spec proposal %s: %w", id, err)
+	}
+	return specProposalFromGen(row), true, nil
+}
+
+func (s *Store) ListSpecProposalsByProject(ctx context.Context, projectID domain.ProjectID, stateFilter string) ([]SpecProposal, error) {
+	rows, err := s.qr.ListSpecProposalsByProject(ctx, gen.ListSpecProposalsByProjectParams{
+		ProjectID:   string(projectID),
+		StateFilter: stateFilter,
+	})
+	if err != nil {
+		return nil, errors.Errorf("list spec proposals for %s: %w", projectID, err)
+	}
+	out := make([]SpecProposal, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, specProposalFromGen(r))
+	}
+	return out, nil
+}
+
+func (s *Store) ListSpecProposalsByPlan(ctx context.Context, planID string) ([]SpecProposal, error) {
+	rows, err := s.qr.ListSpecProposalsByPlan(ctx, nullableString(planID))
+	if err != nil {
+		return nil, errors.Errorf("list spec proposals for plan %s: %w", planID, err)
+	}
+	out := make([]SpecProposal, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, specProposalFromGen(r))
+	}
+	return out, nil
+}
+
+func (s *Store) UpdateSpecProposalState(ctx context.Context, id, state, decisionNote, commitSHA string, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	ts := formatCrewTime(now)
+	decidedAt := ""
+	if state == "accepted" || state == "rejected" {
+		decidedAt = ts
+	}
+	return s.qw.UpdateSpecProposalState(ctx, gen.UpdateSpecProposalStateParams{
+		State:        state,
+		DecisionNote: decisionNote,
+		CommitSha:    commitSHA,
+		UpdatedAt:    ts,
+		DecidedAt:    decidedAt,
+		ID:           id,
+	})
+}
+
+func (s *Store) SupersedePendingPlanProposals(ctx context.Context, planID string, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.SupersedePendingPlanProposals(ctx, gen.SupersedePendingPlanProposalsParams{
+		UpdatedAt: formatCrewTime(now),
+		PlanID:    nullableString(planID),
+	})
+}
+
+func specProposalFromGen(row gen.SpecProposal) SpecProposal {
+	return SpecProposal{
+		ID:           row.ID,
+		ProjectID:    domain.ProjectID(row.ProjectID),
+		FeatureID:    row.FeatureID,
+		RelPath:      row.RelPath,
+		Kind:         row.Kind,
+		BaseHash:     row.BaseHash,
+		NewText:      row.NewText,
+		Summary:      row.Summary,
+		Reason:       row.Reason,
+		ProposedBy:   row.ProposedBy,
+		PlanID:       row.PlanID.String,
+		State:        row.State,
+		DecisionNote: row.DecisionNote,
+		CommitSHA:    row.CommitSha,
+		CreatedAt:    parseCrewTime(row.CreatedAt),
+		UpdatedAt:    parseCrewTime(row.UpdatedAt),
+		DecidedAt:    parseOptionalCrewTime(row.DecidedAt),
+	}
+}

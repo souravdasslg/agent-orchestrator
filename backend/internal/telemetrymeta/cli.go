@@ -311,4 +311,6 @@ var legacyActorlessUserCLICommands = map[string]struct{}{
 	"ao plan step":         {},
 	"ao plan check":        {},
 	"ao plan run":          {},
+	"ao spec":              {},
+	"ao spec propose":      {},
 }

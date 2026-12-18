@@ -37,6 +37,8 @@ type Service struct {
 	crewFeed       CrewEventFeed
 	now            func() time.Time
 	approvalSecret string
+	onPlanProposed func(ctx context.Context, plan domain.StructuredPlan) error
+	onPlanApproved func(ctx context.Context, plan domain.StructuredPlan) error
 	crewStop       func()
 	crewDone       chan struct{}
 	crewStateMu    sync.Mutex
@@ -84,6 +86,15 @@ func WithApprovalSecret(secret string) ServiceOption {
 	return func(s *Service) {
 		s.approvalSecret = strings.TrimSpace(secret)
 	}
+}
+
+// SetPlanSpecHooks attaches callbacks that sync and commit plan-linked spec proposals.
+func (s *Service) SetPlanSpecHooks(
+	onProposed func(ctx context.Context, plan domain.StructuredPlan) error,
+	onApproved func(ctx context.Context, plan domain.StructuredPlan) error,
+) {
+	s.onPlanProposed = onProposed
+	s.onPlanApproved = onApproved
 }
 
 // NewService constructs a Plans service backed by store and recorder.

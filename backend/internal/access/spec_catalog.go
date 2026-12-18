@@ -12,5 +12,7 @@ func init() {
 		onProject("specs.history", LevelRead, http.MethodGet, "/specs/history"),
 		onProject("specs.version", LevelRead, http.MethodGet, "/specs/version"),
 		onProject("specs.diff", LevelRead, http.MethodGet, "/specs/diff"),
+		onProject("specs.proposals.list", LevelRead, http.MethodGet, "/specs/proposals"),
+		onSession("specs.propose", LevelOperate, http.MethodPost, "/specs/propose"),
 	)
 }

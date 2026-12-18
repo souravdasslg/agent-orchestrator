@@ -238,7 +238,16 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 		return updated, err
 	}
 
-	return s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionProposed, store.DefaultMaxStructuredPlanRevisions)
+	saved, err := s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionProposed, store.DefaultMaxStructuredPlanRevisions)
+	if err != nil {
+		return domain.StructuredPlan{}, err
+	}
+	if s.onPlanProposed != nil {
+		if err := s.onPlanProposed(ctx, saved); err != nil {
+			return domain.StructuredPlan{}, err
+		}
+	}
+	return saved, nil
 }
 
 func (s *Service) resolvePlanForSession(ctx context.Context, sessionID domain.SessionID) (domain.StructuredPlan, string, error) {
@@ -544,6 +553,11 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	plan.State = domain.StructuredPlanApproved
 	plan.ApprovedAt = &now
 	plan.UpdatedAt = now
+	if s.onPlanApproved != nil {
+		if err := s.onPlanApproved(ctx, plan); err != nil {
+			return domain.StructuredPlan{}, err
+		}
+	}
 	return s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
 }
 
