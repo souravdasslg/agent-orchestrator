@@ -1357,5 +1357,10 @@
 	"specs.newDialog.createAndCommit": "Create and commit",
 	"specs.action.moveCrewFeatures": "Move feature records to specs/",
 	"specs.movedToSpecsBadge": "moved to specs/",
-	"specs.movedNotice": "Moved {{count}} feature records to specs/."
+	"specs.movedNotice": "Moved {{count}} feature records to specs/.",
+	"specs.tree.features": "features",
+	"specs.tree.decisions": "decisions ({{count}})",
+	"specs.tree.changes": "changes ({{count}})",
+	"specs.newDialog.titlePlaceholder": "CSV export",
+	"specs.newDialog.areaPlaceholder": "reports"
 }

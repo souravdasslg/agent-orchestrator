@@ -360,7 +360,7 @@ export function SpecsPage({
 							/>
 						</div>
 						<div className="flex-1 overflow-y-auto p-2">
-							<div className="px-2 py-1 font-mono text-caption text-muted-foreground">features</div>
+							<div className="px-2 py-1 font-mono text-caption text-muted-foreground">{t("specs.tree.features")}</div>
 							{groupedByArea.map(([area, items]) => (
 								<div key={area} className="mb-1">
 									<div className="flex items-center gap-1.5 px-3 py-1 font-mono text-caption text-muted-foreground">
@@ -407,7 +407,7 @@ export function SpecsPage({
 							>
 								{decisionsOpen ? <ChevronDown className="size-icon-xs" /> : <ChevronRight className="size-icon-xs" />}
 								<span className="font-mono text-caption">
-									decisions ({decisionsQuery.data?.length ?? 0})
+									{t("specs.tree.decisions", { count: decisionsQuery.data?.length ?? 0 })}
 								</span>
 							</button>
 							{decisionsOpen
@@ -425,7 +425,7 @@ export function SpecsPage({
 							>
 								{changesOpen ? <ChevronDown className="size-icon-xs" /> : <ChevronRight className="size-icon-xs" />}
 								<span className="font-mono text-caption">
-									changes ({changesQuery.data?.length ?? 0})
+									{t("specs.tree.changes", { count: changesQuery.data?.length ?? 0 })}
 								</span>
 							</button>
 							{changesOpen
@@ -740,7 +740,7 @@ export function SpecsPage({
 								id="spec-new-title"
 								value={newTitle}
 								onChange={(e) => setNewTitle(e.target.value)}
-								placeholder="CSV export"
+								placeholder={t("specs.newDialog.titlePlaceholder")}
 								data-testid="specs-new-title"
 							/>
 						</div>
@@ -752,7 +752,7 @@ export function SpecsPage({
 								id="spec-new-area"
 								value={newArea}
 								onChange={(e) => setNewArea(e.target.value)}
-								placeholder="reports"
+								placeholder={t("specs.newDialog.areaPlaceholder")}
 								data-testid="specs-new-area"
 							/>
 						</div>

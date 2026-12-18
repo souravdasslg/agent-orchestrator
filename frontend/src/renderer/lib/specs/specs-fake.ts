@@ -1,4 +1,5 @@
 // Fork addition (Specs): sample Specs engine with the approved ao-demo feature set for preview and e2e.
+import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import { formatSpecMarkdown, parseSpecMarkdown, slugifySpecName } from "./spec-parse";
 import type {
 	CreateSpecRequest,
@@ -276,7 +277,7 @@ export class SpecsFake {
 
 	async getFile(_projectId: string, relPath: string): Promise<SpecFileDetail> {
 		const stored = this.files.get(relPath);
-		if (!stored) throw new Error(`Unknown spec file ${relPath}`);
+		if (!stored) throw new AoError("SPEC_NOT_FOUND", `Unknown spec file ${relPath}`);
 		const parsed = parseSpecMarkdown(stored.raw);
 		return {
 			path: stored.path,
@@ -336,7 +337,7 @@ export class SpecsFake {
 				extra_sections: [],
 			});
 		const parsed = parseSpecMarkdown(raw);
-		if (!parsed.ok) throw new Error(parsed.error.message);
+		if (!parsed.ok) throw new AoError("SPEC_INVALID", parsed.error.message);
 		const hash = fakeHash(raw);
 		const sha = hash.slice(0, 7);
 		this.files.set(relPath, {
@@ -352,10 +353,10 @@ export class SpecsFake {
 
 	async updateFeature(_projectId: string, input: UpdateSpecRequest): Promise<SpecWriteResult> {
 		const stored = this.files.get(input.path);
-		if (!stored) throw new Error(`Unknown spec ${input.path}`);
+		if (!stored) throw new AoError("SPEC_NOT_FOUND", `Unknown spec ${input.path}`);
 		const prevParsed = parseSpecMarkdown(stored.raw);
 		const parsed = parseSpecMarkdown(input.content);
-		if (!parsed.ok) throw new Error(parsed.error.message);
+		if (!parsed.ok) throw new AoError("SPEC_INVALID", parsed.error.message);
 		const hash = fakeHash(input.content);
 		const sha = hash.slice(0, 7);
 		stored.raw = input.content;
@@ -394,10 +395,10 @@ export class SpecsFake {
 
 	async acceptProposal(projectId: string, proposalId: string): Promise<SpecProposal> {
 		const prop = this.proposals.get(proposalId);
-		if (!prop) throw new Error(`Unknown proposal ${proposalId}`);
+		if (!prop) throw new AoError("SPEC_PROPOSAL_NOT_FOUND", `Unknown proposal ${proposalId}`);
 		const cur = this.files.get(prop.relPath);
 		if (prop.kind === "edit" && prop.baseHash && cur && cur.hash !== prop.baseHash) {
-			throw new Error("SPEC_PROPOSAL_STALE: spec changed since proposal");
+			throw new AoError("SPEC_PROPOSAL_STALE", "SPEC_PROPOSAL_STALE: spec changed since proposal");
 		}
 		const written = await this.updateFeature(projectId, {
 			path: prop.relPath,
@@ -414,7 +415,7 @@ export class SpecsFake {
 
 	async rejectProposal(_projectId: string, proposalId: string, note?: string): Promise<SpecProposal> {
 		const prop = this.proposals.get(proposalId);
-		if (!prop) throw new Error(`Unknown proposal ${proposalId}`);
+		if (!prop) throw new AoError("SPEC_PROPOSAL_NOT_FOUND", `Unknown proposal ${proposalId}`);
 		prop.state = "rejected";
 		prop.decisionNote = note;
 		prop.decidedAt = new Date().toISOString();
@@ -424,7 +425,7 @@ export class SpecsFake {
 
 	async replyProposal(_projectId: string, proposalId: string): Promise<SpecProposal> {
 		const prop = this.proposals.get(proposalId);
-		if (!prop) throw new Error(`Unknown proposal ${proposalId}`);
+		if (!prop) throw new AoError("SPEC_PROPOSAL_NOT_FOUND", `Unknown proposal ${proposalId}`);
 		return { ...prop };
 	}
 
