@@ -5,13 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
-	"github.com/stretchr/testify/require"
 )
 
 type fakeCrewSpawner struct {

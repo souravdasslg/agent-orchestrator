@@ -18,6 +18,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// StructuredPlansService defines the StructuredPlansService type.
 type StructuredPlansService interface {
 	ProposeStructuredPlan(ctx context.Context, sessionID domain.SessionID, input planviz.ProposeStructuredPlanInput) (domain.StructuredPlan, error)
 	UpdateStructuredStep(ctx context.Context, sessionID domain.SessionID, stepID string, input planviz.StructuredStepActionInput) (domain.StructuredPlan, error)
@@ -33,42 +34,51 @@ type StructuredPlansService interface {
 	SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input planviz.PlanReviewSubmitInput) (store.PlanReviewRecord, error)
 }
 
+// PlanReviewResponse defines the PlanReviewResponse type.
 type PlanReviewResponse struct {
 	Review store.PlanReviewRecord `json:"review"`
 }
 
+// SessionStepPathParam defines the SessionStepPathParam type.
 type SessionStepPathParam struct {
 	SessionID string `path:"sessionId"`
 	StepID    string `path:"stepId"`
 }
 
+// SessionCheckPathParam defines the SessionCheckPathParam type.
 type SessionCheckPathParam struct {
 	SessionID string `path:"sessionId"`
 	CheckID   string `path:"checkId"`
 }
 
+// PlanCheckPathParam defines the PlanCheckPathParam type.
 type PlanCheckPathParam struct {
 	PlanID  string `path:"planId"`
 	CheckID string `path:"checkId"`
 }
 
+// PlanStepPathParam defines the PlanStepPathParam type.
 type PlanStepPathParam struct {
 	PlanID string `path:"planId"`
 	StepID string `path:"stepId"`
 }
 
+// StructuredPlanResponse defines the StructuredPlanResponse type.
 type StructuredPlanResponse struct {
 	Plan domain.StructuredPlan `json:"plan"`
 }
 
+// StructuredPlanCheckResponse defines the StructuredPlanCheckResponse type.
 type StructuredPlanCheckResponse struct {
 	Check domain.StructuredPlanCheck `json:"check"`
 }
 
+// StructuredPlansController defines the StructuredPlansController type.
 type StructuredPlansController struct {
 	Svc StructuredPlansService
 }
 
+// Register implements the Register operation.
 func (c *StructuredPlansController) Register(r chi.Router) {
 	r.Post("/sessions/{sessionId}/plan", c.propose)
 	r.Post("/sessions/{sessionId}/plan/steps/{stepId}", c.updateStep)

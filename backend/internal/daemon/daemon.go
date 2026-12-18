@@ -72,7 +72,6 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/observe/sentryobs"
 	usagepipeline "github.com/aoagents/agent-orchestrator/backend/internal/observe/usage"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
-	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	"github.com/aoagents/agent-orchestrator/backend/internal/presence"
 	"github.com/aoagents/agent-orchestrator/backend/internal/preview"
@@ -113,6 +112,7 @@ import (
 	usagesvc "github.com/aoagents/agent-orchestrator/backend/internal/service/usage"
 	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
 	"github.com/aoagents/agent-orchestrator/backend/internal/skillassets"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
 	"github.com/aoagents/agent-orchestrator/backend/internal/terminal"
 	"github.com/aoagents/agent-orchestrator/backend/internal/webhook"
@@ -1550,12 +1550,15 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error { _, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret); return err }), crewsvc.WithFeaturesMovedToSpecs(specSvc.HasMovedCrewFeatures), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
-		Plans:              planSvc,                                                                                                                                                                                            // Fork addition (Plans).
-		StructuredPlans:    planSvc,                                                                                                                                                                                            // Fork addition (Plans).
-		Specs:              specSvc,                                                                                                                                                                                            // Fork addition (Specs).
-		Codemap:            codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc),                                                                                                                                        // Fork addition (Map).
-		AgentAuth:          agentAuthSvc,
+		Crew: crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error {
+			_, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret)
+			return err
+		}), crewsvc.WithFeaturesMovedToSpecs(specSvc.HasMovedCrewFeatures), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
+		Plans:           planSvc,                                                     // Fork addition (Plans).
+		StructuredPlans: planSvc,                                                     // Fork addition (Plans).
+		Specs:           specSvc,                                                     // Fork addition (Specs).
+		Codemap:         codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc), // Fork addition (Map).
+		AgentAuth:       agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {
 				if h == domain.HarnessCodex {

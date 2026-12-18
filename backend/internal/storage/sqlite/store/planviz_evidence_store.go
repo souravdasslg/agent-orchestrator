@@ -10,6 +10,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// PlanvizCommandActivityRow defines the PlanvizCommandActivityRow type.
 type PlanvizCommandActivityRow struct {
 	ID            string
 	Status        string
@@ -20,6 +21,7 @@ type PlanvizCommandActivityRow struct {
 	UpdatedAt     time.Time
 }
 
+// PlanvizTurnDiffRow defines the PlanvizTurnDiffRow type.
 type PlanvizTurnDiffRow struct {
 	ID          string
 	RequestedAt time.Time
@@ -27,12 +29,14 @@ type PlanvizTurnDiffRow struct {
 	DiffJSON    string
 }
 
+// PlanvizUsageWindowSummary defines the PlanvizUsageWindowSummary type.
 type PlanvizUsageWindowSummary struct {
 	CostNanos    int64
 	InputTokens  int64
 	OutputTokens int64
 }
 
+// PlanvizPRCheckRow defines the PlanvizPRCheckRow type.
 type PlanvizPRCheckRow struct {
 	PRURL      string
 	Name       string
@@ -44,6 +48,7 @@ type PlanvizPRCheckRow struct {
 	HeadSHA    string
 }
 
+// ListSessionCommandActivitiesInWindow implements the ListSessionCommandActivitiesInWindow operation.
 func (s *Store) ListSessionCommandActivitiesInWindow(
 	ctx context.Context,
 	sessionID domain.SessionID,
@@ -78,6 +83,7 @@ func (s *Store) ListSessionCommandActivitiesInWindow(
 	return out, nil
 }
 
+// ListSessionTurnDiffsInWindow implements the ListSessionTurnDiffsInWindow operation.
 func (s *Store) ListSessionTurnDiffsInWindow(
 	ctx context.Context,
 	sessionID domain.SessionID,
@@ -114,6 +120,7 @@ func (s *Store) ListSessionTurnDiffsInWindow(
 	return out, nil
 }
 
+// SumSessionUsageCostInWindow implements the SumSessionUsageCostInWindow operation.
 func (s *Store) SumSessionUsageCostInWindow(
 	ctx context.Context,
 	sessionID domain.SessionID,
@@ -134,6 +141,7 @@ func (s *Store) SumSessionUsageCostInWindow(
 	}, nil
 }
 
+// ListPRChecksForSessionHead implements the ListPRChecksForSessionHead operation.
 func (s *Store) ListPRChecksForSessionHead(ctx context.Context, sessionID domain.SessionID) ([]PlanvizPRCheckRow, error) {
 	rows, err := s.qr.ListPRChecksForSessionHead(ctx, sessionID)
 	if err != nil {
@@ -155,6 +163,7 @@ func (s *Store) ListPRChecksForSessionHead(ctx context.Context, sessionID domain
 	return out, nil
 }
 
+// ListPRCommitsJSONForSession implements the ListPRCommitsJSONForSession operation.
 func (s *Store) ListPRCommitsJSONForSession(ctx context.Context, sessionID domain.SessionID) ([]string, error) {
 	rows, err := s.qr.ListPRDetailsForSession(ctx, sessionID)
 	if err != nil {

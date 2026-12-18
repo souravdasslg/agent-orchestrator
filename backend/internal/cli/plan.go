@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 type cliStructuredPlanDTO struct {
@@ -262,9 +264,9 @@ func newPlanRunCommand(ctx *commandContext) *cobra.Command {
 func runCheckProofCommand(ctx context.Context, proof string, stdout, stderr io.Writer) (int, string, string, error) {
 	var execCmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		execCmd = exec.CommandContext(ctx, "cmd", "/C", proof)
+		execCmd = process.CommandContext(ctx, "cmd", "/C", proof)
 	} else {
-		execCmd = exec.CommandContext(ctx, "sh", "-c", proof)
+		execCmd = process.CommandContext(ctx, "sh", "-c", proof)
 	}
 	var combined bytes.Buffer
 	execCmd.Stdout = io.MultiWriter(stdout, &combined)

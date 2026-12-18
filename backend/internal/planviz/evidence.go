@@ -16,21 +16,23 @@ import (
 
 const maxStepEvidenceItems = 50
 
+// StepEvidenceItem defines the StepEvidenceItem type.
 type StepEvidenceItem struct {
-	Kind       string    `json:"kind" enum:"check,command,file,commit"`
-	Title      string    `json:"title"`
-	Subtitle   string    `json:"subtitle,omitempty"`
-	Status     string    `json:"status,omitempty"`
-	Timestamp  time.Time `json:"timestamp"`
-	Command    string    `json:"command,omitempty"`
-	ExitCode   *int      `json:"exitCode,omitempty"`
-	Path       string    `json:"path,omitempty"`
-	Additions  int       `json:"additions,omitempty"`
-	Deletions  int       `json:"deletions,omitempty"`
-	CommitSHA  string    `json:"commitSha,omitempty"`
-	URL        string    `json:"url,omitempty"`
+	Kind      string    `json:"kind" enum:"check,command,file,commit"`
+	Title     string    `json:"title"`
+	Subtitle  string    `json:"subtitle,omitempty"`
+	Status    string    `json:"status,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
+	Command   string    `json:"command,omitempty"`
+	ExitCode  *int      `json:"exitCode,omitempty"`
+	Path      string    `json:"path,omitempty"`
+	Additions int       `json:"additions,omitempty"`
+	Deletions int       `json:"deletions,omitempty"`
+	CommitSHA string    `json:"commitSha,omitempty"`
+	URL       string    `json:"url,omitempty"`
 }
 
+// StepEvidenceResponse defines the StepEvidenceResponse type.
 type StepEvidenceResponse struct {
 	PlanID       string             `json:"planId"`
 	StepID       string             `json:"stepId"`
@@ -43,8 +45,10 @@ type StepEvidenceResponse struct {
 	Items        []StepEvidenceItem `json:"items"`
 }
 
+// GateOwnerNotifier defines the GateOwnerNotifier type.
 type GateOwnerNotifier func(ctx context.Context, plan domain.StructuredPlan, step domain.StructuredPlanStep, ownerSessionID domain.SessionID, message string)
 
+// SetGateOwnerNotifier implements the SetGateOwnerNotifier operation.
 func (s *Service) SetGateOwnerNotifier(fn GateOwnerNotifier) {
 	s.onGateNotice = fn
 }
@@ -60,6 +64,7 @@ func (s *Service) resolveStepOwnerSession(ctx context.Context, plan domain.Struc
 	return plan.SessionID
 }
 
+// GetStepEvidence implements the GetStepEvidence operation.
 func (s *Service) GetStepEvidence(ctx context.Context, planID, stepID string) (StepEvidenceResponse, error) {
 	if s.store == nil {
 		return StepEvidenceResponse{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)

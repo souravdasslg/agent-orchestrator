@@ -8,8 +8,10 @@ import (
 	"strings"
 )
 
+// Status defines the Status type.
 type Status string
 
+// StatusIdea and related constants.
 const (
 	StatusIdea     Status = "idea"
 	StatusPlanned  Status = "planned"
@@ -19,23 +21,26 @@ const (
 	StatusRetired  Status = "retired"
 )
 
+// ErrorCode defines the ErrorCode type.
 type ErrorCode string
 
+// ErrFrontmatterMissing and related constants.
 const (
-	ErrFrontmatterMissing    ErrorCode = "SPEC_FRONTMATTER_MISSING"
-	ErrFrontmatterUnclosed   ErrorCode = "SPEC_FRONTMATTER_UNCLOSED"
-	ErrFrontmatterInvalid    ErrorCode = "SPEC_FRONTMATTER_INVALID"
-	ErrIDMissing             ErrorCode = "SPEC_ID_MISSING"
-	ErrIDInvalid             ErrorCode = "SPEC_ID_INVALID"
-	ErrTitleMissing          ErrorCode = "SPEC_TITLE_MISSING"
-	ErrStatusInvalid         ErrorCode = "SPEC_STATUS_INVALID"
-	ErrLinkInvalid           ErrorCode = "SPEC_LINK_INVALID"
-	ErrRequirementIDInvalid  ErrorCode = "SPEC_REQUIREMENT_ID_INVALID"
-	ErrRequirementDuplicate  ErrorCode = "SPEC_REQUIREMENT_DUPLICATE"
-	ErrRequirementTextEmpty  ErrorCode = "SPEC_REQUIREMENT_TEXT_EMPTY"
-	ErrPathInvalid           ErrorCode = "SPEC_PATH_INVALID"
+	ErrFrontmatterMissing   ErrorCode = "SPEC_FRONTMATTER_MISSING"
+	ErrFrontmatterUnclosed  ErrorCode = "SPEC_FRONTMATTER_UNCLOSED"
+	ErrFrontmatterInvalid   ErrorCode = "SPEC_FRONTMATTER_INVALID"
+	ErrIDMissing            ErrorCode = "SPEC_ID_MISSING"
+	ErrIDInvalid            ErrorCode = "SPEC_ID_INVALID"
+	ErrTitleMissing         ErrorCode = "SPEC_TITLE_MISSING"
+	ErrStatusInvalid        ErrorCode = "SPEC_STATUS_INVALID"
+	ErrLinkInvalid          ErrorCode = "SPEC_LINK_INVALID"
+	ErrRequirementIDInvalid ErrorCode = "SPEC_REQUIREMENT_ID_INVALID"
+	ErrRequirementDuplicate ErrorCode = "SPEC_REQUIREMENT_DUPLICATE"
+	ErrRequirementTextEmpty ErrorCode = "SPEC_REQUIREMENT_TEXT_EMPTY"
+	ErrPathInvalid          ErrorCode = "SPEC_PATH_INVALID"
 )
 
+// ParseError defines the ParseError type.
 type ParseError struct {
 	Code    ErrorCode `json:"code"`
 	Message string    `json:"message"`
@@ -49,16 +54,19 @@ func (e *ParseError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
+// Requirement defines the Requirement type.
 type Requirement struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 }
 
+// Section defines the Section type.
 type Section struct {
 	Heading string `json:"heading"`
 	Body    string `json:"body"`
 }
 
+// SpecDoc defines the SpecDoc type.
 type SpecDoc struct {
 	ID            string        `json:"id"`
 	Title         string        `json:"title"`
@@ -75,8 +83,8 @@ type SpecDoc struct {
 }
 
 var (
-	featureIDPattern     = regexp.MustCompile(`^F-([1-9][0-9]*)$`)
-	requirementIDPattern = regexp.MustCompile(`^R-([1-9][0-9]*)$`)
+	featureIDPattern     = regexp.MustCompile(`^F-([1-9]\d*)$`)
+	requirementIDPattern = regexp.MustCompile(`^R-([1-9]\d*)$`)
 	slugSegmentPattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 	frontmatterKeyRegex  = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$`)
 	h2HeadingRegex       = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
@@ -84,6 +92,7 @@ var (
 	nonSlugCharsRegex    = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
+// ValidStatus handles ValidStatus.
 func ValidStatus(s string) bool {
 	switch Status(s) {
 	case StatusIdea, StatusPlanned, StatusBuilding, StatusShipped, StatusChanged, StatusRetired:
@@ -93,6 +102,7 @@ func ValidStatus(s string) bool {
 	}
 }
 
+// ParseFeatureID handles ParseFeatureID.
 func ParseFeatureID(id string) (int, bool) {
 	m := featureIDPattern.FindStringSubmatch(strings.TrimSpace(id))
 	if m == nil {
@@ -105,6 +115,7 @@ func ParseFeatureID(id string) (int, bool) {
 	return n, true
 }
 
+// ParseRequirementID handles ParseRequirementID.
 func ParseRequirementID(id string) (int, bool) {
 	m := requirementIDPattern.FindStringSubmatch(strings.TrimSpace(id))
 	if m == nil {
@@ -117,14 +128,17 @@ func ParseRequirementID(id string) (int, bool) {
 	return n, true
 }
 
+// FormatFeatureID handles FormatFeatureID.
 func FormatFeatureID(n int) string {
 	return fmt.Sprintf("F-%d", n)
 }
 
+// FormatRequirementID handles FormatRequirementID.
 func FormatRequirementID(n int) string {
 	return fmt.Sprintf("R-%d", n)
 }
 
+// NextFeatureID handles NextFeatureID.
 func NextFeatureID(highest int) string {
 	if highest < 0 {
 		highest = 0
@@ -132,6 +146,7 @@ func NextFeatureID(highest int) string {
 	return FormatFeatureID(highest + 1)
 }
 
+// NextRequirementID handles NextRequirementID.
 func NextRequirementID(highest int) string {
 	if highest < 0 {
 		highest = 0
@@ -139,6 +154,7 @@ func NextRequirementID(highest int) string {
 	return FormatRequirementID(highest + 1)
 }
 
+// Slugify handles Slugify.
 func Slugify(text string) string {
 	s := strings.ToLower(strings.TrimSpace(text))
 	s = nonSlugCharsRegex.ReplaceAllString(s, "-")
@@ -149,10 +165,12 @@ func Slugify(text string) string {
 	return s
 }
 
+// FeatureFilePath handles FeatureFilePath.
 func FeatureFilePath(area, slug string) string {
 	return path.Join("specs", "features", area, slug+".md")
 }
 
+// ValidateFeaturePath handles ValidateFeaturePath.
 func ValidateFeaturePath(relPath string) (string, string, *ParseError) {
 	cleaned := strings.ReplaceAll(strings.TrimSpace(relPath), "\\", "/")
 	if cleaned == "" || strings.HasPrefix(cleaned, "/") || strings.Contains(cleaned, "..") {
@@ -170,6 +188,7 @@ func ValidateFeaturePath(relPath string) (string, string, *ParseError) {
 	return area, slug, nil
 }
 
+// Parse handles Parse.
 func Parse(content string) (*SpecDoc, error) {
 	text := strings.TrimPrefix(content, "\uFEFF")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -610,6 +629,7 @@ func splitFirstToken(s string) (string, string, bool) {
 	return s, "", false
 }
 
+// Format handles Format.
 func Format(doc *SpecDoc) string {
 	var b strings.Builder
 	b.WriteString("---\n")

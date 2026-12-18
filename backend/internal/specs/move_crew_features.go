@@ -11,6 +11,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 )
 
+// MoveCrewFeaturesResult defines the MoveCrewFeaturesResult type.
 type MoveCrewFeaturesResult struct {
 	ProjectID    string   `json:"projectId"`
 	MovedCount   int      `json:"movedCount"`
@@ -19,6 +20,7 @@ type MoveCrewFeaturesResult struct {
 	AlreadyMoved bool     `json:"alreadyMoved,omitempty"`
 }
 
+// HasMovedCrewFeatures implements the HasMovedCrewFeatures operation.
 func (s *Service) HasMovedCrewFeatures(ctx context.Context, projectID domain.ProjectID) bool {
 	if s.store == nil {
 		return false
@@ -30,6 +32,7 @@ func (s *Service) HasMovedCrewFeatures(ctx context.Context, projectID domain.Pro
 	return true
 }
 
+// MoveCrewFeatures implements the MoveCrewFeatures operation.
 func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string) (MoveCrewFeaturesResult, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return MoveCrewFeaturesResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can move crew feature records to specs/", nil)
@@ -124,7 +127,7 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 	}
 
 	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 
 	return MoveCrewFeaturesResult{
 		ProjectID:  projectID,

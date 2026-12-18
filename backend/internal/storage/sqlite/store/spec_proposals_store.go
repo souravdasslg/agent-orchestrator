@@ -11,6 +11,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// SpecProposal defines the SpecProposal type.
 type SpecProposal struct {
 	ID           string           `json:"id"`
 	ProjectID    domain.ProjectID `json:"projectId"`
@@ -31,6 +32,7 @@ type SpecProposal struct {
 	DecidedAt    *time.Time       `json:"decidedAt,omitempty"`
 }
 
+// InsertSpecProposal implements the InsertSpecProposal operation.
 func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -55,6 +57,7 @@ func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 	})
 }
 
+// GetSpecProposal implements the GetSpecProposal operation.
 func (s *Store) GetSpecProposal(ctx context.Context, id string) (SpecProposal, bool, error) {
 	row, err := s.qr.GetSpecProposal(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -66,6 +69,7 @@ func (s *Store) GetSpecProposal(ctx context.Context, id string) (SpecProposal, b
 	return specProposalFromGen(row), true, nil
 }
 
+// ListSpecProposalsByProject implements the ListSpecProposalsByProject operation.
 func (s *Store) ListSpecProposalsByProject(ctx context.Context, projectID domain.ProjectID, stateFilter string) ([]SpecProposal, error) {
 	rows, err := s.qr.ListSpecProposalsByProject(ctx, gen.ListSpecProposalsByProjectParams{
 		ProjectID:   string(projectID),
@@ -81,6 +85,7 @@ func (s *Store) ListSpecProposalsByProject(ctx context.Context, projectID domain
 	return out, nil
 }
 
+// ListSpecProposalsByPlan implements the ListSpecProposalsByPlan operation.
 func (s *Store) ListSpecProposalsByPlan(ctx context.Context, planID string) ([]SpecProposal, error) {
 	rows, err := s.qr.ListSpecProposalsByPlan(ctx, nullableString(planID))
 	if err != nil {
@@ -93,6 +98,7 @@ func (s *Store) ListSpecProposalsByPlan(ctx context.Context, planID string) ([]S
 	return out, nil
 }
 
+// UpdateSpecProposalState implements the UpdateSpecProposalState operation.
 func (s *Store) UpdateSpecProposalState(ctx context.Context, id, state, decisionNote, commitSHA string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -111,6 +117,7 @@ func (s *Store) UpdateSpecProposalState(ctx context.Context, id, state, decision
 	})
 }
 
+// SupersedePendingPlanProposals implements the SupersedePendingPlanProposals operation.
 func (s *Store) SupersedePendingPlanProposals(ctx context.Context, planID string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()

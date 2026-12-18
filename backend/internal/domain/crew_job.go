@@ -430,7 +430,7 @@ func FormatStructuredCrewPlanMessage(plan StructuredPlan) string {
 	if len(plan.Features) > 0 {
 		b.WriteString("\n\nFeatures:")
 		for _, f := range plan.Features {
-			b.WriteString(fmt.Sprintf("\n- %s %s", f.Relation, f.FeatureID))
+			fmt.Fprintf(&b, "\n- %s %s", f.Relation, f.FeatureID)
 		}
 	}
 	if len(plan.Steps) > 0 {
@@ -440,12 +440,12 @@ func FormatStructuredCrewPlanMessage(plan StructuredPlan) string {
 			if st.Owner != "" {
 				owner = " (" + st.Owner + ")"
 			}
-			b.WriteString(fmt.Sprintf("\n%d. %s%s", i+1, st.Title, owner))
+			fmt.Fprintf(&b, "\n%d. %s%s", i+1, st.Title, owner)
 			if len(st.Requirements) > 0 {
 				b.WriteString(" [" + strings.Join(st.Requirements, ", ") + "]")
 			}
 			for _, ck := range st.Checks {
-				b.WriteString(fmt.Sprintf("\n   - check: %s", ck.Text))
+				fmt.Fprintf(&b, "\n   - check: %s", ck.Text)
 			}
 		}
 	}

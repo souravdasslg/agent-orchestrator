@@ -11,12 +11,14 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// PlanReviewNote defines the PlanReviewNote type.
 type PlanReviewNote struct {
 	Kind   string `json:"kind" enum:"missing,extra,changed"`
 	Text   string `json:"text"`
 	StepID string `json:"stepId,omitempty"`
 }
 
+// PlanReviewRecord defines the PlanReviewRecord type.
 type PlanReviewRecord struct {
 	ID                string           `json:"id"`
 	PlanID            string           `json:"planId"`
@@ -32,6 +34,7 @@ type PlanReviewRecord struct {
 	EndedAt           *time.Time       `json:"endedAt,omitempty"`
 }
 
+// InsertPlanReview implements the InsertPlanReview operation.
 func (s *Store) InsertPlanReview(ctx context.Context, rec PlanReviewRecord) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -62,6 +65,7 @@ func (s *Store) InsertPlanReview(ctx context.Context, rec PlanReviewRecord) erro
 	return nil
 }
 
+// UpdatePlanReview implements the UpdatePlanReview operation.
 func (s *Store) UpdatePlanReview(ctx context.Context, rec PlanReviewRecord) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -85,6 +89,7 @@ func (s *Store) UpdatePlanReview(ctx context.Context, rec PlanReviewRecord) erro
 	})
 }
 
+// GetLatestPlanReview implements the GetLatestPlanReview operation.
 func (s *Store) GetLatestPlanReview(ctx context.Context, planID string) (PlanReviewRecord, bool, error) {
 	row, err := s.qr.GetLatestPlanReview(ctx, planID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -96,6 +101,7 @@ func (s *Store) GetLatestPlanReview(ctx context.Context, planID string) (PlanRev
 	return planReviewFromGen(row), true, nil
 }
 
+// ListPlanReviews implements the ListPlanReviews operation.
 func (s *Store) ListPlanReviews(ctx context.Context, planID string) ([]PlanReviewRecord, error) {
 	rows, err := s.qr.ListPlanReviews(ctx, planID)
 	if err != nil {

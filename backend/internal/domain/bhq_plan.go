@@ -8,8 +8,10 @@ import (
 	"time"
 )
 
+// StructuredPlanState defines the StructuredPlanState type.
 type StructuredPlanState string
 
+// StructuredPlanProposed and related constants.
 const (
 	StructuredPlanProposed  StructuredPlanState = "proposed"
 	StructuredPlanApproved  StructuredPlanState = "approved"
@@ -18,15 +20,19 @@ const (
 	StructuredPlanCancelled StructuredPlanState = "cancelled"
 )
 
+// StructuredPlanFeatureRelation defines the StructuredPlanFeatureRelation type.
 type StructuredPlanFeatureRelation string
 
+// PlanFeatureAdds and related constants.
 const (
 	PlanFeatureAdds    StructuredPlanFeatureRelation = "adds"
 	PlanFeatureChanges StructuredPlanFeatureRelation = "changes"
 )
 
+// StructuredPlanStepState defines the StructuredPlanStepState type.
 type StructuredPlanStepState string
 
+// StructuredStepPending and related constants.
 const (
 	StructuredStepPending  StructuredPlanStepState = "pending"
 	StructuredStepRunning  StructuredPlanStepState = "running"
@@ -37,8 +43,10 @@ const (
 	StructuredStepAccepted StructuredPlanStepState = "accepted"
 )
 
+// StructuredPlanCheckKind defines the StructuredPlanCheckKind type.
 type StructuredPlanCheckKind string
 
+// PlanCheckCommand and related constants.
 const (
 	PlanCheckCommand StructuredPlanCheckKind = "command"
 	PlanCheckCI      StructuredPlanCheckKind = "ci"
@@ -46,8 +54,10 @@ const (
 	PlanCheckReview  StructuredPlanCheckKind = "review"
 )
 
+// StructuredPlanCheckState defines the StructuredPlanCheckState type.
 type StructuredPlanCheckState string
 
+// PlanCheckPending and related constants.
 const (
 	PlanCheckPending  StructuredPlanCheckState = "pending"
 	PlanCheckRan      StructuredPlanCheckState = "ran"
@@ -56,16 +66,20 @@ const (
 	PlanCheckAccepted StructuredPlanCheckState = "accepted"
 )
 
+// StructuredPlanRevisionState defines the StructuredPlanRevisionState type.
 type StructuredPlanRevisionState string
 
+// PlanRevisionProposed and related constants.
 const (
 	PlanRevisionProposed       StructuredPlanRevisionState = "proposed"
 	PlanRevisionApproved       StructuredPlanRevisionState = "approved"
 	PlanRevisionChangeProposed StructuredPlanRevisionState = "change_proposed"
 )
 
+// StructuredPlanErrorCode defines the StructuredPlanErrorCode type.
 type StructuredPlanErrorCode string
 
+// ErrPlanTitleMissing and related constants.
 const (
 	ErrPlanTitleMissing            StructuredPlanErrorCode = "PLAN_TITLE_MISSING"
 	ErrPlanFeaturesEmpty           StructuredPlanErrorCode = "PLAN_FEATURES_EMPTY"
@@ -91,6 +105,7 @@ const (
 	ErrPlanCheckRequirementUnknown StructuredPlanErrorCode = "PLAN_CHECK_REQUIREMENT_UNKNOWN"
 )
 
+// StructuredPlanValidationError defines the StructuredPlanValidationError type.
 type StructuredPlanValidationError struct {
 	Code    StructuredPlanErrorCode `json:"code"`
 	Message string                  `json:"message"`
@@ -100,6 +115,7 @@ func (e *StructuredPlanValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
+// StructuredPlanFeature defines the StructuredPlanFeature type.
 type StructuredPlanFeature struct {
 	PlanID    string                        `json:"planId,omitempty"`
 	FeatureID string                        `json:"featureId"`
@@ -111,6 +127,7 @@ type StructuredPlanFeature struct {
 	Path      string                        `json:"path,omitempty"`
 }
 
+// StructuredPlanCheckEvidence defines the StructuredPlanCheckEvidence type.
 type StructuredPlanCheckEvidence struct {
 	ActivityID    string     `json:"activityId,omitempty"`
 	ExitCode      *int       `json:"exitCode,omitempty"`
@@ -123,6 +140,7 @@ type StructuredPlanCheckEvidence struct {
 	Note          string     `json:"note,omitempty"`
 }
 
+// StructuredPlanCheck defines the StructuredPlanCheck type.
 type StructuredPlanCheck struct {
 	ID          string                       `json:"id"`
 	PlanID      string                       `json:"planId,omitempty"`
@@ -139,6 +157,7 @@ type StructuredPlanCheck struct {
 	DecidedAt   *time.Time                   `json:"decidedAt,omitempty"`
 }
 
+// StructuredPlanStep defines the StructuredPlanStep type.
 type StructuredPlanStep struct {
 	PlanID                string                  `json:"planId,omitempty"`
 	ID                    string                  `json:"id"`
@@ -157,6 +176,7 @@ type StructuredPlanStep struct {
 	Checks                []StructuredPlanCheck   `json:"checks"`
 }
 
+// StructuredPlan defines the StructuredPlan type.
 type StructuredPlan struct {
 	ID                    string                  `json:"id"`
 	ProjectID             ProjectID               `json:"projectId"`
@@ -178,6 +198,7 @@ type StructuredPlan struct {
 	Steps                 []StructuredPlanStep    `json:"steps"`
 }
 
+// StructuredPlanRevision defines the StructuredPlanRevision type.
 type StructuredPlanRevision struct {
 	PlanID     string                      `json:"planId"`
 	Revision   int                         `json:"revision"`
@@ -186,6 +207,7 @@ type StructuredPlanRevision struct {
 	RecordedAt time.Time                   `json:"recordedAt"`
 }
 
+// StructuredPlanValidationOptions defines the StructuredPlanValidationOptions type.
 type StructuredPlanValidationOptions struct {
 	WaiveEmptyChecks bool
 	CrewMemberIDs    map[string]struct{}
@@ -193,15 +215,17 @@ type StructuredPlanValidationOptions struct {
 }
 
 var (
-	structuredStepIDRegex   = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
-	structuredFeatureIDRe   = regexp.MustCompile(`^F-[1-9][0-9]*$`)
-	structuredReqRefRe      = regexp.MustCompile(`^(F-[1-9][0-9]*)[ \t]+(R-[1-9][0-9]*)$`)
+	structuredStepIDRegex = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
+	structuredFeatureIDRe = regexp.MustCompile(`^F-[1-9]\d*$`)
+	structuredReqRefRe    = regexp.MustCompile(`^(F-[1-9]\d*)[ \t]+(R-[1-9]\d*)$`)
 )
 
+// ValidStructuredStepID handles ValidStructuredStepID.
 func ValidStructuredStepID(id string) bool {
 	return structuredStepIDRegex.MatchString(id)
 }
 
+// ParseRequirementRef handles ParseRequirementRef.
 func ParseRequirementRef(ref string) (string, string, bool) {
 	m := structuredReqRefRe.FindStringSubmatch(strings.TrimSpace(ref))
 	if m == nil {
@@ -210,6 +234,7 @@ func ParseRequirementRef(ref string) (string, string, bool) {
 	return m[1], m[2], true
 }
 
+// ValidateStructuredPlan handles ValidateStructuredPlan.
 func ValidateStructuredPlan(plan StructuredPlan, opts StructuredPlanValidationOptions) *StructuredPlanValidationError {
 	if strings.TrimSpace(plan.Title) == "" {
 		return &StructuredPlanValidationError{Code: ErrPlanTitleMissing, Message: "plan title is required"}

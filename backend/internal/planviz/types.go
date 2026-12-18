@@ -173,17 +173,17 @@ type PlanSummary struct {
 // PlanDetail is the full representation returned by GET /api/v1/plans/{planId}.
 type PlanDetail struct {
 	PlanSummary
-	Explanation       string                 `json:"explanation,omitempty"`
-	ProposalText      string                 `json:"proposalText,omitempty"`
-	ApprovedAt        *time.Time             `json:"approvedAt,omitempty"`
-	Steps             []TimedStep            `json:"steps,omitempty"`
-	Handoffs          []PlanHandoff          `json:"handoffs,omitempty"`
-	Stages            []PlanStage            `json:"stages,omitempty"`
-	Edges             []PlanEdge             `json:"edges,omitempty"`
-	GraphNote         string                 `json:"graphNote,omitempty"`
-	RoomNote          *RoomNote              `json:"roomNote,omitempty"`
-	Revision          int                    `json:"revision"`
-	Revisions         []RevisionSummary      `json:"revisions,omitempty"`
+	Explanation       string                  `json:"explanation,omitempty"`
+	ProposalText      string                  `json:"proposalText,omitempty"`
+	ApprovedAt        *time.Time              `json:"approvedAt,omitempty"`
+	Steps             []TimedStep             `json:"steps,omitempty"`
+	Handoffs          []PlanHandoff           `json:"handoffs,omitempty"`
+	Stages            []PlanStage             `json:"stages,omitempty"`
+	Edges             []PlanEdge              `json:"edges,omitempty"`
+	GraphNote         string                  `json:"graphNote,omitempty"`
+	RoomNote          *RoomNote               `json:"roomNote,omitempty"`
+	Revision          int                     `json:"revision"`
+	Revisions         []RevisionSummary       `json:"revisions,omitempty"`
 	StructuredPlan    *domain.StructuredPlan  `json:"structuredPlan,omitempty"`
 	PendingChangePlan *domain.StructuredPlan  `json:"pendingChangePlan,omitempty"`
 	LatestReview      *store.PlanReviewRecord `json:"latestReview,omitempty"`

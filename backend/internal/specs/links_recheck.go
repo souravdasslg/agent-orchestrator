@@ -14,6 +14,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// LinkedPlanSummary defines the LinkedPlanSummary type.
 type LinkedPlanSummary struct {
 	PlanID   string `json:"planId"`
 	Title    string `json:"title"`
@@ -23,11 +24,13 @@ type LinkedPlanSummary struct {
 	Total    int    `json:"total"`
 }
 
+// DismissRecheckInput defines the DismissRecheckInput type.
 type DismissRecheckInput struct {
 	FeatureID     string `json:"featureId"`
 	RequirementID string `json:"requirementId,omitempty"`
 }
 
+// SpecExportResult defines the SpecExportResult type.
 type SpecExportResult struct {
 	ProjectID string `json:"projectId"`
 	Filename  string `json:"filename"`
@@ -203,9 +206,10 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 		}
 	}
 
-	s.publish(string(plan.ProjectID), "changed")
+	s.publish(string(plan.ProjectID))
 }
 
+// DismissRecheck implements the DismissRecheck operation.
 func (s *Service) DismissRecheck(ctx context.Context, projectID string, input DismissRecheckInput, secret string) error {
 	if !s.VerifyApprovalSecret(secret) {
 		return apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can dismiss a spec recheck", nil)
@@ -247,10 +251,11 @@ func (s *Service) DismissRecheck(ctx context.Context, projectID string, input Di
 			}
 		}
 	}
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 	return nil
 }
 
+// ExportMarkdown implements the ExportMarkdown operation.
 func (s *Service) ExportMarkdown(ctx context.Context, projectID string) (SpecExportResult, error) {
 	tree, err := s.GetTree(ctx, projectID)
 	if err != nil {
@@ -287,12 +292,13 @@ func (s *Service) ExportMarkdown(ctx context.Context, projectID string) (SpecExp
 				rs := stateByReq[r.ID]
 				box := "[ ]"
 				suffix := ""
-				if rs.State == "checked" {
+				switch rs.State {
+				case "checked":
 					box = "[x]"
 					if rs.ProofCommit != "" {
 						suffix = fmt.Sprintf(" _(step %s · %s)_", rs.ProofStepID, rs.ProofCommit)
 					}
-				} else if rs.State == "recheck" {
+				case "recheck":
 					box = "[!]"
 					suffix = " _(recheck)_"
 				}

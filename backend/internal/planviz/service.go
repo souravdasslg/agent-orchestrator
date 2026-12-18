@@ -464,11 +464,7 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 			return PlanDetail{}, false, err
 		} else if found {
 			sp = s.reconcilePlanModeApproval(ctx, sp)
-			detail, err := s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID))
-			if err != nil {
-				return PlanDetail{}, false, err
-			}
-			return detail, true, nil
+			return s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID)), true, nil
 		}
 	}
 

@@ -393,6 +393,7 @@ func (s *Service) lookupStructuredPlan(ctx context.Context, jobID string) (domai
 	return sp, true
 }
 
+// SubmitPlan implements the SubmitPlan operation.
 func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input PlanInput) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {

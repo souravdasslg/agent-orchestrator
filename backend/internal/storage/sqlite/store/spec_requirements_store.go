@@ -10,6 +10,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// SpecRequirementState defines the SpecRequirementState type.
 type SpecRequirementState struct {
 	ProjectID     domain.ProjectID `json:"projectId,omitempty"`
 	FeatureID     string           `json:"featureId"`
@@ -23,6 +24,7 @@ type SpecRequirementState struct {
 	UpdatedAt     time.Time        `json:"updatedAt"`
 }
 
+// SpecFeatureRecheck defines the SpecFeatureRecheck type.
 type SpecFeatureRecheck struct {
 	ProjectID domain.ProjectID `json:"projectId,omitempty"`
 	FeatureID string           `json:"featureId"`
@@ -30,6 +32,7 @@ type SpecFeatureRecheck struct {
 	CreatedAt time.Time        `json:"createdAt"`
 }
 
+// UpsertSpecRequirementState implements the UpsertSpecRequirementState operation.
 func (s *Store) UpsertSpecRequirementState(ctx context.Context, row SpecRequirementState) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -51,6 +54,7 @@ func (s *Store) UpsertSpecRequirementState(ctx context.Context, row SpecRequirem
 	})
 }
 
+// ListSpecRequirementStatesByProject implements the ListSpecRequirementStatesByProject operation.
 func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectID domain.ProjectID) ([]SpecRequirementState, error) {
 	rows, err := s.qr.ListSpecRequirementStatesByProject(ctx, string(projectID))
 	if err != nil {
@@ -74,6 +78,7 @@ func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectI
 	return out, nil
 }
 
+// UpsertSpecFeatureRecheck implements the UpsertSpecFeatureRecheck operation.
 func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID, reason string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -88,6 +93,7 @@ func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.P
 	})
 }
 
+// DeleteSpecFeatureRecheck implements the DeleteSpecFeatureRecheck operation.
 func (s *Store) DeleteSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -97,6 +103,7 @@ func (s *Store) DeleteSpecFeatureRecheck(ctx context.Context, projectID domain.P
 	})
 }
 
+// ListSpecFeatureRechecks implements the ListSpecFeatureRechecks operation.
 func (s *Store) ListSpecFeatureRechecks(ctx context.Context, projectID domain.ProjectID) ([]SpecFeatureRecheck, error) {
 	rows, err := s.qr.ListSpecFeatureRechecks(ctx, string(projectID))
 	if err != nil {

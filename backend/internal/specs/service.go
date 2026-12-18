@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -22,11 +23,13 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/workspacewatch"
 )
 
+// SpecEvent defines the SpecEvent type.
 type SpecEvent struct {
 	Kind      string `json:"kind"`
 	ProjectID string `json:"projectId"`
 }
 
+// PendingPlanSpecVersion defines the PendingPlanSpecVersion type.
 type PendingPlanSpecVersion struct {
 	PlanID    string `json:"planId"`
 	PlanTitle string `json:"planTitle"`
@@ -35,6 +38,7 @@ type PendingPlanSpecVersion struct {
 	Status    string `json:"status,omitempty"`
 }
 
+// SpecTreeEntry defines the SpecTreeEntry type.
 type SpecTreeEntry struct {
 	FeatureID         string                       `json:"featureId"`
 	Path              string                       `json:"path"`
@@ -58,6 +62,7 @@ type SpecTreeEntry struct {
 	PendingIn         []PendingPlanSpecVersion     `json:"pendingIn,omitempty"`
 }
 
+// SpecTree defines the SpecTree type.
 type SpecTree struct {
 	ProjectID        string          `json:"projectId"`
 	Branch           string          `json:"branch,omitempty"`
@@ -67,6 +72,7 @@ type SpecTree struct {
 	Features         []SpecTreeEntry `json:"features"`
 }
 
+// SpecFileDetail defines the SpecFileDetail type.
 type SpecFileDetail struct {
 	Path      string                   `json:"path"`
 	Hash      string                   `json:"hash"`
@@ -77,6 +83,7 @@ type SpecFileDetail struct {
 	PendingIn []PendingPlanSpecVersion `json:"pendingIn,omitempty"`
 }
 
+// SpecVersionEntry defines the SpecVersionEntry type.
 type SpecVersionEntry struct {
 	Version   int       `json:"version"`
 	SHA       string    `json:"sha"`
@@ -86,6 +93,7 @@ type SpecVersionEntry struct {
 	Timestamp time.Time `json:"timestamp"`
 }
 
+// SpecVersionContent defines the SpecVersionContent type.
 type SpecVersionContent struct {
 	Path string   `json:"path"`
 	SHA  string   `json:"sha"`
@@ -93,6 +101,7 @@ type SpecVersionContent struct {
 	Doc  *SpecDoc `json:"doc,omitempty"`
 }
 
+// SpecDiffResult defines the SpecDiffResult type.
 type SpecDiffResult struct {
 	Path  string `json:"path"`
 	From  string `json:"from"`
@@ -100,6 +109,7 @@ type SpecDiffResult struct {
 	Patch string `json:"patch"`
 }
 
+// CreateSpecInput defines the CreateSpecInput type.
 type CreateSpecInput struct {
 	Area         string        `json:"area"`
 	Slug         string        `json:"slug,omitempty"`
@@ -117,6 +127,7 @@ type CreateSpecInput struct {
 	Summary      string        `json:"summary,omitempty"`
 }
 
+// UpdateSpecInput defines the UpdateSpecInput type.
 type UpdateSpecInput struct {
 	Path         string `json:"path"`
 	Content      string `json:"content"`
@@ -124,6 +135,7 @@ type UpdateSpecInput struct {
 	Summary      string `json:"summary,omitempty"`
 }
 
+// SpecWriteResult defines the SpecWriteResult type.
 type SpecWriteResult struct {
 	Path      string   `json:"path"`
 	FeatureID string   `json:"featureId"`
@@ -144,28 +156,32 @@ type projectWatcher struct {
 	done   chan struct{}
 }
 
+// Service defines the Service type.
 type Service struct {
 	store          *store.Store
 	approvalSecret string
 	now            func() time.Time
 	debounce       time.Duration
 
-	mu          sync.Mutex
-	scanCache   map[string]cachedFileScan
-	watchers    map[string]*projectWatcher
+	mu             sync.Mutex
+	scanCache      map[string]cachedFileScan
+	watchers       map[string]*projectWatcher
 	subscribers    map[string]map[chan SpecEvent]struct{}
 	onIndexed      func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)
 	notifyProposer ProposerNotifier
 }
 
+// ServiceOption defines the ServiceOption type.
 type ServiceOption func(*Service)
 
+// WithApprovalSecret handles WithApprovalSecret.
 func WithApprovalSecret(secret string) ServiceOption {
 	return func(s *Service) {
 		s.approvalSecret = strings.TrimSpace(secret)
 	}
 }
 
+// WithClock handles WithClock.
 func WithClock(now func() time.Time) ServiceOption {
 	return func(s *Service) {
 		if now != nil {
@@ -174,6 +190,7 @@ func WithClock(now func() time.Time) ServiceOption {
 	}
 }
 
+// WithDebounce handles WithDebounce.
 func WithDebounce(d time.Duration) ServiceOption {
 	return func(s *Service) {
 		if d > 0 {
@@ -182,6 +199,7 @@ func WithDebounce(d time.Duration) ServiceOption {
 	}
 }
 
+// NewService handles NewService.
 func NewService(st *store.Store, opts ...ServiceOption) *Service {
 	svc := &Service{
 		store:       st,
@@ -200,12 +218,14 @@ func NewService(st *store.Store, opts ...ServiceOption) *Service {
 	return svc
 }
 
+// SetOnIndexed implements the SetOnIndexed operation.
 func (s *Service) SetOnIndexed(fn func(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry)) {
 	s.mu.Lock()
 	s.onIndexed = fn
 	s.mu.Unlock()
 }
 
+// Close implements the Close operation.
 func (s *Service) Close() {
 	s.mu.Lock()
 	watchers := make([]*projectWatcher, 0, len(s.watchers))
@@ -221,6 +241,7 @@ func (s *Service) Close() {
 	}
 }
 
+// VerifyApprovalSecret implements the VerifyApprovalSecret operation.
 func (s *Service) VerifyApprovalSecret(candidate string) bool {
 	if s == nil || s.approvalSecret == "" || candidate == "" {
 		return false
@@ -228,6 +249,7 @@ func (s *Service) VerifyApprovalSecret(candidate string) bool {
 	return subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(candidate)) == 1
 }
 
+// Subscribe implements the Subscribe operation.
 func (s *Service) Subscribe(projectID string) (<-chan SpecEvent, func()) {
 	projectID = strings.TrimSpace(projectID)
 	ch := make(chan SpecEvent, 16)
@@ -255,7 +277,7 @@ func (s *Service) Subscribe(projectID string) (<-chan SpecEvent, func()) {
 	return ch, unsub
 }
 
-func (s *Service) publish(projectID, kind string) {
+func (s *Service) publish(projectID string) {
 	s.mu.Lock()
 	subs := make([]chan SpecEvent, 0, len(s.subscribers[projectID]))
 	for ch := range s.subscribers[projectID] {
@@ -263,7 +285,7 @@ func (s *Service) publish(projectID, kind string) {
 	}
 	s.mu.Unlock()
 
-	ev := SpecEvent{Kind: kind, ProjectID: projectID}
+	ev := SpecEvent{Kind: "changed", ProjectID: projectID}
 	for _, ch := range subs {
 		select {
 		case ch <- ev:
@@ -352,13 +374,14 @@ func (s *Service) ensureWatcher(projectID string) {
 				timer = nil
 				timerCh = nil
 				if _, err := s.ReindexProject(wctx, projectID); err == nil {
-					s.publish(projectID, "changed")
+					s.publish(projectID)
 				}
 			}
 		}
 	}()
 }
 
+// ReindexProject implements the ReindexProject operation.
 func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store.SpecIndexEntry, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -377,25 +400,25 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]store
 	if info, err := os.Stat(featuresRoot); err == nil && info.IsDir() {
 		_ = filepath.WalkDir(featuresRoot, func(absPath string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
-				return nil
+				return nil //nolint:nilerr // skip unreadable or non-markdown entries
 			}
-			relOS, err := filepath.Rel(root, absPath)
-			if err != nil {
-				return nil
+			relOS, relErr := filepath.Rel(root, absPath)
+			if relErr != nil {
+				return nil //nolint:nilerr // skip entries outside root
 			}
 			rel := filepath.ToSlash(relOS)
 			area, slug, pathErr := ValidateFeaturePath(rel)
 			if pathErr != nil {
-				return nil
+				return nil //nolint:nilerr // skip non-feature markdown files
 			}
-			fi, err := d.Info()
-			if err != nil {
-				return nil
+			fi, infoErr := d.Info()
+			if infoErr != nil {
+				return nil //nolint:nilerr // skip disappearing files during scan
 			}
 
-			doc, hash, err := s.readAndParseCached(absPath, fi.ModTime().UnixNano(), fi.Size())
-			if err != nil || doc == nil {
-				return nil
+			doc, hash, readErr := s.readAndParseCached(absPath, fi.ModTime().UnixNano(), fi.Size())
+			if readErr != nil || doc == nil {
+				return nil //nolint:nilerr // keep indexing other valid spec files
 			}
 
 			if n, ok := ParseFeatureID(doc.ID); ok && n > highestFeature {
@@ -493,6 +516,7 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// GetTree implements the GetTree operation.
 func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -651,6 +675,7 @@ func (s *Service) collectPendingVersions(ctx context.Context, projectID domain.P
 	return out
 }
 
+// GetFile implements the GetFile operation.
 func (s *Service) GetFile(ctx context.Context, projectID, relPath string) (SpecFileDetail, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -677,7 +702,8 @@ func (s *Service) GetFile(ctx context.Context, projectID, relPath string) (SpecF
 	}
 	doc, parseErr := Parse(string(rawBytes))
 	if parseErr != nil {
-		if pe, ok := parseErr.(*ParseError); ok {
+		var pe *ParseError
+		if errors.As(parseErr, &pe) {
 			detail.ParseErr = pe
 		}
 	} else {
@@ -688,6 +714,7 @@ func (s *Service) GetFile(ctx context.Context, projectID, relPath string) (SpecF
 	return detail, nil
 }
 
+// GetHistory implements the GetHistory operation.
 func (s *Service) GetHistory(ctx context.Context, projectID, relPath string) ([]SpecVersionEntry, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -696,9 +723,9 @@ func (s *Service) GetHistory(ctx context.Context, projectID, relPath string) ([]
 	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
 		return nil, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
 	}
-	commits, err := gitexec.LogFile(ctx, root, relPath, 100)
-	if err != nil {
-		return []SpecVersionEntry{}, nil
+	commits, logErr := gitexec.LogFile(ctx, root, relPath, 100)
+	if logErr != nil {
+		return []SpecVersionEntry{}, nil //nolint:nilerr // untracked or brand-new repo has empty history
 	}
 	total := len(commits)
 	out := make([]SpecVersionEntry, 0, total)
@@ -715,6 +742,7 @@ func (s *Service) GetHistory(ctx context.Context, projectID, relPath string) ([]
 	return out, nil
 }
 
+// GetVersion implements the GetVersion operation.
 func (s *Service) GetVersion(ctx context.Context, projectID, relPath, sha string) (SpecVersionContent, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -740,6 +768,7 @@ func (s *Service) GetVersion(ctx context.Context, projectID, relPath, sha string
 	}, nil
 }
 
+// GetDiff implements the GetDiff operation.
 func (s *Service) GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSHA string) (SpecDiffResult, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -760,6 +789,7 @@ func (s *Service) GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSH
 	}, nil
 }
 
+// CreateFeature implements the CreateFeature operation.
 func (s *Service) CreateFeature(ctx context.Context, projectID string, input CreateSpecInput, secret string) (SpecWriteResult, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can create a spec", nil)
@@ -787,7 +817,8 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 	if strings.TrimSpace(input.Raw) != "" {
 		parsed, err := Parse(input.Raw)
 		if err != nil {
-			if pe, ok := err.(*ParseError); ok {
+			var pe *ParseError
+			if errors.As(err, &pe) {
 				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
 			}
 			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
@@ -821,7 +852,8 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		content = Format(doc)
 		parsed, err := Parse(content)
 		if err != nil {
-			if pe, ok := err.(*ParseError); ok {
+			var pe *ParseError
+			if errors.As(err, &pe) {
 				return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
 			}
 			return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", err.Error(), nil)
@@ -853,10 +885,10 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes", relPath), nil)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
 		return SpecWriteResult{}, err
 	}
-	if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
 		return SpecWriteResult{}, err
 	}
 
@@ -871,7 +903,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 	}
 
 	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 
 	return SpecWriteResult{
 		Path:      relPath,
@@ -882,6 +914,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 	}, nil
 }
 
+// UpdateFeature implements the UpdateFeature operation.
 func (s *Service) UpdateFeature(ctx context.Context, projectID string, input UpdateSpecInput, secret string) (SpecWriteResult, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can edit a spec", nil)
@@ -897,7 +930,8 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 
 	doc, parseErr := Parse(input.Content)
 	if parseErr != nil {
-		if pe, ok := parseErr.(*ParseError); ok {
+		var pe *ParseError
+		if errors.As(parseErr, &pe) {
 			return SpecWriteResult{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
 		}
 		return SpecWriteResult{}, apierr.Invalid("SPEC_INVALID", parseErr.Error(), nil)
@@ -926,7 +960,7 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
 		return SpecWriteResult{}, err
 	}
 
@@ -943,7 +977,7 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 	}
 
 	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 
 	return SpecWriteResult{
 		Path:      relPath,
@@ -978,10 +1012,10 @@ func CommitSpecFilesInDir(ctx context.Context, worktreeDir string, files map[str
 			content += "\n"
 		}
 		absPath := filepath.Join(worktreeDir, filepath.FromSlash(relPath))
-		if err := os.MkdirAll(filepath.Dir(absPath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(absPath, []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
 			return "", err
 		}
 	}

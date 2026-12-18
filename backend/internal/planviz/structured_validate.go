@@ -7,6 +7,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 )
 
+// ValidateStructuredPlan handles ValidateStructuredPlan.
 func ValidateStructuredPlan(plan domain.StructuredPlan, opts domain.StructuredPlanValidationOptions) *domain.StructuredPlanValidationError {
 	if opts.ValidateDraft == nil {
 		opts.ValidateDraft = ValidateSpecDraft
@@ -14,6 +15,7 @@ func ValidateStructuredPlan(plan domain.StructuredPlan, opts domain.StructuredPl
 	return domain.ValidateStructuredPlan(plan, opts)
 }
 
+// ValidateSpecDraft handles ValidateSpecDraft.
 func ValidateSpecDraft(featureID, draft string) error {
 	doc, err := specs.Parse(draft)
 	if err != nil {

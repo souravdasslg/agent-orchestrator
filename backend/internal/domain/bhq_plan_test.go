@@ -4,9 +4,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
-	"github.com/stretchr/testify/require"
 )
 
 const validFeatureDraft = `---
@@ -86,9 +87,11 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 			code:   domain.ErrPlanFeaturesEmpty,
 		},
 		{
-			name:   "invalid feature id",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Features[0].FeatureID = "FEAT-1" },
-			code:   domain.ErrPlanFeatureIDInvalid,
+			name: "invalid feature id",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Features[0].FeatureID = "FEAT-1"
+			},
+			code: domain.ErrPlanFeatureIDInvalid,
 		},
 		{
 			name: "duplicate feature",
@@ -98,9 +101,11 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 			code: domain.ErrPlanFeatureDuplicate,
 		},
 		{
-			name:   "invalid feature relation",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Features[0].Relation = "deletes" },
-			code:   domain.ErrPlanFeatureRelationInvalid,
+			name: "invalid feature relation",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Features[0].Relation = "deletes"
+			},
+			code: domain.ErrPlanFeatureRelationInvalid,
 		},
 		{
 			name:   "missing draft on adds feature",
@@ -132,9 +137,11 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 			code:   domain.ErrPlanStepIDInvalid,
 		},
 		{
-			name:   "duplicate step id",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Steps[1].ID = p.Steps[0].ID },
-			code:   domain.ErrPlanStepIDDuplicate,
+			name: "duplicate step id",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Steps[1].ID = p.Steps[0].ID
+			},
+			code: domain.ErrPlanStepIDDuplicate,
 		},
 		{
 			name:   "missing step title",
@@ -162,9 +169,11 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 			code:   domain.ErrPlanStepChecksEmpty,
 		},
 		{
-			name:   "invalid check id",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Steps[0].Checks[0].ID = "BAD ID" },
-			code:   domain.ErrPlanCheckIDInvalid,
+			name: "invalid check id",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Steps[0].Checks[0].ID = "BAD ID"
+			},
+			code: domain.ErrPlanCheckIDInvalid,
 		},
 		{
 			name: "duplicate check id",
@@ -174,19 +183,25 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 			code: domain.ErrPlanCheckIDDuplicate,
 		},
 		{
-			name:   "missing check text",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Steps[0].Checks[0].Text = "" },
-			code:   domain.ErrPlanCheckTextMissing,
+			name: "missing check text",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Steps[0].Checks[0].Text = ""
+			},
+			code: domain.ErrPlanCheckTextMissing,
 		},
 		{
-			name:   "invalid check kind",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Steps[0].Checks[0].Kind = "script" },
-			code:   domain.ErrPlanCheckKindInvalid,
+			name: "invalid check kind",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Steps[0].Checks[0].Kind = "script"
+			},
+			code: domain.ErrPlanCheckKindInvalid,
 		},
 		{
-			name:   "missing proof on command check",
-			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) { p.Steps[1].Checks[0].Proof = "" },
-			code:   domain.ErrPlanCheckProofMissing,
+			name: "missing proof on command check",
+			mutate: func(p *domain.StructuredPlan, _ *domain.StructuredPlanValidationOptions) {
+				p.Steps[1].Checks[0].Proof = ""
+			},
+			code: domain.ErrPlanCheckProofMissing,
 		},
 		{
 			name: "check requirement references unlisted feature",

@@ -12,6 +12,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// SpecIndexEntry defines the SpecIndexEntry type.
 type SpecIndexEntry struct {
 	ProjectID    domain.ProjectID
 	FeatureID    string
@@ -32,11 +33,13 @@ type SpecIndexEntry struct {
 	UpdatedAt    time.Time
 }
 
+// SpecIndexRequirement defines the SpecIndexRequirement type.
 type SpecIndexRequirement struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 }
 
+// SpecIDState defines the SpecIDState type.
 type SpecIDState struct {
 	ProjectID           domain.ProjectID
 	HighestFeatureNum   int
@@ -44,6 +47,7 @@ type SpecIDState struct {
 	UpdatedAt           time.Time
 }
 
+// ReplaceSpecIndex implements the ReplaceSpecIndex operation.
 func (s *Store) ReplaceSpecIndex(ctx context.Context, projectID domain.ProjectID, entries []SpecIndexEntry, highestFeature int, highestReqs map[string]int, now time.Time) error {
 	if now.IsZero() {
 		now = time.Now().UTC()
@@ -128,6 +132,7 @@ func (s *Store) ReplaceSpecIndex(ctx context.Context, projectID domain.ProjectID
 	})
 }
 
+// ListSpecIndex implements the ListSpecIndex operation.
 func (s *Store) ListSpecIndex(ctx context.Context, projectID domain.ProjectID) ([]SpecIndexEntry, error) {
 	rows, err := s.qr.ListSpecIndex(ctx, string(projectID))
 	if err != nil {
@@ -140,6 +145,7 @@ func (s *Store) ListSpecIndex(ctx context.Context, projectID domain.ProjectID) (
 	return out, nil
 }
 
+// GetSpecIndexByFeature implements the GetSpecIndexByFeature operation.
 func (s *Store) GetSpecIndexByFeature(ctx context.Context, projectID domain.ProjectID, featureID string) (SpecIndexEntry, bool, error) {
 	row, err := s.qr.GetSpecIndexByFeature(ctx, gen.GetSpecIndexByFeatureParams{
 		ProjectID: string(projectID),
@@ -154,6 +160,7 @@ func (s *Store) GetSpecIndexByFeature(ctx context.Context, projectID domain.Proj
 	return specIndexFromGen(row), true, nil
 }
 
+// GetSpecIDs implements the GetSpecIDs operation.
 func (s *Store) GetSpecIDs(ctx context.Context, projectID domain.ProjectID) (SpecIDState, error) {
 	row, err := s.qr.GetSpecIDs(ctx, string(projectID))
 	if errors.Is(err, sql.ErrNoRows) {

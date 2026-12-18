@@ -10,8 +10,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
+// FileCommit defines the FileCommit type.
 type FileCommit struct {
 	SHA       string    `json:"sha"`
 	ShortSHA  string    `json:"shortSha"`
@@ -29,11 +32,12 @@ func command(ctx context.Context, root string, args ...string) *exec.Cmd {
 		"-c", "core.fsmonitor=false",
 		"-C", root,
 	)
-	cmd := exec.CommandContext(ctx, "git", append(global, args...)...)
+	cmd := process.CommandContext(ctx, "git", append(global, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never")
 	return cmd
 }
 
+// Run handles Run.
 func Run(ctx context.Context, root string, args ...string) (string, error) {
 	cmd := command(ctx, root, args...)
 	var stdout, stderr bytes.Buffer
@@ -52,6 +56,7 @@ func Run(ctx context.Context, root string, args ...string) (string, error) {
 	return stdout.String(), nil
 }
 
+// CurrentBranch handles CurrentBranch.
 func CurrentBranch(ctx context.Context, root string) (string, error) {
 	out, err := Run(ctx, root, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
@@ -60,6 +65,7 @@ func CurrentBranch(ctx context.Context, root string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// HeadShortSHA handles HeadShortSHA.
 func HeadShortSHA(ctx context.Context, root string) (string, error) {
 	out, err := Run(ctx, root, "rev-parse", "--short", "HEAD")
 	if err != nil {
@@ -68,6 +74,7 @@ func HeadShortSHA(ctx context.Context, root string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// StatusPorcelainPaths handles StatusPorcelainPaths.
 func StatusPorcelainPaths(ctx context.Context, root, pathspec string) (map[string]string, error) {
 	args := []string{"status", "--porcelain", "-uall"}
 	if strings.TrimSpace(pathspec) != "" {
@@ -96,6 +103,7 @@ func StatusPorcelainPaths(ctx context.Context, root, pathspec string) (map[strin
 	return dirty, nil
 }
 
+// LogFile handles LogFile.
 func LogFile(ctx context.Context, root, relPath string, limit int) ([]FileCommit, error) {
 	if limit <= 0 {
 		limit = 50
@@ -129,10 +137,12 @@ func LogFile(ctx context.Context, root, relPath string, limit int) ([]FileCommit
 	return commits, nil
 }
 
+// ShowFile handles ShowFile.
 func ShowFile(ctx context.Context, root, ref, relPath string) (string, error) {
 	return Run(ctx, root, "show", fmt.Sprintf("%s:%s", ref, relPath))
 }
 
+// DiffFile handles DiffFile.
 func DiffFile(ctx context.Context, root, refA, refB, relPath string) (string, error) {
 	if strings.TrimSpace(refA) == "" {
 		refA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -143,6 +153,7 @@ func DiffFile(ctx context.Context, root, refA, refB, relPath string) (string, er
 	return Run(ctx, root, "diff", "--no-ext-diff", refA, refB, "--", relPath)
 }
 
+// CommitPaths handles CommitPaths.
 func CommitPaths(ctx context.Context, root, message string, relPaths []string) (string, error) {
 	if len(relPaths) == 0 {
 		return "", fmt.Errorf("at least one path is required to commit")

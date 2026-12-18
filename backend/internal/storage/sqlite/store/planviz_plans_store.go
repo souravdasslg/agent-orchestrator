@@ -13,10 +13,12 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
 )
 
+// DefaultMaxStructuredPlanRevisions caps stored revision history per structured plan.
 const DefaultMaxStructuredPlanRevisions = 200
 
 var structuredPlanNotifiers sync.Map
 
+// SetPlanvizPlanNotifier implements the SetPlanvizPlanNotifier operation.
 func (s *Store) SetPlanvizPlanNotifier(fn func(planID string)) {
 	if s == nil {
 		return
@@ -39,6 +41,7 @@ func (s *Store) notifyStructuredPlan(planID string) {
 	}
 }
 
+// SaveStructuredPlan implements the SaveStructuredPlan operation.
 func (s *Store) SaveStructuredPlan(
 	ctx context.Context,
 	plan domain.StructuredPlan,
@@ -128,6 +131,7 @@ func (s *Store) SaveStructuredPlan(
 	return saved, nil
 }
 
+// ProposeStructuredPlanChange implements the ProposeStructuredPlanChange operation.
 func (s *Store) ProposeStructuredPlanChange(
 	ctx context.Context,
 	planID string,
@@ -212,6 +216,7 @@ func (s *Store) ProposeStructuredPlanChange(
 	return rev, nil
 }
 
+// UpdateStructuredPlanMeta implements the UpdateStructuredPlanMeta operation.
 func (s *Store) UpdateStructuredPlanMeta(ctx context.Context, plan domain.StructuredPlan) error {
 	err := func() error {
 		s.writeMu.Lock()
@@ -230,6 +235,7 @@ func (s *Store) UpdateStructuredPlanMeta(ctx context.Context, plan domain.Struct
 	return nil
 }
 
+// UpdateStructuredPlanStep implements the UpdateStructuredPlanStep operation.
 func (s *Store) UpdateStructuredPlanStep(ctx context.Context, planID string, step domain.StructuredPlanStep, updatedAt time.Time) error {
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
@@ -277,6 +283,7 @@ func (s *Store) UpdateStructuredPlanStep(ctx context.Context, planID string, ste
 	return nil
 }
 
+// UpdateStructuredPlanCheck implements the UpdateStructuredPlanCheck operation.
 func (s *Store) UpdateStructuredPlanCheck(ctx context.Context, check domain.StructuredPlanCheck, updatedAt time.Time) error {
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
@@ -324,6 +331,7 @@ func (s *Store) UpdateStructuredPlanCheck(ctx context.Context, check domain.Stru
 	return nil
 }
 
+// GetStructuredPlanCheck implements the GetStructuredPlanCheck operation.
 func (s *Store) GetStructuredPlanCheck(ctx context.Context, checkID string) (domain.StructuredPlanCheck, bool, error) {
 	row, err := s.qr.GetStructuredPlanCheck(ctx, checkID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -335,6 +343,7 @@ func (s *Store) GetStructuredPlanCheck(ctx context.Context, checkID string) (dom
 	return structuredPlanCheckFromGen(row), true, nil
 }
 
+// GetStructuredPlan implements the GetStructuredPlan operation.
 func (s *Store) GetStructuredPlan(ctx context.Context, planID string) (domain.StructuredPlan, bool, error) {
 	row, err := s.qr.GetStructuredPlan(ctx, planID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -350,6 +359,7 @@ func (s *Store) GetStructuredPlan(ctx context.Context, planID string) (domain.St
 	return plan, true, nil
 }
 
+// GetStructuredPlanBySession implements the GetStructuredPlanBySession operation.
 func (s *Store) GetStructuredPlanBySession(ctx context.Context, sessionID domain.SessionID) (domain.StructuredPlan, bool, error) {
 	row, err := s.qr.GetStructuredPlanBySession(ctx, nullableString(string(sessionID)))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -365,6 +375,7 @@ func (s *Store) GetStructuredPlanBySession(ctx context.Context, sessionID domain
 	return plan, true, nil
 }
 
+// GetStructuredPlanByCrewJob implements the GetStructuredPlanByCrewJob operation.
 func (s *Store) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID string) (domain.StructuredPlan, bool, error) {
 	row, err := s.qr.GetStructuredPlanByCrewJob(ctx, nullableString(crewJobID))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -380,6 +391,7 @@ func (s *Store) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID string
 	return plan, true, nil
 }
 
+// ListStructuredPlans implements the ListStructuredPlans operation.
 func (s *Store) ListStructuredPlans(ctx context.Context, projectID domain.ProjectID) ([]domain.StructuredPlan, error) {
 	rows, err := s.qr.ListStructuredPlans(ctx, string(projectID))
 	if err != nil {
@@ -396,6 +408,7 @@ func (s *Store) ListStructuredPlans(ctx context.Context, projectID domain.Projec
 	return out, nil
 }
 
+// ListStructuredPlanRevisions implements the ListStructuredPlanRevisions operation.
 func (s *Store) ListStructuredPlanRevisions(ctx context.Context, planID string) ([]domain.StructuredPlanRevision, error) {
 	rows, err := s.qr.ListStructuredPlanRevisions(ctx, planID)
 	if err != nil {
@@ -414,6 +427,7 @@ func (s *Store) ListStructuredPlanRevisions(ctx context.Context, planID string) 
 	return out, nil
 }
 
+// GetStructuredPlanRevision implements the GetStructuredPlanRevision operation.
 func (s *Store) GetStructuredPlanRevision(ctx context.Context, planID string, revision int) (domain.StructuredPlanRevision, bool, error) {
 	row, err := s.qr.GetStructuredPlanRevision(ctx, gen.GetStructuredPlanRevisionParams{
 		PlanID:   planID,
@@ -434,6 +448,7 @@ func (s *Store) GetStructuredPlanRevision(ctx context.Context, planID string, re
 	}, true, nil
 }
 
+// DeleteStructuredPlan implements the DeleteStructuredPlan operation.
 func (s *Store) DeleteStructuredPlan(ctx context.Context, planID string) error {
 	err := func() error {
 		s.writeMu.Lock()

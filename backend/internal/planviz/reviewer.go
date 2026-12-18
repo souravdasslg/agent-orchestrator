@@ -15,6 +15,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// PlanReviewSubmitInput defines the PlanReviewSubmitInput type.
 type PlanReviewSubmitInput struct {
 	PlanID  string                 `json:"planId,omitempty"`
 	Verdict string                 `json:"verdict" enum:"matches,differs"`
@@ -22,17 +23,20 @@ type PlanReviewSubmitInput struct {
 	Notes   []store.PlanReviewNote `json:"notes,omitempty"`
 }
 
+// PlanReviewLaunchRequest defines the PlanReviewLaunchRequest type.
 type PlanReviewLaunchRequest struct {
-	ReviewID      string
-	Plan          domain.StructuredPlan
-	ApprovedPlan  domain.StructuredPlan
-	CheckoutPath  string
-	Harness       string
-	Prompt        string
+	ReviewID     string
+	Plan         domain.StructuredPlan
+	ApprovedPlan domain.StructuredPlan
+	CheckoutPath string
+	Harness      string
+	Prompt       string
 }
 
+// PlanReviewLauncher defines the PlanReviewLauncher type.
 type PlanReviewLauncher func(ctx context.Context, req PlanReviewLaunchRequest) (reviewerSessionID string, err error)
 
+// SetPlanReviewLauncher implements the SetPlanReviewLauncher operation.
 func (s *Service) SetPlanReviewLauncher(fn PlanReviewLauncher) {
 	s.reviewLauncher = fn
 }
@@ -57,7 +61,8 @@ func (s *Service) loadApprovedPlanSnapshot(ctx context.Context, plan domain.Stru
 	return plan
 }
 
-func (s *Service) BuildPlanReviewPrompt(approved domain.StructuredPlan, current domain.StructuredPlan, diffText string) string {
+// BuildPlanReviewPrompt implements the BuildPlanReviewPrompt operation.
+func (s *Service) BuildPlanReviewPrompt(approved, current domain.StructuredPlan, diffText string) string {
 	var b strings.Builder
 	b.WriteString("You are performing a read-only plan compliance review in Builder HQ.\n")
 	b.WriteString("Compare the actual code diff and recorded check evidence against the APPROVED plan below.\n")
@@ -103,6 +108,7 @@ func (s *Service) BuildPlanReviewPrompt(approved domain.StructuredPlan, current 
 	return b.String()
 }
 
+// TriggerPlanReview implements the TriggerPlanReview operation.
 func (s *Service) TriggerPlanReview(ctx context.Context, planID string) (store.PlanReviewRecord, error) {
 	if s.store == nil {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -187,6 +193,7 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID string) (store.P
 	return rec, nil
 }
 
+// SubmitPlanReview implements the SubmitPlanReview operation.
 func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input PlanReviewSubmitInput) (store.PlanReviewRecord, error) {
 	if s.store == nil {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -291,6 +298,7 @@ func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input Pla
 	return rec, nil
 }
 
+// SubmitPlanReviewFromSession implements the SubmitPlanReviewFromSession operation.
 func (s *Service) SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input PlanReviewSubmitInput) (store.PlanReviewRecord, error) {
 	planID := strings.TrimSpace(input.PlanID)
 	if planID == "" {

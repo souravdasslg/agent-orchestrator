@@ -19,6 +19,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 )
 
+// SpecsService defines the SpecsService type.
 type SpecsService interface {
 	GetTree(ctx context.Context, projectID string) (specs.SpecTree, error)
 	GetFile(ctx context.Context, projectID, relPath string) (specs.SpecFileDetail, error)
@@ -38,65 +39,77 @@ type SpecsService interface {
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
 }
 
+// SpecProposalPathParam defines the SpecProposalPathParam type.
 type SpecProposalPathParam struct {
 	ID         string `path:"id"`
 	ProposalID string `path:"proposalId"`
 }
 
+// SpecProposalsQuery defines the SpecProposalsQuery type.
 type SpecProposalsQuery struct {
 	State string `query:"state" description:"Optional proposal state filter (pending, accepted, rejected, superseded)"`
 }
 
+// SpecProposalResponse defines the SpecProposalResponse type.
 type SpecProposalResponse struct {
 	Proposal specs.SpecProposalView `json:"proposal"`
 }
 
+// ListSpecProposalsResponse defines the ListSpecProposalsResponse type.
 type ListSpecProposalsResponse struct {
 	Proposals []specs.SpecProposalView `json:"proposals"`
 }
 
+// SpecPathQuery defines the SpecPathQuery type.
 type SpecPathQuery struct {
 	Path string `query:"path" description:"Repository-relative spec path (specs/features/<area>/<slug>.md)"`
 }
 
+// SpecVersionQuery defines the SpecVersionQuery type.
 type SpecVersionQuery struct {
 	Path string `query:"path" description:"Repository-relative spec path"`
 	SHA  string `query:"sha" description:"Git commit SHA"`
 }
 
+// SpecDiffQuery defines the SpecDiffQuery type.
 type SpecDiffQuery struct {
 	Path string `query:"path" description:"Repository-relative spec path"`
 	From string `query:"from" description:"Base commit SHA (empty diffs against empty tree)"`
 	To   string `query:"to" description:"Target commit SHA (defaults to HEAD)"`
 }
 
+// SpecHistoryResponse defines the SpecHistoryResponse type.
 type SpecHistoryResponse struct {
 	Path     string                   `json:"path"`
 	Versions []specs.SpecVersionEntry `json:"versions"`
 }
 
+// SpecsController defines the SpecsController type.
 type SpecsController struct {
 	Svc SpecsService
 }
 
+// Register wires project spec routes onto the API router.
 func (c *SpecsController) Register(r chi.Router) {
-	r.Get("/projects/{id}/specs", c.tree)
-	r.Get("/projects/{id}/specs/file", c.file)
-	r.Get("/projects/{id}/specs/history", c.history)
-	r.Get("/projects/{id}/specs/version", c.version)
-	r.Get("/projects/{id}/specs/diff", c.diff)
-	r.Put("/projects/{id}/specs/file", c.updateFile)
-	r.Post("/projects/{id}/specs", c.create)
+	const base = "/projects/{id}/specs"
 	r.Post("/sessions/{sessionId}/specs/propose", c.propose)
-	r.Get("/projects/{id}/specs/proposals", c.listProposals)
-	r.Post("/projects/{id}/specs/proposals/{proposalId}/accept", c.acceptProposal)
-	r.Post("/projects/{id}/specs/proposals/{proposalId}/reject", c.rejectProposal)
-	r.Post("/projects/{id}/specs/proposals/{proposalId}/reply", c.replyProposal)
-	r.Post("/projects/{id}/specs/recheck/dismiss", c.dismissRecheck)
-	r.Get("/projects/{id}/specs/export", c.exportSpecs)
-	r.Post("/projects/{id}/specs/move-crew-features", c.moveCrewFeatures)
+	r.Get(base, c.tree)
+	r.Post(base, c.create)
+	r.Get(base+"/file", c.file)
+	r.Put(base+"/file", c.updateFile)
+	r.Get(base+"/history", c.history)
+	r.Get(base+"/version", c.version)
+	r.Get(base+"/diff", c.diff)
+	r.Get(base+"/export", c.exportSpecs)
+	r.Post(base+"/recheck/dismiss", c.dismissRecheck)
+	r.Post(base+"/move-crew-features", c.moveCrewFeatures)
+	r.Get(base+"/proposals", c.listProposals)
+	r.Post(base+"/proposals/{proposalId}/accept", c.acceptProposal)
+	r.Post(base+"/proposals/{proposalId}/reject", c.rejectProposal)
+	r.Post(base+"/proposals/{proposalId}/reply", c.replyProposal)
 }
 
+// RegisterStream implements the RegisterStream operation.
 func (c *SpecsController) RegisterStream(r chi.Router) {
 	r.Get("/projects/{id}/specs/events", c.events)
 }

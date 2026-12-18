@@ -11,33 +11,37 @@ import (
 )
 
 func init() {
-	schemaNames["ControllersSpecHistoryResponse"] = "SpecHistoryResponse"
-	schemaNames["SpecsSpecTree"] = "SpecTree"
-	schemaNames["SpecsSpecTreeEntry"] = "SpecTreeEntry"
-	schemaNames["SpecsPendingPlanSpecVersion"] = "PendingPlanSpecVersion"
-	schemaNames["SpecsSpecFileDetail"] = "SpecFileDetail"
-	schemaNames["SpecsSpecDoc"] = "SpecDoc"
-	schemaNames["SpecsRequirement"] = "SpecRequirement"
-	schemaNames["SpecsSection"] = "SpecSection"
-	schemaNames["SpecsParseError"] = "SpecParseError"
-	schemaNames["SpecsStatus"] = "SpecStatus"
-	schemaNames["SpecsErrorCode"] = "SpecErrorCode"
-	schemaNames["SpecsSpecVersionEntry"] = "SpecVersionEntry"
-	schemaNames["SpecsSpecVersionContent"] = "SpecVersionContent"
-	schemaNames["SpecsSpecDiffResult"] = "SpecDiffResult"
-	schemaNames["SpecsCreateSpecInput"] = "CreateSpecRequest"
-	schemaNames["SpecsUpdateSpecInput"] = "UpdateSpecRequest"
-	schemaNames["SpecsSpecWriteResult"] = "SpecWriteResult"
-	schemaNames["SpecsProposeSpecInput"] = "ProposeSpecRequest"
-	schemaNames["SpecsProposalDecisionInput"] = "SpecProposalDecisionRequest"
-	schemaNames["SpecsSpecProposalView"] = "SpecProposal"
-	schemaNames["ControllersSpecProposalResponse"] = "SpecProposalResponse"
-	schemaNames["ControllersListSpecProposalsResponse"] = "ListSpecProposalsResponse"
-	schemaNames["SpecsLinkedPlanSummary"] = "SpecLinkedPlanSummary"
-	schemaNames["SpecsDismissRecheckInput"] = "DismissSpecRecheckRequest"
-	schemaNames["SpecsSpecExportResult"] = "SpecExportResponse"
-	schemaNames["SpecsMoveCrewFeaturesResult"] = "MoveCrewFeaturesResponse"
-	schemaNames["StoreSpecRequirementState"] = "SpecRequirementState"
+	for k, v := range map[string]string{
+		"ControllersSpecHistoryResponse":       "SpecHistoryResponse",
+		"SpecsSpecTree":                        "SpecTree",
+		"SpecsSpecTreeEntry":                   "SpecTreeEntry",
+		"SpecsPendingPlanSpecVersion":          "PendingPlanSpecVersion",
+		"SpecsSpecFileDetail":                  "SpecFileDetail",
+		"SpecsSpecDoc":                         "SpecDoc",
+		"SpecsRequirement":                     "SpecRequirement",
+		"SpecsSection":                         "SpecSection",
+		"SpecsParseError":                      "SpecParseError",
+		"SpecsStatus":                          "SpecStatus",
+		"SpecsErrorCode":                       "SpecErrorCode",
+		"SpecsSpecVersionEntry":                "SpecVersionEntry",
+		"SpecsSpecVersionContent":              "SpecVersionContent",
+		"SpecsSpecDiffResult":                  "SpecDiffResult",
+		"SpecsCreateSpecInput":                 "CreateSpecRequest",
+		"SpecsUpdateSpecInput":                 "UpdateSpecRequest",
+		"SpecsSpecWriteResult":                 "SpecWriteResult",
+		"SpecsProposeSpecInput":                "ProposeSpecRequest",
+		"SpecsProposalDecisionInput":           "SpecProposalDecisionRequest",
+		"SpecsSpecProposalView":                "SpecProposal",
+		"ControllersSpecProposalResponse":      "SpecProposalResponse",
+		"ControllersListSpecProposalsResponse": "ListSpecProposalsResponse",
+		"SpecsLinkedPlanSummary":               "SpecLinkedPlanSummary",
+		"SpecsDismissRecheckInput":             "DismissSpecRecheckRequest",
+		"SpecsSpecExportResult":                "SpecExportResponse",
+		"SpecsMoveCrewFeaturesResult":          "MoveCrewFeaturesResponse",
+		"StoreSpecRequirementState":            "SpecRequirementState",
+	} {
+		schemaNames[k] = v
+	}
 }
 
 func specsOperations() []operation {

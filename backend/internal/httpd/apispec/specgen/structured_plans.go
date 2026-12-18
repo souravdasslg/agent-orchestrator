@@ -10,34 +10,43 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 )
 
+func registerStructuredPlanSchemas() {
+	pairs := [][2]string{
+		{"ControllersStructuredPlanResponse", "StructuredPlanResponse"},
+		{"ControllersStructuredPlanCheckResponse", "StructuredPlanCheckResponse"},
+		{"PlanvizProposeStructuredPlanInput", "ProposeStructuredPlanRequest"},
+		{"PlanvizProposeStructuredPlanFeatureInput", "ProposeStructuredPlanFeatureRequest"},
+		{"PlanvizProposeStructuredPlanStepInput", "ProposeStructuredPlanStepRequest"},
+		{"PlanvizProposeStructuredPlanCheckInput", "ProposeStructuredPlanCheckRequest"},
+		{"PlanvizStructuredStepActionInput", "StructuredStepActionRequest"},
+		{"PlanvizStructuredCheckRunInput", "StructuredCheckRunRequest"},
+		{"PlanvizStructuredCheckClaimInput", "StructuredCheckClaimRequest"},
+		{"PlanvizStructuredCheckDecisionInput", "StructuredCheckDecisionRequest"},
+		{"PlanvizStructuredStepSendBackInput", "StructuredStepSendBackRequest"},
+		{"DomainStructuredPlan", "StructuredPlan"},
+		{"DomainStructuredPlanFeature", "StructuredPlanFeature"},
+		{"DomainStructuredPlanStep", "StructuredPlanStep"},
+		{"DomainStructuredPlanCheck", "StructuredPlanCheck"},
+		{"DomainStructuredPlanCheckEvidence", "StructuredPlanCheckEvidence"},
+		{"DomainStructuredPlanState", "StructuredPlanState"},
+		{"DomainStructuredPlanFeatureRelation", "StructuredPlanFeatureRelation"},
+		{"DomainStructuredPlanStepState", "StructuredPlanStepState"},
+		{"DomainStructuredPlanCheckKind", "StructuredPlanCheckKind"},
+		{"DomainStructuredPlanCheckState", "StructuredPlanCheckState"},
+		{"PlanvizStepEvidenceResponse", "StepEvidenceResponse"},
+		{"PlanvizStepEvidenceItem", "StepEvidenceItem"},
+		{"PlanvizPlanReviewSubmitInput", "PlanReviewSubmitRequest"},
+		{"ControllersPlanReviewResponse", "PlanReviewResponse"},
+		{"StorePlanReviewRecord", "PlanReviewRecord"},
+		{"StorePlanReviewNote", "PlanReviewNote"},
+	}
+	for _, p := range pairs {
+		schemaNames[p[0]] = p[1]
+	}
+}
+
 func init() {
-	schemaNames["ControllersStructuredPlanResponse"] = "StructuredPlanResponse"
-	schemaNames["ControllersStructuredPlanCheckResponse"] = "StructuredPlanCheckResponse"
-	schemaNames["PlanvizProposeStructuredPlanInput"] = "ProposeStructuredPlanRequest"
-	schemaNames["PlanvizProposeStructuredPlanFeatureInput"] = "ProposeStructuredPlanFeatureRequest"
-	schemaNames["PlanvizProposeStructuredPlanStepInput"] = "ProposeStructuredPlanStepRequest"
-	schemaNames["PlanvizProposeStructuredPlanCheckInput"] = "ProposeStructuredPlanCheckRequest"
-	schemaNames["PlanvizStructuredStepActionInput"] = "StructuredStepActionRequest"
-	schemaNames["PlanvizStructuredCheckRunInput"] = "StructuredCheckRunRequest"
-	schemaNames["PlanvizStructuredCheckClaimInput"] = "StructuredCheckClaimRequest"
-	schemaNames["PlanvizStructuredCheckDecisionInput"] = "StructuredCheckDecisionRequest"
-	schemaNames["PlanvizStructuredStepSendBackInput"] = "StructuredStepSendBackRequest"
-	schemaNames["DomainStructuredPlan"] = "StructuredPlan"
-	schemaNames["DomainStructuredPlanFeature"] = "StructuredPlanFeature"
-	schemaNames["DomainStructuredPlanStep"] = "StructuredPlanStep"
-	schemaNames["DomainStructuredPlanCheck"] = "StructuredPlanCheck"
-	schemaNames["DomainStructuredPlanCheckEvidence"] = "StructuredPlanCheckEvidence"
-	schemaNames["DomainStructuredPlanState"] = "StructuredPlanState"
-	schemaNames["DomainStructuredPlanFeatureRelation"] = "StructuredPlanFeatureRelation"
-	schemaNames["DomainStructuredPlanStepState"] = "StructuredPlanStepState"
-	schemaNames["DomainStructuredPlanCheckKind"] = "StructuredPlanCheckKind"
-	schemaNames["DomainStructuredPlanCheckState"] = "StructuredPlanCheckState"
-	schemaNames["PlanvizStepEvidenceResponse"] = "StepEvidenceResponse"
-	schemaNames["PlanvizStepEvidenceItem"] = "StepEvidenceItem"
-	schemaNames["PlanvizPlanReviewSubmitInput"] = "PlanReviewSubmitRequest"
-	schemaNames["ControllersPlanReviewResponse"] = "PlanReviewResponse"
-	schemaNames["StorePlanReviewRecord"] = "PlanReviewRecord"
-	schemaNames["StorePlanReviewNote"] = "PlanReviewNote"
+	registerStructuredPlanSchemas()
 }
 
 func structuredPlansOperations() []operation {

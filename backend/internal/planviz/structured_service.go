@@ -15,6 +15,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// ProposeStructuredPlanFeatureInput defines the ProposeStructuredPlanFeatureInput type.
 type ProposeStructuredPlanFeatureInput struct {
 	FeatureID string `json:"featureId"`
 	Relation  string `json:"relation"`
@@ -24,6 +25,7 @@ type ProposeStructuredPlanFeatureInput struct {
 	Path      string `json:"path,omitempty"`
 }
 
+// ProposeStructuredPlanCheckInput defines the ProposeStructuredPlanCheckInput type.
 type ProposeStructuredPlanCheckInput struct {
 	ID          string `json:"id"`
 	StepID      string `json:"stepId,omitempty"`
@@ -34,6 +36,7 @@ type ProposeStructuredPlanCheckInput struct {
 	Proof       string `json:"proof,omitempty"`
 }
 
+// ProposeStructuredPlanStepInput defines the ProposeStructuredPlanStepInput type.
 type ProposeStructuredPlanStepInput struct {
 	ID           string                            `json:"id"`
 	Title        string                            `json:"title"`
@@ -43,6 +46,7 @@ type ProposeStructuredPlanStepInput struct {
 	Checks       []ProposeStructuredPlanCheckInput `json:"checks,omitempty"`
 }
 
+// ProposeStructuredPlanInput defines the ProposeStructuredPlanInput type.
 type ProposeStructuredPlanInput struct {
 	JobID            string                              `json:"jobId,omitempty"`
 	Title            string                              `json:"title"`
@@ -54,11 +58,13 @@ type ProposeStructuredPlanInput struct {
 	Checks           []ProposeStructuredPlanCheckInput   `json:"checks,omitempty"`
 }
 
+// StructuredStepActionInput defines the StructuredStepActionInput type.
 type StructuredStepActionInput struct {
 	Action string `json:"action"`
 	Note   string `json:"note,omitempty"`
 }
 
+// StructuredCheckRunInput defines the StructuredCheckRunInput type.
 type StructuredCheckRunInput struct {
 	ExitCode   int        `json:"exitCode"`
 	StartedAt  *time.Time `json:"startedAt,omitempty"`
@@ -67,19 +73,23 @@ type StructuredCheckRunInput struct {
 	Value      string     `json:"value,omitempty"`
 }
 
+// StructuredCheckClaimInput defines the StructuredCheckClaimInput type.
 type StructuredCheckClaimInput struct {
 	Value string `json:"value,omitempty"`
 }
 
+// StructuredCheckDecisionInput defines the StructuredCheckDecisionInput type.
 type StructuredCheckDecisionInput struct {
 	Decision  string `json:"decision"`
 	DecidedBy string `json:"decidedBy,omitempty"`
 }
 
+// StructuredStepSendBackInput defines the StructuredStepSendBackInput type.
 type StructuredStepSendBackInput struct {
 	Note string `json:"note,omitempty"`
 }
 
+// VerifyApprovalSecret implements the VerifyApprovalSecret operation.
 func (s *Service) VerifyApprovalSecret(candidate string) bool {
 	if s == nil || s.approvalSecret == "" || candidate == "" {
 		return false
@@ -87,6 +97,7 @@ func (s *Service) VerifyApprovalSecret(candidate string) bool {
 	return subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(candidate)) == 1
 }
 
+// ProposeStructuredPlan implements the ProposeStructuredPlan operation.
 func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.SessionID, input ProposeStructuredPlanInput) (domain.StructuredPlan, error) {
 	if s.store == nil {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -296,6 +307,7 @@ func callerCanOperateStep(plan domain.StructuredPlan, sessionID domain.SessionID
 	return false
 }
 
+// UpdateStructuredStep implements the UpdateStructuredStep operation.
 func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.SessionID, stepID string, input StructuredStepActionInput) (domain.StructuredPlan, error) {
 	if s.store == nil {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -362,6 +374,7 @@ func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.Ses
 	return plan, nil
 }
 
+// GetStructuredPlanCheckForSession implements the GetStructuredPlanCheckForSession operation.
 func (s *Service) GetStructuredPlanCheckForSession(ctx context.Context, sessionID domain.SessionID, checkID string) (domain.StructuredPlanCheck, error) {
 	if s.store == nil {
 		return domain.StructuredPlanCheck{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -392,6 +405,7 @@ func (s *Service) GetStructuredPlanCheckForSession(ctx context.Context, sessionI
 	return domain.StructuredPlanCheck{}, apierr.NotFound("PLAN_STEP_NOT_FOUND", "Step not found for check")
 }
 
+// RecordStructuredCheckRun implements the RecordStructuredCheckRun operation.
 func (s *Service) RecordStructuredCheckRun(ctx context.Context, sessionID domain.SessionID, checkID string, input StructuredCheckRunInput) (domain.StructuredPlanCheck, error) {
 	ck, err := s.GetStructuredPlanCheckForSession(ctx, sessionID, checkID)
 	if err != nil {
@@ -462,6 +476,7 @@ func (s *Service) RecordStructuredCheckRun(ctx context.Context, sessionID domain
 	return updatedCheck, nil
 }
 
+// ClaimStructuredCheck implements the ClaimStructuredCheck operation.
 func (s *Service) ClaimStructuredCheck(ctx context.Context, sessionID domain.SessionID, checkID string, input StructuredCheckClaimInput) (domain.StructuredPlanCheck, error) {
 	ck, err := s.GetStructuredPlanCheckForSession(ctx, sessionID, checkID)
 	if err != nil {
@@ -499,6 +514,7 @@ func (s *Service) ClaimStructuredCheck(ctx context.Context, sessionID domain.Ses
 	return ck, nil
 }
 
+// ApproveStructuredPlan implements the ApproveStructuredPlan operation.
 func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret string) (domain.StructuredPlan, error) {
 	if s.store == nil {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -529,25 +545,27 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 			prevSteps[st.ID] = st
 		}
 		for i := range proposed.Steps {
-			if old, exists := prevSteps[proposed.Steps[i].ID]; exists {
-				proposed.Steps[i].State = old.State
-				proposed.Steps[i].StartedAt = old.StartedAt
-				proposed.Steps[i].RanAt = old.RanAt
-				proposed.Steps[i].CheckedAt = old.CheckedAt
-				proposed.Steps[i].TimeFromFirstActivity = old.TimeFromFirstActivity
-				proposed.Steps[i].Tries = old.Tries
-				proposed.Steps[i].Note = old.Note
-				oldChecks := make(map[string]domain.StructuredPlanCheck, len(old.Checks))
-				for _, ck := range old.Checks {
-					oldChecks[ck.ID] = ck
-				}
-				for c := range proposed.Steps[i].Checks {
-					if ock, ok := oldChecks[proposed.Steps[i].Checks[c].ID]; ok && ock.Proof == proposed.Steps[i].Checks[c].Proof {
-						proposed.Steps[i].Checks[c].State = ock.State
-						proposed.Steps[i].Checks[c].Evidence = ock.Evidence
-						proposed.Steps[i].Checks[c].DecidedBy = ock.DecidedBy
-						proposed.Steps[i].Checks[c].DecidedAt = ock.DecidedAt
-					}
+			old, exists := prevSteps[proposed.Steps[i].ID]
+			if !exists {
+				continue
+			}
+			proposed.Steps[i].State = old.State
+			proposed.Steps[i].StartedAt = old.StartedAt
+			proposed.Steps[i].RanAt = old.RanAt
+			proposed.Steps[i].CheckedAt = old.CheckedAt
+			proposed.Steps[i].TimeFromFirstActivity = old.TimeFromFirstActivity
+			proposed.Steps[i].Tries = old.Tries
+			proposed.Steps[i].Note = old.Note
+			oldChecks := make(map[string]domain.StructuredPlanCheck, len(old.Checks))
+			for _, ck := range old.Checks {
+				oldChecks[ck.ID] = ck
+			}
+			for c := range proposed.Steps[i].Checks {
+				if ock, ok := oldChecks[proposed.Steps[i].Checks[c].ID]; ok && ock.Proof == proposed.Steps[i].Checks[c].Proof {
+					proposed.Steps[i].Checks[c].State = ock.State
+					proposed.Steps[i].Checks[c].Evidence = ock.Evidence
+					proposed.Steps[i].Checks[c].DecidedBy = ock.DecidedBy
+					proposed.Steps[i].Checks[c].DecidedAt = ock.DecidedAt
 				}
 			}
 		}
@@ -579,6 +597,7 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	return s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
 }
 
+// DecideStructuredCheck implements the DecideStructuredCheck operation.
 func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID string, input StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error) {
 	if s.store == nil {
 		return domain.StructuredPlanCheck{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -637,6 +656,7 @@ func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID str
 	return updated, nil
 }
 
+// SendBackStructuredStep implements the SendBackStructuredStep operation.
 func (s *Service) SendBackStructuredStep(ctx context.Context, planID, stepID string, input StructuredStepSendBackInput, secret string) (domain.StructuredPlan, error) {
 	if s.store == nil {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
@@ -897,7 +917,7 @@ func (s *Service) buildStructuredPlanSummary(sp domain.StructuredPlan, projectNa
 	}
 }
 
-func (s *Service) buildStructuredPlanDetail(ctx context.Context, sp domain.StructuredPlan, projectName string) (PlanDetail, error) {
+func (s *Service) buildStructuredPlanDetail(ctx context.Context, sp domain.StructuredPlan, projectName string) PlanDetail {
 	summary := s.buildStructuredPlanSummary(sp, projectName)
 
 	var membersByID map[string]MemberFace
@@ -986,7 +1006,7 @@ func (s *Service) buildStructuredPlanDetail(ctx context.Context, sp domain.Struc
 		detail.LatestReview = &revCopy
 	}
 
-	return detail, nil
+	return detail
 }
 
 // StructuredPlanNotFoundError reports whether err is a structured plan not-found error.

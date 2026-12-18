@@ -117,18 +117,18 @@ type rateBucket struct {
 
 // Service reads, saves, starts, and runs a project's crew, jobs, room, and PM records.
 type Service struct {
-	store          Store
-	sessions       Sessions
-	relay          Relay
-	namer          TaskNamer
-	bgCtx          context.Context
-	prRunner           PRRunner
-	prClaimer          PRClaimer
+	store                Store
+	sessions             Sessions
+	relay                Relay
+	namer                TaskNamer
+	bgCtx                context.Context
+	prRunner             PRRunner
+	prClaimer            PRClaimer
 	approvalSecret       string
 	structuredApprover   func(ctx context.Context, jobID, secret string) error
 	featuresMovedToSpecs func(ctx context.Context, projectID domain.ProjectID) bool
 	now                  func() time.Time
-	newID          func(prefix string) string
+	newID                func(prefix string) string
 
 	namingWG    sync.WaitGroup
 	mu          sync.Mutex

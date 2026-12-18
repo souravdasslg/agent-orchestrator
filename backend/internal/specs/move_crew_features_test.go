@@ -5,11 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {

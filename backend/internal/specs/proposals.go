@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
+// ProposeSpecInput defines the ProposeSpecInput type.
 type ProposeSpecInput struct {
 	FeatureID string `json:"featureId"`
 	Area      string `json:"area,omitempty"`
@@ -27,11 +29,13 @@ type ProposeSpecInput struct {
 	PlanID    string `json:"planId,omitempty"`
 }
 
+// ProposalDecisionInput defines the ProposalDecisionInput type.
 type ProposalDecisionInput struct {
 	Note    string `json:"note,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
+// SpecProposalView defines the SpecProposalView type.
 type SpecProposalView struct {
 	store.SpecProposal
 	Stale       bool   `json:"stale"`
@@ -40,8 +44,10 @@ type SpecProposalView struct {
 	Patch       string `json:"patch,omitempty"`
 }
 
+// ProposerNotifier defines the ProposerNotifier type.
 type ProposerNotifier func(ctx context.Context, projectID domain.ProjectID, proposedBy, planID, message string)
 
+// SetProposerNotifier implements the SetProposerNotifier operation.
 func (s *Service) SetProposerNotifier(fn ProposerNotifier) {
 	s.mu.Lock()
 	s.notifyProposer = fn
@@ -54,6 +60,7 @@ func randomProposalID() string {
 	return "sprop-" + hex.EncodeToString(raw[:])
 }
 
+// ProposeSpec implements the ProposeSpec operation.
 func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, input ProposeSpecInput) (SpecProposalView, error) {
 	if s.store == nil {
 		return SpecProposalView{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Spec store is unavailable", nil)
@@ -78,19 +85,19 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 	}
 	doc, parseErr := Parse(rawContent)
 	if parseErr != nil {
-		if pe, ok := parseErr.(*ParseError); ok {
+		var pe *ParseError
+		if errors.As(parseErr, &pe) {
 			return SpecProposalView{}, apierr.Invalid(string(pe.Code), pe.Message, nil)
 		}
 		return SpecProposalView{}, apierr.Invalid("SPEC_INVALID", parseErr.Error(), nil)
 	}
 
 	fid := strings.TrimSpace(input.FeatureID)
-	kind := "edit"
+	var kind string
 	relPath := strings.TrimSpace(input.Path)
 	baseHash := ""
 
 	if fid == "" || strings.EqualFold(fid, "new") {
-		kind = "new"
 		fid = doc.ID
 	} else if fid != doc.ID {
 		return SpecProposalView{}, apierr.Invalid("SPEC_ID_MISMATCH", fmt.Sprintf("proposal featureId %q does not match frontmatter id %q", fid, doc.ID), nil)
@@ -147,10 +154,11 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 	if err := s.store.InsertSpecProposal(ctx, prop); err != nil {
 		return SpecProposalView{}, err
 	}
-	s.publish(string(sess.ProjectID), "changed")
+	s.publish(string(sess.ProjectID))
 	return s.hydrateProposalView(ctx, root, prop), nil
 }
 
+// SyncPlanProposals implements the SyncPlanProposals operation.
 func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredPlan) error {
 	if s.store == nil {
 		return nil
@@ -221,10 +229,11 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 			return err
 		}
 	}
-	s.publish(string(plan.ProjectID), "changed")
+	s.publish(string(plan.ProjectID))
 	return nil
 }
 
+// ListProposals implements the ListProposals operation.
 func (s *Service) ListProposals(ctx context.Context, projectID, stateFilter string) ([]SpecProposalView, error) {
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
@@ -241,6 +250,7 @@ func (s *Service) ListProposals(ctx context.Context, projectID, stateFilter stri
 	return out, nil
 }
 
+// AcceptPlanProposals implements the AcceptPlanProposals operation.
 func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.StructuredPlan) (string, error) {
 	if s.store == nil {
 		return "", nil
@@ -300,10 +310,11 @@ func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.Structure
 		}
 	}
 	_, _ = s.ReindexProject(ctx, string(plan.ProjectID))
-	s.publish(string(plan.ProjectID), "changed")
+	s.publish(string(plan.ProjectID))
 	return sha, nil
 }
 
+// AcceptProposal implements the AcceptProposal operation.
 func (s *Service) AcceptProposal(ctx context.Context, projectID, proposalID, secret string) (SpecProposalView, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can accept a spec proposal", nil)
@@ -348,13 +359,14 @@ func (s *Service) AcceptProposal(ctx context.Context, projectID, proposalID, sec
 		return SpecProposalView{}, err
 	}
 	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 
 	updated, _, _ := s.store.GetSpecProposal(ctx, prop.ID)
 	root, _ := s.resolveProjectRoot(ctx, projectID)
 	return s.hydrateProposalView(ctx, root, updated), nil
 }
 
+// RejectProposal implements the RejectProposal operation.
 func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, note, secret string) (SpecProposalView, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can reject a spec proposal", nil)
@@ -378,13 +390,14 @@ func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, not
 		msg += " " + strings.TrimSpace(note)
 	}
 	s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, msg)
-	s.publish(projectID, "changed")
+	s.publish(projectID)
 
 	updated, _, _ := s.store.GetSpecProposal(ctx, prop.ID)
 	root, _ := s.resolveProjectRoot(ctx, projectID)
 	return s.hydrateProposalView(ctx, root, updated), nil
 }
 
+// ReplyProposal implements the ReplyProposal operation.
 func (s *Service) ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (SpecProposalView, error) {
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can reply to a spec proposal", nil)
