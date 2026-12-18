@@ -416,6 +416,7 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 				byID[row.ID] = idx
 			}
 			for _, sp := range structuredPlans {
+				sp = s.reconcilePlanModeApproval(ctx, sp)
 				if sp.State == domain.StructuredPlanCancelled {
 					continue
 				}
@@ -454,6 +455,7 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		if sp, found, err := s.store.GetStructuredPlan(ctx, planID); err != nil {
 			return PlanDetail{}, false, err
 		} else if found {
+			sp = s.reconcilePlanModeApproval(ctx, sp)
 			detail, err := s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID))
 			if err != nil {
 				return PlanDetail{}, false, err

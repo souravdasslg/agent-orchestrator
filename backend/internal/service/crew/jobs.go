@@ -377,6 +377,22 @@ func (s *Service) requireCaptainOrUser(ctx context.Context, jobID string, caller
 
 // SubmitPlan stores the Captain's plan, creates its tasks and planned seats,
 // posts the self-contained numbered plan message, and moves the job to awaiting_approval.
+type structuredCrewPlanReader interface {
+	GetStructuredPlanByCrewJob(ctx context.Context, crewJobID string) (domain.StructuredPlan, bool, error)
+}
+
+func (s *Service) lookupStructuredPlan(ctx context.Context, jobID string) (domain.StructuredPlan, bool) {
+	reader, ok := s.store.(structuredCrewPlanReader)
+	if !ok {
+		return domain.StructuredPlan{}, false
+	}
+	sp, found, err := reader.GetStructuredPlanByCrewJob(ctx, jobID)
+	if err != nil || !found {
+		return domain.StructuredPlan{}, false
+	}
+	return sp, true
+}
+
 func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input PlanInput) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
@@ -393,10 +409,21 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewJob{}, err
 	}
 
+	structuredPlan, hasStructured := s.lookupStructuredPlan(ctx, job.ID)
 	plan := domain.CrewPlan{
 		Summary: strings.TrimSpace(input.Summary),
 		Steps:   cleanStrings(input.Steps),
 		PMBrief: strings.TrimSpace(input.PMBrief),
+	}
+	if hasStructured {
+		if plan.Summary == "" {
+			plan.Summary = structuredPlan.Title
+		}
+		if len(plan.Steps) == 0 {
+			for _, st := range structuredPlan.Steps {
+				plan.Steps = append(plan.Steps, st.Title)
+			}
+		}
 	}
 	var invalid *domain.CrewError
 	if errors.As(domain.ValidateCrewPlan(plan), &invalid) {
@@ -432,12 +459,37 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	for _, ref := range input.Seats {
 		addSeat(ref, false)
 	}
+	if hasStructured {
+		for _, st := range structuredPlan.Steps {
+			if st.Owner != "" {
+				addSeat(st.Owner, false)
+			}
+		}
+	}
 	for _, ref := range input.Standby {
 		addSeat(ref, true)
 	}
 
 	var tasks []domain.CrewTask
-	if len(input.Tasks) > 0 {
+	if hasStructured && len(input.Tasks) == 0 {
+		for i, st := range structuredPlan.Steps {
+			assignee := ""
+			if st.Owner != "" {
+				if m, ok := domain.FindCrewMember(crew, st.Owner); ok {
+					assignee = m.ID
+				}
+			}
+			tasks = append(tasks, domain.CrewTask{
+				ID:         st.ID,
+				JobID:      job.ID,
+				Position:   i,
+				Title:      strings.TrimSpace(st.Title),
+				AssigneeID: assignee,
+				State:      domain.CrewTaskPending,
+				UpdatedAt:  now,
+			})
+		}
+	} else if len(input.Tasks) > 0 {
 		for i, t := range input.Tasks {
 			assignee := ""
 			if t.AssigneeID != "" {
@@ -479,6 +531,9 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 
 	// Post the complete numbered plan message into the room (room draws messages only).
 	planText := domain.FormatCrewPlanMessage(plan)
+	if hasStructured {
+		planText = domain.FormatStructuredCrewPlanMessage(structuredPlan)
+	}
 	if len(input.Splits) > 0 {
 		var splitLines []string
 		for _, sp := range input.Splits {
@@ -523,6 +578,13 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	if err := s.store.ApproveCrewJob(ctx, job.ID, now); err != nil {
 		return domain.CrewJob{}, err
 	}
+	if s.structuredApprover != nil {
+		if _, hasStructured := s.lookupStructuredPlan(ctx, job.ID); hasStructured {
+			if err := s.structuredApprover(ctx, job.ID, providedSecret); err != nil {
+				return domain.CrewJob{}, err
+			}
+		}
+	}
 	if _, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
 		ID:         s.newID("msg"),
 		JobID:      job.ID,
@@ -535,7 +597,9 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	}
 
 	planBody := ""
-	if job.Plan != nil {
+	if sp, ok := s.lookupStructuredPlan(ctx, job.ID); ok {
+		planBody = domain.FormatStructuredCrewPlanMessage(sp)
+	} else if job.Plan != nil {
 		planBody = domain.FormatCrewPlanMessage(*job.Plan)
 	}
 	kickoffNote := fmt.Sprintf("The user approved the plan for job %q (id: %s).\n\n%s\n\nCoordinate in the crew room with `ao crew say`.", job.Title, job.ID, planBody)

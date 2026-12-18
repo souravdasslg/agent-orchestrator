@@ -392,6 +392,64 @@ func (q *Queries) ListPlanvizRevisions(ctx context.Context, arg ListPlanvizRevis
 	return items, nil
 }
 
+const listSessionApprovalActivities = `-- name: ListSessionApprovalActivities :many
+SELECT
+	a.id,
+	a.conversation_id,
+	a.status,
+	a.summary,
+	a.detail_json,
+	a.created_at,
+	a.updated_at
+FROM conversation_activities a
+JOIN conversations c ON c.id = a.conversation_id
+WHERE COALESCE(c.current_session_id, c.session_id) = ?
+  AND a.kind = 'approval'
+ORDER BY a.sequence DESC
+LIMIT 20
+`
+
+type ListSessionApprovalActivitiesRow struct {
+	ID             string
+	ConversationID string
+	Status         domain.ActivityStatus
+	Summary        string
+	DetailJson     string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+func (q *Queries) ListSessionApprovalActivities(ctx context.Context, currentSessionID *domain.SessionID) ([]ListSessionApprovalActivitiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionApprovalActivities, currentSessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionApprovalActivitiesRow{}
+	for rows.Next() {
+		var i ListSessionApprovalActivitiesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversationID,
+			&i.Status,
+			&i.Summary,
+			&i.DetailJson,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const planvizConversationSessionID = `-- name: PlanvizConversationSessionID :one
 SELECT session_id
 FROM conversations

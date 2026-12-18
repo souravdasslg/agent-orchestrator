@@ -91,6 +91,11 @@ func WithApprovalSecret(secret string) Option {
 	return func(s *Service) { s.approvalSecret = secret }
 }
 
+// WithStructuredPlanApprover wires structured plan approval when a crew job plan is approved.
+func WithStructuredPlanApprover(fn func(ctx context.Context, jobID, secret string) error) Option {
+	return func(s *Service) { s.structuredApprover = fn }
+}
+
 // WithClock overrides the service clock (used in tests).
 func WithClock(clock func() time.Time) Option {
 	return func(s *Service) {
@@ -112,10 +117,11 @@ type Service struct {
 	relay          Relay
 	namer          TaskNamer
 	bgCtx          context.Context
-	prRunner       PRRunner
-	prClaimer      PRClaimer
-	approvalSecret string
-	now            func() time.Time
+	prRunner           PRRunner
+	prClaimer          PRClaimer
+	approvalSecret     string
+	structuredApprover func(ctx context.Context, jobID, secret string) error
+	now                func() time.Time
 	newID          func(prefix string) string
 
 	namingWG    sync.WaitGroup

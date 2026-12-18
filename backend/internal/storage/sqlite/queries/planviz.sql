@@ -133,3 +133,19 @@ ORDER BY a.sequence DESC;
 SELECT DISTINCT conversation_id, provider_turn_id
 FROM conversation_turns
 WHERE state IN ('running', 'queued');
+
+-- name: ListSessionApprovalActivities :many
+SELECT
+	a.id,
+	a.conversation_id,
+	a.status,
+	a.summary,
+	a.detail_json,
+	a.created_at,
+	a.updated_at
+FROM conversation_activities a
+JOIN conversations c ON c.id = a.conversation_id
+WHERE COALESCE(c.current_session_id, c.session_id) = ?
+  AND a.kind = 'approval'
+ORDER BY a.sequence DESC
+LIMIT 20;

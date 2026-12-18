@@ -418,6 +418,40 @@ func continuesCrewMention(rest string, offset int) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-'
 }
 
+// FormatStructuredCrewPlanMessage renders a structured plan with features, steps,
+// requirements, and checks for the crew room and kickoff prompt.
+func FormatStructuredCrewPlanMessage(plan StructuredPlan) string {
+	var b strings.Builder
+	b.WriteString(strings.TrimSpace(plan.Title))
+	if why := strings.TrimSpace(plan.Why); why != "" {
+		b.WriteString("\n\n")
+		b.WriteString(why)
+	}
+	if len(plan.Features) > 0 {
+		b.WriteString("\n\nFeatures:")
+		for _, f := range plan.Features {
+			b.WriteString(fmt.Sprintf("\n- %s %s", f.Relation, f.FeatureID))
+		}
+	}
+	if len(plan.Steps) > 0 {
+		b.WriteString("\n\nSteps:")
+		for i, st := range plan.Steps {
+			owner := ""
+			if st.Owner != "" {
+				owner = " (" + st.Owner + ")"
+			}
+			b.WriteString(fmt.Sprintf("\n%d. %s%s", i+1, st.Title, owner))
+			if len(st.Requirements) > 0 {
+				b.WriteString(" [" + strings.Join(st.Requirements, ", ") + "]")
+			}
+			for _, ck := range st.Checks {
+				b.WriteString(fmt.Sprintf("\n   - check: %s", ck.Text))
+			}
+		}
+	}
+	return b.String()
+}
+
 // FormatCrewPlanMessage formats a plan as the full room message body so the
 // room renders self-contained plan messages without reading job fields.
 func FormatCrewPlanMessage(plan CrewPlan) string {

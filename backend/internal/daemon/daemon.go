@@ -1549,7 +1549,7 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
+		Crew:               crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error { _, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret); return err }), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
 		Plans:              planSvc,                                                                                                                                                                                            // Fork addition (Plans).
 		StructuredPlans:    planSvc,                                                                                                                                                                                            // Fork addition (Plans).
 		Specs:              specSvc,                                                                                                                                                                                            // Fork addition (Specs).

@@ -238,12 +238,28 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 		return updated, err
 	}
 
-	saved, err := s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionProposed, store.DefaultMaxStructuredPlanRevisions)
+	revState := domain.PlanRevisionProposed
+	fallbackAccepted := false
+	if crewJobID == "" {
+		if acceptedAt, ok := s.recentAcceptedSwitchMode(ctx, sessionID, now); ok {
+			plan.State = domain.StructuredPlanApproved
+			plan.ApprovedAt = &acceptedAt
+			revState = domain.PlanRevisionApproved
+			fallbackAccepted = true
+		}
+	}
+
+	saved, err := s.store.SaveStructuredPlan(ctx, plan, revState, store.DefaultMaxStructuredPlanRevisions)
 	if err != nil {
 		return domain.StructuredPlan{}, err
 	}
 	if s.onPlanProposed != nil {
 		if err := s.onPlanProposed(ctx, saved); err != nil {
+			return domain.StructuredPlan{}, err
+		}
+	}
+	if fallbackAccepted && s.onPlanApproved != nil {
+		if err := s.onPlanApproved(ctx, saved); err != nil {
 			return domain.StructuredPlan{}, err
 		}
 	}

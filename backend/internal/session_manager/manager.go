@@ -7708,6 +7708,9 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 	if crew := m.crewPrompt(ctx, projectID, sessionID); crew != "" { // Fork addition (Crew).
 		cfg.AdditionalSections = append(cfg.AdditionalSections, crew)
 	}
+	if planPrompt := planningPromptFor(kind, chat); planPrompt != "" { // Fork addition (Plans).
+		cfg.AdditionalSections = append(cfg.AdditionalSections, planPrompt)
+	}
 	cfg.TimeZone = userTimeZone(ctx, m.dataDir)
 	return buildSystemPromptText(cfg), nil
 }
