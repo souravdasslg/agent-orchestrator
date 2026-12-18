@@ -12143,6 +12143,40 @@ paths:
       summary: Stream live spec index change notifications
       tags:
       - projects
+  /api/v1/projects/{id}/specs/export:
+    get:
+      operationId: exportProjectSpecs
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecExportResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Export all features, live requirement states, decisions, and changes
+        as one Markdown file
+      tags:
+      - projects
   /api/v1/projects/{id}/specs/file:
     get:
       operationId: getProjectSpecFile
@@ -12486,6 +12520,53 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Internal Server Error
       summary: Send a reply back to a spec proposal's author (desktop app only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/recheck/dismiss:
+    post:
+      operationId: dismissProjectSpecRecheck
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DismissSpecRecheckRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: boolean
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Dismiss a recheck flag on a feature or requirement (desktop app only)
       tags:
       - projects
   /api/v1/projects/{id}/specs/version:
@@ -36276,6 +36357,15 @@ components:
       - platform
       - booted
       type: object
+    DismissSpecRecheckRequest:
+      properties:
+        featureId:
+          type: string
+        requirementId:
+          type: string
+      required:
+      - featureId
+      type: object
     DomainActivity:
       properties:
         lastActivityAt:
@@ -43168,6 +43258,19 @@ components:
       - not_in_feature
       - extra_sections
       type: object
+    SpecExportResponse:
+      properties:
+        filename:
+          type: string
+        markdown:
+          type: string
+        projectId:
+          type: string
+      required:
+      - projectId
+      - filename
+      - markdown
+      type: object
     SpecFileDetail:
       properties:
         dirty:
@@ -43203,6 +43306,28 @@ components:
       required:
       - path
       - versions
+      type: object
+    SpecLinkedPlanSummary:
+      properties:
+        done:
+          type: integer
+        planId:
+          type: string
+        relation:
+          type: string
+        state:
+          type: string
+        title:
+          type: string
+        total:
+          type: integer
+      required:
+      - planId
+      - title
+      - relation
+      - state
+      - done
+      - total
       type: object
     SpecParseError:
       properties:
@@ -43301,6 +43426,39 @@ components:
       - id
       - text
       type: object
+    SpecRequirementState:
+      properties:
+        featureId:
+          type: string
+        projectId:
+          type: string
+        proofCheckId:
+          type: string
+        proofCommit:
+          type: string
+        proofPlanId:
+          type: string
+        proofStepId:
+          type: string
+        recheckReason:
+          type: string
+        requirementId:
+          type: string
+        state:
+          enum:
+          - unchecked
+          - checked
+          - recheck
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+      - featureId
+      - requirementId
+      - state
+      - updatedAt
+      type: object
     SpecSection:
       properties:
         body:
@@ -43350,6 +43508,10 @@ components:
           type:
           - "null"
           - string
+        linkedPlans:
+          items:
+            $ref: '#/components/schemas/SpecLinkedPlanSummary'
+          type: array
         needs:
           items:
             type: string
@@ -43364,9 +43526,15 @@ components:
           items:
             $ref: '#/components/schemas/PendingPlanSpecVersion'
           type: array
+        recheckReason:
+          type: string
         replaces:
           items:
             type: string
+          type: array
+        requirementStates:
+          items:
+            $ref: '#/components/schemas/SpecRequirementState'
           type: array
         requirements:
           items:
@@ -43378,6 +43546,10 @@ components:
           type: string
         title:
           type: string
+        unknownLinks:
+          items:
+            type: string
+          type: array
       required:
       - featureId
       - path

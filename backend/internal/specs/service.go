@@ -36,22 +36,26 @@ type PendingPlanSpecVersion struct {
 }
 
 type SpecTreeEntry struct {
-	FeatureID    string                   `json:"featureId"`
-	Path         string                   `json:"path"`
-	Area         string                   `json:"area"`
-	Slug         string                   `json:"slug"`
-	Title        string                   `json:"title"`
-	Status       Status                   `json:"status"`
-	Owner        string                   `json:"owner,omitempty"`
-	PartOf       string                   `json:"partOf,omitempty"`
-	Needs        []string                 `json:"needs"`
-	Replaces     []string                 `json:"replaces"`
-	Requirements []Requirement            `json:"requirements"`
-	FileHash     string                   `json:"fileHash"`
-	LastCommit   string                   `json:"lastCommit,omitempty"`
-	LastCommitAt *time.Time               `json:"lastCommitAt,omitempty"`
-	Dirty        bool                     `json:"dirty"`
-	PendingIn    []PendingPlanSpecVersion `json:"pendingIn,omitempty"`
+	FeatureID         string                       `json:"featureId"`
+	Path              string                       `json:"path"`
+	Area              string                       `json:"area"`
+	Slug              string                       `json:"slug"`
+	Title             string                       `json:"title"`
+	Status            Status                       `json:"status"`
+	Owner             string                       `json:"owner,omitempty"`
+	PartOf            string                       `json:"partOf,omitempty"`
+	Needs             []string                     `json:"needs"`
+	Replaces          []string                     `json:"replaces"`
+	Requirements      []Requirement                `json:"requirements"`
+	RequirementStates []store.SpecRequirementState `json:"requirementStates,omitempty"`
+	RecheckReason     string                       `json:"recheckReason,omitempty"`
+	UnknownLinks      []string                     `json:"unknownLinks,omitempty"`
+	LinkedPlans       []LinkedPlanSummary          `json:"linkedPlans,omitempty"`
+	FileHash          string                       `json:"fileHash"`
+	LastCommit        string                       `json:"lastCommit,omitempty"`
+	LastCommitAt      *time.Time                   `json:"lastCommitAt,omitempty"`
+	Dirty             bool                         `json:"dirty"`
+	PendingIn         []PendingPlanSpecVersion     `json:"pendingIn,omitempty"`
 }
 
 type SpecTree struct {
@@ -192,6 +196,7 @@ func NewService(st *store.Store, opts ...ServiceOption) *Service {
 			opt(svc)
 		}
 	}
+	svc.onIndexed = svc.HandleIndexDiff
 	return svc
 }
 
@@ -506,7 +511,46 @@ func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, erro
 
 	branch, _ := gitexec.CurrentBranch(ctx, root)
 	headSHA, _ := gitexec.HeadShortSHA(ctx, root)
-	pendingByFeature := s.collectPendingVersions(ctx, domain.ProjectID(projectID), root)
+	pid := domain.ProjectID(projectID)
+	pendingByFeature := s.collectPendingVersions(ctx, pid, root)
+
+	knownIDs := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		knownIDs[e.FeatureID] = true
+	}
+	reqStatesByFeature := make(map[string][]store.SpecRequirementState)
+	if allStates, err := s.store.ListSpecRequirementStatesByProject(ctx, pid); err == nil {
+		for _, rs := range allStates {
+			reqStatesByFeature[rs.FeatureID] = append(reqStatesByFeature[rs.FeatureID], rs)
+		}
+	}
+	recheckByFeature := make(map[string]string)
+	if rechecks, err := s.store.ListSpecFeatureRechecks(ctx, pid); err == nil {
+		for _, rc := range rechecks {
+			recheckByFeature[rc.FeatureID] = rc.Reason
+		}
+	}
+	plansByFeature := make(map[string][]LinkedPlanSummary)
+	if allPlans, err := s.store.ListStructuredPlans(ctx, pid); err == nil {
+		for _, p := range allPlans {
+			done := 0
+			for _, st := range p.Steps {
+				if st.State == domain.StructuredStepChecked || st.State == domain.StructuredStepAccepted {
+					done++
+				}
+			}
+			for _, f := range p.Features {
+				plansByFeature[f.FeatureID] = append(plansByFeature[f.FeatureID], LinkedPlanSummary{
+					PlanID:   p.ID,
+					Title:    p.Title,
+					Relation: string(f.Relation),
+					State:    string(p.State),
+					Done:     done,
+					Total:    len(p.Steps),
+				})
+			}
+		}
+	}
 
 	dirtyCount := 0
 	features := make([]SpecTreeEntry, 0, len(entries))
@@ -518,23 +562,41 @@ func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, erro
 		for _, r := range e.Requirements {
 			reqs = append(reqs, Requirement{ID: r.ID, Text: r.Text})
 		}
+		var unknownLinks []string
+		if e.PartOf != "" && !knownIDs[e.PartOf] {
+			unknownLinks = append(unknownLinks, e.PartOf)
+		}
+		for _, id := range e.Needs {
+			if !knownIDs[id] {
+				unknownLinks = append(unknownLinks, id)
+			}
+		}
+		for _, id := range e.Replaces {
+			if !knownIDs[id] {
+				unknownLinks = append(unknownLinks, id)
+			}
+		}
 		features = append(features, SpecTreeEntry{
-			FeatureID:    e.FeatureID,
-			Path:         e.RelPath,
-			Area:         e.Area,
-			Slug:         e.Slug,
-			Title:        e.Title,
-			Status:       Status(e.Status),
-			Owner:        e.Owner,
-			PartOf:       e.PartOf,
-			Needs:        e.Needs,
-			Replaces:     e.Replaces,
-			Requirements: reqs,
-			FileHash:     e.FileHash,
-			LastCommit:   e.LastCommit,
-			LastCommitAt: e.LastCommitAt,
-			Dirty:        e.Dirty,
-			PendingIn:    pendingByFeature[e.FeatureID],
+			FeatureID:         e.FeatureID,
+			Path:              e.RelPath,
+			Area:              e.Area,
+			Slug:              e.Slug,
+			Title:             e.Title,
+			Status:            Status(e.Status),
+			Owner:             e.Owner,
+			PartOf:            e.PartOf,
+			Needs:             e.Needs,
+			Replaces:          e.Replaces,
+			Requirements:      reqs,
+			RequirementStates: reqStatesByFeature[e.FeatureID],
+			RecheckReason:     recheckByFeature[e.FeatureID],
+			UnknownLinks:      unknownLinks,
+			LinkedPlans:       plansByFeature[e.FeatureID],
+			FileHash:          e.FileHash,
+			LastCommit:        e.LastCommit,
+			LastCommitAt:      e.LastCommitAt,
+			Dirty:             e.Dirty,
+			PendingIn:         pendingByFeature[e.FeatureID],
 		})
 	}
 

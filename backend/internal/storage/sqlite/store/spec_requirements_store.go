@@ -1,0 +1,115 @@
+// Fork addition (Specs): SQLite persistence for spec_requirement_state and spec_feature_rechecks.
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/gen"
+)
+
+type SpecRequirementState struct {
+	ProjectID     domain.ProjectID `json:"projectId,omitempty"`
+	FeatureID     string           `json:"featureId"`
+	RequirementID string           `json:"requirementId"`
+	State         string           `json:"state" enum:"unchecked,checked,recheck"`
+	ProofPlanID   string           `json:"proofPlanId,omitempty"`
+	ProofStepID   string           `json:"proofStepId,omitempty"`
+	ProofCheckID  string           `json:"proofCheckId,omitempty"`
+	ProofCommit   string           `json:"proofCommit,omitempty"`
+	RecheckReason string           `json:"recheckReason,omitempty"`
+	UpdatedAt     time.Time        `json:"updatedAt"`
+}
+
+type SpecFeatureRecheck struct {
+	ProjectID domain.ProjectID `json:"projectId,omitempty"`
+	FeatureID string           `json:"featureId"`
+	Reason    string           `json:"reason"`
+	CreatedAt time.Time        `json:"createdAt"`
+}
+
+func (s *Store) UpsertSpecRequirementState(ctx context.Context, row SpecRequirementState) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	ts := row.UpdatedAt.UTC()
+	if ts.IsZero() {
+		ts = time.Now().UTC()
+	}
+	return s.qw.UpsertSpecRequirementState(ctx, gen.UpsertSpecRequirementStateParams{
+		ProjectID:     string(row.ProjectID),
+		FeatureID:     row.FeatureID,
+		RequirementID: row.RequirementID,
+		State:         row.State,
+		ProofPlanID:   row.ProofPlanID,
+		ProofStepID:   row.ProofStepID,
+		ProofCheckID:  row.ProofCheckID,
+		ProofCommit:   row.ProofCommit,
+		RecheckReason: row.RecheckReason,
+		UpdatedAt:     formatCrewTime(ts),
+	})
+}
+
+func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectID domain.ProjectID) ([]SpecRequirementState, error) {
+	rows, err := s.qr.ListSpecRequirementStatesByProject(ctx, string(projectID))
+	if err != nil {
+		return nil, errors.Errorf("list spec requirement states for %s: %w", projectID, err)
+	}
+	out := make([]SpecRequirementState, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SpecRequirementState{
+			ProjectID:     domain.ProjectID(r.ProjectID),
+			FeatureID:     r.FeatureID,
+			RequirementID: r.RequirementID,
+			State:         r.State,
+			ProofPlanID:   r.ProofPlanID,
+			ProofStepID:   r.ProofStepID,
+			ProofCheckID:  r.ProofCheckID,
+			ProofCommit:   r.ProofCommit,
+			RecheckReason: r.RecheckReason,
+			UpdatedAt:     parseCrewTime(r.UpdatedAt),
+		})
+	}
+	return out, nil
+}
+
+func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID, reason string, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	return s.qw.UpsertSpecFeatureRecheck(ctx, gen.UpsertSpecFeatureRecheckParams{
+		ProjectID: string(projectID),
+		FeatureID: featureID,
+		Reason:    reason,
+		CreatedAt: formatCrewTime(now),
+	})
+}
+
+func (s *Store) DeleteSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.DeleteSpecFeatureRecheck(ctx, gen.DeleteSpecFeatureRecheckParams{
+		ProjectID: string(projectID),
+		FeatureID: featureID,
+	})
+}
+
+func (s *Store) ListSpecFeatureRechecks(ctx context.Context, projectID domain.ProjectID) ([]SpecFeatureRecheck, error) {
+	rows, err := s.qr.ListSpecFeatureRechecks(ctx, string(projectID))
+	if err != nil {
+		return nil, errors.Errorf("list spec feature rechecks for %s: %w", projectID, err)
+	}
+	out := make([]SpecFeatureRecheck, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SpecFeatureRecheck{
+			ProjectID: domain.ProjectID(r.ProjectID),
+			FeatureID: r.FeatureID,
+			Reason:    r.Reason,
+			CreatedAt: parseCrewTime(r.CreatedAt),
+		})
+	}
+	return out, nil
+}

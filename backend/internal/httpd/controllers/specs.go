@@ -32,6 +32,8 @@ type SpecsService interface {
 	AcceptProposal(ctx context.Context, projectID, proposalID, secret string) (specs.SpecProposalView, error)
 	RejectProposal(ctx context.Context, projectID, proposalID, note, secret string) (specs.SpecProposalView, error)
 	ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (specs.SpecProposalView, error)
+	DismissRecheck(ctx context.Context, projectID string, input specs.DismissRecheckInput, secret string) error
+	ExportMarkdown(ctx context.Context, projectID string) (specs.SpecExportResult, error)
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
 }
 
@@ -89,6 +91,8 @@ func (c *SpecsController) Register(r chi.Router) {
 	r.Post("/projects/{id}/specs/proposals/{proposalId}/accept", c.acceptProposal)
 	r.Post("/projects/{id}/specs/proposals/{proposalId}/reject", c.rejectProposal)
 	r.Post("/projects/{id}/specs/proposals/{proposalId}/reply", c.replyProposal)
+	r.Post("/projects/{id}/specs/recheck/dismiss", c.dismissRecheck)
+	r.Get("/projects/{id}/specs/export", c.exportSpecs)
 }
 
 func (c *SpecsController) RegisterStream(r chi.Router) {
@@ -302,6 +306,39 @@ func (c *SpecsController) replyProposal(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) dismissRecheck(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/recheck/dismiss")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.DismissRecheckInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	if err := c.Svc.DismissRecheck(r.Context(), chi.URLParam(r, "id"), req, secret); err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (c *SpecsController) exportSpecs(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/export")
+		return
+	}
+	res, err := c.Svc.ExportMarkdown(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
 }
 
 func (c *SpecsController) events(w http.ResponseWriter, r *http.Request) {

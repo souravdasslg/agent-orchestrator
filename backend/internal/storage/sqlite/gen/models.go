@@ -1332,6 +1332,13 @@ type ShellTerminal struct {
 	AgentConversationID       string
 }
 
+type SpecFeatureRecheck struct {
+	ProjectID string
+	FeatureID string
+	Reason    string
+	CreatedAt string
+}
+
 type SpecID struct {
 	ProjectID               string
 	HighestFeatureNum       int64
@@ -1377,6 +1384,19 @@ type SpecProposal struct {
 	CreatedAt    string
 	UpdatedAt    string
 	DecidedAt    string
+}
+
+type SpecRequirementState struct {
+	ProjectID     string
+	FeatureID     string
+	RequirementID string
+	State         string
+	ProofPlanID   string
+	ProofStepID   string
+	ProofCheckID  string
+	ProofCommit   string
+	RecheckReason string
+	UpdatedAt     string
 }
 
 type TelemetryEvent struct {

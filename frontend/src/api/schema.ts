@@ -4058,6 +4058,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/specs/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export all features, live requirement states, decisions, and changes as one Markdown file */
+        get: operations["exportProjectSpecs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/specs/file": {
         parameters: {
             query?: never;
@@ -4155,6 +4172,23 @@ export interface paths {
         put?: never;
         /** Send a reply back to a spec proposal's author (desktop app only) */
         post: operations["replyProjectSpecProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/recheck/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismiss a recheck flag on a feature or requirement (desktop app only) */
+        post: operations["dismissProjectSpecRecheck"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12202,6 +12236,10 @@ export interface components {
             platform: "ios" | "android";
             version?: string;
         };
+        DismissSpecRecheckRequest: {
+            featureId: string;
+            requirementId?: string;
+        };
         DomainActivity: {
             /** Format: date-time */
             lastActivityAt: string;
@@ -14897,6 +14935,11 @@ export interface components {
             title: string;
             why: string;
         };
+        SpecExportResponse: {
+            filename: string;
+            markdown: string;
+            projectId: string;
+        };
         SpecFileDetail: {
             dirty: boolean;
             doc?: components["schemas"]["SpecDoc"];
@@ -14909,6 +14952,14 @@ export interface components {
         SpecHistoryResponse: {
             path: string;
             versions: components["schemas"]["SpecVersionEntry"][];
+        };
+        SpecLinkedPlanSummary: {
+            done: number;
+            planId: string;
+            relation: string;
+            state: string;
+            title: string;
+            total: number;
         };
         SpecParseError: {
             code: string;
@@ -14952,6 +15003,20 @@ export interface components {
             id: string;
             text: string;
         };
+        SpecRequirementState: {
+            featureId: string;
+            projectId?: string;
+            proofCheckId?: string;
+            proofCommit?: string;
+            proofPlanId?: string;
+            proofStepId?: string;
+            recheckReason?: string;
+            requirementId: string;
+            /** @enum {string} */
+            state: "unchecked" | "checked" | "recheck";
+            /** Format: date-time */
+            updatedAt: string;
+        };
         SpecSection: {
             body: string;
             heading: string;
@@ -14972,16 +15037,20 @@ export interface components {
             lastCommit?: string;
             /** Format: date-time */
             lastCommitAt?: null | string;
+            linkedPlans?: components["schemas"]["SpecLinkedPlanSummary"][];
             needs: string[];
             owner?: string;
             partOf?: string;
             path: string;
             pendingIn?: components["schemas"]["PendingPlanSpecVersion"][];
+            recheckReason?: string;
             replaces: string[];
+            requirementStates?: components["schemas"]["SpecRequirementState"][];
             requirements: components["schemas"]["SpecRequirement"][];
             slug: string;
             status: string;
             title: string;
+            unknownLinks?: string[];
         };
         SpecVersionContent: {
             doc?: components["schemas"]["SpecDoc"];
@@ -31611,6 +31680,47 @@ export interface operations {
             };
         };
     };
+    exportProjectSpecs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecExportResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     getProjectSpecFile: {
         parameters: {
             query?: {
@@ -32000,6 +32110,62 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    dismissProjectSpecRecheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DismissSpecRecheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

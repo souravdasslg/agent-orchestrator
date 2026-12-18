@@ -33,6 +33,10 @@ func init() {
 	schemaNames["SpecsSpecProposalView"] = "SpecProposal"
 	schemaNames["ControllersSpecProposalResponse"] = "SpecProposalResponse"
 	schemaNames["ControllersListSpecProposalsResponse"] = "ListSpecProposalsResponse"
+	schemaNames["SpecsLinkedPlanSummary"] = "SpecLinkedPlanSummary"
+	schemaNames["SpecsDismissRecheckInput"] = "DismissSpecRecheckRequest"
+	schemaNames["SpecsSpecExportResult"] = "SpecExportResponse"
+	schemaNames["StoreSpecRequirementState"] = "SpecRequirementState"
 }
 
 func specsOperations() []operation {
@@ -224,6 +228,34 @@ func specsOperations() []operation {
 				{http.StatusOK, controllers.SpecProposalResponse{}},
 				{http.StatusBadRequest, envelope.APIError{}},
 				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusNotFound, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodPost,
+			path:       "/api/v1/projects/{id}/specs/recheck/dismiss",
+			id:         "dismissProjectSpecRecheck",
+			tag:        "projects",
+			summary:    "Dismiss a recheck flag on a feature or requirement (desktop app only)",
+			pathParams: []any{controllers.ProjectIDParam{}},
+			reqBody:    specs.DismissRecheckInput{},
+			resps: []respUnit{
+				{http.StatusOK, map[string]bool{}},
+				{http.StatusBadRequest, envelope.APIError{}},
+				{http.StatusForbidden, envelope.APIError{}},
+				{http.StatusInternalServerError, envelope.APIError{}},
+			},
+		},
+		{
+			method:     http.MethodGet,
+			path:       "/api/v1/projects/{id}/specs/export",
+			id:         "exportProjectSpecs",
+			tag:        "projects",
+			summary:    "Export all features, live requirement states, decisions, and changes as one Markdown file",
+			pathParams: []any{controllers.ProjectIDParam{}},
+			resps: []respUnit{
+				{http.StatusOK, specs.SpecExportResult{}},
 				{http.StatusNotFound, envelope.APIError{}},
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},

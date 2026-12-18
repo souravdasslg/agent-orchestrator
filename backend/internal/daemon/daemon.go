@@ -543,6 +543,7 @@ func Run(buildVersion string) (retErr error) {
 		_, err := specSvc.AcceptPlanProposals(ctx, plan)
 		return err
 	})
+	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
 	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{
 		PRChanged:           reviewRefresher.RequestSessionRefresh,

@@ -39,6 +39,7 @@ type Service struct {
 	approvalSecret string
 	onPlanProposed func(ctx context.Context, plan domain.StructuredPlan) error
 	onPlanApproved func(ctx context.Context, plan domain.StructuredPlan) error
+	onPlanUpdated  func(ctx context.Context, plan domain.StructuredPlan)
 	onGateNotice   GateOwnerNotifier
 	reviewLauncher PlanReviewLauncher
 	crewStop       func()
@@ -97,6 +98,11 @@ func (s *Service) SetPlanSpecHooks(
 ) {
 	s.onPlanProposed = onProposed
 	s.onPlanApproved = onApproved
+}
+
+// SetOnPlanUpdated attaches a post-update callback (used by specs to propagate checked requirements and shipped status).
+func (s *Service) SetOnPlanUpdated(fn func(ctx context.Context, plan domain.StructuredPlan)) {
+	s.onPlanUpdated = fn
 }
 
 // NewService constructs a Plans service backed by store and recorder.

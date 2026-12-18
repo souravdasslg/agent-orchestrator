@@ -800,7 +800,13 @@ func (s *Service) persistStepAndPlanStates(ctx context.Context, plan domain.Stru
 		}
 	}
 	plan.UpdatedAt = now
-	return s.store.UpdateStructuredPlanMeta(ctx, plan)
+	if err := s.store.UpdateStructuredPlanMeta(ctx, plan); err != nil {
+		return err
+	}
+	if s.onPlanUpdated != nil {
+		s.onPlanUpdated(ctx, plan)
+	}
+	return nil
 }
 
 func trimTail(s string, maxBytes int) string {
