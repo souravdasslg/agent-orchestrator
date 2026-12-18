@@ -656,6 +656,7 @@ export function buildForkProjectActions(
 		"project-map": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-map", workspace.id) }, shortcut: "project-tab-map" },
 		"project-studio": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-studio", workspace.id) }, shortcut: "project-tab-studio" },
 		"project-crew": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-crew", workspace.id) }, shortcut: "project-tab-crew" },
+		"project-specs": { action: { kind: "navigate", target: projectTabNavigateTarget("project-tab-specs", workspace.id) }, shortcut: "project-tab-specs" },
 		"project-archive": { action: { kind: "navigate", target: { to: "/archive", search: { project: workspace.id } } } },
 		"project-copy-path": { action: { kind: "run", run: ctx.copyPath } },
 		"project-pin": { action: { kind: "run", run: () => ctx.setPinned(!ctx.isPinned) } },
@@ -1007,6 +1008,7 @@ export function navigateForkTarget(
 			return true;
 		case "/projects/$projectId/map":
 		case "/projects/$projectId/crew":
+		case "/projects/$projectId/specs":
 			void go({ to: target.to, params: target.params, search: target.search ?? {} });
 			return true;
 		case "/projects/$projectId/studio":

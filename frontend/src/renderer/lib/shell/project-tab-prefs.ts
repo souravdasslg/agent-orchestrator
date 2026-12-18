@@ -3,11 +3,11 @@
 
 export const PROJECT_LAST_TAB_KEY = "ao.project.last-tab";
 
-export type ProjectTabId = "board" | "map" | "studio" | "crew" | "settings";
+export type ProjectTabId = "board" | "map" | "studio" | "crew" | "specs" | "settings";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
-const VALID_TABS: ReadonlySet<string> = new Set<ProjectTabId>(["board", "map", "studio", "crew", "settings"]);
+const VALID_TABS: ReadonlySet<string> = new Set<ProjectTabId>(["board", "map", "studio", "crew", "specs", "settings"]);
 
 function defaultStorage(): StorageLike | undefined {
 	try {
@@ -75,6 +75,7 @@ export function projectTabFromPathname(pathname: string): { projectId: string; t
 	if (rest === "map") return { projectId, tab: "map" };
 	if (rest === "studio") return { projectId, tab: "studio" };
 	if (rest === "crew/manage") return { projectId, tab: "crew" };
+	if (rest === "specs") return { projectId, tab: "specs" };
 	if (rest === "settings") return { projectId, tab: "settings" };
 	return null;
 }

@@ -5,6 +5,7 @@ export type ProjectTabShortcutId =
 	| "project-tab-map"
 	| "project-tab-studio"
 	| "project-tab-crew"
+	| "project-tab-specs"
 	| "project-tab-settings";
 
 export type ForkShortcutId =
@@ -25,6 +26,7 @@ export const FORK_SHORTCUTS: readonly ForkShortcutDefinition[] = [
 	{ id: "project-tab-map", label: "Map", category: "Navigation" },
 	{ id: "project-tab-studio", label: "Studio", category: "Navigation" },
 	{ id: "project-tab-crew", label: "Crew", category: "Navigation" },
+	{ id: "project-tab-specs", label: "Specs", category: "Navigation" },
 	{ id: "project-tab-settings", label: "Project settings", category: "Navigation" },
 ];
 
@@ -80,6 +82,8 @@ export function forkDefaultShortcutBindings(id: ForkShortcutId, isMac: boolean):
 			return [binding("4", projectTab)];
 		case "project-tab-settings":
 			return [binding("5", projectTab)];
+		case "project-tab-specs":
+			return [binding("6", projectTab)];
 	}
 }
 

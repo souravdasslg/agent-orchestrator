@@ -44,6 +44,7 @@ const TAB_LABEL_KEY: Record<ProjectTabId, MessageKey> = {
 	map: "shell.project.tabMap",
 	studio: "shell.project.tabStudio",
 	crew: "shell.project.tabCrew",
+	specs: "shell.project.tabSpecs",
 	settings: "shell.project.tabSettings",
 };
 
@@ -52,6 +53,7 @@ const TAB_ICON_NAME: Record<ProjectTabId, ShellMenuIconName> = {
 	map: "map",
 	studio: "building",
 	crew: "users",
+	specs: "file-text",
 	settings: "sliders",
 };
 
@@ -73,7 +75,7 @@ export function ProjectHeader({
 	projectId,
 	hostId,
 	activeTab,
-	compact = activeTab === "map" || activeTab === "studio",
+	compact = activeTab === "map" || activeTab === "studio" || activeTab === "specs",
 	quietPrimaryAction = false,
 	toolbarSlot,
 }: ProjectHeaderProps) {
@@ -171,6 +173,7 @@ export function ProjectHeader({
 	useSessionShortcut("project-tab-map", () => selectTab("map"), tabs.includes("map"));
 	useSessionShortcut("project-tab-studio", () => selectTab("studio"), tabs.includes("studio"));
 	useSessionShortcut("project-tab-crew", () => selectTab("crew"), tabs.includes("crew"));
+	useSessionShortcut("project-tab-specs", () => selectTab("specs"), tabs.includes("specs"));
 	useSessionShortcut("project-tab-settings", () => selectTab("settings"), tabs.includes("settings"));
 	useSessionShortcut("open-orchestrator", handleLeadAction, canOpenLead);
 

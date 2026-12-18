@@ -58,20 +58,22 @@ describe("project-tabs", () => {
 		expect(projectTabShortcutId("map")).toBe("project-tab-map");
 		expect(projectTabShortcutId("studio")).toBe("project-tab-studio");
 		expect(projectTabShortcutId("crew")).toBe("project-tab-crew");
+		expect(projectTabShortcutId("specs")).toBe("project-tab-specs");
 		expect(projectTabShortcutId("settings")).toBe("project-tab-settings");
 
 		expect(projectTabRoute("board", "ao-demo")).toEqual({ to: "/projects/$projectId", params: { projectId: "ao-demo" } });
 		expect(projectTabRoute("map", "ao-demo")).toEqual({ to: "/projects/$projectId/map", params: { projectId: "ao-demo" } });
 		expect(projectTabRoute("studio", "ao-demo")).toEqual({ to: "/projects/$projectId/studio", params: { projectId: "ao-demo" } });
 		expect(projectTabRoute("crew", "ao-demo")).toEqual({ to: "/projects/$projectId/crew/manage", params: { projectId: "ao-demo" } });
+		expect(projectTabRoute("specs", "ao-demo")).toEqual({ to: "/projects/$projectId/specs", params: { projectId: "ao-demo" } });
 		expect(projectTabRoute("settings", "ao-demo")).toEqual({ to: "/projects/$projectId/settings", params: { projectId: "ao-demo" } });
 	});
 
 	it("shows Map, Studio, and Crew only when crew is enabled and available for the project", () => {
 		const local = makeWorkspace();
-		expect(availableProjectTabs(local, { crewOn: true })).toEqual(["board", "map", "studio", "crew", "settings"]);
-		expect(availableProjectTabs(local, { crewOn: true, studioAvailable: false })).toEqual(["board", "map", "crew", "settings"]);
-		expect(availableProjectTabs(local, { crewOn: false })).toEqual(["board", "settings"]);
+		expect(availableProjectTabs(local, { crewOn: true })).toEqual(["board", "map", "studio", "crew", "specs", "settings"]);
+		expect(availableProjectTabs(local, { crewOn: true, studioAvailable: false })).toEqual(["board", "map", "crew", "specs", "settings"]);
+		expect(availableProjectTabs(local, { crewOn: false })).toEqual(["board", "specs", "settings"]);
 
 		const cloud = makeWorkspace({ kind: "cloud" });
 		expect(availableProjectTabs(cloud, { crewOn: true })).toEqual(["board", "settings"]);
