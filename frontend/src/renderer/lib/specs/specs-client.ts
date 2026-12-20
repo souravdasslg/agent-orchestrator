@@ -10,6 +10,7 @@ import type {
 	SpecDiffResult,
 	SpecExportResponse,
 	SpecFileDetail,
+	SpecParseResponse,
 	SpecProposal,
 	SpecTree,
 	SpecVersionContent,
@@ -19,6 +20,7 @@ import type {
 } from "./specs-types";
 
 export interface SpecsClient {
+	parseMarkdown?(content: string, signal?: AbortSignal): Promise<SpecParseResponse>;
 	getTree(projectId: string, signal?: AbortSignal): Promise<SpecTree>;
 	getFile(projectId: string, path: string, signal?: AbortSignal): Promise<SpecFileDetail>;
 	getHistory(projectId: string, path: string, signal?: AbortSignal): Promise<SpecVersionEntry[]>;
@@ -38,7 +40,17 @@ export interface SpecsClient {
 
 export const SPECS_QUERY_ROOT = ["specs"] as const;
 
+const sharedSpecStreams = new Map<string, { source: EventSource; listeners: Set<() => void>; handler: () => void }>();
+
 export const daemonSpecsClient: SpecsClient = {
+	async parseMarkdown(content, signal) {
+		const { data, error } = await apiClient.POST("/api/v1/specs/parse", {
+			body: { content },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
 	async getTree(projectId, signal) {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs", {
 			params: { path: { id: projectId } },
@@ -164,13 +176,29 @@ export const daemonSpecsClient: SpecsClient = {
 	subscribe(projectId, onChange) {
 		if (typeof EventSource === "undefined") return () => {};
 		const base = getApiBaseUrl();
-		const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/specs/events`;
-		const es = new EventSource(url);
-		const handler = () => onChange();
-		es.addEventListener("changed", handler);
+		const key = `${base}::${projectId}`;
+		let entry = sharedSpecStreams.get(key);
+		if (!entry) {
+			const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/specs/events`;
+			const source = new EventSource(url);
+			const listeners = new Set<() => void>();
+			const handler = () => {
+				for (const fn of listeners) fn();
+			};
+			source.addEventListener("changed", handler);
+			entry = { source, listeners, handler };
+			sharedSpecStreams.set(key, entry);
+		}
+		entry.listeners.add(onChange);
 		return () => {
-			es.removeEventListener("changed", handler);
-			es.close();
+			const cur = sharedSpecStreams.get(key);
+			if (!cur) return;
+			cur.listeners.delete(onChange);
+			if (cur.listeners.size === 0) {
+				cur.source.removeEventListener("changed", cur.handler);
+				cur.source.close();
+				sharedSpecStreams.delete(key);
+			}
 		};
 	},
 };
@@ -184,6 +212,11 @@ function loadSpecsFake() {
 }
 
 export const previewSpecsClient: SpecsClient = {
+	async parseMarkdown(content) {
+		const { parseSpecMarkdown } = await import("./spec-parse");
+		const res = parseSpecMarkdown(content);
+		return res.ok ? { doc: res.doc } : { parseError: res.error };
+	},
 	getTree: async (projectId) => (await loadSpecsFake()).getTree(projectId),
 	getFile: async (projectId, path) => (await loadSpecsFake()).getFile(projectId, path),
 	getHistory: async (projectId, path) => (await loadSpecsFake()).getHistory(projectId, path),

@@ -863,35 +863,9 @@ type PlanvizPlan struct {
 	ProposedBy            string
 	ApprovedAt            string
 	FinishedAt            string
+	PlanJson              string
 	CreatedAt             string
 	UpdatedAt             string
-}
-
-type PlanvizPlanCheck struct {
-	ID           string
-	PlanID       string
-	StepID       string
-	Position     int64
-	Text         string
-	Requirement  string
-	LimitText    string
-	Kind         string
-	Proof        string
-	State        string
-	EvidenceJson string
-	DecidedBy    string
-	DecidedAt    string
-}
-
-type PlanvizPlanFeature struct {
-	PlanID    string
-	FeatureID string
-	Position  int64
-	Relation  string
-	Draft     string
-	Area      string
-	Slug      string
-	Path      string
 }
 
 type PlanvizPlanReview struct {
@@ -915,23 +889,6 @@ type PlanvizPlanRevision struct {
 	State      string
 	PlanJson   string
 	RecordedAt string
-}
-
-type PlanvizPlanStep struct {
-	PlanID                string
-	StepID                string
-	Position              int64
-	Title                 string
-	Owner                 string
-	NeedsJson             string
-	RequirementsJson      string
-	State                 string
-	StartedAt             string
-	RanAt                 string
-	CheckedAt             string
-	TimeFromFirstActivity int64
-	Tries                 int64
-	Note                  string
 }
 
 type PlanvizRevision struct {
@@ -1332,38 +1289,11 @@ type ShellTerminal struct {
 	AgentConversationID       string
 }
 
-type SpecFeatureRecheck struct {
-	ProjectID string
-	FeatureID string
-	Reason    string
-	CreatedAt string
-}
-
 type SpecID struct {
 	ProjectID               string
 	HighestFeatureNum       int64
 	HighestReqByFeatureJson string
 	UpdatedAt               string
-}
-
-type SpecIndex struct {
-	ProjectID        string
-	FeatureID        string
-	RelPath          string
-	Area             string
-	Slug             string
-	Title            string
-	Status           string
-	Owner            string
-	PartOf           string
-	NeedsJson        string
-	ReplacesJson     string
-	RequirementsJson string
-	FileHash         string
-	LastCommit       string
-	LastCommitAt     string
-	Dirty            int64
-	UpdatedAt        string
 }
 
 type SpecProposal struct {

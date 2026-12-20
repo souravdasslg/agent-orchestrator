@@ -21,3 +21,9 @@ LIMIT 1;
 SELECT * FROM planviz_plan_reviews
 WHERE plan_id = ?
 ORDER BY created_at DESC;
+
+-- name: GetLatestPlanReviewByReviewerSession :one
+SELECT * FROM planviz_plan_reviews
+WHERE reviewer_session_id = ?
+ORDER BY created_at DESC
+LIMIT 1;

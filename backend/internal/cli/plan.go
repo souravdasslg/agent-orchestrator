@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -261,6 +262,23 @@ func newPlanRunCommand(ctx *commandContext) *cobra.Command {
 	return cmd
 }
 
+type syncOutputBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *syncOutputBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *syncOutputBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
 func runCheckProofCommand(ctx context.Context, proof string, stdout, stderr io.Writer) (int, string, string, error) {
 	var execCmd *exec.Cmd
 	if runtime.GOOS == "windows" {
@@ -268,7 +286,7 @@ func runCheckProofCommand(ctx context.Context, proof string, stdout, stderr io.W
 	} else {
 		execCmd = process.CommandContext(ctx, "sh", "-c", proof)
 	}
-	var combined bytes.Buffer
+	var combined syncOutputBuffer
 	execCmd.Stdout = io.MultiWriter(stdout, &combined)
 	execCmd.Stderr = io.MultiWriter(stderr, &combined)
 

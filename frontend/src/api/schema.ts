@@ -8105,6 +8105,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/specs/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Parse and validate feature spec Markdown using the canonical daemon parser */
+        post: operations["parseSpecMarkdown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/github-auth": {
         parameters: {
             query?: never;
@@ -14989,6 +15006,13 @@ export interface components {
             code: string;
             line?: number;
             message: string;
+        };
+        SpecParseRequest: {
+            content: string;
+        };
+        SpecParseResponse: {
+            doc?: components["schemas"]["SpecDoc"];
+            parseError?: components["schemas"]["SpecParseError"];
         };
         SpecProposal: {
             baseHash?: string;
@@ -47777,6 +47801,39 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    parseSpecMarkdown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpecParseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecParseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

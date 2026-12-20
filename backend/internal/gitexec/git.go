@@ -74,6 +74,33 @@ func HeadShortSHA(ctx context.Context, root string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// PathHeadShortSHA returns the short SHA of the latest commit touching pathspec.
+func PathHeadShortSHA(ctx context.Context, root, pathspec string) (string, error) {
+	out, err := Run(ctx, root, "log", "-n", "1", "--format=%h", "--", pathspec)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// ValidateRef rejects git option flags and revision syntax that could be misinterpreted.
+func ValidateRef(ref string) error {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return fmt.Errorf("git ref is empty")
+	}
+	if strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") || strings.ContainsAny(ref, " \t\r\n:\x00\\") {
+		return fmt.Errorf("invalid git ref %q", ref)
+	}
+	for i := 0; i < len(ref); i++ {
+		c := ref[i]
+		if c < 0x21 || c == 0x7f {
+			return fmt.Errorf("invalid git ref %q", ref)
+		}
+	}
+	return nil
+}
+
 // StatusPorcelainPaths handles StatusPorcelainPaths.
 func StatusPorcelainPaths(ctx context.Context, root, pathspec string) (map[string]string, error) {
 	args := []string{"status", "--porcelain", "-uall"}
@@ -139,18 +166,25 @@ func LogFile(ctx context.Context, root, relPath string, limit int) ([]FileCommit
 
 // ShowFile handles ShowFile.
 func ShowFile(ctx context.Context, root, ref, relPath string) (string, error) {
-	return Run(ctx, root, "show", fmt.Sprintf("%s:%s", ref, relPath))
+	if err := ValidateRef(ref); err != nil {
+		return "", err
+	}
+	return Run(ctx, root, "show", fmt.Sprintf("%s:%s", strings.TrimSpace(ref), relPath))
 }
 
 // DiffFile handles DiffFile.
 func DiffFile(ctx context.Context, root, refA, refB, relPath string) (string, error) {
 	if strings.TrimSpace(refA) == "" {
 		refA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	} else if err := ValidateRef(refA); err != nil {
+		return "", err
 	}
 	if strings.TrimSpace(refB) == "" {
 		refB = "HEAD"
+	} else if err := ValidateRef(refB); err != nil {
+		return "", err
 	}
-	return Run(ctx, root, "diff", "--no-ext-diff", refA, refB, "--", relPath)
+	return Run(ctx, root, "diff", "--no-ext-diff", strings.TrimSpace(refA), strings.TrimSpace(refB), "--", relPath)
 }
 
 // CommitPaths handles CommitPaths.

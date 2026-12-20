@@ -1,6 +1,6 @@
 // Fork addition (Specs): project Specs tab with Files view, dagre Graph view, Change review, New feature, and Export.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	AlertTriangle,
@@ -88,6 +88,18 @@ export function SpecsPage({
 	const [decisionsOpen, setDecisionsOpen] = useState(false);
 	const [changesOpen, setChangesOpen] = useState(false);
 	const [actionError, setActionError] = useState<string | null>(null);
+	const projectIdRef = useRef(projectId);
+	projectIdRef.current = projectId;
+
+	useEffect(() => {
+		setSelectedPath(null);
+		setSelectedGraphId(null);
+		setEditing(false);
+		setDraftContent("");
+		setShowHistory(false);
+		setActiveProposalId(null);
+		setActionError(null);
+	}, [projectId]);
 
 	const features = treeQuery.data?.features ?? [];
 	const pendingProposals = proposalsQuery.data ?? [];
@@ -135,18 +147,22 @@ export function SpecsPage({
 
 	const saveMutation = useMutation({
 		mutationFn: async () => {
-			if (!activeFeature || !fileQuery.data) return;
-			await client.updateFeature(projectId, {
+			if (!activeFeature || !fileQuery.data) return projectId;
+			const targetProjectId = projectId;
+			await client.updateFeature(targetProjectId, {
 				path: activeFeature.path,
 				content: draftContent,
 				expectedHash: fileQuery.data.hash,
 				summary: `edit ${activeFeature.featureId}`,
 			});
+			return targetProjectId;
 		},
-		onSuccess: () => {
-			setEditing(false);
-			setActionError(null);
-			invalidate();
+		onSuccess: (targetProjectId) => {
+			if (projectIdRef.current === targetProjectId) {
+				setEditing(false);
+				setActionError(null);
+			}
+			void queryClient.invalidateQueries({ queryKey: [...SPECS_QUERY_ROOT, targetProjectId] });
 		},
 		onError: (err) => setActionError(err instanceof Error ? err.message : String(err)),
 	});
@@ -192,17 +208,27 @@ export function SpecsPage({
 			setActionError(null);
 			invalidate();
 		},
+		onError: (err) => setActionError(err instanceof Error ? err.message : String(err)),
 	});
 
 	const replyProposalMutation = useMutation({
 		mutationFn: ({ proposalId, message }: { proposalId: string; message: string }) =>
 			client.replyProposal(projectId, proposalId, message),
+		onSuccess: () => {
+			setActionError(null);
+			invalidate();
+		},
+		onError: (err) => setActionError(err instanceof Error ? err.message : String(err)),
 	});
 
 	const dismissRecheckMutation = useMutation({
 		mutationFn: ({ featureId, requirementId }: { featureId: string; requirementId?: string }) =>
 			client.dismissRecheck(projectId, featureId, requirementId),
-		onSuccess: invalidate,
+		onSuccess: () => {
+			setActionError(null);
+			invalidate();
+		},
+		onError: (err) => setActionError(err instanceof Error ? err.message : String(err)),
 	});
 
 	const handleExport = async () => {
@@ -465,7 +491,7 @@ export function SpecsPage({
 								busy={acceptProposalMutation.isPending || rejectProposalMutation.isPending}
 								onAccept={() => acceptProposalMutation.mutate(activeProposal.id)}
 								onReject={(note) => rejectProposalMutation.mutate({ proposalId: activeProposal.id, note })}
-								onReply={(message) => replyProposalMutation.mutate({ proposalId: activeProposal.id, message })}
+								onReply={(message) => replyProposalMutation.mutateAsync({ proposalId: activeProposal.id, message })}
 								onClose={() => setActiveProposalId(null)}
 							/>
 						</div>

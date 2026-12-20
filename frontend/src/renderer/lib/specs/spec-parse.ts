@@ -60,7 +60,6 @@ const VALID_STATUSES: ReadonlySet<string> = new Set([
 
 const FEATURE_ID_RE = /^F-([1-9][0-9]*)$/;
 const REQUIREMENT_ID_RE = /^R-([1-9][0-9]*)$/;
-const SLUG_SEGMENT_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FRONTMATTER_KEY_RE = /^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/;
 const H2_HEADING_RE = /^##[ \t]+(.+?)[ \t]*$/;
 const BULLET_RE = /^[-*][ \t]+(.*)$/;
@@ -83,22 +82,6 @@ export function parseRequirementId(id: string): number | null {
 	return Number.isSafeInteger(num) && num >= 1 ? num : null;
 }
 
-export function formatFeatureId(n: number): string {
-	return `F-${n}`;
-}
-
-export function formatRequirementId(n: number): string {
-	return `R-${n}`;
-}
-
-export function nextFeatureId(highest: number): string {
-	return formatFeatureId(Math.max(0, highest) + 1);
-}
-
-export function nextRequirementId(highest: number): string {
-	return formatRequirementId(Math.max(0, highest) + 1);
-}
-
 export function slugifySpecName(text: string): string {
 	const slug = text
 		.trim()
@@ -106,47 +89,6 @@ export function slugifySpecName(text: string): string {
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/^-+|-+$/g, "");
 	return slug || "feature";
-}
-
-export function featureFilePath(area: string, slug: string): string {
-	return `specs/features/${area}/${slug}.md`;
-}
-
-export function validateFeaturePath(
-	relPath: string,
-): { ok: true; area: string; slug: string } | { ok: false; error: SpecParseError } {
-	const cleaned = relPath.trim().replaceAll("\\", "/");
-	if (!cleaned || cleaned.startsWith("/") || cleaned.includes("..")) {
-		return {
-			ok: false,
-			error: {
-				code: "SPEC_PATH_INVALID",
-				message: "spec path must be relative under specs/features/<area>/<slug>.md",
-			},
-		};
-	}
-	const parts = cleaned.split("/");
-	if (parts.length !== 4 || parts[0] !== "specs" || parts[1] !== "features" || !parts[3]?.endsWith(".md")) {
-		return {
-			ok: false,
-			error: {
-				code: "SPEC_PATH_INVALID",
-				message: "spec path must match specs/features/<area>/<slug>.md",
-			},
-		};
-	}
-	const area = parts[2] ?? "";
-	const slug = (parts[3] ?? "").slice(0, -3);
-	if (!SLUG_SEGMENT_RE.test(area) || !SLUG_SEGMENT_RE.test(slug)) {
-		return {
-			ok: false,
-			error: {
-				code: "SPEC_PATH_INVALID",
-				message: "area and slug must use lowercase letters, digits, and hyphens",
-			},
-		};
-	}
-	return { ok: true, area, slug };
 }
 
 export function parseSpecMarkdown(content: string): SpecParseResult {

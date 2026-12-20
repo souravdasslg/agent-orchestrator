@@ -2,7 +2,7 @@
 // useNeedsYou(), with the active item open for in-place answering, plan
 // approval, auto-fix checks toggle, keyboard navigation, and unified menus.
 
-import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
 	type FormEvent,
@@ -38,8 +38,6 @@ import { useWorkspaceQuery, workspaceQueryKeyForHost } from "../../hooks/useWork
 import { apiErrorException } from "../../lib/api-error-exception";
 import { hasTrustedApiBaseUrl } from "../../lib/api-client";
 import { mentionText } from "../../lib/cloud-mentions";
-import { useCrewClient } from "../../lib/crew/crew-client";
-import { crewAvailable } from "../../lib/crew/crew-scope";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { clientForSessionHost } from "../../lib/host-clients";
 import { LOCAL_HOST, sessionUiKey } from "../../lib/hosts";
@@ -61,7 +59,7 @@ import {
 	type PageEscapeRouter,
 } from "../../lib/shell/page-escape";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
-import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
+import { useCrewMembersByProject, useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { useUiStore } from "../../stores/ui-store";
 import { activeTurn } from "../../types/conversation";
 import type { CrewJob, CrewMember } from "../../types/crew";
@@ -768,7 +766,6 @@ export function NeedsYouPage() {
 	const workspaceQuery = useWorkspaceQuery();
 	const workspaces = workspaceQuery.data ?? EMPTY_WORKSPACES;
 	const { items, count, crewJobsByProject } = useNeedsYouForWorkspaces(workspaces);
-	const crewClient = useCrewClient();
 	const shortcutLabel = useShortcutLabel("go-needs-you", "⌘⇧J", "Ctrl+Shift+J");
 	const nowMs = useClockNowMs(count > 0, 60_000);
 	const { isFixing: isSessionFixing, fixChecks } = useFixChecksMutation();
@@ -799,41 +796,7 @@ export function NeedsYouPage() {
 		return () => cancelAnimationFrame(frame);
 	}, [renameJob]);
 
-	const crewProjectIdsKey = useMemo(() => {
-		const crewWorkspaceIds = new Set<string>();
-		for (const workspace of workspaces) {
-			if (crewAvailable(workspace)) crewWorkspaceIds.add(workspace.id);
-		}
-		const ids = new Set<string>();
-		for (const item of items) {
-			if ((item.jobId || (item.memberIds && item.memberIds.length > 0)) && crewWorkspaceIds.has(item.projectId)) {
-				ids.add(item.projectId);
-			}
-		}
-		return [...ids].sort().join("\0");
-	}, [items, workspaces]);
-
-	const crewProjectIds = useMemo(
-		() => (crewProjectIdsKey ? crewProjectIdsKey.split("\0") : []),
-		[crewProjectIdsKey],
-	);
-
-	const crewMemberQueries = useQueries({
-		queries: crewProjectIds.map((projectId) => ({
-			queryKey: [...crewQueryRoot, "members", projectId] as const,
-			queryFn: () => crewClient.listMembers(projectId),
-			staleTime: 30_000,
-		})),
-	});
-
-	const crewMembersByProject = useMemo(() => {
-		const map: Record<string, readonly CrewMember[]> = {};
-		crewProjectIds.forEach((projectId, index) => {
-			const data = crewMemberQueries[index]?.data;
-			if (data) map[projectId] = data;
-		});
-		return map;
-	}, [crewMemberQueries, crewProjectIds]);
+	const crewMembersByProject = useCrewMembersByProject(workspaces, items);
 
 	const sessionsByKey = useMemo(() => {
 		const map = new Map<string, WorkspaceSession>();

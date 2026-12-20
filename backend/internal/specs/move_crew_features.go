@@ -4,6 +4,7 @@ package specs
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -25,11 +26,8 @@ func (s *Service) HasMovedCrewFeatures(ctx context.Context, projectID domain.Pro
 	if s.store == nil {
 		return false
 	}
-	entries, err := s.store.ListSpecIndex(ctx, projectID)
-	if err != nil || len(entries) == 0 {
-		return false
-	}
-	return true
+	entries, err := s.listIndex(ctx, projectID)
+	return err == nil && len(entries) > 0
 }
 
 // MoveCrewFeatures implements the MoveCrewFeatures operation.
@@ -56,8 +54,10 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 		}, nil
 	}
 
-	_, _ = s.ReindexProject(ctx, projectID)
-	existingEntries, _ := s.store.ListSpecIndex(ctx, pid)
+	unlock := s.lockWorktree(root)
+	defer unlock()
+
+	existingEntries, _ := s.ReindexProject(ctx, projectID)
 	existingByID := make(map[string]bool, len(existingEntries))
 	for _, e := range existingEntries {
 		existingByID[e.FeatureID] = true
@@ -78,7 +78,9 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 		}
 		slug := Slugify(rec.Title)
 		relPath := FeatureFilePath("general", slug)
-		if usedPaths[relPath] {
+		absCandidate, _ := resolveContainedPath(root, relPath)
+		_, existsOnDisk := os.Stat(absCandidate)
+		if usedPaths[relPath] || existsOnDisk == nil {
 			relPath = FeatureFilePath("general", fmt.Sprintf("%s-%d", slug, rec.Number))
 		}
 		usedPaths[relPath] = true

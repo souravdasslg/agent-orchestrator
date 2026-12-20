@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Status defines the Status type.
@@ -86,7 +88,6 @@ var (
 	featureIDPattern     = regexp.MustCompile(`^F-([1-9]\d*)$`)
 	requirementIDPattern = regexp.MustCompile(`^R-([1-9]\d*)$`)
 	slugSegmentPattern   = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	frontmatterKeyRegex  = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$`)
 	h2HeadingRegex       = regexp.MustCompile(`^##[ \t]+(.+?)[ \t]*$`)
 	bulletRegex          = regexp.MustCompile(`^[-*][ \t]+(.*)$`)
 	nonSlugCharsRegex    = regexp.MustCompile(`[^a-z0-9]+`)
@@ -232,28 +233,38 @@ func Parse(content string) (*SpecDoc, error) {
 }
 
 func parseFrontmatter(lines []string, doc *SpecDoc) *ParseError {
-	i := 0
-	for i < len(lines) {
-		rawLine := lines[i]
-		lineNum := i + 2
-		trimmed := strings.TrimSpace(rawLine)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			i++
-			continue
+	raw := strings.Join(lines, "\n")
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal([]byte(raw), &root); err != nil {
+		return &ParseError{Code: ErrFrontmatterInvalid, Message: err.Error(), Line: 2}
+	}
+	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return nil
+	}
+	mapping := root.Content[0]
+	if mapping.Kind != yaml.MappingNode {
+		return &ParseError{Code: ErrFrontmatterInvalid, Message: "frontmatter must be a YAML mapping", Line: mapping.Line + 1}
+	}
+
+	seen := make(map[string]bool, len(mapping.Content)/2)
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		keyNode := mapping.Content[i]
+		valNode := mapping.Content[i+1]
+		if keyNode.Kind != yaml.ScalarNode {
+			return &ParseError{Code: ErrFrontmatterInvalid, Message: "frontmatter key must be a scalar", Line: keyNode.Line + 1}
 		}
-		if strings.HasPrefix(rawLine, " ") || strings.HasPrefix(rawLine, "\t") {
-			return &ParseError{Code: ErrFrontmatterInvalid, Message: "unexpected indentation in frontmatter", Line: lineNum}
+		key := keyNode.Value
+		if seen[key] {
+			return &ParseError{Code: ErrFrontmatterInvalid, Message: fmt.Sprintf("duplicate frontmatter key %q", key), Line: keyNode.Line + 1}
 		}
-		m := frontmatterKeyRegex.FindStringSubmatch(rawLine)
-		if m == nil {
-			return &ParseError{Code: ErrFrontmatterInvalid, Message: "invalid frontmatter entry", Line: lineNum}
-		}
-		key := m[1]
-		val := strings.TrimSpace(m[2])
+		seen[key] = true
 
 		switch key {
 		case "needs", "replaces":
-			items, nextIdx, err := parseListField(lines, i, val, lineNum)
+			items, err := yamlNodeToStringList(valNode)
 			if err != nil {
 				return err
 			}
@@ -262,12 +273,8 @@ func parseFrontmatter(lines []string, doc *SpecDoc) *ParseError {
 			} else {
 				doc.Replaces = items
 			}
-			i = nextIdx
 		case "id", "title", "status", "owner", "part_of":
-			if val == "" && i+1 < len(lines) && (strings.HasPrefix(lines[i+1], " ") || strings.HasPrefix(lines[i+1], "\t")) {
-				return &ParseError{Code: ErrFrontmatterInvalid, Message: fmt.Sprintf("scalar field %q cannot have indented block", key), Line: lineNum}
-			}
-			scalar, err := parseScalar(val, lineNum)
+			scalar, err := yamlNodeToScalar(key, valNode)
 			if err != nil {
 				return err
 			}
@@ -283,163 +290,44 @@ func parseFrontmatter(lines []string, doc *SpecDoc) *ParseError {
 			case "part_of":
 				doc.PartOf = scalar
 			}
-			i++
-		default:
-			i++
-			for i < len(lines) {
-				next := lines[i]
-				if strings.TrimSpace(next) == "" || strings.HasPrefix(next, " ") || strings.HasPrefix(next, "\t") {
-					i++
-					continue
-				}
-				break
-			}
 		}
 	}
 	return nil
 }
 
-func parseListField(lines []string, idx int, rawVal string, lineNum int) ([]string, int, *ParseError) {
-	if rawVal != "" {
-		if !strings.HasPrefix(rawVal, "[") || !strings.HasSuffix(rawVal, "]") {
-			return nil, idx + 1, &ParseError{Code: ErrFrontmatterInvalid, Message: "list field must be an inline array or indented block list", Line: lineNum}
-		}
-		inner := strings.TrimSpace(rawVal[1 : len(rawVal)-1])
-		if inner == "" {
-			return []string{}, idx + 1, nil
-		}
-		rawItems, err := splitInlineArray(inner, lineNum)
-		if err != nil {
-			return nil, idx + 1, err
-		}
-		out := make([]string, 0, len(rawItems))
-		for _, item := range rawItems {
-			s, err := parseScalar(strings.TrimSpace(item), lineNum)
-			if err != nil {
-				return nil, idx + 1, err
-			}
-			if s != "" {
-				out = append(out, s)
-			}
-		}
-		return out, idx + 1, nil
+func yamlNodeToScalar(key string, node *yaml.Node) (string, *ParseError) {
+	if node.Kind == yaml.AliasNode {
+		return "", &ParseError{Code: ErrFrontmatterInvalid, Message: "YAML aliases are not allowed in frontmatter", Line: node.Line + 1}
 	}
-
-	out := []string{}
-	next := idx + 1
-	for next < len(lines) {
-		line := lines[next]
-		t := strings.TrimSpace(line)
-		if t == "" || strings.HasPrefix(t, "#") {
-			next++
-			continue
-		}
-		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			break
-		}
-		if !strings.HasPrefix(t, "- ") && t != "-" {
-			return nil, next, &ParseError{Code: ErrFrontmatterInvalid, Message: "expected list item starting with '- '", Line: next + 2}
-		}
-		itemRaw := strings.TrimSpace(strings.TrimPrefix(t, "-"))
-		s, err := parseScalar(itemRaw, next+2)
-		if err != nil {
-			return nil, next, err
-		}
-		if s != "" {
-			out = append(out, s)
-		}
-		next++
+	if node.Kind != yaml.ScalarNode {
+		return "", &ParseError{Code: ErrFrontmatterInvalid, Message: fmt.Sprintf("scalar field %q must be a string", key), Line: node.Line + 1}
 	}
-	return out, next, nil
-}
-
-func splitInlineArray(inner string, lineNum int) ([]string, *ParseError) {
-	items := []string{}
-	var cur strings.Builder
-	var quote byte
-	escaped := false
-
-	for i := 0; i < len(inner); i++ {
-		ch := inner[i]
-		if quote != 0 {
-			cur.WriteByte(ch)
-			if quote == '"' && escaped {
-				escaped = false
-				continue
-			}
-			if quote == '"' && ch == '\\' {
-				escaped = true
-				continue
-			}
-			if ch == quote {
-				quote = 0
-			}
-			continue
-		}
-		if ch == '"' || ch == '\'' {
-			quote = ch
-			cur.WriteByte(ch)
-			continue
-		}
-		if ch == '[' || ch == ']' {
-			return nil, &ParseError{Code: ErrFrontmatterInvalid, Message: "nested brackets are not allowed in inline list", Line: lineNum}
-		}
-		if ch == ',' {
-			items = append(items, cur.String())
-			cur.Reset()
-			continue
-		}
-		cur.WriteByte(ch)
-	}
-	if quote != 0 {
-		return nil, &ParseError{Code: ErrFrontmatterInvalid, Message: "unterminated quote in inline list", Line: lineNum}
-	}
-	items = append(items, cur.String())
-	return items, nil
-}
-
-func parseScalar(raw string, lineNum int) (string, *ParseError) {
-	v := strings.TrimSpace(raw)
-	if v == "" || v == "~" || v == "null" || v == "Null" || v == "NULL" {
+	if node.Tag == "!!null" {
 		return "", nil
 	}
-	if v[0] == '"' || v[0] == '\'' {
-		quote := v[0]
-		if len(v) < 2 || v[len(v)-1] != quote {
-			return "", &ParseError{Code: ErrFrontmatterInvalid, Message: "unterminated quoted string", Line: lineNum}
-		}
-		inner := v[1 : len(v)-1]
-		if quote == '\'' {
-			return strings.ReplaceAll(inner, "''", "'"), nil
-		}
-		var b strings.Builder
-		for i := 0; i < len(inner); i++ {
-			if inner[i] != '\\' {
-				b.WriteByte(inner[i])
-				continue
-			}
-			if i+1 >= len(inner) {
-				return "", &ParseError{Code: ErrFrontmatterInvalid, Message: "dangling escape in quoted string", Line: lineNum}
-			}
-			i++
-			switch inner[i] {
-			case 'n':
-				b.WriteByte('\n')
-			case 't':
-				b.WriteByte('\t')
-			case '"', '\\', '/':
-				b.WriteByte(inner[i])
-			default:
-				return "", &ParseError{Code: ErrFrontmatterInvalid, Message: "unsupported escape sequence in quoted string", Line: lineNum}
-			}
-		}
-		return b.String(), nil
+	return strings.TrimSpace(node.Value), nil
+}
+
+func yamlNodeToStringList(node *yaml.Node) ([]string, *ParseError) {
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!null" {
+		return []string{}, nil
 	}
-	switch v[0] {
-	case '[', '{', '&', '*', '!', '|', '>':
-		return "", &ParseError{Code: ErrFrontmatterInvalid, Message: "unexpected YAML indicator for scalar value", Line: lineNum}
+	if node.Kind != yaml.SequenceNode {
+		return nil, &ParseError{Code: ErrFrontmatterInvalid, Message: "list field must be an inline array or block list", Line: node.Line + 1}
 	}
-	return v, nil
+	out := make([]string, 0, len(node.Content))
+	for _, item := range node.Content {
+		if item.Kind != yaml.ScalarNode {
+			return nil, &ParseError{Code: ErrFrontmatterInvalid, Message: "list items must be scalar strings", Line: item.Line + 1}
+		}
+		if item.Tag == "!!null" {
+			continue
+		}
+		if v := strings.TrimSpace(item.Value); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 func validateFrontmatter(doc *SpecDoc) *ParseError {

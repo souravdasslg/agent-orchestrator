@@ -244,7 +244,7 @@ export function ShellUsagePage() {
 	const handleRefresh = async () => {
 		setRefreshPending(true);
 		try {
-			await Promise.all([reportQuery.refetch(), accountActions.refresh()]);
+			await Promise.all([reportQuery.refetch({ throwOnError: true }), accountActions.refresh()]);
 		} catch (error) {
 			showGlobalToast(
 				t("usage.limits.refreshFailed"),

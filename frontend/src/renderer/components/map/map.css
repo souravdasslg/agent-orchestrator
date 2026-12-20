@@ -176,8 +176,7 @@ html[data-ao-platform="darwin"] .map-top {
 
 .map-top button,
 .map-top [role="button"],
-.map-top input,
-.map-top .map-nodrag {
+.map-top input {
 	-webkit-app-region: no-drag;
 }
 

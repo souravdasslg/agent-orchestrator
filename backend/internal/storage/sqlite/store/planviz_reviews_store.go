@@ -98,7 +98,30 @@ func (s *Store) GetLatestPlanReview(ctx context.Context, planID string) (PlanRev
 	if err != nil {
 		return PlanReviewRecord{}, false, errors.Errorf("get latest plan review %s: %w", planID, err)
 	}
-	return planReviewFromGen(row), true, nil
+	rec, err := planReviewFromGen(row)
+	if err != nil {
+		return PlanReviewRecord{}, false, err
+	}
+	return rec, true, nil
+}
+
+// GetLatestPlanReviewByReviewerSession resolves the latest review assigned to a reviewer session.
+func (s *Store) GetLatestPlanReviewByReviewerSession(ctx context.Context, reviewerSessionID string) (PlanReviewRecord, bool, error) {
+	if reviewerSessionID == "" {
+		return PlanReviewRecord{}, false, nil
+	}
+	row, err := s.qr.GetLatestPlanReviewByReviewerSession(ctx, reviewerSessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return PlanReviewRecord{}, false, nil
+	}
+	if err != nil {
+		return PlanReviewRecord{}, false, errors.Errorf("get plan review for reviewer session %s: %w", reviewerSessionID, err)
+	}
+	rec, err := planReviewFromGen(row)
+	if err != nil {
+		return PlanReviewRecord{}, false, err
+	}
+	return rec, true, nil
 }
 
 // ListPlanReviews implements the ListPlanReviews operation.
@@ -109,14 +132,22 @@ func (s *Store) ListPlanReviews(ctx context.Context, planID string) ([]PlanRevie
 	}
 	out := make([]PlanReviewRecord, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, planReviewFromGen(r))
+		rec, err := planReviewFromGen(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rec)
 	}
 	return out, nil
 }
 
-func planReviewFromGen(row gen.PlanvizPlanReview) PlanReviewRecord {
+func planReviewFromGen(row gen.PlanvizPlanReview) (PlanReviewRecord, error) {
 	var notes []PlanReviewNote
-	_ = json.Unmarshal([]byte(row.NotesJson), &notes)
+	if row.NotesJson != "" && row.NotesJson != "[]" {
+		if err := json.Unmarshal([]byte(row.NotesJson), &notes); err != nil {
+			return PlanReviewRecord{}, errors.Errorf("decode plan review %s notes: %w", row.ID, err)
+		}
+	}
 	if notes == nil {
 		notes = []PlanReviewNote{}
 	}
@@ -133,5 +164,5 @@ func planReviewFromGen(row gen.PlanvizPlanReview) PlanReviewRecord {
 		CreatedAt:         parseCrewTime(row.CreatedAt),
 		StartedAt:         parseOptionalCrewTime(row.StartedAt),
 		EndedAt:           parseOptionalCrewTime(row.EndedAt),
-	}
+	}, nil
 }

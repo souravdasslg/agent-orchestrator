@@ -9,21 +9,12 @@ import (
 	"context"
 )
 
-const deleteSpecIndexForProject = `-- name: DeleteSpecIndexForProject :exec
-
-DELETE FROM spec_index WHERE project_id = ?
-`
-
-// Fork addition (Specs): SQL queries for project spec index and monotonic ID tracking.
-func (q *Queries) DeleteSpecIndexForProject(ctx context.Context, projectID string) error {
-	_, err := q.db.ExecContext(ctx, deleteSpecIndexForProject, projectID)
-	return err
-}
-
 const getSpecIDs = `-- name: GetSpecIDs :one
+
 SELECT project_id, highest_feature_num, highest_req_by_feature_json, updated_at FROM spec_ids WHERE project_id = ? LIMIT 1
 `
 
+// Fork addition (Specs): SQL queries for monotonic ID tracking.
 func (q *Queries) GetSpecIDs(ctx context.Context, projectID string) (SpecID, error) {
 	row := q.db.QueryRowContext(ctx, getSpecIDs, projectID)
 	var i SpecID
@@ -34,119 +25,6 @@ func (q *Queries) GetSpecIDs(ctx context.Context, projectID string) (SpecID, err
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getSpecIndexByFeature = `-- name: GetSpecIndexByFeature :one
-SELECT project_id, feature_id, rel_path, area, slug, title, status, owner, part_of, needs_json, replaces_json, requirements_json, file_hash, last_commit, last_commit_at, dirty, updated_at FROM spec_index WHERE project_id = ? AND feature_id = ? LIMIT 1
-`
-
-type GetSpecIndexByFeatureParams struct {
-	ProjectID string
-	FeatureID string
-}
-
-func (q *Queries) GetSpecIndexByFeature(ctx context.Context, arg GetSpecIndexByFeatureParams) (SpecIndex, error) {
-	row := q.db.QueryRowContext(ctx, getSpecIndexByFeature, arg.ProjectID, arg.FeatureID)
-	var i SpecIndex
-	err := row.Scan(
-		&i.ProjectID,
-		&i.FeatureID,
-		&i.RelPath,
-		&i.Area,
-		&i.Slug,
-		&i.Title,
-		&i.Status,
-		&i.Owner,
-		&i.PartOf,
-		&i.NeedsJson,
-		&i.ReplacesJson,
-		&i.RequirementsJson,
-		&i.FileHash,
-		&i.LastCommit,
-		&i.LastCommitAt,
-		&i.Dirty,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getSpecIndexByPath = `-- name: GetSpecIndexByPath :one
-SELECT project_id, feature_id, rel_path, area, slug, title, status, owner, part_of, needs_json, replaces_json, requirements_json, file_hash, last_commit, last_commit_at, dirty, updated_at FROM spec_index WHERE project_id = ? AND rel_path = ? LIMIT 1
-`
-
-type GetSpecIndexByPathParams struct {
-	ProjectID string
-	RelPath   string
-}
-
-func (q *Queries) GetSpecIndexByPath(ctx context.Context, arg GetSpecIndexByPathParams) (SpecIndex, error) {
-	row := q.db.QueryRowContext(ctx, getSpecIndexByPath, arg.ProjectID, arg.RelPath)
-	var i SpecIndex
-	err := row.Scan(
-		&i.ProjectID,
-		&i.FeatureID,
-		&i.RelPath,
-		&i.Area,
-		&i.Slug,
-		&i.Title,
-		&i.Status,
-		&i.Owner,
-		&i.PartOf,
-		&i.NeedsJson,
-		&i.ReplacesJson,
-		&i.RequirementsJson,
-		&i.FileHash,
-		&i.LastCommit,
-		&i.LastCommitAt,
-		&i.Dirty,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const listSpecIndex = `-- name: ListSpecIndex :many
-SELECT project_id, feature_id, rel_path, area, slug, title, status, owner, part_of, needs_json, replaces_json, requirements_json, file_hash, last_commit, last_commit_at, dirty, updated_at FROM spec_index WHERE project_id = ? ORDER BY rel_path ASC
-`
-
-func (q *Queries) ListSpecIndex(ctx context.Context, projectID string) ([]SpecIndex, error) {
-	rows, err := q.db.QueryContext(ctx, listSpecIndex, projectID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SpecIndex{}
-	for rows.Next() {
-		var i SpecIndex
-		if err := rows.Scan(
-			&i.ProjectID,
-			&i.FeatureID,
-			&i.RelPath,
-			&i.Area,
-			&i.Slug,
-			&i.Title,
-			&i.Status,
-			&i.Owner,
-			&i.PartOf,
-			&i.NeedsJson,
-			&i.ReplacesJson,
-			&i.RequirementsJson,
-			&i.FileHash,
-			&i.LastCommit,
-			&i.LastCommitAt,
-			&i.Dirty,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const upsertSpecIDs = `-- name: UpsertSpecIDs :exec
@@ -173,73 +51,6 @@ func (q *Queries) UpsertSpecIDs(ctx context.Context, arg UpsertSpecIDsParams) er
 		arg.ProjectID,
 		arg.HighestFeatureNum,
 		arg.HighestReqByFeatureJson,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
-const upsertSpecIndexRow = `-- name: UpsertSpecIndexRow :exec
-INSERT INTO spec_index (
-    project_id, feature_id, rel_path, area, slug, title, status,
-    owner, part_of, needs_json, replaces_json, requirements_json,
-    file_hash, last_commit, last_commit_at, dirty, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT(project_id, feature_id) DO UPDATE SET
-    rel_path = excluded.rel_path,
-    area = excluded.area,
-    slug = excluded.slug,
-    title = excluded.title,
-    status = excluded.status,
-    owner = excluded.owner,
-    part_of = excluded.part_of,
-    needs_json = excluded.needs_json,
-    replaces_json = excluded.replaces_json,
-    requirements_json = excluded.requirements_json,
-    file_hash = excluded.file_hash,
-    last_commit = excluded.last_commit,
-    last_commit_at = excluded.last_commit_at,
-    dirty = excluded.dirty,
-    updated_at = excluded.updated_at
-`
-
-type UpsertSpecIndexRowParams struct {
-	ProjectID        string
-	FeatureID        string
-	RelPath          string
-	Area             string
-	Slug             string
-	Title            string
-	Status           string
-	Owner            string
-	PartOf           string
-	NeedsJson        string
-	ReplacesJson     string
-	RequirementsJson string
-	FileHash         string
-	LastCommit       string
-	LastCommitAt     string
-	Dirty            int64
-	UpdatedAt        string
-}
-
-func (q *Queries) UpsertSpecIndexRow(ctx context.Context, arg UpsertSpecIndexRowParams) error {
-	_, err := q.db.ExecContext(ctx, upsertSpecIndexRow,
-		arg.ProjectID,
-		arg.FeatureID,
-		arg.RelPath,
-		arg.Area,
-		arg.Slug,
-		arg.Title,
-		arg.Status,
-		arg.Owner,
-		arg.PartOf,
-		arg.NeedsJson,
-		arg.ReplacesJson,
-		arg.RequirementsJson,
-		arg.FileHash,
-		arg.LastCommit,
-		arg.LastCommitAt,
-		arg.Dirty,
 		arg.UpdatedAt,
 	)
 	return err

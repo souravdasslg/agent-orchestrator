@@ -36,6 +36,33 @@ func (q *Queries) GetLatestPlanReview(ctx context.Context, planID string) (Planv
 	return i, err
 }
 
+const getLatestPlanReviewByReviewerSession = `-- name: GetLatestPlanReviewByReviewerSession :one
+SELECT id, plan_id, approved_revision, harness, reviewer_session_id, status, verdict, summary, notes_json, created_at, started_at, ended_at FROM planviz_plan_reviews
+WHERE reviewer_session_id = ?
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+func (q *Queries) GetLatestPlanReviewByReviewerSession(ctx context.Context, reviewerSessionID string) (PlanvizPlanReview, error) {
+	row := q.db.QueryRowContext(ctx, getLatestPlanReviewByReviewerSession, reviewerSessionID)
+	var i PlanvizPlanReview
+	err := row.Scan(
+		&i.ID,
+		&i.PlanID,
+		&i.ApprovedRevision,
+		&i.Harness,
+		&i.ReviewerSessionID,
+		&i.Status,
+		&i.Verdict,
+		&i.Summary,
+		&i.NotesJson,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const insertPlanReview = `-- name: InsertPlanReview :exec
 
 INSERT INTO planviz_plan_reviews (

@@ -13,4 +13,6 @@ export type SpecWriteResult = components["schemas"]["SpecWriteResult"];
 export type SpecRequirementState = components["schemas"]["SpecRequirementState"];
 export type CreateSpecRequest = components["schemas"]["CreateSpecRequest"];
 export type UpdateSpecRequest = components["schemas"]["UpdateSpecRequest"];
-export type { SpecStatus } from "./spec-parse";
+export type SpecDoc = components["schemas"]["SpecDoc"];
+export type SpecParseResponse = components["schemas"]["SpecParseResponse"];
+export type SpecStatus = "idea" | "planned" | "building" | "shipped" | "changed" | "retired";

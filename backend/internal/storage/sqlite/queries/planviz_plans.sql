@@ -1,11 +1,11 @@
--- Fork addition (Plans): queries for structured plans, features, steps, checks, and revisions.
+-- Fork addition (Plans): queries for structured plans and revision history.
 
 -- name: UpsertStructuredPlan :exec
 INSERT INTO planviz_plans (
     id, project_id, session_id, conversation_id, crew_job_id,
     title, why, state, revision, approved_revision, pending_change_revision,
-    proposed_by, approved_at, finished_at, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    proposed_by, approved_at, finished_at, plan_json, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     project_id = excluded.project_id,
     session_id = excluded.session_id,
@@ -20,6 +20,7 @@ ON CONFLICT(id) DO UPDATE SET
     proposed_by = excluded.proposed_by,
     approved_at = excluded.approved_at,
     finished_at = excluded.finished_at,
+    plan_json = excluded.plan_json,
     updated_at = excluded.updated_at;
 
 -- name: GetStructuredPlan :one
@@ -38,55 +39,6 @@ ORDER BY updated_at DESC;
 
 -- name: DeleteStructuredPlan :exec
 DELETE FROM planviz_plans WHERE id = ?;
-
--- name: DeleteStructuredPlanFeatures :exec
-DELETE FROM planviz_plan_features WHERE plan_id = ?;
-
--- name: InsertStructuredPlanFeature :exec
-INSERT INTO planviz_plan_features (plan_id, feature_id, position, relation, draft, area, slug, path)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-
--- name: ListStructuredPlanFeatures :many
-SELECT * FROM planviz_plan_features WHERE plan_id = ? ORDER BY position ASC;
-
--- name: DeleteStructuredPlanSteps :exec
-DELETE FROM planviz_plan_steps WHERE plan_id = ?;
-
--- name: InsertStructuredPlanStep :exec
-INSERT INTO planviz_plan_steps (
-    plan_id, step_id, position, title, owner,
-    needs_json, requirements_json, state,
-    started_at, ran_at, checked_at, time_from_first_activity, tries, note
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-
--- name: ListStructuredPlanSteps :many
-SELECT * FROM planviz_plan_steps WHERE plan_id = ? ORDER BY position ASC;
-
--- name: UpdateStructuredPlanStep :exec
-UPDATE planviz_plan_steps
-SET state = ?, started_at = ?, ran_at = ?, checked_at = ?,
-    time_from_first_activity = ?, tries = ?, note = ?
-WHERE plan_id = ? AND step_id = ?;
-
--- name: DeleteStructuredPlanChecks :exec
-DELETE FROM planviz_plan_checks WHERE plan_id = ?;
-
--- name: InsertStructuredPlanCheck :exec
-INSERT INTO planviz_plan_checks (
-    id, plan_id, step_id, position, text, requirement, limit_text,
-    kind, proof, state, evidence_json, decided_by, decided_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-
--- name: ListStructuredPlanChecks :many
-SELECT * FROM planviz_plan_checks WHERE plan_id = ? ORDER BY position ASC;
-
--- name: GetStructuredPlanCheck :one
-SELECT * FROM planviz_plan_checks WHERE id = ? LIMIT 1;
-
--- name: UpdateStructuredPlanCheck :exec
-UPDATE planviz_plan_checks
-SET state = ?, evidence_json = ?, decided_by = ?, decided_at = ?
-WHERE id = ?;
 
 -- name: InsertStructuredPlanRevision :exec
 INSERT INTO planviz_plan_revisions (plan_id, revision, state, plan_json, recorded_at)

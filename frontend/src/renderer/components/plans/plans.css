@@ -1,12 +1,9 @@
 /* Fork addition (Plans). Scoped tokens derived from the app's semantic design
  * tokens (dark + light follow automatically) with board-specific blends scoped
- * under .plans-root, .plans-inspector, and .plans-card-popover.
+ * under .plans-root.
  */
 
-.plans-root,
-.plans-inspector,
-.plans-card-glance,
-.plans-card-popover {
+.plans-root {
 	--plans-bg: var(--background);
 	--plans-surface: var(--card);
 	--plans-surface-note: color-mix(in oklch, var(--foreground) 3%, var(--background));
@@ -75,12 +72,6 @@
 	gap: 10px;
 	padding: 0 16px;
 	border-bottom: 1px solid var(--plans-border);
-}
-
-.plans-header-title {
-	font-size: 14px;
-	font-weight: 600;
-	color: var(--plans-text);
 }
 
 .plans-header-status {

@@ -59,6 +59,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 	const atLimit = profile.context.length >= MAX_CREW_CONTEXT_ITEMS;
 
 	const persistItems = async (nextItems: CrewContextItemInput[]) => {
+		if (save.isPending) return;
 		setError(null);
 		try {
 			await save.mutateAsync({ instructions: profile.instructions, context: nextItems });
@@ -72,7 +73,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 		list.map((i) => ({ id: i.id, kind: i.kind, title: i.title, target: i.target, note: i.note }));
 
 	const moveItem = (from: number, to: number) => {
-		if (to < 0 || to >= profile.context.length || from === to) return;
+		if (save.isPending || to < 0 || to >= profile.context.length || from === to) return;
 		const next = toInputs(profile.context);
 		const [moved] = next.splice(from, 1);
 		next.splice(to, 0, moved);
@@ -80,6 +81,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 	};
 
 	const removeItem = (idx: number) => {
+		if (save.isPending) return;
 		const next = toInputs(profile.context);
 		next.splice(idx, 1);
 		void persistItems(next);

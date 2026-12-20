@@ -13,6 +13,8 @@ import (
 func init() {
 	for k, v := range map[string]string{
 		"ControllersSpecHistoryResponse":       "SpecHistoryResponse",
+		"ControllersSpecParseRequest":          "SpecParseRequest",
+		"ControllersSpecParseResponse":         "SpecParseResponse",
 		"SpecsSpecTree":                        "SpecTree",
 		"SpecsSpecTreeEntry":                   "SpecTreeEntry",
 		"SpecsPendingPlanSpecVersion":          "PendingPlanSpecVersion",
@@ -46,6 +48,18 @@ func init() {
 
 func specsOperations() []operation {
 	return []operation{
+		{
+			method:  http.MethodPost,
+			path:    "/api/v1/specs/parse",
+			id:      "parseSpecMarkdown",
+			tag:     "projects",
+			summary: "Parse and validate feature spec Markdown using the canonical daemon parser",
+			reqBody: controllers.SpecParseRequest{},
+			resps: []respUnit{
+				{http.StatusOK, controllers.SpecParseResponse{}},
+				{http.StatusBadRequest, envelope.APIError{}},
+			},
+		},
 		{
 			method:     http.MethodGet,
 			path:       "/api/v1/projects/{id}/specs",

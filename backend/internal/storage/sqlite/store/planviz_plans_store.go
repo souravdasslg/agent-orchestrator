@@ -1,4 +1,4 @@
-// Fork addition (Plans): persistence for structured plans, features, steps, checks, and revisions.
+// Fork addition (Plans): persistence for structured plans (single JSON payload) and revision history.
 package store
 
 import (
@@ -90,16 +90,13 @@ func (s *Store) SaveStructuredPlan(
 			if revState == domain.PlanRevisionApproved {
 				plan.ApprovedRevision = nextRev
 			}
-
-			if err := upsertStructuredPlanRow(ctx, q, plan); err != nil {
-				return err
-			}
-			if err := replaceStructuredPlanChildren(ctx, q, &plan); err != nil {
-				return err
-			}
+			normalizeStructuredPlan(&plan)
 
 			payload, err := json.Marshal(plan)
 			if err != nil {
+				return err
+			}
+			if err := upsertStructuredPlanRow(ctx, q, plan, string(payload)); err != nil {
 				return err
 			}
 			if err := q.InsertStructuredPlanRevision(ctx, gen.InsertStructuredPlanRevisionParams{
@@ -169,6 +166,7 @@ func (s *Store) ProposeStructuredPlanChange(
 			proposed.ProjectID = domain.ProjectID(existingRow.ProjectID)
 			proposed.Revision = nextRev
 			proposed.UpdatedAt = recordedAt
+			normalizeStructuredPlan(&proposed)
 			payload, err := json.Marshal(proposed)
 			if err != nil {
 				return err
@@ -192,10 +190,17 @@ func (s *Store) ProposeStructuredPlanChange(
 				}
 			}
 
-			cur := structuredPlanRowToDomain(existingRow)
+			cur, err := structuredPlanFromRow(existingRow)
+			if err != nil {
+				return err
+			}
 			cur.PendingChangeRevision = nextRev
 			cur.UpdatedAt = recordedAt
-			if err := upsertStructuredPlanRow(ctx, q, cur); err != nil {
+			curPayload, err := json.Marshal(cur)
+			if err != nil {
+				return err
+			}
+			if err := upsertStructuredPlanRow(ctx, q, cur, string(curPayload)); err != nil {
 				return err
 			}
 
@@ -216,131 +221,57 @@ func (s *Store) ProposeStructuredPlanChange(
 	return rev, nil
 }
 
-// UpdateStructuredPlanMeta implements the UpdateStructuredPlanMeta operation.
-func (s *Store) UpdateStructuredPlanMeta(ctx context.Context, plan domain.StructuredPlan) error {
+// MutateStructuredPlan loads a structured plan, applies fn atomically inside a
+// single transaction, persists the updated JSON payload, and notifies listeners.
+func (s *Store) MutateStructuredPlan(
+	ctx context.Context,
+	planID string,
+	fn func(*domain.StructuredPlan) error,
+) (domain.StructuredPlan, bool, error) {
+	var saved domain.StructuredPlan
+	var found bool
 	err := func() error {
 		s.writeMu.Lock()
 		defer s.writeMu.Unlock()
-		return s.inTx(ctx, "update structured plan "+plan.ID, func(q *gen.Queries) error {
-			if plan.UpdatedAt.IsZero() {
-				plan.UpdatedAt = time.Now().UTC()
-			}
-			return upsertStructuredPlanRow(ctx, q, plan)
-		})
-	}()
-	if err != nil {
-		return err
-	}
-	s.notifyStructuredPlan(plan.ID)
-	return nil
-}
-
-// UpdateStructuredPlanStep implements the UpdateStructuredPlanStep operation.
-func (s *Store) UpdateStructuredPlanStep(ctx context.Context, planID string, step domain.StructuredPlanStep, updatedAt time.Time) error {
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-	} else {
-		updatedAt = updatedAt.UTC()
-	}
-	err := func() error {
-		s.writeMu.Lock()
-		defer s.writeMu.Unlock()
-		return s.inTx(ctx, "update structured plan step "+step.ID, func(q *gen.Queries) error {
-			var tfa int64
-			if step.TimeFromFirstActivity {
-				tfa = 1
-			}
-			tries := step.Tries
-			if tries < 1 {
-				tries = 1
-			}
-			if err := q.UpdateStructuredPlanStep(ctx, gen.UpdateStructuredPlanStepParams{
-				State:                 string(step.State),
-				StartedAt:             formatOptionalCrewTime(step.StartedAt),
-				RanAt:                 formatOptionalCrewTime(step.RanAt),
-				CheckedAt:             formatOptionalCrewTime(step.CheckedAt),
-				TimeFromFirstActivity: tfa,
-				Tries:                 int64(tries),
-				Note:                  step.Note,
-				PlanID:                planID,
-				StepID:                step.ID,
-			}); err != nil {
-				return err
-			}
+		return s.inTx(ctx, "mutate structured plan "+planID, func(q *gen.Queries) error {
 			row, err := q.GetStructuredPlan(ctx, planID)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
-			meta := structuredPlanRowToDomain(row)
-			meta.UpdatedAt = updatedAt
-			return upsertStructuredPlanRow(ctx, q, meta)
-		})
-	}()
-	if err != nil {
-		return err
-	}
-	s.notifyStructuredPlan(planID)
-	return nil
-}
-
-// UpdateStructuredPlanCheck implements the UpdateStructuredPlanCheck operation.
-func (s *Store) UpdateStructuredPlanCheck(ctx context.Context, check domain.StructuredPlanCheck, updatedAt time.Time) error {
-	if updatedAt.IsZero() {
-		updatedAt = time.Now().UTC()
-	} else {
-		updatedAt = updatedAt.UTC()
-	}
-	err := func() error {
-		s.writeMu.Lock()
-		defer s.writeMu.Unlock()
-		return s.inTx(ctx, "update structured plan check "+check.ID, func(q *gen.Queries) error {
-			evJSON := "{}"
-			if check.Evidence != nil {
-				raw, err := json.Marshal(check.Evidence)
-				if err != nil {
-					return err
-				}
-				evJSON = string(raw)
-			}
-			if err := q.UpdateStructuredPlanCheck(ctx, gen.UpdateStructuredPlanCheckParams{
-				State:        string(check.State),
-				EvidenceJson: evJSON,
-				DecidedBy:    check.DecidedBy,
-				DecidedAt:    formatOptionalCrewTime(check.DecidedAt),
-				ID:           check.ID,
-			}); err != nil {
+			plan, err := structuredPlanFromRow(row)
+			if err != nil {
 				return err
 			}
-			if check.PlanID != "" {
-				row, err := q.GetStructuredPlan(ctx, check.PlanID)
-				if err == nil {
-					meta := structuredPlanRowToDomain(row)
-					meta.UpdatedAt = updatedAt
-					if err := upsertStructuredPlanRow(ctx, q, meta); err != nil {
-						return err
-					}
-				}
+			found = true
+			prevUpdated := plan.UpdatedAt
+			if err := fn(&plan); err != nil {
+				return err
 			}
+			if plan.UpdatedAt.IsZero() || plan.UpdatedAt.Equal(prevUpdated) {
+				plan.UpdatedAt = time.Now().UTC()
+			} else {
+				plan.UpdatedAt = plan.UpdatedAt.UTC()
+			}
+			normalizeStructuredPlan(&plan)
+			payload, err := json.Marshal(plan)
+			if err != nil {
+				return err
+			}
+			if err := upsertStructuredPlanRow(ctx, q, plan, string(payload)); err != nil {
+				return err
+			}
+			saved = plan
 			return nil
 		})
 	}()
-	if err != nil {
-		return err
+	if err != nil || !found {
+		return domain.StructuredPlan{}, found, err
 	}
-	s.notifyStructuredPlan(check.PlanID)
-	return nil
-}
-
-// GetStructuredPlanCheck implements the GetStructuredPlanCheck operation.
-func (s *Store) GetStructuredPlanCheck(ctx context.Context, checkID string) (domain.StructuredPlanCheck, bool, error) {
-	row, err := s.qr.GetStructuredPlanCheck(ctx, checkID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.StructuredPlanCheck{}, false, nil
-	}
-	if err != nil {
-		return domain.StructuredPlanCheck{}, false, errors.Errorf("get structured plan check %s: %w", checkID, err)
-	}
-	return structuredPlanCheckFromGen(row), true, nil
+	s.notifyStructuredPlan(saved.ID)
+	return saved, true, nil
 }
 
 // GetStructuredPlan implements the GetStructuredPlan operation.
@@ -352,7 +283,7 @@ func (s *Store) GetStructuredPlan(ctx context.Context, planID string) (domain.St
 	if err != nil {
 		return domain.StructuredPlan{}, false, errors.Errorf("get structured plan %s: %w", planID, err)
 	}
-	plan, err := s.hydrateStructuredPlan(ctx, row)
+	plan, err := structuredPlanFromRow(row)
 	if err != nil {
 		return domain.StructuredPlan{}, false, err
 	}
@@ -368,7 +299,7 @@ func (s *Store) GetStructuredPlanBySession(ctx context.Context, sessionID domain
 	if err != nil {
 		return domain.StructuredPlan{}, false, errors.Errorf("get structured plan for session %s: %w", sessionID, err)
 	}
-	plan, err := s.hydrateStructuredPlan(ctx, row)
+	plan, err := structuredPlanFromRow(row)
 	if err != nil {
 		return domain.StructuredPlan{}, false, err
 	}
@@ -384,7 +315,7 @@ func (s *Store) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID string
 	if err != nil {
 		return domain.StructuredPlan{}, false, errors.Errorf("get structured plan for crew job %s: %w", crewJobID, err)
 	}
-	plan, err := s.hydrateStructuredPlan(ctx, row)
+	plan, err := structuredPlanFromRow(row)
 	if err != nil {
 		return domain.StructuredPlan{}, false, err
 	}
@@ -399,7 +330,7 @@ func (s *Store) ListStructuredPlans(ctx context.Context, projectID domain.Projec
 	}
 	out := make([]domain.StructuredPlan, 0, len(rows))
 	for _, row := range rows {
-		plan, err := s.hydrateStructuredPlan(ctx, row)
+		plan, err := structuredPlanFromRow(row)
 		if err != nil {
 			return nil, err
 		}
@@ -462,72 +393,72 @@ func (s *Store) DeleteStructuredPlan(ctx context.Context, planID string) error {
 	return nil
 }
 
-func (s *Store) hydrateStructuredPlan(ctx context.Context, row gen.PlanvizPlan) (domain.StructuredPlan, error) {
-	plan := structuredPlanRowToDomain(row)
-
-	featRows, err := s.qr.ListStructuredPlanFeatures(ctx, plan.ID)
-	if err != nil {
-		return domain.StructuredPlan{}, errors.Errorf("list structured plan features %s: %w", plan.ID, err)
+func normalizeStructuredPlan(plan *domain.StructuredPlan) {
+	if plan.Features == nil {
+		plan.Features = []domain.StructuredPlanFeature{}
 	}
-	plan.Features = make([]domain.StructuredPlanFeature, 0, len(featRows))
-	for _, fr := range featRows {
-		plan.Features = append(plan.Features, domain.StructuredPlanFeature{
-			PlanID:    fr.PlanID,
-			FeatureID: fr.FeatureID,
-			Position:  int(fr.Position),
-			Relation:  domain.StructuredPlanFeatureRelation(fr.Relation),
-			Draft:     fr.Draft,
-			Area:      fr.Area,
-			Slug:      fr.Slug,
-			Path:      fr.Path,
-		})
+	for i := range plan.Features {
+		plan.Features[i].PlanID = plan.ID
+		plan.Features[i].Position = i
 	}
-
-	stepRows, err := s.qr.ListStructuredPlanSteps(ctx, plan.ID)
-	if err != nil {
-		return domain.StructuredPlan{}, errors.Errorf("list structured plan steps %s: %w", plan.ID, err)
+	if plan.Steps == nil {
+		plan.Steps = []domain.StructuredPlanStep{}
 	}
-	checkRows, err := s.qr.ListStructuredPlanChecks(ctx, plan.ID)
-	if err != nil {
-		return domain.StructuredPlan{}, errors.Errorf("list structured plan checks %s: %w", plan.ID, err)
-	}
-	checksByStep := make(map[string][]domain.StructuredPlanCheck, len(stepRows))
-	for _, cr := range checkRows {
-		checksByStep[cr.StepID] = append(checksByStep[cr.StepID], structuredPlanCheckFromGen(cr))
-	}
-
-	plan.Steps = make([]domain.StructuredPlanStep, 0, len(stepRows))
-	for _, sr := range stepRows {
-		var needs []string
-		_ = json.Unmarshal([]byte(sr.NeedsJson), &needs)
-		var reqs []string
-		_ = json.Unmarshal([]byte(sr.RequirementsJson), &reqs)
-		checks := checksByStep[sr.StepID]
-		if checks == nil {
-			checks = []domain.StructuredPlanCheck{}
+	for i := range plan.Steps {
+		step := &plan.Steps[i]
+		step.PlanID = plan.ID
+		step.Position = i
+		step.Needs = nonNilSlice(step.Needs)
+		step.Requirements = nonNilSlice(step.Requirements)
+		if step.State == "" {
+			step.State = domain.StructuredStepPending
 		}
-		plan.Steps = append(plan.Steps, domain.StructuredPlanStep{
-			PlanID:                sr.PlanID,
-			ID:                    sr.StepID,
-			Position:              int(sr.Position),
-			Title:                 sr.Title,
-			Owner:                 sr.Owner,
-			Needs:                 nonNilSlice(needs),
-			Requirements:          nonNilSlice(reqs),
-			State:                 domain.StructuredPlanStepState(sr.State),
-			StartedAt:             parseOptionalCrewTime(sr.StartedAt),
-			RanAt:                 parseOptionalCrewTime(sr.RanAt),
-			CheckedAt:             parseOptionalCrewTime(sr.CheckedAt),
-			TimeFromFirstActivity: sr.TimeFromFirstActivity != 0,
-			Tries:                 int(sr.Tries),
-			Note:                  sr.Note,
-			Checks:                checks,
-		})
+		if step.Tries < 1 {
+			step.Tries = 1
+		}
+		if step.Checks == nil {
+			step.Checks = []domain.StructuredPlanCheck{}
+		}
+		for c := range step.Checks {
+			ck := &step.Checks[c]
+			ck.PlanID = plan.ID
+			ck.StepID = step.ID
+			ck.Position = c
+			if ck.State == "" {
+				ck.State = domain.PlanCheckPending
+			}
+		}
 	}
+}
+
+func structuredPlanFromRow(row gen.PlanvizPlan) (domain.StructuredPlan, error) {
+	var plan domain.StructuredPlan
+	if row.PlanJson != "" && row.PlanJson != "{}" {
+		if err := json.Unmarshal([]byte(row.PlanJson), &plan); err != nil {
+			return domain.StructuredPlan{}, errors.Errorf("decode structured plan %s json: %w", row.ID, err)
+		}
+	}
+	plan.ID = row.ID
+	plan.ProjectID = domain.ProjectID(row.ProjectID)
+	plan.SessionID = domain.SessionID(row.SessionID.String)
+	plan.ConversationID = row.ConversationID.String
+	plan.CrewJobID = row.CrewJobID.String
+	plan.Title = row.Title
+	plan.Why = row.Why
+	plan.State = domain.StructuredPlanState(row.State)
+	plan.Revision = int(row.Revision)
+	plan.ApprovedRevision = int(row.ApprovedRevision)
+	plan.PendingChangeRevision = int(row.PendingChangeRevision)
+	plan.ProposedBy = row.ProposedBy
+	plan.ApprovedAt = parseOptionalCrewTime(row.ApprovedAt)
+	plan.FinishedAt = parseOptionalCrewTime(row.FinishedAt)
+	plan.CreatedAt = parseCrewTime(row.CreatedAt)
+	plan.UpdatedAt = parseCrewTime(row.UpdatedAt)
+	normalizeStructuredPlan(&plan)
 	return plan, nil
 }
 
-func upsertStructuredPlanRow(ctx context.Context, q *gen.Queries, plan domain.StructuredPlan) error {
+func upsertStructuredPlanRow(ctx context.Context, q *gen.Queries, plan domain.StructuredPlan, planJSON string) error {
 	return q.UpsertStructuredPlan(ctx, gen.UpsertStructuredPlanParams{
 		ID:                    plan.ID,
 		ProjectID:             string(plan.ProjectID),
@@ -543,166 +474,10 @@ func upsertStructuredPlanRow(ctx context.Context, q *gen.Queries, plan domain.St
 		ProposedBy:            plan.ProposedBy,
 		ApprovedAt:            formatOptionalCrewTime(plan.ApprovedAt),
 		FinishedAt:            formatOptionalCrewTime(plan.FinishedAt),
+		PlanJson:              planJSON,
 		CreatedAt:             formatCrewTime(plan.CreatedAt),
 		UpdatedAt:             formatCrewTime(plan.UpdatedAt),
 	})
-}
-
-func replaceStructuredPlanChildren(ctx context.Context, q *gen.Queries, plan *domain.StructuredPlan) error {
-	if err := q.DeleteStructuredPlanChecks(ctx, plan.ID); err != nil {
-		return err
-	}
-	if err := q.DeleteStructuredPlanSteps(ctx, plan.ID); err != nil {
-		return err
-	}
-	if err := q.DeleteStructuredPlanFeatures(ctx, plan.ID); err != nil {
-		return err
-	}
-
-	for idx := range plan.Features {
-		f := &plan.Features[idx]
-		f.PlanID = plan.ID
-		f.Position = idx
-		if err := q.InsertStructuredPlanFeature(ctx, gen.InsertStructuredPlanFeatureParams{
-			PlanID:    plan.ID,
-			FeatureID: f.FeatureID,
-			Position:  int64(idx),
-			Relation:  string(f.Relation),
-			Draft:     f.Draft,
-			Area:      f.Area,
-			Slug:      f.Slug,
-			Path:      f.Path,
-		}); err != nil {
-			return err
-		}
-	}
-
-	for sIdx := range plan.Steps {
-		step := &plan.Steps[sIdx]
-		step.PlanID = plan.ID
-		step.Position = sIdx
-		step.Needs = nonNilSlice(step.Needs)
-		step.Requirements = nonNilSlice(step.Requirements)
-		if step.State == "" {
-			step.State = domain.StructuredStepPending
-		}
-		if step.Tries < 1 {
-			step.Tries = 1
-		}
-		needsJSON, err := json.Marshal(step.Needs)
-		if err != nil {
-			return err
-		}
-		reqsJSON, err := json.Marshal(step.Requirements)
-		if err != nil {
-			return err
-		}
-		var tfa int64
-		if step.TimeFromFirstActivity {
-			tfa = 1
-		}
-		if err := q.InsertStructuredPlanStep(ctx, gen.InsertStructuredPlanStepParams{
-			PlanID:                plan.ID,
-			StepID:                step.ID,
-			Position:              int64(sIdx),
-			Title:                 step.Title,
-			Owner:                 step.Owner,
-			NeedsJson:             string(needsJSON),
-			RequirementsJson:      string(reqsJSON),
-			State:                 string(step.State),
-			StartedAt:             formatOptionalCrewTime(step.StartedAt),
-			RanAt:                 formatOptionalCrewTime(step.RanAt),
-			CheckedAt:             formatOptionalCrewTime(step.CheckedAt),
-			TimeFromFirstActivity: tfa,
-			Tries:                 int64(step.Tries),
-			Note:                  step.Note,
-		}); err != nil {
-			return err
-		}
-		for cIdx := range step.Checks {
-			ck := &step.Checks[cIdx]
-			ck.PlanID = plan.ID
-			ck.StepID = step.ID
-			ck.Position = cIdx
-			if ck.State == "" {
-				ck.State = domain.PlanCheckPending
-			}
-			evJSON := "{}"
-			if ck.Evidence != nil {
-				raw, err := json.Marshal(ck.Evidence)
-				if err != nil {
-					return err
-				}
-				evJSON = string(raw)
-			}
-			if err := q.InsertStructuredPlanCheck(ctx, gen.InsertStructuredPlanCheckParams{
-				ID:           ck.ID,
-				PlanID:       plan.ID,
-				StepID:       step.ID,
-				Position:     int64(cIdx),
-				Text:         ck.Text,
-				Requirement:  ck.Requirement,
-				LimitText:    ck.Limit,
-				Kind:         string(ck.Kind),
-				Proof:        ck.Proof,
-				State:        string(ck.State),
-				EvidenceJson: evJSON,
-				DecidedBy:    ck.DecidedBy,
-				DecidedAt:    formatOptionalCrewTime(ck.DecidedAt),
-			}); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func structuredPlanRowToDomain(row gen.PlanvizPlan) domain.StructuredPlan {
-	return domain.StructuredPlan{
-		ID:                    row.ID,
-		ProjectID:             domain.ProjectID(row.ProjectID),
-		SessionID:             domain.SessionID(row.SessionID.String),
-		ConversationID:        row.ConversationID.String,
-		CrewJobID:             row.CrewJobID.String,
-		Title:                 row.Title,
-		Why:                   row.Why,
-		State:                 domain.StructuredPlanState(row.State),
-		Revision:              int(row.Revision),
-		ApprovedRevision:      int(row.ApprovedRevision),
-		PendingChangeRevision: int(row.PendingChangeRevision),
-		ProposedBy:            row.ProposedBy,
-		ApprovedAt:            parseOptionalCrewTime(row.ApprovedAt),
-		FinishedAt:            parseOptionalCrewTime(row.FinishedAt),
-		CreatedAt:             parseCrewTime(row.CreatedAt),
-		UpdatedAt:             parseCrewTime(row.UpdatedAt),
-		Features:              []domain.StructuredPlanFeature{},
-		Steps:                 []domain.StructuredPlanStep{},
-	}
-}
-
-func structuredPlanCheckFromGen(row gen.PlanvizPlanCheck) domain.StructuredPlanCheck {
-	var ev *domain.StructuredPlanCheckEvidence
-	if row.EvidenceJson != "" && row.EvidenceJson != "{}" {
-		var parsed domain.StructuredPlanCheckEvidence
-		if err := json.Unmarshal([]byte(row.EvidenceJson), &parsed); err == nil {
-			ev = &parsed
-		}
-	}
-	return domain.StructuredPlanCheck{
-		ID:          row.ID,
-		PlanID:      row.PlanID,
-		StepID:      row.StepID,
-		Position:    int(row.Position),
-		Text:        row.Text,
-		Requirement: row.Requirement,
-		Limit:       row.LimitText,
-		Kind:        domain.StructuredPlanCheckKind(row.Kind),
-		Proof:       row.Proof,
-		State:       domain.StructuredPlanCheckState(row.State),
-		Evidence:    ev,
-		DecidedBy:   row.DecidedBy,
-		DecidedAt:   parseOptionalCrewTime(row.DecidedAt),
-	}
 }
 
 func formatOptionalCrewTime(ts *time.Time) string {

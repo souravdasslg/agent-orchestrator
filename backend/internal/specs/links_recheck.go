@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -39,15 +38,15 @@ type SpecExportResult struct {
 
 // HandleIndexDiff inspects requirement changes between two index snapshots and
 // flags edited checked requirements and dependent features for recheck.
-func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectID, prev, next []store.SpecIndexEntry) {
+func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectID, prev, next []SpecIndexEntry) {
 	if s.store == nil || len(prev) == 0 {
 		return
 	}
-	prevByFeature := make(map[string]store.SpecIndexEntry, len(prev))
+	prevByFeature := make(map[string]SpecIndexEntry, len(prev))
 	for _, e := range prev {
 		prevByFeature[e.FeatureID] = e
 	}
-	nextByFeature := make(map[string]store.SpecIndexEntry, len(next))
+	nextByFeature := make(map[string]SpecIndexEntry, len(next))
 	for _, e := range next {
 		nextByFeature[e.FeatureID] = e
 	}
@@ -179,14 +178,18 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 			}
 			relPath := feat.Path
 			if relPath == "" {
-				if idx, ok, err := s.store.GetSpecIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
+				if idx, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
 					relPath = idx.RelPath
 				}
 			}
 			if relPath == "" {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(worktreeDir, filepath.FromSlash(relPath)))
+			absPath, err := resolveContainedPath(worktreeDir, relPath)
+			if err != nil {
+				continue
+			}
+			raw, err := os.ReadFile(absPath)
 			if err != nil {
 				continue
 			}

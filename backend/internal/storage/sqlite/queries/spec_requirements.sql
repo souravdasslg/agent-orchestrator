@@ -1,4 +1,4 @@
--- Fork addition (Specs): SQL queries for spec_requirement_state and spec_feature_rechecks.
+-- Fork addition (Specs): SQL queries for unified spec_requirement_state (requirement rows + feature-level rechecks where requirement_id = '').
 
 -- name: UpsertSpecRequirementState :exec
 INSERT INTO spec_requirement_state (
@@ -16,26 +16,14 @@ ON CONFLICT(project_id, feature_id, requirement_id) DO UPDATE SET
 
 -- name: ListSpecRequirementStatesByProject :many
 SELECT * FROM spec_requirement_state
-WHERE project_id = ?
+WHERE project_id = ? AND requirement_id != ''
 ORDER BY feature_id, requirement_id;
 
--- name: ListSpecRequirementStatesByFeature :many
-SELECT * FROM spec_requirement_state
-WHERE project_id = ? AND feature_id = ?
-ORDER BY requirement_id;
-
--- name: UpsertSpecFeatureRecheck :exec
-INSERT INTO spec_feature_rechecks (project_id, feature_id, reason, created_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(project_id, feature_id) DO UPDATE SET
-    reason = excluded.reason,
-    created_at = excluded.created_at;
-
 -- name: DeleteSpecFeatureRecheck :exec
-DELETE FROM spec_feature_rechecks
-WHERE project_id = ? AND feature_id = ?;
+DELETE FROM spec_requirement_state
+WHERE project_id = ? AND feature_id = ? AND requirement_id = '';
 
 -- name: ListSpecFeatureRechecks :many
-SELECT * FROM spec_feature_rechecks
-WHERE project_id = ?
+SELECT project_id, feature_id, recheck_reason, updated_at FROM spec_requirement_state
+WHERE project_id = ? AND requirement_id = ''
 ORDER BY feature_id;

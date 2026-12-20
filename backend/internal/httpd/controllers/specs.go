@@ -84,6 +84,17 @@ type SpecHistoryResponse struct {
 	Versions []specs.SpecVersionEntry `json:"versions"`
 }
 
+// SpecParseRequest defines the request body for stateless spec Markdown parsing.
+type SpecParseRequest struct {
+	Content string `json:"content"`
+}
+
+// SpecParseResponse defines the result of stateless spec Markdown parsing.
+type SpecParseResponse struct {
+	Doc        *specs.SpecDoc    `json:"doc,omitempty"`
+	ParseError *specs.ParseError `json:"parseError,omitempty"`
+}
+
 // SpecsController defines the SpecsController type.
 type SpecsController struct {
 	Svc SpecsService
@@ -92,6 +103,7 @@ type SpecsController struct {
 // Register wires project spec routes onto the API router.
 func (c *SpecsController) Register(r chi.Router) {
 	const base = "/projects/{id}/specs"
+	r.Post("/specs/parse", c.parseSpec)
 	r.Post("/sessions/{sessionId}/specs/propose", c.propose)
 	r.Get(base, c.tree)
 	r.Post(base, c.create)
@@ -121,6 +133,25 @@ func requireDesktopSpecUser(w http.ResponseWriter, r *http.Request) (string, boo
 		return "", false
 	}
 	return strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader)), true
+}
+
+func (c *SpecsController) parseSpec(w http.ResponseWriter, r *http.Request) {
+	var req SpecParseRequest
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	doc, err := specs.Parse(req.Content)
+	if err != nil {
+		if pe, ok := err.(*specs.ParseError); ok {
+			envelope.WriteJSON(w, http.StatusOK, SpecParseResponse{ParseError: pe})
+			return
+		}
+		envelope.WriteJSON(w, http.StatusOK, SpecParseResponse{
+			ParseError: &specs.ParseError{Code: specs.ErrFrontmatterInvalid, Message: err.Error()},
+		})
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecParseResponse{Doc: doc})
 }
 
 func (c *SpecsController) tree(w http.ResponseWriter, r *http.Request) {

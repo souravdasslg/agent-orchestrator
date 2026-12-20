@@ -23,7 +23,7 @@ export function SpecChangeReview({
 	busy: boolean;
 	onAccept: () => void;
 	onReject: (note: string) => void;
-	onReply: (message: string) => void;
+	onReply: (message: string) => Promise<unknown> | void;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
@@ -79,10 +79,14 @@ export function SpecChangeReview({
 								variant="primary"
 								size="sm"
 								disabled={busy || !replyText.trim()}
-								onClick={() => {
-									onReply(replyText.trim());
-									setReplyText("");
-									setReplyOpen(false);
+								onClick={async () => {
+									try {
+										await onReply(replyText.trim());
+										setReplyText("");
+										setReplyOpen(false);
+									} catch {
+										// Error surfaced by parent actionError banner; preserve draft text.
+									}
 								}}
 							>
 								{t("specs.proposal.sendReply")}

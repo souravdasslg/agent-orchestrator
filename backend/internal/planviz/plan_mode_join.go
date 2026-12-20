@@ -118,9 +118,16 @@ func (s *Service) reconcilePlanModeApproval(ctx context.Context, sp domain.Struc
 			}
 			return sp
 		case switchModeRejected:
+			now := s.now().UTC()
+			if updated, ok, err := s.store.MutateStructuredPlan(ctx, sp.ID, func(p *domain.StructuredPlan) error {
+				p.State = domain.StructuredPlanCancelled
+				p.UpdatedAt = now
+				return nil
+			}); err == nil && ok {
+				return updated
+			}
 			sp.State = domain.StructuredPlanCancelled
-			sp.UpdatedAt = s.now().UTC()
-			_ = s.store.UpdateStructuredPlanMeta(ctx, sp)
+			sp.UpdatedAt = now
 			return sp
 		case switchModePending:
 			return sp

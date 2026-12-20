@@ -64,8 +64,9 @@ func baseValidPlan() domain.StructuredPlan {
 
 func TestValidateStructuredPlanAcceptsValidPlan(t *testing.T) {
 	plan := baseValidPlan()
-	err := planviz.ValidateStructuredPlan(plan, domain.StructuredPlanValidationOptions{
+	err := domain.ValidateStructuredPlan(plan, domain.StructuredPlanValidationOptions{
 		CrewMemberIDs: map[string]struct{}{"captain": {}, "builder": {}},
+		ValidateDraft: planviz.ValidateSpecDraft,
 	})
 	require.Nil(t, err)
 }
@@ -229,9 +230,11 @@ func TestValidateStructuredPlanErrorCodes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			plan := baseValidPlan()
-			opts := domain.StructuredPlanValidationOptions{}
+			opts := domain.StructuredPlanValidationOptions{
+				ValidateDraft: planviz.ValidateSpecDraft,
+			}
 			tc.mutate(&plan, &opts)
-			err := planviz.ValidateStructuredPlan(plan, opts)
+			err := domain.ValidateStructuredPlan(plan, opts)
 			require.NotNil(t, err)
 			require.Equal(t, tc.code, err.Code)
 			require.True(t, errors.Is(err, err))

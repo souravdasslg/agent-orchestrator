@@ -12,6 +12,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
 const maxStepEvidenceItems = 50
@@ -157,93 +158,99 @@ func (s *Service) GetStepEvidence(ctx context.Context, planID, stepID string) (S
 	}
 
 	// 2. Command activities in window.
-	if cmds, err := s.store.ListSessionCommandActivitiesInWindow(ctx, ownerSession, since, until, maxStepEvidenceItems); err == nil {
-		for _, row := range cmds {
-			cmdText, exitCode := parseCommandActivityDetail(row.DetailJSON, row.Summary)
-			st := ""
-			sub := ""
-			if row.Status == string(domain.ActivityStatusRunning) {
-				st = "run"
-				sub = "running"
-			} else if exitCode != nil {
-				if *exitCode == 0 {
-					st = "pass"
-					sub = "exit 0"
-				} else {
-					st = "fail"
-					sub = fmt.Sprintf("exit %d", *exitCode)
-				}
+	cmds, err := s.store.ListSessionCommandActivitiesInWindow(ctx, ownerSession, since, until, maxStepEvidenceItems)
+	if err != nil {
+		return StepEvidenceResponse{}, err
+	}
+	for _, row := range cmds {
+		cmdText, exitCode := parseCommandActivityDetail(row.DetailJSON, row.Summary)
+		st := ""
+		sub := ""
+		if row.Status == string(domain.ActivityStatusRunning) {
+			st = "run"
+			sub = "running"
+		} else if exitCode != nil {
+			if *exitCode == 0 {
+				st = "pass"
+				sub = "exit 0"
+			} else {
+				st = "fail"
+				sub = fmt.Sprintf("exit %d", *exitCode)
 			}
-			ts := row.UpdatedAt
-			if ts.IsZero() {
-				ts = row.CreatedAt
-			}
-			resp.Items = append(resp.Items, StepEvidenceItem{
-				Kind:      "command",
-				Title:     cmdText,
-				Subtitle:  sub,
-				Status:    st,
-				Timestamp: ts,
-				Command:   cmdText,
-				ExitCode:  exitCode,
-			})
 		}
+		ts := row.UpdatedAt
+		if ts.IsZero() {
+			ts = row.CreatedAt
+		}
+		resp.Items = append(resp.Items, StepEvidenceItem{
+			Kind:      "command",
+			Title:     cmdText,
+			Subtitle:  sub,
+			Status:    st,
+			Timestamp: ts,
+			Command:   cmdText,
+			ExitCode:  exitCode,
+		})
 	}
 
 	// 3. File changes from turn diffs in window.
-	if diffs, err := s.store.ListSessionTurnDiffsInWindow(ctx, ownerSession, since, until, maxStepEvidenceItems); err == nil {
-		for _, td := range diffs {
-			var parsed domain.ConversationTurnDiff
-			if json.Unmarshal([]byte(td.DiffJSON), &parsed) != nil {
-				continue
-			}
-			ts := td.RequestedAt
-			if td.CompletedAt != nil {
-				ts = *td.CompletedAt
-			}
-			for _, f := range parsed.Files {
-				resp.Items = append(resp.Items, StepEvidenceItem{
-					Kind:      "file",
-					Title:     f.Path,
-					Subtitle:  fmt.Sprintf("+%d −%d", f.Additions, f.Deletions),
-					Timestamp: ts,
-					Path:      f.Path,
-					Additions: f.Additions,
-					Deletions: f.Deletions,
-				})
-			}
+	diffs, err := s.store.ListSessionTurnDiffsInWindow(ctx, ownerSession, since, until, maxStepEvidenceItems)
+	if err != nil {
+		return StepEvidenceResponse{}, err
+	}
+	for _, td := range diffs {
+		var parsed domain.ConversationTurnDiff
+		if json.Unmarshal([]byte(td.DiffJSON), &parsed) != nil {
+			continue
+		}
+		ts := td.RequestedAt
+		if td.CompletedAt != nil {
+			ts = *td.CompletedAt
+		}
+		for _, f := range parsed.Files {
+			resp.Items = append(resp.Items, StepEvidenceItem{
+				Kind:      "file",
+				Title:     f.Path,
+				Subtitle:  fmt.Sprintf("+%d −%d", f.Additions, f.Deletions),
+				Timestamp: ts,
+				Path:      f.Path,
+				Additions: f.Additions,
+				Deletions: f.Deletions,
+			})
 		}
 	}
 
 	// 4. Commits from PR details (preferred commit dates) or workspace git log.
 	seenCommits := map[string]bool{}
-	if commitBlobs, err := s.store.ListPRCommitsJSONForSession(ctx, ownerSession); err == nil {
-		type prCommit struct {
-			SHA         string    `json:"sha"`
-			Headline    string    `json:"headline"`
-			CommittedAt time.Time `json:"committedAt"`
+	commitBlobs, err := s.store.ListPRCommitsJSONForSession(ctx, ownerSession)
+	if err != nil {
+		return StepEvidenceResponse{}, err
+	}
+	type prCommit struct {
+		SHA         string    `json:"sha"`
+		Headline    string    `json:"headline"`
+		CommittedAt time.Time `json:"committedAt"`
+	}
+	for _, blob := range commitBlobs {
+		var list []prCommit
+		if json.Unmarshal([]byte(blob), &list) != nil {
+			continue
 		}
-		for _, blob := range commitBlobs {
-			var list []prCommit
-			if json.Unmarshal([]byte(blob), &list) != nil {
+		for _, c := range list {
+			if c.CommittedAt.Before(since) || c.CommittedAt.After(until) || seenCommits[c.SHA] {
 				continue
 			}
-			for _, c := range list {
-				if c.CommittedAt.Before(since) || c.CommittedAt.After(until) || seenCommits[c.SHA] {
-					continue
-				}
-				seenCommits[c.SHA] = true
-				short := c.SHA
-				if len(short) > 7 {
-					short = short[:7]
-				}
-				resp.Items = append(resp.Items, StepEvidenceItem{
-					Kind:      "commit",
-					Title:     short + " " + c.Headline,
-					Timestamp: c.CommittedAt.UTC(),
-					CommitSHA: c.SHA,
-				})
+			seenCommits[c.SHA] = true
+			short := c.SHA
+			if len(short) > 7 {
+				short = short[:7]
 			}
+			resp.Items = append(resp.Items, StepEvidenceItem{
+				Kind:      "commit",
+				Title:     short + " " + c.Headline,
+				Timestamp: c.CommittedAt.UTC(),
+				CommitSHA: c.SHA,
+			})
 		}
 	}
 	if len(seenCommits) == 0 {
@@ -271,11 +278,13 @@ func (s *Service) GetStepEvidence(ctx context.Context, planID, stepID string) (S
 	}
 
 	// 5. Usage cost in window.
-	if usage, err := s.store.SumSessionUsageCostInWindow(ctx, ownerSession, since, until); err == nil {
-		resp.CostNanos = usage.CostNanos
-		resp.InputTokens = usage.InputTokens
-		resp.OutputTokens = usage.OutputTokens
+	usage, err := s.store.SumSessionUsageCostInWindow(ctx, ownerSession, since, until)
+	if err != nil {
+		return StepEvidenceResponse{}, err
 	}
+	resp.CostNanos = usage.CostNanos
+	resp.InputTokens = usage.InputTokens
+	resp.OutputTokens = usage.OutputTokens
 
 	slices.SortStableFunc(resp.Items, func(a, b StepEvidenceItem) int {
 		if a.Timestamp.After(b.Timestamp) {
@@ -322,25 +331,34 @@ func parseCommandActivityDetail(detailJSON, summary string) (string, *int) {
 	return cmdText, exitCode
 }
 
-// MatchStepChecks inspects evidence (command activities and PR CI checks) for one step
-// and transitions check & step gate states deterministically.
-func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPlan, stepIdx int, reportedValueForCheck map[string]string) error {
-	if s.store == nil || stepIdx < 0 || stepIdx >= len(plan.Steps) {
-		return nil
+func (s *Service) fetchStepEvidence(
+	ctx context.Context,
+	ownerSession domain.SessionID,
+	since, now time.Time,
+) ([]store.PlanvizCommandActivityRow, []store.PlanvizPRCheckRow, error) {
+	cmds, err := s.store.ListSessionCommandActivitiesInWindow(ctx, ownerSession, since, now.Add(time.Second), 100)
+	if err != nil {
+		return nil, nil, err
 	}
-	now := s.now().UTC()
-	step := &plan.Steps[stepIdx]
-	ownerSession := s.resolveStepOwnerSession(ctx, *plan, *step)
-	if ownerSession == "" {
-		return nil
+	prChecks, err := s.store.ListPRChecksForSessionHead(ctx, ownerSession)
+	if err != nil {
+		return nil, nil, err
 	}
+	return cmds, prChecks, nil
+}
 
+func applyStepEvidenceMatches(
+	plan *domain.StructuredPlan,
+	stepIdx int,
+	cmds []store.PlanvizCommandActivityRow,
+	prChecks []store.PlanvizPRCheckRow,
+	reportedValueForCheck map[string]string,
+) []domain.StructuredPlanCheck {
+	step := &plan.Steps[stepIdx]
 	since := plan.CreatedAt
 	if step.StartedAt != nil {
 		since = *step.StartedAt
 	}
-	cmds, _ := s.store.ListSessionCommandActivitiesInWindow(ctx, ownerSession, since, now.Add(time.Second), 100)
-	prChecks, _ := s.store.ListPRChecksForSessionHead(ctx, ownerSession)
 
 	newlyFailed := []domain.StructuredPlanCheck{}
 
@@ -351,15 +369,12 @@ func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPl
 		if reportedValueForCheck != nil {
 			val = strings.TrimSpace(reportedValueForCheck[ck.ID])
 		}
-
-		// Do not override user-accepted checks or direct ao_plan_run results unless a newer activity supersedes.
 		if ck.State == domain.PlanCheckAccepted {
 			continue
 		}
 
 		switch ck.Kind {
 		case domain.PlanCheckCommand:
-			// If ao_plan_run already verified this check, keep it unless a newer matching command ran after it.
 			var latestRunTime time.Time
 			if ck.Evidence != nil && ck.Evidence.EndedAt != nil && ck.Evidence.Source == "ao_plan_run" {
 				latestRunTime = *ck.Evidence.EndedAt
@@ -423,7 +438,9 @@ func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPl
 				minTime = *step.RanAt
 			}
 			wantCheck := normalizeProofText(ck.Proof)
-			for _, prc := range prChecks {
+			var best *store.PlanvizPRCheckRow
+			for i := range prChecks {
+				prc := &prChecks[i]
 				if prc.CreatedAt.Before(minTime) {
 					continue
 				}
@@ -431,16 +448,21 @@ func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPl
 				if wantCheck != "" && nameNorm != wantCheck && !strings.Contains(nameNorm, wantCheck) {
 					continue
 				}
-				ts := prc.CreatedAt
+				if best == nil || prc.CreatedAt.After(best.CreatedAt) {
+					best = prc
+				}
+			}
+			if best != nil {
+				ts := best.CreatedAt
 				ck.Evidence = &domain.StructuredPlanCheckEvidence{
 					StartedAt: &ts,
 					EndedAt:   &ts,
-					CommitSHA: prc.CommitHash,
+					CommitSHA: best.CommitHash,
 					Source:    "ci",
-					Note:      prc.Status,
+					Note:      best.Status,
 				}
-				statusLower := strings.ToLower(strings.TrimSpace(prc.Status))
-				conclLower := strings.ToLower(strings.TrimSpace(prc.Conclusion))
+				statusLower := strings.ToLower(strings.TrimSpace(best.Status))
+				conclLower := strings.ToLower(strings.TrimSpace(best.Conclusion))
 				switch {
 				case statusLower == "passed" || statusLower == "success" || conclLower == "success":
 					ck.State = domain.PlanCheckChecked
@@ -449,25 +471,57 @@ func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPl
 				default:
 					ck.State = domain.PlanCheckRan
 				}
-				break
 			}
 		}
 
-		if err := s.store.UpdateStructuredPlanCheck(ctx, *ck, now); err != nil {
-			return err
-		}
 		if prevState != domain.PlanCheckFailed && ck.State == domain.PlanCheckFailed {
 			newlyFailed = append(newlyFailed, *ck)
 		}
 	}
 
-	recomputePlanStates(plan, now)
-	if err := s.persistStepAndPlanStates(ctx, *plan, now); err != nil {
-		return err
+	return newlyFailed
+}
+
+// MatchStepChecks inspects evidence (command activities and PR CI checks) for one step
+// and transitions check & step gate states atomically.
+func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPlan, stepIdx int, reportedValueForCheck map[string]string) error {
+	if s.store == nil || stepIdx < 0 || stepIdx >= len(plan.Steps) {
+		return nil
+	}
+	now := s.now().UTC()
+	stepID := plan.Steps[stepIdx].ID
+	ownerSession := s.resolveStepOwnerSession(ctx, *plan, plan.Steps[stepIdx])
+	var cmds []store.PlanvizCommandActivityRow
+	var prChecks []store.PlanvizPRCheckRow
+	if ownerSession != "" {
+		since := plan.CreatedAt
+		if plan.Steps[stepIdx].StartedAt != nil {
+			since = *plan.Steps[stepIdx].StartedAt
+		}
+		var err error
+		cmds, prChecks, err = s.fetchStepEvidence(ctx, ownerSession, since, now)
+		if err != nil {
+			return err
+		}
 	}
 
+	var newlyFailed []domain.StructuredPlanCheck
+	var updatedStep domain.StructuredPlanStep
+	updated, err := s.mutatePlan(ctx, plan.ID, now, func(p *domain.StructuredPlan) error {
+		idx := findStepIndex(p.Steps, stepID)
+		if idx == -1 {
+			return apierr.NotFound("PLAN_STEP_NOT_FOUND", fmt.Sprintf("Unknown step %q", stepID))
+		}
+		newlyFailed = applyStepEvidenceMatches(p, idx, cmds, prChecks, reportedValueForCheck)
+		updatedStep = p.Steps[idx]
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	*plan = updated
 	for _, failedCheck := range newlyFailed {
-		s.notifyGateFailure(ctx, *plan, *step, failedCheck)
+		s.notifyGateFailure(ctx, updated, updatedStep, failedCheck)
 	}
 	return nil
 }

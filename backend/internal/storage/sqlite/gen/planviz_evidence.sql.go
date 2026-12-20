@@ -80,6 +80,8 @@ SELECT
 FROM pr_details pd
 JOIN pr p ON p.url = pd.pr_url
 WHERE p.session_id = ?1
+ORDER BY pd.pr_url DESC
+LIMIT 20
 `
 
 type ListPRDetailsForSessionRow struct {

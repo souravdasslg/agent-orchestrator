@@ -25737,6 +25737,32 @@ paths:
       summary: ""
       tags:
       - conversations
+  /api/v1/specs/parse:
+    post:
+      operationId: parseSpecMarkdown
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecParseRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecParseResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+      summary: Parse and validate feature spec Markdown using the canonical daemon
+        parser
+      tags:
+      - projects
   /api/v1/system/github-auth:
     get:
       operationId: getGitHubAuthRequirement
@@ -43405,6 +43431,20 @@ components:
       required:
       - code
       - message
+      type: object
+    SpecParseRequest:
+      properties:
+        content:
+          type: string
+      required:
+      - content
+      type: object
+    SpecParseResponse:
+      properties:
+        doc:
+          $ref: '#/components/schemas/SpecDoc'
+        parseError:
+          $ref: '#/components/schemas/SpecParseError'
       type: object
     SpecProposal:
       properties:

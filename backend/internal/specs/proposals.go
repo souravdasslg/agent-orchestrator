@@ -98,7 +98,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		return SpecProposalView{}, apierr.Invalid("SPEC_ID_MISMATCH", fmt.Sprintf("proposal featureId %q does not match frontmatter id %q", fid, doc.ID), nil)
 	}
 
-	existingEntry, exists, err := s.store.GetSpecIndexByFeature(ctx, sess.ProjectID, fid)
+	existingEntry, exists, err := s.getIndexByFeature(ctx, sess.ProjectID, fid)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
@@ -180,7 +180,7 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 		}
 		relPath := strings.TrimSpace(feat.Path)
 		baseHash := ""
-		if existing, ok, err := s.store.GetSpecIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
+		if existing, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
 			relPath = existing.RelPath
 			baseHash = existing.FileHash
 		}
@@ -269,11 +269,18 @@ func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.Structure
 		return "", err
 	}
 
+	unlock := s.lockWorktree(targetDir)
+	defer unlock()
+
 	files := make(map[string]string, len(pending))
 	parts := make([]string, 0, len(pending))
 	for _, p := range pending {
+		absPath, err := resolveContainedPath(targetDir, p.RelPath)
+		if err != nil {
+			return "", err
+		}
 		if p.Kind == "edit" && p.BaseHash != "" {
-			if cur, err := os.ReadFile(filepath.Join(targetDir, filepath.FromSlash(p.RelPath))); err == nil {
+			if cur, err := os.ReadFile(absPath); err == nil {
 				if sha256Hex(cur) != p.BaseHash {
 					s.emitProposerNotice(ctx, p.ProjectID, p.ProposedBy, p.PlanID, fmt.Sprintf("Spec proposal %s for %s is stale because the file changed; please rebase it.", p.ID, p.FeatureID))
 					return "", apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_STALE", fmt.Sprintf("Spec %s changed since proposal %s was created", p.FeatureID, p.ID), nil)
@@ -329,8 +336,23 @@ func (s *Service) AcceptProposal(ctx context.Context, projectID, proposalID, sec
 	if err != nil {
 		return SpecProposalView{}, err
 	}
+	absPath, err := resolveContainedPath(targetDir, prop.RelPath)
+	if err != nil {
+		return SpecProposalView{}, err
+	}
+	unlock := s.lockWorktree(targetDir)
+	defer unlock()
+
+	// Re-read proposal under lock to prevent concurrent double-accept.
+	prop, ok, err = s.store.GetSpecProposal(ctx, proposalID)
+	if err != nil {
+		return SpecProposalView{}, err
+	}
+	if !ok || prop.State != "pending" {
+		return SpecProposalView{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", proposalID, prop.State), nil)
+	}
 	if prop.Kind == "edit" && prop.BaseHash != "" {
-		cur, readErr := os.ReadFile(filepath.Join(targetDir, filepath.FromSlash(prop.RelPath)))
+		cur, readErr := os.ReadFile(absPath)
 		if readErr == nil && sha256Hex(cur) != prop.BaseHash {
 			s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, fmt.Sprintf("Spec proposal %s for %s is stale; please rebase against the latest spec.", prop.ID, prop.FeatureID))
 			return SpecProposalView{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_STALE", "Spec file changed since proposal was created; rebase required", nil)
@@ -466,14 +488,16 @@ func (s *Service) hydrateProposalView(ctx context.Context, root string, prop sto
 		SpecProposal: prop,
 		TargetDir:    targetDir,
 	}
-	curBytes, readErr := os.ReadFile(filepath.Join(targetDir, filepath.FromSlash(prop.RelPath)))
-	if readErr == nil {
-		view.CurrentHash = sha256Hex(curBytes)
-		if prop.Kind == "edit" && prop.BaseHash != "" && view.CurrentHash != prop.BaseHash {
-			view.Stale = true
+	if absPath, err := resolveContainedPath(targetDir, prop.RelPath); err == nil {
+		curBytes, readErr := os.ReadFile(absPath)
+		if readErr == nil {
+			view.CurrentHash = sha256Hex(curBytes)
+			if prop.Kind == "edit" && prop.BaseHash != "" && view.CurrentHash != prop.BaseHash {
+				view.Stale = true
+			}
 		}
+		view.Patch = buildUnifiedPatch(ctx, targetDir, prop.RelPath, string(curBytes), prop.NewText)
 	}
-	view.Patch = buildUnifiedPatch(ctx, targetDir, prop.RelPath, string(curBytes), prop.NewText)
 	return view
 }
 

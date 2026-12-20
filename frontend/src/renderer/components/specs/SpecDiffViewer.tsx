@@ -20,9 +20,7 @@ export function SpecDiffViewer({ patch, path }: { patch: string; path: string })
 
 	const rawLines = useMemo(() => {
 		if (!patch.trim()) return [];
-		return patch
-			.split("\n")
-			.filter((line) => !line.startsWith("--- ") && !line.startsWith("+++ ") && !line.startsWith("@@"));
+		return patch.split("\n");
 	}, [patch]);
 
 	if (parsedFileDiff && typeof document !== "undefined" && typeof CSS !== "undefined" && typeof CSS.supports === "function") {
@@ -47,7 +45,8 @@ export function SpecDiffViewer({ patch, path }: { patch: string; path: string })
 	return (
 		<div className="overflow-x-auto rounded-sm border border-border py-1" data-testid="spec-diff-viewer" data-path={path}>
 			{rawLines.map((line, idx) => {
-				const kind = line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "ctx";
+				const isHeader = line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("@@");
+				const kind = isHeader ? "ctx" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "ctx";
 				return (
 					<div key={idx} className="sp-diff-line" data-kind={kind}>
 						<span>{line}</span>

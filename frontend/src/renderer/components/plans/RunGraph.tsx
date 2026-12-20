@@ -1,7 +1,7 @@
 // Fork addition (Plans): Look A interactive run graph, features bar, banners, and step detail panel.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	Check,
@@ -38,7 +38,7 @@ import type {
 } from "../../lib/plans/plans-types";
 import type { PlansNavTarget } from "../../../shared/plans-window";
 import { computeRunGraphLayout } from "../../lib/plans/run-graph-layout";
-import { parseSpecMarkdown } from "../../lib/specs/spec-parse";
+import { useSpecsClient } from "../../lib/specs/specs-client";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -128,6 +128,9 @@ export function RunGraphCanvas({
 
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const [camera, setCamera] = useState<Camera>({ x: 16, y: 16, zoom: 1 });
+	const cameraRef = useRef(camera);
+	cameraRef.current = camera;
+	const fittedPlanIdRef = useRef<string | null>(null);
 	const [panning, setPanning] = useState(false);
 	const panOriginRef = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
 
@@ -145,17 +148,19 @@ export function RunGraphCanvas({
 			const el = wrapRef.current;
 			const node = layout.nodes.find((n) => n.id === stepId);
 			if (!el || !node) return;
-			const nextZoom = Math.max(camera.zoom, 0.9);
+			const nextZoom = Math.max(cameraRef.current.zoom, 0.9);
 			setCamera({
 				zoom: nextZoom,
 				x: el.clientWidth / 2 - (node.x + node.width / 2) * nextZoom,
 				y: el.clientHeight / 2 - (node.y + node.height / 2) * nextZoom,
 			});
 		},
-		[camera.zoom, layout.nodes],
+		[layout.nodes],
 	);
 
 	useEffect(() => {
+		if (fittedPlanIdRef.current === plan.id) return;
+		fittedPlanIdRef.current = plan.id;
 		fitToBounds();
 	}, [fitToBounds, plan.id]);
 
@@ -207,9 +212,46 @@ export function RunGraphCanvas({
 		setCamera((prev) => zoomTo(prev, Math.min(2.2, Math.max(0.35, prev.zoom * factor)), anchor));
 	};
 
+	const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+		if ((e.target as HTMLElement).closest("button, input, textarea")) return;
+		const panStep = 40;
+		switch (e.key) {
+			case "ArrowLeft":
+				e.preventDefault();
+				setCamera((prev) => ({ ...prev, x: prev.x + panStep }));
+				break;
+			case "ArrowRight":
+				e.preventDefault();
+				setCamera((prev) => ({ ...prev, x: prev.x - panStep }));
+				break;
+			case "ArrowUp":
+				e.preventDefault();
+				setCamera((prev) => ({ ...prev, y: prev.y + panStep }));
+				break;
+			case "ArrowDown":
+				e.preventDefault();
+				setCamera((prev) => ({ ...prev, y: prev.y - panStep }));
+				break;
+			case "+":
+			case "=":
+				e.preventDefault();
+				zoomBy(1.15);
+				break;
+			case "-":
+				e.preventDefault();
+				zoomBy(1 / 1.15);
+				break;
+			case "0":
+				e.preventDefault();
+				fitToBounds();
+				break;
+		}
+	};
+
 	return (
 		<div
 			ref={wrapRef}
+			tabIndex={compact ? undefined : 0}
 			className="rg-canvas-wrap"
 			data-compact={compact ? "true" : "false"}
 			data-panning={panning ? "true" : "false"}
@@ -219,6 +261,7 @@ export function RunGraphCanvas({
 			onPointerUp={onPointerUp}
 			onPointerCancel={onPointerUp}
 			onWheel={onWheel}
+			onKeyDown={onKeyDown}
 		>
 			<div
 				className="rg-canvas-stage"
@@ -550,12 +593,15 @@ export function RunGraphView({
 		return { checked, running, failed, todo };
 	}, [plan.steps]);
 
+	const specsClient = useSpecsClient();
 	const draftFeature = useMemo(() => plan.features.find((f) => f.relation === "adds" && f.draft), [plan.features]);
-	const parsedDraft = useMemo(() => {
-		if (!draftFeature?.draft) return null;
-		const res = parseSpecMarkdown(draftFeature.draft);
-		return res.ok ? res.doc : null;
-	}, [draftFeature]);
+	const parsedDraftQuery = useQuery({
+		queryKey: ["specs", "parse-draft", draftFeature?.featureId ?? "", draftFeature?.draft ?? ""],
+		queryFn: ({ signal }) => specsClient.parseMarkdown!(draftFeature!.draft ?? "", signal),
+		enabled: Boolean(draftFeature?.draft && specsClient.parseMarkdown),
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+	const parsedDraft = parsedDraftQuery.data?.doc ?? null;
 
 	const faceById = useMemo(() => new Map((detail.faces ?? []).map((f) => [f.id, f])), [detail.faces]);
 	const stepNumberById = useMemo(() => new Map(plan.steps.map((s) => [s.id, s.position + 1])), [plan.steps]);
@@ -814,13 +860,13 @@ export function RunGraphView({
 						) : null}
 					</div>
 				</BridgePanel>
-			) : plan.state === "proposed" && !selectedStep && draftFeature && parsedDraft ? (
+			) : plan.state === "proposed" && !selectedStep && draftFeature ? (
 				<BridgePanel tone="default" data-testid="run-graph-draft-spec-panel">
 					<div className="flex flex-col gap-4 p-4">
 						<div className="flex items-center gap-2 flex-wrap">
 							<FilePen className="size-icon-md text-[var(--bhq-warn,#f0a640)]" aria-hidden="true" />
-							<span className="rg-fid">{parsedDraft.id}</span>
-							<h3 className="text-subtitle font-normal text-foreground">{parsedDraft.title}</h3>
+							<span className="rg-fid">{parsedDraft?.id ?? draftFeature.featureId}</span>
+							<h3 className="text-subtitle font-normal text-foreground">{parsedDraft?.title ?? plan.title}</h3>
 							<Badge variant="outline">{t("plans.run.newSpecDraft")}</Badge>
 							<span className="flex-1" />
 							{draftFeature.path ? (
@@ -830,11 +876,11 @@ export function RunGraphView({
 						<div className="rg-detail-grid">
 							<div>
 								<div className="rg-col-title">{t("plans.run.draftWhy")}</div>
-								<p className="text-xs text-foreground leading-relaxed">{parsedDraft.why || plan.why}</p>
+								<p className="text-xs text-foreground leading-relaxed">{parsedDraft?.why || plan.why}</p>
 							</div>
 							<div>
 								<div className="rg-col-title">{t("plans.run.draftRequirements")}</div>
-								{parsedDraft.requirements.map((req) => (
+								{(parsedDraft?.requirements ?? []).map((req) => (
 									<div key={req.id} className="rg-ev-row">
 										<span className="rg-fid">{req.id}</span>
 										<span className="flex-1 text-xs text-foreground">{req.text}</span>
@@ -844,7 +890,7 @@ export function RunGraphView({
 							<div>
 								<div className="rg-col-title">{t("plans.run.withYourYes")}</div>
 								<div className="rg-kv">
-									<span className="text-muted-foreground">{parsedDraft.id}</span>
+									<span className="text-muted-foreground">{parsedDraft?.id ?? draftFeature.featureId}</span>
 									<span className="text-foreground">{t("plans.run.writtenToSpecs")}</span>
 								</div>
 								<div className="rg-kv">

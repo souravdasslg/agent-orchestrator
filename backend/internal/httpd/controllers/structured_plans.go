@@ -296,6 +296,9 @@ func (c *StructuredPlansController) triggerReview(w http.ResponseWriter, r *http
 		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/trigger")
 		return
 	}
+	if _, ok := requireDesktopUserCaller(w, r); !ok {
+		return
+	}
 	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
 	rec, err := c.Svc.TriggerPlanReview(r.Context(), planID)
 	if err != nil {
@@ -308,6 +311,9 @@ func (c *StructuredPlansController) triggerReview(w http.ResponseWriter, r *http
 func (c *StructuredPlansController) submitReview(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/submit")
+		return
+	}
+	if _, ok := requireDesktopUserCaller(w, r); !ok {
 		return
 	}
 	var req planviz.PlanReviewSubmitInput

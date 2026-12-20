@@ -1,4 +1,4 @@
-// Fork addition (Specs): SQLite persistence for spec_requirement_state and spec_feature_rechecks.
+// Fork addition (Specs): SQLite persistence for unified spec_requirement_state (requirement rows + feature-level rechecks).
 package store
 
 import (
@@ -78,18 +78,20 @@ func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectI
 	return out, nil
 }
 
-// UpsertSpecFeatureRecheck implements the UpsertSpecFeatureRecheck operation.
+// UpsertSpecFeatureRecheck stores a feature-level recheck flag in spec_requirement_state (requirement_id = '').
 func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID, reason string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	return s.qw.UpsertSpecFeatureRecheck(ctx, gen.UpsertSpecFeatureRecheckParams{
-		ProjectID: string(projectID),
-		FeatureID: featureID,
-		Reason:    reason,
-		CreatedAt: formatCrewTime(now),
+	return s.qw.UpsertSpecRequirementState(ctx, gen.UpsertSpecRequirementStateParams{
+		ProjectID:     string(projectID),
+		FeatureID:     featureID,
+		RequirementID: "",
+		State:         "recheck",
+		RecheckReason: reason,
+		UpdatedAt:     formatCrewTime(now.UTC()),
 	})
 }
 
@@ -114,8 +116,8 @@ func (s *Store) ListSpecFeatureRechecks(ctx context.Context, projectID domain.Pr
 		out = append(out, SpecFeatureRecheck{
 			ProjectID: domain.ProjectID(r.ProjectID),
 			FeatureID: r.FeatureID,
-			Reason:    r.Reason,
-			CreatedAt: parseCrewTime(r.CreatedAt),
+			Reason:    r.RecheckReason,
+			CreatedAt: parseCrewTime(r.UpdatedAt),
 		})
 	}
 	return out, nil

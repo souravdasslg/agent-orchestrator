@@ -10,8 +10,8 @@ import (
 )
 
 const deleteSpecFeatureRecheck = `-- name: DeleteSpecFeatureRecheck :exec
-DELETE FROM spec_feature_rechecks
-WHERE project_id = ? AND feature_id = ?
+DELETE FROM spec_requirement_state
+WHERE project_id = ? AND feature_id = ? AND requirement_id = ''
 `
 
 type DeleteSpecFeatureRecheckParams struct {
@@ -25,68 +25,30 @@ func (q *Queries) DeleteSpecFeatureRecheck(ctx context.Context, arg DeleteSpecFe
 }
 
 const listSpecFeatureRechecks = `-- name: ListSpecFeatureRechecks :many
-SELECT project_id, feature_id, reason, created_at FROM spec_feature_rechecks
-WHERE project_id = ?
+SELECT project_id, feature_id, recheck_reason, updated_at FROM spec_requirement_state
+WHERE project_id = ? AND requirement_id = ''
 ORDER BY feature_id
 `
 
-func (q *Queries) ListSpecFeatureRechecks(ctx context.Context, projectID string) ([]SpecFeatureRecheck, error) {
+type ListSpecFeatureRechecksRow struct {
+	ProjectID     string
+	FeatureID     string
+	RecheckReason string
+	UpdatedAt     string
+}
+
+func (q *Queries) ListSpecFeatureRechecks(ctx context.Context, projectID string) ([]ListSpecFeatureRechecksRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSpecFeatureRechecks, projectID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []SpecFeatureRecheck{}
+	items := []ListSpecFeatureRechecksRow{}
 	for rows.Next() {
-		var i SpecFeatureRecheck
+		var i ListSpecFeatureRechecksRow
 		if err := rows.Scan(
 			&i.ProjectID,
 			&i.FeatureID,
-			&i.Reason,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSpecRequirementStatesByFeature = `-- name: ListSpecRequirementStatesByFeature :many
-SELECT project_id, feature_id, requirement_id, state, proof_plan_id, proof_step_id, proof_check_id, proof_commit, recheck_reason, updated_at FROM spec_requirement_state
-WHERE project_id = ? AND feature_id = ?
-ORDER BY requirement_id
-`
-
-type ListSpecRequirementStatesByFeatureParams struct {
-	ProjectID string
-	FeatureID string
-}
-
-func (q *Queries) ListSpecRequirementStatesByFeature(ctx context.Context, arg ListSpecRequirementStatesByFeatureParams) ([]SpecRequirementState, error) {
-	rows, err := q.db.QueryContext(ctx, listSpecRequirementStatesByFeature, arg.ProjectID, arg.FeatureID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SpecRequirementState{}
-	for rows.Next() {
-		var i SpecRequirementState
-		if err := rows.Scan(
-			&i.ProjectID,
-			&i.FeatureID,
-			&i.RequirementID,
-			&i.State,
-			&i.ProofPlanID,
-			&i.ProofStepID,
-			&i.ProofCheckID,
-			&i.ProofCommit,
 			&i.RecheckReason,
 			&i.UpdatedAt,
 		); err != nil {
@@ -105,7 +67,7 @@ func (q *Queries) ListSpecRequirementStatesByFeature(ctx context.Context, arg Li
 
 const listSpecRequirementStatesByProject = `-- name: ListSpecRequirementStatesByProject :many
 SELECT project_id, feature_id, requirement_id, state, proof_plan_id, proof_step_id, proof_check_id, proof_commit, recheck_reason, updated_at FROM spec_requirement_state
-WHERE project_id = ?
+WHERE project_id = ? AND requirement_id != ''
 ORDER BY feature_id, requirement_id
 `
 
@@ -143,31 +105,6 @@ func (q *Queries) ListSpecRequirementStatesByProject(ctx context.Context, projec
 	return items, nil
 }
 
-const upsertSpecFeatureRecheck = `-- name: UpsertSpecFeatureRecheck :exec
-INSERT INTO spec_feature_rechecks (project_id, feature_id, reason, created_at)
-VALUES (?, ?, ?, ?)
-ON CONFLICT(project_id, feature_id) DO UPDATE SET
-    reason = excluded.reason,
-    created_at = excluded.created_at
-`
-
-type UpsertSpecFeatureRecheckParams struct {
-	ProjectID string
-	FeatureID string
-	Reason    string
-	CreatedAt string
-}
-
-func (q *Queries) UpsertSpecFeatureRecheck(ctx context.Context, arg UpsertSpecFeatureRecheckParams) error {
-	_, err := q.db.ExecContext(ctx, upsertSpecFeatureRecheck,
-		arg.ProjectID,
-		arg.FeatureID,
-		arg.Reason,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 const upsertSpecRequirementState = `-- name: UpsertSpecRequirementState :exec
 
 INSERT INTO spec_requirement_state (
@@ -197,7 +134,7 @@ type UpsertSpecRequirementStateParams struct {
 	UpdatedAt     string
 }
 
-// Fork addition (Specs): SQL queries for spec_requirement_state and spec_feature_rechecks.
+// Fork addition (Specs): SQL queries for unified spec_requirement_state (requirement rows + feature-level rechecks where requirement_id = ”).
 func (q *Queries) UpsertSpecRequirementState(ctx context.Context, arg UpsertSpecRequirementStateParams) error {
 	_, err := q.db.ExecContext(ctx, upsertSpecRequirementState,
 		arg.ProjectID,

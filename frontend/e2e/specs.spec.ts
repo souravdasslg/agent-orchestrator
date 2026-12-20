@@ -4,12 +4,13 @@ import { mkdirSync } from "node:fs";
 import { SpecsFake } from "../src/renderer/lib/specs/specs-fake";
 import { installFakeAgent } from "./support/fake-bridge";
 
-const CAPTURE_DIR = "/Volumes/Felix/Work/ao-crew-wip-2026-12-08/plans-specs/captures";
+const CAPTURE_DIR_ENV = process.env.AO_SPECS_CAPTURE_DIR;
 
 test.describe("Project Specs tab", () => {
 	test("browses tree, opens F-12, edits and saves, inspects graph & recheck, and reviews a proposal", async ({
 		page,
-	}) => {
+	}, testInfo) => {
+		const CAPTURE_DIR = CAPTURE_DIR_ENV ?? testInfo.outputDir;
 		mkdirSync(CAPTURE_DIR, { recursive: true });
 		const specsFake = new SpecsFake();
 

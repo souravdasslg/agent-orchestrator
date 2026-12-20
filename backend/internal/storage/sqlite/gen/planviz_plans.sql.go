@@ -19,35 +19,8 @@ func (q *Queries) DeleteStructuredPlan(ctx context.Context, id string) error {
 	return err
 }
 
-const deleteStructuredPlanChecks = `-- name: DeleteStructuredPlanChecks :exec
-DELETE FROM planviz_plan_checks WHERE plan_id = ?
-`
-
-func (q *Queries) DeleteStructuredPlanChecks(ctx context.Context, planID string) error {
-	_, err := q.db.ExecContext(ctx, deleteStructuredPlanChecks, planID)
-	return err
-}
-
-const deleteStructuredPlanFeatures = `-- name: DeleteStructuredPlanFeatures :exec
-DELETE FROM planviz_plan_features WHERE plan_id = ?
-`
-
-func (q *Queries) DeleteStructuredPlanFeatures(ctx context.Context, planID string) error {
-	_, err := q.db.ExecContext(ctx, deleteStructuredPlanFeatures, planID)
-	return err
-}
-
-const deleteStructuredPlanSteps = `-- name: DeleteStructuredPlanSteps :exec
-DELETE FROM planviz_plan_steps WHERE plan_id = ?
-`
-
-func (q *Queries) DeleteStructuredPlanSteps(ctx context.Context, planID string) error {
-	_, err := q.db.ExecContext(ctx, deleteStructuredPlanSteps, planID)
-	return err
-}
-
 const getStructuredPlan = `-- name: GetStructuredPlan :one
-SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, created_at, updated_at FROM planviz_plans WHERE id = ? LIMIT 1
+SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, plan_json, created_at, updated_at FROM planviz_plans WHERE id = ? LIMIT 1
 `
 
 func (q *Queries) GetStructuredPlan(ctx context.Context, id string) (PlanvizPlan, error) {
@@ -68,6 +41,7 @@ func (q *Queries) GetStructuredPlan(ctx context.Context, id string) (PlanvizPlan
 		&i.ProposedBy,
 		&i.ApprovedAt,
 		&i.FinishedAt,
+		&i.PlanJson,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -75,7 +49,7 @@ func (q *Queries) GetStructuredPlan(ctx context.Context, id string) (PlanvizPlan
 }
 
 const getStructuredPlanByCrewJob = `-- name: GetStructuredPlanByCrewJob :one
-SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, created_at, updated_at FROM planviz_plans WHERE crew_job_id = ? ORDER BY updated_at DESC LIMIT 1
+SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, plan_json, created_at, updated_at FROM planviz_plans WHERE crew_job_id = ? ORDER BY updated_at DESC LIMIT 1
 `
 
 func (q *Queries) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID sql.NullString) (PlanvizPlan, error) {
@@ -96,6 +70,7 @@ func (q *Queries) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID sql.
 		&i.ProposedBy,
 		&i.ApprovedAt,
 		&i.FinishedAt,
+		&i.PlanJson,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -103,7 +78,7 @@ func (q *Queries) GetStructuredPlanByCrewJob(ctx context.Context, crewJobID sql.
 }
 
 const getStructuredPlanBySession = `-- name: GetStructuredPlanBySession :one
-SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, created_at, updated_at FROM planviz_plans WHERE session_id = ? ORDER BY updated_at DESC LIMIT 1
+SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, plan_json, created_at, updated_at FROM planviz_plans WHERE session_id = ? ORDER BY updated_at DESC LIMIT 1
 `
 
 func (q *Queries) GetStructuredPlanBySession(ctx context.Context, sessionID sql.NullString) (PlanvizPlan, error) {
@@ -124,33 +99,9 @@ func (q *Queries) GetStructuredPlanBySession(ctx context.Context, sessionID sql.
 		&i.ProposedBy,
 		&i.ApprovedAt,
 		&i.FinishedAt,
+		&i.PlanJson,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getStructuredPlanCheck = `-- name: GetStructuredPlanCheck :one
-SELECT id, plan_id, step_id, position, text, requirement, limit_text, kind, proof, state, evidence_json, decided_by, decided_at FROM planviz_plan_checks WHERE id = ? LIMIT 1
-`
-
-func (q *Queries) GetStructuredPlanCheck(ctx context.Context, id string) (PlanvizPlanCheck, error) {
-	row := q.db.QueryRowContext(ctx, getStructuredPlanCheck, id)
-	var i PlanvizPlanCheck
-	err := row.Scan(
-		&i.ID,
-		&i.PlanID,
-		&i.StepID,
-		&i.Position,
-		&i.Text,
-		&i.Requirement,
-		&i.LimitText,
-		&i.Kind,
-		&i.Proof,
-		&i.State,
-		&i.EvidenceJson,
-		&i.DecidedBy,
-		&i.DecidedAt,
 	)
 	return i, err
 }
@@ -177,78 +128,6 @@ func (q *Queries) GetStructuredPlanRevision(ctx context.Context, arg GetStructur
 	return i, err
 }
 
-const insertStructuredPlanCheck = `-- name: InsertStructuredPlanCheck :exec
-INSERT INTO planviz_plan_checks (
-    id, plan_id, step_id, position, text, requirement, limit_text,
-    kind, proof, state, evidence_json, decided_by, decided_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertStructuredPlanCheckParams struct {
-	ID           string
-	PlanID       string
-	StepID       string
-	Position     int64
-	Text         string
-	Requirement  string
-	LimitText    string
-	Kind         string
-	Proof        string
-	State        string
-	EvidenceJson string
-	DecidedBy    string
-	DecidedAt    string
-}
-
-func (q *Queries) InsertStructuredPlanCheck(ctx context.Context, arg InsertStructuredPlanCheckParams) error {
-	_, err := q.db.ExecContext(ctx, insertStructuredPlanCheck,
-		arg.ID,
-		arg.PlanID,
-		arg.StepID,
-		arg.Position,
-		arg.Text,
-		arg.Requirement,
-		arg.LimitText,
-		arg.Kind,
-		arg.Proof,
-		arg.State,
-		arg.EvidenceJson,
-		arg.DecidedBy,
-		arg.DecidedAt,
-	)
-	return err
-}
-
-const insertStructuredPlanFeature = `-- name: InsertStructuredPlanFeature :exec
-INSERT INTO planviz_plan_features (plan_id, feature_id, position, relation, draft, area, slug, path)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertStructuredPlanFeatureParams struct {
-	PlanID    string
-	FeatureID string
-	Position  int64
-	Relation  string
-	Draft     string
-	Area      string
-	Slug      string
-	Path      string
-}
-
-func (q *Queries) InsertStructuredPlanFeature(ctx context.Context, arg InsertStructuredPlanFeatureParams) error {
-	_, err := q.db.ExecContext(ctx, insertStructuredPlanFeature,
-		arg.PlanID,
-		arg.FeatureID,
-		arg.Position,
-		arg.Relation,
-		arg.Draft,
-		arg.Area,
-		arg.Slug,
-		arg.Path,
-	)
-	return err
-}
-
 const insertStructuredPlanRevision = `-- name: InsertStructuredPlanRevision :exec
 INSERT INTO planviz_plan_revisions (plan_id, revision, state, plan_json, recorded_at)
 VALUES (?, ?, ?, ?, ?)
@@ -273,51 +152,6 @@ func (q *Queries) InsertStructuredPlanRevision(ctx context.Context, arg InsertSt
 	return err
 }
 
-const insertStructuredPlanStep = `-- name: InsertStructuredPlanStep :exec
-INSERT INTO planviz_plan_steps (
-    plan_id, step_id, position, title, owner,
-    needs_json, requirements_json, state,
-    started_at, ran_at, checked_at, time_from_first_activity, tries, note
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertStructuredPlanStepParams struct {
-	PlanID                string
-	StepID                string
-	Position              int64
-	Title                 string
-	Owner                 string
-	NeedsJson             string
-	RequirementsJson      string
-	State                 string
-	StartedAt             string
-	RanAt                 string
-	CheckedAt             string
-	TimeFromFirstActivity int64
-	Tries                 int64
-	Note                  string
-}
-
-func (q *Queries) InsertStructuredPlanStep(ctx context.Context, arg InsertStructuredPlanStepParams) error {
-	_, err := q.db.ExecContext(ctx, insertStructuredPlanStep,
-		arg.PlanID,
-		arg.StepID,
-		arg.Position,
-		arg.Title,
-		arg.Owner,
-		arg.NeedsJson,
-		arg.RequirementsJson,
-		arg.State,
-		arg.StartedAt,
-		arg.RanAt,
-		arg.CheckedAt,
-		arg.TimeFromFirstActivity,
-		arg.Tries,
-		arg.Note,
-	)
-	return err
-}
-
 const latestStructuredPlanRevision = `-- name: LatestStructuredPlanRevision :one
 SELECT plan_id, revision, state, plan_json, recorded_at FROM planviz_plan_revisions WHERE plan_id = ? ORDER BY revision DESC LIMIT 1
 `
@@ -333,83 +167,6 @@ func (q *Queries) LatestStructuredPlanRevision(ctx context.Context, planID strin
 		&i.RecordedAt,
 	)
 	return i, err
-}
-
-const listStructuredPlanChecks = `-- name: ListStructuredPlanChecks :many
-SELECT id, plan_id, step_id, position, text, requirement, limit_text, kind, proof, state, evidence_json, decided_by, decided_at FROM planviz_plan_checks WHERE plan_id = ? ORDER BY position ASC
-`
-
-func (q *Queries) ListStructuredPlanChecks(ctx context.Context, planID string) ([]PlanvizPlanCheck, error) {
-	rows, err := q.db.QueryContext(ctx, listStructuredPlanChecks, planID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlanvizPlanCheck{}
-	for rows.Next() {
-		var i PlanvizPlanCheck
-		if err := rows.Scan(
-			&i.ID,
-			&i.PlanID,
-			&i.StepID,
-			&i.Position,
-			&i.Text,
-			&i.Requirement,
-			&i.LimitText,
-			&i.Kind,
-			&i.Proof,
-			&i.State,
-			&i.EvidenceJson,
-			&i.DecidedBy,
-			&i.DecidedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listStructuredPlanFeatures = `-- name: ListStructuredPlanFeatures :many
-SELECT plan_id, feature_id, position, relation, draft, area, slug, path FROM planviz_plan_features WHERE plan_id = ? ORDER BY position ASC
-`
-
-func (q *Queries) ListStructuredPlanFeatures(ctx context.Context, planID string) ([]PlanvizPlanFeature, error) {
-	rows, err := q.db.QueryContext(ctx, listStructuredPlanFeatures, planID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlanvizPlanFeature{}
-	for rows.Next() {
-		var i PlanvizPlanFeature
-		if err := rows.Scan(
-			&i.PlanID,
-			&i.FeatureID,
-			&i.Position,
-			&i.Relation,
-			&i.Draft,
-			&i.Area,
-			&i.Slug,
-			&i.Path,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listStructuredPlanRevisions = `-- name: ListStructuredPlanRevisions :many
@@ -445,50 +202,8 @@ func (q *Queries) ListStructuredPlanRevisions(ctx context.Context, planID string
 	return items, nil
 }
 
-const listStructuredPlanSteps = `-- name: ListStructuredPlanSteps :many
-SELECT plan_id, step_id, position, title, owner, needs_json, requirements_json, state, started_at, ran_at, checked_at, time_from_first_activity, tries, note FROM planviz_plan_steps WHERE plan_id = ? ORDER BY position ASC
-`
-
-func (q *Queries) ListStructuredPlanSteps(ctx context.Context, planID string) ([]PlanvizPlanStep, error) {
-	rows, err := q.db.QueryContext(ctx, listStructuredPlanSteps, planID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PlanvizPlanStep{}
-	for rows.Next() {
-		var i PlanvizPlanStep
-		if err := rows.Scan(
-			&i.PlanID,
-			&i.StepID,
-			&i.Position,
-			&i.Title,
-			&i.Owner,
-			&i.NeedsJson,
-			&i.RequirementsJson,
-			&i.State,
-			&i.StartedAt,
-			&i.RanAt,
-			&i.CheckedAt,
-			&i.TimeFromFirstActivity,
-			&i.Tries,
-			&i.Note,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listStructuredPlans = `-- name: ListStructuredPlans :many
-SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, created_at, updated_at FROM planviz_plans
+SELECT id, project_id, session_id, conversation_id, crew_job_id, title, why, state, revision, approved_revision, pending_change_revision, proposed_by, approved_at, finished_at, plan_json, created_at, updated_at FROM planviz_plans
 WHERE (?1 = '' OR project_id = ?1)
 ORDER BY updated_at DESC
 `
@@ -517,6 +232,7 @@ func (q *Queries) ListStructuredPlans(ctx context.Context, projectID interface{}
 			&i.ProposedBy,
 			&i.ApprovedAt,
 			&i.FinishedAt,
+			&i.PlanJson,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -560,72 +276,13 @@ func (q *Queries) PruneStructuredPlanRevisions(ctx context.Context, arg PruneStr
 	return err
 }
 
-const updateStructuredPlanCheck = `-- name: UpdateStructuredPlanCheck :exec
-UPDATE planviz_plan_checks
-SET state = ?, evidence_json = ?, decided_by = ?, decided_at = ?
-WHERE id = ?
-`
-
-type UpdateStructuredPlanCheckParams struct {
-	State        string
-	EvidenceJson string
-	DecidedBy    string
-	DecidedAt    string
-	ID           string
-}
-
-func (q *Queries) UpdateStructuredPlanCheck(ctx context.Context, arg UpdateStructuredPlanCheckParams) error {
-	_, err := q.db.ExecContext(ctx, updateStructuredPlanCheck,
-		arg.State,
-		arg.EvidenceJson,
-		arg.DecidedBy,
-		arg.DecidedAt,
-		arg.ID,
-	)
-	return err
-}
-
-const updateStructuredPlanStep = `-- name: UpdateStructuredPlanStep :exec
-UPDATE planviz_plan_steps
-SET state = ?, started_at = ?, ran_at = ?, checked_at = ?,
-    time_from_first_activity = ?, tries = ?, note = ?
-WHERE plan_id = ? AND step_id = ?
-`
-
-type UpdateStructuredPlanStepParams struct {
-	State                 string
-	StartedAt             string
-	RanAt                 string
-	CheckedAt             string
-	TimeFromFirstActivity int64
-	Tries                 int64
-	Note                  string
-	PlanID                string
-	StepID                string
-}
-
-func (q *Queries) UpdateStructuredPlanStep(ctx context.Context, arg UpdateStructuredPlanStepParams) error {
-	_, err := q.db.ExecContext(ctx, updateStructuredPlanStep,
-		arg.State,
-		arg.StartedAt,
-		arg.RanAt,
-		arg.CheckedAt,
-		arg.TimeFromFirstActivity,
-		arg.Tries,
-		arg.Note,
-		arg.PlanID,
-		arg.StepID,
-	)
-	return err
-}
-
 const upsertStructuredPlan = `-- name: UpsertStructuredPlan :exec
 
 INSERT INTO planviz_plans (
     id, project_id, session_id, conversation_id, crew_job_id,
     title, why, state, revision, approved_revision, pending_change_revision,
-    proposed_by, approved_at, finished_at, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    proposed_by, approved_at, finished_at, plan_json, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
     project_id = excluded.project_id,
     session_id = excluded.session_id,
@@ -640,6 +297,7 @@ ON CONFLICT(id) DO UPDATE SET
     proposed_by = excluded.proposed_by,
     approved_at = excluded.approved_at,
     finished_at = excluded.finished_at,
+    plan_json = excluded.plan_json,
     updated_at = excluded.updated_at
 `
 
@@ -658,11 +316,12 @@ type UpsertStructuredPlanParams struct {
 	ProposedBy            string
 	ApprovedAt            string
 	FinishedAt            string
+	PlanJson              string
 	CreatedAt             string
 	UpdatedAt             string
 }
 
-// Fork addition (Plans): queries for structured plans, features, steps, checks, and revisions.
+// Fork addition (Plans): queries for structured plans and revision history.
 func (q *Queries) UpsertStructuredPlan(ctx context.Context, arg UpsertStructuredPlanParams) error {
 	_, err := q.db.ExecContext(ctx, upsertStructuredPlan,
 		arg.ID,
@@ -679,6 +338,7 @@ func (q *Queries) UpsertStructuredPlan(ctx context.Context, arg UpsertStructured
 		arg.ProposedBy,
 		arg.ApprovedAt,
 		arg.FinishedAt,
+		arg.PlanJson,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)

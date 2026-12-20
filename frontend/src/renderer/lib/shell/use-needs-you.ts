@@ -6,7 +6,7 @@ import { useCallback, useMemo } from "react";
 import { crewQueryRoot } from "../../hooks/useCrew";
 import { plansListKey, usePlans } from "../../hooks/usePlans";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
-import type { CrewJob } from "../../types/crew";
+import type { CrewJob, CrewMember } from "../../types/crew";
 import type { WorkspaceSummary } from "../../types/workspace";
 import { useCrewClient } from "../crew/crew-client";
 import { crewAvailable } from "../crew/crew-scope";
@@ -85,6 +85,48 @@ export function useCrewJobsByProject(
 		for (const [id, jobs] of entries) map[id] = jobs;
 		return map;
 	}, [entries]);
+}
+
+export function useCrewMembersByProject(
+	workspaces: readonly WorkspaceSummary[],
+	items: readonly NeedsYouItem[],
+): Readonly<Record<string, readonly CrewMember[]>> {
+	const crewClient = useCrewClient();
+	const crewProjectIdsKey = useMemo(() => {
+		const crewWorkspaceIds = new Set<string>();
+		for (const workspace of workspaces) {
+			if (crewAvailable(workspace)) crewWorkspaceIds.add(workspace.id);
+		}
+		const ids = new Set<string>();
+		for (const item of items) {
+			if ((item.jobId || (item.memberIds && item.memberIds.length > 0)) && crewWorkspaceIds.has(item.projectId)) {
+				ids.add(item.projectId);
+			}
+		}
+		return [...ids].sort().join("\0");
+	}, [items, workspaces]);
+
+	const crewProjectIds = useMemo(
+		() => (crewProjectIdsKey ? crewProjectIdsKey.split("\0") : []),
+		[crewProjectIdsKey],
+	);
+
+	const queries = useQueries({
+		queries: crewProjectIds.map((projectId) => ({
+			queryKey: [...crewQueryRoot, "members", projectId] as const,
+			queryFn: () => crewClient.listMembers(projectId),
+			staleTime: 30_000,
+		})),
+	});
+
+	return useMemo(() => {
+		const map: Record<string, readonly CrewMember[]> = {};
+		crewProjectIds.forEach((projectId, index) => {
+			const data = queries[index]?.data;
+			if (data) map[projectId] = data;
+		});
+		return map;
+	}, [queries, crewProjectIds]);
 }
 
 export function useNeedsYouForWorkspaces(workspaces: readonly WorkspaceSummary[]): {
