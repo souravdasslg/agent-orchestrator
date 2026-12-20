@@ -9,7 +9,7 @@ import { LOCAL_HOST, sessionUiKey } from "../hosts";
 import { sessionNavigateTarget } from "../navigate-to-session";
 import { recordManualWorkerOpen } from "../session-management-telemetry";
 import { selectNeedsYou, stepNeedsYouItem } from "./needs-you";
-import { readCachedCrewJobsByProject } from "./use-needs-you";
+import { readCachedCrewJobsByProject, readCachedFailedGatePlans } from "./use-needs-you";
 
 export interface NavigateNeedsYouOptions {
 	workspaces: readonly WorkspaceSummary[];
@@ -21,13 +21,16 @@ export interface NavigateNeedsYouOptions {
 	noItemsMessage: string;
 }
 
-function readCurrentCrewJobId(router: Pick<ReturnType<typeof useRouter>, "state">): string | undefined {
+function readCurrentSearchParam(
+	router: Pick<ReturnType<typeof useRouter>, "state">,
+	key: "job" | "plan",
+): string | undefined {
 	const location = router.state.location;
-	const search = location.search as { job?: unknown } | undefined;
-	if (typeof search?.job === "string" && search.job) return search.job;
+	const search = location.search as Record<string, unknown> | undefined;
+	if (typeof search?.[key] === "string" && search[key]) return search[key] as string;
 	const searchStr = typeof location.searchStr === "string" ? location.searchStr : "";
 	if (!searchStr) return undefined;
-	const value = new URLSearchParams(searchStr).get("job");
+	const value = new URLSearchParams(searchStr).get(key);
 	return value || undefined;
 }
 
@@ -37,19 +40,28 @@ export function navigateNeedsYou(direction: -1 | 1, options: NavigateNeedsYouOpt
 		? [...options.workspaces, ...options.remoteWorkspaces]
 		: options.workspaces;
 	const crewJobsByProject = readCachedCrewJobsByProject(options.queryClient, allWorkspaces);
-	const items = selectNeedsYou(allWorkspaces, crewJobsByProject);
+	const failedGatePlans = readCachedFailedGatePlans(options.queryClient);
+	const items = selectNeedsYou(allWorkspaces, crewJobsByProject, failedGatePlans);
 	const target = stepNeedsYouItem(
 		items,
 		{
 			sessionId: options.routeParams.sessionId,
 			hostId: options.routeParams.hostId,
-			jobId: readCurrentCrewJobId(options.router),
+			jobId: readCurrentSearchParam(options.router, "job"),
+			planId: readCurrentSearchParam(options.router, "plan"),
 		},
 		direction,
 	);
 	if (!target) {
 		useUiStore.getState().showGlobalToast(options.noItemsMessage);
 		return false;
+	}
+	if (target.group === "plan_gate" && target.planId) {
+		void options.navigate({
+			to: "/plans",
+			search: { plan: target.planId, step: target.stepId },
+		});
+		return true;
 	}
 	if ((target.action === "review_plan" || !target.sessionId) && target.jobId) {
 		void options.navigate({

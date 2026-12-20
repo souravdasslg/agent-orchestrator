@@ -10,6 +10,7 @@ import { apiErrorException } from "../api-error-exception";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { sharedPlansEventStream } from "./plans-events";
 import { readPlansEnginePref } from "./plans-flag";
+import { desktopApprovalHeaders } from "../desktop-approval";
 import type {
 	PlanChangeEvent,
 	PlanDetail,
@@ -18,6 +19,7 @@ import type {
 	PlanState,
 	PlanStepStatus,
 	PlanSummary,
+	StepEvidenceResponse,
 } from "./plans-types";
 
 export interface PlansClient {
@@ -25,6 +27,11 @@ export interface PlansClient {
 	get(planId: string, opts?: { signal?: AbortSignal }): Promise<PlanDetail>;
 	subscribe(listener: (ev: PlanChangeEvent) => void, opts?: { source?: PlanSourceScope }): () => void;
 	isStreamConnected?(): boolean;
+	getStepEvidence?(planId: string, stepId: string, opts?: { signal?: AbortSignal }): Promise<StepEvidenceResponse>;
+	approveStructuredPlan?(planId: string): Promise<void>;
+	decideStructuredCheck?(planId: string, checkId: string, decision: "accept" | "tick"): Promise<void>;
+	sendBackStructuredStep?(planId: string, stepId: string, note?: string): Promise<void>;
+	triggerPlanReview?(planId: string): Promise<void>;
 }
 
 export function plansEngineFor({ preview, dev, asked }: { preview: boolean; dev: boolean; asked: string | null }): "sample" | "daemon" {
@@ -95,6 +102,46 @@ export const daemonPlansClient: PlansClient = {
 	isStreamConnected() {
 		return sharedPlansEventStream.isConnected();
 	},
+	async getStepEvidence(planId, stepId, opts) {
+		const { data, error } = await apiClient.GET("/api/v1/plans/{planId}/steps/{stepId}/evidence", {
+			params: { path: { planId, stepId } },
+			signal: opts?.signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async approveStructuredPlan(planId) {
+		const headers = await desktopApprovalHeaders();
+		const { error } = await apiClient.POST("/api/v1/plans/{planId}/approve", {
+			params: { path: { planId } },
+			headers,
+		});
+		if (error) throw apiErrorException(error);
+	},
+	async decideStructuredCheck(planId, checkId, decision) {
+		const headers = await desktopApprovalHeaders();
+		const { error } = await apiClient.POST("/api/v1/plans/{planId}/checks/{checkId}/decide", {
+			params: { path: { planId, checkId } },
+			headers,
+			body: { decision },
+		});
+		if (error) throw apiErrorException(error);
+	},
+	async sendBackStructuredStep(planId, stepId, note) {
+		const headers = await desktopApprovalHeaders();
+		const { error } = await apiClient.POST("/api/v1/plans/{planId}/steps/{stepId}/send-back", {
+			params: { path: { planId, stepId } },
+			headers,
+			body: note ? { note } : {},
+		});
+		if (error) throw apiErrorException(error);
+	},
+	async triggerPlanReview(planId) {
+		const { error } = await apiClient.POST("/api/v1/plans/{planId}/review/trigger", {
+			params: { path: { planId } },
+		});
+		if (error) throw apiErrorException(error);
+	},
 };
 
 // Lazy-load the sample fixtures so desktop daemon builds don't eagerly load preview data.
@@ -127,6 +174,27 @@ export const previewPlansClient: PlansClient = {
 	},
 	isStreamConnected() {
 		return true;
+	},
+	async getStepEvidence(planId, stepId, opts) {
+		const fake = await loadPreviewPlansFake();
+		if (fake.getStepEvidence) return fake.getStepEvidence(planId, stepId, opts);
+		return { planId, stepId, costNanos: 0, inputTokens: 0, outputTokens: 0, items: [] };
+	},
+	async approveStructuredPlan(planId) {
+		const fake = await loadPreviewPlansFake();
+		await fake.approveStructuredPlan?.(planId);
+	},
+	async decideStructuredCheck(planId, checkId, decision) {
+		const fake = await loadPreviewPlansFake();
+		await fake.decideStructuredCheck?.(planId, checkId, decision);
+	},
+	async sendBackStructuredStep(planId, stepId, note) {
+		const fake = await loadPreviewPlansFake();
+		await fake.sendBackStructuredStep?.(planId, stepId, note);
+	},
+	async triggerPlanReview(planId) {
+		const fake = await loadPreviewPlansFake();
+		await fake.triggerPlanReview?.(planId);
 	},
 };
 

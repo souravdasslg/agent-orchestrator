@@ -1,0 +1,90 @@
+{
+  "valid": [
+    {
+      "file": "valid_complete.md",
+      "expected": {
+        "id": "F-12",
+        "title": "CSV export",
+        "status": "building",
+        "owner": "pm",
+        "part_of": "F-3",
+        "needs": ["F-14"],
+        "replaces": ["F-2"],
+        "why": "People copy report tables into spreadsheets by hand, and big reports break the copy.",
+        "requirements": [
+          {
+            "id": "R-1",
+            "text": "Any report exports as CSV with the columns in docs/csv-columns.md"
+          },
+          {
+            "id": "R-2",
+            "text": "A 50k-row report exports in under 3 seconds on CI\nGoal: under 2 seconds on a developer machine"
+          },
+          {
+            "id": "R-3",
+            "text": "An empty report exports the header row only"
+          }
+        ],
+        "not_in_feature": "Excel files (see D-4). Scheduled exports belong to F-13.",
+        "extra_sections": [
+          {
+            "heading": "Rollout notes",
+            "body": "Ship behind the reports toolbar flag first."
+          }
+        ]
+      }
+    },
+    {
+      "file": "valid_block_lists.md",
+      "expected": {
+        "id": "F-9",
+        "title": "Sessions, not cookies",
+        "status": "planned",
+        "needs": ["F-7"],
+        "replaces": ["F-8"],
+        "why": "Short-lived session tokens avoid cookie rotation bugs.",
+        "requirements": [
+          {
+            "id": "R-1",
+            "text": "Active sessions expire after 30 days of inactivity"
+          }
+        ],
+        "not_in_feature": "",
+        "extra_sections": []
+      }
+    },
+    {
+      "file": "valid_quoted_and_fenced.md",
+      "expected": {
+        "id": "F-15",
+        "title": "Theme: dark & light #1",
+        "status": "shipped",
+        "owner": "designer",
+        "needs": [],
+        "replaces": [],
+        "why": "Users work in bright rooms and dark rooms.",
+        "requirements": [],
+        "not_in_feature": "",
+        "extra_sections": [
+          {
+            "heading": "Examples",
+            "body": "```markdown\n## Not a real section\n- R-999 Fake inside fence\n```\n\nStill inside Examples."
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    { "file": "invalid_missing_frontmatter.md", "code": "SPEC_FRONTMATTER_MISSING" },
+    { "file": "invalid_unclosed_frontmatter.md", "code": "SPEC_FRONTMATTER_UNCLOSED" },
+    { "file": "invalid_bad_yaml.md", "code": "SPEC_FRONTMATTER_INVALID" },
+    { "file": "invalid_missing_id.md", "code": "SPEC_ID_MISSING" },
+    { "file": "invalid_bad_id.md", "code": "SPEC_ID_INVALID" },
+    { "file": "invalid_missing_title.md", "code": "SPEC_TITLE_MISSING" },
+    { "file": "invalid_bad_status.md", "code": "SPEC_STATUS_INVALID" },
+    { "file": "invalid_self_link.md", "code": "SPEC_LINK_INVALID" },
+    { "file": "invalid_bad_requirement_id.md", "code": "SPEC_REQUIREMENT_ID_INVALID" },
+    { "file": "invalid_duplicate_requirement.md", "code": "SPEC_REQUIREMENT_DUPLICATE" },
+    { "file": "invalid_empty_requirement.md", "code": "SPEC_REQUIREMENT_TEXT_EMPTY" }
+  ]
+}

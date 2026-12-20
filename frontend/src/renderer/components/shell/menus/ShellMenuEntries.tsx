@@ -6,6 +6,7 @@ import {
 	Building2,
 	Code2,
 	Copy,
+	FileText,
 	GitBranch,
 	GitFork,
 	GitPullRequest,
@@ -142,6 +143,8 @@ export function shellMenuIcon(name: ShellMenuIconName, className?: string): Reac
 			return <Building2 className={className} aria-hidden="true" />;
 		case "users":
 			return <Users className={className} aria-hidden="true" />;
+		case "file-text":
+			return <FileText className={className} aria-hidden="true" />;
 		case "archive":
 			return <Archive className={className} aria-hidden="true" />;
 		case "copy":

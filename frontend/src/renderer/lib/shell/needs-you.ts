@@ -9,15 +9,17 @@ import {
 	type WorkspaceSummary,
 } from "../../types/workspace";
 import { withoutBotSessions } from "../bots";
+import type { PlanSummary } from "../plans/plans-types";
 import { getSessionRowMarker, isSessionRowWorking } from "../session-presentation";
 import { isArchivedSession } from "../standalone-archive";
 
-export type NeedsYouGroup = "crew_plan" | "input" | "attention" | "review";
+export type NeedsYouGroup = "crew_plan" | "plan_gate" | "input" | "attention" | "review";
 
 export type NeedsYouAction = "review_plan" | "answer" | "open";
 
 export type NeedsYouReasonKey =
 	| "planWaiting"
+	| "checkFailed"
 	| "askedQuestion"
 	| "ciFailing"
 	| "mergeConflicts"
@@ -34,31 +36,37 @@ export interface NeedsYouItem {
 	sessionId?: string;
 	hostId?: string;
 	jobId?: string;
+	planId?: string;
+	stepId?: string;
+	stepPos?: number;
 	memberIds?: string[];
 	timestamp: string;
 	sortMs: number;
 }
 
 export interface SessionNeedsYouMatch {
-	group: Exclude<NeedsYouGroup, "crew_plan">;
+	group: Exclude<NeedsYouGroup, "crew_plan" | "plan_gate">;
 	action: Exclude<NeedsYouAction, "review_plan">;
-	reasonKey: Exclude<NeedsYouReasonKey, "planWaiting">;
+	reasonKey: Exclude<NeedsYouReasonKey, "planWaiting" | "checkFailed">;
 }
 
 export interface NeedsYouCursor {
 	sessionId?: string;
 	hostId?: string;
 	jobId?: string;
+	planId?: string;
 }
 
 const GROUP_PRIORITY: Record<NeedsYouGroup, number> = {
 	crew_plan: 0,
-	input: 1,
-	attention: 2,
-	review: 3,
+	plan_gate: 1,
+	input: 2,
+	attention: 3,
+	review: 4,
 };
 
 const CREW_TRAY_SESSION_PREFIX = "crew-job:";
+const PLAN_GATE_TRAY_PREFIX = "plan-gate:";
 
 export function visibleProjectSessions(workspace: WorkspaceSummary): WorkspaceSession[] {
 	const sessions = workspace.sessions ?? [];
@@ -155,8 +163,39 @@ export function sessionTimestamp(session: WorkspaceSession): string {
 export function selectNeedsYou(
 	workspaces: readonly WorkspaceSummary[],
 	crewJobsByProject: Readonly<Record<string, readonly CrewJob[]>> = {},
+	plansWithFailedGates: readonly PlanSummary[] = [],
 ): NeedsYouItem[] {
 	const items: NeedsYouItem[] = [];
+	const workspaceById = new Map<string, WorkspaceSummary>();
+	for (const workspace of workspaces) {
+		if (!workspace.hostId) workspaceById.set(workspace.id, workspace);
+	}
+
+	for (const plan of plansWithFailedGates) {
+		if (!plan.hasFailedGate || !plan.projectId) continue;
+		const workspace = workspaceById.get(plan.projectId);
+		if (!workspace) continue;
+		const ts = plan.updatedAt ?? "";
+		const title = plan.failedStepPos
+			? `Step ${plan.failedStepPos} can't close · ${plan.title}`
+			: `Check failed · ${plan.title}`;
+		items.push({
+			id: `plan-gate:${plan.id}`,
+			group: "plan_gate",
+			action: "open",
+			reasonKey: "checkFailed",
+			title,
+			projectId: workspace.id,
+			projectName: workspace.name,
+			planId: plan.id,
+			stepId: plan.failedStepId,
+			stepPos: plan.failedStepPos,
+			sessionId: plan.sessionId || undefined,
+			jobId: plan.jobId || undefined,
+			timestamp: ts,
+			sortMs: parseTimestampMs(ts),
+		});
+	}
 
 	for (const workspace of workspaces) {
 		const claimedSessionIds = new Set<string>();
@@ -242,18 +281,20 @@ export function selectNeedsYou(
 export function needsYouCount(
 	workspaces: readonly WorkspaceSummary[],
 	crewJobsByProject: Readonly<Record<string, readonly CrewJob[]>> = {},
+	plansWithFailedGates: readonly PlanSummary[] = [],
 ): number {
-	return selectNeedsYou(workspaces, crewJobsByProject).length;
+	return selectNeedsYou(workspaces, crewJobsByProject, plansWithFailedGates).length;
 }
 
 export function needsYouForProject(
 	workspaces: readonly WorkspaceSummary[],
 	projectId: string,
 	crewJobsByProject: Readonly<Record<string, readonly CrewJob[]>> = {},
+	plansWithFailedGates: readonly PlanSummary[] = [],
 ): NeedsYouItem[] {
 	const matching = workspaces.filter((w) => w.id === projectId);
 	if (matching.length === 0) return [];
-	return selectNeedsYou(matching, crewJobsByProject);
+	return selectNeedsYou(matching, crewJobsByProject, plansWithFailedGates);
 }
 
 export function encodeCrewTraySessionId(jobId: string): string {
@@ -266,13 +307,30 @@ export function decodeCrewTraySessionId(sessionId: string): string | null {
 		: null;
 }
 
+export function encodePlanGateTraySessionId(planId: string, stepId?: string): string {
+	return stepId ? `${PLAN_GATE_TRAY_PREFIX}${planId}#${stepId}` : `${PLAN_GATE_TRAY_PREFIX}${planId}`;
+}
+
+export function decodePlanGateTraySessionId(sessionId: string): { planId: string; stepId?: string } | null {
+	if (!sessionId.startsWith(PLAN_GATE_TRAY_PREFIX)) return null;
+	const rest = sessionId.slice(PLAN_GATE_TRAY_PREFIX.length);
+	if (!rest) return null;
+	const hashIdx = rest.indexOf("#");
+	if (hashIdx === -1) return { planId: rest };
+	const planId = rest.slice(0, hashIdx);
+	const stepId = rest.slice(hashIdx + 1) || undefined;
+	return planId ? { planId, stepId } : null;
+}
+
 export function needsYouToTraySessions(items: readonly NeedsYouItem[]): TraySessionEntry[] {
 	const entries: TraySessionEntry[] = [];
 	for (const item of items) {
 		const sessionId =
-			item.action === "review_plan" && item.jobId
-				? encodeCrewTraySessionId(item.jobId)
-				: item.sessionId ?? (item.jobId ? encodeCrewTraySessionId(item.jobId) : undefined);
+			item.group === "plan_gate" && item.planId
+				? encodePlanGateTraySessionId(item.planId, item.stepId)
+				: item.action === "review_plan" && item.jobId
+					? encodeCrewTraySessionId(item.jobId)
+					: item.sessionId ?? (item.jobId ? encodeCrewTraySessionId(item.jobId) : undefined);
 		if (!sessionId) continue;
 		entries.push({
 			projectId: item.projectId,
@@ -286,6 +344,9 @@ export function needsYouToTraySessions(items: readonly NeedsYouItem[]): TraySess
 }
 
 function matchesNeedsYouCursor(item: NeedsYouItem, current: NeedsYouCursor): boolean {
+	if (current.planId && item.planId === current.planId) {
+		return true;
+	}
 	if (current.jobId && item.jobId === current.jobId && (!current.sessionId || item.sessionId === current.sessionId)) {
 		return true;
 	}

@@ -161,7 +161,7 @@ describe("ProjectHeader", () => {
 		expect(screen.getByTestId("project-header-readout")).toHaveTextContent("5 sessions · 1 running · 3 need you");
 
 		const tabs = screen.getAllByRole("tab").map((el) => el.textContent);
-		expect(tabs).toEqual(["Board", "Map", "Studio", "Crew", "Settings"]);
+		expect(tabs).toEqual(["Board", "Map", "Studio", "Crew", "Specs", "Settings"]);
 		expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
 		expect(screen.getByTestId("project-header-lead-button")).toHaveTextContent("Open lead chat");
 		expect(screen.getByTestId("project-header-new-session")).toHaveTextContent("New session");
@@ -188,7 +188,7 @@ describe("ProjectHeader", () => {
 	it("hides Map, Studio, and Crew when crew is disabled or unavailable for the project", () => {
 		mockCrewEnabled.mockReturnValue(false);
 		renderHeader({ activeTab: "board" });
-		expect(screen.getAllByRole("tab").map((el) => el.textContent)).toEqual(["Board", "Settings"]);
+		expect(screen.getAllByRole("tab").map((el) => el.textContent)).toEqual(["Board", "Specs", "Settings"]);
 	});
 
 	it("navigates on tab click, remembers last tab, and switches tabs via project-tab shortcuts", () => {

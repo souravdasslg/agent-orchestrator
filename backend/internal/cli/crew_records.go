@@ -6,6 +6,7 @@ package cli
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -155,9 +156,7 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 				if len(doneWhen) > 0 {
 					body["doneWhen"] = doneWhen
 				}
-				if err := ctx.patchJSON(cmd.Context(), path, body, &rec); err != nil {
-					return err
-				}
+				err = ctx.patchJSON(cmd.Context(), path, body, &rec)
 			} else {
 				path := "projects/" + url.PathEscape(projectID) + "/crew/records"
 				body := map[string]any{
@@ -167,9 +166,56 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 					"body":     bodyText,
 					"doneWhen": doneWhen,
 				}
-				if err := ctx.postJSON(cmd.Context(), path, body, &rec); err != nil {
-					return err
+				err = ctx.postJSON(cmd.Context(), path, body, &rec)
+			}
+			if err != nil {
+				// Once a project has moved features to specs/, route `ao crew feature` through spec_propose.
+				if strings.Contains(err.Error(), "CREW_FEATURES_MOVED_TO_SPECS") {
+					sid := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
+					if sid != "" {
+						fid := strings.TrimSpace(id)
+						if fid == "" {
+							fid = "new"
+						}
+						st := strings.TrimSpace(status)
+						if st == "" {
+							st = "idea"
+						}
+						var md strings.Builder
+						md.WriteString("---\n")
+						if fid == "new" {
+							md.WriteString("id: F-1\n")
+						} else {
+							md.WriteString("id: " + fid + "\n")
+						}
+						md.WriteString("title: " + strings.TrimSpace(title) + "\n")
+						md.WriteString("status: " + st + "\n")
+						md.WriteString("owner: pm\n---\n\n")
+						if strings.TrimSpace(bodyText) != "" {
+							md.WriteString("## Why\n\n" + strings.TrimSpace(bodyText) + "\n\n")
+						}
+						if len(doneWhen) > 0 {
+							md.WriteString("## Requirements\n\n")
+							for i, line := range doneWhen {
+								fmt.Fprintf(&md, "- R-%d %s\n", i+1, strings.TrimSpace(line))
+							}
+						}
+						var prop cliSpecProposalDTO
+						propPath := "sessions/" + url.PathEscape(sid) + "/specs/propose"
+						if pErr := ctx.postJSON(cmd.Context(), propPath, map[string]any{
+							"featureId": fid,
+							"content":   md.String(),
+							"summary":   strings.TrimSpace(title),
+						}, &prop); pErr == nil {
+							if jsonOutput {
+								return writeJSON(cmd.OutOrStdout(), prop)
+							}
+							_, pErr = fmt.Fprintf(cmd.OutOrStdout(), "proposed spec %s (%s -> %s)\n", prop.Proposal.ID, prop.Proposal.FeatureID, prop.Proposal.RelPath)
+							return pErr
+						}
+					}
 				}
+				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), rec)

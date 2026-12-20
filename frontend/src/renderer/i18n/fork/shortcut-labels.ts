@@ -9,5 +9,6 @@ export const forkShortcutLabelKeys: Record<ForkShortcutId, MessageKey> = {
 	"project-tab-map": "shortcut.project-tab-map",
 	"project-tab-studio": "shortcut.project-tab-studio",
 	"project-tab-crew": "shortcut.project-tab-crew",
+	"project-tab-specs": "shortcut.project-tab-specs",
 	"project-tab-settings": "shortcut.project-tab-settings",
 };

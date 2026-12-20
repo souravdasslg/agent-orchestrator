@@ -9,6 +9,7 @@ export type ShellMenuIconName =
 	| "map"
 	| "building"
 	| "users"
+	| "file-text"
 	| "archive"
 	| "copy"
 	| "pin"

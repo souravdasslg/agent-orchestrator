@@ -8,7 +8,9 @@ import type { PullRequestFacts, WorkspaceSession, WorkspaceSummary } from "../..
 import {
 	classifySessionNeedsYou,
 	decodeCrewTraySessionId,
+	decodePlanGateTraySessionId,
 	encodeCrewTraySessionId,
+	encodePlanGateTraySessionId,
 	isAgentFixingMergeConflict,
 	isSessionNeedingYou,
 	needsYouCount,
@@ -460,5 +462,62 @@ describe("stepNeedsYouItem", () => {
 		expect(stepNeedsYouItem(items, { sessionId: "s-q" }, 1)?.id).toBe("session:s-rev");
 		expect(stepNeedsYouItem(items, { sessionId: "s-rev" }, 1)?.id).toBe("crew-plan:j-plan");
 		expect(stepNeedsYouItem(items, { jobId: "j-plan" }, -1)?.id).toBe("session:s-rev");
+	});
+});
+
+describe("plan_gate items in Needs you", () => {
+	it("surfaces plans with failed checks and maps them cleanly to tray entries", () => {
+		const demo = makeWorkspace({ id: "ao-demo", name: "ao-demo", sessions: [] });
+		const items = selectNeedsYou(
+			[demo],
+			{},
+			[
+				{
+					id: "crew.job-csv",
+					source: "crew",
+					title: "Add CSV export",
+					projectId: "ao-demo",
+					state: "running",
+					done: 3,
+					total: 6,
+					updatedAt: "2026-12-18T14:58:00Z",
+					structured: true,
+					hasFailedGate: true,
+					failedChecks: 1,
+					failedStepId: "step-4",
+					failedStepPos: 4,
+				},
+				{
+					id: "session.healthy",
+					source: "session",
+					title: "Healthy plan",
+					projectId: "ao-demo",
+					state: "running",
+					done: 1,
+					total: 2,
+					structured: true,
+					hasFailedGate: false,
+				},
+			],
+		);
+
+		expect(items).toHaveLength(1);
+		expect(items[0]).toMatchObject({
+			id: "plan-gate:crew.job-csv",
+			group: "plan_gate",
+			reasonKey: "checkFailed",
+			title: "Step 4 can't close · Add CSV export",
+			planId: "crew.job-csv",
+			stepId: "step-4",
+			stepPos: 4,
+		});
+
+		const tray = needsYouToTraySessions(items);
+		expect(tray).toHaveLength(1);
+		expect(tray[0]?.sessionId).toBe(encodePlanGateTraySessionId("crew.job-csv", "step-4"));
+		expect(decodePlanGateTraySessionId(tray[0]?.sessionId ?? "")).toEqual({
+			planId: "crew.job-csv",
+			stepId: "step-4",
+		});
 	});
 });

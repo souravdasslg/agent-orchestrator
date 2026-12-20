@@ -848,6 +848,92 @@ type PlanvizCrewRevision struct {
 	RecordedAt string
 }
 
+type PlanvizPlan struct {
+	ID                    string
+	ProjectID             string
+	SessionID             sql.NullString
+	ConversationID        sql.NullString
+	CrewJobID             sql.NullString
+	Title                 string
+	Why                   string
+	State                 string
+	Revision              int64
+	ApprovedRevision      int64
+	PendingChangeRevision int64
+	ProposedBy            string
+	ApprovedAt            string
+	FinishedAt            string
+	CreatedAt             string
+	UpdatedAt             string
+}
+
+type PlanvizPlanCheck struct {
+	ID           string
+	PlanID       string
+	StepID       string
+	Position     int64
+	Text         string
+	Requirement  string
+	LimitText    string
+	Kind         string
+	Proof        string
+	State        string
+	EvidenceJson string
+	DecidedBy    string
+	DecidedAt    string
+}
+
+type PlanvizPlanFeature struct {
+	PlanID    string
+	FeatureID string
+	Position  int64
+	Relation  string
+	Draft     string
+	Area      string
+	Slug      string
+	Path      string
+}
+
+type PlanvizPlanReview struct {
+	ID                string
+	PlanID            string
+	ApprovedRevision  int64
+	Harness           string
+	ReviewerSessionID string
+	Status            string
+	Verdict           string
+	Summary           string
+	NotesJson         string
+	CreatedAt         string
+	StartedAt         string
+	EndedAt           string
+}
+
+type PlanvizPlanRevision struct {
+	PlanID     string
+	Revision   int64
+	State      string
+	PlanJson   string
+	RecordedAt string
+}
+
+type PlanvizPlanStep struct {
+	PlanID                string
+	StepID                string
+	Position              int64
+	Title                 string
+	Owner                 string
+	NeedsJson             string
+	RequirementsJson      string
+	State                 string
+	StartedAt             string
+	RanAt                 string
+	CheckedAt             string
+	TimeFromFirstActivity int64
+	Tries                 int64
+	Note                  string
+}
+
 type PlanvizRevision struct {
 	ConversationID string
 	ProviderTurnID string
@@ -1244,6 +1330,73 @@ type ShellTerminal struct {
 	EndedAt                   sql.NullTime
 	LastAgentHarness          string
 	AgentConversationID       string
+}
+
+type SpecFeatureRecheck struct {
+	ProjectID string
+	FeatureID string
+	Reason    string
+	CreatedAt string
+}
+
+type SpecID struct {
+	ProjectID               string
+	HighestFeatureNum       int64
+	HighestReqByFeatureJson string
+	UpdatedAt               string
+}
+
+type SpecIndex struct {
+	ProjectID        string
+	FeatureID        string
+	RelPath          string
+	Area             string
+	Slug             string
+	Title            string
+	Status           string
+	Owner            string
+	PartOf           string
+	NeedsJson        string
+	ReplacesJson     string
+	RequirementsJson string
+	FileHash         string
+	LastCommit       string
+	LastCommitAt     string
+	Dirty            int64
+	UpdatedAt        string
+}
+
+type SpecProposal struct {
+	ID           string
+	ProjectID    string
+	FeatureID    string
+	RelPath      string
+	Kind         string
+	BaseHash     string
+	NewText      string
+	Summary      string
+	Reason       string
+	ProposedBy   string
+	PlanID       sql.NullString
+	State        string
+	DecisionNote string
+	CommitSha    string
+	CreatedAt    string
+	UpdatedAt    string
+	DecidedAt    string
+}
+
+type SpecRequirementState struct {
+	ProjectID     string
+	FeatureID     string
+	RequirementID string
+	State         string
+	ProofPlanID   string
+	ProofStepID   string
+	ProofCheckID  string
+	ProofCommit   string
+	RecheckReason string
+	UpdatedAt     string
 }
 
 type TelemetryEvent struct {

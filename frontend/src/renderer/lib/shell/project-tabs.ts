@@ -9,9 +9,9 @@ import { projectTabNavigateTarget } from "./fork-routes";
 import { visibleProjectSessions } from "./needs-you";
 import { projectCounts } from "./rollups";
 
-export type ProjectTabId = "board" | "map" | "studio" | "crew" | "settings";
+export type ProjectTabId = "board" | "map" | "studio" | "crew" | "specs" | "settings";
 
-export const PROJECT_TAB_IDS: readonly ProjectTabId[] = ["board", "map", "studio", "crew", "settings"];
+export const PROJECT_TAB_IDS: readonly ProjectTabId[] = ["board", "map", "studio", "crew", "specs", "settings"];
 
 const LAST_TAB_STORAGE_KEY = "ao.project.last-tab";
 
@@ -20,6 +20,7 @@ const TAB_TO_SHORTCUT: Record<ProjectTabId, ProjectTabShortcutId> = {
 	map: "project-tab-map",
 	studio: "project-tab-studio",
 	crew: "project-tab-crew",
+	specs: "project-tab-specs",
 	settings: "project-tab-settings",
 };
 
@@ -52,6 +53,9 @@ export function availableProjectTabs(
 			tabs.push("studio");
 		}
 		tabs.push("crew");
+	}
+	if (workspace && !workspace.hostId && workspace.kind !== "cloud") {
+		tabs.push("specs");
 	}
 	tabs.push("settings");
 	return tabs;

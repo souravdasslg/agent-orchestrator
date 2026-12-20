@@ -306,4 +306,11 @@ var legacyActorlessUserCLICommands = map[string]struct{}{
 	"ao crew memory":       {},
 	"ao crew remember":     {},
 	"ao crew copy":         {},
+	"ao plan":              {},
+	"ao plan propose":      {},
+	"ao plan step":         {},
+	"ao plan check":        {},
+	"ao plan run":          {},
+	"ao spec":              {},
+	"ao spec propose":      {},
 }

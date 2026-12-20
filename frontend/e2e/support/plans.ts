@@ -16,6 +16,89 @@ export interface PlansRouteHarness {
 	bridgeState: () => Promise<{ open: boolean; planId: string | null; keepOnTop: boolean; openedTargets: unknown[] }>;
 }
 
+export interface InstallPlansRouteFakeOptions {
+	customPlans?: Map<string, PlanDetail> | null;
+	onListRequest?: () => void;
+}
+
+export async function installPlansRouteFake(
+	page: Page,
+	fake: PlansFake,
+	opts?: InstallPlansRouteFakeOptions,
+): Promise<void> {
+	const customPlans = opts?.customPlans ?? null;
+	await page.route("**/api/v1/plans**", async (route) => {
+		const req = route.request();
+		const url = new URL(req.url());
+		if (url.pathname === "/api/v1/plans") {
+			const project = url.searchParams.get("project") ?? undefined;
+			const older = url.searchParams.get("older") === "1";
+			const source = url.searchParams.get("source") === "ao" ? "ao" : "all";
+			opts?.onListRequest?.();
+			if (customPlans) {
+				const plans = Array.from(customPlans.values())
+					.filter(
+						(p) =>
+							(!p.older || older) &&
+							(!project || p.projectId === project) &&
+							(source !== "ao" || p.source === "session" || p.source === "crew"),
+					)
+					.map(({ steps: _s, stages: _st, edges: _e, handoffs: _h, revisions: _r, ...summary }) => summary);
+				await route.fulfill({ json: { plans } });
+				return;
+			}
+			const plans = await fake.list({ projectId: project, older, source });
+			await route.fulfill({ json: { plans } });
+			return;
+		}
+		if (url.pathname.endsWith("/events")) {
+			await route.abort();
+			return;
+		}
+		const rest = url.pathname.slice("/api/v1/plans/".length);
+		const segments = rest.split("/").map((s) => decodeURIComponent(s));
+		const planId = segments[0] ?? "";
+
+		if (req.method() === "POST" && segments[1] === "approve") {
+			await fake.approveStructuredPlan(planId);
+			await route.fulfill({ json: { plan: (await fake.get(planId)).structuredPlan } });
+			return;
+		}
+		if (req.method() === "POST" && segments[1] === "checks" && segments[3] === "decide") {
+			const body = (req.postDataJSON?.() ?? {}) as { decision?: "accept" | "tick" };
+			await fake.decideStructuredCheck(planId, segments[2] ?? "", body.decision ?? "accept");
+			await route.fulfill({ json: { check: { id: segments[2] ?? "", state: body.decision === "tick" ? "checked" : "accepted" } } });
+			return;
+		}
+		if (req.method() === "POST" && segments[1] === "steps" && segments[3] === "send-back") {
+			const body = (req.postDataJSON?.() ?? {}) as { note?: string };
+			await fake.sendBackStructuredStep(planId, segments[2] ?? "", body.note);
+			await route.fulfill({ json: { plan: (await fake.get(planId)).structuredPlan } });
+			return;
+		}
+		if (req.method() === "GET" && segments[1] === "steps" && segments[3] === "evidence") {
+			const evidence = await fake.getStepEvidence(planId, segments[2] ?? "");
+			await route.fulfill({ json: evidence });
+			return;
+		}
+		if (customPlans) {
+			const found = customPlans.get(planId);
+			if (!found) {
+				await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
+				return;
+			}
+			await route.fulfill({ json: found });
+			return;
+		}
+		try {
+			const detail = await fake.get(planId);
+			await route.fulfill({ json: detail });
+		} catch {
+			await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
+		}
+	});
+}
+
 export async function setupPlansE2E(page: Page, opts?: { projectId?: string; plans?: PlanDetail[] }): Promise<PlansRouteHarness> {
 	const projectId = opts?.projectId ?? "ao-demo";
 	const fake = new PlansFake();
@@ -133,49 +216,11 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		};
 	});
 
-	await page.route("**/api/v1/plans**", async (route) => {
-		const url = new URL(route.request().url());
-		if (url.pathname === "/api/v1/plans") {
-			const project = url.searchParams.get("project") ?? undefined;
-			const older = url.searchParams.get("older") === "1";
-			const source = url.searchParams.get("source") === "ao" ? "ao" : "all";
+	await installPlansRouteFake(page, fake, {
+		customPlans,
+		onListRequest: () => {
 			listCount++;
-			if (customPlans) {
-				const plans = Array.from(customPlans.values())
-					.filter(
-						(p) =>
-							(!p.older || older) &&
-							(!project || p.projectId === project) &&
-							(source !== "ao" || p.source === "session" || p.source === "crew"),
-					)
-					.map(({ steps: _s, stages: _st, edges: _e, handoffs: _h, revisions: _r, ...summary }) => summary);
-				await route.fulfill({ json: { plans } });
-				return;
-			}
-			const plans = await fake.list({ projectId: project, older, source });
-			await route.fulfill({ json: { plans } });
-			return;
-		}
-		if (url.pathname.endsWith("/events")) {
-			await route.abort();
-			return;
-		}
-		const planId = decodeURIComponent(url.pathname.split("/api/v1/plans/")[1] ?? "");
-		if (customPlans) {
-			const found = customPlans.get(planId);
-			if (!found) {
-				await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
-				return;
-			}
-			await route.fulfill({ json: found });
-			return;
-		}
-		try {
-			const detail = await fake.get(planId);
-			await route.fulfill({ json: detail });
-		} catch {
-			await route.fulfill({ status: 404, json: { error: { code: "PLAN_NOT_FOUND", message: "Not found" } } });
-		}
+		},
 	});
 
 	await page.route("**/api/v1/projects/*/crew/jobs", async (route) => {
@@ -233,6 +278,7 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		async syncCustomPlans() {
 			if (!customPlans) return;
 			const all = Array.from(customPlans.values());
+			await page.waitForFunction(() => Boolean((window as unknown as { __aoPlansFake?: unknown }).__aoPlansFake));
 			await page.evaluate((details) => {
 				(window as unknown as { __aoPlansFake?: { loadPlans(d: unknown[]): void } }).__aoPlansFake?.loadPlans(details);
 			}, all);

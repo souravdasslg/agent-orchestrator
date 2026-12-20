@@ -4,16 +4,26 @@
 import { useQueries, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { crewQueryRoot } from "../../hooks/useCrew";
+import { plansListKey, usePlans } from "../../hooks/usePlans";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import type { CrewJob } from "../../types/crew";
 import type { WorkspaceSummary } from "../../types/workspace";
 import { useCrewClient } from "../crew/crew-client";
 import { crewAvailable } from "../crew/crew-scope";
+import { plansEnabled } from "../plans/plans-flag";
+import type { PlanSummary } from "../plans/plans-types";
 import { refetchWhenOlderThan } from "../refetch-when-older-than";
 import { selectNeedsYou, type NeedsYouItem } from "./needs-you";
 
 const CREW_JOBS_POLL_MS = 1_500;
 const CREW_JOBS_LIVE_SAFETY_POLL_MS = 30_000;
+const EMPTY_PLANS: readonly PlanSummary[] = [];
+
+export function readCachedFailedGatePlans(queryClient: QueryClient): readonly PlanSummary[] {
+	const cached = queryClient.getQueryData<PlanSummary[]>(plansListKey(undefined, false, "ao"));
+	if (!cached || cached.length === 0) return EMPTY_PLANS;
+	return cached.filter((plan) => plan.hasFailedGate === true);
+}
 
 export function crewJobsQueryKey(projectId: string) {
 	return [...crewQueryRoot, "jobs", projectId] as const;
@@ -83,9 +93,17 @@ export function useNeedsYouForWorkspaces(workspaces: readonly WorkspaceSummary[]
 	crewJobsByProject: Readonly<Record<string, readonly CrewJob[]>>;
 } {
 	const crewJobsByProject = useCrewJobsByProject(workspaces);
+	const plansQuery = usePlans(undefined, {
+		enabled: plansEnabled() && workspaces.length > 0,
+		source: "ao",
+	});
+	const failedGatePlans = useMemo(
+		() => (plansQuery.data ?? EMPTY_PLANS).filter((plan) => plan.hasFailedGate === true),
+		[plansQuery.data],
+	);
 	const items = useMemo(
-		() => selectNeedsYou(workspaces, crewJobsByProject),
-		[workspaces, crewJobsByProject],
+		() => selectNeedsYou(workspaces, crewJobsByProject, failedGatePlans),
+		[workspaces, crewJobsByProject, failedGatePlans],
 	);
 	return { items, count: items.length, crewJobsByProject };
 }

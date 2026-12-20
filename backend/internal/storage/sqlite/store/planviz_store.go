@@ -334,3 +334,36 @@ func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) 
 		return r.Revision, r.PlanJson, r.RecordedAt
 	}), nil
 }
+
+// PlanvizSessionApprovalRow holds one approval activity for read-side plan-mode join.
+type PlanvizSessionApprovalRow struct {
+	ID             string
+	ConversationID string
+	Status         string
+	Summary        string
+	DetailJSON     string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// ListSessionApprovalActivities returns recent approval activities for a session.
+func (s *Store) ListSessionApprovalActivities(ctx context.Context, sessionID domain.SessionID) ([]PlanvizSessionApprovalRow, error) {
+	sid := sessionID
+	rows, err := s.conversationReader(ctx).ListSessionApprovalActivities(ctx, &sid)
+	if err != nil {
+		return nil, errors.Errorf("list approval activities for %s: %w", sessionID, err)
+	}
+	out := make([]PlanvizSessionApprovalRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlanvizSessionApprovalRow{
+			ID:             r.ID,
+			ConversationID: r.ConversationID,
+			Status:         string(r.Status),
+			Summary:        r.Summary,
+			DetailJSON:     r.DetailJson,
+			CreatedAt:      r.CreatedAt.UTC(),
+			UpdatedAt:      r.UpdatedAt.UTC(),
+		})
+	}
+	return out, nil
+}

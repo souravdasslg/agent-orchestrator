@@ -63,6 +63,7 @@ const PROJECT_SPECS: readonly ForkShortcutSpec[] = [
 	{ id: "project-tab-map" },
 	{ id: "project-tab-studio" },
 	{ id: "project-tab-crew" },
+	{ id: "project-tab-specs" },
 	{ id: "project-tab-settings" },
 	{ id: "open-orchestrator", labelKey: "shell.shortcuts.label.openLeadChat" },
 ];

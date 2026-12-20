@@ -1,0 +1,430 @@
+// Fork addition (Specs): HTTP controller for project spec tree, file, history, version, diff, writes, and SSE.
+package controllers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/access"
+	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
+	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
+)
+
+// SpecsService defines the SpecsService type.
+type SpecsService interface {
+	GetTree(ctx context.Context, projectID string) (specs.SpecTree, error)
+	GetFile(ctx context.Context, projectID, relPath string) (specs.SpecFileDetail, error)
+	GetHistory(ctx context.Context, projectID, relPath string) ([]specs.SpecVersionEntry, error)
+	GetVersion(ctx context.Context, projectID, relPath, sha string) (specs.SpecVersionContent, error)
+	GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSHA string) (specs.SpecDiffResult, error)
+	CreateFeature(ctx context.Context, projectID string, input specs.CreateSpecInput, secret string) (specs.SpecWriteResult, error)
+	UpdateFeature(ctx context.Context, projectID string, input specs.UpdateSpecInput, secret string) (specs.SpecWriteResult, error)
+	ProposeSpec(ctx context.Context, sessionID domain.SessionID, input specs.ProposeSpecInput) (specs.SpecProposalView, error)
+	ListProposals(ctx context.Context, projectID, stateFilter string) ([]specs.SpecProposalView, error)
+	AcceptProposal(ctx context.Context, projectID, proposalID, secret string) (specs.SpecProposalView, error)
+	RejectProposal(ctx context.Context, projectID, proposalID, note, secret string) (specs.SpecProposalView, error)
+	ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (specs.SpecProposalView, error)
+	DismissRecheck(ctx context.Context, projectID string, input specs.DismissRecheckInput, secret string) error
+	ExportMarkdown(ctx context.Context, projectID string) (specs.SpecExportResult, error)
+	MoveCrewFeatures(ctx context.Context, projectID, secret string) (specs.MoveCrewFeaturesResult, error)
+	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
+}
+
+// SpecProposalPathParam defines the SpecProposalPathParam type.
+type SpecProposalPathParam struct {
+	ID         string `path:"id"`
+	ProposalID string `path:"proposalId"`
+}
+
+// SpecProposalsQuery defines the SpecProposalsQuery type.
+type SpecProposalsQuery struct {
+	State string `query:"state" description:"Optional proposal state filter (pending, accepted, rejected, superseded)"`
+}
+
+// SpecProposalResponse defines the SpecProposalResponse type.
+type SpecProposalResponse struct {
+	Proposal specs.SpecProposalView `json:"proposal"`
+}
+
+// ListSpecProposalsResponse defines the ListSpecProposalsResponse type.
+type ListSpecProposalsResponse struct {
+	Proposals []specs.SpecProposalView `json:"proposals"`
+}
+
+// SpecPathQuery defines the SpecPathQuery type.
+type SpecPathQuery struct {
+	Path string `query:"path" description:"Repository-relative spec path (specs/features/<area>/<slug>.md)"`
+}
+
+// SpecVersionQuery defines the SpecVersionQuery type.
+type SpecVersionQuery struct {
+	Path string `query:"path" description:"Repository-relative spec path"`
+	SHA  string `query:"sha" description:"Git commit SHA"`
+}
+
+// SpecDiffQuery defines the SpecDiffQuery type.
+type SpecDiffQuery struct {
+	Path string `query:"path" description:"Repository-relative spec path"`
+	From string `query:"from" description:"Base commit SHA (empty diffs against empty tree)"`
+	To   string `query:"to" description:"Target commit SHA (defaults to HEAD)"`
+}
+
+// SpecHistoryResponse defines the SpecHistoryResponse type.
+type SpecHistoryResponse struct {
+	Path     string                   `json:"path"`
+	Versions []specs.SpecVersionEntry `json:"versions"`
+}
+
+// SpecsController defines the SpecsController type.
+type SpecsController struct {
+	Svc SpecsService
+}
+
+// Register wires project spec routes onto the API router.
+func (c *SpecsController) Register(r chi.Router) {
+	const base = "/projects/{id}/specs"
+	r.Post("/sessions/{sessionId}/specs/propose", c.propose)
+	r.Get(base, c.tree)
+	r.Post(base, c.create)
+	r.Get(base+"/file", c.file)
+	r.Put(base+"/file", c.updateFile)
+	r.Get(base+"/history", c.history)
+	r.Get(base+"/version", c.version)
+	r.Get(base+"/diff", c.diff)
+	r.Get(base+"/export", c.exportSpecs)
+	r.Post(base+"/recheck/dismiss", c.dismissRecheck)
+	r.Post(base+"/move-crew-features", c.moveCrewFeatures)
+	r.Get(base+"/proposals", c.listProposals)
+	r.Post(base+"/proposals/{proposalId}/accept", c.acceptProposal)
+	r.Post(base+"/proposals/{proposalId}/reject", c.rejectProposal)
+	r.Post(base+"/proposals/{proposalId}/reply", c.replyProposal)
+}
+
+// RegisterStream implements the RegisterStream operation.
+func (c *SpecsController) RegisterStream(r chi.Router) {
+	r.Get("/projects/{id}/specs/events", c.events)
+}
+
+func requireDesktopSpecUser(w http.ResponseWriter, r *http.Request) (string, bool) {
+	who := access.CallerFrom(r.Context())
+	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "SPEC_USER_ONLY", "Only the desktop app can modify specs directly", nil)
+		return "", false
+	}
+	return strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader)), true
+}
+
+func (c *SpecsController) tree(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs")
+		return
+	}
+	res, err := c.Svc.GetTree(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) file(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/file")
+		return
+	}
+	res, err := c.Svc.GetFile(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(r.URL.Query().Get("path")))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) history(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/history")
+		return
+	}
+	relPath := strings.TrimSpace(r.URL.Query().Get("path"))
+	versions, err := c.Svc.GetHistory(r.Context(), chi.URLParam(r, "id"), relPath)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecHistoryResponse{Path: relPath, Versions: versions})
+}
+
+func (c *SpecsController) version(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/version")
+		return
+	}
+	q := r.URL.Query()
+	res, err := c.Svc.GetVersion(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(q.Get("path")), strings.TrimSpace(q.Get("sha")))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) diff(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/diff")
+		return
+	}
+	q := r.URL.Query()
+	res, err := c.Svc.GetDiff(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(q.Get("path")), strings.TrimSpace(q.Get("from")), strings.TrimSpace(q.Get("to")))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) updateFile(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPut, "/api/v1/projects/{id}/specs/file")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.UpdateSpecInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	res, err := c.Svc.UpdateFeature(r.Context(), chi.URLParam(r, "id"), req, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) create(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.CreateSpecInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	res, err := c.Svc.CreateFeature(r.Context(), chi.URLParam(r, "id"), req, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) propose(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/sessions/{sessionId}/specs/propose")
+		return
+	}
+	var req specs.ProposeSpecInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	sid := domain.SessionID(strings.TrimSpace(chi.URLParam(r, "sessionId")))
+	res, err := c.Svc.ProposeSpec(r.Context(), sid, req)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) listProposals(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/proposals")
+		return
+	}
+	items, err := c.Svc.ListProposals(r.Context(), chi.URLParam(r, "id"), r.URL.Query().Get("state"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, ListSpecProposalsResponse{Proposals: items})
+}
+
+func (c *SpecsController) acceptProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/accept")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := c.Svc.AcceptProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) rejectProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/reject")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.ProposalDecisionInput
+	if !decodeStructuredJSON(w, r, &req, true) {
+		return
+	}
+	res, err := c.Svc.RejectProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), req.Note, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) replyProposal(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/proposals/{proposalId}/reply")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.ProposalDecisionInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	res, err := c.Svc.ReplyProposal(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "proposalId"), req.Message, secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SpecProposalResponse{Proposal: res})
+}
+
+func (c *SpecsController) dismissRecheck(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/recheck/dismiss")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	var req specs.DismissRecheckInput
+	if !decodeStructuredJSON(w, r, &req, false) {
+		return
+	}
+	if err := c.Svc.DismissRecheck(r.Context(), chi.URLParam(r, "id"), req, secret); err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (c *SpecsController) exportSpecs(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/export")
+		return
+	}
+	res, err := c.Svc.ExportMarkdown(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) moveCrewFeatures(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/move-crew-features")
+		return
+	}
+	secret, ok := requireDesktopSpecUser(w, r)
+	if !ok {
+		return
+	}
+	res, err := c.Svc.MoveCrewFeatures(r.Context(), chi.URLParam(r, "id"), secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) events(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/events")
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		envelope.WriteAPIError(w, r, http.StatusInternalServerError, "internal", "SSE_UNSUPPORTED", "Streaming is not supported by this server", nil)
+		return
+	}
+	ch, unsub := c.Svc.Subscribe(chi.URLParam(r, "id"))
+	defer unsub()
+
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream; charset=utf-8")
+	h.Set("Cache-Control", "no-cache")
+	h.Set("Connection", "keep-alive")
+	h.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	if _, err := fmt.Fprint(w, "event: ready\ndata: {}\n\n"); err != nil {
+		return
+	}
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(10 * time.Second)
+	defer heartbeat.Stop()
+
+	for {
+		select {
+		case <-heartbeat.C:
+			if _, err := fmt.Fprint(w, "event: heartbeat\ndata: {}\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			data, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			evName := ev.Kind
+			if evName == "" {
+				evName = "changed"
+			}
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", evName, data); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}
+}

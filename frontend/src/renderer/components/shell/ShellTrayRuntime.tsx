@@ -4,7 +4,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef } from "react";
 import { aoBridge } from "../../lib/bridge";
 import { useNavigateToSession } from "../../lib/navigate-to-session";
-import { decodeCrewTraySessionId, needsYouToTraySessions } from "../../lib/shell/needs-you";
+import {
+	decodeCrewTraySessionId,
+	decodePlanGateTraySessionId,
+	needsYouToTraySessions,
+} from "../../lib/shell/needs-you";
 import { useNeedsYou } from "../../lib/shell/use-needs-you";
 
 export function ShellTrayRuntime() {
@@ -23,6 +27,14 @@ export function ShellTrayRuntime() {
 
 	useEffect(() => {
 		return aoBridge.tray.onOpenSession((target) => {
+			const planGate = decodePlanGateTraySessionId(target.sessionId);
+			if (planGate) {
+				void navigate({
+					to: "/plans",
+					search: { plan: planGate.planId, step: planGate.stepId },
+				});
+				return;
+			}
 			const crewJobId = decodeCrewTraySessionId(target.sessionId);
 			if (crewJobId) {
 				void navigate({

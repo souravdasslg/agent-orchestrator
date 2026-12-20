@@ -11,7 +11,8 @@ export type ForkNavigateTarget =
 	| { to: "/projects/$projectId/map"; params: { projectId: string }; search?: { tab?: MapTab; job?: string } }
 	| { to: "/projects/$projectId/studio"; params: { projectId: string } }
 	| { to: "/projects/$projectId/crew"; params: { projectId: string }; search?: { job?: string } }
-	| { to: "/projects/$projectId/crew/manage"; params: { projectId: string } };
+	| { to: "/projects/$projectId/crew/manage"; params: { projectId: string } }
+	| { to: "/projects/$projectId/specs"; params: { projectId: string }; search?: { view?: "files" | "graph" } };
 
 export type SearchRouteParams = {
 	q?: string;
@@ -43,6 +44,7 @@ const FORK_NAVIGATE_PATH_MAP: Record<ForkNavigateTarget["to"], true> = {
 	"/projects/$projectId/studio": true,
 	"/projects/$projectId/crew": true,
 	"/projects/$projectId/crew/manage": true,
+	"/projects/$projectId/specs": true,
 };
 
 export function isForkNavigateTarget(target: NavigateTarget): target is ForkNavigateTarget {
@@ -59,6 +61,8 @@ export function projectTabNavigateTarget(tab: ProjectTabShortcutId, projectId: s
 			return { to: "/projects/$projectId/studio", params: { projectId } };
 		case "project-tab-crew":
 			return { to: "/projects/$projectId/crew/manage", params: { projectId } };
+		case "project-tab-specs":
+			return { to: "/projects/$projectId/specs", params: { projectId } };
 		case "project-tab-settings":
 			return { to: "/projects/$projectId/settings", params: { projectId } };
 	}

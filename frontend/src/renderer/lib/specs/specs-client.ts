@@ -1,0 +1,272 @@
+// Fork addition (Specs): daemon HTTP + SSE client, preview fake adapter, and React query hooks.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { createContext, useContext, useEffect } from "react";
+import { apiClient, getApiBaseUrl } from "../api-client";
+import { apiErrorException } from "../api-error-exception";
+import { desktopApprovalHeaders as desktopSpecHeaders } from "../desktop-approval";
+import { usesPreviewWorkspaceData } from "../preview-mode";
+import type {
+	CreateSpecRequest,
+	SpecDiffResult,
+	SpecExportResponse,
+	SpecFileDetail,
+	SpecProposal,
+	SpecTree,
+	SpecVersionContent,
+	SpecVersionEntry,
+	SpecWriteResult,
+	UpdateSpecRequest,
+} from "./specs-types";
+
+export interface SpecsClient {
+	getTree(projectId: string, signal?: AbortSignal): Promise<SpecTree>;
+	getFile(projectId: string, path: string, signal?: AbortSignal): Promise<SpecFileDetail>;
+	getHistory(projectId: string, path: string, signal?: AbortSignal): Promise<SpecVersionEntry[]>;
+	getVersion(projectId: string, path: string, sha: string, signal?: AbortSignal): Promise<SpecVersionContent>;
+	getDiff(projectId: string, path: string, from: string, to: string, signal?: AbortSignal): Promise<SpecDiffResult>;
+	createFeature(projectId: string, input: CreateSpecRequest): Promise<SpecWriteResult>;
+	updateFeature(projectId: string, input: UpdateSpecRequest): Promise<SpecWriteResult>;
+	listProposals(projectId: string, state?: string, signal?: AbortSignal): Promise<SpecProposal[]>;
+	acceptProposal(projectId: string, proposalId: string): Promise<SpecProposal>;
+	rejectProposal(projectId: string, proposalId: string, note?: string): Promise<SpecProposal>;
+	replyProposal(projectId: string, proposalId: string, message: string): Promise<SpecProposal>;
+	dismissRecheck(projectId: string, featureId: string, requirementId?: string): Promise<void>;
+	exportMarkdown(projectId: string): Promise<SpecExportResponse>;
+	moveCrewFeatures?(projectId: string): Promise<{ movedCount: number; alreadyMoved?: boolean; commitSha?: string; paths: string[] }>;
+	subscribe(projectId: string, onChange: () => void): () => void;
+}
+
+export const SPECS_QUERY_ROOT = ["specs"] as const;
+
+export const daemonSpecsClient: SpecsClient = {
+	async getTree(projectId, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs", {
+			params: { path: { id: projectId } },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async getFile(projectId, path, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/file", {
+			params: { path: { id: projectId }, query: { path } },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async getHistory(projectId, path, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/history", {
+			params: { path: { id: projectId }, query: { path } },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.versions ?? [];
+	},
+	async getVersion(projectId, path, sha, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/version", {
+			params: { path: { id: projectId }, query: { path, sha } },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async getDiff(projectId, path, from, to, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/diff", {
+			params: { path: { id: projectId }, query: { path, from, to } },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async createFeature(projectId, input) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs", {
+			params: { path: { id: projectId } },
+			headers,
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async updateFeature(projectId, input) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.PUT("/api/v1/projects/{id}/specs/file", {
+			params: { path: { id: projectId } },
+			headers,
+			body: input,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async listProposals(projectId, state, signal) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/proposals", {
+			params: { path: { id: projectId }, query: state ? { state } : {} },
+			signal,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.proposals ?? [];
+	},
+	async acceptProposal(projectId, proposalId) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/proposals/{proposalId}/accept", {
+			params: { path: { id: projectId, proposalId } },
+			headers,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.proposal;
+	},
+	async rejectProposal(projectId, proposalId, note) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/proposals/{proposalId}/reject", {
+			params: { path: { id: projectId, proposalId } },
+			headers,
+			body: note ? { note } : {},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.proposal;
+	},
+	async replyProposal(projectId, proposalId, message) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/proposals/{proposalId}/reply", {
+			params: { path: { id: projectId, proposalId } },
+			headers,
+			body: { message },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data.proposal;
+	},
+	async dismissRecheck(projectId, featureId, requirementId) {
+		const headers = await desktopSpecHeaders();
+		const { error } = await apiClient.POST("/api/v1/projects/{id}/specs/recheck/dismiss", {
+			params: { path: { id: projectId } },
+			headers,
+			body: requirementId ? { featureId, requirementId } : { featureId },
+		});
+		if (error) throw apiErrorException(error);
+	},
+	async exportMarkdown(projectId) {
+		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/export", {
+			params: { path: { id: projectId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	async moveCrewFeatures(projectId) {
+		const headers = await desktopSpecHeaders();
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/move-crew-features", {
+			params: { path: { id: projectId } },
+			headers,
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
+	subscribe(projectId, onChange) {
+		if (typeof EventSource === "undefined") return () => {};
+		const base = getApiBaseUrl();
+		const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/specs/events`;
+		const es = new EventSource(url);
+		const handler = () => onChange();
+		es.addEventListener("changed", handler);
+		return () => {
+			es.removeEventListener("changed", handler);
+			es.close();
+		};
+	},
+};
+
+let previewFakePromise: Promise<import("./specs-fake").SpecsFake> | null = null;
+function loadSpecsFake() {
+	if (!previewFakePromise) {
+		previewFakePromise = import("./specs-fake").then((m) => m.getSharedSpecsFake());
+	}
+	return previewFakePromise;
+}
+
+export const previewSpecsClient: SpecsClient = {
+	getTree: async (projectId) => (await loadSpecsFake()).getTree(projectId),
+	getFile: async (projectId, path) => (await loadSpecsFake()).getFile(projectId, path),
+	getHistory: async (projectId, path) => (await loadSpecsFake()).getHistory(projectId, path),
+	getVersion: async (projectId, path, sha) => (await loadSpecsFake()).getVersion(projectId, path, sha),
+	getDiff: async (projectId, path, from, to) => (await loadSpecsFake()).getDiff(projectId, path, from, to),
+	createFeature: async (projectId, input) => (await loadSpecsFake()).createFeature(projectId, input),
+	updateFeature: async (projectId, input) => (await loadSpecsFake()).updateFeature(projectId, input),
+	listProposals: async (projectId, state) => (await loadSpecsFake()).listProposals(projectId, state),
+	acceptProposal: async (projectId, proposalId) => (await loadSpecsFake()).acceptProposal(projectId, proposalId),
+	rejectProposal: async (projectId, proposalId, note) => (await loadSpecsFake()).rejectProposal(projectId, proposalId, note),
+	replyProposal: async (projectId, proposalId) => (await loadSpecsFake()).replyProposal(projectId, proposalId),
+	dismissRecheck: async (projectId, featureId, reqId) => (await loadSpecsFake()).dismissRecheck(projectId, featureId, reqId),
+	exportMarkdown: async (projectId) => (await loadSpecsFake()).exportMarkdown(projectId),
+	moveCrewFeatures: async () => ({ movedCount: 0, alreadyMoved: true, paths: [] }),
+	subscribe(projectId, onChange) {
+		let unsub: (() => void) | undefined;
+		let disposed = false;
+		void loadSpecsFake().then((fake) => {
+			if (!disposed) unsub = fake.subscribe(projectId, onChange);
+		});
+		return () => {
+			disposed = true;
+			unsub?.();
+		};
+	},
+};
+
+export const appSpecsClient: SpecsClient = usesPreviewWorkspaceData ? previewSpecsClient : daemonSpecsClient;
+
+export const SpecsClientContext = createContext<SpecsClient | null>(null);
+
+export function useSpecsClient(): SpecsClient {
+	return useContext(SpecsClientContext) ?? appSpecsClient;
+}
+
+export function useSpecsLiveSubscription(projectId: string, enabled = true): void {
+	const client = useSpecsClient();
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		if (!enabled || !projectId) return;
+		return client.subscribe(projectId, () => {
+			void queryClient.invalidateQueries({ queryKey: [...SPECS_QUERY_ROOT, projectId] });
+		});
+	}, [client, enabled, projectId, queryClient]);
+}
+
+export function useSpecsTree(projectId: string, enabled = true) {
+	const client = useSpecsClient();
+	useSpecsLiveSubscription(projectId, enabled);
+	return useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, projectId, "tree"],
+		queryFn: ({ signal }) => client.getTree(projectId, signal),
+		enabled: Boolean(projectId) && enabled,
+		staleTime: 10_000,
+	});
+}
+
+export function useSpecFile(projectId: string, relPath: string | null) {
+	const client = useSpecsClient();
+	return useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, projectId, "file", relPath ?? ""],
+		queryFn: ({ signal }) => client.getFile(projectId, relPath!, signal),
+		enabled: Boolean(projectId && relPath),
+		staleTime: 10_000,
+	});
+}
+
+export function useSpecHistory(projectId: string, relPath: string | null, enabled = true) {
+	const client = useSpecsClient();
+	return useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, projectId, "history", relPath ?? ""],
+		queryFn: ({ signal }) => client.getHistory(projectId, relPath!, signal),
+		enabled: Boolean(projectId && relPath && enabled),
+		staleTime: 10_000,
+	});
+}
+
+export function useSpecProposals(projectId: string, state?: string) {
+	const client = useSpecsClient();
+	return useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, projectId, "proposals", state ?? "all"],
+		queryFn: ({ signal }) => client.listProposals(projectId, state, signal),
+		enabled: Boolean(projectId),
+		staleTime: 10_000,
+	});
+}

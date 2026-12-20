@@ -14,6 +14,7 @@ import type { PlanDetail } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
 import { useVisibleNowMs } from "./PlanGlyphs";
 import { PlanTimeStrip } from "./PlanTimeStrip";
+import { RunGraphCanvas } from "./RunGraph";
 import "./plans.css";
 
 export function PlanInspectorTab({
@@ -45,7 +46,17 @@ export function PlanInspectorTab({
 				) : null}
 			</div>
 
-			{plan.steps && plan.steps.length > 0 ? (
+			{plan.structuredPlan ? (
+				<div className="px-3 py-2">
+					<RunGraphCanvas
+						plan={plan.structuredPlan}
+						faces={plan.faces}
+						selectedStepId={null}
+						onSelectStep={() => onOpenInPlans?.(plan.id)}
+						compact
+					/>
+				</div>
+			) : plan.steps && plan.steps.length > 0 ? (
 				<>
 					<PlanTimeStrip steps={plan.steps} startedAt={plan.startedAt} nowMs={nowMs} compact />
 					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} compact />
