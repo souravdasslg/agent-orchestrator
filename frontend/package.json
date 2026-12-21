@@ -7,7 +7,7 @@
 	"author": "Builder HQ",
 	"license": "MIT",
 	"homepage": "https://github.com/aoagents/agent-orchestrator",
-	"main": ".vite/build/main.js",
+	"main": ".vite/build/main.cjs",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/aoagents/agent-orchestrator"

@@ -978,15 +978,15 @@ function rendererUrl(): string {
 }
 
 function preloadPath(): string {
-	return path.join(__dirname, "preload.js");
+	return path.join(__dirname, "preload.cjs");
 }
 
 function annotatePreloadPath(): string {
-	return path.join(__dirname, "annotate-preload.js");
+	return path.join(__dirname, "annotate-preload.cjs");
 }
 
 function privacyGuidePreloadPath(): string {
-	return path.join(__dirname, "privacy-guide-preload.js");
+	return path.join(__dirname, "privacy-guide-preload.cjs");
 }
 
 // Runtime window/taskbar icon for Linux and Windows, and the unpackaged macOS
@@ -4715,10 +4715,10 @@ registerAgentLoginIpc({
 	daemonPort: () => (daemonStatus.state === "ready" ? daemonStatus.port : undefined),
 	trustedSender: (sender) => sender === getShellWebContents(),
 });
-const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Crew): the Studio window.
-const plansWindow = registerPlansWindow({ ipcMain, preload: path.join(__dirname, "plans-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "plans"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Plans): the Plans pop-out window.
+const studioWindow = registerStudioWindow({ ipcMain, preload: path.join(__dirname, "studio-preload.cjs"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "studio"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Crew): the Studio window.
+const plansWindow = registerPlansWindow({ ipcMain, preload: path.join(__dirname, "plans-preload.cjs"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "plans"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial }); // Fork addition (Plans): the Plans pop-out window.
 const crewApproval = registerCrewApproval({ ipcMain, isTrustedWindow: (sender) => trustedShellWebContents.get(sender.id) === sender || studioWindow.isStudioWebContents(sender) || plansWindow.isPlansWebContents(sender), isDaemonOwned: () => daemonProcess !== null }); // Fork addition (Crew): desktop app-only plan approval secret.
-const mapWindow = registerMapWindow({ ipcMain, preload: path.join(__dirname, "map-preload.js"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "map"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial, openEditor: { platform: process.platform, env: process.env, homeDir: os.homedir(), readPreference: async () => (await readEditorSettings(editorStateDir())).preferredEditorId, launch: (command, args, cwd) => launchCommand(command, args, cwd), realPath: (candidatePath) => realpath(candidatePath) } }); // Fork addition (Map): the Map window.
+const mapWindow = registerMapWindow({ ipcMain, preload: path.join(__dirname, "map-preload.cjs"), rendererUrl, isDev, backgroundColor: NATIVE_WINDOW_BACKGROUND_DARK, stateDir: path.join(app.getPath("userData"), "map"), displays: () => screen.getAllDisplays(), mainWindow: () => mainWindow, mainShell: getShellWebContents, focusMainWindow, isTrustedShell: (sender) => trustedShellWebContents.get(sender.id) === sender, shells: () => trustedShellWebContents.values(), windowMaterial: () => windowMaterial, openEditor: { platform: process.platform, env: process.env, homeDir: os.homedir(), readPreference: async () => (await readEditorSettings(editorStateDir())).preferredEditorId, launch: (command, args, cwd) => launchCommand(command, args, cwd), realPath: (candidatePath) => realpath(candidatePath) } }); // Fork addition (Map): the Map window.
 popOutMaterialSyncers.push(studioWindow.syncMaterial, plansWindow.syncMaterial, mapWindow.syncMaterial);
 
 // A file dropped onto the terminal is delivered as raw bytes (its original path

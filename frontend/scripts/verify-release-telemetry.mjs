@@ -10,7 +10,7 @@ if (!containsKey(join(root, "daemon", process.platform === "win32" ? "ao.exe" : 
 	throw new Error("Release daemon is missing the PostHog key");
 }
 if (!process.argv.includes("--daemon-only")) {
-	if (!containsKey(join(root, ".vite", "build", "main.js"))) {
+	if (!containsKey(join(root, ".vite", "build", "main.cjs"))) {
 		throw new Error("Release main bundle is missing the PostHog key");
 	}
 	const assets = join(root, ".vite", "renderer", "main_window", "assets");

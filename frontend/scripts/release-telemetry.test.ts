@@ -51,12 +51,12 @@ it("release verification fails without credentials and checks all compiled surfa
 	const script = join(root, "frontend/scripts/verify-release-telemetry.mjs");
 	expect(spawnSync(process.execPath, [script], { env }).status).not.toBe(0);
 	env.AO_RELEASE_POSTHOG_KEY = "phc_test_release";
-	for (const file of [process.platform === "win32" ? "daemon/ao.exe" : "daemon/ao", ".vite/build/main.js", ".vite/renderer/main_window/assets/index.js"]) {
+	for (const file of [process.platform === "win32" ? "daemon/ao.exe" : "daemon/ao", ".vite/build/main.cjs", ".vite/renderer/main_window/assets/index.js"]) {
 		const target = join(root, "frontend", file);
 		mkdirSync(resolve(target, ".."), { recursive: true });
 		writeFileSync(target, env.AO_RELEASE_POSTHOG_KEY);
 	}
 	expect(spawnSync(process.execPath, [script], { env }).status).toBe(0);
-	writeFileSync(join(root, "frontend/.vite/build/main.js"), "no credentials");
+	writeFileSync(join(root, "frontend/.vite/build/main.cjs"), "no credentials");
 	expect(spawnSync(process.execPath, [script], { env }).status).not.toBe(0);
 });

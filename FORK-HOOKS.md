@@ -66,7 +66,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +5/-5 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
-| `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +107/-104 |
+| `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +108/-105 |
 | `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +7/-17 |
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +26/-21 |
 | `frontend/scripts/build-acp-runtime.mjs` | Compile patched claude-agent-acp to standalone AOT binary via `bun compile --trim` | +89/-113 |
@@ -76,12 +76,14 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/dev-cache.mjs` | Detect `node_modules` drift against `bun.lock` and `.ao-warm.json` | +35/-16 |
 | `frontend/scripts/dev-prepare.mjs` | Key predev steps on `bun.lock` and compiled `claude-agent-acp` binary | +8/-10 |
 | `frontend/scripts/dev-warm.mjs` | Replace `npm ci` and `package-lock.json` caching with `bun install --frozen-lockfile` and `bun.lock` | +39/-41 |
+| `frontend/scripts/release-telemetry.test.ts` | Match Electron Forge 8 `.vite/build/main.cjs` output path | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary alongside legacy Node runtime | +27/-18 |
+| `frontend/scripts/verify-release-telemetry.mjs` | Check Electron Forge 8 `.vite/build/main.cjs` bundle path | +1/-1 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +8065/-838 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
 | `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +80/-19 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +83/-22 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
