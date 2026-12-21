@@ -71,19 +71,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            packages/product-ui/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
       # The daemon is compiled by build-daemon.mjs during premake, so the Go
       # toolchain must be present and pinned on every runner.
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: npm ci
+      - run: bun install --frozen-lockfile
       - name: Install product UI dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
         working-directory: packages/product-ui
       - name: Verify WorkOS build configuration
         shell: bash
@@ -155,9 +154,9 @@ jobs:
             # conductor signs/staples the .app downstream and builds the DMG via
             # scripts/build-mac-dmg.mjs for stable releases only. Skipping MakerDMG
             # here avoids building a discarded DMG and its hdiutil detach race.
-            npm run make -- --targets @electron-forge/maker-zip
+            bun run make -- --targets @electron-forge/maker-zip
           else
-            npm run make
+            bun run make
           fi
       - name: Verify baked release telemetry
         if: steps.release-telemetry.outputs.enabled == 'true'

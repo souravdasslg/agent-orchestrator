@@ -95,7 +95,7 @@ func svgPath(from cgPath: CGPath) -> String {
 // MARK: - Geist 800 Outlines (OFL, no system font)
 
 guard fm.fileExists(atPath: geistFontURL.path) else {
-    fatalError("Missing Geist variable font at \(geistFontURL.path). Run npm ci in frontend/ first.")
+    fatalError("Missing Geist variable font at \(geistFontURL.path). Run bun install in frontend/ first.")
 }
 let geistData = try Data(contentsOf: geistFontURL) as CFData
 guard let descriptors = CTFontManagerCreateFontDescriptorsFromData(geistData) as? [CTFontDescriptor],

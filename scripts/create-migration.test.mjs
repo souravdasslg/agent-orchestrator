@@ -54,6 +54,6 @@ test("CLI requires exactly one migration name", () => {
 	for (const args of [[], ["add_reports", "extra"]]) {
 		const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
 		assert.equal(result.status, 2);
-		assert.match(result.stderr, /Usage: npm run migration:create/);
+		assert.match(result.stderr, /Usage: bun run migration:create/);
 	}
 });

@@ -58,9 +58,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
+          bun-version: "1.5.0"
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -100,16 +100,16 @@ jobs:
           fi
           echo "AO_RELEASE_POSTHOG_KEY=$RELEASE_POSTHOG_KEY" >> "$GITHUB_ENV"
           echo "enabled=true" >> "$GITHUB_OUTPUT"
-      # No frontend `npm ci`: these scripts need only Node built-ins.
+      # No frontend `bun install`: these scripts need only Bun built-ins.
       - name: Build host package
         run: |
-          npm run build:daemon
-          npm run build:tmux
-          npm run build:acp-runtime
-          npm run build:host
+          bun run build:daemon
+          bun run build:tmux
+          bun run build:acp-runtime
+          bun run build:host
       - name: Verify baked release telemetry
         if: steps.release-telemetry.outputs.enabled == 'true'
-        run: node scripts/verify-release-telemetry.mjs --daemon-only
+        run: bun scripts/verify-release-telemetry.mjs --daemon-only
       - name: Smoke-test host package
         run: |
           set -euo pipefail
@@ -120,14 +120,14 @@ jobs:
           info="$(file "$resources/daemon/ao")"
           echo "$info"
           [[ "$info" == *"ARM aarch64"* ]] || { echo "::error::daemon is not an arm64 binary" >&2; exit 1; }
-          expected="$(node -p "require('./package.json').version")"
+          expected="$(bun -p "require('./package.json').version")"
           actual="$("$resources/daemon/ao" version | awk '{print $1}')"
           if [ "$actual" != "$expected" ]; then
             echo "::error::ao version reports $actual, expected $expected" >&2
             exit 1
           fi
           "$resources/daemon/ao" hosts --help >/dev/null
-          "$resources/acp-runtime/node/bin/node" --version
+          "$resources/acp-runtime/claude-agent-acp" --version
           "$resources/tmux/bin/tmux" -V
       # The one-line installer (scripts/install.sh) against this package, in a throwaway HOME.
       - name: Test install.sh with this package
@@ -157,7 +157,7 @@ jobs:
           set -euo pipefail
           resources="$HOME/.ao/host/current/resources"
           ~/.local/bin/ao version
-          "$resources/acp-runtime/node/bin/node" --version
+          "$resources/acp-runtime/claude-agent-acp" --version
           tmux="$resources/tmux/bin/tmux"
           "$tmux" -S /tmp/smoke.sock -f /dev/null new-session -d -s smoke 'sleep 30'
           "$tmux" -S /tmp/smoke.sock has-session -t smoke

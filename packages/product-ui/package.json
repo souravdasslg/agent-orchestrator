@@ -18,9 +18,9 @@
 	},
 	"scripts": {
 		"build": "vite build --config vite.build.config.ts && tsgo -p tsconfig.build.json",
-		"prepack": "npm run build",
-		"test": "vitest run",
-		"typecheck": "tsgo --noEmit"
+		"prepack": "bun run build",
+		"test": "bun test --isolate=modules",
+		"typecheck": "bun check --no-script"
 	},
 	"dependencies": {
 		"clsx": "^2.1.1",

@@ -7,10 +7,25 @@ import { gitIn, matchesUpstreamBlob, resolveRepoRoot, resolveUpstreamBase } from
 export const GENERATED_FILES = new Set([
 	"backend/internal/httpd/apispec/openapi.yaml",
 	"backend/internal/storage/sqlite/gen/models.go",
+	"bun.lock",
+	"frontend/acp-runtime/bun.lock",
+	"frontend/acp-runtime/package-lock.json",
+	"frontend/bun.lock",
 	"frontend/package-lock.json",
 	"frontend/src/api/schema.ts",
+	"frontend/src/docs/bun.lock",
+	"frontend/src/docs/package-lock.json",
 	"frontend/src/renderer/routeTree.gen.ts",
 	"go.work.sum",
+	"package-lock.json",
+	"packages/cloud-client/bun.lock",
+	"packages/cloud-client/package-lock.json",
+	"packages/mobile/bun.lock",
+	"packages/mobile/package-lock.json",
+	"packages/product-ui/bun.lock",
+	"packages/product-ui/package-lock.json",
+	"scripts/bun.lock",
+	"scripts/package-lock.json",
 ]);
 
 export function parseRegistryEntries(markdown) {

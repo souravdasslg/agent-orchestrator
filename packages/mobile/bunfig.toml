@@ -1,0 +1,7 @@
+[install]
+linker = "hoisted"
+peer = false
+
+[test]
+preload = ["./vitest.setup.ts"]
+

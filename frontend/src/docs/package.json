@@ -4,14 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "npm run refs:generate && npm run i18n:compile && next dev",
-    "build": "npm run refs:generate && npm run i18n:compile && next build --webpack && node scripts/move-markdown.mjs",
-    "refs:generate": "node scripts/reference-blocks.mjs",
+    "dev": "bun run refs:generate && bun run i18n:compile && next dev",
+    "build": "bun run refs:generate && bun run i18n:compile && next build --webpack && bun scripts/move-markdown.mjs",
+    "refs:generate": "bun scripts/reference-blocks.mjs",
     "start": "next start",
     "i18n:extract": "lingui extract --clean --overwrite",
     "i18n:compile": "lingui compile --strict --typescript",
-    "check:i18n": "npm run i18n:extract && npm run i18n:compile && npm run check:translations",
-    "check:translations": "node scripts/check-translations.mjs",
+    "check:i18n": "bun run i18n:extract && bun run i18n:compile && bun run check:translations",
+    "check:translations": "bun scripts/check-translations.mjs",
     "test": "vitest run"
   },
   "dependencies": {

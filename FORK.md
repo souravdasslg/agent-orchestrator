@@ -23,7 +23,7 @@ Read these sections of the report before merging:
 
 1. **Upstream commits touching hooked files** and **Conflicts and resolutions** — verify every hook stayed intact.
 2. **Stable-release fixes now in** — confirms which tagged upstream fixes landed.
-3. **Checks** and **Brand-text and locale overlay** — `npm run fork:check` must be clean before merging to `main` (any brand-text miss or unregistered upstream edit fails `fork:check`).
+3. **Checks** and **Brand-text and locale overlay** — `bun run fork:check` must be clean before merging to `main` (any brand-text miss or unregistered upstream edit fails `fork:check`).
 
 ### Stable-release alerts and hotfixes
 
@@ -36,7 +36,7 @@ When an alert lists a fix you need immediately:
 
 ### Conflict rules
 
-- **Generated files** (`backend/internal/httpd/apispec/openapi.yaml`, `frontend/src/api/schema.ts`, `backend/internal/storage/sqlite/gen/*`, `frontend/src/renderer/routeTree.gen.ts`, `frontend/package-lock.json`): take upstream's version and regenerate (`npm run sqlc`, `npm run api`, `scripts/fork/gen-route-tree.mjs`, `npm install --package-lock-only --ignore-scripts`). Never hand-merge them.
+- **Generated files** (`backend/internal/httpd/apispec/openapi.yaml`, `frontend/src/api/schema.ts`, `backend/internal/storage/sqlite/gen/*`, `frontend/src/renderer/routeTree.gen.ts`, `frontend/bun.lock`): take upstream's version and regenerate (`bun run sqlc`, `bun run api`, `scripts/fork/gen-route-tree.mjs`, `bun install --lockfile-only --ignore-scripts`). Never hand-merge them.
 - **Locales** (`frontend/src/renderer/i18n/*.json`): never edit upstream's catalogs. All fork strings live in `frontend/src/renderer/i18n/fork/*.json`, so upstream locale files match the merge base and never conflict.
 - **SQLite migration ledger** (`backend/internal/storage/sqlite/migrate_burned_versions_test.go`): take the union of both sides' `shippedMigrations` lines sorted by version number, then run `gofmt -w`.
 - **Hooked upstream files** (`FORK-HOOKS.md`): keep upstream's change and re-add our hook line. Register any newly touched upstream file in `FORK-HOOKS.md`.

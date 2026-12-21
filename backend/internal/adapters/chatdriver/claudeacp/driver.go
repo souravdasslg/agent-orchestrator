@@ -647,6 +647,13 @@ func resolveRuntime(ctx context.Context) (runtimeLaunch, error) {
 	if runtimeDir == "" {
 		return runtimeLaunch{}, errors.New("the Orchestrator ACP runtime is not installed")
 	}
+	compiled := filepath.Join(runtimeDir, "claude-agent-acp")
+	if runtime.GOOS == "windows" {
+		compiled = filepath.Join(runtimeDir, "claude-agent-acp.exe")
+	}
+	if err := requireFile(compiled, "compiled claude-agent-acp runtime"); err == nil {
+		return runtimeLaunch{command: compiled}, nil
+	}
 	node := filepath.Join(runtimeDir, "node", "bin", "node")
 	if runtime.GOOS == "windows" {
 		node = filepath.Join(runtimeDir, "node", "node.exe")

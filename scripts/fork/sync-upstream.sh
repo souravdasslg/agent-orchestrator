@@ -215,9 +215,9 @@ if [ -n "$SQLC_CONFLICTED" ] || upstream_touched '^backend/internal/storage/sqli
 	fi
 	SQLC_OK=1
 	if [ "${CI:-}" = "true" ]; then
-		(cd "$WORK_DIR" && npm run sqlc) || SQLC_OK=0
+		(cd "$WORK_DIR" && bun run sqlc) || SQLC_OK=0
 	else
-		(cd "$WORK_DIR" && GOPROXY="file:///Volumes/Felix/.go-cache/mod/cache/download" GOSUMDB=off npm_config_offline=true npm run sqlc) || SQLC_OK=0
+		(cd "$WORK_DIR" && GOPROXY="file:///Volumes/Felix/.go-cache/mod/cache/download" GOSUMDB=off bun run sqlc) || SQLC_OK=0
 	fi
 	if [ "$SQLC_OK" -eq 1 ]; then
 		git -C "$WORK_DIR" add -- backend/internal/storage/sqlite/gen/
@@ -293,50 +293,17 @@ if is_unmerged "$ROUTE_TREE" || upstream_touched '^frontend/src/renderer/routes/
 	fi
 fi
 
-# 4e. Frontend package-lock.json.
-LOCKFILE="frontend/package-lock.json"
-PKG_JSON="frontend/package.json"
-if is_unmerged "$LOCKFILE"; then
-	node --input-type=module -e '
-		import { execFileSync } from "node:child_process";
-		import { writeFileSync } from "node:fs";
-		const [workDir, rel, outPath] = process.argv.slice(1);
-		const ours = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:2:${rel}`], { encoding: "utf8" }));
-		const theirs = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:3:${rel}`], { encoding: "utf8" }));
-		if (ours.packages && theirs.packages) {
-			for (const [k, v] of Object.entries(ours.packages)) {
-				if (k && !(k in theirs.packages)) theirs.packages[k] = v;
-			}
-		}
-		writeFileSync(outPath, `${JSON.stringify(theirs, null, 2)}\n`);
-	' "$WORK_DIR" "$LOCKFILE" "$WORK_DIR/$LOCKFILE"
-	PKG_SWAPPED=0
-	if is_unmerged "$PKG_JSON"; then
-		mkdir -p "$BACKUP_DIR/$(dirname "$PKG_JSON")"
-		cp "$WORK_DIR/$PKG_JSON" "$BACKUP_DIR/$PKG_JSON"
-		node --input-type=module -e '
-			import { execFileSync } from "node:child_process";
-			import { writeFileSync } from "node:fs";
-			const [workDir, rel, outPath] = process.argv.slice(1);
-			const ours = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:2:${rel}`], { encoding: "utf8" }));
-			const theirs = JSON.parse(execFileSync("git", ["-C", workDir, "show", `:3:${rel}`], { encoding: "utf8" }));
-			for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
-				if (ours[field] || theirs[field]) theirs[field] = { ...(ours[field] ?? {}), ...(theirs[field] ?? {}) };
-			}
-			writeFileSync(outPath, `${JSON.stringify(theirs, null, 2)}\n`);
-		' "$WORK_DIR" "$PKG_JSON" "$WORK_DIR/$PKG_JSON"
-		PKG_SWAPPED=1
+# 4e. Drop upstream npm package-lock.json conflicts and keep bun.lock in sync.
+for NPM_LOCK in package-lock.json frontend/package-lock.json frontend/acp-runtime/package-lock.json frontend/src/docs/package-lock.json packages/cloud-client/package-lock.json packages/product-ui/package-lock.json packages/mobile/package-lock.json scripts/package-lock.json; do
+	if is_unmerged "$NPM_LOCK" || [ -f "$WORK_DIR/$NPM_LOCK" ]; then
+		git -C "$WORK_DIR" rm -f --ignore-unmatch -- "$NPM_LOCK" >/dev/null 2>&1 || rm -f "$WORK_DIR/$NPM_LOCK"
+		record_resolution "$NPM_LOCK" "auto-resolved (removed upstream package-lock.json; fork uses bun.lock)"
 	fi
-	LOCK_OK=1
-	if ! (cd "$WORK_DIR/frontend" && env ${NPM_ENV[@]+"${NPM_ENV[@]}"} npm install --package-lock-only --ignore-scripts --prefer-offline >/dev/null 2>&1); then
-		LOCK_OK=0
-	fi
-	if [ "$PKG_SWAPPED" -eq 1 ]; then
-		cp "$BACKUP_DIR/$PKG_JSON" "$WORK_DIR/$PKG_JSON"
-	fi
-	if [ "$LOCK_OK" -eq 1 ]; then
-		git -C "$WORK_DIR" add -- "$LOCKFILE"
-		record_resolution "$LOCKFILE" "auto-resolved (upstream lockfile + npm install --package-lock-only)"
+done
+if upstream_touched '^frontend/package\.json$' && ! is_unmerged "frontend/package.json"; then
+	if (cd "$WORK_DIR/frontend" && bun install --lockfile-only --ignore-scripts >/dev/null 2>&1); then
+		git -C "$WORK_DIR" add -- frontend/bun.lock
+		record_resolution "frontend/bun.lock" "auto-resolved (regenerated via bun install --lockfile-only)"
 	fi
 fi
 
@@ -364,10 +331,10 @@ run_check() {
 CHECKS_FAILED=0
 if [ "$NO_CHECKS" -eq 0 ] && [ -z "$UNRESOLVED" ]; then
 	if [ -d "$WORK_DIR/frontend/node_modules" ]; then
-		run_check "frontend typecheck" bash -c "cd '$WORK_DIR/frontend' && env ${NPM_ENV[*]:-} npm run typecheck && env ${NPM_ENV[*]:-} npm run typecheck:e2e" || CHECKS_FAILED=1
-		run_check "design-system guard" bash -c "cd '$WORK_DIR/frontend' && env ${NPM_ENV[*]:-} npx --no-install vitest run src/renderer/design-system-guard.test.ts" || CHECKS_FAILED=1
+		run_check "frontend typecheck" bash -c "cd '$WORK_DIR/frontend' && bun run typecheck && bun run typecheck:e2e" || CHECKS_FAILED=1
+		run_check "design-system guard" bash -c "cd '$WORK_DIR/frontend' && bun run vitest run src/renderer/design-system-guard.test.ts" || CHECKS_FAILED=1
 		if [ -f "$WORK_DIR/scripts/fork/fork-check.mjs" ]; then
-			run_check "fork:check" bash -c "cd '$WORK_DIR' && env ${GO_ENV[*]:-} ${NPM_ENV[*]:-} node scripts/fork/fork-check.mjs --root '$WORK_DIR' --base '$UPSTREAM_SHA' --no-count-check" || CHECKS_FAILED=1
+			run_check "fork:check" bash -c "cd '$WORK_DIR' && env ${GO_ENV[*]:-} bun scripts/fork/fork-check.mjs --root '$WORK_DIR' --base '$UPSTREAM_SHA' --no-count-check" || CHECKS_FAILED=1
 		fi
 	else
 		printf '%s\tSKIP\t%s\n' "frontend checks" "frontend/node_modules not present in temp worktree" >> "$CHECKS_FILE"

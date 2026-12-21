@@ -6,38 +6,28 @@ const BIN_BUILD_TOOLS = ["corepack", "npm", "npx"];
 const BUILD_ONLY_CONTENT = ["include", "lib", "node_modules", "share", "CHANGELOG.md", "README.md"];
 
 export function runtimeSourceFiles() {
-	return ["package.json", "package-lock.json"];
+	return ["package.json", "bun.lock"];
 }
 
 export function createWorkDirectory(outputRoot) {
 	// Windows runners commonly keep the checkout on D: and the OS temp directory
 	// on C:. Keep extraction beside its destination so the final rename remains
 	// an atomic, same-filesystem operation on every platform.
-	return mkdtempSync(join(outputRoot, ".node-download-"));
+	return mkdtempSync(join(outputRoot, ".acp-build-"));
 }
 
-export function npmInvocation(
+export function bunInvocation(
 	args,
 	{
 		platform = process.platform,
 		execPath = process.execPath,
-		npmExecPath = process.env.npm_execpath,
-		commandInterpreter = process.env.ComSpec,
+		isBun = Boolean(process.versions?.bun),
 	} = {},
 ) {
-	// npm exposes the JavaScript entry point of the npm instance running this
-	// package script. Invoking it with Node avoids the npm.cmd shell boundary on
-	// Windows and keeps the nested install on the same npm version as the build.
-	if (npmExecPath) {
-		return { command: execPath, args: [npmExecPath, ...args] };
+	if (isBun && execPath) {
+		return { command: execPath, args };
 	}
-	if (platform === "win32") {
-		return {
-			command: commandInterpreter || "cmd.exe",
-			args: ["/d", "/s", "/c", "npm.cmd", ...args],
-		};
-	}
-	return { command: "npm", args };
+	return { command: platform === "win32" ? "bun.exe" : "bun", args };
 }
 
 /**

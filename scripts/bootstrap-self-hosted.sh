@@ -102,25 +102,20 @@ else
 		printf '%s  %s\n' "$go_sha256" "$stage/go.tar.gz" | sha256sum -c -
 		tar -xzf "$stage/go.tar.gz" -C "$tools"
 	fi
-	node_dist="node-v22.23.5-linux-${node_arch}"
-	if [[ ! -x "$tools/$node_dist/bin/node" ]]; then
-		curl -fsSL "https://nodejs.org/dist/v22.23.5/$node_dist.tar.xz" -o "$stage/node.tar.xz"
-		curl -fsSL https://nodejs.org/dist/v22.23.5/SHASUMS256.txt -o "$stage/SHASUMS256.txt"
-		expected="$(awk -v name="$node_dist.tar.xz" '$2 == name { print $1 }' "$stage/SHASUMS256.txt")"
-		[[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'Node checksum missing.' >&2; exit 1; }
-		printf '%s  %s\n' "$expected" "$stage/node.tar.xz" | sha256sum -c -
-		tar -xJf "$stage/node.tar.xz" -C "$tools"
+	bun_install_dir="$tools/bun"
+	if [[ ! -x "$bun_install_dir/bin/bun" ]]; then
+		BUN_INSTALL="$bun_install_dir" curl -fsSL https://bun.sh/install | BUN_INSTALL="$bun_install_dir" bash
 	fi
-	export PATH="$tools/go/bin:$tools/$node_dist/bin:$PATH"
+	export PATH="$tools/go/bin:$bun_install_dir/bin:$PATH"
 	git clone --depth 1 --single-branch --branch "$source_ref" https://github.com/OrchestratorInc/agent-orchestrator.git "$stage/source"
 	(
 		cd "$stage/source/frontend"
-		export GOMAXPROCS=2 NODE_OPTIONS=--max-old-space-size=1536
-		npm ci
-		npm run build:daemon
-		npm run build:tmux
-		npm run build:acp-runtime
-		npm run build:host
+		export GOMAXPROCS=2
+		bun install --frozen-lockfile
+		bun run build:daemon
+		bun run build:tmux
+		bun run build:acp-runtime
+		bun run build:host
 	)
 	installer="$stage/source/scripts/setup-self-hosted.sh"
 	bundle="$stage/source/frontend/dist-host/ao-host-linux-${node_arch}.tar.gz"

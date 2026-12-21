@@ -377,26 +377,45 @@ export function planStep({ key, stampCurrent, cachedOutput }) {
 // also still be on disk. Returns [] when the two
 // agree or there is nothing to compare, and ["node_modules is missing"] when
 // there is no install at all.
-export function nodeModulesDrift(frontend, { read = (file) => readJSON(file, null), hasDir = isDirectory, exists = existsSync } = {}) {
+export function nodeModulesDrift(frontend, { read = (file) => readJSON(file, null), hasDir = isDirectory, exists = existsSync, readRaw = readFileSync } = {}) {
 	if (!hasDir(path.join(frontend, "node_modules"))) return ["node_modules is missing"];
 	const wanted = read(path.join(frontend, "package-lock.json"))?.packages;
 	const installed = read(path.join(frontend, "node_modules", ".package-lock.json"))?.packages;
-	if (!wanted || !installed) return [];
+	if (wanted && installed) {
+		const drift = [];
+		const prefix = "node_modules/";
+		for (const [key, want] of Object.entries(wanted)) {
+			if (!key.startsWith(prefix) || want.inBundle) continue;
+			const name = key.slice(key.lastIndexOf(prefix) + prefix.length);
+			const have = installed[key];
+			const required = !want.optional && !want.devOptional;
+			if (!have) {
+				if (required) drift.push(`${name} missing`);
+			} else if (required && !exists(path.join(frontend, key))) {
+				drift.push(`${name} missing`);
+			} else if (want.version && have.version && want.version !== have.version) {
+				drift.push(`${name} ${have.version} (lockfile ${want.version})`);
+			}
+		}
+		return drift;
+	}
 	const drift = [];
-	const prefix = "node_modules/";
-	for (const [key, want] of Object.entries(wanted)) {
-		// Bundled packages ship inside their parent's tarball.
-		if (!key.startsWith(prefix) || want.inBundle) continue;
-		const name = key.slice(key.lastIndexOf(prefix) + prefix.length);
-		const have = installed[key];
-		const required = !want.optional && !want.devOptional;
-		if (!have) {
-			if (required) drift.push(`${name} missing`);
-		} else if (required && !exists(path.join(frontend, key))) {
-			// Deleted by hand while npm's record still lists it.
-			drift.push(`${name} missing`);
-		} else if (want.version && have.version && want.version !== have.version) {
-			drift.push(`${name} ${have.version} (lockfile ${want.version})`);
+	const pkg = read(path.join(frontend, "package.json"));
+	if (pkg) {
+		for (const section of ["dependencies", "devDependencies"]) {
+			for (const name of Object.keys(pkg[section] ?? {})) {
+				if (!exists(path.join(frontend, "node_modules", name))) {
+					drift.push(`${name} missing`);
+				}
+			}
+		}
+	}
+	const stamp = read(path.join(frontend, "node_modules", ".ao-warm.json"));
+	const bunLockPath = path.join(frontend, "bun.lock");
+	if (stamp?.lockfileSHA256 && exists(bunLockPath)) {
+		const currentSHA = createHash("sha256").update(readRaw(bunLockPath)).digest("hex");
+		if (currentSHA !== stamp.lockfileSHA256) {
+			drift.push("bun.lock changed");
 		}
 	}
 	return drift;

@@ -23,9 +23,9 @@
   "scripts": {
     "generate": "openapi-typescript ../../contracts/cloud/openapi.yaml -o src/schema.ts",
     "build": "tsgo -p tsconfig.json",
-    "prepack": "npm run build",
-    "typecheck": "tsgo -p tsconfig.json --noEmit && tsgo -p tsconfig.test.json",
-    "test": "vitest run"
+    "prepack": "bun run build",
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.test.json",
+    "test": "bun test"
   },
   "devDependencies": {
     "@typescript/native-preview": "7.0.0-dev.20260707.2",

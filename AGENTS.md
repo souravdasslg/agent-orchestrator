@@ -18,11 +18,11 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md) before choosing an issue or starting w
 From the repo root unless noted:
 
 ```bash
-npm run lint                         # backend go test ./... + golangci-lint v2.14.0
-npm run frontend:typecheck           # frontend TypeScript check
-npm run sqlc                         # regenerate backend/internal/storage/sqlite/gen from queries/schema
-npm run api                          # regenerate OpenAPI spec + frontend TS types (see API contract changes below)
-npx @redwoodjs/agent-ci run --all    # local workflow validation; requires Docker socket
+bun run lint                         # backend go test ./... + golangci-lint v2.14.0
+bun run frontend:typecheck           # frontend TypeScript check (bun check)
+bun run sqlc                         # regenerate backend/internal/storage/sqlite/gen from queries/schema
+bun run api                          # regenerate OpenAPI spec + frontend TS types (see API contract changes below)
+bunx @redwoodjs/agent-ci run --all   # local workflow validation; requires Docker socket
 ```
 
 Backend-specific checks:
@@ -40,8 +40,8 @@ Frontend-specific checks:
 
 ```bash
 cd frontend
-npm run typecheck
-npm run build
+bun run typecheck
+bun run build
 ```
 
 When showing or demoing frontend changes, run `ao preview [url]` from inside the session so the change renders in the desktop browser panel (the inspector rail's Browser tab); do not just describe it.

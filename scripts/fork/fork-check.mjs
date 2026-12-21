@@ -49,10 +49,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		.sort()
 		.map((name) => resolve(root, "scripts/fork", name));
 	if (nodeTests.length > 0) {
-		run(process.execPath, ["--test", ...nodeTests], root);
+		run(process.execPath, process.versions.bun ? ["test", ...nodeTests] : ["--test", ...nodeTests], root);
 	}
 
-	run("npx", ["--no-install", "vitest", "run", "src/renderer/fork"], frontendDir);
+	run("bun", ["run", "vitest", "run", "src/renderer/fork"], frontendDir);
 	if (replay) {
 		run(process.execPath, [resolve(toolRoot, "scripts/fork/sync-replay.test.mjs")], root);
 	}

@@ -89,11 +89,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
       - name: Install frontend dependencies
         # Only app-builder-lib (pure JS) is needed; skip Electron's download.
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Build and check a dmg around a fixture app
         run: |
           set -euo pipefail
@@ -137,45 +138,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          # Match the source-build runtime in bootstrap-self-hosted.sh.
-          node-version: 22.23.5
-
-      - name: Check self-hosted npm lockfile compatibility
-        run: npm ci --ignore-scripts --dry-run --no-audit --no-fund
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            packages/product-ui/package-lock.json
+          bun-version: "1.5.0"
 
       - name: Install frontend dependencies
         run: |
           for attempt in 1 2 3; do
-            if npm ci; then
+            if bun install --frozen-lockfile; then
               exit 0
             fi
             if [ "$attempt" -eq 3 ]; then
               exit 1
             fi
-            echo "npm ci failed; retrying Electron dependency download ($attempt/3)"
+            echo "bun install failed; retrying ($attempt/3)"
           done
 
       # tsconfig maps @aoagents/product-ui to its source, whose imports resolve
       # from packages/product-ui/node_modules.
       - name: Install product UI dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
         working-directory: packages/product-ui
 
       - name: Typecheck project
-        run: npm run typecheck
+        run: bun run typecheck
 
       - name: Typecheck E2E suite
-        run: npm run typecheck:e2e
+        run: bun run typecheck:e2e
 
   vitest:
     if: contains(fromJSON(inputs.lanes), 'frontend')
@@ -191,28 +180,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            frontend/package-lock.json
-            packages/product-ui/package-lock.json
+          bun-version: "1.5.0"
 
       - name: Install frontend dependencies
         run: |
           for attempt in 1 2 3; do
-            if npm ci; then
+            if bun install --frozen-lockfile; then
               exit 0
             fi
             if [ "$attempt" -eq 3 ]; then
               exit 1
             fi
-            echo "npm ci failed; retrying Electron dependency download ($attempt/3)"
+            echo "bun install failed; retrying ($attempt/3)"
           done
 
       - name: Install product UI dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
         working-directory: packages/product-ui
 
       - name: Restore Vitest fsModuleCache
@@ -220,12 +205,12 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: frontend/node_modules/.vitest-cache
-          key: vitest-fs-cache-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('frontend/package-lock.json', 'packages/product-ui/package-lock.json', 'frontend/vite.renderer.config.ts', 'frontend/vitest.config.ts', 'frontend/tsconfig.json', 'frontend/vite.dev-api.ts', 'frontend/vite.sentry.ts') }}
+          key: vitest-fs-cache-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('frontend/bun.lock', 'packages/product-ui/bun.lock', 'frontend/vite.renderer.config.ts', 'frontend/vitest.config.ts', 'frontend/tsconfig.json', 'frontend/vite.dev-api.ts', 'frontend/vite.sentry.ts') }}
           restore-keys: |
             vitest-fs-cache-${{ runner.os }}-${{ matrix.shard }}-
 
       - name: Prepare pinned agent-browser runtime
-        run: npm run browser-runtime:prepare -- --quiet
+        run: bun run browser-runtime:prepare -- --quiet
 
       - name: Run vitest shard
         env:
@@ -237,10 +222,10 @@ jobs:
             test -f "$f" || { echo "::error::$f is in scripts/ci-vitest-always-run.txt but does not exist"; exit 1; }
           done
           if [ "$VITEST_FILES" = all ]; then
-            npx vitest run --shard=${{ matrix.shard }}/2
+            bun run vitest run --shard=${{ matrix.shard }}/2
           else
             read -ra related <<< "$VITEST_FILES"
-            npx vitest related --run --passWithNoTests --shard=${{ matrix.shard }}/2 "${related[@]}" "${always[@]}"
+            bun run vitest related --run --passWithNoTests --shard=${{ matrix.shard }}/2 "${related[@]}" "${always[@]}"
           fi
 
       - name: Save Vitest fsModuleCache
@@ -260,18 +245,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/src/docs/package-lock.json
+          bun-version: "1.5.0"
 
       - uses: ./.github/actions/setup-go-cached
         with:
           name: docs-reference
 
       - name: Install docs dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Test docs references
         working-directory: backend
@@ -282,13 +265,13 @@ jobs:
       # Re-extracts the docs catalogs, then fails if any locale is missing a
       # translation for a string in the source.
       - name: Check docs translations
-        run: npm run check:i18n
+        run: bun run check:i18n
 
       - name: Test docs
-        run: npm test
+        run: bun run test
 
       - name: Build docs
-        run: npm run build
+        run: bun run build
 
       - name: Save rendered reference proof
         uses: actions/upload-artifact@v4
@@ -316,19 +299,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
 
       - name: Install frontend dependencies
         run: |
           for attempt in 1 2 3; do
-            if npm ci; then
+            if bun install --frozen-lockfile; then
               exit 0
             fi
             if [ "$attempt" -eq 3 ]; then
               exit 1
             fi
-            echo "npm ci failed; retrying Electron dependency download ($attempt/3)"
+            echo "bun install failed; retrying ($attempt/3)"
           done
 
       - uses: actions/setup-go@v5
@@ -367,29 +352,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          bun-version: "1.5.0"
 
       - name: Install frontend dependencies
         run: |
           for attempt in 1 2 3; do
-            if npm ci; then
+            if bun install --frozen-lockfile; then
               exit 0
             fi
             if [ "$attempt" -eq 3 ]; then
               exit 1
             fi
-            echo "npm ci failed; retrying Electron dependency download ($attempt/3)"
+            echo "bun install failed; retrying ($attempt/3)"
           done
 
       - name: Prepare pinned agent-browser runtime
-        run: npm run browser-runtime:prepare -- --quiet
+        run: bun run browser-runtime:prepare -- --quiet
 
       - name: Run guarded-navigation browser integration
-        run: npm run test:browser-postcondition-integration
+        run: bun run test:browser-postcondition-integration
 
   cloud:
     if: contains(fromJSON(inputs.lanes), 'cloud')
@@ -401,22 +384,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: packages/cloud-client/package-lock.json
+          bun-version: "1.5.0"
 
       - name: Install Cloud client dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Verify Cloud contract and client
         run: |
-          npm run generate
+          bun run generate
           git diff --exit-code -- src/schema.ts
-          npm run typecheck
-          npm test
-          npm pack --dry-run
+          bun run typecheck
+          bun run test
+          bun pm pack --dry-run
 
   product-ui:
     if: contains(fromJSON(inputs.lanes), 'product-ui')
@@ -428,20 +409,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: packages/product-ui/package-lock.json
+          bun-version: "1.5.0"
 
       - name: Install product UI dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Verify product UI package
         run: |
-          npm run typecheck
-          npm test
-          npm pack --dry-run
+          bun run typecheck
+          bun run test
+          bun pm pack --dry-run
 
   renderer-smoke:
     # RENDERER smoke (issue #2483, renderer slice) — the Playwright specs that run
@@ -457,7 +436,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
-      # Keep this aligned with Playwright in frontend/package-lock.json.
+      # Keep this aligned with Playwright in frontend/bun.lock.
       image: mcr.microsoft.com/playwright:v1.60.0-noble
       options: --user 1001
     defaults:
@@ -466,20 +445,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          bun-version: "1.5.0"
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
 
       - name: Install product UI dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
         working-directory: packages/product-ui
 
       - name: Run renderer smoke suite
-        run: CI=true AO_SMOKE_BUILT=1 npm run test:e2e:renderer -- --workers=4
+        run: CI=true AO_SMOKE_BUILT=1 bun run test:e2e:renderer -- --workers=4
 
       # Screenshots and attachments from failed specs, so a flaky pixel check
       # can be inspected instead of only re-run.

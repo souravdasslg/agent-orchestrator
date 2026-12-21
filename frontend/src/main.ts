@@ -2691,6 +2691,10 @@ function daemonLaunchEnv(): NodeJS.ProcessEnv {
 async function repairDevAcpRuntime(): Promise<void> {
 	if (app.isPackaged || process.env.AO_ACP_RUNTIME_DIR) return;
 	const runtimeDir = path.join(app.getAppPath(), "resources", "acp-runtime");
+	const compiled = path.join(
+		runtimeDir,
+		process.platform === "win32" ? "claude-agent-acp.exe" : "claude-agent-acp",
+	);
 	const adapter = path.join(
 		runtimeDir,
 		"node_modules",
@@ -2699,7 +2703,7 @@ async function repairDevAcpRuntime(): Promise<void> {
 		"dist",
 		"index.js",
 	);
-	if (existsSync(adapter)) return;
+	if (existsSync(compiled) || existsSync(adapter)) return;
 	const script = path.join(app.getAppPath(), "scripts", "build-acp-runtime.mjs");
 	if (!existsSync(script)) return;
 	console.warn(`[ao] ACP runtime missing at ${runtimeDir}; rebuilding`);

@@ -15,8 +15,8 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	archiveExtraction,
+	bunInvocation,
 	createWorkDirectory,
-	npmInvocation,
 	patchClaudeContextUsage,
 	patchClaudeContextWindowProbe,
 	patchClaudeFoldedPromptSettlement,
@@ -53,43 +53,48 @@ describe("runtimeSourceFiles", () => {
 	it("packages and fingerprints the ACP runtime manifest", () => {
 		expect(runtimeSourceFiles()).toEqual([
 			"package.json",
-			"package-lock.json",
+			"bun.lock",
 		]);
 	});
 });
 
-describe("npmInvocation", () => {
-	it("runs the parent npm CLI through Node on Windows", () => {
+describe("bunInvocation", () => {
+	it("reuses the current Bun executable when running under Bun", () => {
 		expect(
-			npmInvocation(["ci", "--omit=dev"], {
+			bunInvocation(["install", "--frozen-lockfile"], {
+				platform: "darwin",
+				execPath: "/Users/dev/.bun/bin/bun",
+				isBun: true,
+			}),
+		).toEqual({
+			command: "/Users/dev/.bun/bin/bun",
+			args: ["install", "--frozen-lockfile"],
+		});
+	});
+
+	it("invokes bun.exe on Windows when running outside Bun", () => {
+		expect(
+			bunInvocation(["compile"], {
 				platform: "win32",
 				execPath: "C:\\node\\node.exe",
-				npmExecPath: "C:\\node\\node_modules\\npm\\bin\\npm-cli.js",
-				commandInterpreter: "C:\\Windows\\System32\\cmd.exe",
+				isBun: false,
 			}),
 		).toEqual({
-			command: "C:\\node\\node.exe",
-			args: ["C:\\node\\node_modules\\npm\\bin\\npm-cli.js", "ci", "--omit=dev"],
+			command: "bun.exe",
+			args: ["compile"],
 		});
 	});
 
-	it("falls back to cmd.exe for a directly invoked Windows build script", () => {
+	it("invokes bun on Unix when running outside Bun", () => {
 		expect(
-			npmInvocation(["ci"], {
-				platform: "win32",
-				npmExecPath: null,
-				commandInterpreter: "C:\\Windows\\System32\\cmd.exe",
+			bunInvocation(["compile"], {
+				platform: "linux",
+				execPath: "/usr/bin/node",
+				isBun: false,
 			}),
 		).toEqual({
-			command: "C:\\Windows\\System32\\cmd.exe",
-			args: ["/d", "/s", "/c", "npm.cmd", "ci"],
-		});
-	});
-
-	it("invokes npm directly on Unix when no parent npm CLI is available", () => {
-		expect(npmInvocation(["ci"], { platform: "linux", npmExecPath: null })).toEqual({
-			command: "npm",
-			args: ["ci"],
+			command: "bun",
+			args: ["compile"],
 		});
 	});
 });

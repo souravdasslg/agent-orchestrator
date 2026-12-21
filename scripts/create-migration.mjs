@@ -15,7 +15,7 @@ export function createMigration(name, directory = fileURLToPath(new URL("../back
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	if (process.argv.length !== 3) {
-		console.error("Usage: npm run migration:create -- <snake_case_name>");
+		console.error("Usage: bun run migration:create -- <snake_case_name>");
 		process.exitCode = 2;
 	} else {
 		try {

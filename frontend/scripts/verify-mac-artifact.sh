@@ -220,23 +220,28 @@ run_check "codesign" codesign --verify --deep --strict --verbose=2 "$APP"
 # valid. A dmg is intentionally not mounted by this verifier (rule 4), so the
 # matching zip/app verification is the place where nested code is checked.
 if [[ "$ARTIFACT" != *.dmg ]]; then
+	ACP_BIN="$APP/Contents/Resources/acp-runtime/claude-agent-acp"
 	ACP_NODE="$APP/Contents/Resources/acp-runtime/node/bin/node"
-	run_check "ACP Node is bundled" test -x "$ACP_NODE"
-	if [[ -x "$ACP_NODE" ]]; then
-		run_check "ACP Node allow-jit entitlement" \
-			has_acp_node_entitlement "com.apple.security.cs.allow-jit"
-		echo "--> ACP Node architecture: lipo -archs $ACP_NODE"
-		if acp_node_archs="$(lipo -archs "$ACP_NODE")"; then
-			echo "    ok: ACP Node architecture ($acp_node_archs)"
-			case " $acp_node_archs " in
-			*" x86_64 "*)
-				run_check "ACP Node x64 executable-memory entitlement (archs:$acp_node_archs)" \
-					has_acp_node_entitlement "com.apple.security.cs.allow-unsigned-executable-memory"
-				;;
-			esac
-		else
-			echo "::error::verify-mac-artifact: ACP Node architecture inspection failed for $APP" >&2
-			failed=1
+	if [[ -x "$ACP_BIN" ]]; then
+		run_check "ACP compiled binary is bundled" test -x "$ACP_BIN"
+	else
+		run_check "ACP Node is bundled" test -x "$ACP_NODE"
+		if [[ -x "$ACP_NODE" ]]; then
+			run_check "ACP Node allow-jit entitlement" \
+				has_acp_node_entitlement "com.apple.security.cs.allow-jit"
+			echo "--> ACP Node architecture: lipo -archs $ACP_NODE"
+			if acp_node_archs="$(lipo -archs "$ACP_NODE")"; then
+				echo "    ok: ACP Node architecture ($acp_node_archs)"
+				case " $acp_node_archs " in
+				*" x86_64 "*)
+					run_check "ACP Node x64 executable-memory entitlement (archs:$acp_node_archs)" \
+						has_acp_node_entitlement "com.apple.security.cs.allow-unsigned-executable-memory"
+					;;
+				esac
+			else
+				echo "::error::verify-mac-artifact: ACP Node architecture inspection failed for $APP" >&2
+				failed=1
+			fi
 		fi
 	fi
 fi
@@ -257,8 +262,12 @@ run_check "stapler" xcrun stapler validate "$APP"
 # Never execute code from an artifact until every trust check above has passed.
 # Entitlement inspection is non-executing; this final smoke test is not.
 if [[ $failed -eq 0 && "$ARTIFACT" != *.dmg ]]; then
-	run_check "ACP Node JavaScript execution" "$ACP_NODE" -e \
-		'console.log("ACP runtime JavaScript OK")'
+	if [[ -x "$ACP_BIN" ]]; then
+		run_check "ACP compiled binary execution" "$ACP_BIN" --version
+	else
+		run_check "ACP Node JavaScript execution" "$ACP_NODE" -e \
+			'console.log("ACP runtime JavaScript OK")'
+	fi
 fi
 
 if [[ $failed -ne 0 ]]; then

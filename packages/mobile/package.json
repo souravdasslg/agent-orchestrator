@@ -9,9 +9,9 @@
     "start:perf": "expo start --dev-client --no-dev --minify",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsgo --noEmit",
-    "build": "npm run typecheck",
-    "update:production": "eas env:exec production 'node scripts/check-production-telemetry.cjs' && eas update --channel production --environment production",
+    "typecheck": "bun check --no-script",
+    "build": "bun run typecheck",
+    "update:production": "eas env:exec production 'bun scripts/check-production-telemetry.cjs' && eas update --channel production --environment production",
     "postinstall": "patch-package",
     "test": "vitest run"
   },
@@ -104,5 +104,8 @@
     "sf-symbols-typescript": "^2.2.0",
     "typescript": "~6.0.3",
     "vitest": "^4.1.10"
-  }
+  },
+  "trustedDependencies": [
+    "@sentry/cli"
+  ]
 }

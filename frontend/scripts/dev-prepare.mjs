@@ -189,7 +189,7 @@ export function steps({ platform = process.platform, arch = process.arch } = {})
 				return {
 					files: [
 						...files,
-						...["package-lock.json", "tsconfig.json", "scripts/build-browser-extension.mjs"].map(frontendFile),
+						...["bun.lock", "tsconfig.json", "scripts/build-browser-extension.mjs"].map(frontendFile),
 						// Vite reads these from the frontend root even with configFile: false.
 						...[".env", ".env.local", ".env.production", ".env.production.local"].map(frontendFile),
 					],
@@ -244,8 +244,7 @@ export function steps({ platform = process.platform, arch = process.arch } = {})
 			outDir: "resources/acp-runtime",
 			sentinels: [
 				".ao-acp-runtime.json",
-				win ? "node/node.exe" : "node/bin/node",
-				"node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+				win ? "claude-agent-acp.exe" : "claude-agent-acp",
 			],
 			command: ["scripts/build-acp-runtime.mjs"],
 			inputs() {
@@ -253,11 +252,11 @@ export function steps({ platform = process.platform, arch = process.arch } = {})
 				return {
 					files: [
 						"acp-runtime/package.json",
-						"acp-runtime/package-lock.json",
+						"acp-runtime/bun.lock",
 						"scripts/build-acp-runtime.mjs",
 						"scripts/build-acp-runtime-helpers.mjs",
 					].map(frontendFile),
-					extra: {},
+					extra: { bun: process.versions.bun ?? capture("bun", ["--version"]) ?? "unknown" },
 				};
 			},
 		},
@@ -335,26 +334,25 @@ function reuseDaemon(binary, platform) {
 function ensureDependencies({ dryRun, env }) {
 	const drift = nodeModulesDrift(frontend);
 	if (drift.length === 0) return true;
-	const what = `node_modules no longer matches package-lock.json (${summarizeDrift(drift)})`;
+	const what = `node_modules no longer matches bun.lock (${summarizeDrift(drift)})`;
 	if (dryRun) {
 		log(`${what}; a real run refreshes it first`);
 		return true;
 	}
 	if (env.AO_DEV_BUILD_CACHE === "0") {
-		// The escape hatch keeps the old behavior: warn, never block the launch.
-		log(`${what}; AO_DEV_BUILD_CACHE=0, so continuing (run \`npm ci\` in frontend/ if the app fails to start)`);
+		log(`${what}; AO_DEV_BUILD_CACHE=0, so continuing (run \`bun install --frozen-lockfile\` in frontend/ if the app fails to start)`);
 		return true;
 	}
 	log(`${what}; refreshing it with dev:warm before building`);
 	const warm = path.join(path.dirname(fileURLToPath(import.meta.url)), "dev-warm.mjs");
 	const result = spawnSync(process.execPath, [warm, "--skip-prepare", "--worktree", repoRoot], { cwd: frontend, env, stdio: "inherit", windowsHide: true });
 	if (result.error || result.status !== 0) {
-		log("refreshing node_modules failed; run `npm ci` in frontend/ and relaunch");
+		log("refreshing node_modules failed; run `bun install --frozen-lockfile` in frontend/ and relaunch");
 		return false;
 	}
 	const left = nodeModulesDrift(frontend);
 	if (left.length > 0) {
-		log(`node_modules still differs from package-lock.json after refreshing (${summarizeDrift(left)}); run \`npm ci\` in frontend/ and relaunch, or set AO_DEV_BUILD_CACHE=0 to skip this check`);
+		log(`node_modules still differs from bun.lock after refreshing (${summarizeDrift(left)}); run \`bun install --frozen-lockfile\` in frontend/ and relaunch, or set AO_DEV_BUILD_CACHE=0 to skip this check`);
 		return false;
 	}
 	return true;

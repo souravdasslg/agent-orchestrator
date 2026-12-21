@@ -37,17 +37,15 @@ jobs:
       - uses: ./.github/actions/setup-go-cached
         with:
           name: docs-deploy-reference
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/src/docs/package-lock.json
+          bun-version: "1.5.0"
       - name: Install
         working-directory: frontend/src/docs
-        run: npm ci
+        run: bun install --frozen-lockfile
       - name: Build static export
         working-directory: frontend/src/docs
-        run: npm run build
+        run: bun run build
       - uses: actions/configure-pages@v5
         with:
           enablement: true

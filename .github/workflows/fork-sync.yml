@@ -29,10 +29,10 @@ jobs:
         with:
           name: fork-sync
 
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          node-version: 24
+          bun-version: "1.5.0"
 
       - name: Configure git and fetch upstream
         id: upstream
@@ -53,9 +53,9 @@ jobs:
         if: steps.upstream.outputs.behind != '0'
         run: |
           cd backend && go mod download && cd ..
-          npm ci --ignore-scripts
-          npm --prefix frontend ci --ignore-scripts
-          npm --prefix packages/product-ui ci --ignore-scripts
+          bun install --frozen-lockfile --ignore-scripts
+          bun --cwd frontend install --frozen-lockfile --ignore-scripts
+          bun --cwd packages/product-ui install --frozen-lockfile --ignore-scripts
 
       - name: Run upstream sync (untrusted code, no credentials)
         id: sync
