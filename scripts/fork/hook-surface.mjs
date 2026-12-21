@@ -20,6 +20,7 @@ export const GENERATED_FILES = new Set([
 	"package-lock.json",
 	"packages/cloud-client/bun.lock",
 	"packages/cloud-client/package-lock.json",
+	"packages/cloud-client/src/schema.ts",
 	"packages/mobile/bun.lock",
 	"packages/mobile/package-lock.json",
 	"packages/product-ui/bun.lock",

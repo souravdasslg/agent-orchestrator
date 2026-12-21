@@ -31,9 +31,9 @@ const sdk = vi.hoisted(() => ({
 vi.mock("@sentry/electron/main", async () => ({
 	...sdk,
 	// The real Node stack parser, so captured main errors carry real frames.
-	defaultStackParser: await import("@sentry/core").then((core) => core.createStackParser(core.nodeStackLineParser())),
-	getCurrentScope: () => ({ clear: sdk.clearCurrent }),
-	getIsolationScope: () => ({ clear: sdk.clearIsolation }),
+	defaultStackParser: await Promise.all([import("@sentry/core"), import("@sentry/core/server")]).then(([core, server]) => core.createStackParser(server.nodeStackLineParser())),
+	getCurrentScope: () => ({ clearBreadcrumbs: sdk.clearCurrent, clearAttachments: vi.fn(), setUser: vi.fn() }),
+	getIsolationScope: () => ({ clearBreadcrumbs: sdk.clearIsolation, clearAttachments: vi.fn(), setUser: vi.fn() }),
 }));
 // sha256("ins_sampled_5") % 10 == 0: this install is in the 1-in-10 error sample.
 const installId = vi.hoisted(() => ({ value: "ins_sampled_5" }));
@@ -78,7 +78,6 @@ describe("Electron main Sentry configuration", () => {
 			ipcMode: 0,
 			defaultIntegrations: [],
 			maxBreadcrumbs: 0,
-			sendDefaultPii: false,
 		});
 		expect(Array.isArray(options.integrations) ? options.integrations.map((item) => item.name) : undefined).toEqual(["OnUncaughtException", "OnUnhandledRejection", "LinkedErrors", "ChildProcess"]);
 		expect(sdk.childProcessIntegration).toHaveBeenCalledWith({ breadcrumbs: false, events: ["abnormal-exit", "crashed", "oom", "launch-failed", "integrity-failure"] });

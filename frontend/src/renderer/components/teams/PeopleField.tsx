@@ -435,7 +435,7 @@ export function PeopleField({
 	);
 }
 
-function teamSummary(t: (key: "teams.people" | "teams.field.teamMembers" | "teams.field.teamMembersAll", options?: Record<string, unknown>) => string, candidate: CloudCpShareCandidate): string {
+function teamSummary(t: (key: "teams.people" | "teams.field.teamMembers" | "teams.field.teamMembersAll", options: Record<string, unknown>) => string, candidate: CloudCpShareCandidate): string {
 	const people = t("teams.people", { count: candidate.memberCount ?? 0 });
 	const names = candidate.memberNames ?? [];
 	if (names.length === 0) return people;

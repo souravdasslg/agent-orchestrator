@@ -26,7 +26,7 @@ import { appI18n, type MessageKey } from "../i18n";
 import { toKanbanColumn, type SessionActivity, type SessionStatus } from "../types/workspace";
 
 function translator(t: TFunction): ProductUITranslator {
-	return (key, values) => t(key as MessageKey, values);
+	return (key, values) => (values ? t(key as MessageKey, values) : t(key as MessageKey));
 }
 
 export function getAgentActivityView(

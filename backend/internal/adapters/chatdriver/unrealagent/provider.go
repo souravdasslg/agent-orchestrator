@@ -300,8 +300,8 @@ func (runtime *providerRuntime) startCoordinator() error {
 	} else if err != nil {
 		return errors.Errorf("resume Unreal Agent session: %w", err)
 	}
-	seenInputs := make(map[string]struct{}, len(restored.ExternalInputIDs))
-	for _, id := range restored.ExternalInputIDs {
+	seenInputs := make(map[string]struct{}, len(restored.InputIDs))
+	for _, id := range restored.InputIDs {
 		seenInputs[string(id)] = struct{}{}
 	}
 	runtime.mu.Lock()
@@ -344,7 +344,7 @@ func (runtime *providerRuntime) startCoordinator() error {
 		builder.AddTool(definition.Tool)
 	}
 	runCtx, cancel := context.WithCancel(runtime.ctx)
-	inputs, err := inbox.New(runCtx, restored.ExternalInputIDs)
+	inputs, err := inbox.New(runCtx, restored.InputIDs)
 	if err != nil {
 		cancel()
 		return errors.Errorf("open Unreal Agent inbox: %w", err)
@@ -421,13 +421,16 @@ func (runtime *providerRuntime) observeModelResponse(turnID string, stored sessi
 				_ = runtime.emit(wireEvent{Kind: ports.ChatEventMessageDelta, ProviderTurnID: turnID, ProviderItemID: itemID, Delta: message.Text})
 			}
 			_ = runtime.emit(wireEvent{Kind: ports.ChatEventMessageCompleted, ProviderTurnID: turnID, ProviderItemID: itemID, Text: message.Text})
-		case llm.ItemReasoning:
-			reasoning, ok := item.Data.(llm.Reasoning)
+		case llm.ItemProvider:
+			providerItem, ok := item.Data.(llm.ProviderItem)
 			if !ok {
-				runtime.failTurn(turnID, errors.New("unreal agent returned invalid reasoning"))
+				runtime.failTurn(turnID, errors.New("unreal agent returned invalid provider item"))
 				return
 			}
-			text := strings.Join(reasoning.Summary, "\n")
+			if providerItem.Display == nil || providerItem.Display.Kind != llm.ProviderDisplayReasoning {
+				continue
+			}
+			text := providerItem.Display.Text
 			_ = runtime.emit(wireEvent{Kind: ports.ChatEventActivityStarted, ProviderTurnID: turnID, ProviderItemID: itemID, ActivityKind: domain.ActivityKindReasoning, ActivityStatus: domain.ActivityStatusRunning, Summary: "Reasoning"})
 			if text != "" {
 				_ = runtime.emit(wireEvent{Kind: ports.ChatEventReasoningDelta, ProviderTurnID: turnID, ProviderItemID: itemID, Delta: text})

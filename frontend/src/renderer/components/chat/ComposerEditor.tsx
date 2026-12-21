@@ -556,7 +556,7 @@ export const CONSUME_TRIGGER = Symbol("consume-trigger");
 export const KEEP_TRIGGER = Symbol("keep-trigger");
 
 function $removeComposerTrigger(trigger: ComposerTrigger): boolean {
-	const node = $getNodeByKey<LexicalNode>(trigger.nodeKey);
+	const node = $getNodeByKey(trigger.nodeKey);
 	if (!$isTextNode(node)) return false;
 	const text = node.getTextContent();
 	const expected = `${trigger.kind === "skill" ? "/" : "@"}${trigger.query}`;
@@ -570,7 +570,7 @@ function $removeComposerTrigger(trigger: ComposerTrigger): boolean {
 }
 
 function $insertComposerToken(trigger: ComposerTrigger, value: ComposerTokenValue): boolean {
-	const node = $getNodeByKey<LexicalNode>(trigger.nodeKey);
+	const node = $getNodeByKey(trigger.nodeKey);
 	if (!$isTextNode(node)) return false;
 	const text = node.getTextContent();
 	const expected = `${trigger.kind === "skill" ? "/" : "@"}${trigger.query}`;
@@ -1336,7 +1336,8 @@ const EditorBridge = forwardRef<
 					}
 					const letters = Array.from(run.prefix + text);
 					const nodes = run.keys.map((key) => $getNodeByKey(key)).filter($isTextNode);
-					let last: TextNode | null = $getNodeByKey<TextNode>(run.anchor);
+					const anchor = $getNodeByKey(run.anchor);
+					let last: TextNode | null = $isTextNode(anchor) ? anchor : null;
 					if (!last) return;
 					const keys: NodeKey[] = [];
 					let arriving = 0;

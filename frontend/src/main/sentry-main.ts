@@ -429,12 +429,10 @@ export async function initMainSentry(version: string, dataDir: string, cacheRoot
 		],
 		maxBreadcrumbs: 0,
 		maxValueLength: 4097,
-		sendDefaultPii: false,
 		// Sampling is per install, not per event, and happens in beforeSend
 		// together with the persisted per-fingerprint and per-install caps.
 		sampleRate: 1,
 		tracesSampleRate: 0,
-		skipOpenTelemetrySetup: true,
 		beforeBreadcrumb: () => null,
 		beforeSend: (event, hint) => admitMainSentryEvent(scrubMainSentryEvent(event, installId, version, environment, hint?.originalException), sampled, fullRate, budget),
 	});
@@ -510,8 +508,14 @@ export async function initMainSentry(version: string, dataDir: string, cacheRoot
 		},
 		async clearCache() {
 			await clearMainSentryCache(cacheRoot);
-			Sentry.getCurrentScope().clear();
-			Sentry.getIsolationScope().clear();
+			const current = Sentry.getCurrentScope();
+			current.clearBreadcrumbs();
+			current.clearAttachments();
+			current.setUser(null);
+			const isolation = Sentry.getIsolationScope();
+			isolation.clearBreadcrumbs();
+			isolation.clearAttachments();
+			isolation.setUser(null);
 		},
 	};
 }

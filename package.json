@@ -16,6 +16,6 @@
 		"fork:brand-sweep": "bun scripts/fork/brand-sweep.mjs"
 	},
 	"devDependencies": {
-		"openapi-typescript": "7.4.4"
+		"openapi-typescript": "7.13.0"
 	}
 }

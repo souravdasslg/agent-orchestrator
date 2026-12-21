@@ -59,7 +59,10 @@ export function useAgentAccounts(enabled = true, hostId?: HostId) {
 
 export const agentAccountProviderNames: Record<AgentAccountProvider, string> = { claude: "Claude Code", codex: "Codex", agy: "AGY" };
 
-type AccountNameT = (key: "settings.agentAccounts.cliLoginOf" | "settings.agentAccounts.oauthToken" | "settings.agentAccounts.apiKeyDefaultName", options?: { provider: string }) => string;
+type AccountNameT = {
+	(key: "settings.agentAccounts.cliLoginOf" | "settings.agentAccounts.oauthToken" | "settings.agentAccounts.apiKeyDefaultName"): string;
+	(key: "settings.agentAccounts.cliLoginOf" | "settings.agentAccounts.oauthToken" | "settings.agentAccounts.apiKeyDefaultName", options: { provider: string }): string;
+};
 
 /** Whether an account bills per token (an API key, or a metered sign-in such
  * as Anthropic Console): it has no limits and never moves at a usage limit. */

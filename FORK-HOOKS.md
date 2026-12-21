@@ -6,7 +6,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 |---|---|---|
 | `.github/workflows/build-artifacts.yml` | Use Bun 1.5 instead of npm for desktop artifact builds | +7/-8 |
 | `.github/workflows/deploy-docs.yml` | Use Bun 1.5 instead of npm for docs deployment | +4/-6 |
-| `.github/workflows/frontend.yml` | Use Bun 1.5 instead of npm across frontend, docs, cloud, and product-ui CI jobs | +57/-80 |
+| `.github/workflows/frontend.yml` | Use Bun 1.5 instead of npm across frontend, docs, cloud, and product-ui CI jobs | +58/-81 |
 | `.github/workflows/go.yml` | Use Bun 1.5 instead of npm for sqlc and OpenAPI codegen checks | +5/-5 |
 | `.github/workflows/host-packages.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for host packages | +9/-9 |
 | `.github/workflows/linux-arm64-host.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for Linux arm64 host packages | +11/-11 |
@@ -15,10 +15,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +8/-7 |
 | `CLAUDE.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
 | `README.md` | Builder HQ top header and Apache-2.0 upstream credit | +7/-8 |
-| `backend/go.mod` | Add gotreesitter dependency for code map | +1/-0 |
-| `backend/go.sum` | Checksum for gotreesitter dependency | +2/-0 |
+| `backend/go.mod` | Add gotreesitter dependency for code map | +33/-34 |
+| `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
-| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook | +12/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +12/-0 |
+| `backend/internal/adapters/chatdriver/unrealagent/provider.go` | Adapt `ResumeState.InputIDs` and `llm.ItemProvider` reasoning for `unreal-agent` v0.3.1 | +10/-7 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
 | `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +8/-3 |
 | `backend/internal/cli/serve.go` | Use `fork.Name` in `ao serve` descriptions and banner | +7/-6 |
@@ -53,7 +54,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
 | `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +10/-10 |
-| `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +21/-18 |
+| `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +24/-26 |
 | `frontend/makers/maker-dmg.test.ts` | Expect Builder HQ DMG volume title | +1/-1 |
 | `frontend/native/dictation-helper/Info.plist` | Set dictation helper display name and privacy prompts to Builder HQ | +4/-4 |
 | `frontend/native/dictation-helper/main.swift` | Use Builder HQ in dictation permission prompts | +2/-2 |
@@ -65,7 +66,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +5/-5 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
-| `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +28/-24 |
+| `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +107/-104 |
 | `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +7/-17 |
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +26/-21 |
 | `frontend/scripts/build-acp-runtime.mjs` | Compile patched claude-agent-acp to standalone AOT binary via `bun compile --trim` | +89/-113 |
@@ -79,11 +80,14 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary alongside legacy Node runtime | +27/-18 |
 | `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +8065/-838 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
-| `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +5/-5 |
+| `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +80/-19 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
+| `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
+| `frontend/src/main/sentry-main.test.ts` | Update Sentry main tests for `@sentry/electron` 8 and `@sentry/core/server` | +3/-4 |
+| `frontend/src/main/sentry-main.ts` | Adapt Sentry init options and scope clearing for `@sentry/electron` 8 | +8/-4 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
@@ -102,9 +106,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +42/-11 |
+| `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, and hide composer on archived sessions when shell is enabled | +21/-2 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
-| `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +16/-10 |
+| `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +17/-11 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog and delegate SettingsPane to ForkSettingsPane when shell is enabled | +13/-0 |
 | `frontend/src/renderer/components/ShareArtifactPopover.tsx` | Disable Cloud artifact publishing baseUrl when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
@@ -113,14 +118,20 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
+| `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +10/-1 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +9/-4 |
+| `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
 | `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar in `@` suggest menu | +5/-2 |
 | `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
 | `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
+| `frontend/src/renderer/components/cloud-workspace/CloudDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
+| `frontend/src/renderer/components/diffs/AoDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
+| `frontend/src/renderer/components/diffs/WorkspaceReviewPane.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
+| `frontend/src/renderer/components/diffs/trailingContext.test.ts` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +3/-3 |
 | `frontend/src/renderer/components/onboarding/FirstRunOnboarding.tsx` | Skip Cloud sign-in onboarding step when fork shell hides cloud | +2/-1 |
-| `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +1/-1 |
+| `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +2/-2 |
 | `frontend/src/renderer/components/settings/BotsExperienceRow.tsx` | Hide Bots Experience toggle when fork shell hides bots | +6/-0 |
 | `frontend/src/renderer/components/settings/ConnectMobileContent.tsx` | Export KeepAwakeRow and hide CloudSuggestionLidRow under fork shell | +3/-2 |
 | `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on, hide Color Theme picker under Bridge, mount Window material picker and Stay awake + Remote access in General | +22/-11 |
@@ -128,6 +139,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/settings/SettingsRow.tsx` | Add `data-slot="settings-row"` for Bridge settings row dividers | +1/-0 |
 | `frontend/src/renderer/components/settings/SettingsSection.tsx` | Add `data-slot="settings-group"` on grouped settings containers | +1/-0 |
 | `frontend/src/renderer/components/settings/settingsCatalog.tsx` | Filter hidden Cloud, Remote hosts, and Mobile settings sections when fork shell is enabled | +2/-1 |
+| `frontend/src/renderer/components/teams/PeopleField.tsx` | Tighten `teamSummary` translator signature for `i18next` 27 | +1/-1 |
 | `frontend/src/renderer/components/ui/badge.tsx` | Add `data-variant` attribute on Badge for Bridge status chip tones | +1/-0 |
 | `frontend/src/renderer/components/ui/button.tsx` | Add `data-slot="button"`, `data-variant`, and `data-size` for Bridge button styling | +3/-0 |
 | `frontend/src/renderer/components/ui/checkbox.tsx` | Add `data-slot="checkbox"` for Bridge checkbox styling | +1/-0 |
@@ -137,9 +149,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
 | `frontend/src/renderer/components/ui/tabs.tsx` | Add `data-slot` and `data-variant` attributes to TabsList and TabsTrigger | +4/-0 |
 | `frontend/src/renderer/global.d.ts` | Declare `VITE_AO_CREW` env flag type | +2/-0 |
+| `frontend/src/renderer/hooks/useAgentAccounts.ts` | Overload `AccountNameT` for `i18next` 27 `TFunction` compatibility | +4/-1 |
 | `frontend/src/renderer/hooks/useAppMenuCommand.ts` | Include fork desktop menu command IDs in atomic menu availability reports when shell is enabled | +7/-4 |
 | `frontend/src/renderer/hooks/useBotsExperience.ts` | Force bots experience off when fork shell hides bots | +3/-2 |
 | `frontend/src/renderer/hooks/useCloudGate.ts` | Force `cloudEnabled` false when fork shell hides cloud | +2/-1 |
+| `frontend/src/renderer/hooks/useSessionWorkspaceFiles.ts` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/hooks/useWorkspaceQuery.ts` | Filter bot sessions out of tray selection when fork shell hides bots | +5/-1 |
 | `frontend/src/renderer/i18n/all-messages.ts` | Merge fork locale overlays into eager test catalogs | +10/-9 |
 | `frontend/src/renderer/i18n/i18next.d.ts` | Type i18next translation keys from merged `enMessages` | +2/-2 |
@@ -153,8 +167,9 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
 | `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets and delegate `buildCommands` to fork Command bar when shell is enabled | +6/-1 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
-| `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +84/-0 |
+| `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +85/-1 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
+| `frontend/src/renderer/lib/session-presentation.ts` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/lib/split-panes.ts` | Enable terminal split panes by default when fork shell is enabled | +2/-0 |
 | `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
@@ -169,7 +184,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.projects.$projectId_.settings.tsx` | Render project settings page route when fork shell is enabled | +3/-1 |
 | `frontend/src/renderer/routes/_shell.pull-requests.tsx` | Delegate Pull requests route to Bridge `ShellPullRequestsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.sessions.index.tsx` | Redirect standalone sessions archive to `/archive` when fork shell is enabled | +4/-1 |
-| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, mount `ShellStrip`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +19/-6 |
+| `frontend/src/renderer/routes/_shell.tsx` | Swap `ShellSidebar`, mount `ShellStrip`, wire attention shortcuts to Needs you, and register Studio, Plans, Map hooks | +20/-7 |
 | `frontend/src/renderer/routes/_shell.usage.tsx` | Delegate Usage route to Bridge `ShellUsagePage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `crew` project settings section, `crew`/`plan`/`checks` inspector view union members, `windowMaterial` state, and route `openArchive` + `openProjectSettings` to full-page routes when shell is enabled | +34/-5 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
@@ -177,16 +192,17 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
 | `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
-| `go.work.sum` | Workspace checksum entries for gotreesitter | +361/-12 |
+| `go.work.sum` | Workspace checksum entries for gotreesitter | +405/-13 |
 | `package-lock.json` | Replaced npm lockfile with `bun.lock` | +0/-382 |
-| `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +8/-6 |
+| `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +9/-7 |
 | `packages/cloud-client/package-lock.json` | Replaced npm lockfile with `packages/cloud-client/bun.lock` | +0/-1688 |
-| `packages/cloud-client/package.json` | Migrate cloud-client scripts to `bun check` and `bun test` | +3/-3 |
+| `packages/cloud-client/package.json` | Migrate cloud-client scripts to `bun check`/`bun test` and upgrade `openapi-typescript`/TS | +7/-8 |
+| `packages/cloud-client/src/schema.ts` | Generated OpenAPI TypeScript schema from `openapi-typescript` 7.13 | +174/-116 |
 | `packages/mobile/.npmrc` | Replaced `.npmrc` peer-deps config with `packages/mobile/bunfig.toml` | +0/-4 |
 | `packages/mobile/package-lock.json` | Replaced npm lockfile with `packages/mobile/bun.lock` | +0/-11277 |
-| `packages/mobile/package.json` | Migrate mobile scripts to Bun and trust `@sentry/cli` | +7/-4 |
+| `packages/mobile/package.json` | Migrate mobile scripts to Bun and trust `@sentry/cli` | +15/-13 |
 | `packages/product-ui/package-lock.json` | Replaced npm lockfile with `packages/product-ui/bun.lock` | +0/-2331 |
-| `packages/product-ui/package.json` | Migrate product-ui scripts to `bun check` and `bun test --isolate=modules` | +3/-3 |
+| `packages/product-ui/package.json` | Migrate product-ui scripts to `bun check` and `bun test --isolate=modules` | +18/-19 |
 | `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew`, `plan`, and `checks` inspector panel types, fork `customTopbar` slot, and opt-in `showActivity` timeline rendering | +20/-1 |
 | `packages/product-ui/src/SessionsBoardView.tsx` | Add `data-slot="board-card"` for Bridge card styling | +1/-0 |
 | `scripts/bootstrap-self-hosted.sh` | Install Bun instead of Node/npm for self-hosted source builds | +10/-15 |

@@ -104,7 +104,7 @@ export function formatTimeCompact(
 	}
 	return formatPortableTimeCompact(isoDate, {
 		now,
-		translate: (key, values) => appI18n.t(key as MessageKey, values),
+		translate: (key, values) => (values ? appI18n.t(key as MessageKey, values) : appI18n.t(key as MessageKey)),
 	});
 }
 

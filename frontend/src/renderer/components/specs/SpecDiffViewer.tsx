@@ -10,7 +10,7 @@ export function SpecDiffViewer({ patch, path }: { patch: string; path: string })
 	const parsedFileDiff = useMemo(() => {
 		if (!patch.trim()) return null;
 		try {
-			const files = parsePatchFiles(patch, path, true);
+			const files = parsePatchFiles(patch, { cacheKeyPrefix: path, throwOnError: true });
 			const first = files[0]?.files[0] ?? null;
 			return first && first.hunks.length > 0 ? first : null;
 		} catch {

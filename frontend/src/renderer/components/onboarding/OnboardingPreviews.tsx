@@ -785,7 +785,7 @@ export function PreviewBoard({
 	const [now] = useState(() => Date.now());
 	const gridRef = useRef<HTMLDivElement>(null);
 	useCardFlip(gridRef, cards.map((card) => `${card.id}:${card.column}:${card.status}`).join("|"), reduceMotion);
-	const translate: ProductUITranslator = (key, values) => t(key as MessageKey, values);
+	const translate: ProductUITranslator = (key, values) => (values ? t(key as MessageKey, values) : t(key as MessageKey));
 	const prLabels = {
 		short: t("pr.short"),
 		states: { closed: t("pr.state.closed"), draft: t("pr.state.draft"), merged: t("pr.state.merged"), open: t("pr.state.open") },

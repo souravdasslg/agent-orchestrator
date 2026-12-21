@@ -26,7 +26,7 @@
     "@expo/vector-icons": "^15.0.3",
     "@fressh/react-native-xtermjs-webview": "^0.0.8",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "@sentry/browser": "^10.37.0",
+    "@sentry/browser": "10.37.0",
     "@sentry/react-native": "~7.11.0",
     "expo": "~57.0.34",
     "expo-application": "~57.0.3",
@@ -58,8 +58,8 @@
     "expo-updates": "~57.0.29",
     "expo-video": "~57.0.5",
     "expo-web-browser": "~57.0.3",
-    "lucide-react-native": "^1.47.0",
-    "posthog-react-native": "^4.62.0",
+    "lucide-react-native": "^1.94.0",
+    "posthog-react-native": "^4.90.1",
     "react": "19.2.3",
     "react-native": "0.86.3",
     "react-native-gesture-handler": "~2.32.0",
@@ -93,17 +93,16 @@
   },
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.12",
     "@types/react": "~19.2.4",
-    "@types/react-test-renderer": "^19.3.0",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@types/react-test-renderer": "^19.3.1",
     "mermaid": "^11.17.2",
     "patch-package": "^8.0.1",
     "pngjs": "3.4.0",
-    "react-test-renderer": "^19.2.3",
+    "react-test-renderer": "^19.3.1",
     "sf-symbols-typescript": "^2.2.0",
-    "typescript": "~6.0.3",
-    "vitest": "^4.1.10"
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12"
   },
   "trustedDependencies": [
     "@sentry/cli"

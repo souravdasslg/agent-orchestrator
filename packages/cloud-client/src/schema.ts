@@ -821,9 +821,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** @description Merge supplied settings only. Omitted fields are preserved, nested role objects merge, and reviewers normally replace the array. A null request body is rejected.
+        /**
+         * @description Merge supplied settings only. Omitted fields are preserved, nested role objects merge, and reviewers normally replace the array. A null request body is rejected.
          *     X-AO-Client-Agents declares the agents a client supports. Omitting it declares only claude-code, codex, cursor and opencode. For a client that does not declare agy support, an empty reviewers array preserves an existing agy reviewer instead of removing it.
-         *     For the same client, if a stored worker or orchestrator uses agy and the patch sends that role as claude-code with its stored model unchanged, the server preserves the agy agent while applying the remaining agentConfig fields and other settings. Changing the model together with that fallback agent is rejected with HTTP 422 validation_error. Choices of agents other than claude-code, null worker or orchestrator roles, and a nonempty reviewers array apply as supplied. Projects without agy roles and clients that declare agy support follow the normal merge rules. */
+         *     For the same client, if a stored worker or orchestrator uses agy and the patch sends that role as claude-code with its stored model unchanged, the server preserves the agy agent while applying the remaining agentConfig fields and other settings. Changing the model together with that fallback agent is rejected with HTTP 422 validation_error. Choices of agents other than claude-code, null worker or orchestrator roles, and a nonempty reviewers array apply as supplied. Projects without agy roles and clients that declare agy support follow the normal merge rules.
+         */
         patch: operations["updateProjectSettings"];
         trace?: never;
     };
@@ -1831,9 +1833,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes one of this session's committed artifact files as a share link, as finalizeArtifactShare publishes a local file: the same link limit (409 artifact_share_limit_reached), one link per file, and shareId to point an existing link at the file's current version. The link serves a copy of the file, so it outlives the session's file; unpublishing deletes only the copy. 404 when the caller is not a member of the organization or the session holds no file at path; 409 artifact_share_source_changed when the session's file is no longer the sha256 the caller was shown (inspect it again); 415 artifact_share_type_unsupported for a video the control plane does not serve, 413 artifact_share_video_too_large for one over its size limit, as for a local file (createArtifactShareUpload).
+        /**
+         * @description Publishes one of this session's committed artifact files as a share link, as finalizeArtifactShare publishes a local file: the same link limit (409 artifact_share_limit_reached), one link per file, and shareId to point an existing link at the file's current version. The link serves a copy of the file, so it outlives the session's file; unpublishing deletes only the copy. 404 when the caller is not a member of the organization or the session holds no file at path; 409 artifact_share_source_changed when the session's file is no longer the sha256 the caller was shown (inspect it again); 415 artifact_share_type_unsupported for a video the control plane does not serve, 413 artifact_share_video_too_large for one over its size limit, as for a local file (createArtifactShareUpload).
          *     An HTML page's files go with it when files lists them: the images and other files the page refers to by relative path, which the caller finds in the page and the session's artifact list. Each listed file's current committed version is copied beside the page, and the link then serves exactly those files at their paths. A listed file the session no longer holds, a video the control plane does not serve and one over its size limit are left out and named in pageFiles; the page is still published. Without files, an active link keeps the files it has. A control plane that predates files answers 400 invalid_request to a request that lists them.
-         *     Only a person publishes: the route accepts only a signed-in account session, the bearer token of every user route. Worker, sandbox and host credentials get 401, so a cloud session's agent cannot publish its own files. Only the person who created the session shares its files, under their own link limit: another member of the organization, who may read them, gets 403 artifact_share_not_owner, as does anyone for a session with no creator on record; a guest of a shared project gets 404. */
+         *     Only a person publishes: the route accepts only a signed-in account session, the bearer token of every user route. Worker, sandbox and host credentials get 401, so a cloud session's agent cannot publish its own files. Only the person who created the session shares its files, under their own link limit: another member of the organization, who may read them, gets 403 artifact_share_not_owner, as does anyone for a session with no creator on record; a guest of a shared project gets 404.
+         */
         post: operations["shareSessionArtifact"];
         delete?: never;
         options?: never;
@@ -2011,11 +2015,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description The next message the person could send after a settled turn. The
+        /**
+         * @description The next message the person could send after a settled turn. The
          *     session's agent reads the supplied recent transcript once, with no
          *     tools. An empty prompt means no clear next step; a worker that cannot
          *     suggest fails the request.
-         *      */
+         */
         post: operations["suggestChatPrompt"];
         delete?: never;
         options?: never;
@@ -2778,7 +2783,6 @@ export interface paths {
          *     else holds it or is waiting for it, input is dropped and the server
          *     sends `{"type":"input_refused","inputId":...,"message":...}` instead of
          *     `input_ack`; the connection stays open.
-         *
          */
         get: operations["connectTerminal"];
         put?: never;
@@ -3215,7 +3219,6 @@ export interface paths {
          *     successful response assigns the worker epoch and returns the first
          *     short-lived worker token. The token carries the ticket's scopes and
          *     must never be logged or persisted.
-         *
          */
         post: operations["bootstrapWorker"];
         delete?: never;
@@ -3233,11 +3236,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records worker liveness, promotes a bootstrapping sandbox to running,
+        /**
+         * @description Records worker liveness, promotes a bootstrapping sandbox to running,
          *     and returns a newly issued token for the same worker identity, epoch,
          *     and scopes. The prior token is not revoked by renewal and remains valid
          *     until it expires unless the worker epoch is replaced.
-         *      */
+         */
         post: operations["heartbeatWorker"];
         delete?: never;
         options?: never;
@@ -3254,7 +3258,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes one allowlisted event. `agent.activity` carries an explicit
+        /**
+         * @description Publishes one allowlisted event. `agent.activity` carries an explicit
          *     coding-agent lifecycle hook signal. `worker.ready` must identify the
          *     authenticated worker and epoch. `chat.assistant_delta` is fenced by both
          *     the token epoch and the claimed turn attempt. `workspace.setup` reports
@@ -3264,7 +3269,7 @@ export interface paths {
          *     failure skipped); its output is redacted again and bounded before it
          *     is appended. A control plane that predates an event type refuses it
          *     with 400 `INVALID_EVENT_TYPE`.
-         *      */
+         */
         post: operations["publishWorkerEvent"];
         delete?: never;
         options?: never;
@@ -3281,11 +3286,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Atomically claims the oldest queued turn for the authenticated worker's
+        /**
+         * @description Atomically claims the oldest queued turn for the authenticated worker's
          *     session. Reclaiming work from an older worker epoch increments
          *     `attempt`. No server lease identifier or expiry is returned. An empty
          *     queue is represented by HTTP 200 with `turn: null`.
-         *      */
+         */
         post: operations["claimWorkerTurn"];
         delete?: never;
         options?: never;
@@ -3302,9 +3308,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description Returns cancellation intent only if the token epoch and supplied
+        /**
+         * @description Returns cancellation intent only if the token epoch and supplied
          *     positive attempt still own the active turn.
-         *      */
+         */
         get: operations["getWorkerTurnCancellation"];
         put?: never;
         post?: never;
@@ -3325,10 +3332,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Completes the exact claimed attempt. `cancelled: true` records an
+        /**
+         * @description Completes the exact claimed attempt. `cancelled: true` records an
          *     interrupted completion. Repeating the same callback after that attempt
          *     has finished succeeds with `alreadyFinished: true`.
-         *      */
+         */
         post: operations["completeWorkerTurn"];
         delete?: never;
         options?: never;
@@ -3347,9 +3355,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Fails the exact claimed attempt with a non-empty error message. A
+        /**
+         * @description Fails the exact claimed attempt with a non-empty error message. A
          *     repeated callback for the same finished attempt is idempotent.
-         *      */
+         */
         post: operations["failWorkerTurn"];
         delete?: never;
         options?: never;
@@ -3364,10 +3373,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Returns the valid default coding-agent credential selected by the
+        /**
+         * @description Returns the valid default coding-agent credential selected by the
          *     session harness, or the durable reviewer harness when reviewRunId is supplied.
          *     The secret must never be logged or persisted.
-         *      */
+         */
         get: operations["getWorkerCredential"];
         put?: never;
         post?: never;
@@ -3386,10 +3396,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Brokers a fresh repository-scoped GitHub installation token. Repository
+        /**
+         * @description Brokers a fresh repository-scoped GitHub installation token. Repository
          *     identity is derived from the worker session and cannot be supplied by
          *     the sandbox. The token must never be logged or persisted.
-         *      */
+         */
         post: operations["createWorkerCheckoutGrant"];
         delete?: never;
         options?: never;
@@ -3406,11 +3417,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Compares the worker's artifact directory listing against the
+        /**
+         * @description Compares the worker's artifact directory listing against the
          *     session's committed files and returns the paths whose size or SHA-256
          *     differ, including new paths. Requires `worker:connect`. Absent when
          *     the deployment does not keep artifacts.
-         *      */
+         */
         post: operations["compareWorkerArtifactManifest"];
         delete?: never;
         options?: never;
@@ -3426,12 +3438,13 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Streams one artifact file to storage under the worker's own session.
+        /**
+         * @description Streams one artifact file to storage under the worker's own session.
          *     Content-Length is required and the body's SHA-256 must match the
          *     X-AO-Artifact-SHA256 header; storage rejects a mismatch without
          *     keeping it. Returns the stored version for the commit. Requires
          *     `worker:connect`.
-         *      */
+         */
         put: operations["putWorkerArtifactBlob"];
         post?: never;
         delete?: never;
@@ -3449,12 +3462,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records uploaded versions and deletions for the worker's own session
+        /**
+         * @description Records uploaded versions and deletions for the worker's own session
          *     in one transaction and appends an artifact.changed event. Each
          *     version must exist with the given size and SHA-256
          *     (artifact_version_missing or artifact_version_mismatch otherwise).
          *     Requires `worker:connect`.
-         *      */
+         */
         post: operations["commitWorkerArtifacts"];
         delete?: never;
         options?: never;
@@ -3471,7 +3485,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Registers the committed files at paths in the worker's own session as
+        /**
+         * @description Registers the committed files at paths in the worker's own session as
          *     its deliverables, including the files inside a bundle directory, which
          *     is what ao artifact add calls, and returns every file the session has
          *     registered. A path with no committed file registers nothing and is
@@ -3479,7 +3494,7 @@ export interface paths {
          *     has committed it. Registering a file again changes nothing; a newly
          *     registered file appends an artifact.changed event and moves its
          *     updatedAt. Requires `worker:connect`.
-         *      */
+         */
         post: operations["registerWorkerArtifacts"];
         delete?: never;
         options?: never;
@@ -3567,12 +3582,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Claims the next durable workspace or terminal command for the token's
+        /**
+         * @description Claims the next durable workspace or terminal command for the token's
          *     session and epoch. The internal claim lasts 10 seconds and may be
          *     reclaimed up to three times. The positive claim attempt is returned and
          *     must be echoed by completion or failure callbacks. No work is represented
          *     by HTTP 200 with `request: null`.
-         *      */
+         */
         post: operations["claimWorkerTransport"];
         delete?: never;
         options?: never;
@@ -3591,9 +3607,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Completes a claimed durable command. The worker token epoch, request
+        /**
+         * @description Completes a claimed durable command. The worker token epoch, request
          *     status, request expiry, and positive claim attempt are checked.
-         *      */
+         */
         post: operations["completeWorkerTransport"];
         delete?: never;
         options?: never;
@@ -3612,10 +3629,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records a bounded machine-readable error for a claimed command. The
+        /**
+         * @description Records a bounded machine-readable error for a claimed command. The
          *     token epoch, request status, expiry, and positive claim attempt are
          *     checked.
-         *      */
+         */
         post: operations["failWorkerTransport"];
         delete?: never;
         options?: never;
@@ -3632,7 +3650,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description The session's current worker reports it cannot start the session's
+        /**
+         * @description The session's current worker reports it cannot start the session's
          *     Chat controller (code CHAT_ADAPTER_UNAVAILABLE: Claude's Chat needs the
          *     Claude ACP adapter, which the workspace lacks and the worker could not
          *     install in time; CHAT_START_UNSUPPORTED: the worker cannot start
@@ -3648,7 +3667,7 @@ export interface paths {
          *     Requires the worker:connect scope. A worker that reports the
          *     agent.chat-start capability uses it; for one that does not, the
          *     control plane makes the same move itself at bootstrap and reconnect.
-         *      */
+         */
         post: operations["fallBackWorkerChatStart"];
         delete?: never;
         options?: never;
@@ -3684,9 +3703,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Appends one base64-encoded output frame to a live workspace terminal.
+        /**
+         * @description Appends one base64-encoded output frame to a live workspace terminal.
          *     The terminal and worker token must have the same current epoch.
-         *      */
+         */
         post: operations["publishWorkerTerminalOutput"];
         delete?: never;
         options?: never;
@@ -3737,7 +3757,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The organization's plan, its limits and its usage against them, for
+        /**
+         * @description The organization's plan, its limits and its usage against them, for
          *     any member. billingMode is self_serve only when the deployment has
          *     Stripe and the organization is offered a billed provider; otherwise
          *     plans do not apply and nothing is enforced. A self-serve organization
@@ -3757,7 +3778,7 @@ export interface paths {
          *     can buy, cheapest first, for self-serve organizations only; a plan
          *     also sold yearly carries that price as yearly, and billingInterval
          *     says which one the organization pays.
-         *      */
+         */
         get: operations["getOrgBilling"];
         put?: never;
         post?: never;
@@ -3774,14 +3795,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description The organization's session hours on each of the last `days` local
+        /**
+         * @description The organization's session hours on each of the last `days` local
          *     days in `timeZone`, today included, oldest first, with zero for a day
          *     nothing ran, for any member. Session hours count every minute a
          *     billed session ran, as plan usage does, so two sessions running for
          *     an hour are two session hours; unlike the billing summary's usage,
          *     time run before a subscription or a manual reset is counted too.
          *     404 BILLING_DISABLED where the deployment has no billing.
-         *      */
+         */
         get: operations["getOrgDailyBillingUsage"];
         put?: never;
         post?: never;
@@ -4055,19 +4077,21 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Lists a machine in the account, or updates its listing. A new `token`,
+        /**
+         * @description Lists a machine in the account, or updates its listing. A new `token`,
          *     or listing a removed machine again, retires its standing fixed tunnel:
          *     a run token fetched with the old credential stops working, and the
          *     machine gets a new tunnel at the same address. A registration that
          *     makes a tunnel can take more than a minute.
-         *      */
+         */
         put: operations["putRemoteHost"];
         post?: never;
-        /** @description Removes the machine from the account and deletes its fixed tunnel;
+        /**
+         * @description Removes the machine from the account and deletes its fixed tunnel;
          *     when Cloudflare fails, a later cleanup deletes it. The fixed address
          *     counts against the account's limit until that cleanup, usually within
          *     15 minutes.
-         *      */
+         */
         delete: operations["deleteRemoteHost"];
         options?: never;
         head?: never;
@@ -4085,18 +4109,20 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Registers this app install's Expo push token, so the account's new
+        /**
+         * @description Registers this app install's Expo push token, so the account's new
          *     cloud notifications reach the phone as pushes, or replaces the
          *     install's earlier registration. Registrations follow the account, not
          *     an organization; an account keeps its 20 most recent. A token already
          *     registered under another account or install moves to this one. A
          *     deployment that does not send pushes still accepts registrations.
-         *      */
+         */
         put: operations["putPushDevice"];
         post?: never;
-        /** @description Stops pushes to this app install, as on sign-out. Removing an install
+        /**
+         * @description Stops pushes to this app install, as on sign-out. Removing an install
          *     that is not registered also succeeds.
-         *      */
+         */
         delete: operations["deletePushDevice"];
         options?: never;
         head?: never;
@@ -4115,9 +4141,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description The machine publishes the address it serves now to every account that
+        /**
+         * @description The machine publishes the address it serves now to every account that
          *     lists it under this credential.
-         *      */
+         */
         post: operations["publishRemoteHostAddress"];
         delete?: never;
         options?: never;
@@ -4137,10 +4164,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The machine asks whether a bot may still get its sessions' events,
+        /**
+         * @description The machine asks whether a bot may still get its sessions' events,
          *     before it sends one to the bot's webhook. A deployment that predates
          *     this route answers 404 without an error envelope.
-         *      */
+         */
         get: operations["getRemoteHostBot"];
         put?: never;
         post?: never;
@@ -4162,12 +4190,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description The machine fetches the run token of the fixed tunnel an account gives
+        /**
+         * @description The machine fetches the run token of the fixed tunnel an account gives
          *     it: the account that lists the machine under the credential it
          *     presents. If several do, one with a standing tunnel is preferred. The
          *     deployment makes the tunnel when there is none. A deployment that
          *     predates this route answers 404 without an error envelope.
-         *      */
+         */
         post: operations["ensureRemoteHostTunnel"];
         delete?: never;
         options?: never;
@@ -4466,12 +4495,13 @@ export interface components {
             trialDays?: number;
             yearly?: components["schemas"]["PlanOfferPrice"];
         };
-        /** @description Another price the same plan is sold at, with the same limits: the
+        /**
+         * @description Another price the same plan is sold at, with the same limits: the
          *     plan's yearly price. Present only when the deployment sells the plan
          *     yearly. A Checkout with interval year subscribes at it; without this
          *     price, a control plane refuses interval year. The price fields are
          *     zero or empty when Stripe could not be read.
-         *      */
+         */
         PlanOfferPrice: {
             /** @description The Stripe price. */
             id: string;
@@ -7082,11 +7112,12 @@ export interface components {
         WorkerClaimTransportResponse: {
             request: components["schemas"]["WorkerTransportRequest"] | null;
         };
-        /** @description The server accepts any non-null JSON object. Built-in workers return a
+        /**
+         * @description The server accepts any non-null JSON object. Built-in workers return a
          *     WorkerWorkspaceEntryPage, WorkspaceFile, WorkspaceDiffFileDetail, WorkspaceDiff,
          *     WorkerTerminalOpenResult, WorkerTerminalInputResult, or
          *     WorkerTerminalCloseResult appropriate to the claimed command.
-         *      */
+         */
         WorkerTransportResult: {
             [key: string]: unknown;
         };
@@ -8248,12 +8279,13 @@ export interface components {
             reviewId: string;
             harness: string;
         };
-        /** @description One event of a review conversation. Payloads carry reviewRunId and
+        /**
+         * @description One event of a review conversation. Payloads carry reviewRunId and
          *     reviewTurnId (never turnId), plus what the session's own chat event of
          *     the same name carries: text and authorUserId for a message, text and
          *     itemId for assistant text, activity for an activity, error for an
          *     aborted turn.
-         *      */
+         */
         ReviewChatEvent: {
             sessionId: string;
             /** Format: int64 */
@@ -8817,7 +8849,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
-        /** @description Set on a user message that "Also send to agent" sent: the thread as
+        /**
+         * @description Set on a user message that "Also send to agent" sent: the thread as
          *     it was sent. text is exactly what the agent got, composed once by the
          *     control plane; a client never parses it, and shows this instead, as a
          *     "From a comment thread" card: the request first, then the quote, then
@@ -8842,7 +8875,8 @@ export interface components {
          *     comment and the newest ones are kept and the middle becomes
          *     "[{n} earlier comments omitted]" (omittedComments). Comment text is
          *     verbatim, except that a closing tag of the frame's own elements
-         *     inside it is written with "&lt;/". */
+         *     inside it is written with "&lt;/".
+         */
         FromAside: {
             /** Format: uuid */
             asideId: string;
@@ -9463,9 +9497,10 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description The `Worker` credential is absent, invalid, expired, or belongs to a
+        /**
+         * @description The `Worker` credential is absent, invalid, expired, or belongs to a
          *     worker epoch that has been replaced.
-         *      */
+         */
         WorkerUnauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -9522,10 +9557,11 @@ export interface components {
         AsideId: string;
         WorkerRequestId: string;
         TerminalId: string;
-        /** @description Positive claim attempt returned with the turn. Together with the epoch
+        /**
+         * @description Positive claim attempt returned with the turn. Together with the epoch
          *     in the worker token, this fences cancellation checks, output, and the
          *     terminal turn callback.
-         *      */
+         */
         WorkerTurnAttempt: number;
         InstallationId: string;
         Cursor: string;
@@ -9535,9 +9571,10 @@ export interface components {
         After: number;
         /** @description Only events of these client event types, comma separated (for example types=workspace.setup,workspace.script.step); the parameter may also repeat. At most 32 types. A type the control plane does not serve to clients matches nothing. Omitted or empty, every client event type is served. nextAfter and hasMore follow the filtered events. */
         EventTypes: string[];
-        /** @description Reusing a key with the same command returns the original result.
+        /**
+         * @description Reusing a key with the same command returns the original result.
          *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-         *      */
+         */
         IdempotencyKey: string;
     };
     requestBodies: never;
@@ -11131,9 +11168,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -11831,9 +11869,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -11865,9 +11904,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -11897,9 +11937,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -11929,9 +11970,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -12125,9 +12167,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -12357,9 +12400,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -13498,9 +13542,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -13559,9 +13604,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -13725,9 +13771,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -14259,9 +14306,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -14644,9 +14692,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -14772,9 +14821,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -14865,7 +14915,8 @@ export interface operations {
                 limit?: components["parameters"]["EventLimit"];
                 /** @description Only events of these client event types, comma separated (for example types=workspace.setup,workspace.script.step); the parameter may also repeat. At most 32 types. A type the control plane does not serve to clients matches nothing. Omitted or empty, every client event type is served. nextAfter and hasMore follow the filtered events. */
                 types?: components["parameters"]["EventTypes"];
-                /** @description Read back from this sequence instead of forward from after: the
+                /**
+                 * @description Read back from this sequence instead of forward from after: the
                  *     newest events with after < sequence < before (at most limit), oldest
                  *     first. Must be greater than after, or it is refused with 400.
                  *     9007199254740991 reads the newest page. The page then extends back,
@@ -14877,7 +14928,7 @@ export interface operations {
                  *     carries hasOlder and nextBefore; a control plane that predates this
                  *     parameter ignores it and answers with a page after `after` without
                  *     them.
-                 *      */
+                 */
                 before?: number;
                 /** @description With before only: read only events created at or after this time (still at most limit, and still extended back to where their turns start). Without before it is refused with 400. */
                 since?: string;
@@ -14891,9 +14942,10 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Client-visible events after the supplied sequence or, with before,
+            /**
+             * @description Client-visible events after the supplied sequence or, with before,
              *     the newest events below it.
-             *      */
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -14912,11 +14964,12 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Only events of these client event types, comma separated (for example types=workspace.setup,workspace.script.step); the parameter may also repeat. At most 32 types. A type the control plane does not serve to clients matches nothing. Omitted or empty, every client event type is served. nextAfter and hasMore follow the filtered events. */
                 types?: components["parameters"]["EventTypes"];
-                /** @description 1 opts this stream in to the session's live state. The caller is
+                /**
+                 * @description 1 opts this stream in to the session's live state. The caller is
                  *     listed as a viewer while the stream stays open, and the stream also
                  *     carries session.live frames (see SessionLiveState) whenever that
                  *     state changes. Omitted, the stream carries only ClientEvents.
-                 *      */
+                 */
                 live?: "1";
             };
             header?: never;
@@ -14928,12 +14981,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Replay followed by live client-visible events. Each SSE data field
+            /**
+             * @description Replay followed by live client-visible events. Each SSE data field
              *     contains a ClientEvent; the SSE id is its sequence. With live=1 the
              *     stream also carries `event: session.live` frames whose data is a
              *     SessionLiveState. Those frames have no SSE id and never move the
              *     replay cursor; each one replaces the previous state.
-             *      */
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -16008,10 +16062,11 @@ export interface operations {
     getWorkerTurnCancellation: {
         parameters: {
             query: {
-                /** @description Positive claim attempt returned with the turn. Together with the epoch
+                /**
+                 * @description Positive claim attempt returned with the turn. Together with the epoch
                  *     in the worker token, this fences cancellation checks, output, and the
                  *     terminal turn callback.
-                 *      */
+                 */
                 attempt: components["parameters"]["WorkerTurnAttempt"];
             };
             header?: never;
@@ -16317,9 +16372,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -16379,9 +16435,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path: {
@@ -16417,9 +16474,10 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Reusing a key with the same command returns the original result.
+                /**
+                 * @description Reusing a key with the same command returns the original result.
                  *     Reusing it with a different command returns an IDEMPOTENCY_CONFLICT.
-                 *      */
+                 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;

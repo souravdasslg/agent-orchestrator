@@ -343,7 +343,7 @@ function DesktopSessionCard({
 	const showTerminate = interactive && session.isTerminated !== true && !session.cloud?.shared && onTerminate;
 	const keepTerminateVisible = session.status === "merged";
 	const resourcePresentation = toResourcePresentation(memory, session.activity?.state === "active", memoryTone, t);
-	const translate: ProductUITranslator = (key, values) => t(key as MessageKey, values);
+	const translate: ProductUITranslator = (key, values) => (values ? t(key as MessageKey, values) : t(key as MessageKey));
 
 	const terminationOverlay = showTerminate ? (
 		<SessionArchiveDialog

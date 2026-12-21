@@ -35,7 +35,7 @@ export function BotSessionList({ botId, homeSessionId, framed = true }: {
 			{sessions.map((session) => {
 				const view = toWorkspaceSession(session, { id: STANDALONE_WORKSPACE_ID, name: "" });
 				const dot = getSessionStatusDotView(view, t);
-				const status = getDisplayStatusLabel(session.displayStatus, (key, values) => t(key as never, values));
+				const status = getDisplayStatusLabel(session.displayStatus, (key, values) => (values ? t(key as never, values) : t(key as never)));
 				const pr = session.prs?.[0];
 				const time = formatTimeTerse(session.lastInteractionAt ?? session.lastUserMessageAt ?? session.lastEventAt);
 				return (

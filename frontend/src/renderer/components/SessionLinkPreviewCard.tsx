@@ -38,7 +38,7 @@ const prToneClasses = {
 
 // Time phrase comes from formatTimeCompact (appI18n catalogs), not Intl locale
 // resolution, so the card never leaks the OS language into the app UI.
-function relativeTime(timestamp: string | undefined, format: (key: "shell.updatedAt", values?: Record<string, unknown>) => string): string {
+function relativeTime(timestamp: string | undefined, format: (key: "shell.updatedAt", values: { time: string }) => string): string {
 	if (!timestamp) return "";
 	return format("shell.updatedAt", { time: formatTimeCompact(timestamp) });
 }
