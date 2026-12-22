@@ -82,6 +82,7 @@ import { CONTINUE_STOPPED_TURN_PROMPT, ChatWorkspace, SENT_OUTSIDE_TRANSCRIPT, c
 import { startingConversationSnapshot } from "./OrchestratorStartingChat";
 import { hasProviderPermissionMode, withUltracode } from "./TurnSettingsBar";
 import { useComposerReferences } from "./useComposerReferences";
+import { useCrewLiveContext } from "../crew/CrewLiveContext"; // Fork addition (Crew)
 
 export interface ConversationWorkState {
 	controllerBusy: boolean;
@@ -254,6 +255,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 	onConversationWorkChange?: (state: ConversationWorkState) => void;
 }) {
 	const { t } = useTranslation();
+	const crewLive = useCrewLiveContext(); // Fork addition (Crew)
 	const uiSessionId = sessionUiKey(session.id, hostId);
 	// The host is connecting or unreachable: the chat is its last saved copy, to read only.
 	const hostUnreachable = Boolean(hostId) && !daemonReady;
@@ -1148,7 +1150,11 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 				busy={commands.busy}
 				excerptsEnabled
 				fileReferencesEnabled={Boolean(renderSnapshot.supportsFileReferences)}
-				onSend={async (text, attachments, clientMessageId, excerpts, fileReferences) => {
+				onSend={async (text, attachments, clientMessageId, excerpts, fileReferences, _displayText, mentions) => {
+					// Fork addition (Crew): route @mentions and non-pen shared-writer sends via the crew room.
+					if (crewLive?.onCrewSend && !attachments?.length && !fileReferences?.length && !excerpts?.length) {
+						if (await crewLive.onCrewSend(text, mentions)) return SENT_OUTSIDE_TRANSCRIPT;
+					}
 					// Only claim /btw where side chats can open. Elsewhere the
 					// text goes to the agent as typed (it may be the harness's own skill),
 					// so a failed side launch can never strand the main draft.
@@ -1211,7 +1217,8 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 					void commands.resumeAgent().catch(() => {});
 				}}
 				connectorsMenu={connectorsMenu}
-				connectorDock={connectorDock}
+				connectorDock={crewLive?.crewDock ? <>{crewLive.crewDock}{connectorDock}</> : connectorDock}
+				composerMentions={crewLive?.crewMentions}
 				resumingAgent={commands.resumingAgent || (renderSnapshot.controller.state === "hibernated" && controllerBusy)}
 				resumeError={commands.resumeError ?? controllerResumeError}
 				resumeOpenElsewhere={commands.resumeError ? commands.resumeOpenElsewhere : controllerResumeOpenElsewhere}

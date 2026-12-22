@@ -98,7 +98,7 @@ func newCrewService(
 	taskNamer, _ := sessMgr.(crewsvc.TaskNamer)
 	branchRenamer, _ := sessMgr.(crewsvc.BranchRenamer)
 	sessions := crewSessions{svc: sessionSvc}
-	return crewsvc.New(st, sessionSvc,
+	svc := crewsvc.New(st, sessionSvc,
 		crewsvc.WithRelay(chatSvc),
 		crewsvc.WithSessionPauser(chatSvc),
 		crewsvc.WithBusyRoomNotifier(chatSvc),
@@ -114,6 +114,10 @@ func newCrewService(
 		crewsvc.WithPRClaimer(sessions),
 		crewsvc.WithBackgroundContext(ctx),
 	)
+	if chatSvc != nil {
+		chatSvc.SetCrewPenEnqueuer(svc.EnqueueDirectTurnForPen)
+	}
+	return svc
 }
 
 func wireForkCallbacks(

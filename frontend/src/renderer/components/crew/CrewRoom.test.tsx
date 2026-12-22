@@ -1,16 +1,26 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCrewJobs } from "../../hooks/useCrew";
+import { workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
 import { appI18n } from "../../i18n";
 import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake } from "../../lib/crew/crew-fake";
 import { DEFAULT_CREW } from "../../lib/crew/crew-fixtures";
+import { collapseCancelledCrewRelays, parseCrewRelayMessage } from "../../lib/crew/crew-relay-format";
+import { ShellProvider, type ShellContextValue } from "../../lib/shell-context";
 import { CrewUnavailableView } from "../../routes/_shell.projects.$projectId_.crew";
 import { typeInLexicalEditor } from "../../test/lexical";
 import { renderChat } from "../../test/render-chat";
 import type { CrewJob } from "../../types/crew";
+import type { WorkspaceSummary } from "../../types/workspace";
+import { TooltipProvider } from "../ui/tooltip";
+import { PageTopbarSurface } from "../PageTopbar";
+import { SessionTopbarProvider } from "../SessionTopbarPortal";
+import { CrewLiveContext } from "./CrewLiveContext";
 import { deriveCrewEditingSummary } from "./CrewPanel";
+import { CancelledCrewRelaysLine, CrewRelayMessage } from "./CrewRelayMessage";
 import { CrewRoom } from "./CrewRoom";
 import { resolveSessionObservedModel } from "../../lib/crew/crew-model-label";
 
@@ -20,6 +30,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@tanstack/react-router")>();
 	return {
 		...actual,
+		useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 		useNavigate: () => hoisted.mockNavigate,
 		useRouter: () => ({
 			history: { canGoBack: () => true, back: vi.fn() },
@@ -345,7 +356,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(unavailable.textContent).toContain("Crew sessions aren't available for this project.");
 	});
 
-	it("shows truthful idle, paused, budget-paused, and active strips wired to pause/resume and Room|Live session toggle", async () => {
+	it("shows truthful idle, paused, budget-paused, and active strips wired to pause/resume without a split Room|Live toggle", async () => {
 		hoisted.shellFlag = true;
 		const fake = engine("running");
 		const pauseSpy = vi.spyOn(fake, "pauseJob");
@@ -404,11 +415,14 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith(runningJob.id));
 		unmountPaused();
 
-		// 4. Member view renders Room | Live session toggle (Live session disabled when standby/no session).
+		// 4. Unified member view has no Room | Live session toggle; member switcher and standby Call button stay available.
 		renderRoom(fake, "reviewer");
 		const memberBar = await screen.findByTestId("crew-member-chat-bar");
-		expect(within(memberBar).getByTestId("crew-member-view-room").getAttribute("aria-pressed")).toBe("true");
-		expect((within(memberBar).getByTestId("crew-member-view-session") as HTMLButtonElement).disabled).toBe(true);
+		expect(within(memberBar).queryByTestId("crew-member-view-room")).toBeNull();
+		expect(within(memberBar).queryByTestId("crew-member-view-session")).toBeNull();
+		expect(within(memberBar).getByTestId("crew-member-switcher")).toBeTruthy();
+		expect(within(memberBar).getByTestId("crew-switch-reviewer").getAttribute("aria-pressed")).toBe("true");
+		expect(within(memberBar).getByTestId("crew-member-call")).toBeTruthy();
 	});
 
 	it("never presents a paused or closed job as working, and still shows a member that is really running", async () => {
@@ -516,5 +530,221 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		const barModel = screen.getByTestId("crew-member-model");
 		expect(barModel.textContent).toContain("Claude");
 		expect(barModel.textContent).toContain("Extra high");
+	});
+
+	it("mounts the focused live seat through SessionView by default, provides Team chat in the side panel, and renders clean crew relays", async () => {
+		hoisted.shellFlag = true;
+		const fake = engine("running");
+		const postSpy = vi.spyOn(fake, "post");
+		const [runningJob] = await fake.listJobs(PROJECT);
+
+		const workspaces: WorkspaceSummary[] = [
+			{
+				id: PROJECT,
+				name: "Notes",
+				path: "/tmp/notes",
+				repo: "demo/notes",
+				sessions: [
+					{
+						id: "sess-captain",
+						workspaceId: PROJECT,
+						workspaceName: "Notes",
+						title: "Captain",
+						branch: "crew/demo",
+						provider: "claude-code",
+						mode: "chat",
+						status: "working",
+						displayStatus: "Working",
+						prs: [],
+						createdAt: "2026-12-22T09:00:00Z",
+						updatedAt: "2026-12-22T09:05:00Z",
+					},
+					{
+						id: "sess-builder",
+						workspaceId: PROJECT,
+						workspaceName: "Notes",
+						title: "Builder",
+						branch: "crew/demo",
+						provider: "codex",
+						mode: "chat",
+						status: "working",
+						displayStatus: "Working",
+						prs: [],
+						createdAt: "2026-12-22T09:00:00Z",
+						updatedAt: "2026-12-22T09:06:00Z",
+					},
+				],
+			},
+		];
+
+		const liveJob: CrewJob = {
+			...runningJob,
+			pen: "builder",
+			seats: [
+				{ memberId: "captain", state: "idle", sessionId: "sess-captain", harness: "claude-code", observedModel: "claude-opus-5-6", observedEffort: "high" },
+				{ memberId: "builder", state: "working", sessionId: "sess-builder", harness: "codex", observedModel: "gpt-6.3-astra", observedEffort: "xhigh" },
+			],
+		};
+
+		const client = new QueryClient({
+			defaultOptions: {
+				queries: { retry: false, gcTime: 0, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
+			},
+		});
+		client.setQueryData(workspaceQueryKey, workspaces);
+
+		const shellValue = {
+			daemonStatus: {
+				ready: true,
+				starting: false,
+				error: null,
+				port: 0,
+				version: "test",
+				retry: vi.fn(),
+			},
+			workspaceStartupState: "ready",
+			createProject: vi.fn(),
+			cloneProject: vi.fn(),
+			initializeProjectRepository: vi.fn(),
+			openRemoteProjectSettings: vi.fn(),
+		} as unknown as ShellContextValue;
+
+		const rendered = render(
+			<QueryClientProvider client={client}>
+				<TooltipProvider>
+					<ShellProvider value={shellValue}>
+						<SessionTopbarProvider>
+							<PageTopbarSurface notifications>
+								<CrewClientContext.Provider value={fake}>
+									<CrewRoom job={liveJob} projectName="Notes" />
+								</CrewClientContext.Provider>
+							</PageTopbarSurface>
+						</SessionTopbarProvider>
+					</ShellProvider>
+				</TooltipProvider>
+			</QueryClientProvider>,
+		);
+
+		// Pen holder (Builder) is focused by default inside real SessionView without a split Room/Live toggle.
+		const liveHost = await screen.findByTestId("crew-member-live-session");
+		expect(within(liveHost).getByTestId("session-detail")).toBeTruthy();
+		expect(screen.queryByTestId("crew-member-view-room")).toBeNull();
+		expect(screen.queryByTestId("crew-member-view-session")).toBeNull();
+
+		const memberBar = await screen.findByTestId("crew-member-chat-bar");
+		expect(memberBar.dataset.crewSelectedMember).toBe("builder");
+		expect(within(memberBar).getByTestId("crew-member-model").textContent).toContain("Codex");
+		expect(within(memberBar).getByTestId("crew-switch-builder").getAttribute("aria-pressed")).toBe("true");
+
+		// Only the outer CrewRoom inspector rail is mounted — SessionView does not duplicate it.
+		expect(screen.getAllByTestId("crew-panel")).toHaveLength(1);
+
+		// Switching to Team chat in the right Crew panel displays room traffic and posts to the room.
+		fireEvent.click(screen.getByTestId("crew-panel-tab-team-chat"));
+		const teamChat = await screen.findByTestId("crew-team-chat-panel");
+		fireEvent.change(within(teamChat).getByTestId("crew-team-chat-input"), {
+			target: { value: "@Captain check the diff" },
+		});
+		fireEvent.click(within(teamChat).getByTestId("crew-team-chat-send"));
+		await waitFor(() =>
+			expect(postSpy).toHaveBeenCalledWith(liveJob.id, "@Captain check the diff", ["captain"]),
+		);
+
+		// Switching member navigates cleanly via the top switcher.
+		fireEvent.click(within(memberBar).getByTestId("crew-switch-captain"));
+		expect(hoisted.mockNavigate).toHaveBeenCalledWith(
+			expect.objectContaining({ search: { job: liveJob.id, member: "captain" } }),
+		);
+		rendered.unmount();
+
+		// Clean crew relay parser & collapsible cancelled relay run.
+		const rawRoom =
+			"[Live crew state: Captain idle, Builder working (pen)]\n[Crew room · job j1 · #7 · from Captain]\nPlease run the full suite.\n\nReply in the room with `ao crew say`.";
+		const parsedRoom = parseCrewRelayMessage(rawRoom);
+		expect(parsedRoom).toEqual({
+			kind: "room",
+			jobId: "j1",
+			sequence: 7,
+			senderName: "Captain",
+			body: "Please run the full suite.",
+			liveState: "Captain idle, Builder working (pen)",
+		});
+
+		const rawHandoff =
+			"[Crew handoff · job j1 · #8 · from Designer]\nYou now hold the pen on branch crew/demo.\nWire up the modal.\n\nCommit your work on crew/demo and pass the pen with `ao crew handoff <next>` when done.";
+		expect(parseCrewRelayMessage(rawHandoff)).toEqual({
+			kind: "handoff",
+			jobId: "j1",
+			sequence: 8,
+			senderName: "Designer",
+			body: "Wire up the modal.",
+			branch: "crew/demo",
+		});
+		expect(parseCrewRelayMessage("Normal user message")).toBeNull();
+
+		const collapsed = collapseCancelledCrewRelays([
+			{
+				key: "g1",
+				anchor: 1,
+				items: [{ kind: "message", id: "m1", role: "user", text: rawRoom, createdAt: "2026-12-22T09:00:00Z" }],
+				outcome: { state: "not_run" },
+			},
+			{
+				key: "g2",
+				anchor: 2,
+				items: [{ kind: "message", id: "m2", role: "user", text: rawHandoff, createdAt: "2026-12-22T09:01:00Z" }],
+				outcome: { state: "interrupted" },
+			},
+			{
+				key: "g3",
+				anchor: 3,
+				items: [{ kind: "message", id: "m3", role: "user", text: "Real prompt", createdAt: "2026-12-22T09:02:00Z" }],
+				outcome: { state: "completed" },
+			},
+		]);
+		expect(collapsed).toHaveLength(2);
+		expect(collapsed[0]?.cancelledCrewRelays).toHaveLength(2);
+		expect(collapsed[1]?.key).toBe("g3");
+
+		// CrewRelayMessage renders sender CrewFace + clean body + collapsible live state, without raw bracket transport headers.
+		const onSelectMember = vi.fn();
+		const relayRender = renderChat(
+			<CrewLiveContext.Provider
+				value={{
+					job: liveJob,
+					members: DEFAULT_CREW,
+					roomMessages: [],
+					onSelectMember,
+					embeddedInCrewRoom: true,
+				}}
+			>
+				<>
+					<CrewRelayMessage parsed={parsedRoom!} createdAt="2026-12-22T09:00:00Z" />
+					<CancelledCrewRelaysLine
+						items={[
+							{ id: "m1", text: rawRoom, createdAt: "2026-12-22T09:00:00Z" },
+							{ id: "m2", text: rawHandoff, createdAt: "2026-12-22T09:01:00Z" },
+						]}
+					/>
+				</>
+			</CrewLiveContext.Provider>,
+		);
+
+		const relayEl = screen.getByTestId("crew-relay-message");
+		expect(relayEl.textContent).toContain("Captain");
+		expect(relayEl.textContent).toContain("#7");
+		expect(relayEl.textContent).toContain("Please run the full suite.");
+		expect(relayEl.textContent).not.toContain("[Crew room");
+		expect(relayEl.textContent).not.toContain("ao crew say");
+		expect(relayEl.textContent).not.toContain("Builder working (pen)");
+		fireEvent.click(within(relayEl).getByRole("button", { name: "Live crew state" }));
+		expect(relayEl.textContent).toContain("Builder working (pen)");
+
+		const cancelledEl = screen.getByTestId("crew-cancelled-relays");
+		expect(cancelledEl.textContent).toContain("2 cancelled crew messages");
+		expect(within(cancelledEl).queryAllByTestId("crew-relay-message")).toHaveLength(0);
+		fireEvent.click(within(cancelledEl).getByRole("button", { name: /2 cancelled crew messages/i }));
+		expect(within(cancelledEl).getAllByTestId("crew-relay-message")).toHaveLength(2);
+		relayRender.unmount();
 	});
 });

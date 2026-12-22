@@ -151,6 +151,9 @@ import { SessionTopbarPortal } from "../SessionTopbarPortal";
 import { SessionTabsTopbar } from "../PageTopbar";
 import { BotSessionCrumb } from "../bots/BotSessionCrumb";
 import { useCrewMemberHeader } from "../crew/CrewMemberHeader"; // Fork addition (Crew)
+import { useCrewLiveContext } from "../crew/CrewLiveContext"; // Fork addition (Crew)
+import { CancelledCrewRelaysLine } from "../crew/CrewRelayMessage"; // Fork addition (Crew)
+import { collapseCancelledCrewRelays, type CancelledCrewRelayItem } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
 import { ShellTerminalTab } from "../ShellTerminalTab";
 import { TerminalPane } from "../TerminalPane";
 import {
@@ -3565,7 +3568,8 @@ function ChatHeader({
 	const isSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(isMac);
 	const tabListRef = useTabListTabStop<HTMLDivElement>();
-	const crewHeader = useCrewMemberHeader(session, { actions: headerActions, clearanceRef, clearanceClassName: cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux"), className: slideIn ? "chat-header-slide-in" : undefined, fullscreen }); // Fork addition (Crew)
+	const crewLive = useCrewLiveContext(); // Fork addition (Crew)
+	const crewHeader = useCrewMemberHeader(crewLive?.embeddedInCrewRoom ? undefined : session, { actions: headerActions, clearanceRef, clearanceClassName: cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux"), className: slideIn ? "chat-header-slide-in" : undefined, fullscreen }); // Fork addition (Crew)
 	const header = crewHeader ?? (
 		<SessionTabsTopbar
 			leading={<BotSessionCrumb botId={session?.botId} ownerName={session?.ownerName} />}
@@ -5288,13 +5292,13 @@ export function Timeline({
 			.filter((group) => !group.turnId || !hiddenTurns.has(group.turnId)));
 		// The user's own queued prompts sit in the dock, so feedback queued around one still merges.
 		// After the live labels are set, since a label takes the live row a compaction would show on.
-		const groups = withTurnCompactions((developerMode ? mergeQueuedPullRequestFeedback(visible, queuedTurnIds(snapshot)) : visible)
+		const groups = collapseCancelledCrewRelays(withTurnCompactions((developerMode ? mergeQueuedPullRequestFeedback(visible, queuedTurnIds(snapshot)) : visible)
 			.map((group, index) => openingPending && (firstTurn ? group.turnId === firstTurn.id : index === 0 && group.turnId?.startsWith("local:"))
 				? { ...group, live: true, liveStartedAt: openingStartedAt, liveStartupLabel: openingStartupLabel }
 				: group)
 			.map((group) => group.live && !group.liveStartupLabel && pendingTurnLabel && group.turnId && pendingTurns.has(group.turnId)
 				? { ...group, liveStartupLabel: pendingTurnLabel }
-				: group));
+				: group)));
 		if (!workerUpdates) return groups;
 		const placed = batchedReports.moved.size > 0 ? groups.filter((group) => !group.turnId || !batchedReports.moved.has(group.turnId)) : groups;
 		// A worker this chat spawned is drawn by its spawn tree row and then by its reports,
@@ -7466,6 +7470,7 @@ const TurnGroup = memo(function TurnGroup({
 	// other failure is named from its error text, which itself is never sent.
 	const reportedFailureCode = group.outcome?.failureCode ?? (group.outcome?.usageLimit ? "usage_limit" : chatFailureReason(group.outcome?.error));
 	useFreshFailureReport(endsWithOutcome ? group.outcome?.state : undefined, group.outcome?.completedAt, group.turnId, reportedFailureCode);
+	if (group.cancelledCrewRelays?.length) return <CancelledCrewRelaysLine items={group.cancelledCrewRelays} />; // Fork addition (Crew)
 	const copyableMessage = endsWithOutcome && copyableMessageId
 		? group.items.find(
 				(item): item is ConversationMessage => item.kind === "message" && item.id === copyableMessageId,
@@ -8567,6 +8572,7 @@ type TimelineGroup = {
 	/** Where this group sits in the timeline: the lowest sequence it contains. */
 	anchor: number;
 	items: ConversationItem[];
+	cancelledCrewRelays?: CancelledCrewRelayItem[];
 	outcome?: {
 		/**
 		 * `unknown`: the controller stopped while the turn ran, so nothing reported how it ended.

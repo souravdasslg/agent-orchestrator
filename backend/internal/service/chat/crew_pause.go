@@ -10,11 +10,39 @@ import (
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
 // ErrCrewPaused refuses automated work for a member of a paused crew job.
 var ErrCrewPaused = errors.New("the crew job is paused")
+
+// CrewPenEnqueuer queues a direct send to a non-pen shared-checkout writer behind the job's pen.
+type CrewPenEnqueuer func(ctx context.Context, sessionID domain.SessionID, text string) (queued bool, penHolder string, err error)
+
+// SetCrewPenEnqueuer wires the shared-checkout pen guard for direct member sends.
+func (s *Service) SetCrewPenEnqueuer(fn CrewPenEnqueuer) {
+	s.mu.Lock()
+	s.crewPenEnqueuer = fn
+	s.mu.Unlock()
+}
+
+func (s *Service) enqueueDirectTurnForCrewPen(ctx context.Context, id domain.SessionID, msg ports.ChatUserMessage) (bool, error) {
+	if normalizeOrigin(msg.Origin) != domain.MessageOriginHuman || msg.SenderSessionID != "" {
+		return false, nil
+	}
+	s.mu.RLock()
+	fn := s.crewPenEnqueuer
+	s.mu.RUnlock()
+	if fn == nil {
+		return false, nil
+	}
+	queued, holder, err := fn(ctx, id, msg.Text)
+	if err != nil || !queued {
+		return false, err
+	}
+	return true, apierr.Conflict("CREW_PEN_QUEUED", "Queued behind @"+holder+"'s pen; will deliver automatically when the pen passes", nil)
+}
 
 type crewPauseStore interface {
 	crewSeatChecker

@@ -223,6 +223,8 @@ import { parseArtifactCommentMessage } from "../../../shared/artifact-comment-ba
 import { ArtifactCommentsLine } from "./AutomationMessage";
 import { EASE_OUT, MOTION_S } from "@/lib/motion";
 import { CrewMessageSlot } from "../crew/CrewMessageSlot";
+import { CrewRelayMessage } from "../crew/CrewRelayMessage"; // Fork addition (Crew)
+import { parseCrewRelayMessage } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
 
 const timeFormatter = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
@@ -1839,6 +1841,8 @@ export function OriginMessage({ message }: { message: ConversationMessage }) {
 		? `ao://sessions/${encodeURIComponent(senderProjectId)}/${encodeURIComponent(senderSessionId)}`
 		: undefined;
 	const visibleText = senderSessionId ? stripSteerSenderPrefix(message.text, senderSessionId) : message.text;
+	const crewRelay = parseCrewRelayMessage(visibleText); // Fork addition (Crew)
+	if (crewRelay) return <CrewRelayMessage parsed={crewRelay} createdAt={message.createdAt} />; // Fork addition (Crew)
 	const longReport = visibleText.length > ORIGIN_REPORT_COLLAPSE_AT;
 	const preview = longReport
 		? originReportPreview(visibleText)

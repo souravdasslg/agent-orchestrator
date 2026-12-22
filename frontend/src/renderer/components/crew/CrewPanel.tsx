@@ -3,8 +3,9 @@
 // grouped Tasks (Doing / To do / Done), and the shared checkout branch.
 import { InspectorSection } from "@aoagents/product-ui";
 import type { TFunction } from "i18next";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, GitBranch, Pause, Pencil } from "@/components/app-icons";
+import { ChevronRight, GitBranch, MessageSquare, Pause, Pencil, Users } from "@/components/app-icons";
 import { formatTimeTerse } from "../../lib/format-time";
 import { type CrewRunState, crewRunState, isSeatWorking, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
@@ -145,6 +146,8 @@ export function CrewPanel({
 	onResumeSeat,
 	resumingSessionIds,
 	sessionsById,
+	teamChat,
+	teamChatCount = 0,
 }: {
 	job: CrewJob;
 	members: readonly CrewMember[];
@@ -157,9 +160,12 @@ export function CrewPanel({
 	onResumeSeat?: (sessionId: string) => void;
 	resumingSessionIds?: ReadonlySet<string>;
 	sessionsById?: ReadonlyMap<string, WorkspaceSession>;
+	teamChat?: ReactNode;
+	teamChatCount?: number;
 }) {
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
+	const [panelTab, setPanelTab] = useState<"crew" | "team">("crew");
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const seats = job.seats.flatMap((seat) => {
 		const member = byId.get(seat.memberId);
@@ -201,7 +207,46 @@ export function CrewPanel({
 				: [];
 
 		return (
-			<div className="bhq-crew-panel" data-testid="crew-panel">
+			<div className="flex h-full min-h-0 flex-col" data-testid="crew-panel">
+				{teamChat ? (
+					<div
+						className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2"
+						role="tablist"
+						aria-label={t("crew.panel.sectionsAria", "Crew panel view")}
+					>
+						<Button
+							type="button"
+							size="sm"
+							variant={panelTab === "crew" ? "primary" : "secondary"}
+							role="tab"
+							aria-selected={panelTab === "crew"}
+							data-testid="crew-panel-tab-crew"
+							onClick={() => setPanelTab("crew")}
+						>
+							<Users className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.panel.title")}</span>
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							variant={panelTab === "team" ? "primary" : "secondary"}
+							role="tab"
+							aria-selected={panelTab === "team"}
+							data-testid="crew-panel-tab-team-chat"
+							onClick={() => setPanelTab("team")}
+						>
+							<MessageSquare className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.teamChat.tab", "Team chat")}</span>
+							{teamChatCount > 0 ? (
+								<span className="font-mono text-caption tabular-nums">{teamChatCount}</span>
+							) : null}
+						</Button>
+					</div>
+				) : null}
+				{teamChat && panelTab === "team" ? (
+					<div className="min-h-0 flex-1 overflow-hidden">{teamChat}</div>
+				) : (
+			<div className="bhq-crew-panel min-h-0 flex-1 overflow-y-auto">
 				<section aria-label={t("crew.session.members")}>
 					<div className="bhq-crew-section-head">
 						<span>
@@ -414,6 +459,8 @@ export function CrewPanel({
 						</p>
 					</section>
 				) : null}
+			</div>
+				)}
 			</div>
 		);
 	}

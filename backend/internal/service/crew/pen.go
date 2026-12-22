@@ -353,3 +353,45 @@ func (s *Service) penHolderAlive(ctx context.Context, job domain.CrewJob, holder
 	}
 	return !rec.IsTerminated && rec.ProvisionState != domain.SessionProvisionFailed && rec.Activity.State != domain.ActivityExited
 }
+
+// EnqueueDirectTurnForPen checks whether sessionID belongs to a shared-checkout
+// writer on a running crew job while another live writer holds the pen. When
+// true, text is appended to job.PenQueue so the writer never edits concurrently
+// with the pen holder and receives text automatically when the pen passes.
+func (s *Service) EnqueueDirectTurnForPen(ctx context.Context, sessionID domain.SessionID, text string) (queued bool, penHolder string, err error) {
+	memberID, jobID, found, err := s.store.CrewSeatDetails(ctx, sessionID)
+	if err != nil || !found || jobID == "" {
+		return false, "", err
+	}
+	penLk := s.jobPenLock(jobID)
+	penLk.Lock()
+	defer penLk.Unlock()
+	job, exists, err := s.store.GetCrewJob(ctx, jobID)
+	if err != nil || !exists || job.Phase != domain.CrewJobPhaseRunning {
+		return false, "", err
+	}
+	crew, err := s.List(ctx, job.ProjectID)
+	if err != nil {
+		return false, "", err
+	}
+	member, ok := domain.CrewMemberByID(crew, memberID)
+	if !ok || member.Access != domain.CrewAccessWrites {
+		return false, "", nil
+	}
+	seat, hasSeat := job.SeatFor(memberID)
+	if !hasSeat || seat.SplitBranch != "" || job.SplitBranchFor(memberID) != "" {
+		return false, "", nil
+	}
+	holder := job.Pen
+	if holder == "" || holder == memberID || !s.penHolderAlive(ctx, job, holder) {
+		return false, "", nil
+	}
+	job.PenQueue = append(job.PenQueue, domain.CrewPenQueueItem{
+		MemberID: memberID,
+		Message:  strings.TrimSpace(text),
+	})
+	if err := s.store.UpdateCrewJobPen(ctx, job.ID, holder, job.PenQueue, s.now()); err != nil {
+		return false, "", err
+	}
+	return true, crewMemberName(crew, holder), nil
+}

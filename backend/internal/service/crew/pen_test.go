@@ -166,3 +166,82 @@ func TestPen_SecondWriterWaitsUntilHandoff(t *testing.T) {
 		t.Fatalf("builder did not receive queued + handoff prompt on spawn: %q", spawnedBuilderPrompt)
 	}
 }
+
+func TestCrewDirectMessageToNonPenWriterQueuesBehindPen(t *testing.T) {
+	const secret = "sec"
+	svc, _, _, relay, _ := newJobHarness(t, secret)
+	ctx := context.Background()
+
+	job, err := svc.CreateJob(ctx, crewtest.Project, "Pen direct send guard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capSeat, _ := job.SeatFor("captain")
+	if _, err := svc.SubmitPlan(ctx, crewtest.Project, job.ID, crewsvc.PlanInput{
+		Summary:       "Sequential writers",
+		Steps:         []string{"Design", "Build"},
+		Seats:         []string{"designer", "builder", "reviewer"},
+		CallerSession: capSeat.SessionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job, err = svc.ApprovePlan(ctx, crewtest.Project, job.ID, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	designerSeat, _ := job.SeatFor("designer")
+	reviewerSeat, _ := job.SeatFor("reviewer")
+
+	// Hand off to Builder so Builder has a live session, then hand back to Designer
+	// so Builder is a spawned non-pen writer while Designer holds the pen.
+	job, err = svc.Handoff(ctx, crewtest.Project, job.ID, crewsvc.HandoffInput{ToMemberID: "builder", CallerSession: designerSeat.SessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	builderSeat, _ := job.SeatFor("builder")
+	job, err = svc.Handoff(ctx, crewtest.Project, job.ID, crewsvc.HandoffInput{ToMemberID: "designer", CallerSession: builderSeat.SessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Pen != "designer" {
+		t.Fatalf("pen = %q, want designer", job.Pen)
+	}
+
+	// Pen holder and readers are NOT queued behind the pen.
+	if queued, _, err := svc.EnqueueDirectTurnForPen(ctx, designerSeat.SessionID, "keep going"); err != nil || queued {
+		t.Fatalf("pen holder direct send = (%v, %v), want not queued", queued, err)
+	}
+	if queued, _, err := svc.EnqueueDirectTurnForPen(ctx, reviewerSeat.SessionID, "read diff"); err != nil || queued {
+		t.Fatalf("reader direct send = (%v, %v), want not queued", queued, err)
+	}
+
+	// Non-pen shared-checkout writer IS queued behind Designer's pen.
+	queued, holder, err := svc.EnqueueDirectTurnForPen(ctx, builderSeat.SessionID, "direct instruction for builder")
+	if err != nil || !queued || holder != "Designer" {
+		t.Fatalf("non-pen writer direct send = (%v, %q, %v), want (true, Designer, nil)", queued, holder, err)
+	}
+	afterQueue, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterQueue.PenQueue) != 1 || afterQueue.PenQueue[0].MemberID != "builder" || afterQueue.PenQueue[0].Message != "direct instruction for builder" {
+		t.Fatalf("pen queue = %+v, want builder's direct message", afterQueue.PenQueue)
+	}
+
+	// When Designer hands off to Builder, the queued direct message is delivered.
+	relaysBefore := relay.countFor(builderSeat.SessionID)
+	if _, err := svc.Handoff(ctx, crewtest.Project, job.ID, crewsvc.HandoffInput{
+		ToMemberID:    "builder",
+		Note:          "Your turn",
+		CallerSession: designerSeat.SessionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if relay.countFor(builderSeat.SessionID) != relaysBefore+1 {
+		t.Fatalf("builder relays after handoff = %d, want +1", relay.countFor(builderSeat.SessionID)-relaysBefore)
+	}
+	lastDelivery := relay.deliveries[len(relay.deliveries)-1]
+	if !strings.Contains(lastDelivery.text, "direct instruction for builder") {
+		t.Fatalf("handoff delivery = %q, want queued direct instruction", lastDelivery.text)
+	}
+}

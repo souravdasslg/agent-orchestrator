@@ -49,7 +49,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/service/chat/find_message_text.go` | Allow member-scoped attachment paths | +2/-2 |
 | `backend/internal/service/chat/history.go` | Preserve `ReadOnly` across edit, branch switch, and rollback, and carry `AO_CREW_READONLY` forward for crew sessions | +7/-2 |
 | `backend/internal/service/chat/session_fork.go` | Allow member-scoped attachment paths on fork | +1/-1 |
-| `backend/internal/service/chat/service.go` | Record and hydrate provider-reported model and effort from live config options | +7/-0 |
+| `backend/internal/service/chat/service.go` | Record and hydrate provider-reported model and effort from live config options | +11/-0 |
 | `backend/internal/service/chat/steer.go` | Keep crew-paused held turns out of steers and queue automated `SteerOrSend` while paused | +9/-2 |
 | `backend/internal/service/chat/usage_limit.go` | Skip automatic usage-limit retry while the session's crew job is paused | +5/-0 |
 | `backend/internal/service/report/service.go` | Guard report creation on crew jobs | +3/-0 |
@@ -138,7 +138,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +42/-11 |
 | `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
-| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, and hide composer on archived sessions when shell is enabled | +21/-2 |
+| `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, and hide composer on archived sessions when shell is enabled | +27/-5 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
 | `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +17/-11 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog and delegate SettingsPane to ForkSettingsPane when shell is enabled | +13/-0 |
@@ -153,11 +153,13 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
-| `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +10/-1 |
-| `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +9/-4 |
+| `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +14/-1 |
+| `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +17/-6 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
 | `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar in `@` suggest menu | +5/-2 |
 | `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
+| `frontend/src/renderer/components/chat/SessionChatSurface.tsx` | Consume `CrewLiveContext` for unified crew dock, `@` mentions, and crew room send routing | +9/-2 |
+| `frontend/src/renderer/components/chat/WorkerUpdates.tsx` | Render relayed crew room/handoff messages via `CrewRelayMessage` | +6/-0 |
 | `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
 | `frontend/src/renderer/components/cloud-workspace/CloudDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/components/diffs/AoDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |

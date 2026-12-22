@@ -89,6 +89,7 @@ type Service struct {
 	// renderMeasures tracks background measures, so tests can wait for them.
 	renderMeasures     sync.WaitGroup
 	sides              *sideManager
+	crewPenEnqueuer    CrewPenEnqueuer
 	wakeChat           func(context.Context, domain.SessionID) error
 	resumeAgent        func(context.Context, domain.SessionID) error
 	coldSwitchLaunch   ColdSwitchLauncher
@@ -1686,6 +1687,9 @@ func (s *Service) Send(
 		return domain.ConversationTurn{}, err
 	}
 	if err := validateFileReferenceContent(msg, string(id)); err != nil {
+		return domain.ConversationTurn{}, err
+	}
+	if queued, err := s.enqueueDirectTurnForCrewPen(ctx, id, msg); err != nil || queued {
 		return domain.ConversationTurn{}, err
 	}
 	restarting, writerErr := s.checkOtherWriter(ctx, record)

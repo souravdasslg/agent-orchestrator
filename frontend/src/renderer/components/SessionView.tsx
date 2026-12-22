@@ -102,6 +102,7 @@ import { sessionBrowserUnavailable, warmSessionArtifactPreviews } from "../lib/a
 import { SessionBrowserPopOut } from "./SessionBrowserPopOut";
 import { inspectorPanelDef, InspectorPanelVisibleContext, SessionInspector } from "./SessionInspector";
 import { useSessionCrewView } from "./crew/CrewSessionTab"; // Fork addition (Crew)
+import { useCrewLiveContext } from "./crew/CrewLiveContext"; // Fork addition (Crew)
 import { useSessionPlanView } from "./plans/PlanInspectorTab"; // Fork addition (Plans)
 import {
 	QUICK_DETAILS_DOCK_MIN_WIDTH_PX,
@@ -727,6 +728,8 @@ type PendingFileClose =
 
 export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: SessionViewProps) {
 	const { t } = useTranslation();
+	const crewLive = useCrewLiveContext(); // Fork addition (Crew)
+	const embeddedInCrew = Boolean(crewLive?.embeddedInCrewRoom); // Fork addition (Crew)
 	const queryClient = useQueryClient();
 	const uiSessionId = sessionUiKey(sessionId, hostId);
 	const sessionTopbarRoute = useMemo(() => ({ hostId, projectId, sessionId }), [hostId, projectId, sessionId]);
@@ -3745,7 +3748,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 
 	const view = (
 		<div className="relative flex h-full min-h-0 flex-col bg-background text-foreground" data-testid="session-detail">
-			{shellOn ? <SessionHeader session={session} workspace={sessionWorkspace} hostId={hostId} uiSessionId={uiSessionId} interfaceSwitch={interfaceUi} hasInspector={hasInspector} onToggleInspector={() => { captureTopbarAction("inspector", isOrchestrator ? "orchestrator" : "worker"); handleToggleInspector(); }} /> : null} {/* Fork addition (Shell) */}
+			{shellOn && !embeddedInCrew ? <SessionHeader session={session} workspace={sessionWorkspace} hostId={hostId} uiSessionId={uiSessionId} interfaceSwitch={interfaceUi} hasInspector={hasInspector} onToggleInspector={() => { captureTopbarAction("inspector", isOrchestrator ? "orchestrator" : "worker"); handleToggleInspector(); }} /> : null} {/* Fork addition (Shell) */}
 			{/* Opening a cloud session reads the mentions it raised for this person, while its conversation is in front (no file or other tab over it). */}
 			{session?.cloud && !hostId ? (
 				<CloudSessionNotificationReader
@@ -3938,8 +3941,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 									shellError={
 										openShellTerminal.error ? apiErrorMessage(openShellTerminal.error) : undefined
 									}
-									onOpenFiles={browserOnly ? undefined : handleOpenFiles}
-									onOpenFile={handleOpenFile}
+									onOpenFiles={embeddedInCrew ? crewLive?.onOpenFiles : (browserOnly ? undefined : handleOpenFiles)}
+									onOpenFile={embeddedInCrew && crewLive?.onOpenFile ? crewLive.onOpenFile : handleOpenFile}
 									onOpenFileDefault={canOpenLocalDesktopFile ? handleOpenFileDefault : undefined}
 									onOpenArtifact={hasInspector ? handleOpenArtifact : undefined}
 									onOpenFileAnnotation={handleOpenFileAnnotation}
@@ -4167,7 +4170,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 						</div>
 					</div>
 				</div>
-				{hasInspector ? (
+				{hasInspector && !embeddedInCrew ? (
 					<SessionInspectorRailHost
 						uiSessionId={uiSessionId}
 						onPanelVisibleChange={handleInspectorPanelVisibleChange}
