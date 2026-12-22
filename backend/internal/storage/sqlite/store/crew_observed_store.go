@@ -31,9 +31,9 @@ func (s *Store) RecordObservedModel(
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	return s.qw.UpsertConversationObservedModel(ctx, gen.UpsertConversationObservedModelParams{
+	q, unlock := s.conversationWriter(ctx)
+	defer unlock()
+	return q.UpsertConversationObservedModel(ctx, gen.UpsertConversationObservedModelParams{
 		ConversationID: conversationID,
 		SessionID:      string(sessionID),
 		Model:          model,

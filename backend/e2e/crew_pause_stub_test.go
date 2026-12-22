@@ -153,11 +153,31 @@ func TestCrewPauseHoldsAcrossDaemonSIGKILLUntilResume(t *testing.T) {
 	restarted := startDaemon(t, dataDir)
 	restarted.awaitLiveController(pm, 30*time.Second)
 	time.Sleep(2 * time.Second)
-	if after := restarted.conversation(pm); !waiting(after) || strings.Contains(prompts(), "held-message") {
+	hasHeldDispatch := func() bool {
+		seen := prompts()
+		return strings.Contains(seen, "held-message") || strings.Contains(seen, "ao crew room --after 1")
+	}
+	if after := restarted.conversation(pm); !waiting(after) || hasHeldDispatch() {
 		t.Fatalf("the paused PM did not stay paused after a restart:\n%s", describe(after))
 	}
 	restarted.mustCall("POST", jobs+"/"+job.ID+"/resume", http.StatusOK, map[string]any{}, nil)
 	restarted.awaitConversation(pm, 15*time.Second, "the PM to get its message", func(s snapshot) bool {
-		return running(s) && strings.Contains(prompts(), "held-message")
+		return running(s) && hasHeldDispatch()
 	})
+	var roomAfter struct {
+		Messages []struct {
+			Sequence int64  `json:"sequence"`
+			Text     string `json:"text"`
+		} `json:"messages"`
+	}
+	restarted.mustCall("GET", jobs+"/"+job.ID+"/room?after=1", http.StatusOK, nil, &roomAfter)
+	foundHeld := false
+	for _, m := range roomAfter.Messages {
+		if strings.Contains(m.Text, "held-message") {
+			foundHeld = true
+		}
+	}
+	if !foundHeld {
+		t.Fatalf("room?after=1 did not return held-message: %+v", roomAfter.Messages)
+	}
 }
