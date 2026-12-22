@@ -23,6 +23,7 @@ type jobSpawns struct {
 	next    int
 	spawned []ports.SpawnConfig
 	killed  []domain.SessionID
+	onSpawn func()
 }
 
 func (j *jobSpawns) Spawn(ctx context.Context, cfg ports.SpawnConfig) (domain.Session, int, int, error) {
@@ -49,6 +50,9 @@ func (j *jobSpawns) Spawn(ctx context.Context, cfg ports.SpawnConfig) (domain.Se
 		if err := j.store.RecordCrewJobSeat(ctx, id, cfg.CrewMemberID, cfg.CrewJobID); err != nil {
 			return domain.Session{}, 0, 0, err
 		}
+	}
+	if j.onSpawn != nil {
+		j.onSpawn()
 	}
 	return domain.Session{SessionRecord: rec}, 0, 0, nil
 }

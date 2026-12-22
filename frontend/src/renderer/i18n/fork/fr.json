@@ -124,6 +124,7 @@
 	"crew.room.loading": "Chargement de l'équipe…",
 	"crew.room.noFiles": "Impossible d'envoyer des fichiers à l'équipe pour l'instant",
 	"crew.room.none": "Aucun travail d'équipe pour l'instant. Lance-en un depuis Nouvelle tâche avec la puce Équipe.",
+	"crew.room.pausedNotice": "L’équipe est en pause · Seul le membre à qui vous écrivez répond. Cliquez sur Reprendre pour continuer.",
 	"crew.room.placeholder": "Écris à l'équipe, @nom pour un seul membre",
 	"crew.room.postError": "Impossible d’envoyer le message : {{message}}",
 	"crew.room.tabsAria": "Travail d'équipe",

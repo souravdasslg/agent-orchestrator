@@ -236,3 +236,10 @@ WHERE job_id = ? AND id = ?;
 SELECT CAST(COALESCE(MAX(position), -1) + 1 AS INTEGER) AS next_pos
 FROM crew_tasks
 WHERE job_id = ?;
+
+-- name: CountSessionTurnsInterruptedSince :one
+SELECT COUNT(*) FROM conversation_turns
+WHERE handled_by_session_id = sqlc.arg(handled_by_session_id)
+  AND state = 'interrupted'
+  AND requested_at < sqlc.arg(at)
+  AND completed_at >= sqlc.arg(completed_at);

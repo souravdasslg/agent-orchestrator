@@ -123,6 +123,7 @@
 	"crew.room.loading": "正在加载团队…",
 	"crew.room.noFiles": "暂时还不能给团队发送文件",
 	"crew.room.none": "还没有团队任务。在“新任务”里打开团队标签开始一个。",
+	"crew.room.pausedNotice": "团队已暂停 · 只有你发消息的成员会回复。点击“继续”以恢复。",
 	"crew.room.placeholder": "给团队发消息，用 @名字 问某一位",
 	"crew.room.postError": "无法发送消息：{{message}}",
 	"crew.room.tabsAria": "团队任务",

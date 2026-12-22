@@ -123,6 +123,7 @@
 	"crew.room.loading": "Loading the crew…",
 	"crew.room.noFiles": "Files can't go to the crew yet",
 	"crew.room.none": "No crew job yet. Start one from New task with the Crew chip.",
+	"crew.room.pausedNotice": "Crew is paused · Only a member you message replies. Click Resume to continue.",
 	"crew.room.placeholder": "Message the crew, @name to ask one member",
 	"crew.room.postError": "Could not send message: {{message}}",
 	"crew.room.tabsAria": "Crew job",

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -428,6 +427,9 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain can submit a crew plan"); err != nil {
 		return domain.CrewJob{}, err
 	}
+	if err := refuseWhilePaused(job); err != nil {
+		return domain.CrewJob{}, err
+	}
 
 	structuredPlan, hasStructured := s.lookupStructuredPlan(ctx, job.ID)
 	plan := domain.CrewPlan{
@@ -626,6 +628,11 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	if !domain.CanTransitionCrewJob(job.Phase, domain.CrewJobPhaseRunning) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Job %q is %s, not awaiting approval", job.ID, job.Phase), nil)
 	}
+	if job.PausedAt != nil {
+		if job, err = s.ResumeJob(ctx, projectID, job.ID); err != nil {
+			return domain.CrewJob{}, err
+		}
+	}
 	now := s.now()
 	if err := s.store.ApproveCrewJob(ctx, job.ID, now); err != nil {
 		if errors.Is(err, domain.ErrCrewJobNotAwaitingApproval) {
@@ -736,6 +743,9 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 		if _, err := s.requireSeatOnJob(ctx, input.CallerSession, job.ID); err != nil {
 			return domain.CrewTask{}, err
 		}
+		if err := refuseWhilePaused(job); err != nil {
+			return domain.CrewTask{}, err
+		}
 	}
 	id := strings.TrimSpace(input.ID)
 	if id == "" {
@@ -792,6 +802,9 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 		if err != nil {
 			return domain.CrewJob{}, err
 		}
+		if err := refuseWhilePaused(job); err != nil {
+			return domain.CrewJob{}, err
+		}
 		if memberID != domain.CrewCaptainID {
 			if seat, ok := job.SeatFor(memberID); ok {
 				seat.CompletedAt = &now
@@ -842,99 +855,6 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 		}, 0, 0)
 	}
 	s.terminateJobSessions(ctx, job)
-	return s.GetJob(ctx, projectID, job.ID)
-}
-
-// PauseJob pauses an open crew job, interrupts in-flight turns on live seats
-// without terminating sessions or losing history, and blocks agent room posts
-// until the user resumes or sends a message.
-func (s *Service) PauseJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error) {
-	job, err := s.GetJob(ctx, projectID, jobID)
-	if err != nil {
-		return domain.CrewJob{}, err
-	}
-	if !domain.IsOpenCrewJob(job.Phase) {
-		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_CLOSED", "Closed jobs cannot be paused", nil)
-	}
-	if job.PausedAt != nil {
-		return job, nil
-	}
-	now := s.now()
-	if err := s.store.UpdateCrewJobPausedAt(ctx, job.ID, &now, now); err != nil {
-		return domain.CrewJob{}, err
-	}
-	if s.interrupter != nil {
-		var wg sync.WaitGroup
-		for _, seat := range job.Seats {
-			if seat.SessionID != "" {
-				wg.Go(func() { _ = s.interrupter.Interrupt(ctx, seat.SessionID) })
-			}
-		}
-		wg.Wait()
-	}
-	s.postSystemMessage(ctx, job.ID, "Crew paused.", now)
-	return s.GetJob(ctx, projectID, job.ID)
-}
-
-// ResumeJob unpauses (or continues an idle/budget-paused) open crew job,
-// resumes any exited seat sessions, bumps the agent budget if capped, and
-// wakes the pen holder, Captain, and any previously budget-blocked members.
-func (s *Service) ResumeJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error) {
-	crew, err := s.List(ctx, projectID)
-	if err != nil {
-		return domain.CrewJob{}, err
-	}
-	job, err := s.GetJob(ctx, projectID, jobID)
-	if err != nil {
-		return domain.CrewJob{}, err
-	}
-	if !domain.IsOpenCrewJob(job.Phase) {
-		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_CLOSED", "Closed jobs cannot be resumed", nil)
-	}
-	now := s.now()
-	if job.PausedAt != nil {
-		if err := s.store.UpdateCrewJobPausedAt(ctx, job.ID, nil, now); err != nil {
-			return domain.CrewJob{}, err
-		}
-		job.PausedAt = nil
-	}
-	blocked := s.clearBudgetBlocked(job.ID)
-	budgetDelta := 0
-	if job.AgentMsgBudget > 0 && (job.AgentMsgCount >= job.AgentMsgBudget || len(blocked) > 0) {
-		budgetDelta = domain.CrewUserBudgetBump
-	}
-
-	var targets []string
-	if job.Phase == domain.CrewJobPhaseRunning {
-		targets = appendActiveSeats(targets, job, job.Pen)
-	}
-	targets = appendActiveSeats(targets, job, domain.CrewCaptainID)
-	targets = appendActiveSeats(targets, job, blocked...)
-
-	msg, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
-		ID:         s.newID("msg"),
-		JobID:      job.ID,
-		AuthorKind: domain.CrewAuthorSystem,
-		Kind:       domain.CrewMessagePost,
-		Text:       "Crew resumed.",
-		Mentions:   targets,
-		CreatedAt:  now,
-	}, 0, budgetDelta)
-	if err != nil {
-		return domain.CrewJob{}, err
-	}
-	job.AgentMsgBudget += budgetDelta
-
-	// Resume any exited target seat sessions before delivering the wake prompt.
-	for _, targetID := range targets {
-		if seat, ok := job.SeatFor(targetID); ok && seat.SessionID != "" {
-			s.resumeIfExited(ctx, seat.SessionID)
-		}
-	}
-
-	resumeMsg := msg
-	resumeMsg.Text = "The user resumed the crew job. Review the live seat state and continue active work where it left off."
-	s.deliverRoomMessage(ctx, projectID, job, crew, resumeMsg, "User", "", true)
 	return s.GetJob(ctx, projectID, job.ID)
 }
 
@@ -1057,7 +977,14 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 	if splitBranch != "" {
 		seat.SplitWorktreePath = sess.Metadata.WorkspacePath
 	}
-	return s.store.UpsertCrewJobSeat(ctx, seat)
+	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
+		return err
+	}
+	// A pause that landed during Spawn did not see this seat, so stop it here.
+	if afterJob, stillFound, err := s.store.GetCrewJob(ctx, jobID); err == nil && stillFound && afterJob.PausedAt != nil && s.pauser != nil {
+		return s.pauser.PauseSession(ctx, sess.ID)
+	}
+	return nil
 }
 
 func validCrewSplitSuffix(suffix string) bool {

@@ -41,12 +41,15 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
 | `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
 | `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
+| `backend/internal/service/chat/controller.go` | Hold automated queued turns during a paused crew job and keep queue on `PauseSession` | +30/-1 |
 | `backend/internal/service/chat/excerpt_selection.go` | Upstream fix #9812: support HTML `<br>` line breaks in chat excerpts | +8/-4 |
 | `backend/internal/service/chat/excerpt_selection_test.go` | Upstream fix #9812: test HTML `<br>` line breaks in chat excerpts | +2/-0 |
 | `backend/internal/service/chat/file_snapshot.go` | Disable file rollback on shared crew checkouts | +7/-1 |
 | `backend/internal/service/chat/find_message_text.go` | Allow member-scoped attachment paths | +2/-2 |
 | `backend/internal/service/chat/history.go` | Preserve `ReadOnly` across edit, branch switch, and rollback, and carry `AO_CREW_READONLY` forward for crew sessions | +7/-2 |
 | `backend/internal/service/chat/session_fork.go` | Allow member-scoped attachment paths on fork | +1/-1 |
+| `backend/internal/service/chat/steer.go` | Keep crew-paused held turns out of steers and queue automated `SteerOrSend` while paused | +9/-2 |
+| `backend/internal/service/chat/usage_limit.go` | Skip automatic usage-limit retry while the session's crew job is paused | +5/-0 |
 | `backend/internal/service/report/service.go` | Guard report creation on crew jobs | +3/-0 |
 | `backend/internal/service/session/claim_pr.go` | Restrict PR claim to crew captain | +3/-0 |
 | `backend/internal/service/session/move.go` | Refuse moving shared crew checkout sessions | +3/-0 |
@@ -59,12 +62,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/session_manager/provision_test.go` | Upstream fix #11936: test unattended spawn default effort fallback | +84/-0 |
 | `backend/internal/session_manager/task_naming.go` | Skip task branch naming when joining a shared crew checkout | +1/-1 |
 | `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
-| `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns | +74/-38 |
+| `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns, plus crew-pause queue retention on restart | +88/-40 |
 | `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +239/-0 |
 | `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +10/-0 |
-| `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns | +23/-1 |
+| `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus crew-pause queue retention on restart | +37/-3 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups | +16/-24 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +38/-0 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +39/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |

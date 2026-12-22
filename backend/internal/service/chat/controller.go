@@ -332,7 +332,8 @@ type Controller struct {
 	settings domain.ConversationSettings
 	// cancelQueuedAt is set when the user interrupts, and is the cutoff for the
 	// queue that interrupt cancels. Zero means nothing is being cancelled.
-	cancelQueuedAt time.Time
+	cancelQueuedAt      time.Time
+	crewPausedInterrupt bool
 	// handoff closes source-controller intake while ownership is being changed.
 	// Interface drain keeps dispatching accepted rows, except a held queue during
 	// an account move; interface interrupt and an idle branch mutation stop
@@ -1789,6 +1790,11 @@ func (c *Controller) sendLocked(
 				return domain.ConversationTurn{}, err
 			}
 		}
+		if !queuedAhead {
+			if queuedAhead, err = c.heldByCrewPause(ctx, msg); err != nil {
+				return domain.ConversationTurn{}, err
+			}
+		}
 	}
 	// A message sent to another agent waits in the queue even with nothing running:
 	// drain runs its switch first.
@@ -2523,6 +2529,8 @@ func (c *Controller) drainLockedWithLimit(ctx context.Context, allowDispatch boo
 	c.mu.Lock()
 	cutoff := c.cancelQueuedAt
 	c.cancelQueuedAt = time.Time{}
+	crewInterrupt := c.crewPausedInterrupt
+	c.crewPausedInterrupt = false
 	busy := c.pendingTurnID != ""
 	handoff := c.handoff
 	c.queuedSwitchAsked = false
@@ -2544,6 +2552,14 @@ func (c *Controller) drainLockedWithLimit(ctx context.Context, allowDispatch boo
 	}
 	if handoff != controllerHandoffNone && handoff != controllerHandoffInterfaceDrain {
 		return nil
+	}
+	if !allowDispatch && !crewInterrupt {
+		return nil
+	}
+	if pausedAt, err := c.crewPausedAt(ctx); err != nil {
+		return err
+	} else if pausedAt != nil {
+		return c.drainDuringCrewPause(ctx, *pausedAt, allowDispatch)
 	}
 	if !allowDispatch {
 		return nil
@@ -3156,6 +3172,10 @@ func (c *Controller) Interrupt(ctx context.Context) error {
 // reaching the provider. An empty expectedTurnID keeps the untargeted behaviour
 // for internal callers (handoffs, provider switches) that mean "the current turn".
 func (c *Controller) InterruptTurn(ctx context.Context, expectedTurnID string) error {
+	return c.interruptTurn(ctx, expectedTurnID, false)
+}
+
+func (c *Controller) interruptTurn(ctx context.Context, expectedTurnID string, keepQueue bool) error {
 	var aimed domain.ConversationTurn
 	if expectedTurnID != "" {
 		// Answer the common stale case before cancelling forks or withdrawing steers
@@ -3211,6 +3231,9 @@ func (c *Controller) InterruptTurn(ctx context.Context, expectedTurnID string) e
 		}
 	}
 	cutoff := c.now()
+	if keepQueue {
+		cutoff = time.Time{}
+	}
 	c.mu.Lock()
 	turn := c.pendingTurnID
 	if expectedTurnID != "" && target.State == domain.TurnStateQueued && target.ProviderTurnID != turn {
@@ -3227,6 +3250,9 @@ func (c *Controller) InterruptTurn(ctx context.Context, expectedTurnID string) e
 		// win the provider race, but it cannot drain pre-Stop work as if Stop had
 		// never happened.
 		c.cancelQueuedAt = cutoff
+		if keepQueue {
+			c.crewPausedInterrupt = true
+		}
 	}
 	c.mu.Unlock()
 
@@ -3306,6 +3332,9 @@ func (c *Controller) InterruptTurn(ctx context.Context, expectedTurnID string) e
 		// still the user's to send, and the turn can still be steered.
 		c.mu.Lock()
 		c.cancelQueuedAt = time.Time{}
+		if keepQueue {
+			c.crewPausedInterrupt = false
+		}
 		c.mu.Unlock()
 		restoreSteering()
 		return errors.Errorf("interrupt turn %s: %w", turn, err)

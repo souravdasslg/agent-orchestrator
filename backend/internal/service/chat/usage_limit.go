@@ -308,6 +308,11 @@ func (c *Controller) retryUsageLimitTurn(ctx context.Context, turnID string) (do
 		return domain.ConversationTurn{}, ErrTurnRunning
 	}
 	defer c.sendMu.Unlock()
+	if pausedAt, err := c.crewPausedAt(ctx); err != nil {
+		return domain.ConversationTurn{}, err
+	} else if pausedAt != nil {
+		return domain.ConversationTurn{}, ErrCrewPaused
+	}
 	store, ok := c.store.(usageLimitStore)
 	if !ok {
 		return domain.ConversationTurn{}, ErrUsageLimitAutoResumeInvalid

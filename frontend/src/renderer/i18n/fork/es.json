@@ -124,6 +124,7 @@
 	"crew.room.loading": "Cargando el equipo…",
 	"crew.room.noFiles": "Aún no se pueden enviar archivos al equipo",
 	"crew.room.none": "Aún no hay trabajos del equipo. Empieza uno en Nueva tarea con el chip Equipo.",
+	"crew.room.pausedNotice": "El equipo está en pausa · Solo responde el miembro al que escribas. Haz clic en Reanudar para continuar.",
 	"crew.room.placeholder": "Escribe al equipo, @nombre para hablar con uno",
 	"crew.room.postError": "No se pudo enviar el mensaje: {{message}}",
 	"crew.room.tabsAria": "Trabajo del equipo",

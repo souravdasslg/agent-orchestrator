@@ -488,7 +488,7 @@ export function CrewRoom({
 			disabled={resumeJob.isPending}
 			onAction={() => resumeJob.mutate(job.id)}
 		>
-			{t("crew.room.pausedNotice", "Crew is paused · Send a message or click Resume to continue.")}
+			{t("crew.room.pausedNotice", "Crew is paused · Only a member you message replies. Click Resume to continue.")}
 		</CrewRoomBanner>
 	) : null;
 
@@ -564,19 +564,17 @@ export function CrewRoom({
 					</Button>
 				))}
 			</div>
-			{job.pausedAt ? null : (
-				<Button
-					type="button"
-					size="sm"
-					variant="secondary"
-					data-testid="crew-strip-pause"
-					disabled={pauseJob.isPending}
-					onClick={() => pauseJob.mutate(job.id)}
-				>
-					<Pause className="size-icon-xs" aria-hidden="true" />
-					<span>{t("crew.room.pause", "Pause")}</span>
-				</Button>
-			)}
+			<Button
+				type="button"
+				size="sm"
+				variant="secondary"
+				data-testid="crew-strip-pause"
+				disabled={pauseJob.isPending}
+				onClick={() => pauseJob.mutate(job.id)}
+			>
+				<Pause className="size-icon-xs" aria-hidden="true" />
+				<span>{t("crew.room.pause", "Pause")}</span>
+			</Button>
 		</div>
 	) : null;
 

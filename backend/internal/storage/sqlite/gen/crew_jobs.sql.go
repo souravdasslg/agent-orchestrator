@@ -8,6 +8,9 @@ package gen
 import (
 	"context"
 	"database/sql"
+	"time"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
 
 const applyCrewJobGeneratedTitle = `-- name: ApplyCrewJobGeneratedTitle :execrows
@@ -54,6 +57,27 @@ type ClearCrewJobSeatCompletedAtParams struct {
 func (q *Queries) ClearCrewJobSeatCompletedAt(ctx context.Context, arg ClearCrewJobSeatCompletedAtParams) error {
 	_, err := q.db.ExecContext(ctx, clearCrewJobSeatCompletedAt, arg.JobID, arg.MemberID)
 	return err
+}
+
+const countSessionTurnsInterruptedSince = `-- name: CountSessionTurnsInterruptedSince :one
+SELECT COUNT(*) FROM conversation_turns
+WHERE handled_by_session_id = ?1
+  AND state = 'interrupted'
+  AND requested_at < ?2
+  AND completed_at >= ?3
+`
+
+type CountSessionTurnsInterruptedSinceParams struct {
+	HandledBySessionID domain.SessionID
+	At                 time.Time
+	CompletedAt        sql.NullTime
+}
+
+func (q *Queries) CountSessionTurnsInterruptedSince(ctx context.Context, arg CountSessionTurnsInterruptedSinceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSessionTurnsInterruptedSince, arg.HandledBySessionID, arg.At, arg.CompletedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteCrewTasksByJob = `-- name: DeleteCrewTasksByJob :exec

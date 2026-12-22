@@ -45,6 +45,9 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	if err := s.requireCaptainOrUser(ctx, job.ID, callerSession, "Only the Captain or user can merge split branches"); err != nil {
 		return MergeSplitsResult{}, err
 	}
+	if err := refuseAgentWhilePaused(job, callerSession); err != nil {
+		return MergeSplitsResult{}, err
+	}
 
 	worktreePath := s.jobWorktreePath(ctx, job)
 	if worktreePath == "" {

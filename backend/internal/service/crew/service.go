@@ -49,6 +49,7 @@ type Store interface {
 	UpdateCrewJob(ctx context.Context, jobID string, title *string, source domain.CrewJobTitleSource, updateArchived bool, archivedAt *time.Time, now time.Time) error
 	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error
 	ClearCrewJobSeatCompletedAt(ctx context.Context, jobID, memberID string) error
+	SessionInterruptedSince(ctx context.Context, sessionID domain.SessionID, at time.Time) (bool, error)
 	CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error)
 	AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error)
 	GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomMessage, bool, error)
@@ -83,9 +84,10 @@ type Relay interface {
 	RelaySessionChatTurn(ctx context.Context, id domain.SessionID, text, clientMessageID string, options ports.MessageDeliveryOptions) (string, error)
 }
 
-// TurnInterrupter cancels an in-flight turn on a member session when pausing a job.
-type TurnInterrupter interface {
-	Interrupt(ctx context.Context, id domain.SessionID) error
+// SessionPauser stops a member's running turn, and later sends what was held for it.
+type SessionPauser interface {
+	PauseSession(ctx context.Context, id domain.SessionID) error
+	ResumeSession(ctx context.Context, id domain.SessionID) error
 }
 
 // SessionResumer relaunches an exited member session before relaying a turn.
@@ -101,9 +103,9 @@ func WithRelay(relay Relay) Option {
 	return func(s *Service) { s.relay = relay }
 }
 
-// WithTurnInterrupter wires turn cancellation for PauseJob.
-func WithTurnInterrupter(interrupter TurnInterrupter) Option {
-	return func(s *Service) { s.interrupter = interrupter }
+// WithSessionPauser wires PauseJob and ResumeJob to the members' chats.
+func WithSessionPauser(pauser SessionPauser) Option {
+	return func(s *Service) { s.pauser = pauser }
 }
 
 // WithSessionResumer wires exited-session relaunch before relaying turns or resuming a job.
@@ -145,7 +147,7 @@ type Service struct {
 	store                Store
 	sessions             Sessions
 	relay                Relay
-	interrupter          TurnInterrupter
+	pauser               SessionPauser
 	resumer              SessionResumer
 	namer                TaskNamer
 	branchRenamer        BranchRenamer

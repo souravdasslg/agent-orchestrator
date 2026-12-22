@@ -454,6 +454,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 
 		const overrun = renderJob({ pausedAt, seats: seats("working") });
 		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		expect(screen.getByTestId("crew-strip-pause")).toBeTruthy();
 		expect(seatLine("builder")).toContain("Still running");
 		expect(seatRow("builder")?.querySelector('[data-crew-state="working"]')).not.toBeNull();
 		expect(screen.getByTestId("crew-working-indicator").textContent).toContain("Still running");

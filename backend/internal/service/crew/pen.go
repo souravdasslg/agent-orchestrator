@@ -45,6 +45,9 @@ func (s *Service) takePenForHandoff(ctx context.Context, projectID domain.Projec
 	if job.Phase != domain.CrewJobPhaseRunning {
 		return penHandoff{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot hand off the pen while job is %s", job.Phase), nil)
 	}
+	if err := refuseWhilePaused(job); err != nil {
+		return penHandoff{}, err
+	}
 
 	callerMemberID := ""
 	if input.CallerSession != "" {
@@ -228,8 +231,14 @@ func (s *Service) deliverRoomTurnWithPen(
 	if isSharedWriter && job.Phase == domain.CrewJobPhaseRunning {
 		var err error
 		claim, err = s.claimPenOrQueue(ctx, job, &seat, deliveryText)
-		if err != nil || claim.queued {
+		if err != nil {
 			return err
+		}
+		if claim.queued {
+			if job.PausedAt != nil && opts.AuthoredByUser {
+				s.postSystemMessage(ctx, job.ID, fmt.Sprintf("@%s will answer once @%s hands over the pen, after the crew resumes.", crewMemberName(crew, seat.MemberID), crewMemberName(crew, job.Pen)), s.now())
+			}
+			return nil
 		}
 	}
 
@@ -237,7 +246,14 @@ func (s *Service) deliverRoomTurnWithPen(
 		if job.Phase != domain.CrewJobPhaseRunning && seat.MemberID != domain.CrewCaptainID && seat.MemberID != domain.CrewPMID {
 			return nil
 		}
-		if err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, claim.text); err != nil {
+		prompt := claim.text
+		if job.PausedAt != nil {
+			if !opts.AuthoredByUser {
+				return errJobPaused()
+			}
+			prompt = ""
+		}
+		if err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, prompt); err != nil {
 			if claim.tookPen {
 				penLk := s.jobPenLock(job.ID)
 				penLk.Lock()
@@ -248,7 +264,14 @@ func (s *Service) deliverRoomTurnWithPen(
 			}
 			return err
 		}
-		return nil
+		if prompt != "" {
+			return nil
+		}
+		fresh, found, err := s.store.GetCrewJob(ctx, job.ID)
+		if err != nil || !found {
+			return err
+		}
+		seat, _ = fresh.SeatFor(seat.MemberID)
 	}
 	if s.relay == nil {
 		return nil

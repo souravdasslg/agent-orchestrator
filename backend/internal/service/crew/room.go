@@ -85,7 +85,13 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 	// no re-wake, and no budget increment (settled decision).
 	if isAgent {
 		if job.PausedAt != nil {
-			return PostResult{}, apierr.Conflict("CREW_JOB_PAUSED", "Job is paused; wait for the user to resume", nil)
+			asked, err := s.userAskedSince(ctx, job.ID, authorID, *job.PausedAt)
+			if err != nil {
+				return PostResult{}, err
+			}
+			if !asked {
+				return PostResult{}, errJobPaused()
+			}
 		}
 		recent, err := s.store.ListRecentCrewMessagesByAuthor(ctx, job.ID, authorKind, authorID, now.Add(-domain.CrewDuplicateWindow))
 		if err != nil {
@@ -135,22 +141,14 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 		}
 	}
 
-	// User posts auto-unpause paused jobs and clear any budget-blocked flags.
+	// A user post while paused asks only the members it reaches; ResumeJob ends the pause.
 	if !isAgent {
-		unblocked := s.clearBudgetBlocked(job.ID)
-		wasPaused := job.PausedAt != nil
-		if wasPaused {
-			_ = s.store.UpdateCrewJobPausedAt(ctx, job.ID, nil, now)
-			job.PausedAt = nil
-			s.postSystemMessage(ctx, job.ID, "Crew resumed.", now)
+		if job.PausedAt == nil {
+			s.clearBudgetBlocked(job.ID)
 		}
 		if len(mentions) == 0 && !mentionAll {
 			if _, hasCaptain := job.SeatFor(domain.CrewCaptainID); hasCaptain {
 				mentions = append(mentions, domain.CrewCaptainID)
-			}
-			if wasPaused && job.Phase == domain.CrewJobPhaseRunning {
-				mentions = appendActiveSeats(mentions, job, job.Pen)
-				mentions = appendActiveSeats(mentions, job, unblocked...)
 			}
 		}
 	}

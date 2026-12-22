@@ -301,6 +301,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 	b.WriteString("\n- Talk to teammates and the user in the crew room using:")
 	b.WriteString("\n  - `ao crew say \"<message>\"` (add `--mention <id>` or write `@Name` to wake specific teammates; `--all` wakes everyone).")
 	b.WriteString("\n  - `ao crew ask <member> \"<question>\"` to ask one teammate a direct question.")
+	b.WriteString("\n  - `ao crew room --after <n>` to read the room messages after #n (add `--mine` for only those that mention you).")
 	b.WriteString("\n  - `ao crew task --id <id> --state in_progress|done` (or `--title ...`) to keep the shared task list true.")
 	b.WriteString("\n  - `ao crew status` to inspect live member states, idle durations, pen holder, and agent message budget before reporting progress.")
 	b.WriteString("\n  - `ao crew done --note \"<summary>\"` when your part is complete (Captain: closes the job).")

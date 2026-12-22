@@ -123,6 +123,7 @@
 	"crew.room.loading": "Crew wird geladen…",
 	"crew.room.noFiles": "Dateien können noch nicht an die Crew gehen",
 	"crew.room.none": "Noch kein Crew-Job. Starte einen unter Neue Aufgabe mit dem Crew-Chip.",
+	"crew.room.pausedNotice": "Crew ist pausiert · Nur ein Mitglied, dem du schreibst, antwortet. Klicke auf „Fortsetzen“, um weiterzumachen.",
 	"crew.room.placeholder": "Schreib der Crew, @Name für ein einzelnes Mitglied",
 	"crew.room.postError": "Nachricht konnte nicht gesendet werden: {{message}}",
 	"crew.room.tabsAria": "Crew-Job",

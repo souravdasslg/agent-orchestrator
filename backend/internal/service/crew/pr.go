@@ -94,6 +94,9 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can open the job's pull request"); err != nil {
 		return domain.CrewJob{}, err
 	}
+	if err := refuseAgentWhilePaused(job, input.CallerSession); err != nil {
+		return domain.CrewJob{}, err
+	}
 
 	// Refuse if any approved parallel split branch has not yet been merged back.
 	var unmerged []string

@@ -161,9 +161,12 @@ function useCrewAction<Arg, Result>(
 ) {
 	const client = useCrewClient();
 	const queryClient = useQueryClient();
+	const refresh = () => changes.map((read) => queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, read] }));
 	return useMutation({
 		mutationFn: (arg: Arg) => run(client, arg),
-		onSuccess: (result) => Promise.all([onSuccess?.(queryClient, result), ...changes.map((read) => queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, read] }))]),
+		onSuccess: (result) => Promise.all([onSuccess?.(queryClient, result), ...refresh()]),
+		// A pause that could not stop every member still paused the job.
+		onError: () => Promise.all(refresh()),
 	});
 }
 

@@ -142,6 +142,17 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 		t.Fatalf("crew ask output = %s", out)
 	}
 
+	out, err = runCrewCLI(t, "crew", "room", "--after", "1")
+	if err != nil {
+		t.Fatalf("crew room: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "#1 ") || !strings.Contains(out, "captain: Kickoff @builder") || !strings.Contains(out, "captain: @builder Ready?") {
+		t.Fatalf("crew room output = %s", out)
+	}
+	if out, err = runCrewCLI(t, "crew", "room", "--mine"); err != nil || strings.Contains(out, "Kickoff @builder") {
+		t.Fatalf("crew room --mine = %v\n%s", err, out)
+	}
+
 	out, err = runCrewCLI(t, "crew", "task", "--title", "Wire settings", "--assignee", "builder", "--state", "in_progress")
 	if err != nil {
 		t.Fatalf("crew task: %v\n%s", err, out)

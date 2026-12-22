@@ -5962,7 +5962,13 @@ UPDATE conversation_turns
 SET state = 'failed',
     error_message = 'controller ended before the turn completed',
     completed_at = ?
-WHERE handled_by_session_id = ? AND state IN ('queued', 'running')
+WHERE handled_by_session_id = ?
+  AND (state = 'running' OR (state = 'queued' AND (promotion_started_at IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM crew_seats
+      JOIN crew_jobs ON crew_jobs.id = crew_seats.job_id
+      WHERE crew_seats.session_id = conversation_turns.handled_by_session_id
+        AND crew_jobs.paused_at IS NOT NULL
+        AND crew_jobs.phase NOT IN ('done', 'cancelled')))))
 `
 
 type SettleOrphanedConversationTurnsParams struct {
@@ -6041,7 +6047,13 @@ WHERE handled_by_session_id = ?2
         AND conversations.queue_held_turn_id IS NOT NULL
         AND move.target_account_id <> ''
         AND move.policy = 'drain'
-        AND move.phase NOT IN ('completed', 'failed', 'cancelled', 'recovery_required'))))
+        AND move.phase NOT IN ('completed', 'failed', 'cancelled', 'recovery_required'))
+    AND (promotion_started_at IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM crew_seats
+      JOIN crew_jobs ON crew_jobs.id = crew_seats.job_id
+      WHERE crew_seats.session_id = conversation_turns.handled_by_session_id
+        AND crew_jobs.paused_at IS NOT NULL
+        AND crew_jobs.phase NOT IN ('done', 'cancelled')))))
 `
 
 type SettleStoppedControllerTurnsParams struct {

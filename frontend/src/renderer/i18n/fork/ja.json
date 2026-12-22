@@ -123,6 +123,7 @@
 	"crew.room.loading": "クルーを読み込み中…",
 	"crew.room.noFiles": "クルーにはまだファイルを送れません",
 	"crew.room.none": "クルーのジョブはまだありません。新しいタスクでクルーのチップを使って始めましょう。",
+	"crew.room.pausedNotice": "クルーは一時停止中です · メッセージを送ったメンバーだけが返信します。続けるには「再開」をクリックしてください。",
 	"crew.room.placeholder": "クルーにメッセージ、@名前 で一人に聞く",
 	"crew.room.postError": "メッセージを送信できませんでした: {{message}}",
 	"crew.room.tabsAria": "クルーのジョブ",

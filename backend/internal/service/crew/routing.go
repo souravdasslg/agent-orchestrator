@@ -38,6 +38,9 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can call members onto a job"); err != nil {
 		return domain.CrewJob{}, err
 	}
+	if err := refuseWhilePaused(job); err != nil {
+		return domain.CrewJob{}, err
+	}
 
 	target, ok := domain.FindCrewMember(crew, input.MemberID)
 	if !ok {

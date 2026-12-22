@@ -123,6 +123,7 @@
 	"crew.room.loading": "Ekip yükleniyor…",
 	"crew.room.noFiles": "Ekibe henüz dosya gönderilemiyor",
 	"crew.room.none": "Henüz ekip işi yok. Yeni görev ekranında Ekip çipiyle başlat.",
+	"crew.room.pausedNotice": "Ekip duraklatıldı · Yalnızca mesaj yazdığınız üye yanıt verir. Devam etmek için Sürdür'e tıklayın.",
 	"crew.room.placeholder": "Ekibe yaz, tek kişiye sormak için @isim",
 	"crew.room.postError": "Mesaj gönderilemedi: {{message}}",
 	"crew.room.tabsAria": "Ekip işi",

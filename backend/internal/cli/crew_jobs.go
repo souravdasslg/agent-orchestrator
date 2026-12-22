@@ -4,10 +4,12 @@ package cli
 // tasks, and completion. Plan approval is desktop app-only (no CLI approve).
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -45,9 +47,14 @@ type crewJobsListDTO struct {
 }
 
 type crewRoomMessageDTO struct {
-	ID         string   `json:"id"`
-	JobID      string   `json:"jobId"`
-	Sequence   int64    `json:"sequence"`
+	ID        string `json:"id"`
+	JobID     string `json:"jobId"`
+	Sequence  int64  `json:"sequence"`
+	CreatedAt string `json:"createdAt"`
+	Author    struct {
+		Kind     string `json:"kind"`
+		MemberID string `json:"memberId,omitempty"`
+	} `json:"author"`
 	Kind       string   `json:"kind"`
 	Text       string   `json:"text"`
 	Mentions   []string `json:"mentions"`
@@ -301,6 +308,64 @@ func newCrewSayCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
 	cmd.Flags().StringArrayVar(&mentions, "mention", nil, "Member id or name to wake (repeatable)")
 	cmd.Flags().BoolVar(&mentionAll, "all", false, "Wake all active seated members")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newCrewRoomCommand(ctx *commandContext) *cobra.Command {
+	var project, jobFlag string
+	var after int64
+	var mine, jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "room",
+		Short: "Read the crew room's messages",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if after < 0 {
+				return usageError{errors.New("--after must be 0 or more")}
+			}
+			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
+			if err != nil {
+				return err
+			}
+			memberID := ""
+			if mine {
+				var seat crewSessionSeatDTO
+				sessionID := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
+				if sessionID == "" {
+					return usageError{errors.New("--mine only works inside a crew job session")}
+				}
+				if err := ctx.getJSON(cmd.Context(), "sessions/"+url.PathEscape(sessionID)+"/crew-seat", &seat); err != nil {
+					return err
+				}
+				memberID = seat.MemberID
+			}
+			var room struct {
+				Messages []crewRoomMessageDTO `json:"messages"`
+			}
+			if err := ctx.getJSON(cmd.Context(), fmt.Sprintf("%s/room?after=%d", crewJobPath(projectID, jobID), after), &room); err != nil {
+				return err
+			}
+			if mine {
+				room.Messages = slices.DeleteFunc(room.Messages, func(msg crewRoomMessageDTO) bool {
+					return !slices.Contains(msg.Mentions, memberID)
+				})
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), room)
+			}
+			for _, msg := range room.Messages {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "#%d %s: %s\n", msg.Sequence, cmp.Or(msg.Author.MemberID, msg.Author.Kind), msg.Text); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
+	cmd.Flags().Int64Var(&after, "after", 0, "Only messages after this number")
+	cmd.Flags().BoolVar(&mine, "mine", false, "Only messages that mention you")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
 }
