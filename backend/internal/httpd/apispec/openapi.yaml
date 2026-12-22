@@ -34915,8 +34915,6 @@ components:
         title:
           maxLength: 200
           type: string
-      required:
-      - title
       type: object
     ControllersUsageCloudHour:
       properties:

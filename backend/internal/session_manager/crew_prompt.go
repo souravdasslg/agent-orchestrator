@@ -302,7 +302,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 	b.WriteString("\n  - `ao crew say \"<message>\"` (add `--mention <id>` or write `@Name` to wake specific teammates; `--all` wakes everyone).")
 	b.WriteString("\n  - `ao crew ask <member> \"<question>\"` to ask one teammate a direct question.")
 	b.WriteString("\n  - `ao crew room --after <n>` to read the room messages after #n (add `--mine` for only those that mention you).")
-	b.WriteString("\n  - `ao crew task --id <id> --state in_progress|done` (or `--title ...`) to keep the shared task list true.")
+	b.WriteString("\n  - `ao crew task --id <id> --state in_progress|done` (or `--title ...` to add a task; find existing task IDs via `ao crew status`).")
 	b.WriteString("\n  - `ao crew status` to inspect live member states, idle durations, pen holder, and agent message budget before reporting progress.")
 	b.WriteString("\n  - `ao crew done --note \"<summary>\"` when your part is complete (Captain: closes the job).")
 	b.WriteString("\n- Only `@mentioned` members are woken by a post. Do not spam `@all`. Keep posts short and concrete; identical repeats are dropped and each job has a message budget.")

@@ -11687,7 +11687,7 @@ export interface components {
             id?: string;
             /** @enum {string} */
             state?: "pending" | "in_progress" | "done";
-            title: string;
+            title?: string;
         };
         ControllersUsageCloudHour: {
             /** Format: int64 */

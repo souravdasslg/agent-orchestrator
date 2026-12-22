@@ -253,7 +253,7 @@ type PostCrewRoomRequest struct {
 // UpsertCrewTaskRequest creates or updates a shared job task.
 type UpsertCrewTaskRequest struct {
 	ID         string               `json:"id,omitempty" maxLength:"64"`
-	Title      string               `json:"title" maxLength:"200"`
+	Title      string               `json:"title,omitempty" maxLength:"200"`
 	AssigneeID string               `json:"assigneeId,omitempty" maxLength:"64"`
 	State      domain.CrewTaskState `json:"state,omitempty" enum:"pending,in_progress,done"`
 }

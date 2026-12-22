@@ -100,7 +100,7 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("crew plan: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "awaiting_approval") {
+	if !strings.Contains(out, "awaiting_approval") || !strings.Contains(out, "Build UI") || !strings.Contains(out, "task-") {
 		t.Fatalf("crew plan output = %s", out)
 	}
 
@@ -114,7 +114,7 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("crew status: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, job.ID) || !strings.Contains(out, "pen=builder") || !strings.Contains(out, "MEMBER") || !strings.Contains(out, "standby") {
+	if !strings.Contains(out, job.ID) || !strings.Contains(out, "pen=builder") || !strings.Contains(out, "MEMBER") || !strings.Contains(out, "standby") || !strings.Contains(out, "TASK") || !strings.Contains(out, "Build UI") {
 		t.Fatalf("crew status output missing expected fields:\n%s", out)
 	}
 	outJSON, err := runCrewCLI(t, "crew", "status", "--json")
@@ -122,8 +122,17 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 		t.Fatalf("crew status --json: %v\n%s", err, outJSON)
 	}
 	var statusDTO crewJobDTO
-	if err := json.Unmarshal([]byte(outJSON), &statusDTO); err != nil || statusDTO.ID != job.ID || statusDTO.Pen != "builder" || statusDTO.AgentMsgBudget <= 0 {
+	if err := json.Unmarshal([]byte(outJSON), &statusDTO); err != nil || statusDTO.ID != job.ID || statusDTO.Pen != "builder" || statusDTO.AgentMsgBudget <= 0 || len(statusDTO.Tasks) != 1 {
 		t.Fatalf("crew status --json = %+v, err=%v", statusDTO, err)
+	}
+	planTaskID := statusDTO.Tasks[0].ID
+
+	// State-only update by --id preserves title; assignee-only preserves state.
+	if out, err = runCrewCLI(t, "crew", "task", "--id", planTaskID, "--state", "in_progress"); err != nil || !strings.Contains(out, "[in_progress]: Build UI") {
+		t.Fatalf("state-only crew task: err=%v out=%s", err, out)
+	}
+	if out, err = runCrewCLI(t, "crew", "task", "--id", planTaskID, "--assignee", "builder"); err != nil || !strings.Contains(out, "[in_progress]: Build UI") {
+		t.Fatalf("assignee-only crew task: err=%v out=%s", err, out)
 	}
 
 	out, err = runCrewCLI(t, "crew", "say", "Kickoff @builder")

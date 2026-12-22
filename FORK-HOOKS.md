@@ -35,7 +35,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
 | `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +27/-2 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +122/-99 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17236/-9585 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17195/-9546 |
 | `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
 | `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client | +32/-30 |
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
@@ -64,7 +64,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
 | `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns, plus crew-pause queue retention on restart | +88/-40 |
 | `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +239/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +10/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +11/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus crew-pause queue retention on restart | +37/-3 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups | +16/-24 |
 | `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +39/-0 |

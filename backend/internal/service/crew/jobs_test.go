@@ -317,3 +317,79 @@ func TestCrewJobCreateAtAllMentionSeatsAllMembersAndRecordsMentions(t *testing.T
 		t.Fatalf("expected @all to seat all default crew members, got %d seats", len(job.Seats))
 	}
 }
+
+func TestCrewUpsertTaskPreservesOmittedFieldsAndRefusesUnknownID(t *testing.T) {
+	const secret = "sec"
+	svc, _, _, _, _ := newJobHarness(t, secret)
+	ctx := context.Background()
+
+	job, err := svc.CreateJob(ctx, crewtest.Project, "Build export")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capSeat, _ := job.SeatFor("captain")
+	planned, err := svc.SubmitPlan(ctx, crewtest.Project, job.ID, crewsvc.PlanInput{
+		Summary:       "Export",
+		Steps:         []string{"Write CSV"},
+		Seats:         []string{"builder"},
+		Tasks:         []crewsvc.PlanTaskInput{{Title: "Write CSV", AssigneeID: "builder"}},
+		CallerSession: capSeat.SessionID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(planned.Tasks) != 1 {
+		t.Fatalf("planned tasks = %+v", planned.Tasks)
+	}
+	taskID := planned.Tasks[0].ID
+
+	// State-only update keeps existing title and assignee.
+	updated, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crewsvc.TaskInput{
+		ID:            taskID,
+		State:         domain.CrewTaskInProgress,
+		CallerSession: capSeat.SessionID,
+	})
+	if err != nil {
+		t.Fatalf("state-only UpsertTask: %v", err)
+	}
+	if updated.Title != "Write CSV" || updated.AssigneeID != "builder" || updated.State != domain.CrewTaskInProgress {
+		t.Fatalf("state-only updated = %+v", updated)
+	}
+
+	// Assignee-only update keeps existing title and in_progress state (never resets to pending).
+	reassigned, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crewsvc.TaskInput{
+		ID:            taskID,
+		AssigneeID:    "qa",
+		CallerSession: capSeat.SessionID,
+	})
+	if err != nil {
+		t.Fatalf("assignee-only UpsertTask: %v", err)
+	}
+	if reassigned.Title != "Write CSV" || reassigned.AssigneeID != "qa" || reassigned.State != domain.CrewTaskInProgress {
+		t.Fatalf("assignee-only updated = %+v", reassigned)
+	}
+
+	// Unknown ID is refused instead of creating a duplicate task.
+	_, err = svc.UpsertTask(ctx, crewtest.Project, job.ID, crewsvc.TaskInput{
+		ID:            "task-does-not-exist",
+		Title:         "Write CSV",
+		State:         domain.CrewTaskDone,
+		CallerSession: capSeat.SessionID,
+	})
+	var apiErr *apierr.Error
+	if !errors.As(err, &apiErr) || apiErr.Code != "CREW_TASK_NOT_FOUND" {
+		t.Fatalf("unknown ID err = %v, want CREW_TASK_NOT_FOUND", err)
+	}
+
+	// Empty ID creates a new task (defaulting state to pending).
+	created, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crewsvc.TaskInput{
+		Title:         "Follow-up docs",
+		CallerSession: capSeat.SessionID,
+	})
+	if err != nil {
+		t.Fatalf("create UpsertTask: %v", err)
+	}
+	if created.ID == "" || created.ID == taskID || created.State != domain.CrewTaskPending {
+		t.Fatalf("created = %+v", created)
+	}
+}

@@ -748,10 +748,28 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 		}
 	}
 	id := strings.TrimSpace(input.ID)
-	if id == "" {
+	var existing *domain.CrewTask
+	if id != "" {
+		for i := range job.Tasks {
+			if job.Tasks[i].ID == id {
+				existing = &job.Tasks[i]
+				break
+			}
+		}
+		if existing == nil {
+			return domain.CrewTask{}, apierr.NotFound("CREW_TASK_NOT_FOUND", fmt.Sprintf("Unknown crew task %q on job %q", id, job.ID))
+		}
+	} else {
 		id = s.newID("task")
 	}
+	title := strings.TrimSpace(input.Title)
+	if title == "" && existing != nil {
+		title = existing.Title
+	}
 	assignee := ""
+	if existing != nil {
+		assignee = existing.AssigneeID
+	}
 	if strings.TrimSpace(input.AssigneeID) != "" {
 		if m, ok := domain.FindCrewMember(crew, input.AssigneeID); ok {
 			assignee = m.ID
@@ -761,12 +779,16 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 	}
 	state := input.State
 	if state == "" {
-		state = domain.CrewTaskPending
+		if existing != nil {
+			state = existing.State
+		} else {
+			state = domain.CrewTaskPending
+		}
 	}
 	task := domain.CrewTask{
 		ID:         id,
 		JobID:      job.ID,
-		Title:      strings.TrimSpace(input.Title),
+		Title:      title,
 		AssigneeID: assignee,
 		State:      state,
 		UpdatedAt:  s.now(),

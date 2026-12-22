@@ -39,6 +39,7 @@ type crewJobDTO struct {
 	AgentMsgBudget int                 `json:"agentMsgBudget,omitempty"`
 	BudgetBlocked  []string            `json:"budgetBlocked,omitempty"`
 	Seats          []crewSeatStatusDTO `json:"seats,omitempty"`
+	Tasks          []crewTaskDTO       `json:"tasks,omitempty"`
 	LatestSequence int64               `json:"latestSequence"`
 }
 
@@ -258,8 +259,15 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), job)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "plan posted for %s (phase: %s)\n", job.ID, job.Phase)
-			return err
+			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "plan posted for %s (phase: %s)\n", job.ID, job.Phase); err != nil {
+				return err
+			}
+			for _, task := range job.Tasks {
+				if _, err = fmt.Fprintf(cmd.OutOrStdout(), "  %s [%s] %s\n", task.ID, task.State, task.Title); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
@@ -431,7 +439,7 @@ func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&id, "id", "", "Existing task id to update")
 	cmd.Flags().StringVar(&title, "title", "", "Task title")
 	cmd.Flags().StringVar(&assignee, "assignee", "", "Assignee member id or name")
-	cmd.Flags().StringVar(&state, "state", "pending", "Task state: pending, in_progress, or done")
+	cmd.Flags().StringVar(&state, "state", "", "Task state: pending, in_progress, or done (defaults to pending on create; keeps existing state on update)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
 }
@@ -482,7 +490,21 @@ func newCrewStatusCommand(ctx *commandContext) *cobra.Command {
 				}
 				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", seat.MemberID, state, pen, seat.LastActivityAt, seat.SessionID, seat.Doing)
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			if len(job.Tasks) > 0 {
+				if _, err := fmt.Fprintln(out); err != nil {
+					return err
+				}
+				ttw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+				_, _ = fmt.Fprintln(ttw, "TASK\tSTATE\tASSIGNEE\tTITLE")
+				for _, task := range job.Tasks {
+					_, _ = fmt.Fprintf(ttw, "%s\t%s\t%s\t%s\n", task.ID, task.State, task.AssigneeID, task.Title)
+				}
+				return ttw.Flush()
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
