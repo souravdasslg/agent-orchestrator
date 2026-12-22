@@ -119,6 +119,104 @@ func (c *countingBatchStore) GetSession(ctx context.Context, id domain.SessionID
 	return domain.SessionRecord{}, false, nil
 }
 
+func (c *countingBatchStore) CrewMembers(_ context.Context, _ domain.ProjectID) ([]domain.CrewMember, error) {
+	return nil, nil
+}
+
+func (c *countingBatchStore) GetProject(_ context.Context, _ string) (domain.ProjectRecord, bool, error) {
+	return domain.ProjectRecord{}, false, nil
+}
+
+type fakeModelFactsStore struct {
+	countingBatchStore
+	facts   map[domain.SessionID]domain.SessionModelFacts
+	members []domain.CrewMember
+	project domain.ProjectRecord
+}
+
+func (f *fakeModelFactsStore) ListSessionModelFacts(_ context.Context, _ domain.ProjectID) (map[domain.SessionID]domain.SessionModelFacts, error) {
+	return f.facts, nil
+}
+
+func (f *fakeModelFactsStore) CrewMembers(_ context.Context, _ domain.ProjectID) ([]domain.CrewMember, error) {
+	return f.members, nil
+}
+
+func (f *fakeModelFactsStore) GetProject(_ context.Context, _ string) (domain.ProjectRecord, bool, error) {
+	return f.project, f.project.ID != "", nil
+}
+
+func TestHydrateDerivedJobs_ObservedModelBeatsStaleRerouteAndBlankSettings(t *testing.T) {
+	t0 := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	fs := &fakeModelFactsStore{
+		countingBatchStore: countingBatchStore{
+			sessions: []domain.SessionRecord{
+				{ID: "mer-cap", ProjectID: "mer", Harness: domain.HarnessClaudeCode, Activity: domain.Activity{State: domain.ActivityIdle}},
+				{ID: "mer-bld", ProjectID: "mer", Harness: domain.HarnessClaudeCode, Activity: domain.Activity{State: domain.ActivityActive}},
+				{ID: "mer-rev", ProjectID: "mer", Harness: domain.HarnessCodex, Activity: domain.Activity{State: domain.ActivityIdle}},
+			},
+		},
+		project: domain.ProjectRecord{ID: "mer"},
+		members: []domain.CrewMember{
+			{ID: "captain", Role: domain.CrewRoleCaptain, Name: "Captain", Access: domain.CrewAccessReads},
+			{ID: "builder", Role: domain.CrewRoleMember, Name: "Builder", Access: domain.CrewAccessWrites},
+			{ID: "reviewer", Role: domain.CrewRoleMember, Name: "Reviewer", Access: domain.CrewAccessReads, Harness: domain.HarnessCodex, Model: "gpt-6.3-astra", Effort: "high"},
+			{ID: "qa", Role: domain.CrewRoleMember, Name: "QA", Access: domain.CrewAccessWrites, Harness: domain.HarnessClaudeCode, Model: "claude-sonnet-5-6", Effort: "medium"},
+		},
+		facts: map[domain.SessionID]domain.SessionModelFacts{
+			// Newer observed report beats stale reroute, even with blank saved settings.
+			"mer-cap": {
+				SessionID:    "mer-cap",
+				ModelReroute: &domain.ConversationModelReroute{ToModel: "claude-opus-5-5", At: t0},
+				Observed:     &domain.ObservedModelReport{Model: "claude-opus-5-6", Effort: "xhigh", ObservedAt: t0.Add(time.Minute)},
+			},
+			// Blank saved settings + usage fallback before first live report.
+			"mer-bld": {
+				SessionID:  "mer-bld",
+				UsageModel: "claude-opus-5-6",
+			},
+			// Newer reroute beats an older observed report.
+			"mer-rev": {
+				SessionID:        "mer-rev",
+				ConfiguredModel:  "gpt-6.3-astra",
+				ConfiguredEffort: "high",
+				Observed:         &domain.ObservedModelReport{Model: "gpt-6.3-astra", Effort: "high", ObservedAt: t0},
+				ModelReroute:     &domain.ConversationModelReroute{ToModel: "gpt-6.3-safety", At: t0.Add(2 * time.Minute)},
+			},
+		},
+	}
+	svc := New(fs, nil)
+	jobs := []domain.CrewJob{
+		{
+			ID: "job-models", ProjectID: "mer", Phase: domain.CrewJobPhaseRunning,
+			Seats: []domain.CrewJobSeat{
+				{MemberID: "captain", SessionID: "mer-cap"},
+				{MemberID: "builder", SessionID: "mer-bld"},
+				{MemberID: "reviewer", SessionID: "mer-rev"},
+				{MemberID: "qa", Standby: true},
+			},
+		},
+	}
+	svc.hydrateDerivedJobs(context.Background(), "mer", jobs)
+
+	capSeat := jobs[0].Seats[0]
+	if capSeat.ObservedModel != "claude-opus-5-6" || capSeat.ObservedEffort != "xhigh" || capSeat.ConfiguredModel != "" {
+		t.Fatalf("captain seat = %+v, want observed claude-opus-5-6/xhigh with blank configured", capSeat)
+	}
+	bldSeat := jobs[0].Seats[1]
+	if bldSeat.ObservedModel != "claude-opus-5-6" || bldSeat.ConfiguredModel != "" {
+		t.Fatalf("builder seat = %+v, want usage fallback claude-opus-5-6", bldSeat)
+	}
+	revSeat := jobs[0].Seats[2]
+	if revSeat.ObservedModel != "gpt-6.3-safety" || revSeat.ObservedEffort != "high" {
+		t.Fatalf("reviewer seat = %+v, want newer reroute gpt-6.3-safety + high effort", revSeat)
+	}
+	qaSeat := jobs[0].Seats[3]
+	if qaSeat.Harness != domain.HarnessClaudeCode || qaSeat.ObservedModel != "" || qaSeat.ConfiguredModel != "claude-sonnet-5-6" || qaSeat.ConfiguredEffort != "medium" {
+		t.Fatalf("standby qa seat = %+v, want configured fallback only", qaSeat)
+	}
+}
+
 func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
 	cs := &countingBatchStore{
 		sessions: []domain.SessionRecord{

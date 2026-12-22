@@ -4621,6 +4621,12 @@ type ConversationSnapshotResponse struct {
 	// naming what produced the answers: without it the composer keeps advertising a
 	// model that is not replying.
 	ModelReroute *ConversationModelReroutePayload `json:"modelReroute,omitempty"`
+	// ObservedModel is the provider's latest reported model (separate from user settings).
+	ObservedModel string `json:"observedModel,omitempty"`
+	// ObservedEffort is the provider's latest reported reasoning effort (separate from user settings).
+	ObservedEffort string `json:"observedEffort,omitempty"`
+	// ObservedModelAt is when the provider last reported ObservedModel/ObservedEffort.
+	ObservedModelAt *string `json:"observedModelAt,omitempty"`
 	// Account is the provider account this conversation runs under. Omitted until the
 	// provider says anything about it.
 	Account *ConversationAccountPayload `json:"account,omitempty"`

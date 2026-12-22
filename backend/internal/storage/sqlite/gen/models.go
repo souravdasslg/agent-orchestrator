@@ -436,6 +436,14 @@ type ConversationMessagesFt struct {
 	Text string
 }
 
+type ConversationObservedModel struct {
+	ConversationID string
+	SessionID      string
+	Model          string
+	Effort         string
+	ObservedAt     string
+}
+
 type ConversationProviderEvent struct {
 	ID              int64
 	ConversationID  string
@@ -569,6 +577,7 @@ type CrewMember struct {
 	Model        string
 	ImportedFrom string
 	Instructions string
+	Effort       string
 }
 
 type CrewMemory struct {

@@ -51,6 +51,7 @@ import { useWorkspaceQuery, workspaceQueryKey } from "../../hooks/useWorkspaceQu
 import { apiErrorMessage } from "../../lib/api-client";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
 import { captainOf, crewJobPlanDetail, crewMemberMessages, crewRunState, isOpenJob, isSeatWorking, membersOnJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
+import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact, formatTimeTerse } from "../../lib/format-time";
@@ -77,6 +78,7 @@ import { SessionInspectorRail, inspectorSizing } from "../SessionInspectorRail";
 import { DetailsTabStrip } from "../shell/details/DetailsTabStrip";
 import { buildDetailsTabs, detailsPanelLabel } from "../shell/details/details-tabs";
 import { CrewSessionHeader } from "../shell/SessionHeader";
+import { AgentAvatar } from "../AgentAvatar";
 import { Button } from "../ui/button";
 import { CrewFace, CrewFaceStack } from "./CrewFace";
 import { type CrewMessageDecorator, CrewMessageSlot } from "./CrewMessageSlot";
@@ -615,6 +617,11 @@ export function CrewRoom({
 		return t("crew.session.memberSelectedHint", { name: selectedMember.name });
 	}, [crewById, job, selectedLiveSession, selectedMember, selectedSeat, shellOn, t]);
 
+	const selectedMemberModel = useMemo(
+		() => (selectedMember ? formatCrewSeatModel(selectedSeat, selectedMember, t) : undefined),
+		[selectedMember, selectedSeat, t],
+	);
+
 	const composerPlaceholder = selectedMember
 		? t("crew.session.messageMemberPlaceholder", { name: selectedMember.name })
 		: t("crew.room.placeholder");
@@ -658,7 +665,25 @@ export function CrewRoom({
 								>
 									<CrewFace member={selectedMember} size="sm" />
 									<div className="min-w-0 flex-1">
-										<p className="truncate text-control font-medium text-foreground">{selectedMember.name}</p>
+										<div className="flex min-w-0 items-center gap-2">
+											<p className="truncate text-control font-medium text-foreground">{selectedMember.name}</p>
+											{selectedMemberModel ? (
+												<span
+													className="inline-flex min-w-0 items-center gap-1 truncate text-caption text-muted-foreground"
+													data-testid="crew-member-model"
+													title={selectedMemberModel.label}
+												>
+													{selectedMemberModel.harness ? (
+														<AgentAvatar
+															provider={selectedMemberModel.harness as Parameters<typeof AgentAvatar>[0]["provider"]}
+															className="size-icon-xs shrink-0"
+															decorative
+														/>
+													) : null}
+													<span className="truncate">{selectedMemberModel.label}</span>
+												</span>
+											) : null}
+										</div>
 										{selectedMemberStatus ? (
 											<p className="truncate text-xs text-muted-foreground">{selectedMemberStatus}</p>
 										) : null}

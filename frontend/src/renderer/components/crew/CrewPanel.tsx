@@ -7,10 +7,12 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight, GitBranch, Pause, Pencil } from "@/components/app-icons";
 import { formatTimeTerse } from "../../lib/format-time";
 import { type CrewRunState, crewRunState, isSeatWorking, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
+import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask, CrewTaskState } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
+import { AgentAvatar } from "../AgentAvatar";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { CrewFace } from "./CrewFace";
@@ -225,6 +227,7 @@ export function CrewPanel({
 							const editing = job.pen === member.id && (run === "active" || run === "stillRunning");
 							const selected = selectedMemberId === member.id;
 							const doing = formatCrewSeatSubline(seat, editing, byId, t, true, run);
+							const modelInfo = formatCrewSeatModel(seat, member, t);
 							const resumeSessionId = seat.state === "failed" && onResumeSeat ? seat.sessionId : undefined;
 							return (
 								<li key={member.id} className="flex items-center gap-1">
@@ -254,6 +257,20 @@ export function CrewPanel({
 													<span className="truncate">{doing}</span>
 												</p>
 											) : null}
+											<p
+												className="flex items-center gap-1 truncate text-caption text-passive"
+												data-testid={`crew-seat-model-${member.id}`}
+												title={modelInfo.label}
+											>
+												{modelInfo.harness ? (
+													<AgentAvatar
+														provider={modelInfo.harness as WorkspaceSession["provider"]}
+														className="size-icon-xs shrink-0"
+														decorative
+													/>
+												) : null}
+												<span className="truncate">{modelInfo.label}</span>
+											</p>
 										</div>
 										<CrewStateGlyph state={seatGlyph(seat, run)} />
 										<ChevronRight className="size-icon-sm shrink-0 text-passive" aria-hidden="true" />

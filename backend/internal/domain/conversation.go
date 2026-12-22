@@ -220,6 +220,9 @@ type ConversationRecord struct {
 	// UI that keeps naming the model the user picked while a different one is
 	// answering, which is the one thing a model selector must never do.
 	ModelReroute *ConversationModelReroute `json:"modelReroute,omitempty"`
+	// ObservedModel records the model and effort the provider last reported,
+	// kept separate from user settings and superseding an older ModelReroute.
+	ObservedModel *ObservedModelReport `json:"observedModel,omitempty"`
 	// Account is the provider account this conversation runs under. Nil until the
 	// provider says anything about it.
 	Account *ConversationAccount `json:"account,omitempty"`

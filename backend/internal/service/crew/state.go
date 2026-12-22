@@ -12,31 +12,74 @@ type crewSessionBatchReader interface {
 	ListSessions(ctx context.Context, project domain.ProjectID) ([]domain.SessionRecord, error)
 }
 
-// hydrateDerivedJobs batch-loads project sessions once so ListJobs and
-// ProjectStatuses avoid N+1 GetSession queries across seats and jobs.
+type crewModelFactsReader interface {
+	ListSessionModelFacts(ctx context.Context, projectID domain.ProjectID) (map[domain.SessionID]domain.SessionModelFacts, error)
+}
+
+type seatHydrationContext struct {
+	sessionsByID map[domain.SessionID]domain.SessionRecord
+	factsByID    map[domain.SessionID]domain.SessionModelFacts
+	crewByID     map[string]domain.CrewMember
+	projectCfg   domain.ProjectConfig
+}
+
+func (s *Service) loadSeatHydrationContext(ctx context.Context, projectID domain.ProjectID, batchSessions bool) seatHydrationContext {
+	var hctx seatHydrationContext
+	if batchSessions {
+		if reader, ok := s.store.(crewSessionBatchReader); ok {
+			if list, err := reader.ListSessions(ctx, projectID); err == nil {
+				hctx.sessionsByID = make(map[domain.SessionID]domain.SessionRecord, len(list))
+				for _, rec := range list {
+					hctx.sessionsByID[rec.ID] = rec
+				}
+			}
+		}
+	}
+	if reader, ok := s.store.(crewModelFactsReader); ok {
+		if facts, err := reader.ListSessionModelFacts(ctx, projectID); err == nil {
+			hctx.factsByID = facts
+		}
+	}
+	if saved, err := s.store.CrewMembers(ctx, projectID); err == nil {
+		crew := domain.CrewOrDefaults(saved)
+		hctx.crewByID = make(map[string]domain.CrewMember, len(crew))
+		for _, m := range crew {
+			hctx.crewByID[m.ID] = m
+		}
+	}
+	if proj, found, err := s.store.GetProject(ctx, string(projectID)); err == nil && found {
+		hctx.projectCfg = proj.Config
+	}
+	return hctx
+}
+
+// hydrateDerivedJobs batch-loads project sessions and model facts once so
+// ListJobs and ProjectStatuses avoid N+1 queries across seats and jobs.
 func (s *Service) hydrateDerivedJobs(ctx context.Context, projectID domain.ProjectID, jobs []domain.CrewJob) {
 	if len(jobs) == 0 {
 		return
 	}
-	var sessionsByID map[domain.SessionID]domain.SessionRecord
-	if reader, ok := s.store.(crewSessionBatchReader); ok {
-		if list, err := reader.ListSessions(ctx, projectID); err == nil {
-			sessionsByID = make(map[domain.SessionID]domain.SessionRecord, len(list))
-			for _, rec := range list {
-				sessionsByID[rec.ID] = rec
-			}
-		}
-	}
+	hctx := s.loadSeatHydrationContext(ctx, projectID, true)
 	for i := range jobs {
-		s.hydrateDerivedJobSeatsWithMap(ctx, &jobs[i], sessionsByID)
+		s.hydrateDerivedJobSeatsWithContext(ctx, &jobs[i], hctx)
 	}
 }
 
 func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJob) {
-	s.hydrateDerivedJobSeatsWithMap(ctx, job, nil)
+	hctx := s.loadSeatHydrationContext(ctx, job.ProjectID, false)
+	s.hydrateDerivedJobSeatsWithContext(ctx, job, hctx)
 }
 
-func (s *Service) hydrateDerivedJobSeatsWithMap(ctx context.Context, job *domain.CrewJob, sessionsByID map[domain.SessionID]domain.SessionRecord) {
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func (s *Service) hydrateDerivedJobSeatsWithContext(ctx context.Context, job *domain.CrewJob, hctx seatHydrationContext) {
 	inProgressTaskByMember := make(map[string]string, len(job.Tasks))
 	for _, task := range job.Tasks {
 		if task.State == domain.CrewTaskInProgress && task.AssigneeID != "" {
@@ -45,13 +88,17 @@ func (s *Service) hydrateDerivedJobSeatsWithMap(ctx context.Context, job *domain
 			}
 		}
 	}
+	projWorkerHarness := hctx.projectCfg.Worker.Harness
+	projWorkerModel := firstNonEmpty(hctx.projectCfg.Worker.AgentConfig.Model, hctx.projectCfg.AgentConfig.Model)
+	projWorkerEffort := firstNonEmpty(hctx.projectCfg.Worker.AgentConfig.Effort, hctx.projectCfg.AgentConfig.Effort)
+
 	for i := range job.Seats {
 		seat := &job.Seats[i]
 		var rec domain.SessionRecord
 		var hasSession bool
 		if seat.SessionID != "" {
-			if sessionsByID != nil {
-				rec, hasSession = sessionsByID[seat.SessionID]
+			if hctx.sessionsByID != nil {
+				rec, hasSession = hctx.sessionsByID[seat.SessionID]
 			} else if loaded, ok, err := s.store.GetSession(ctx, seat.SessionID); err == nil && ok {
 				rec = loaded
 				hasSession = true
@@ -59,6 +106,24 @@ func (s *Service) hydrateDerivedJobSeatsWithMap(ctx context.Context, job *domain
 		}
 		seat.State, seat.Waiting = deriveSeatState(*job, *seat, rec, hasSession)
 		seat.Doing = inProgressTaskByMember[seat.MemberID]
+
+		member := hctx.crewByID[seat.MemberID]
+		harness := member.Harness
+		if hasSession && rec.Harness != "" {
+			harness = rec.Harness
+		}
+		if harness == "" {
+			harness = projWorkerHarness
+		}
+		seat.Harness = harness
+
+		facts := hctx.factsByID[seat.SessionID]
+		obsModel, obsEffort := domain.ResolveObservedModel(facts.Observed, facts.ModelReroute, facts.UsageModel)
+		seat.ObservedModel = obsModel
+		seat.ObservedEffort = obsEffort
+		seat.ConfiguredModel = firstNonEmpty(facts.ConfiguredModel, member.Model, projWorkerModel)
+		seat.ConfiguredEffort = firstNonEmpty(facts.ConfiguredEffort, member.Effort, projWorkerEffort)
+
 		if hasSession {
 			if !rec.Activity.LastActivityAt.IsZero() {
 				ts := rec.Activity.LastActivityAt.UTC()

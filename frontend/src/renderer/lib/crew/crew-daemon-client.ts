@@ -48,6 +48,11 @@ function mapSeat(seat: ApiSeat): CrewSeat {
 		...(seat.standby ? { standby: true } : {}),
 		...(seat.splitBranch ? { splitBranch: seat.splitBranch } : {}),
 		...(seat.lastActivityAt ? { lastActivityAt: seat.lastActivityAt } : {}),
+		...(seat.harness ? { harness: seat.harness } : {}),
+		...(seat.observedModel ? { observedModel: seat.observedModel } : {}),
+		...(seat.observedEffort ? { observedEffort: seat.observedEffort } : {}),
+		...(seat.configuredModel ? { configuredModel: seat.configuredModel } : {}),
+		...(seat.configuredEffort ? { configuredEffort: seat.configuredEffort } : {}),
 	};
 }
 

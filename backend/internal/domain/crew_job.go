@@ -126,10 +126,15 @@ type CrewJobSeat struct {
 	SplitMerged       bool
 	CreatedAt         time.Time
 	// Derived at read time; never stored in SQLite.
-	State          CrewSeatState
-	Waiting        *CrewSeatWait
-	Doing          string
-	LastActivityAt *time.Time
+	State            CrewSeatState
+	Waiting          *CrewSeatWait
+	Doing            string
+	LastActivityAt   *time.Time
+	Harness          AgentHarness
+	ObservedModel    string
+	ObservedEffort   string
+	ConfiguredModel  string
+	ConfiguredEffort string
 }
 
 // CrewTaskState is the state of a shared job task.

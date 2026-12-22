@@ -38,8 +38,8 @@ func (q *Queries) GetCrewSeat(ctx context.Context, sessionID string) (GetCrewSea
 const insertCrewMember = `-- name: InsertCrewMember :exec
 INSERT INTO crew_members (
     project_id, member_id, position, role, name, look, description,
-    call_when, access, harness, model, imported_from, instructions
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    call_when, access, harness, model, effort, imported_from, instructions
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertCrewMemberParams struct {
@@ -54,6 +54,7 @@ type InsertCrewMemberParams struct {
 	Access       string
 	Harness      string
 	Model        string
+	Effort       string
 	ImportedFrom string
 	Instructions string
 }
@@ -71,6 +72,7 @@ func (q *Queries) InsertCrewMember(ctx context.Context, arg InsertCrewMemberPara
 		arg.Access,
 		arg.Harness,
 		arg.Model,
+		arg.Effort,
 		arg.ImportedFrom,
 		arg.Instructions,
 	)
@@ -80,7 +82,7 @@ func (q *Queries) InsertCrewMember(ctx context.Context, arg InsertCrewMemberPara
 const listCrewMembers = `-- name: ListCrewMembers :many
 
 SELECT member_id, role, name, look, description, call_when, access,
-       harness, model, imported_from, instructions
+       harness, model, effort, imported_from, instructions
 FROM crew_members
 WHERE project_id = ?
 ORDER BY position
@@ -96,6 +98,7 @@ type ListCrewMembersRow struct {
 	Access       string
 	Harness      string
 	Model        string
+	Effort       string
 	ImportedFrom string
 	Instructions string
 }
@@ -120,6 +123,7 @@ func (q *Queries) ListCrewMembers(ctx context.Context, projectID string) ([]List
 			&i.Access,
 			&i.Harness,
 			&i.Model,
+			&i.Effort,
 			&i.ImportedFrom,
 			&i.Instructions,
 		); err != nil {

@@ -37,6 +37,7 @@ func (s *Store) CrewMembers(ctx context.Context, projectID domain.ProjectID) ([]
 			Access:       domain.CrewAccess(row.Access),
 			Harness:      domain.AgentHarness(row.Harness),
 			Model:        row.Model,
+			Effort:       row.Effort,
 			ImportedFrom: row.ImportedFrom,
 		})
 	}
@@ -67,6 +68,7 @@ func (s *Store) ReplaceCrewMembers(ctx context.Context, projectID domain.Project
 				Access:       string(member.Access),
 				Harness:      string(member.Harness),
 				Model:        member.Model,
+				Effort:       member.Effort,
 				ImportedFrom: member.ImportedFrom,
 			}); err != nil {
 				return errors.Errorf("member %s: %w", member.ID, err)

@@ -91,16 +91,24 @@ describe("CrewManagePage", () => {
 		const captainRow = document.querySelector('[data-crew-member="captain"]') as HTMLElement;
 		expect(within(captainRow).queryByRole("button", { name: /Remove/ })).toBeNull();
 
-		// Open Designer dialog and update instructions.
+		// Open Designer dialog and update instructions + model/effort config.
 		const designerRow = document.querySelector('[data-crew-member="designer"]') as HTMLElement;
+		expect(within(designerRow).getByTestId("crew-member-config-designer")).toHaveTextContent("Project default");
 		fireEvent.click(within(designerRow).getByRole("button", { name: "Edit" }));
 		const dialog = screen.getByTestId("crew-member-drawer");
 		expect(dialog.getAttribute("data-slot")).toBe("dialog-content");
+		expect(within(dialog).getByTestId("crew-member-agent-select")).toBeTruthy();
+		expect(within(dialog).getByTestId("crew-member-effort-select")).toBeTruthy();
+		const modelInput = within(dialog).getByTestId("crew-member-model-input");
+		fireEvent.change(modelInput, { target: { value: "claude-opus-5-6" } });
 		const instr = within(dialog).getByLabelText("Instructions on this project");
 		fireEvent.change(instr, { target: { value: "Use tokens only." } });
 		fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(screen.queryByTestId("crew-member-drawer")).toBeNull());
-		expect((await fake.listMembers("ao-demo")).find((m) => m.id === "designer")?.instructions).toBe("Use tokens only.");
+		const updatedDesigner = (await fake.listMembers("ao-demo")).find((m) => m.id === "designer");
+		expect(updatedDesigner?.instructions).toBe("Use tokens only.");
+		expect(updatedDesigner?.model).toBe("claude-opus-5-6");
+		expect(within(document.querySelector('[data-crew-member="designer"]') as HTMLElement).getByTestId("crew-member-config-designer").textContent).toContain("claude-opus-5-6");
 
 		// Add member opens dialog and creates a new member.
 		fireEvent.click(screen.getByRole("button", { name: "Add member" }));

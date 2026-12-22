@@ -4256,6 +4256,7 @@ func (c *Controller) apply(ctx context.Context, event ports.ChatEvent) error {
 			}); err != nil {
 			return err
 		}
+		c.recordObservedModel(ctx, event.Reroute.ToModel, "", now)
 		// And a timeline row, because the substitution happened at a point in the
 		// conversation: everything above it was answered by one model and everything
 		// below by another, and conversation state alone cannot say where the line is.

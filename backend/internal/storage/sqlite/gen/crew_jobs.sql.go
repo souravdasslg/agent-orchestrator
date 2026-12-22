@@ -108,6 +108,25 @@ func (q *Queries) DeleteUnspawnedNonCoreSeatsByJob(ctx context.Context, arg Dele
 	return err
 }
 
+const getConversationObservedModel = `-- name: GetConversationObservedModel :one
+SELECT conversation_id, session_id, model, effort, observed_at
+FROM conversation_observed_models
+WHERE conversation_id = ?
+`
+
+func (q *Queries) GetConversationObservedModel(ctx context.Context, conversationID string) (ConversationObservedModel, error) {
+	row := q.db.QueryRowContext(ctx, getConversationObservedModel, conversationID)
+	var i ConversationObservedModel
+	err := row.Scan(
+		&i.ConversationID,
+		&i.SessionID,
+		&i.Model,
+		&i.Effort,
+		&i.ObservedAt,
+	)
+	return i, err
+}
+
 const getCrewJob = `-- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
@@ -616,6 +635,77 @@ func (q *Queries) ListCrewTasksByProject(ctx context.Context, projectID string) 
 	return items, nil
 }
 
+const listProjectSessionModelFacts = `-- name: ListProjectSessionModelFacts :many
+SELECT
+    s.id AS session_id,
+    CAST(COALESCE(c.model, '') AS TEXT) AS configured_model,
+    CAST(COALESCE(c.reasoning_effort, '') AS TEXT) AS configured_effort,
+    CAST(COALESCE(c.model_reroute_json, '') AS TEXT) AS model_reroute_json,
+    CAST(COALESCE(o.model, '') AS TEXT) AS observed_model,
+    CAST(COALESCE(o.effort, '') AS TEXT) AS observed_effort,
+    CAST(COALESCE(o.observed_at, '') AS TEXT) AS observed_at,
+    CAST(COALESCE((
+        SELECT e.model_id
+        FROM model_usage_events e
+        JOIN usage_bindings b ON b.id = e.binding_id
+        WHERE b.session_id = s.id
+        ORDER BY e.id DESC
+        LIMIT 1
+    ), '') AS TEXT) AS usage_model
+FROM sessions s
+LEFT JOIN conversations c ON c.id = (
+    SELECT c2.id FROM conversations c2
+    WHERE c2.current_session_id = s.id
+    ORDER BY c2.scope = 'project' DESC, c2.created_at DESC, c2.id DESC
+    LIMIT 1
+)
+LEFT JOIN conversation_observed_models o ON o.conversation_id = c.id
+WHERE s.project_id = ?
+`
+
+type ListProjectSessionModelFactsRow struct {
+	SessionID        domain.SessionID
+	ConfiguredModel  string
+	ConfiguredEffort string
+	ModelRerouteJson string
+	ObservedModel    string
+	ObservedEffort   string
+	ObservedAt       string
+	UsageModel       string
+}
+
+func (q *Queries) ListProjectSessionModelFacts(ctx context.Context, projectID *domain.ProjectID) ([]ListProjectSessionModelFactsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectSessionModelFacts, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListProjectSessionModelFactsRow{}
+	for rows.Next() {
+		var i ListProjectSessionModelFactsRow
+		if err := rows.Scan(
+			&i.SessionID,
+			&i.ConfiguredModel,
+			&i.ConfiguredEffort,
+			&i.ModelRerouteJson,
+			&i.ObservedModel,
+			&i.ObservedEffort,
+			&i.ObservedAt,
+			&i.UsageModel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentCrewMessagesByAuthor = `-- name: ListRecentCrewMessagesByAuthor :many
 SELECT id, job_id, sequence, author_kind, author_id, kind, text,
        mentions_json, handoff_to_id, handoff_task_id, created_at
@@ -993,6 +1083,39 @@ func (q *Queries) UpdateQueuedCrewNoticeMessage(ctx context.Context, arg UpdateQ
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const upsertConversationObservedModel = `-- name: UpsertConversationObservedModel :exec
+INSERT INTO conversation_observed_models (
+    conversation_id, session_id, model, effort, observed_at
+) VALUES (
+    ?1, ?2, ?3, ?4, ?5
+)
+ON CONFLICT (conversation_id) DO UPDATE SET
+    session_id = CASE WHEN excluded.session_id <> '' THEN excluded.session_id ELSE conversation_observed_models.session_id END,
+    model = CASE WHEN excluded.model <> '' THEN excluded.model ELSE conversation_observed_models.model END,
+    effort = CASE WHEN excluded.effort <> '' THEN excluded.effort ELSE conversation_observed_models.effort END,
+    observed_at = excluded.observed_at
+WHERE excluded.observed_at >= conversation_observed_models.observed_at
+`
+
+type UpsertConversationObservedModelParams struct {
+	ConversationID string
+	SessionID      string
+	Model          string
+	Effort         string
+	ObservedAt     string
+}
+
+func (q *Queries) UpsertConversationObservedModel(ctx context.Context, arg UpsertConversationObservedModelParams) error {
+	_, err := q.db.ExecContext(ctx, upsertConversationObservedModel,
+		arg.ConversationID,
+		arg.SessionID,
+		arg.Model,
+		arg.Effort,
+		arg.ObservedAt,
+	)
+	return err
 }
 
 const upsertCrewJobSeat = `-- name: UpsertCrewJobSeat :exec

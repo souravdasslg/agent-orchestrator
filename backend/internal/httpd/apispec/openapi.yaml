@@ -33184,6 +33184,9 @@ components:
         description:
           maxLength: 200
           type: string
+        effort:
+          maxLength: 64
+          type: string
         harness:
           description: The member's agent; empty uses the project's worker agent.
           type: string
@@ -33474,11 +33477,21 @@ components:
       type: object
     ControllersCrewSeatView:
       properties:
+        configuredEffort:
+          type: string
+        configuredModel:
+          type: string
         doing:
+          type: string
+        harness:
           type: string
         lastActivityAt:
           type: string
         memberId:
+          type: string
+        observedEffort:
+          type: string
+        observedModel:
           type: string
         sessionId:
           type: string
@@ -35752,6 +35765,14 @@ components:
         nativeForkAvailableAfterSequence:
           format: int64
           type: integer
+        observedEffort:
+          type: string
+        observedModel:
+          type: string
+        observedModelAt:
+          type:
+          - "null"
+          - string
         oldestSequence:
           format: int64
           type: integer

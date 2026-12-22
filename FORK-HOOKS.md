@@ -34,20 +34,22 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
 | `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +27/-2 |
+| `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +3/-0 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +122/-99 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17195/-9546 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17263/-9593 |
 | `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
-| `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client | +32/-30 |
-| `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
+| `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client | +35/-30 |
+| `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +8/-0 |
 | `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
 | `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
-| `backend/internal/service/chat/controller.go` | Hold automated queued turns during a paused crew job and keep queue on `PauseSession` | +30/-1 |
+| `backend/internal/service/chat/controller.go` | Hold automated queued turns during a paused crew job and keep queue on `PauseSession` | +31/-1 |
 | `backend/internal/service/chat/excerpt_selection.go` | Upstream fix #9812: support HTML `<br>` line breaks in chat excerpts | +8/-4 |
 | `backend/internal/service/chat/excerpt_selection_test.go` | Upstream fix #9812: test HTML `<br>` line breaks in chat excerpts | +2/-0 |
 | `backend/internal/service/chat/file_snapshot.go` | Disable file rollback on shared crew checkouts | +7/-1 |
 | `backend/internal/service/chat/find_message_text.go` | Allow member-scoped attachment paths | +2/-2 |
 | `backend/internal/service/chat/history.go` | Preserve `ReadOnly` across edit, branch switch, and rollback, and carry `AO_CREW_READONLY` forward for crew sessions | +7/-2 |
 | `backend/internal/service/chat/session_fork.go` | Allow member-scoped attachment paths on fork | +1/-1 |
+| `backend/internal/service/chat/service.go` | Record and hydrate provider-reported model and effort from live config options | +7/-0 |
 | `backend/internal/service/chat/steer.go` | Keep crew-paused held turns out of steers and queue automated `SteerOrSend` while paused | +9/-2 |
 | `backend/internal/service/chat/usage_limit.go` | Skip automatic usage-limit retry while the session's crew job is paused | +5/-0 |
 | `backend/internal/service/report/service.go` | Guard report creation on crew jobs | +3/-0 |
@@ -63,8 +65,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/session_manager/task_naming.go` | Skip task branch naming when joining a shared crew checkout | +1/-1 |
 | `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
 | `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns, plus crew-pause queue retention on restart | +88/-40 |
-| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +239/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +11/-0 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +248/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +12/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus crew-pause queue retention on restart | +37/-3 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups | +16/-24 |
 | `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +39/-0 |
@@ -105,7 +107,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary entitlements and architecture alongside legacy Node runtime | +30/-16 |
 | `frontend/scripts/verify-mac-artifact.test.mjs` | Cover compiled AOT `claude-agent-acp` entitlement checks in macOS artifact verifier tests | +56/-0 |
 | `frontend/scripts/verify-release-telemetry.mjs` | Check Electron Forge 8 `.vite/build/main.cjs` bundle path | +1/-1 |
-| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +12527/-5097 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +12536/-5097 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
 | `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +84/-22 |
@@ -186,7 +188,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/hooks/useBotsExperience.ts` | Force bots experience off when fork shell hides bots | +3/-2 |
 | `frontend/src/renderer/hooks/useCloudGate.ts` | Force `cloudEnabled` false when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/hooks/useConversation.test.tsx` | Upstream fixes #11041/#11708: test live page reuse and immediate approval close | +99/-0 |
-| `frontend/src/renderer/hooks/useConversation.ts` | Upstream fixes #11041/#11708: reuse settled history and close approval on accept | +107/-27 |
+| `frontend/src/renderer/hooks/useConversation.ts` | Upstream fixes #11041/#11708: reuse settled history and close approval on accept | +110/-27 |
 | `frontend/src/renderer/hooks/useSessionWorkspaceFiles.ts` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/hooks/useWorkspaceQuery.ts` | Filter bot sessions out of tray selection when fork shell hides bots | +5/-1 |
 | `frontend/src/renderer/i18n/all-messages.ts` | Merge fork locale overlays into eager test catalogs | +10/-9 |
@@ -222,6 +224,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/routes/_shell.usage.tsx` | Delegate Usage route to Bridge `ShellUsagePage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/stores/ui-store.ts` | Add `crew` project settings section, `crew`/`plan`/`checks` inspector view union members, `windowMaterial` state, and route `openArchive` + `openProjectSettings` to full-page routes when shell is enabled | +34/-5 |
 | `frontend/src/renderer/test/setup.ts` | Merge fork locale overlay in synchronous jsdom locale loader and stub `theme.setWindowMaterial` | +3/-1 |
+| `frontend/src/renderer/types/conversation.ts` | Expose provider-observed model, effort, and timestamp on `ConversationSnapshot` | +6/-0 |
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |

@@ -3016,6 +3016,9 @@ export function toSnapshot(wire: WireSnapshot): ConversationSnapshot {
 					at: wire.modelReroute.at,
 				}
 			: undefined,
+		observedModel: wire.observedModel || undefined,
+		observedEffort: wire.observedEffort || undefined,
+		observedModelAt: wire.observedModelAt ?? undefined,
 		account: wire.account
 			? {
 					authMode: wire.account.authMode || undefined,

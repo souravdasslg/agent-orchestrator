@@ -53,6 +53,7 @@ const (
 	MaxCrewHints             = 12
 	MaxCrewHintLength        = 80
 	MaxCrewModelLength       = 256
+	MaxCrewEffortLength      = 64
 	MaxCrewSourceLength      = 300
 )
 
@@ -89,10 +90,11 @@ type CrewMember struct {
 	// CallWhen holds hints that bring the member into a job, such as "figma.com".
 	CallWhen []string
 	Access   CrewAccess
-	// Harness and Model pick the member's agent; empty means the project's own
-	// worker agent.
+	// Harness, Model and Effort pick the member's agent; empty means the
+	// project's own worker agent.
 	Harness AgentHarness
 	Model   string
+	Effort  string
 	// ImportedFrom names the agent file a member came from, such as
 	// ".claude/agents/qa.md".
 	ImportedFrom string
@@ -116,6 +118,7 @@ func NormalizeCrew(crew []CrewMember) []CrewMember {
 		member.Description = strings.TrimSpace(member.Description)
 		member.Instructions = strings.TrimSpace(member.Instructions)
 		member.Model = strings.TrimSpace(member.Model)
+		member.Effort = strings.TrimSpace(member.Effort)
 		hints := make([]string, 0, len(member.CallWhen))
 		for _, hint := range member.CallWhen {
 			if hint = strings.TrimSpace(hint); hint != "" {
@@ -225,8 +228,8 @@ func (m CrewMember) validate() error {
 		return invalidCrew("Member %q needs a name of 1 to %d characters without surrounding spaces", m.ID, MaxCrewNameLength)
 	}
 	// Each of these is one line of the roster in every member's prompt.
-	if multiline(m.Name) || multiline(m.Description) || slices.ContainsFunc(m.CallWhen, multiline) || multiline(m.Model) {
-		return invalidCrew("Member %q's name, description, hints and model must each be one line", m.ID)
+	if multiline(m.Name) || multiline(m.Description) || slices.ContainsFunc(m.CallWhen, multiline) || multiline(m.Model) || multiline(m.Effort) {
+		return invalidCrew("Member %q's name, description, hints, model and effort must each be one line", m.ID)
 	}
 	switch m.Role {
 	case CrewRoleCaptain:
@@ -269,6 +272,9 @@ func (m CrewMember) validate() error {
 	}
 	if utf8.RuneCountInString(m.Model) > MaxCrewModelLength {
 		return invalidCrew("Member %q's model is over %d characters", m.ID, MaxCrewModelLength)
+	}
+	if utf8.RuneCountInString(m.Effort) > MaxCrewEffortLength {
+		return invalidCrew("Member %q's effort is over %d characters", m.ID, MaxCrewEffortLength)
 	}
 	if utf8.RuneCountInString(m.ImportedFrom) > MaxCrewSourceLength {
 		return invalidCrew("Member %q's source file path is over %d characters", m.ID, MaxCrewSourceLength)

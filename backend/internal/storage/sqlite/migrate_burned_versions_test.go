@@ -335,16 +335,17 @@ var shippedMigrations = map[int64]string{
 	20261208095001276: "20261208095001276_report_target_session.sql",
 	20261208165929682: "20261208165929682_queued_turn_provider_switch.sql",
 	20261208193803682: "20261208193803682_usage_bindings_cdc_state_guard.sql",
-	20261209100840264: "20261209100840264_crew_jobs_room_records.sql",        // Fork addition (Crew).
-	20261209114600323: "20261209114600323_crew_shared_pen_pr_split.sql",      // Fork addition (Crew).
-	20261209161108283: "20261209161108283_crew_profile_context_memory.sql",   // Fork addition (Crew).
-	20261210045401324: "20261210045401324_planviz_revisions.sql",             // Fork addition (Plans).
-	20261210071529727: "20261210071529727_crew_job_title_archive.sql",        // Fork addition (Crew).
-	20261218143137529: "20261218143137529_planviz_structured_plans.sql",      // Fork addition (Plans).
-	20261218145759391: "20261218145759391_project_specs.sql",                 // Fork addition (Specs).
-	20261221185058439: "20261221185058439_crew_tasks_composite_pk.sql",       // Fork addition (Crew).
-	20261222045658520: "20261222045658520_crew_job_paused_at.sql",            // Fork addition (Crew).
-	20261222090552467: "20261222090552467_crew_tasks_dedupe_by_position.sql", // Fork addition (Crew).
+	20261209100840264: "20261209100840264_crew_jobs_room_records.sql",                // Fork addition (Crew).
+	20261209114600323: "20261209114600323_crew_shared_pen_pr_split.sql",              // Fork addition (Crew).
+	20261209161108283: "20261209161108283_crew_profile_context_memory.sql",           // Fork addition (Crew).
+	20261210045401324: "20261210045401324_planviz_revisions.sql",                     // Fork addition (Plans).
+	20261210071529727: "20261210071529727_crew_job_title_archive.sql",                // Fork addition (Crew).
+	20261218143137529: "20261218143137529_planviz_structured_plans.sql",              // Fork addition (Plans).
+	20261218145759391: "20261218145759391_project_specs.sql",                         // Fork addition (Specs).
+	20261221185058439: "20261221185058439_crew_tasks_composite_pk.sql",               // Fork addition (Crew).
+	20261222045658520: "20261222045658520_crew_job_paused_at.sql",                    // Fork addition (Crew).
+	20261222090552467: "20261222090552467_crew_tasks_dedupe_by_position.sql",         // Fork addition (Crew).
+	20261222091852052: "20261222091852052_crew_member_effort_and_observed_model.sql", // Fork addition (Crew).
 }
 
 // burnedVersion reports version numbers that must never be (re)used: they

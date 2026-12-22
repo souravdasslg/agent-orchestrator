@@ -393,3 +393,39 @@ func TestCrewUpsertTaskPreservesOmittedFieldsAndRefusesUnknownID(t *testing.T) {
 		t.Fatalf("created = %+v", created)
 	}
 }
+
+func TestCrewMemberEffortPersistsAndPropagatesToSpawn(t *testing.T) {
+	svc, _, spawns, _, _ := newJobHarness(t, "sec")
+	ctx := context.Background()
+
+	crew, err := svc.List(ctx, crewtest.Project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range crew {
+		if crew[i].ID == domain.CrewCaptainID {
+			crew[i].Harness = domain.HarnessClaudeCode
+			crew[i].Model = "claude-opus-5-6"
+			crew[i].Effort = "xhigh"
+		}
+	}
+	saved, err := svc.Replace(ctx, crewtest.Project, crew)
+	if err != nil {
+		t.Fatalf("Replace crew with effort: %v", err)
+	}
+	capMember, _ := domain.CrewMemberByID(saved, domain.CrewCaptainID)
+	if capMember.Effort != "xhigh" || capMember.Model != "claude-opus-5-6" {
+		t.Fatalf("saved captain = %+v", capMember)
+	}
+
+	if _, err := svc.CreateJob(ctx, crewtest.Project, "Check effort propagation"); err != nil {
+		t.Fatalf("CreateJob: %v", err)
+	}
+	if len(spawns.spawned) == 0 {
+		t.Fatal("expected captain spawn")
+	}
+	capSpawn := spawns.spawned[0]
+	if capSpawn.AgentConfig.Model != "claude-opus-5-6" || capSpawn.AgentConfig.Effort != "xhigh" || !capSpawn.EffortOverride {
+		t.Fatalf("captain spawn config = %+v, want model=claude-opus-5-6 effort=xhigh EffortOverride=true", capSpawn)
+	}
+}

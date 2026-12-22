@@ -484,6 +484,28 @@ func crewTimestamp(t *time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
+func observedModelField(obs *domain.ObservedModelReport) string {
+	if obs == nil {
+		return ""
+	}
+	return obs.Model
+}
+
+func observedEffortField(obs *domain.ObservedModelReport) string {
+	if obs == nil {
+		return ""
+	}
+	return obs.Effort
+}
+
+func observedModelAtField(obs *domain.ObservedModelReport) *string {
+	if obs == nil || obs.ObservedAt.IsZero() {
+		return nil
+	}
+	formatted := obs.ObservedAt.UTC().Format(time.RFC3339)
+	return &formatted
+}
+
 func crewJobView(job domain.CrewJob) CrewJobView {
 	links := make([]CrewLinkView, 0, len(job.InputLinks))
 	for _, l := range job.InputLinks {
@@ -505,13 +527,18 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 	var splits []CrewSplitView
 	for _, seat := range job.Seats {
 		v := CrewSeatView{
-			MemberID:       seat.MemberID,
-			SessionID:      string(seat.SessionID),
-			State:          seat.State,
-			Doing:          seat.Doing,
-			Standby:        seat.Standby,
-			SplitBranch:    seat.SplitBranch,
-			LastActivityAt: crewTimestamp(seat.LastActivityAt),
+			MemberID:         seat.MemberID,
+			SessionID:        string(seat.SessionID),
+			State:            seat.State,
+			Doing:            seat.Doing,
+			Standby:          seat.Standby,
+			SplitBranch:      seat.SplitBranch,
+			LastActivityAt:   crewTimestamp(seat.LastActivityAt),
+			Harness:          seat.Harness,
+			ObservedModel:    seat.ObservedModel,
+			ObservedEffort:   seat.ObservedEffort,
+			ConfiguredModel:  seat.ConfiguredModel,
+			ConfiguredEffort: seat.ConfiguredEffort,
 		}
 		if seat.SplitBranch != "" {
 			splits = append(splits, CrewSplitView{

@@ -66,14 +66,19 @@ type CrewSeatWaitingView struct {
 
 // CrewSeatView is one member's derived live seat state on a job.
 type CrewSeatView struct {
-	MemberID       string               `json:"memberId"`
-	SessionID      string               `json:"sessionId,omitempty"`
-	State          domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
-	Waiting        *CrewSeatWaitingView `json:"waiting,omitempty"`
-	Doing          string               `json:"doing,omitempty"`
-	Standby        bool                 `json:"standby,omitempty"`
-	SplitBranch    string               `json:"splitBranch,omitempty"`
-	LastActivityAt string               `json:"lastActivityAt,omitempty"`
+	MemberID         string               `json:"memberId"`
+	SessionID        string               `json:"sessionId,omitempty"`
+	State            domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
+	Waiting          *CrewSeatWaitingView `json:"waiting,omitempty"`
+	Doing            string               `json:"doing,omitempty"`
+	Standby          bool                 `json:"standby,omitempty"`
+	SplitBranch      string               `json:"splitBranch,omitempty"`
+	LastActivityAt   string               `json:"lastActivityAt,omitempty"`
+	Harness          domain.AgentHarness  `json:"harness,omitempty"`
+	ObservedModel    string               `json:"observedModel,omitempty"`
+	ObservedEffort   string               `json:"observedEffort,omitempty"`
+	ConfiguredModel  string               `json:"configuredModel,omitempty"`
+	ConfiguredEffort string               `json:"configuredEffort,omitempty"`
 }
 
 // CrewSplitView describes one opt-in parallel split worktree on a job.

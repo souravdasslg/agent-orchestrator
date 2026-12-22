@@ -11023,6 +11023,7 @@ export interface components {
             /** @description Hints that bring the member into a job, e.g. figma.com. */
             callWhen: string[];
             description: string;
+            effort?: string;
             /** @description The member's agent; empty uses the project's worker agent. */
             harness?: string;
             /** @description Lowercase letters, digits and dashes; kept across renames. Leave it empty on a new member: the daemon makes one from its name. */
@@ -11124,9 +11125,14 @@ export interface components {
             messages: components["schemas"]["ControllersCrewRoomMessageView"][];
         };
         ControllersCrewSeatView: {
+            configuredEffort?: string;
+            configuredModel?: string;
             doing?: string;
+            harness?: string;
             lastActivityAt?: string;
             memberId: string;
+            observedEffort?: string;
+            observedModel?: string;
             sessionId?: string;
             splitBranch?: string;
             standby?: boolean;
@@ -12022,6 +12028,9 @@ export interface components {
             modelReroute?: components["schemas"]["ConversationModelReroutePayload"];
             /** Format: int64 */
             nativeForkAvailableAfterSequence: number;
+            observedEffort?: string;
+            observedModel?: string;
+            observedModelAt?: null | string;
             /** Format: int64 */
             oldestSequence?: number;
             rateLimits?: components["schemas"]["ConversationRateLimitsPayload"];

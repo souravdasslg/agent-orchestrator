@@ -38,6 +38,16 @@ export interface CrewSeat {
 	splitBranch?: string;
 	/** Last observed activity timestamp from the backing live session (read-time derived). */
 	lastActivityAt?: string;
+	/** Effective harness for this seat (read-time derived). */
+	harness?: string;
+	/** Provider-reported model for this seat (separate from user config). */
+	observedModel?: string;
+	/** Provider-reported reasoning effort for this seat (separate from user config). */
+	observedEffort?: string;
+	/** Configured model choice (session/member/project). */
+	configuredModel?: string;
+	/** Configured reasoning effort choice (session/member/project). */
+	configuredEffort?: string;
 }
 
 export interface CrewSplit {

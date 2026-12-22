@@ -32,7 +32,9 @@ import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEdit
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
 import { crewRunState } from "../../lib/crew/crew-jobs";
+import { resolveSessionObservedModel, summarizeCrewJobModels, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
 import { crewAvailable } from "../../lib/crew/crew-scope";
+import { formatEffortLabel } from "../settings/EffortPicker";
 import { queryShown } from "../../lib/dom-selectors";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
@@ -216,25 +218,23 @@ function StatusGlyph({ glyph }: { glyph: SessionStatusGlyph }) {
 	}
 }
 
-type CachedConversationPage = {
-	settings?: { model?: string };
-	modelReroute?: { toModel?: string };
-};
-
 function readCachedSessionModel(
 	queryClient: ReturnType<typeof useQueryClient>,
 	sessionId: string | undefined,
 	hostId: string | undefined,
+	t: TFunction,
 ): string | undefined {
 	if (!sessionId) return undefined;
-	const cached = queryClient.getQueryData<InfiniteData<CachedConversationPage>>(conversationQueryKey(sessionId, hostId));
+	const cached = queryClient.getQueryData<InfiniteData<ObservedModelSnapshot>>(conversationQueryKey(sessionId, hostId));
 	const page = cached?.pages?.[0];
-	const model = page?.modelReroute?.toModel || page?.settings?.model;
-	return model && model.trim().length > 0 ? model.trim() : undefined;
+	const { model, effort } = resolveSessionObservedModel(page);
+	if (!model) return undefined;
+	return effort ? `${model} · ${formatEffortLabel(effort, t)}` : model;
 }
 
 /** Reads the session's active model from cached conversation data without triggering fetches. */
 export function useSessionModelName(sessionId: string | undefined, hostId?: string): string | undefined {
+	const { t } = useTranslation();
 	const queryClient = useQueryClient();
 	const targetHash = useMemo(
 		() => (sessionId ? hashKey(conversationQueryKey(sessionId, hostId)) : ""),
@@ -253,8 +253,8 @@ export function useSessionModelName(sessionId: string | undefined, hostId?: stri
 		[queryClient, targetHash],
 	);
 	const getSnapshot = useCallback(
-		() => readCachedSessionModel(queryClient, sessionId, hostId),
-		[hostId, queryClient, sessionId],
+		() => readCachedSessionModel(queryClient, sessionId, hostId, t),
+		[hostId, queryClient, sessionId, t],
 	);
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
@@ -720,6 +720,7 @@ export function CrewSessionHeader({
 	}, [job.title, renameOpen]);
 
 	const status = useMemo(() => deriveCrewHeaderStatus(job, t, seatsWorking), [job, seatsWorking, t]);
+	const modelSummary = useMemo(() => summarizeCrewJobModels(job, members, t), [job, members, t]);
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
 	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !(seatsWorking ?? anySeatWorking(job)));
 	const activeCount = job.seats.length;
@@ -757,6 +758,11 @@ export function CrewSessionHeader({
 						<span className="bhq-sh-agent" data-testid="session-header-agent">
 							<CrewFaceStack members={members} max={4} />
 							<span>{t("shell.session.crewCount", { count: activeCount })}</span>
+						</span>
+						<span className="bhq-sh-dot" aria-hidden="true" />
+						<span className="bhq-sh-agent min-w-0" data-testid="crew-header-model" title={modelSummary.title}>
+							{modelSummary.harness ? <AgentAvatar provider={modelSummary.harness as WorkspaceSession["provider"]} className="size-icon-xs shrink-0" decorative /> : null}
+							<span className="truncate">{modelSummary.label}</span>
 						</span>
 						{branch ? <SessionBranchChip branch={branch} /> : null}
 						<SessionStatusBadge status={status} />

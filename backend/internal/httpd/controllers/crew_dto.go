@@ -23,6 +23,7 @@ type CrewMember struct {
 	Access       domain.CrewAccess   `json:"access" enum:"writes,reads"`
 	Harness      domain.AgentHarness `json:"harness,omitempty" description:"The member's agent; empty uses the project's worker agent."`
 	Model        string              `json:"model,omitempty" maxLength:"256"`
+	Effort       string              `json:"effort,omitempty" maxLength:"64"`
 	ImportedFrom string              `json:"importedFrom,omitempty" maxLength:"300" description:"The agent file the member came from, e.g. .claude/agents/qa.md."`
 }
 

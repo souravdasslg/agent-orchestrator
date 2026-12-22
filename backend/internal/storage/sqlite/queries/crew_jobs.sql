@@ -259,3 +259,48 @@ WHERE conversation_messages.conversation_id = sqlc.arg(conversation_id)
         AND conversation_turns.state = 'queued'
         AND conversation_turns.promotion_started_at IS NULL
   );
+
+-- name: UpsertConversationObservedModel :exec
+INSERT INTO conversation_observed_models (
+    conversation_id, session_id, model, effort, observed_at
+) VALUES (
+    sqlc.arg(conversation_id), sqlc.arg(session_id), sqlc.arg(model), sqlc.arg(effort), sqlc.arg(observed_at)
+)
+ON CONFLICT (conversation_id) DO UPDATE SET
+    session_id = CASE WHEN excluded.session_id <> '' THEN excluded.session_id ELSE conversation_observed_models.session_id END,
+    model = CASE WHEN excluded.model <> '' THEN excluded.model ELSE conversation_observed_models.model END,
+    effort = CASE WHEN excluded.effort <> '' THEN excluded.effort ELSE conversation_observed_models.effort END,
+    observed_at = excluded.observed_at
+WHERE excluded.observed_at >= conversation_observed_models.observed_at;
+
+-- name: GetConversationObservedModel :one
+SELECT conversation_id, session_id, model, effort, observed_at
+FROM conversation_observed_models
+WHERE conversation_id = ?;
+
+-- name: ListProjectSessionModelFacts :many
+SELECT
+    s.id AS session_id,
+    CAST(COALESCE(c.model, '') AS TEXT) AS configured_model,
+    CAST(COALESCE(c.reasoning_effort, '') AS TEXT) AS configured_effort,
+    CAST(COALESCE(c.model_reroute_json, '') AS TEXT) AS model_reroute_json,
+    CAST(COALESCE(o.model, '') AS TEXT) AS observed_model,
+    CAST(COALESCE(o.effort, '') AS TEXT) AS observed_effort,
+    CAST(COALESCE(o.observed_at, '') AS TEXT) AS observed_at,
+    CAST(COALESCE((
+        SELECT e.model_id
+        FROM model_usage_events e
+        JOIN usage_bindings b ON b.id = e.binding_id
+        WHERE b.session_id = s.id
+        ORDER BY e.id DESC
+        LIMIT 1
+    ), '') AS TEXT) AS usage_model
+FROM sessions s
+LEFT JOIN conversations c ON c.id = (
+    SELECT c2.id FROM conversations c2
+    WHERE c2.current_session_id = s.id
+    ORDER BY c2.scope = 'project' DESC, c2.created_at DESC, c2.id DESC
+    LIMIT 1
+)
+LEFT JOIN conversation_observed_models o ON o.conversation_id = c.id
+WHERE s.project_id = ?;

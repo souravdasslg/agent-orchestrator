@@ -12,6 +12,7 @@ import { renderChat } from "../../test/render-chat";
 import type { CrewJob } from "../../types/crew";
 import { deriveCrewEditingSummary } from "./CrewPanel";
 import { CrewRoom } from "./CrewRoom";
+import { resolveSessionObservedModel } from "../../lib/crew/crew-model-label";
 
 const hoisted = vi.hoisted(() => ({ mockNavigate: vi.fn(), shellFlag: false }));
 
@@ -465,5 +466,55 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		renderJob({ phase: "cancelled", seats: seats("idle") });
 		expect((await screen.findByTestId("crew-editing-bar")).textContent).toContain("No one is editing");
 		expect(spinning()).toHaveLength(0);
+	});
+
+	it("shows observed, configured, and unreported model/effort without bare Default and prefers newer observed report over stale reroute", async () => {
+		expect(
+			resolveSessionObservedModel({
+				modelReroute: { toModel: "claude-opus-5-5", at: "2026-12-22T09:00:00Z" },
+				observedModel: "claude-opus-5-6",
+				observedEffort: "xhigh",
+				observedModelAt: "2026-12-22T09:05:00Z",
+			}),
+		).toEqual({ model: "claude-opus-5-6", effort: "xhigh" });
+
+		hoisted.shellFlag = true;
+		const fake = engine("running");
+		const [runningJob] = await fake.listJobs(PROJECT);
+		const modelJob: CrewJob = {
+			...runningJob,
+			seats: [
+				{ memberId: "captain", state: "idle", harness: "claude-code", observedModel: "claude-opus-5-6", observedEffort: "xhigh" },
+				{ memberId: "builder", state: "working", harness: "codex", configuredModel: "gpt-6.3-astra", configuredEffort: "high" },
+				{ memberId: "reviewer", state: "idle", standby: true, harness: "claude-code" },
+			],
+		};
+
+		renderChat(
+			<CrewClientContext.Provider value={fake}>
+				<CrewRoom job={modelJob} projectName="Notes" selectedMemberId="captain" />
+			</CrewClientContext.Provider>,
+		);
+
+		const headerModel = await screen.findByTestId("crew-header-model");
+		expect(headerModel.textContent).toContain("Claude");
+		expect(headerModel.textContent).not.toBe("Default");
+
+		const captainModel = screen.getByTestId("crew-seat-model-captain");
+		expect(captainModel.textContent).toContain("Claude");
+		expect(captainModel.textContent).toContain("Extra high");
+		expect(captainModel.textContent).not.toContain("configured");
+
+		const builderModel = screen.getByTestId("crew-seat-model-builder");
+		expect(builderModel.textContent).toContain("Codex");
+		expect(builderModel.textContent).toContain("(configured)");
+
+		const reviewerModel = screen.getByTestId("crew-seat-model-reviewer");
+		expect(reviewerModel.textContent).toContain("Not reported yet");
+		expect(reviewerModel.textContent).not.toContain("Default");
+
+		const barModel = screen.getByTestId("crew-member-model");
+		expect(barModel.textContent).toContain("Claude");
+		expect(barModel.textContent).toContain("Extra high");
 	});
 });

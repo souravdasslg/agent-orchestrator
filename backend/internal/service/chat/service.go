@@ -1564,6 +1564,7 @@ func (s *Service) startLocked(ctx context.Context, cfg StartConfig) (*Controller
 	delete(s.awakeInterrupted, owner)
 	controller.start()
 	s.mu.Unlock()
+	go s.observeControllerConfigOptions(context.WithoutCancel(ctx), controller)
 
 	// Drop the registry entry when the provider stream ends, so a later command
 	// reports ErrNoController instead of writing into a dead controller.
@@ -2492,6 +2493,7 @@ func (s *Service) Snapshot(ctx context.Context, id domain.SessionID) (Snapshot, 
 	if err != nil {
 		return Snapshot{}, errors.Errorf("load conversation %s: %w", conversation.ID, err)
 	}
+	s.hydrateObservedModel(ctx, &rows.Conversation)
 
 	waking := s.isWaking(id)
 	state := idleControllerState(record)
@@ -2609,6 +2611,7 @@ func (s *Service) SnapshotPage(ctx context.Context, id domain.SessionID, beforeS
 	if err != nil {
 		return Snapshot{}, errors.Errorf("load conversation page %s: %w", conversation.ID, err)
 	}
+	s.hydrateObservedModel(ctx, &rows.Conversation)
 	if source := record.Metadata.ImportSource; source != nil && source.HistoryThrough > 0 && !rows.HasMoreBefore && rows.AfterSequence == 0 {
 		if rows, err = s.withImportedHistory(ctx, id, source.HistoryThrough, rows, beforeSequence, limit); err != nil {
 			return Snapshot{}, err
@@ -3079,6 +3082,9 @@ func (s *Service) ConfigOptions(ctx context.Context, id domain.SessionID) ([]por
 		return nil, ErrConfigOptionsUnsupported
 	}
 	options, err := configurer.ListConfigOptions(ctx)
+	if err == nil {
+		s.recordObservedFromOptions(ctx, controller.conversation.ID, id, options)
+	}
 	return permissionConfigOptions(record.Harness, options), err
 }
 
@@ -3122,6 +3128,7 @@ func (s *Service) SetConfigOption(
 		}
 	}
 	options = permissionConfigOptions(record.Harness, options)
+	s.recordObservedFromOptions(ctx, controller.conversation.ID, id, options)
 	settings, _ := settingsFromConfigOptions(record.Harness, previous, options)
 	if configID == "mode" {
 		if mode, ok := explicitModeApproval(options, value.Select); ok {

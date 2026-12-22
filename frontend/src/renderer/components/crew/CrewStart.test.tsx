@@ -6,7 +6,7 @@ import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake } from "../../lib/crew/crew-fake";
 import { STANDALONE_WORKSPACE_ID } from "../../types/workspace";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
-import { CrewWhoWorksSwitch, useCrewStart, type CrewStart } from "./CrewStart";
+import { CrewWhoWorksSwitch, useCrewStart, withCrewChip, type CrewStart } from "./CrewStart";
 import { NewSessionHeader } from "./NewSessionHeader";
 
 const hoisted = vi.hoisted(() => ({
@@ -56,7 +56,7 @@ function Slots({
 		<div>
 			{start.heading ? <h1 data-testid="crew-start-heading">{start.heading}</h1> : null}
 			{start.strip}
-			{start.chip}
+			{withCrewChip(start, <span data-testid="single-agent-picker">Picker</span>)}
 			{start.notice}
 			{start.hint}
 		</div>

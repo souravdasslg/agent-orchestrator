@@ -12,6 +12,7 @@ import { workspaceQueryOptions } from "../../hooks/useWorkspaceQuery";
 import { newChatDraftScope, readChatSessionDraft } from "../../lib/chat-drafts";
 import type { ComposerMention } from "../../lib/cloud-mentions";
 import { mentionsIn } from "../../lib/crew/crew-match";
+import { formatCrewMemberConfig } from "../../lib/crew/crew-model-label";
 import { readCrewPref, writeCrewPref } from "../../lib/crew/crew-prefs";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
@@ -23,8 +24,9 @@ import type { WorkspaceSummary } from "../../types/workspace";
 import { isQuickSessionWorkspace } from "../shell/SessionCrumb";
 import type { ChatComposerHandle, ComposerMentionSource } from "../chat/ChatComposer";
 import { CHAT_MENU_CLASS, TRIGGER_CLASS } from "../chat/TurnSettingsBar";
+import { Button } from "../ui/button";
 import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuLabel, OptionMenuTrigger } from "../ui/option-menu";
-import { CrewFaceStack } from "./CrewFace";
+import { CrewFace, CrewFaceStack } from "./CrewFace";
 import {
 	composerMentionsFromText,
 	crewStartMentionSuggestions,
@@ -65,6 +67,8 @@ export interface CrewStart {
 	hint: ReactNode;
 	/** Null until the project's crew has loaded, and where this project can't have one. */
 	chip: ReactNode;
+	/** Replaces the ignored one-agent TurnSettingsBar when sending to Crew. */
+	settingsSummary?: ReactNode;
 	/** Replaced by the strip; kept null for NewChatPage slot compatibility. */
 	notice: ReactNode;
 	/** `@` menu source listing crew members first (with faces, roles, and "already in"), then files. */
@@ -197,6 +201,7 @@ function useCrewStartLive({
 			</p>
 		) : null,
 		chip: !shellOn && ready ? <CrewSendToChip members={members} sendTo={sendTo} onChoose={choose} /> : null,
+		settingsSummary: crew ? <CrewStartSettingsSummary members={members} onEditCrew={handleOpenCrewPage} /> : undefined,
 		notice: shellOn ? (
 			<CrewWhoWorksSwitch crewAvailable={ready} sendTo={ready ? sendTo : "agent"} onChoose={choose} />
 		) : null,
@@ -306,9 +311,42 @@ export function sendNextToCrew(): void {
 /** The start screen's crew pieces, or null where crews are off, the project is on another computer, or the page reports a problem. */
 export const useCrewStart: typeof useCrewStartLive = whenCrew(useCrewStartLive, () => null);
 
-/** The composer's settings with the Crew chip first; exactly the settings given while there is no chip. */
+/** The composer's settings with the Crew chip first; replaces the ignored single-agent picker with each member's settings while sending to Crew. */
 export function withCrewChip(start: CrewStart | null, settings: ReactNode): ReactNode {
+	if (start?.settingsSummary) {
+		return <>{start.chip}{start.settingsSummary}</>;
+	}
 	return start?.chip ? <>{start.chip}{settings}</> : settings;
+}
+
+function CrewStartSettingsSummary({
+	members,
+	onEditCrew,
+}: {
+	members: readonly CrewMember[];
+	onEditCrew: () => void;
+}) {
+	const { t } = useTranslation();
+	const summaryTitle = members.map((m) => `${m.name}: ${formatCrewMemberConfig(m, t)}`).join("\n");
+	const uniqueConfigs = [...new Set(members.map((m) => formatCrewMemberConfig(m, t)))];
+	const summaryText =
+		uniqueConfigs.length === 1
+			? uniqueConfigs[0]
+			: members.slice(0, 2).map((m) => `${m.name}: ${formatCrewMemberConfig(m, t)}`).join(" · ") +
+				(members.length > 2 ? ` +${members.length - 2}` : "");
+	return (
+		<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="crew-start-settings-summary" title={summaryTitle}>
+			<span className="inline-flex items-center gap-1">
+				{members.slice(0, 3).map((member) => (
+					<CrewFace key={member.id} member={member} size="xs" />
+				))}
+			</span>
+			<span className="min-w-0 truncate">{summaryText}</span>
+			<Button type="button" size="xs" variant="ghost" data-testid="crew-start-edit-crew" onClick={onEditCrew}>
+				{t("crew.start.editCrew", "Edit crew")}
+			</Button>
+		</div>
+	);
 }
 
 function CrewSendToChip({ members, sendTo, onChoose }: { members: readonly CrewMember[]; sendTo: SendTo; onChoose: (next: SendTo) => void }) {
