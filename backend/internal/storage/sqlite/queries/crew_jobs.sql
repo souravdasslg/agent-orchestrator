@@ -243,3 +243,19 @@ WHERE handled_by_session_id = sqlc.arg(handled_by_session_id)
   AND state = 'interrupted'
   AND requested_at < sqlc.arg(at)
   AND completed_at >= sqlc.arg(completed_at);
+
+-- name: UpdateQueuedCrewNoticeMessage :execrows
+UPDATE conversation_messages
+SET text = sqlc.arg(text),
+    revision = revision + 1
+WHERE conversation_messages.conversation_id = sqlc.arg(conversation_id)
+  AND conversation_messages.turn_id = sqlc.arg(turn_id)
+  AND conversation_messages.role = 'user'
+  AND conversation_messages.origin = 'automation'
+  AND EXISTS (
+      SELECT 1 FROM conversation_turns
+      WHERE conversation_turns.id = sqlc.arg(turn_id)
+        AND conversation_turns.conversation_id = sqlc.arg(conversation_id)
+        AND conversation_turns.state = 'queued'
+        AND conversation_turns.promotion_started_at IS NULL
+  );

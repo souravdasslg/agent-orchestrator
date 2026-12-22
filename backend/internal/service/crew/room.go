@@ -233,7 +233,7 @@ func (s *Service) deliverRoomMessage(
 		if targetID == domain.CrewCaptainID {
 			deliveryText = captainStateHeader + "\n" + baseDeliveryText
 		}
-		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+targetID, ports.MessageDeliveryOptions{
+		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+targetID, msg.Sequence, ports.MessageDeliveryOptions{
 			SenderSessionID: string(senderSession),
 			SenderName:      senderName,
 			AuthoredByUser:  authoredByUser,

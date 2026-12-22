@@ -964,6 +964,37 @@ func (q *Queries) UpdateCrewJobTitle(ctx context.Context, arg UpdateCrewJobTitle
 	return err
 }
 
+const updateQueuedCrewNoticeMessage = `-- name: UpdateQueuedCrewNoticeMessage :execrows
+UPDATE conversation_messages
+SET text = ?1,
+    revision = revision + 1
+WHERE conversation_messages.conversation_id = ?2
+  AND conversation_messages.turn_id = ?3
+  AND conversation_messages.role = 'user'
+  AND conversation_messages.origin = 'automation'
+  AND EXISTS (
+      SELECT 1 FROM conversation_turns
+      WHERE conversation_turns.id = ?3
+        AND conversation_turns.conversation_id = ?2
+        AND conversation_turns.state = 'queued'
+        AND conversation_turns.promotion_started_at IS NULL
+  )
+`
+
+type UpdateQueuedCrewNoticeMessageParams struct {
+	Text           string
+	ConversationID string
+	TurnID         sql.NullString
+}
+
+func (q *Queries) UpdateQueuedCrewNoticeMessage(ctx context.Context, arg UpdateQueuedCrewNoticeMessageParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateQueuedCrewNoticeMessage, arg.Text, arg.ConversationID, arg.TurnID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertCrewJobSeat = `-- name: UpsertCrewJobSeat :exec
 INSERT INTO crew_job_seats (
     job_id, member_id, position, session_id, standby,

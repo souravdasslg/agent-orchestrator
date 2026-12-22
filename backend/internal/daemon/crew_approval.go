@@ -101,6 +101,7 @@ func newCrewService(
 	return crewsvc.New(st, sessionSvc,
 		crewsvc.WithRelay(chatSvc),
 		crewsvc.WithSessionPauser(chatSvc),
+		crewsvc.WithBusyRoomNotifier(chatSvc),
 		crewsvc.WithSessionResumer(sessions),
 		crewsvc.WithApprovalSecret(approvalSecret),
 		crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error {

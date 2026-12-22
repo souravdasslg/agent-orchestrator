@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -294,4 +295,66 @@ func TestCrewPauseUserMessageToHibernatedMemberRunsAlone(t *testing.T) {
 	if got := resumed.sentTexts(); !slices.Equal(got, []string{"wake only for me"}) {
 		t.Fatalf("woken paused member received %q, want only the user message", got)
 	}
+}
+
+func TestBusyCrewRoomNoticeSteersOrCoalescesSingleQueuedTurn(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("non-steerable busy controller updates one queued turn in place", func(t *testing.T) {
+		h := newHarness(t)
+		seatOnCrewJob(t, h)
+		relayFromRoom(t, h, "m0", domain.CrewAuthorMember, "long running turn")
+		h.conv.emit(ports.ChatEvent{Kind: ports.ChatEventTurnStarted, ProviderTurnID: "provider-turn-1"})
+		awaitTurn(t, h, "long running turn", domain.TurnStateRunning)
+
+		turnID, canSteer, paused := h.svc.BusyCrewTurnState(ctx, testSession)
+		if turnID == "" || canSteer || paused {
+			t.Fatalf("BusyCrewTurnState = (%q, %v, %v), want busy non-steerable unpaused", turnID, canSteer, paused)
+		}
+
+		steered, qid1, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "1 new room message (#2). Run `ao crew room --after 1` to read it.", "notice-1", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
+		if err != nil || steered || !busy || qid1 == "" {
+			t.Fatalf("first notice = (%v, %q, %v, %v)", steered, qid1, busy, err)
+		}
+		steered, qid2, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "4 new room messages (#2–#5). Run `ao crew room --after 1` to read them.", "notice-2", qid1, false, ports.MessageDeliveryOptions{SenderName: "Crew"})
+		if err != nil || steered || !busy || qid2 != qid1 {
+			t.Fatalf("second notice = (%v, %q, %v, %v), want same qid %q", steered, qid2, busy, err, qid1)
+		}
+		conv, err := h.st.ConversationForSession(ctx, testSession)
+		if err != nil {
+			t.Fatal(err)
+		}
+		batch, err := h.st.ListQueuedBatch(ctx, conv.ID, 0)
+		if err != nil || len(batch) != 1 || !strings.Contains(batch[0].Text, "4 new room messages") {
+			t.Fatalf("queued batch = %+v (%v), want 1 updated notice", batch, err)
+		}
+	})
+
+	t.Run("steerable busy controller steers mid-turn and skips while paused", func(t *testing.T) {
+		recorder := newSteerRecorder()
+		h := newHarnessWithConversation(t, recorder)
+		seatOnCrewJob(t, h)
+		relayFromRoom(t, h, "m0", domain.CrewAuthorMember, "long running turn")
+		recorder.emit(ports.ChatEvent{Kind: ports.ChatEventTurnStarted, ProviderTurnID: "provider-turn-1"})
+		awaitTurn(t, h, "long running turn", domain.TurnStateRunning)
+
+		turnID, canSteer, paused := h.svc.BusyCrewTurnState(ctx, testSession)
+		if turnID == "" || !canSteer || paused {
+			t.Fatalf("BusyCrewTurnState = (%q, %v, %v), want busy steerable unpaused", turnID, canSteer, paused)
+		}
+		steered, _, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "1 new room message (#2). Run `ao crew room --after 1` to read it.", "notice-steer-1", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
+		if err != nil || !steered || !busy {
+			t.Fatalf("steered notice = (%v, %v, %v), want steered+busy", steered, busy, err)
+		}
+
+		setCrewPaused(t, h, true)
+		_, _, paused = h.svc.BusyCrewTurnState(ctx, testSession)
+		if !paused {
+			t.Fatal("expected paused=true after pausing job")
+		}
+		steered, _, busy, err = h.svc.DeliverBusyCrewNotice(ctx, testSession, "should not steer", "notice-steer-paused", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
+		if err != nil || steered || busy {
+			t.Fatalf("paused notice = (%v, %v, %v), want false/false/nil", steered, busy, err)
+		}
+	})
 }

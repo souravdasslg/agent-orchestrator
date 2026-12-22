@@ -222,6 +222,7 @@ func (s *Service) deliverRoomTurnWithPen(
 	crew []domain.CrewMember,
 	seat domain.CrewJobSeat,
 	deliveryText, dedupeKey string,
+	msgSeq int64,
 	opts ports.MessageDeliveryOptions,
 ) error {
 	member, ok := domain.CrewMemberByID(crew, seat.MemberID)
@@ -275,6 +276,9 @@ func (s *Service) deliverRoomTurnWithPen(
 	}
 	if s.relay == nil {
 		return nil
+	}
+	if handled, err := s.tryDeliverBusyRoomNotice(ctx, *job, seat, msgSeq, opts); err != nil || handled {
+		return err
 	}
 	s.resumeIfExited(ctx, seat.SessionID)
 	_, err := s.relay.RelaySessionChatTurn(ctx, seat.SessionID, claim.text, dedupeKey, opts)

@@ -118,7 +118,7 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	// If the job is running and this isn't a standby-only seat, spawn or notify now.
 	if job.Phase == domain.CrewJobPhaseRunning && !seat.Standby {
 		deliveryText := formatRoomDelivery(job.ID, msg.Sequence, senderName, postText)
-		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
+		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+target.ID, msg.Sequence, ports.MessageDeliveryOptions{
 			SenderSessionID: string(input.CallerSession),
 			SenderName:      senderName,
 			AuthoredByUser:  input.CallerSession == "",

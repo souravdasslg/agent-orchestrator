@@ -12,6 +12,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
@@ -486,5 +487,180 @@ func TestCrewPausedUserPostToAWriter(t *testing.T) {
 	qa := h.session(t, "qa")
 	if qa == "" || h.spawns.spawned[len(h.spawns.spawned)-1].Prompt != "" || h.relay.countFor(qa) != 1 {
 		t.Fatalf("the user's message must reach a newly started member as the user's; qa = %q", qa)
+	}
+}
+
+type fakeBusyNotifier struct {
+	mu           sync.Mutex
+	activeTurn   map[domain.SessionID]string
+	canSteer     map[domain.SessionID]bool
+	paused       map[domain.SessionID]bool
+	steers       []string
+	queuedTurns  map[string]string
+	nextQueuedID int
+}
+
+func newFakeBusyNotifier() *fakeBusyNotifier {
+	return &fakeBusyNotifier{
+		activeTurn:  make(map[domain.SessionID]string),
+		canSteer:    make(map[domain.SessionID]bool),
+		paused:      make(map[domain.SessionID]bool),
+		queuedTurns: make(map[string]string),
+	}
+}
+
+func (f *fakeBusyNotifier) BusyCrewTurnState(_ context.Context, id domain.SessionID) (string, bool, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.activeTurn[id], f.canSteer[id], f.paused[id]
+}
+
+func (f *fakeBusyNotifier) DeliverBusyCrewNotice(
+	_ context.Context,
+	id domain.SessionID,
+	text, _, replaceTurnID string,
+	steer bool,
+	_ ports.MessageDeliveryOptions,
+) (bool, string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.paused[id] || f.activeTurn[id] == "" {
+		return false, "", false, nil
+	}
+	if steer && f.canSteer[id] {
+		f.steers = append(f.steers, text)
+		return true, "", true, nil
+	}
+	if replaceTurnID != "" {
+		f.queuedTurns[replaceTurnID] = text
+		return false, replaceTurnID, true, nil
+	}
+	f.nextQueuedID++
+	qid := fmt.Sprintf("queued-%d", f.nextQueuedID)
+	f.queuedTurns[qid] = text
+	return false, qid, true, nil
+}
+
+func TestBusyMemberRoomDeliveryCoalescesAndRespectsPause(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	spawns := &jobSpawns{store: st}
+	relay := &fakeRelay{}
+	pauser := &fakePauser{}
+	notifier := newFakeBusyNotifier()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	svc := crewsvc.New(
+		st, spawns,
+		crewsvc.WithRelay(relay),
+		crewsvc.WithSessionPauser(pauser),
+		crewsvc.WithBusyRoomNotifier(notifier),
+		crewsvc.WithApprovalSecret("sec"),
+		crewsvc.WithClock(func() time.Time { return now }),
+	)
+	ctx := context.Background()
+	job, err := svc.CreateJob(ctx, crewtest.Project, "Busy room test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	capSeat, _ := job.SeatFor("captain")
+	if _, err := svc.SubmitPlan(ctx, crewtest.Project, job.ID, crewsvc.PlanInput{
+		Summary: "Plan", Steps: []string{"Build"}, Seats: []string{"builder"}, CallerSession: capSeat.SessionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job, err = svc.ApprovePlan(ctx, crewtest.Project, job.ID, "sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	builderSeat, _ := job.SeatFor("builder")
+	builder := builderSeat.SessionID
+
+	// 1. Non-steerable busy member: 4 posts produce ONE coalesced queued notice, zero full relays.
+	notifier.activeTurn[builder] = "turn-1"
+	notifier.canSteer[builder] = false
+	relaysBefore := relay.countFor(builder)
+	var firstSeq int64
+	for i := range 4 {
+		now = now.Add(15 * time.Second)
+		res, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+			Text: fmt.Sprintf("@Builder note %d", i+1), CallerSession: capSeat.SessionID,
+		})
+		if err != nil {
+			t.Fatalf("post %d: %v", i, err)
+		}
+		if i == 0 {
+			firstSeq = res.Message.Sequence
+		}
+	}
+	if relay.countFor(builder) != relaysBefore {
+		t.Fatalf("busy member got %d full relays, want 0", relay.countFor(builder)-relaysBefore)
+	}
+	if len(notifier.queuedTurns) != 1 {
+		t.Fatalf("queued notices = %d, want 1 coalesced notice", len(notifier.queuedTurns))
+	}
+	for _, txt := range notifier.queuedTurns {
+		wantAfter := fmt.Sprintf("ao crew room --after %d", firstSeq-1)
+		if !strings.Contains(txt, "4 new room messages") || !strings.Contains(txt, wantAfter) {
+			t.Fatalf("coalesced notice = %q, want 4 new room messages + %q", txt, wantAfter)
+		}
+	}
+
+	// 2. Steerable busy member on a new turn: 1st post steers once, posts 2..4 coalesce into ONE queued follow-up notice.
+	notifier.activeTurn[builder] = "turn-2"
+	notifier.canSteer[builder] = true
+	notifier.steers = nil
+	notifier.queuedTurns = make(map[string]string)
+	for i := range 4 {
+		now = now.Add(15 * time.Second)
+		if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+			Text: fmt.Sprintf("@Builder steer batch %d", i+1), CallerSession: capSeat.SessionID,
+		}); err != nil {
+			t.Fatalf("steer post %d: %v", i, err)
+		}
+	}
+	if len(notifier.steers) != 1 {
+		t.Fatalf("steers = %d, want 1", len(notifier.steers))
+	}
+	if len(notifier.queuedTurns) != 1 {
+		t.Fatalf("followup queued notices = %d, want 1", len(notifier.queuedTurns))
+	}
+	for _, txt := range notifier.queuedTurns {
+		if !strings.Contains(txt, "3 new room messages") {
+			t.Fatalf("followup notice = %q, want 3 new room messages", txt)
+		}
+	}
+
+	// 3. Paused job never steers (falls through to Step 2's pause path).
+	if _, err := svc.PauseJob(ctx, crewtest.Project, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	notifier.steers = nil
+	relaysBeforePausePost := relay.countFor(builder)
+	now = now.Add(15 * time.Second)
+	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+		Text: "@Builder paused question",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(notifier.steers) != 0 {
+		t.Fatalf("paused job sent %d steers, want 0", len(notifier.steers))
+	}
+	if relay.countFor(builder) != relaysBeforePausePost+1 {
+		t.Fatalf("paused user post did not fall back to Step 2 relay")
+	}
+
+	// 4. Unpaused idle member receives full room text directly.
+	if _, err := svc.ResumeJob(ctx, crewtest.Project, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	notifier.activeTurn[builder] = ""
+	relaysBeforeIdle := relay.countFor(builder)
+	now = now.Add(15 * time.Second)
+	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+		Text: "@Builder idle direct", CallerSession: capSeat.SessionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if relay.countFor(builder) != relaysBeforeIdle+1 {
+		t.Fatalf("idle member relays = %d, want +1", relay.countFor(builder)-relaysBeforeIdle)
 	}
 }

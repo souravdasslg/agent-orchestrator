@@ -50,3 +50,19 @@ func (s *Store) SessionInterruptedSince(ctx context.Context, sessionID domain.Se
 	}
 	return n > 0, nil
 }
+
+// UpdateQueuedCrewNotice rewrites the text of a still-queued automated crew
+// room notice turn in place so repeated room posts coalesce into one turn.
+func (s *Store) UpdateQueuedCrewNotice(ctx context.Context, conversationID, turnID, text string) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	rows, err := s.qw.UpdateQueuedCrewNoticeMessage(ctx, gen.UpdateQueuedCrewNoticeMessageParams{
+		Text:           text,
+		ConversationID: conversationID,
+		TurnID:         sql.NullString{String: turnID, Valid: turnID != ""},
+	})
+	if err != nil {
+		return false, errors.Errorf("update queued crew notice %s: %w", turnID, err)
+	}
+	return rows > 0, nil
+}

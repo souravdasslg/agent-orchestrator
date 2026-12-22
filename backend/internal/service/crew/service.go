@@ -148,6 +148,7 @@ type Service struct {
 	sessions             Sessions
 	relay                Relay
 	pauser               SessionPauser
+	busyNotifier         BusyRoomNotifier
 	resumer              SessionResumer
 	namer                TaskNamer
 	branchRenamer        BranchRenamer
@@ -167,6 +168,7 @@ type Service struct {
 	penLocks       map[string]*sync.Mutex
 	budgetBlocked  map[string]map[string]bool
 	budgetNoticeAt map[string]int
+	busyNotices    map[string]*busyRoomNotice
 }
 
 // New returns a crew service.
@@ -181,6 +183,7 @@ func New(store Store, sessions Sessions, opts ...Option) *Service {
 		penLocks:       make(map[string]*sync.Mutex),
 		budgetBlocked:  make(map[string]map[string]bool),
 		budgetNoticeAt: make(map[string]int),
+		busyNotices:    make(map[string]*busyRoomNotice),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -244,6 +247,11 @@ func (s *Service) cleanupJobRuntimeState(jobID string) {
 	for k := range s.spawnLocks {
 		if strings.HasPrefix(k, prefix) {
 			delete(s.spawnLocks, k)
+		}
+	}
+	for k := range s.busyNotices {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.busyNotices, k)
 		}
 	}
 	delete(s.penLocks, jobID)
