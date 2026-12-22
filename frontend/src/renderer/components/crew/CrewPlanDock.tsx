@@ -5,7 +5,8 @@
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Lock, MessageSquare } from "@/components/app-icons";
-import { resolveStepOwnerId } from "../../lib/crew/crew-jobs";
+import { useDraftMessageId } from "../../hooks/useCrew";
+import { membersById, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { BridgePanel } from "../fork/BridgePanel";
@@ -16,24 +17,32 @@ import { Textarea } from "../ui/textarea";
 import { CrewFace } from "./CrewFace";
 import "./crew-session.css";
 
-export function CrewPlanDock({ captainName, captain, job, members, approving, error, onApprove, onChange }: {
+/** A plan change being written, held by the crew session so that opening another member keeps it. */
+export function useCrewPlanChange() {
+	const [changing, setChanging] = useState(false);
+	const [draft, setDraft] = useState("");
+	const [submittingChange, setSubmittingChange] = useState(false);
+	const clientMessageId = useDraftMessageId(draft);
+	return { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId };
+}
+
+export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, onApprove, onChange }: {
 	captainName: string;
 	captain?: CrewMember;
 	job?: CrewJob;
 	members?: readonly CrewMember[];
 	approving: boolean;
 	error?: string;
+	change: ReturnType<typeof useCrewPlanChange>;
 	onApprove: () => void;
 	/** Sends the user's change to the Captain. */
-	onChange: (text: string) => Promise<unknown> | void;
+	onChange: (text: string, clientMessageId: string) => Promise<unknown> | void;
 }) {
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
-	const [changing, setChanging] = useState(false);
-	const [draft, setDraft] = useState("");
-	const [submittingChange, setSubmittingChange] = useState(false);
+	const { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId } = change;
 	const steps = job?.plan?.steps ?? [];
-	const membersById = members ? new Map(members.map((member) => [member.id, member])) : undefined;
+	const byId = members && membersById(members);
 	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
 	const submitChange = async (event: FormEvent) => {
 		event.preventDefault();
@@ -41,7 +50,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 		if (!text || submittingChange) return;
 		setSubmittingChange(true);
 		try {
-			await onChange(text);
+			await onChange(text, clientMessageId);
 			setDraft("");
 			setChanging(false);
 		} catch {
@@ -56,7 +65,8 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 			<Textarea
 				aria-label={t("crew.plan.changeAria", { name: captainName })}
 				autoFocus
-				className="min-h-9 flex-1 resize-none text-sm"
+				className="flex-1"
+				size="compact"
 				disabled={submittingChange}
 				onChange={(event) => setDraft(event.target.value)}
 				onKeyDown={(event) => {
@@ -109,7 +119,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 						<ol className="bhq-plan-steps" data-testid="crew-plan-steps">
 							{steps.map((step, idx) => {
 								const ownerId = resolveStepOwnerId(job, step, members);
-								const owner = ownerId ? membersById?.get(ownerId) : undefined;
+								const owner = ownerId ? byId?.get(ownerId) : undefined;
 								const seat = ownerId ? seatsById?.get(ownerId) : undefined;
 								const standby = Boolean(seat?.standby);
 								const ownerLabel = standby ? t("crew.sidebar.calledLast") : owner?.name;
@@ -186,7 +196,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 					<ol className="m-0 flex list-none flex-col p-0" data-testid="crew-plan-steps">
 						{steps.map((step, idx) => {
 							const ownerId = resolveStepOwnerId(job, step, members);
-							const owner = ownerId ? membersById?.get(ownerId) : undefined;
+							const owner = ownerId ? byId?.get(ownerId) : undefined;
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
 								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]">

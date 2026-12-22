@@ -1098,11 +1098,9 @@ export interface ConversationSnapshot {
 	title?: string;
 	/** Present when the provider answered with a model other than the chosen one. */
 	modelReroute?: ModelReroute;
-	/** Provider's latest reported model (separate from user-chosen settings). */
+	/** What the provider last reported, apart from the user's choice in settings. */
 	observedModel?: string;
-	/** Provider's latest reported reasoning effort (separate from user-chosen settings). */
 	observedEffort?: string;
-	/** Timestamp of the latest provider model/effort report. */
 	observedModelAt?: string;
 	/** Absent until the provider says anything about the account. */
 	account?: ConversationAccount;

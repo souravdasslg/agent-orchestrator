@@ -220,8 +220,7 @@ type ConversationRecord struct {
 	// UI that keeps naming the model the user picked while a different one is
 	// answering, which is the one thing a model selector must never do.
 	ModelReroute *ConversationModelReroute `json:"modelReroute,omitempty"`
-	// ObservedModel records the model and effort the provider last reported,
-	// kept separate from user settings and superseding an older ModelReroute.
+	// ObservedModel is the model and effort the provider last reported, apart from the user's settings.
 	ObservedModel *ObservedModelReport `json:"observedModel,omitempty"`
 	// Account is the provider account this conversation runs under. Nil until the
 	// provider says anything about it.
@@ -759,6 +758,8 @@ type QueuedTurn struct {
 	// ProviderSwitchJSON is the switch this message waits for: it was sent to
 	// another agent while this one was working, and runs once the chat has moved.
 	ProviderSwitchJSON string
+	// SentAt is when the message was sent; reordering the queue does not move it.
+	SentAt time.Time
 }
 
 // RetryPrompt is the durable human-authored content of a failed turn that may

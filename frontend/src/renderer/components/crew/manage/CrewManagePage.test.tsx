@@ -3,9 +3,11 @@
 // & read-only PM records, Copy modal, and shell-off parity).
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentModelsQueryKey } from "../../../hooks/useAgentModelsQuery";
+import { crewQueryRoot } from "../../../hooks/useCrew";
 import { CrewClientContext } from "../../../lib/crew/crew-client";
 import { createCrewFake } from "../../../lib/crew/crew-fake";
 import {
@@ -13,6 +15,7 @@ import {
 	resetProjectSettingsNavForTests,
 } from "../../../lib/shell/project-settings-nav";
 import { useUiStore } from "../../../stores/ui-store";
+import type { CrewMember } from "../../../types/crew";
 import { TooltipProvider } from "../../ui/tooltip";
 import { CrewManagePage } from "./CrewManagePage";
 
@@ -71,7 +74,7 @@ function renderManagePage(options: { scenario?: "empty" | "running"; shellOn?: b
 			</TooltipProvider>
 		</QueryClientProvider>,
 	);
-	return { fake };
+	return { fake, qc };
 }
 
 afterEach(() => {
@@ -82,6 +85,60 @@ afterEach(() => {
 });
 
 describe("CrewManagePage", () => {
+	it("offers the picked agent's own models, and only the efforts the model takes", async () => {
+		const user = userEvent.setup({ pointerEventsCheck: 0 });
+		const { fake, qc } = renderManagePage();
+		qc.setQueryDefaults(["agent-models"], { staleTime: Number.POSITIVE_INFINITY });
+		qc.setQueryData([...agentModelsQueryKey("claude-code", ""), "catalog"], {
+			models: [
+				{ id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", isDefault: true, efforts: ["low", "high"] },
+				{ id: "claude-haiku-5-5", label: "Claude Haiku 5.5", efforts: [] },
+			],
+		});
+		await waitFor(() => expect(document.querySelector('[data-crew-member="designer"]')).not.toBeNull());
+		const row = () => document.querySelector('[data-crew-member="designer"]') as HTMLElement;
+		fireEvent.click(within(row()).getByRole("button", { name: "Edit" }));
+		const pick = async (field: string, option: string) => {
+			await user.click(screen.getByTestId(`crew-member-${field}-select`));
+			await user.click(await screen.findByRole("option", { name: option }));
+		};
+		const efforts = async () => {
+			await user.click(screen.getByTestId("crew-member-effort-select"));
+			const names = (await screen.findAllByRole("option")).map((option) => option.textContent);
+			await user.keyboard("{Escape}");
+			return names;
+		};
+
+		await pick("agent", "Claude Code");
+		expect(await efforts()).toEqual(["Project default", "Low", "High"]);
+		await pick("effort", "High");
+		await pick("model", "Haiku 5.5");
+		expect(screen.getByTestId("crew-member-effort-select")).toBeDisabled();
+		expect(screen.getByTestId("crew-member-effort-select")).toHaveTextContent("Project default");
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		await waitFor(() => expect(screen.queryByTestId("crew-member-drawer")).toBeNull());
+		const saved = (await fake.listMembers("ao-demo")).find((member) => member.id === "designer");
+		expect([saved?.harness, saved?.model, saved?.effort]).toEqual(["claude-code", "claude-haiku-5-5", undefined]);
+		expect(within(row()).getByTestId("crew-member-config-designer")).toHaveTextContent("Haiku 5.5");
+	});
+
+	it("offers no effort for a model listed without any, and names an agent it does not know", async () => {
+		const user = userEvent.setup({ pointerEventsCheck: 0 });
+		const { qc } = renderManagePage();
+		qc.setQueryDefaults(["agent-models"], { staleTime: Number.POSITIVE_INFINITY });
+		qc.setQueryData([...agentModelsQueryKey("claude-code", ""), "catalog"], { models: [{ id: "claude-haiku-5-5", label: "Claude Haiku 5.5", isDefault: true }] });
+		await waitFor(() => expect(document.querySelector('[data-crew-member="designer"]')).not.toBeNull());
+		const members = [...crewQueryRoot, "members", "ao-demo"];
+		act(() => void qc.setQueryData<CrewMember[]>(members, (crew) => crew?.map((member) => (member.id === "designer" ? { ...member, harness: "retired-agent" } : member))));
+		await waitFor(() => expect(screen.getByTestId("crew-member-config-designer").textContent).toContain("retired-agent"));
+		const row = document.querySelector('[data-crew-member="designer"]') as HTMLElement;
+		fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+		expect(screen.getByTestId("crew-member-agent-select").textContent).toContain("retired-agent");
+		await user.click(screen.getByTestId("crew-member-agent-select"));
+		await user.click(await screen.findByRole("option", { name: "Claude Code" }));
+		expect(screen.getByTestId("crew-member-effort-select")).toBeDisabled();
+	});
+
 	it("lists members, edits a member in the dialog, removes with confirmation, and imports an agent file", async () => {
 		const { fake } = renderManagePage({ shellOn: false });
 		await waitFor(() => expect(screen.getAllByText(/Captain|Designer|Builder/).length).toBeGreaterThan(0));
@@ -99,16 +156,15 @@ describe("CrewManagePage", () => {
 		expect(dialog.getAttribute("data-slot")).toBe("dialog-content");
 		expect(within(dialog).getByTestId("crew-member-agent-select")).toBeTruthy();
 		expect(within(dialog).getByTestId("crew-member-effort-select")).toBeTruthy();
-		const modelInput = within(dialog).getByTestId("crew-member-model-input");
-		fireEvent.change(modelInput, { target: { value: "claude-opus-5-6" } });
+		// Without an agent there is nothing to pick a model or effort for.
+		expect(within(dialog).getByTestId("crew-member-model-input")).toBeDisabled();
+		expect(within(dialog).getByTestId("crew-member-effort-select")).toBeDisabled();
 		const instr = within(dialog).getByLabelText("Instructions on this project");
 		fireEvent.change(instr, { target: { value: "Use tokens only." } });
 		fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(screen.queryByTestId("crew-member-drawer")).toBeNull());
 		const updatedDesigner = (await fake.listMembers("ao-demo")).find((m) => m.id === "designer");
 		expect(updatedDesigner?.instructions).toBe("Use tokens only.");
-		expect(updatedDesigner?.model).toBe("claude-opus-5-6");
-		expect(within(document.querySelector('[data-crew-member="designer"]') as HTMLElement).getByTestId("crew-member-config-designer").textContent).toContain("claude-opus-5-6");
 
 		// Add member opens dialog and creates a new member.
 		fireEvent.click(screen.getByRole("button", { name: "Add member" }));

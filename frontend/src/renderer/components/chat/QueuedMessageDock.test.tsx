@@ -84,6 +84,26 @@ function simulateDrag(activeId: string, overId: string) {
 }
 
 describe("QueuedMessageDock reorder", () => {
+	it("shows a waiting crew message as it was written, not as the agent gets it", () => {
+		const [queued] = queuedMessages([
+			"[Live crew state: Builder=working (pen)]\n[Crew room · job j1 · #7 · from User]\nStop after this file\n\nReply in the room with `ao crew say`.",
+		]);
+		render(<QueuedMessageDock messages={[{ ...queued!, message: { ...queued!.message, origin: "automation", authoredByUser: true } }]} />);
+		expect(screen.getByText("Stop after this file")).toBeInTheDocument();
+		expect(screen.getByTestId("queued-message-dock").innerHTML).not.toContain("Crew room");
+	});
+
+	it("words a waiting notice or an empty handoff, not the command the agent is given", () => {
+		const messages = queuedMessages([
+			"3 new room messages (#7–#9). Run `ao crew room --after 6` to read them.",
+			"[Crew handoff · job j1 · #8 · from Designer]\nYou now hold the pen on branch crew/demo.\n\nCommit your work on crew/demo and pass the pen with `ao crew handoff <next>` when done.",
+		]).map((queued) => ({ ...queued, message: { ...queued.message, origin: "automation" as const, authoredByUser: true } }));
+		render(<QueuedMessageDock messages={messages} />);
+		expect(screen.getByText("3 new crew messages")).toBeInTheDocument();
+		expect(screen.getByText("Handover from Designer")).toBeInTheDocument();
+		expect(screen.getByTestId("queued-message-dock").innerHTML).not.toContain("ao crew");
+	});
+
 	it("submits FIFO order when dragging the last row to the top", async () => {
 		const onReorderQueuedTurns = vi.fn().mockResolvedValue(undefined);
 		render(

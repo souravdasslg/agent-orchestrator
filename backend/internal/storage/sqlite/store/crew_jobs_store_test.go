@@ -143,10 +143,12 @@ func TestCrewJobsRoomTasksAndCDC(t *testing.T) {
 	}
 
 	// Upsert task updates existing row without duplicating.
-	updated, err := s.UpsertCrewTask(ctx, domain.CrewTask{
-		ID: "t-1", JobID: "job-1", Title: "Palette", AssigneeID: "designer", State: domain.CrewTaskDone, UpdatedAt: now.Add(3 * time.Minute),
+	updated, err := s.UpsertCrewTask(ctx, "job-1", "t-1", func(existing *domain.CrewTask) (domain.CrewTask, error) {
+		task := *existing
+		task.State, task.UpdatedAt = domain.CrewTaskDone, now.Add(3*time.Minute)
+		return task, nil
 	})
-	if err != nil || updated.Position != 0 || updated.State != domain.CrewTaskDone {
+	if err != nil || updated.Position != 0 || updated.State != domain.CrewTaskDone || updated.Title == "" {
 		t.Fatalf("UpsertCrewTask = %+v, %v", updated, err)
 	}
 
@@ -231,7 +233,8 @@ func TestCrewJobTitleSourceAndArchive(t *testing.T) {
 	}
 
 	// User rename wins and cannot be overwritten by a late naming result.
-	if err := s.UpdateCrewJobTitle(ctx, "job-named", "Safari login flash", domain.CrewJobTitleUser, now.Add(2*time.Minute)); err != nil {
+	title := "Safari login flash"
+	if err := s.UpdateCrewJob(ctx, "job-named", &title, domain.CrewJobTitleUser, false, nil, now.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	applied, err = s.ApplyCrewJobGeneratedTitle(ctx, "job-named", "Late generated title", domain.CrewJobTitleNamed, now.Add(3*time.Minute))
@@ -248,7 +251,7 @@ func TestCrewJobTitleSourceAndArchive(t *testing.T) {
 
 	// Archive and unarchive persist archived_at and emit crew_updated CDC.
 	archivedAt := now.Add(4 * time.Minute)
-	if err := s.UpdateCrewJobArchivedAt(ctx, "job-named", &archivedAt, archivedAt); err != nil {
+	if err := s.UpdateCrewJob(ctx, "job-named", nil, "", true, &archivedAt, archivedAt); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err = s.GetCrewJob(ctx, "job-named")
@@ -259,7 +262,7 @@ func TestCrewJobTitleSourceAndArchive(t *testing.T) {
 		t.Fatalf("archivedAt = %v, want %v", got.ArchivedAt, archivedAt)
 	}
 
-	if err := s.UpdateCrewJobArchivedAt(ctx, "job-named", nil, now.Add(5*time.Minute)); err != nil {
+	if err := s.UpdateCrewJob(ctx, "job-named", nil, "", true, nil, now.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	got, _, err = s.GetCrewJob(ctx, "job-named")

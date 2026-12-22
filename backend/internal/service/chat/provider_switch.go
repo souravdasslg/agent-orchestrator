@@ -152,6 +152,11 @@ func (s *Service) SwitchProviderAndSend(ctx context.Context, id domain.SessionID
 			return ProviderSwitchSendResult{}, err
 		}
 	}
+	if !delivered && msg.QueuedProviderSwitch != "" {
+		if err := s.refuseQueuedSwitchWhilePaused(ctx, id); err != nil {
+			return ProviderSwitchSendResult{}, err
+		}
+	}
 	turn, err := s.Send(ctx, id, msg)
 	result := ProviderSwitchSendResult{Turn: turn, Switched: switched}
 	if err != nil {

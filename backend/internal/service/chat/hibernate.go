@@ -343,10 +343,10 @@ func (s *Service) hibernateChat(ctx context.Context, id domain.SessionID, opts h
 		controller.sendMu.Unlock()
 		return false, nil
 	}
-	if _, err := s.store.NextQueuedTurn(ctx, controller.conversation.ID); err == nil {
+	if _, err := s.store.NextQueuedTurn(ctx, controller.conversation.ID); err == nil && !controller.queueHeldByCrew(ctx) {
 		controller.sendMu.Unlock()
 		return false, nil
-	} else if !errors.Is(err, domain.ErrNoQueuedTurn) {
+	} else if err != nil && !errors.Is(err, domain.ErrNoQueuedTurn) {
 		controller.sendMu.Unlock()
 		return false, errors.Errorf("check queued chat turns: %w", err)
 	}
@@ -808,6 +808,9 @@ func (s *Service) startBackgroundWake(id domain.SessionID) {
 		if err := s.DrainQueued(ctx, id); err != nil {
 			s.log.Warn("chat session woke but could not deliver its queued messages", "session", id, "err", err)
 			captureChatFault(ctx, err, "", "chat_wake", "drain")
+			if errors.Is(err, errCrewHoldUnread) {
+				return
+			}
 			s.failQueuedTurns(ctx, id, fmt.Sprintf("could not deliver the message: %v", err))
 		}
 	}()
@@ -862,6 +865,9 @@ func (s *Service) checkOtherWriter(ctx context.Context, rec domain.SessionRecord
 func (s *Service) failQueuedTurns(ctx context.Context, id domain.SessionID, message string) {
 	conversation, err := s.store.ConversationForSession(ctx, id)
 	if err != nil {
+		return
+	}
+	if s.keepsHeldQueue(ctx, id, conversation.ID, message) {
 		return
 	}
 	for {

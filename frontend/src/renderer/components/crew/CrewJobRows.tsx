@@ -7,7 +7,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Pause, Pencil, SpinningIcon } from "@/components/app-icons";
 import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
-import { crewRunState, isOpenJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
+import { crewRunState, isOpenJob, isSeatWorking, membersById, seatLastActivityAt } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
 import {
@@ -71,8 +71,8 @@ function useActiveCrewRoom(projectId: string): {
 	});
 }
 
-function memberForSeat(seat: CrewSeat, membersById: ReadonlyMap<string, CrewMember>): Pick<CrewMember, "look" | "name"> {
-	const found = membersById.get(seat.memberId);
+function memberForSeat(seat: CrewSeat, byId: ReadonlyMap<string, CrewMember>): Pick<CrewMember, "look" | "name"> {
+	const found = byId.get(seat.memberId);
 	if (found) return found;
 	return { look: FALLBACK_LOOK, name: seat.memberId };
 }
@@ -86,18 +86,18 @@ export function deriveMemberSidebarState(
 ): SeatVisualState {
 	const liveIndicator = liveSession ? getSessionRowIndicator(liveSession) : undefined;
 	const hasSession = Boolean(seat.sessionId && !seat.standby);
-	const isWorking = liveIndicator !== undefined ? liveIndicator === "working" : seat.state === "working";
+	const isWorking = isSeatWorking(seat, liveSession);
 	const isWaitingOnYou = liveIndicator !== undefined ? liveIndicator === "input" : seat.waiting?.kind === "input";
 	const isFailed = liveSession ? liveSession.status === "exited" || liveSession.isTerminated === true : seat.state === "failed";
 
 	const run = crewRunState(job, isWorking);
 
-	if (isWaitingOnYou) return "input";
+	if (run !== "closed" && isWaitingOnYou) return "input";
 	if (run === "stillRunning") return "working";
-	if (run === "active" && job.pen === seat.memberId && (isWorking || seat.state === "working")) return "editing";
-	if (isWorking) return "working";
+	if (run === "active" && job.pen === seat.memberId && isWorking) return "editing";
+	if (run !== "closed" && isWorking) return "working";
 	if (seat.standby && !hasSession) return "standby";
-	if (seat.waiting?.kind === "pen") return "next";
+	if (run !== "closed" && seat.waiting?.kind === "pen") return "next";
 	if (seat.state === "done") return "done";
 	if (isFailed) return "failed";
 	if (run === "paused") return "paused";
@@ -160,20 +160,16 @@ export function CrewJobRow({
 	const isRoomActive = matchesThisJob && !roomRoute.memberId;
 	const isNaming = job.titleSource === "pending";
 
-	const membersById = useMemo(() => {
-		const map = new Map<string, CrewMember>();
-		for (const member of members) map.set(member.id, member);
-		return map;
-	}, [members]);
+	const byId = membersById(members);
 
 	const faceMembers = useMemo(() => {
 		const primary = job.seats.filter((s) => !s.standby);
 		const source = primary.length > 0 ? primary : job.seats;
 		return source.slice(0, 2).map((seat) => ({
 			key: seat.memberId,
-			member: memberForSeat(seat, membersById),
+			member: memberForSeat(seat, byId),
 		}));
-	}, [job.seats, membersById]);
+	}, [byId, job.seats]);
 
 	const jobGlyph = deriveJobSidebarGlyph(job, sessionsById, needsYouReason);
 	const age = formatTimeTerse(job.updatedAt || job.createdAt);
@@ -350,7 +346,7 @@ export function CrewJobRow({
 						className="pointer-events-none absolute bottom-[6px] left-[19px] top-0 w-px bg-[var(--crew-tree-line)]"
 					/>
 					{job.seats.map((seat) => {
-						const member = memberForSeat(seat, membersById);
+						const member = memberForSeat(seat, byId);
 						const hasSession = Boolean(seat.sessionId && !seat.standby);
 						const liveSession = hasSession && seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
 						const visualState = deriveMemberSidebarState(job, seat, liveSession);

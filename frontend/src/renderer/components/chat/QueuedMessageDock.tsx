@@ -15,6 +15,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronDown, Circle, CornerDownLeft, GripVertical, Pencil, Trash2 } from "@/components/app-icons";
 import { apiErrorMessage } from "../../lib/api-client";
+import { crewRelayText } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Pressable } from "../ui/pressable";
@@ -206,7 +207,7 @@ function QueuedMessageRowContent({
 	// images themselves and the names of any other files instead.
 	const { body, attachments } = annotations
 		? { body: message.text, attachments: [] as string[] }
-		: stagedAttachmentParts(withoutAnnotationPlaceholder(message.text, references.length));
+		: stagedAttachmentParts(withoutAnnotationPlaceholder(crewRelayText(message, t) ?? message.text, references.length)); // Fork addition (Crew)
 	const images = attachments.filter((path) => IMAGE_ATTACHMENT_PATH.test(path));
 	const originalNames = readAttachmentNames();
 	const imageLabel = (index: number) => t("chat.image.numbered", { index });

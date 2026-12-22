@@ -18,13 +18,19 @@ import {
 	type SessionHeaderInterfaceSwitch,
 } from "./SessionHeader";
 
-const { mockNavigate, mockRouterBack, mockOpenPR, mockOpenEditor, mockRenameJob, mockArchiveJob } = vi.hoisted(() => ({
+const { mockNavigate, mockRouterBack, mockOpenPR, mockOpenEditor, mockRenameJob, mockArchiveJob, mockSeatOf } = vi.hoisted(() => ({
 	mockNavigate: vi.fn(),
 	mockRouterBack: vi.fn(),
 	mockOpenPR: vi.fn(),
 	mockOpenEditor: vi.fn(async (_input?: unknown) => ({ id: "cursor", name: "Cursor", kind: "editor" })),
 	mockRenameJob: vi.fn(),
 	mockArchiveJob: vi.fn(),
+	mockSeatOf: vi.fn((_sessionId: string | undefined): unknown => undefined),
+}));
+
+vi.mock("../crew/CrewSessionTab", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../crew/CrewSessionTab")>()),
+	useCrewSessionInfo: (sessionId: string | undefined) => mockSeatOf(sessionId),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -151,6 +157,7 @@ beforeEach(() => {
 	mockOpenEditor.mockReset();
 	mockRenameJob.mockReset();
 	mockArchiveJob.mockReset();
+	mockSeatOf.mockReset();
 	useUiStore.setState({ inspectorSessions: {} });
 });
 
@@ -308,6 +315,35 @@ describe("deriveCrewHeaderStatus", () => {
 	});
 });
 
+describe("deriveCrewHeaderStatus of a job that was paused", () => {
+	const t = appI18n.t.bind(appI18n);
+	const job = {
+		id: "job-1", projectId: "ao-demo", title: "Dark mode", input: { text: "Dark mode", links: [] }, branch: "crew/dark-mode", latestSequence: 1,
+		phase: "running", pausedAt: "2026-12-10T10:05:00Z", seats: [{ memberId: "builder", state: "idle" }], tasks: [],
+		createdAt: "2026-12-10T09:50:00Z", updatedAt: "2026-12-10T10:00:00Z",
+	} as CrewJob;
+
+	it("goes by the phase once the job is closed", () => {
+		expect(deriveCrewHeaderStatus(job, t).label).toBe("Paused");
+		expect(deriveCrewHeaderStatus({ ...job, phase: "cancelled" }, t).label).toBe("Idle");
+		expect(deriveCrewHeaderStatus({ ...job, phase: "done" }, t).label).toBe("Ready to merge");
+		const asking: CrewJob["seats"] = [{ memberId: "builder", state: "waiting", waiting: { kind: "input" } }];
+		expect(deriveCrewHeaderStatus({ ...job, phase: "cancelled", seats: asking }, t).label).toBe("Idle");
+	});
+
+	it("offers Pause again beside Resume while a member of it still runs", () => {
+		const show = (seatsWorking: boolean) => {
+			cleanup();
+			renderWithClient(
+				<CrewSessionHeader job={job} projectName="ao-demo" members={[]} inspectorOpen onToggleInspector={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} seatsWorking={seatsWorking} />,
+			);
+			return [screen.queryByTestId("crew-header-pause"), screen.queryByTestId("crew-header-resume")].map(Boolean);
+		};
+		expect(show(true)).toEqual([true, true]);
+		expect(show(false)).toEqual([false, true]);
+	});
+});
+
 describe("SessionHeader", () => {
 	it("renders breadcrumb, title, meta row (with cached model when present), PR link, live mode toggle, editor button, session menu, and Details toggle", async () => {
 		const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -362,6 +398,22 @@ describe("SessionHeader", () => {
 		const openItem = await screen.findByRole("menuitem", { name: "Open" });
 		expect(openItem).toHaveAttribute("data-disabled");
 		expect(openItem).toHaveAttribute("title", "You’re on this session");
+	});
+
+	it("names an ordinary session's model as before, and a crew member's as its agent reports it", () => {
+		const client = makeClient("claude-opus-5-5");
+		client.setQueryData(conversationQueryKey("sess-1"), {
+			pages: [{ settings: { model: "claude-opus-5-5", reasoningEffort: "high" }, observedModel: "claude-opus-5-6", observedEffort: "xhigh", observedModelAt: "2026-12-22T09:00:00Z" }],
+			pageParams: [undefined],
+		});
+		const header = <SessionHeader session={makeSession()} workspace={sampleWorkspace} uiSessionId="sess-1" />;
+		renderWithClient(header, client);
+		expect(screen.getByTestId("session-header-model").textContent).toBe("claude-opus-5-5");
+		cleanup();
+		mockSeatOf.mockReturnValue({});
+		renderWithClient(header, client);
+		expect(mockSeatOf).toHaveBeenCalledWith("sess-1");
+		expect(screen.getByTestId("session-header-model").textContent).toBe("Opus 5.6 · Extra high");
 	});
 
 	it("omits model segment when conversation cache carries no model", () => {

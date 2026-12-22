@@ -98,7 +98,11 @@ describe("CrewMemberHeader and useCrewMemberHeader", () => {
 		expect(result.current).toBeNull();
 	});
 
-	it("renders non-editing states cleanly", () => {
+	it.each([
+		["done", "Done"],
+		["paused", "Paused"],
+		["failed", "Failed"],
+	] as const)("says and draws the %s state", (state, label) => {
 		const fake = createCrewFake({ autoAdvanceMs: null, storage: null, initialScenario: "empty" });
 		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 		render(
@@ -130,12 +134,13 @@ describe("CrewMemberHeader and useCrewMemberHeader", () => {
 							access: "writes",
 						}}
 						members={[]}
-						state="done"
+						state={state}
 					/>
 				</CrewClientContext.Provider>
 			</QueryClientProvider>,
 		);
-		expect(document.querySelector("[data-crew-member-header]")?.textContent).toContain("Done · Export CSV");
+		expect(document.querySelector("[data-crew-member-header]")?.textContent).toContain(`${label} · Export CSV`);
+		expect(document.querySelector("[data-crew-member-header]")?.querySelectorAll("svg, [aria-hidden=true]").length).toBeGreaterThan(0);
 	});
 
 	it("labels the return button Open crew session when shell is enabled", () => {

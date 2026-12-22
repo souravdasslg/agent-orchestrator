@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"slices"
@@ -25,6 +26,38 @@ type crewSeatStatusDTO struct {
 	Doing          string `json:"doing,omitempty"`
 	Standby        bool   `json:"standby,omitempty"`
 	LastActivityAt string `json:"lastActivityAt,omitempty"`
+	Waiting        *struct {
+		Kind          string `json:"kind"`
+		AfterMemberID string `json:"afterMemberId,omitempty"`
+	} `json:"waiting,omitempty"`
+	Harness          string `json:"harness,omitempty"`
+	ObservedModel    string `json:"observedModel,omitempty"`
+	ObservedEffort   string `json:"observedEffort,omitempty"`
+	ConfiguredModel  string `json:"configuredModel,omitempty"`
+	ConfiguredEffort string `json:"configuredEffort,omitempty"`
+}
+
+// stateText is the seat's state with what it waits for, such as "waiting (pen: designer)".
+func (s crewSeatStatusDTO) stateText() string {
+	if s.Standby && s.SessionID == "" {
+		return "standby"
+	}
+	if s.Waiting == nil {
+		return s.State
+	}
+	reason := s.Waiting.Kind
+	if s.Waiting.AfterMemberID != "" {
+		reason += ": " + s.Waiting.AfterMemberID
+	}
+	return s.State + " (" + reason + ")"
+}
+
+// reportedOrConfigured marks a setting the agent has not reported yet.
+func reportedOrConfigured(observed, configured string) string {
+	if observed == "" && configured != "" {
+		return configured + " (configured)"
+	}
+	return cmp.Or(observed, "-")
 }
 
 type crewJobDTO struct {
@@ -76,6 +109,16 @@ type crewSessionSeatDTO struct {
 	MemberID  string `json:"memberId"`
 }
 
+// crewSeat looks up the calling session's crew seat; inSession is false outside an AO session.
+func (c *commandContext) crewSeat(ctx context.Context) (seat crewSessionSeatDTO, inSession bool, err error) {
+	sessionID := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
+	if sessionID == "" {
+		return seat, false, nil
+	}
+	err = c.getJSON(ctx, "sessions/"+url.PathEscape(sessionID)+"/crew-seat", &seat)
+	return seat, true, err
+}
+
 // resolveCrewJob resolves (projectID, jobID) from explicit flags or the
 // calling session's crew seat (via AO_SESSION_ID).
 func (c *commandContext) resolveCrewJob(ctx context.Context, explicitProject, explicitJob string) (projectID, jobID string, err error) {
@@ -84,12 +127,8 @@ func (c *commandContext) resolveCrewJob(ctx context.Context, explicitProject, ex
 		projectID, err = c.crewProjectID(ctx, explicitProject)
 		return projectID, explicitJob, err
 	}
-	sessionID := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
-	if sessionID != "" {
-		var seat crewSessionSeatDTO
-		if err := c.getJSON(ctx, "sessions/"+url.PathEscape(sessionID)+"/crew-seat", &seat); err == nil && seat.JobID != "" {
-			return seat.ProjectID, seat.JobID, nil
-		}
+	if seat, _, err := c.crewSeat(ctx); err == nil && seat.JobID != "" {
+		return seat.ProjectID, seat.JobID, nil
 	}
 	return "", "", usageError{errors.New("pass --job <job-id> or run inside a crew job session")}
 }
@@ -262,12 +301,7 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "plan posted for %s (phase: %s)\n", job.ID, job.Phase); err != nil {
 				return err
 			}
-			for _, task := range job.Tasks {
-				if _, err = fmt.Fprintf(cmd.OutOrStdout(), "  %s [%s] %s\n", task.ID, task.State, task.Title); err != nil {
-					return err
-				}
-			}
-			return nil
+			return printCrewTasks(cmd.OutOrStdout(), job.Tasks)
 		},
 	}
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
@@ -280,6 +314,18 @@ func newCrewPlanCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringArrayVar(&splitFlags, "split", nil, "Opt-in parallel split worktree as <memberId>:<branchSuffix> (repeatable)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
+}
+
+func printCrewTasks(out io.Writer, tasks []crewTaskDTO) error {
+	if len(tasks) == 0 {
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "\nTASK\tSTATE\tASSIGNEE\tTITLE")
+	for _, task := range tasks {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", task.ID, task.State, task.AssigneeID, task.Title)
+	}
+	return tw.Flush()
 }
 
 func newCrewSayCommand(ctx *commandContext) *cobra.Command {
@@ -332,21 +378,23 @@ func newCrewRoomCommand(ctx *commandContext) *cobra.Command {
 			if after < 0 {
 				return usageError{errors.New("--after must be 0 or more")}
 			}
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
-			memberID := ""
+			var seat crewSessionSeatDTO
 			if mine {
-				var seat crewSessionSeatDTO
-				sessionID := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
-				if sessionID == "" {
-					return usageError{errors.New("--mine only works inside a crew job session")}
-				}
-				if err := ctx.getJSON(cmd.Context(), "sessions/"+url.PathEscape(sessionID)+"/crew-seat", &seat); err != nil {
+				var inSession bool
+				var err error
+				if seat, inSession, err = ctx.crewSeat(cmd.Context()); err != nil {
 					return err
 				}
-				memberID = seat.MemberID
+				if !inSession {
+					return usageError{errors.New("--mine only works inside a crew job session")}
+				}
+			}
+			projectID, jobID := seat.ProjectID, seat.JobID
+			if jobID == "" || strings.TrimSpace(jobFlag) != "" {
+				var err error
+				if projectID, jobID, err = ctx.resolveCrewJob(cmd.Context(), project, jobFlag); err != nil {
+					return err
+				}
 			}
 			var room struct {
 				Messages []crewRoomMessageDTO `json:"messages"`
@@ -356,7 +404,7 @@ func newCrewRoomCommand(ctx *commandContext) *cobra.Command {
 			}
 			if mine {
 				room.Messages = slices.DeleteFunc(room.Messages, func(msg crewRoomMessageDTO) bool {
-					return !slices.Contains(msg.Mentions, memberID)
+					return !slices.Contains(msg.Mentions, seat.MemberID)
 				})
 			}
 			if jsonOutput {
@@ -423,7 +471,10 @@ func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var task crewTaskDTO
-			body := map[string]any{"id": id, "title": title, "assigneeId": assignee, "state": state}
+			body := map[string]any{"id": id, "title": title, "state": state}
+			if cmd.Flags().Changed("assignee") {
+				body["assigneeId"] = assignee
+			}
 			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "tasks", body, &task); err != nil {
 				return err
 			}
@@ -438,7 +489,7 @@ func newCrewTaskCommand(ctx *commandContext) *cobra.Command {
 	cmd.Flags().StringVar(&jobFlag, "job", "", "Job id (defaults to current crew session's job)")
 	cmd.Flags().StringVar(&id, "id", "", "Existing task id to update")
 	cmd.Flags().StringVar(&title, "title", "", "Task title")
-	cmd.Flags().StringVar(&assignee, "assignee", "", "Assignee member id or name")
+	cmd.Flags().StringVar(&assignee, "assignee", "", "Assignee member id or name (pass an empty value to unassign)")
 	cmd.Flags().StringVar(&state, "state", "", "Task state: pending, in_progress, or done (defaults to pending on create; keeps existing state on update)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
 	return cmd
@@ -449,7 +500,7 @@ func newCrewStatusCommand(ctx *commandContext) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Inspect live seat states, idle timestamps, pen holder, and message budget for a crew job",
+		Short: "Inspect live seat states, agents, models, idle timestamps, pen holder, and message budget for a crew job",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
@@ -478,33 +529,20 @@ func newCrewStatusCommand(ctx *commandContext) *cobra.Command {
 				}
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(tw, "MEMBER\tSTATE\tPEN\tLAST_ACTIVE\tSESSION\tDOING")
+			_, _ = fmt.Fprintln(tw, "MEMBER\tSTATE\tPEN\tAGENT\tMODEL\tEFFORT\tLAST_ACTIVE\tSESSION\tDOING")
 			for _, seat := range job.Seats {
-				state := seat.State
-				if seat.Standby && seat.SessionID == "" {
-					state = "standby"
-				}
 				pen := ""
 				if job.Pen == seat.MemberID {
 					pen = "yes"
 				}
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", seat.MemberID, state, pen, seat.LastActivityAt, seat.SessionID, seat.Doing)
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", seat.MemberID, seat.stateText(), pen, cmp.Or(seat.Harness, "-"),
+					reportedOrConfigured(seat.ObservedModel, seat.ConfiguredModel), reportedOrConfigured(seat.ObservedEffort, seat.ConfiguredEffort),
+					seat.LastActivityAt, seat.SessionID, seat.Doing)
 			}
 			if err := tw.Flush(); err != nil {
 				return err
 			}
-			if len(job.Tasks) > 0 {
-				if _, err := fmt.Fprintln(out); err != nil {
-					return err
-				}
-				ttw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-				_, _ = fmt.Fprintln(ttw, "TASK\tSTATE\tASSIGNEE\tTITLE")
-				for _, task := range job.Tasks {
-					_, _ = fmt.Fprintf(ttw, "%s\t%s\t%s\t%s\n", task.ID, task.State, task.AssigneeID, task.Title)
-				}
-				return ttw.Flush()
-			}
-			return nil
+			return printCrewTasks(out, job.Tasks)
 		},
 	}
 	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")

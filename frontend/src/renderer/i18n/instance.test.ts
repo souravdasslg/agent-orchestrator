@@ -274,11 +274,32 @@ describe("app i18next instance", () => {
 			"crew.start.role.qa",
 			"crew.start.role.reviewer",
 			"crew.start.role.member",
+			"crew.room.pause",
+			"crew.room.resume",
+			"crew.room.resumeCrew",
+			"crew.room.continueCrew",
+			"crew.room.addBudgetAndResume",
+			"crew.room.budgetPaused",
+			"crew.room.budgetPausedMembers",
+			"crew.room.idleGeneric",
+			"crew.room.idleWithPen",
+			"crew.room.idleWithPenAndAge",
+			"crew.room.pausedNotice",
+			"crew.session.stopped",
+			"crew.session.idleAge",
+			"crew.session.idleProgress",
+			"crew.teamChat.tab",
+			"crew.teamChat.closed",
 		];
 		for (const locale of APP_LOCALES) {
 			const catalog = allCatalogs[locale] as unknown as Record<string, string>;
 			for (const key of keys) {
 				expect(catalog[key], `${locale} missing ${key}`).toBeTruthy();
+			}
+			expect(catalog["crew.room.pausedNotice"], `${locale} paused notice names its button`).toContain(catalog["crew.room.resume"]);
+			const i18n = createAppI18n(locale, allCatalogs);
+			for (const key of ["crew.room.penQueued", "crew.room.stoppedSeats", "crew.relay.cancelledCount", "crew.relay.newMessages"] as const) {
+				for (const n of [1, 3, 5]) expect(i18n.t(key, { count: n, members: "QA" }), `${locale} ${key} ${n}`).toContain(String(n));
 			}
 		}
 	});

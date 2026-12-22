@@ -46,6 +46,8 @@ export const SEND_REJECTION_CODES = [
 	"CHAT_SIDE_RECREATE_REQUIRED",
 	"CHAT_SIDE_CLOSED",
 	"CHAT_SIDE_IDEMPOTENCY_CONFLICT",
+	// Fork addition (Crew): the crew room refused the message before storing it.
+	"CREW_ROOM_NO_FILES", "CREW_JOB_CLOSED", "CREW_JOB_NOT_FOUND", "CREW_MESSAGE_EMPTY", "CREW_MESSAGE_TOO_LONG",
 ] as const;
 type SendRejectionCode = (typeof SEND_REJECTION_CODES)[number];
 

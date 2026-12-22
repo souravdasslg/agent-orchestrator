@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -89,7 +90,7 @@ type Service struct {
 	// renderMeasures tracks background measures, so tests can wait for them.
 	renderMeasures     sync.WaitGroup
 	sides              *sideManager
-	crewPenEnqueuer    CrewPenEnqueuer
+	crewPen            atomic.Pointer[CrewPen]
 	wakeChat           func(context.Context, domain.SessionID) error
 	resumeAgent        func(context.Context, domain.SessionID) error
 	coldSwitchLaunch   ColdSwitchLauncher
@@ -1328,6 +1329,7 @@ func (s *Service) startLocked(ctx context.Context, cfg StartConfig) (*Controller
 		controller.workspaceDir = cfg.WorkspacePath
 		controller.dataDir = s.dataDir
 		controller.skillSharing = s.skillSharing
+		controller.crewPen = &s.crewPen
 	}
 	var commitProviderHistory func(context.Context) error
 	if liveReconnect {
@@ -1565,7 +1567,9 @@ func (s *Service) startLocked(ctx context.Context, cfg StartConfig) (*Controller
 	delete(s.awakeInterrupted, owner)
 	controller.start()
 	s.mu.Unlock()
-	go s.observeControllerConfigOptions(context.WithoutCancel(ctx), controller)
+	if !queuedBeforeFirstController && !preserveUndispatchedQueue {
+		s.sendHeldAfterStart(controller)
+	}
 
 	// Drop the registry entry when the provider stream ends, so a later command
 	// reports ErrNoController instead of writing into a dead controller.
@@ -1689,9 +1693,6 @@ func (s *Service) Send(
 	if err := validateFileReferenceContent(msg, string(id)); err != nil {
 		return domain.ConversationTurn{}, err
 	}
-	if queued, err := s.enqueueDirectTurnForCrewPen(ctx, id, msg); err != nil || queued {
-		return domain.ConversationTurn{}, err
-	}
 	restarting, writerErr := s.checkOtherWriter(ctx, record)
 	if writerErr != nil {
 		if found, err := s.sentMessageRetry(ctx, id, msg); found || err != nil {
@@ -1795,7 +1796,7 @@ func (s *Service) Send(
 			}
 		}
 		if err == nil && record.HibernatedAt != nil && turn.ID != "" {
-			s.startBackgroundWake(id)
+			s.wakeForMessage(ctx, id, msg)
 		}
 	} else {
 		var controller *Controller
@@ -3087,7 +3088,7 @@ func (s *Service) ConfigOptions(ctx context.Context, id domain.SessionID) ([]por
 	}
 	options, err := configurer.ListConfigOptions(ctx)
 	if err == nil {
-		s.recordObservedFromOptions(ctx, controller.conversation.ID, id, options)
+		controller.recordObservedFromOptions(ctx, options)
 	}
 	return permissionConfigOptions(record.Harness, options), err
 }
@@ -3132,7 +3133,7 @@ func (s *Service) SetConfigOption(
 		}
 	}
 	options = permissionConfigOptions(record.Harness, options)
-	s.recordObservedFromOptions(ctx, controller.conversation.ID, id, options)
+	controller.recordObservedFromOptions(ctx, options)
 	settings, _ := settingsFromConfigOptions(record.Harness, previous, options)
 	if configID == "mode" {
 		if mode, ok := explicitModeApproval(options, value.Select); ok {
@@ -3467,7 +3468,7 @@ func (s *Service) relayChatTurn(
 			turn, err := s.queueWithoutController(ctx, record, msg, false)
 			if err == nil {
 				if turn.ID != "" {
-					s.startBackgroundWake(id)
+					s.wakeForMessage(ctx, id, msg)
 				}
 				return turn.ID, nil
 			}
@@ -3487,10 +3488,7 @@ func (s *Service) relayChatTurn(
 		}
 		turn, err := controller.Send(ctx, msg)
 		release()
-		if err != nil {
-			return "", err
-		}
-		return turn.ID, nil
+		return turn.ID, err
 	}
 }
 

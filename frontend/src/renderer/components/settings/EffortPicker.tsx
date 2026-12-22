@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { Check } from "@/components/app-icons";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { effortLevelKey, formatEffortLabel } from "../../lib/effort-label";
 import { cn } from "../../lib/utils";
 import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuTrigger } from "../ui/option-menu";
 
@@ -20,26 +21,7 @@ export type EffortMenuProps = {
 	compact?: boolean;
 };
 
-const EFFORT_LEVEL_KEYS = {
-	none: "settings.models.effortLevel.none",
-	minimal: "settings.models.effortLevel.minimal",
-	low: "settings.models.effortLevel.low",
-	medium: "settings.models.effortLevel.medium",
-	high: "settings.models.effortLevel.high",
-	xhigh: "settings.models.effortLevel.xhigh",
-	max: "settings.models.effortLevel.max",
-} as const;
-
-function effortLevelKey(value: string): (typeof EFFORT_LEVEL_KEYS)[keyof typeof EFFORT_LEVEL_KEYS] | undefined {
-	return Object.hasOwn(EFFORT_LEVEL_KEYS, value) ? EFFORT_LEVEL_KEYS[value as keyof typeof EFFORT_LEVEL_KEYS] : undefined;
-}
-
-// Known levels are localized; anything else a provider reports is shown as-is,
-// capitalized, because we cannot translate names we have never seen.
-export function formatEffortLabel(value: string, t: TFunction): string {
-	const key = effortLevelKey(value.trim().toLowerCase());
-	return key ? t(key) : value.charAt(0).toUpperCase() + value.slice(1);
-}
+export { formatEffortLabel };
 
 type EffortDisplayLabelInput = {
 	value: string;

@@ -308,10 +308,8 @@ func (c *Controller) retryUsageLimitTurn(ctx context.Context, turnID string) (do
 		return domain.ConversationTurn{}, ErrTurnRunning
 	}
 	defer c.sendMu.Unlock()
-	if pausedAt, err := c.crewPausedAt(ctx); err != nil {
+	if err := crewPauseDefersRetry(ctx, c.store, c.sessionID); err != nil {
 		return domain.ConversationTurn{}, err
-	} else if pausedAt != nil {
-		return domain.ConversationTurn{}, ErrCrewPaused
 	}
 	store, ok := c.store.(usageLimitStore)
 	if !ok {
@@ -541,6 +539,9 @@ func (s *Service) resumeUsageLimitedTurn(ctx context.Context, store usageLimitSt
 		if postponed, err = s.postponeUsageLimit(ctx, store, &source, record.Harness); postponed {
 			err = domain.ErrConversationAutoResumeNotDue
 		}
+	}
+	if err == nil {
+		err = crewPauseDefersRetry(ctx, s.store, source.HandledBySessionID)
 	}
 	if err == nil {
 		// Hibernation recovery already permits a 60-second native wake.

@@ -84,14 +84,14 @@ func parsePRNumber(prURL string) int {
 // OpenJobPR verifies Captain ownership, clean worktree, and merged splits, then
 // pushes the job branch and opens (or idempotently returns) the job's one PR.
 func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, jobID string, input OpenJobPRInput) (domain.CrewJob, error) {
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
 	if job.Phase != domain.CrewJobPhaseRunning && job.Phase != domain.CrewJobPhaseDone {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot open a PR while job is %s", job.Phase), nil)
 	}
-	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can open the job's pull request"); err != nil {
+	if err := s.requireCaptainOrUser(ctx, job, input.CallerSession, "Only the Captain or user can open the job's pull request"); err != nil {
 		return domain.CrewJob{}, err
 	}
 	if err := refuseAgentWhilePaused(job, input.CallerSession); err != nil {
@@ -100,8 +100,9 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 
 	// Refuse if any approved parallel split branch has not yet been merged back.
 	var unmerged []string
+	worktreePath := s.jobWorktreePath(ctx, job)
 	for _, seat := range job.Seats {
-		if seat.SplitBranch != "" && !seat.SplitMerged {
+		if splitUnmerged(ctx, worktreePath, seat) {
 			unmerged = append(unmerged, seat.SplitBranch)
 		}
 	}
@@ -120,7 +121,7 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 	// refuse silently overwriting an already-recorded PR with a different URL.
 	if job.PRURL != "" {
 		if explicitURL == "" || explicitURL == job.PRURL {
-			return job, nil
+			return s.GetJob(ctx, projectID, job.ID)
 		}
 		return domain.CrewJob{}, apierr.Conflict("CREW_PR_ALREADY_SET", fmt.Sprintf("Job already has pull request %s", job.PRURL), nil)
 	}
@@ -131,7 +132,6 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 		prURL = explicitURL
 		prNum = parsePRNumber(prURL)
 	} else {
-		worktreePath := s.jobWorktreePath(ctx, job)
 		if worktreePath == "" {
 			return domain.CrewJob{}, apierr.Conflict("CREW_NO_WORKSPACE", "Job has no shared worktree path to push from", nil)
 		}

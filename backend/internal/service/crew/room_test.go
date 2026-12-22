@@ -12,7 +12,6 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
-	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/crew/crewtest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
@@ -200,19 +199,26 @@ type fakePauser struct {
 	paused  []domain.SessionID
 	resumed []domain.SessionID
 	err     error
+	stuck   domain.SessionID
+	running map[domain.SessionID]bool
 }
 
-func (f *fakePauser) PauseSession(_ context.Context, id domain.SessionID) error {
+func (f *fakePauser) PauseSession(_ context.Context, id domain.SessionID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.paused = append(f.paused, id)
-	return f.err
+	stopped := f.running[id] && f.err == nil
+	delete(f.running, id)
+	return stopped, f.err
 }
 
 func (f *fakePauser) ResumeSession(_ context.Context, id domain.SessionID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.resumed = append(f.resumed, id)
+	if id == f.stuck {
+		return errors.New("agent is not running")
+	}
 	return nil
 }
 
@@ -223,23 +229,6 @@ type fakeResumer struct {
 func (f *fakeResumer) ResumeCrewSession(_ context.Context, id domain.SessionID) error {
 	f.resumed = append(f.resumed, id)
 	return nil
-}
-
-func recordTurn(t *testing.T, store *sqlite.Store, session domain.SessionID, asked, ended time.Time, state domain.TurnState) {
-	t.Helper()
-	ctx := context.Background()
-	id := string(session)
-	if _, err := store.CreateConversation(ctx, "conv-"+id, domain.ConversationScopeSession, crewtest.Project, session, asked); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.AppendUserMessage(ctx, "conv-"+id, session, "gen-1", domain.ConversationMessage{
-		ID: "msg-" + id, Text: "work", Origin: domain.MessageOriginAutomation, ClientMessageID: "client-" + id,
-	}, "turn-"+id, asked); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SettleTurnByID(ctx, "turn-"+id, state, "", ended); err != nil {
-		t.Fatal(err)
-	}
 }
 
 type pauseHarness struct {
@@ -390,10 +379,9 @@ func TestCrewPausedUserPostAsksOnlyThatMember(t *testing.T) {
 func TestCrewResumeWakesEveryoneThePauseInterrupted(t *testing.T) {
 	h := newPauseHarness(t)
 	ctx := context.Background()
-	h.pause(t)
 	reviewer, builder, captain, pm := h.session(t, "reviewer"), h.session(t, "builder"), h.session(t, "captain"), h.session(t, "pm")
-	recordTurn(t, h.store, reviewer, h.now.Add(-30*time.Second), h.now.Add(time.Second), domain.TurnStateInterrupted)
-	recordTurn(t, h.store, pm, h.now.Add(-50*time.Second), h.now.Add(-40*time.Second), domain.TurnStateInterrupted)
+	h.pauser.running = map[domain.SessionID]bool{reviewer: true}
+	h.pause(t)
 	rec, ok, err := h.store.GetSession(ctx, builder)
 	if err != nil || !ok {
 		t.Fatal(err)
@@ -418,7 +406,7 @@ func TestCrewResumeWakesEveryoneThePauseInterrupted(t *testing.T) {
 		}
 	}
 	if h.relay.countFor(pm) != before[pm] {
-		t.Error("the PM's turn was stopped before the pause, so Resume must not wake it")
+		t.Error("the pause did not stop the PM, so Resume must not wake it")
 	}
 	for _, id := range []domain.SessionID{reviewer, builder, captain, pm} {
 		if !slices.Contains(h.pauser.resumed, id) {
@@ -491,67 +479,34 @@ func TestCrewPausedUserPostToAWriter(t *testing.T) {
 }
 
 type fakeBusyNotifier struct {
-	mu           sync.Mutex
-	activeTurn   map[domain.SessionID]string
-	canSteer     map[domain.SessionID]bool
-	paused       map[domain.SessionID]bool
-	steers       []string
-	queuedTurns  map[string]string
-	nextQueuedID int
+	mu       sync.Mutex
+	busy     map[domain.SessionID]bool
+	notified map[domain.SessionID][]int64
+	err      error
 }
 
 func newFakeBusyNotifier() *fakeBusyNotifier {
-	return &fakeBusyNotifier{
-		activeTurn:  make(map[domain.SessionID]string),
-		canSteer:    make(map[domain.SessionID]bool),
-		paused:      make(map[domain.SessionID]bool),
-		queuedTurns: make(map[string]string),
-	}
+	return &fakeBusyNotifier{busy: map[domain.SessionID]bool{}, notified: map[domain.SessionID][]int64{}}
 }
 
-func (f *fakeBusyNotifier) BusyCrewTurnState(_ context.Context, id domain.SessionID) (string, bool, bool) {
+func (f *fakeBusyNotifier) NotifyBusyCrewMember(_ context.Context, id domain.SessionID, seq int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.activeTurn[id], f.canSteer[id], f.paused[id]
+	if f.busy[id] {
+		f.notified[id] = append(f.notified[id], seq)
+	}
+	return f.busy[id], f.err
 }
 
-func (f *fakeBusyNotifier) DeliverBusyCrewNotice(
-	_ context.Context,
-	id domain.SessionID,
-	text, _, replaceTurnID string,
-	steer bool,
-	_ ports.MessageDeliveryOptions,
-) (bool, string, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.paused[id] || f.activeTurn[id] == "" {
-		return false, "", false, nil
-	}
-	if steer && f.canSteer[id] {
-		f.steers = append(f.steers, text)
-		return true, "", true, nil
-	}
-	if replaceTurnID != "" {
-		f.queuedTurns[replaceTurnID] = text
-		return false, replaceTurnID, true, nil
-	}
-	f.nextQueuedID++
-	qid := fmt.Sprintf("queued-%d", f.nextQueuedID)
-	f.queuedTurns[qid] = text
-	return false, qid, true, nil
-}
-
-func TestBusyMemberRoomDeliveryCoalescesAndRespectsPause(t *testing.T) {
+func TestBusyMemberGetsNoticesAndIdleMemberGetsTheMessage(t *testing.T) {
 	st, _ := crewtest.NewStore(t)
 	spawns := &jobSpawns{store: st}
 	relay := &fakeRelay{}
-	pauser := &fakePauser{}
 	notifier := newFakeBusyNotifier()
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	svc := crewsvc.New(
 		st, spawns,
 		crewsvc.WithRelay(relay),
-		crewsvc.WithSessionPauser(pauser),
 		crewsvc.WithBusyRoomNotifier(notifier),
 		crewsvc.WithApprovalSecret("sec"),
 		crewsvc.WithClock(func() time.Time { return now }),
@@ -574,93 +529,28 @@ func TestBusyMemberRoomDeliveryCoalescesAndRespectsPause(t *testing.T) {
 	builderSeat, _ := job.SeatFor("builder")
 	builder := builderSeat.SessionID
 
-	// 1. Non-steerable busy member: 4 posts produce ONE coalesced queued notice, zero full relays.
-	notifier.activeTurn[builder] = "turn-1"
-	notifier.canSteer[builder] = false
-	relaysBefore := relay.countFor(builder)
-	var firstSeq int64
-	for i := range 4 {
+	post := func(input crewsvc.PostInput) int64 {
+		t.Helper()
 		now = now.Add(15 * time.Second)
-		res, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
-			Text: fmt.Sprintf("@Builder note %d", i+1), CallerSession: capSeat.SessionID,
-		})
+		res, err := svc.PostMessage(ctx, crewtest.Project, job.ID, input)
 		if err != nil {
-			t.Fatalf("post %d: %v", i, err)
+			t.Fatal(err)
 		}
-		if i == 0 {
-			firstSeq = res.Message.Sequence
-		}
+		return res.Message.Sequence
 	}
-	if relay.countFor(builder) != relaysBefore {
-		t.Fatalf("busy member got %d full relays, want 0", relay.countFor(builder)-relaysBefore)
+	relays := relay.countFor(builder)
+	notifier.busy[builder] = true
+	want := []int64{
+		post(crewsvc.PostInput{Text: "@Builder one", CallerSession: capSeat.SessionID}),
+		post(crewsvc.PostInput{Text: "@Builder two"}),
 	}
-	if len(notifier.queuedTurns) != 1 {
-		t.Fatalf("queued notices = %d, want 1 coalesced notice", len(notifier.queuedTurns))
-	}
-	for _, txt := range notifier.queuedTurns {
-		wantAfter := fmt.Sprintf("ao crew room --after %d", firstSeq-1)
-		if !strings.Contains(txt, "4 new room messages") || !strings.Contains(txt, wantAfter) {
-			t.Fatalf("coalesced notice = %q, want 4 new room messages + %q", txt, wantAfter)
-		}
+	if got := notifier.notified[builder]; !slices.Equal(got, want) || relay.countFor(builder) != relays {
+		t.Fatalf("busy member notices = %v with %d relays, want %v and none", got, relay.countFor(builder)-relays, want)
 	}
 
-	// 2. Steerable busy member on a new turn: 1st post steers once, posts 2..4 coalesce into ONE queued follow-up notice.
-	notifier.activeTurn[builder] = "turn-2"
-	notifier.canSteer[builder] = true
-	notifier.steers = nil
-	notifier.queuedTurns = make(map[string]string)
-	for i := range 4 {
-		now = now.Add(15 * time.Second)
-		if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
-			Text: fmt.Sprintf("@Builder steer batch %d", i+1), CallerSession: capSeat.SessionID,
-		}); err != nil {
-			t.Fatalf("steer post %d: %v", i, err)
-		}
-	}
-	if len(notifier.steers) != 1 {
-		t.Fatalf("steers = %d, want 1", len(notifier.steers))
-	}
-	if len(notifier.queuedTurns) != 1 {
-		t.Fatalf("followup queued notices = %d, want 1", len(notifier.queuedTurns))
-	}
-	for _, txt := range notifier.queuedTurns {
-		if !strings.Contains(txt, "3 new room messages") {
-			t.Fatalf("followup notice = %q, want 3 new room messages", txt)
-		}
-	}
-
-	// 3. Paused job never steers (falls through to Step 2's pause path).
-	if _, err := svc.PauseJob(ctx, crewtest.Project, job.ID); err != nil {
-		t.Fatal(err)
-	}
-	notifier.steers = nil
-	relaysBeforePausePost := relay.countFor(builder)
-	now = now.Add(15 * time.Second)
-	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
-		Text: "@Builder paused question",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if len(notifier.steers) != 0 {
-		t.Fatalf("paused job sent %d steers, want 0", len(notifier.steers))
-	}
-	if relay.countFor(builder) != relaysBeforePausePost+1 {
-		t.Fatalf("paused user post did not fall back to Step 2 relay")
-	}
-
-	// 4. Unpaused idle member receives full room text directly.
-	if _, err := svc.ResumeJob(ctx, crewtest.Project, job.ID); err != nil {
-		t.Fatal(err)
-	}
-	notifier.activeTurn[builder] = ""
-	relaysBeforeIdle := relay.countFor(builder)
-	now = now.Add(15 * time.Second)
-	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
-		Text: "@Builder idle direct", CallerSession: capSeat.SessionID,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if relay.countFor(builder) != relaysBeforeIdle+1 {
-		t.Fatalf("idle member relays = %d, want +1", relay.countFor(builder)-relaysBeforeIdle)
+	notifier.busy[builder] = false
+	post(crewsvc.PostInput{Text: "@Builder now idle", CallerSession: capSeat.SessionID})
+	if relay.countFor(builder) != relays+1 {
+		t.Fatalf("idle member relays = %d, want 1", relay.countFor(builder)-relays)
 	}
 }

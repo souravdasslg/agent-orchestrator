@@ -3,10 +3,12 @@
 package crew
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -52,9 +54,10 @@ type PlanTaskInput struct {
 
 // TaskInput creates or updates one shared task on a job.
 type TaskInput struct {
-	ID            string
-	Title         string
-	AssigneeID    string
+	ID    string
+	Title string
+	// AssigneeID keeps the current assignee when nil and removes it when empty.
+	AssigneeID    *string
 	State         domain.CrewTaskState
 	CallerSession domain.SessionID
 }
@@ -199,17 +202,15 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 		preselectedNote = "\n\nPre-selected from the request's links/keywords: " + strings.Join(preselectedNames, ", ") + "."
 	}
 	captainPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s%s%s\n\nWork with the PM on the brief, then submit your plan with `ao crew plan` and wait for the user's explicit approval.", job.Title, job.ID, text, taggedNote, preselectedNote)
-	if err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
+	if _, _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewCaptainID, 0, captainPrompt); err != nil {
 		_ = s.store.UpdateCrewJobPhase(ctx, job.ID, domain.CrewJobPhaseCancelled, s.now())
 		return domain.CrewJob{}, err
 	}
 	if hasPM {
 		pmPrompt := fmt.Sprintf("New crew job %q (id: %s).\n\nUser request:\n%s\n\nPost a short brief in the crew room (`ao crew say \"@Captain ...\"`) covering the problem, scope, done-when checks, and any clashes with existing decisions.", job.Title, job.ID, text)
-		if err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewPMID, 1, pmPrompt); err != nil {
-			if loaded, found, _ := s.store.GetCrewJob(ctx, job.ID); found {
-				s.terminateJobSessions(ctx, loaded)
-			}
+		if _, _, err := s.spawnJobMember(ctx, projectID, job.ID, crew, domain.CrewPMID, 1, pmPrompt); err != nil {
 			_ = s.store.UpdateCrewJobPhase(ctx, job.ID, domain.CrewJobPhaseCancelled, s.now())
+			s.terminateJobSessions(ctx, job.ID)
 			return domain.CrewJob{}, err
 		}
 	}
@@ -230,22 +231,49 @@ func (s *Service) CreateJob(ctx context.Context, projectID domain.ProjectID, tex
 
 // ListJobs returns a project's crew jobs newest first with derived live seat states.
 func (s *Service) ListJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error) {
-	if _, err := s.project(ctx, projectID); err != nil {
+	project, err := s.project(ctx, projectID)
+	if err != nil {
 		return nil, err
 	}
 	jobs, err := s.store.ListCrewJobs(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	s.hydrateDerivedJobs(ctx, projectID, jobs)
+	saved, err := s.store.CrewMembers(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	s.hydrateDerivedJobs(ctx, projectID, jobs, domain.CrewOrDefaults(saved), &project)
 	return jobs, nil
 }
 
 // GetJob returns one crew job with derived live seat states.
 func (s *Service) GetJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error) {
+	project, err := s.project(ctx, projectID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	job, err := s.loadProjectJob(ctx, projectID, jobID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	saved, err := s.store.CrewMembers(ctx, projectID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	hctx := s.loadSeatHydrationContext(ctx, projectID, jobID, domain.CrewOrDefaults(saved), &project)
+	s.hydrateDerivedJobSeatsWithContext(ctx, &job, hctx)
+	return job, nil
+}
+
+func (s *Service) loadJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error) {
 	if _, err := s.project(ctx, projectID); err != nil {
 		return domain.CrewJob{}, err
 	}
+	return s.loadProjectJob(ctx, projectID, jobID)
+}
+
+func (s *Service) loadProjectJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error) {
 	job, found, err := s.store.GetCrewJob(ctx, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
@@ -253,13 +281,12 @@ func (s *Service) GetJob(ctx context.Context, projectID domain.ProjectID, jobID 
 	if !found || job.ProjectID != projectID {
 		return domain.CrewJob{}, apierr.NotFound("CREW_JOB_NOT_FOUND", fmt.Sprintf("Unknown crew job %q", jobID))
 	}
-	s.hydrateDerivedJobSeats(ctx, &job)
 	return job, nil
 }
 
 // UpdateJob renames and/or archives/unarchives a crew job (user only).
 func (s *Service) UpdateJob(ctx context.Context, projectID domain.ProjectID, jobID string, input UpdateJobInput) (domain.CrewJob, error) {
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
@@ -321,7 +348,7 @@ func (s *Service) ProjectStatuses(ctx context.Context, projectIDs []domain.Proje
 				openJobs = append(openJobs, job)
 			}
 		}
-		s.hydrateDerivedJobs(ctx, projectID, openJobs)
+		s.hydrateDerivedJobs(ctx, projectID, openJobs, crew, nil)
 		status := ProjectStatus{ProjectID: projectID, Members: []ProjectStatusMember{}}
 		seenMembers := make(map[string]bool)
 		for i := range openJobs {
@@ -363,38 +390,43 @@ func (s *Service) ProjectStatuses(ctx context.Context, projectIDs []domain.Proje
 	return out, nil
 }
 
-// SubmitPlan stores the Captain's plan, creates its tasks and planned seats,
-// posts the self-contained numbered plan message, and moves the job to awaiting_approval.
 // requireCaptainOrUser enforces that a session-authenticated caller holds the
-// Captain seat on jobID; user callers (empty callerSession) are always allowed.
-func (s *Service) requireCaptainOrUser(ctx context.Context, jobID string, callerSession domain.SessionID, msg string) error {
+// Captain seat on job; user callers (empty callerSession) are always allowed.
+func (s *Service) requireCaptainOrUser(ctx context.Context, job domain.CrewJob, callerSession domain.SessionID, msg string) error {
 	if callerSession == "" {
 		return nil
 	}
-	memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, callerSession)
+	memberID, err := s.seatedMember(ctx, callerSession, job)
 	if err != nil {
 		return err
 	}
-	if !found || seatJobID != jobID || memberID != domain.CrewCaptainID {
+	if memberID != domain.CrewCaptainID {
 		return apierr.Forbidden("CREW_CAPTAIN_ONLY", msg)
 	}
 	return nil
 }
 
-// requireSeatOnJob returns the member callerSession holds a seat for on jobID.
-func (s *Service) requireSeatOnJob(ctx context.Context, callerSession domain.SessionID, jobID string) (string, error) {
-	memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, callerSession)
-	if err != nil {
+// seatedMember returns the member sessionID is on job, or "". A fork shares its source's crew seat but is not on the job.
+func (s *Service) seatedMember(ctx context.Context, sessionID domain.SessionID, job domain.CrewJob) (string, error) {
+	memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, sessionID)
+	if err != nil || !found || seatJobID != job.ID {
 		return "", err
 	}
-	if !found || seatJobID != jobID {
-		return "", apierr.Forbidden("CREW_NOT_ON_JOB", "Session does not belong to this crew job")
+	if seat, seated := job.SeatFor(memberID); seated && seat.SessionID != "" && seat.SessionID != sessionID {
+		return "", nil
 	}
 	return memberID, nil
 }
 
-// SubmitPlan stores the Captain's plan, creates its tasks and planned seats,
-// posts the self-contained numbered plan message, and moves the job to awaiting_approval.
+// requireSeatOnJob returns the member callerSession holds a seat for on job.
+func (s *Service) requireSeatOnJob(ctx context.Context, callerSession domain.SessionID, job domain.CrewJob) (string, error) {
+	memberID, err := s.seatedMember(ctx, callerSession, job)
+	if err == nil && memberID == "" {
+		err = apierr.Forbidden("CREW_NOT_ON_JOB", "Session does not belong to this crew job")
+	}
+	return memberID, err
+}
+
 type structuredCrewPlanReader interface {
 	GetStructuredPlanByCrewJob(ctx context.Context, crewJobID string) (domain.StructuredPlan, bool, error)
 }
@@ -411,23 +443,23 @@ func (s *Service) lookupStructuredPlan(ctx context.Context, jobID string) (domai
 	return sp, true
 }
 
-// SubmitPlan implements the SubmitPlan operation.
+// SubmitPlan stores the Captain's plan with its tasks and seats, posts it, and asks the user to approve it.
 func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jobID string, input PlanInput) (domain.CrewJob, error) {
 	crew, err := s.List(ctx, projectID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
 	if !domain.CanTransitionCrewJob(job.Phase, domain.CrewJobPhaseAwaitingApproval) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot submit a plan while job is %s", job.Phase), nil)
 	}
-	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain can submit a crew plan"); err != nil {
+	if err := s.requireCaptainOrUser(ctx, job, input.CallerSession, "Only the Captain can submit a crew plan"); err != nil {
 		return domain.CrewJob{}, err
 	}
-	if err := refuseWhilePaused(job); err != nil {
+	if err := refuseWhilePaused(job, input.CallerSession); err != nil {
 		return domain.CrewJob{}, err
 	}
 
@@ -580,6 +612,9 @@ func (s *Service) SubmitPlan(ctx context.Context, projectID domain.ProjectID, jo
 	}
 
 	if err := s.store.UpdateCrewJobPlan(ctx, job.ID, domain.CrewJobPhaseAwaitingApproval, plan, input.Splits, seats, tasks, now); err != nil {
+		if errors.Is(err, domain.ErrCrewJobPlanSettled) {
+			return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Job %q was approved or closed meanwhile and takes no new plan", job.ID), nil)
+		}
 		return domain.CrewJob{}, err
 	}
 
@@ -621,19 +656,17 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
 	if !domain.CanTransitionCrewJob(job.Phase, domain.CrewJobPhaseRunning) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Job %q is %s, not awaiting approval", job.ID, job.Phase), nil)
 	}
-	if job.PausedAt != nil {
-		if job, err = s.ResumeJob(ctx, projectID, job.ID); err != nil {
-			return domain.CrewJob{}, err
-		}
-	}
+	ctx = context.WithoutCancel(ctx)
 	now := s.now()
+	unlock := s.lockPosts(job.ID)
+	defer unlock()
 	if err := s.store.ApproveCrewJob(ctx, job.ID, now); err != nil {
 		if errors.Is(err, domain.ErrCrewJobNotAwaitingApproval) {
 			return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Job %q is no longer awaiting approval", job.ID), nil)
@@ -658,6 +691,15 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	}, 0, 0); err != nil {
 		return domain.CrewJob{}, err
 	}
+	unlock()
+
+	if job.PausedAt != nil {
+		if resumed, err := s.ResumeJob(ctx, projectID, job.ID); err == nil {
+			job = resumed
+		} else {
+			s.postSystemMessage(ctx, job.ID, fmt.Sprintf("The plan is approved, but the crew is still paused: %v. Click Resume to start.", err), s.now())
+		}
+	}
 
 	planBody := ""
 	if sp, ok := s.lookupStructuredPlan(ctx, job.ID); ok {
@@ -667,63 +709,79 @@ func (s *Service) ApprovePlan(ctx context.Context, projectID domain.ProjectID, j
 	}
 	kickoffNote := fmt.Sprintf("The user approved the plan for job %q (id: %s).\n\n%s\n\nCoordinate in the crew room with `ao crew say`.", job.Title, job.ID, planBody)
 
-	// Assign the shared-checkout pen to the first active non-split writer in plan order.
-	if job.Pen == "" {
-		for _, seat := range job.Seats {
-			if seat.Standby || job.SplitBranchFor(seat.MemberID) != "" {
-				continue
-			}
-			if m, ok := domain.CrewMemberByID(crew, seat.MemberID); ok && m.Access == domain.CrewAccessWrites {
-				job.Pen = m.ID
-				_ = s.store.UpdateCrewJobPen(ctx, job.ID, m.ID, nil, now)
-				break
-			}
-		}
+	// Shared-checkout writers wait in the pen's queue from the start, so one that cannot start or
+	// finishes early passes the pen on; everyone else starts right away.
+	if job, err = s.queueKickoff(ctx, job, crew, kickoffNote); err != nil {
+		return domain.CrewJob{}, err
 	}
-
-	// Enforce the single-writer Pen invariant at kickoff: immediately launch readers,
-	// split-worktree writers, and the single initial pen holder; queue other active
-	// shared-checkout writers behind the pen instead of spawning them concurrently.
-	var queuedWriters []domain.CrewPenQueueItem
+	s.clearStalled(job.ID)
+	s.settlePen(ctx, job.ID, crew)
 	for _, seat := range job.Seats {
-		if seat.Standby {
+		if seat.Standby || needsPen(job, crew, seat.MemberID) {
 			continue
 		}
-		member, hasMember := domain.CrewMemberByID(crew, seat.MemberID)
-		isSharedWriter := hasMember && member.Access == domain.CrewAccessWrites && job.SplitBranchFor(seat.MemberID) == "" && seat.SplitBranch == ""
-		if isSharedWriter && job.Pen != "" && job.Pen != seat.MemberID {
-			queuedWriters = append(queuedWriters, domain.CrewPenQueueItem{
-				MemberID: seat.MemberID,
-				Message:  kickoffNote,
-			})
-			continue
+		err := s.sendTurn(ctx, job, crew, seat, kickoffNote, kickoffNote, "approval:"+job.ID+":"+seat.MemberID, ports.MessageDeliveryOptions{
+			SenderName:     "User",
+			AuthoredByUser: true,
+		})
+		if err != nil {
+			name := crewMemberName(crew, seat.MemberID)
+			s.postDeliveryFailure(ctx, job.ID, name, err, fmt.Sprintf("Could not tell @%s the plan was approved: %v. Mention @%s here to start it.", name, err, name))
 		}
-		seatPrompt := kickoffNote
-		if isSharedWriter && job.Pen == seat.MemberID {
-			seatPrompt = kickoffNote + "\n\nYou hold the pen first on branch " + job.Branch + "."
-		}
-		if seat.SessionID == "" {
-			if err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, seatPrompt); err != nil {
-				s.postSystemMessage(ctx, job.ID, fmt.Sprintf("Could not start @%s on kickoff: %v", seat.MemberID, err), s.now())
-			}
-		} else if s.relay != nil {
-			_, _ = s.relay.RelaySessionChatTurn(ctx, seat.SessionID, seatPrompt, "approval:"+job.ID+":"+seat.MemberID, ports.MessageDeliveryOptions{
-				SenderName:     "User",
-				AuthoredByUser: true,
-			})
-		}
-	}
-	if len(queuedWriters) > 0 {
-		penLk := s.jobPenLock(job.ID)
-		penLk.Lock()
-		if fresh, found, err := s.store.GetCrewJob(ctx, job.ID); err == nil && found {
-			fresh.PenQueue = append(fresh.PenQueue, queuedWriters...)
-			_ = s.store.UpdateCrewJobPen(ctx, job.ID, fresh.Pen, fresh.PenQueue, s.now())
-		}
-		penLk.Unlock()
 	}
 
 	return s.GetJob(ctx, projectID, job.ID)
+}
+
+// queueKickoff queues the kickoff for every active shared-checkout writer in plan order; the first gets the free pen.
+func (s *Service) queueKickoff(ctx context.Context, job domain.CrewJob, crew []domain.CrewMember, note string) (domain.CrewJob, error) {
+	return s.editPen(ctx, job.ID, func(fresh *domain.CrewJob) error {
+		first := fresh.Pen == "" && len(fresh.PenQueue) == 0
+		for _, seat := range fresh.Seats {
+			if seat.Standby || !needsPen(*fresh, crew, seat.MemberID) {
+				continue
+			}
+			text := note
+			if first {
+				text += "\n\nYou hold the pen first on branch " + fresh.Branch + "."
+				first = false
+			}
+			fresh.PenQueue = append(fresh.PenQueue, domain.CrewPenQueueItem{ID: s.newID("pen"), MemberID: seat.MemberID, Message: text})
+		}
+		return nil
+	})
+}
+
+// lockPosts orders room posts and the approval, so a post is either before the approval or sees the running job.
+func (s *Service) lockPosts(jobID string) (unlock func()) {
+	lk := s.keyedLock(s.postLocks, jobID)
+	lk.Lock()
+	return sync.OnceFunc(lk.Unlock)
+}
+
+// messagesBeforeApproval returns the room messages that named a member while the plan waited, when nobody could start yet.
+func (s *Service) messagesBeforeApproval(ctx context.Context, job domain.CrewJob, crew []domain.CrewMember, memberID string) (string, error) {
+	if job.Phase != domain.CrewJobPhaseRunning {
+		return "", nil
+	}
+	room, err := s.store.ListCrewMessagesAfter(ctx, job.ID, 0)
+	if err != nil {
+		return "", err
+	}
+	approval := slices.IndexFunc(room, func(msg domain.CrewRoomMessage) bool { return msg.Kind == domain.CrewMessageApproval })
+	earlier := ""
+	for i := 1; i < approval; i++ { // The first message is the user's request, which the plan answers.
+		msg := room[i]
+		if msg.Kind != domain.CrewMessagePost || msg.AuthorKind == domain.CrewAuthorSystem || msg.AuthorID == memberID || !slices.Contains(msg.Mentions, memberID) {
+			continue
+		}
+		sender := "User"
+		if msg.AuthorKind != domain.CrewAuthorUser {
+			sender = crewMemberName(crew, msg.AuthorID)
+		}
+		earlier += penQueueSeparator + formatRoomDelivery(job.ID, msg.Sequence, sender, msg.Text)
+	}
+	return earlier, nil
 }
 
 // UpsertTask creates or updates a shared task on an open job.
@@ -732,7 +790,7 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 	if err != nil {
 		return domain.CrewTask{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewTask{}, err
 	}
@@ -740,74 +798,51 @@ func (s *Service) UpsertTask(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewTask{}, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed", nil)
 	}
 	if input.CallerSession != "" {
-		if _, err := s.requireSeatOnJob(ctx, input.CallerSession, job.ID); err != nil {
+		if _, err := s.requireSeatOnJob(ctx, input.CallerSession, job); err != nil {
 			return domain.CrewTask{}, err
 		}
-		if err := refuseWhilePaused(job); err != nil {
+		if err := refuseWhilePaused(job, input.CallerSession); err != nil {
 			return domain.CrewTask{}, err
 		}
 	}
 	id := strings.TrimSpace(input.ID)
-	var existing *domain.CrewTask
-	if id != "" {
-		for i := range job.Tasks {
-			if job.Tasks[i].ID == id {
-				existing = &job.Tasks[i]
-				break
-			}
-		}
-		if existing == nil {
-			return domain.CrewTask{}, apierr.NotFound("CREW_TASK_NOT_FOUND", fmt.Sprintf("Unknown crew task %q on job %q", id, job.ID))
-		}
-	} else {
+	creating := id == ""
+	if creating {
 		id = s.newID("task")
 	}
-	title := strings.TrimSpace(input.Title)
-	if title == "" && existing != nil {
-		title = existing.Title
-	}
-	assignee := ""
-	if existing != nil {
-		assignee = existing.AssigneeID
-	}
-	if strings.TrimSpace(input.AssigneeID) != "" {
-		if m, ok := domain.FindCrewMember(crew, input.AssigneeID); ok {
-			assignee = m.ID
-		} else {
-			return domain.CrewTask{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", input.AssigneeID))
+	assignee := input.AssigneeID
+	if assignee != nil && strings.TrimSpace(*assignee) != "" {
+		m, ok := domain.FindCrewMember(crew, strings.TrimSpace(*assignee))
+		if !ok {
+			return domain.CrewTask{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", *assignee))
 		}
+		assignee = &m.ID
 	}
-	state := input.State
-	if state == "" {
+	return s.store.UpsertCrewTask(ctx, job.ID, id, func(existing *domain.CrewTask) (domain.CrewTask, error) {
+		task := domain.CrewTask{ID: id, JobID: job.ID, State: domain.CrewTaskPending}
 		if existing != nil {
-			state = existing.State
-		} else {
-			state = domain.CrewTaskPending
+			task = *existing
+		} else if !creating {
+			return domain.CrewTask{}, apierr.NotFound("CREW_TASK_NOT_FOUND", fmt.Sprintf("Unknown crew task %q on job %q", id, job.ID))
 		}
-	}
-	task := domain.CrewTask{
-		ID:         id,
-		JobID:      job.ID,
-		Title:      title,
-		AssigneeID: assignee,
-		State:      state,
-		UpdatedAt:  s.now(),
-	}
-	var invalid *domain.CrewError
-	if errors.As(domain.ValidateCrewTask(task), &invalid) {
-		return domain.CrewTask{}, apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
-	}
-	saved, err := s.store.UpsertCrewTask(ctx, task)
-	if err != nil {
-		return domain.CrewTask{}, err
-	}
-	return saved, nil
+		task.Title = cmp.Or(strings.TrimSpace(input.Title), task.Title)
+		if assignee != nil {
+			task.AssigneeID = strings.TrimSpace(*assignee)
+		}
+		task.State = cmp.Or(input.State, task.State)
+		task.UpdatedAt = s.now()
+		var invalid *domain.CrewError
+		if errors.As(domain.ValidateCrewTask(task), &invalid) {
+			return domain.CrewTask{}, apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
+		}
+		return task, nil
+	})
 }
 
 // FinishJob marks a member seat done (if called by a non-Captain member) or
 // closes the entire job and terminates live sessions (if called by Captain or user).
 func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, jobID string, callerSession domain.SessionID, note string) (domain.CrewJob, error) {
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
@@ -820,11 +855,11 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 	// Non-Captain member marks its own seat completed without closing the job;
 	// any session not seated on this job is strictly refused.
 	if callerSession != "" {
-		memberID, err := s.requireSeatOnJob(ctx, callerSession, job.ID)
+		memberID, err := s.requireSeatOnJob(ctx, callerSession, job)
 		if err != nil {
 			return domain.CrewJob{}, err
 		}
-		if err := refuseWhilePaused(job); err != nil {
+		if err := refuseWhilePaused(job, callerSession); err != nil {
 			return domain.CrewJob{}, err
 		}
 		if memberID != domain.CrewCaptainID {
@@ -835,8 +870,9 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 					return domain.CrewJob{}, err
 				}
 			}
+			ctx = context.WithoutCancel(ctx)
 			if note != "" {
-				_, _ = s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
+				_, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
 					ID:         s.newID("msg"),
 					JobID:      job.ID,
 					AuthorKind: domain.CrewAuthorMember,
@@ -845,10 +881,14 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 					Text:       note,
 					CreatedAt:  now,
 				}, 1, 0)
+				s.logFailure("post done note", job.ID, err)
 			}
-			if crew, listErr := s.List(ctx, projectID); listErr == nil {
-				s.releasePenAndDrain(ctx, projectID, job, crew, memberID)
+			crew, err := s.List(ctx, projectID)
+			if err != nil {
+				return domain.CrewJob{}, err
 			}
+			s.clearStalled(job.ID)
+			s.settlePen(ctx, job.ID, crew)
 			return s.GetJob(ctx, projectID, job.ID)
 		}
 	}
@@ -859,6 +899,7 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 	if err := s.store.UpdateCrewJobPhase(ctx, job.ID, domain.CrewJobPhaseDone, now); err != nil {
 		return domain.CrewJob{}, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	if note != "" {
 		authorKind := domain.CrewAuthorUser
 		authorID := ""
@@ -866,7 +907,7 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 			authorKind = domain.CrewAuthorMember
 			authorID = domain.CrewCaptainID
 		}
-		_, _ = s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
+		_, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
 			ID:         s.newID("msg"),
 			JobID:      job.ID,
 			AuthorKind: authorKind,
@@ -875,14 +916,15 @@ func (s *Service) FinishJob(ctx context.Context, projectID domain.ProjectID, job
 			Text:       note,
 			CreatedAt:  now,
 		}, 0, 0)
+		s.logFailure("post done note", job.ID, err)
 	}
-	s.terminateJobSessions(ctx, job)
+	s.terminateJobSessions(ctx, job.ID)
 	return s.GetJob(ctx, projectID, job.ID)
 }
 
 // CancelJob cancels an open job and terminates all live member sessions.
 func (s *Service) CancelJob(ctx context.Context, projectID domain.ProjectID, jobID, reason string) (domain.CrewJob, error) {
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
@@ -893,12 +935,13 @@ func (s *Service) CancelJob(ctx context.Context, projectID domain.ProjectID, job
 	if err := s.store.UpdateCrewJobPhase(ctx, job.ID, domain.CrewJobPhaseCancelled, now); err != nil {
 		return domain.CrewJob{}, err
 	}
+	ctx = context.WithoutCancel(ctx)
 	text := "Job cancelled."
 	if r := strings.TrimSpace(reason); r != "" {
 		text = "Job cancelled: " + r
 	}
 	s.postSystemMessage(ctx, job.ID, text, now)
-	s.terminateJobSessions(ctx, job)
+	s.terminateJobSessions(ctx, job.ID)
 	return s.GetJob(ctx, projectID, job.ID)
 }
 
@@ -915,50 +958,33 @@ func (s *Service) ResolveSessionJob(ctx context.Context, sessionID domain.Sessio
 	return job.ProjectID, job.ID, memberID, true, nil
 }
 
-func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, memberID string, position int, prompt string) error {
+// spawnJobMember starts a member with prompt; started is false when it already had a session, which then has not seen prompt.
+func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, memberID string, position int, prompt string) (id domain.SessionID, started bool, err error) {
 	lk := s.seatSpawnLock(jobID, memberID)
 	lk.Lock()
 	defer lk.Unlock()
 
 	job, found, err := s.store.GetCrewJob(ctx, jobID)
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	if !found {
-		return apierr.NotFound("CREW_JOB_NOT_FOUND", fmt.Sprintf("Unknown crew job %q", jobID))
+		return "", false, apierr.NotFound("CREW_JOB_NOT_FOUND", fmt.Sprintf("Unknown crew job %q", jobID))
 	}
 	if !domain.IsOpenCrewJob(job.Phase) {
-		return apierr.Conflict("CREW_JOB_CLOSED", "Job is closed", nil)
+		return "", false, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed", nil)
 	}
 	if seat, ok := job.SeatFor(memberID); ok && seat.SessionID != "" {
-		if strings.TrimSpace(prompt) != "" && s.relay != nil {
-			_, relayErr := s.relay.RelaySessionChatTurn(ctx, seat.SessionID, strings.TrimSpace(prompt), "", ports.MessageDeliveryOptions{
-				SenderName: "Crew",
-			})
-			return relayErr
-		}
-		return nil
+		return seat.SessionID, false, nil
 	}
 
 	member, ok := domain.CrewMemberByID(crew, memberID)
 	if !ok {
-		return apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
+		return "", false, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", memberID))
 	}
 
-	spawnCfg := ports.SpawnConfig{
-		ProjectID:           projectID,
-		Kind:                domain.KindWorker,
-		Harness:             member.Harness,
-		AgentConfig:         ports.AgentConfig{Model: member.Model, Effort: member.Effort},
-		EffortOverride:      member.Effort != "",
-		RequestedMode:       domain.SessionModeChat,
-		Prompt:              strings.TrimSpace(prompt),
-		DisplayName:         member.Name,
-		DisplayNameExplicit: true,
-		CrewMemberID:        member.ID,
-		CrewJobID:           jobID,
-		ReadOnly:            member.Access == domain.CrewAccessReads,
-	}
+	spawnCfg := memberSpawnConfig(projectID, member, prompt)
+	spawnCfg.CrewJobID = jobID
 
 	splitBranch := job.SplitBranchFor(member.ID)
 	isOwner := false
@@ -975,17 +1001,12 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 
 	sess, _, _, err := s.sessions.Spawn(ctx, spawnCfg)
 	if err != nil {
-		return err
-	}
-	// Re-check job phase after Spawn so a job cancelled/finished concurrently does not leak a zombie session.
-	if afterJob, stillFound, checkErr := s.store.GetCrewJob(ctx, jobID); checkErr == nil && (!stillFound || !domain.IsOpenCrewJob(afterJob.Phase)) {
-		s.killSession(ctx, sess.ID)
-		return apierr.Conflict("CREW_JOB_CLOSED", "Job closed while starting member session", nil)
+		return "", false, err
 	}
 	if isOwner {
 		if err := s.store.UpdateCrewJobOwner(ctx, jobID, sess.ID, s.now()); err != nil {
 			s.killSession(ctx, sess.ID)
-			return err
+			return "", false, err
 		}
 	}
 	seat := domain.CrewJobSeat{
@@ -1001,13 +1022,35 @@ func (s *Service) spawnJobMember(ctx context.Context, projectID domain.ProjectID
 		seat.SplitWorktreePath = sess.Metadata.WorkspacePath
 	}
 	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
-		return err
+		s.killSession(ctx, sess.ID)
+		return "", false, err
 	}
-	// A pause that landed during Spawn did not see this seat, so stop it here.
-	if afterJob, stillFound, err := s.store.GetCrewJob(ctx, jobID); err == nil && stillFound && afterJob.PausedAt != nil && s.pauser != nil {
-		return s.pauser.PauseSession(ctx, sess.ID)
+	// A close or pause that landed during Spawn did not see this seat.
+	afterJob, found, err := s.store.GetCrewJob(ctx, jobID)
+	switch {
+	case err != nil:
+		s.logFailure("check job after a start", jobID, err)
+	case !found || !domain.IsOpenCrewJob(afterJob.Phase):
+		s.killSession(ctx, sess.ID)
+		return "", false, apierr.Conflict("CREW_JOB_CLOSED", "Job closed while starting member session", nil)
+	case afterJob.PausedAt != nil:
+		s.pauseNewMember(ctx, seat, member.Name)
 	}
-	return nil
+	return sess.ID, true, nil
+}
+
+// pauseNewMember stops a member that started during a pause, and wakes it again if the crew resumed meanwhile.
+func (s *Service) pauseNewMember(ctx context.Context, seat domain.CrewJobSeat, name string) {
+	stopped, err := s.stopMember(ctx, seat)
+	if err != nil {
+		s.postSystemMessage(ctx, seat.JobID, fmt.Sprintf("The crew is paused, but AO could not stop @%s. Click Pause again.", name), s.now())
+	}
+	if job, _, err := s.store.GetCrewJob(ctx, seat.JobID); err != nil || job.PausedAt != nil || !stopped {
+		return
+	}
+	if err := s.relayTurn(ctx, seat.SessionID, crewResumedText, "", ports.MessageDeliveryOptions{SenderName: "Crew"}); err != nil {
+		s.postDeliveryFailure(ctx, seat.JobID, name, err, fmt.Sprintf("Could not wake @%s after the pause: %v. Mention @%s here to continue.", name, err, name))
+	}
 }
 
 func validCrewSplitSuffix(suffix string) bool {
@@ -1023,13 +1066,17 @@ func validCrewSplitSuffix(suffix string) bool {
 	return true
 }
 
-func (s *Service) terminateJobSessions(ctx context.Context, job domain.CrewJob) {
-	defer s.cleanupJobRuntimeState(job.ID)
+// terminateJobSessions ends a closed job's sessions. It reads the seats after the job closed, so a member that just started is among them.
+func (s *Service) terminateJobSessions(ctx context.Context, jobID string) {
+	defer s.cleanupJobRuntimeState(jobID)
+	job, _, err := s.store.GetCrewJob(ctx, jobID)
+	s.logFailure("end member sessions", jobID, err)
 	for _, seat := range job.Seats {
 		if seat.SessionID != "" {
 			s.killSession(ctx, seat.SessionID)
 		}
 	}
+	s.logFailure("cancel waiting messages", jobID, s.store.CancelQueuedCrewJobTurns(ctx, jobID, s.now()))
 }
 
 func (s *Service) killSession(ctx context.Context, sessionID domain.SessionID) {

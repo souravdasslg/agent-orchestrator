@@ -1,5 +1,5 @@
 import type { CloudErrorCopy } from "../lib/cloud-error-copy";
-import { StrictMode, useEffect, useState, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ChatFileReference, FileAnnotationResolution } from "../../shared/chat-file-reference";
 import { noPRDetails } from "../lib/pr-display";
 import { queryShown } from "../lib/dom-selectors";
@@ -12,6 +12,8 @@ import userEvent from "@testing-library/user-event";
 import { activatePRTab, deactivatePRTab, openPRTab, resetPRTabs } from "../lib/pr-tabs";
 import { panelTabId } from "../lib/dock-panels";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CrewLiveContext } from "./crew/CrewLiveContext";
+import { crewLiveFixture } from "./crew/crew-live-fixture";
 import { SessionView } from "./SessionView";
 import { appShortcutBus } from "../test/app-shortcut-bus";
 import { useFilesTopbarHost } from "./files-topbar-host";
@@ -6463,6 +6465,145 @@ describe("SessionView", () => {
 		} finally {
 			delete worker.artifactFiles;
 		}
+	});
+
+	it("inside a crew session, leaves the hidden rail alone and offers nothing that opens it", () => {
+		const worker = workerSession("sess-1");
+		worker.artifactFiles = [];
+		act(() => useUiStore.getState().setInspectorOpen("sess-1", false));
+		const view = (
+			<CrewLiveContext.Provider value={crewLiveFixture()}>
+				<SessionView sessionId="sess-1" />
+			</CrewLiveContext.Provider>
+		);
+		try {
+			const rendered = render(view);
+			worker.artifactFiles = [{ id: "a1", kind: "markdown", name: "new.md", path: "new.md", size: 10, updatedAt: "2026-06-11T00:00:00Z", registered: true }];
+			worker.previewUrl = "http://127.0.0.1:4173/";
+			worker.previewRevision = 1;
+			rendered.rerender(
+				<CrewLiveContext.Provider value={crewLiveFixture()}>
+					<SessionView sessionId="sess-1" />
+				</CrewLiveContext.Provider>,
+			);
+			act(() => appShortcutBus.emit({ id: "toggle-inspector" }));
+			act(() => appShortcutBus.emit({ id: "toggle-diff" }));
+			expect(inspectorOpen("sess-1")).toBe(false);
+			expect(useUiStore.getState().inspectorSessions["sess-1"]?.view).not.toBe("artifacts");
+		} finally {
+			delete worker.artifactFiles;
+			delete worker.previewUrl;
+			delete worker.previewRevision;
+		}
+	});
+
+	describe("inside a crew session, the member's Browser", () => {
+		function InCrew({ onShow }: { onShow: (show: boolean) => void }) {
+			const [slot, setSlot] = useState<HTMLElement | null>(null);
+			const [shown, setShown] = useState(false);
+			const onShowBrowser = useCallback((show: boolean) => {
+				onShow(show);
+				setShown(show);
+			}, [onShow]);
+			return (
+				<CrewLiveContext.Provider value={crewLiveFixture({ browserSlot: slot, onShowBrowser })}>
+					{shown ? <div data-testid="crew-slot" ref={setSlot} /> : null}
+					<button type="button" onClick={() => setShown(false)}>leave browser</button>
+					<SessionView sessionId="sess-1" />
+				</CrewLiveContext.Provider>
+			);
+		}
+
+		it("opens in the crew's panel for a new preview and for an explicit open", () => {
+			const worker = workerSession("sess-1");
+			act(() => useUiStore.getState().setInspectorOpen("sess-1", false));
+			const onShow = vi.fn();
+			const { rerender } = render(<InCrew onShow={onShow} />);
+			expect(onShow).not.toHaveBeenCalled();
+
+			worker.previewUrl = "http://localhost:5173/";
+			worker.previewRevision = 1;
+			rerender(<InCrew onShow={onShow} />);
+			expect(onShow).toHaveBeenLastCalledWith(true);
+			expect(within(screen.getByTestId("crew-slot")).getByText("browser rail")).toBeInTheDocument();
+			expect(browserViewOptions.current?.active).toBe(true);
+			expect(inspectorOpen("sess-1")).toBe(false);
+
+			fireEvent.click(screen.getByRole("button", { name: "leave browser" }));
+			browserViewState.agentBrowserActive = true;
+			browserViewState.agentBrowserActivity = { viewId: "browser:sess-1", active: true, action: "open", phase: "started", commandId: "crew-1", startObserved: true };
+			rerender(<InCrew onShow={onShow} />);
+			expect(screen.getByTestId("crew-slot")).toBeInTheDocument();
+			expect(browserUnseen("sess-1")).toBe(false);
+		});
+
+		it("is badged for passive work while hidden, however the member's own rail was left", () => {
+			const onShow = vi.fn();
+			const { rerender } = render(<InCrew onShow={onShow} />);
+			act(() => {
+				useUiStore.getState().setInspectorOpen("sess-1", true);
+				useUiStore.getState().setInspectorView("sess-1", "browser");
+			});
+			browserViewState.agentBrowserActive = true;
+			browserViewState.agentBrowserActivity = { viewId: "browser:sess-1", active: true, action: "click", phase: "started", commandId: "crew-2", startObserved: true };
+			rerender(<InCrew onShow={onShow} />);
+			expect(browserUnseen("sess-1")).toBe(true);
+			expect(onShow).not.toHaveBeenCalled();
+		});
+	});
+
+	it("inside a crew session, clears no badge of a panel the user never saw", () => {
+		const open = () => act(() => {
+			useUiStore.getState().setInspectorOpen("sess-1", true);
+			useUiStore.getState().setInspectorView("sess-1", "computerUse");
+			useUiStore.getState().setComputerUseUnseen("sess-1", true);
+		});
+		const computerUseUnseen = () => useUiStore.getState().inspectorSessions["sess-1"]?.computerUseUnseen;
+		computerUseTimelineState.steps = [stepBefore("1")];
+		try {
+			open();
+			const embedded = render(
+				<CrewLiveContext.Provider value={crewLiveFixture()}>
+					<SessionView sessionId="sess-1" />
+				</CrewLiveContext.Provider>,
+			);
+			expect(computerUseUnseen()).toBe(true);
+			embedded.unmount();
+			open();
+			render(<SessionView sessionId="sess-1" />);
+			expect(computerUseUnseen()).toBe(false);
+		} finally {
+			computerUseTimelineState.steps = undefined;
+		}
+	});
+
+	it("inside a crew session, keeps no room for a Quick Details card it does not draw", () => {
+		const width = vi.spyOn(window, "innerWidth", "get").mockReturnValue(2000);
+		act(() => {
+			useUiStore.setState({ developerMode: true, modularSidebar: true, isQuickDetailsOpen: true });
+			useUiStore.getState().setInspectorOpen("sess-1", false);
+		});
+		const embedded = render(
+			<CrewLiveContext.Provider value={crewLiveFixture()}>
+				<SessionView sessionId="sess-1" />
+			</CrewLiveContext.Provider>,
+		);
+		expect(document.querySelector("[data-quick-details-docked]")).toBeNull();
+		embedded.unmount();
+		render(<SessionView sessionId="sess-1" />);
+		expect(document.querySelector("[data-quick-details-docked]")).not.toBeNull();
+		width.mockRestore();
+	});
+
+	it("inside a crew session, opens a file named in the chat in the middle", async () => {
+		workerSession("sess-1").mode = "chat";
+		render(
+			<CrewLiveContext.Provider value={crewLiveFixture()}>
+				<SessionView sessionId="sess-1" />
+			</CrewLiveContext.Provider>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "open chat basename" }));
+		await waitFor(() => expect(screen.getByTestId("session-file-workspace")).toBeInTheDocument());
 	});
 
 	it("does not reveal a remote host's artifact that only its refetch after entry lists", () => {

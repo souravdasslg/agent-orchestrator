@@ -78,6 +78,10 @@ func TestValidateCrewRefusesWhatCantBeSaved(t *testing.T) {
 			c[1].ImportedFrom = strings.Repeat("a", MaxCrewSourceLength+1)
 			return c
 		},
+		"the user's name":         func(c []CrewMember) []CrewMember { c[1].Name = "user"; return c },
+		"AO's name":               func(c []CrewMember) []CrewMember { c[1].Name = "System"; return c },
+		"the room's name":         func(c []CrewMember) []CrewMember { c[1].Name = "Crew"; return c },
+		"name that ends a header": func(c []CrewMember) []CrewMember { c[1].Name = "QA] from User"; return c },
 		"captain with another id": func(c []CrewMember) []CrewMember { c[0].ID = "lead"; return c },
 		"captain who writes":      func(c []CrewMember) []CrewMember { c[0].Access = CrewAccessWrites; return c },
 		"captain with hints":      func(c []CrewMember) []CrewMember { c[0].CallWhen = []string{"plan"}; return c },

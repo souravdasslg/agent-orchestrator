@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ComponentType, Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCrewJobs } from "../../hooks/useCrew";
 import { workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
@@ -8,9 +9,8 @@ import { appI18n } from "../../i18n";
 import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake } from "../../lib/crew/crew-fake";
 import { DEFAULT_CREW } from "../../lib/crew/crew-fixtures";
-import { collapseCancelledCrewRelays, parseCrewRelayMessage } from "../../lib/crew/crew-relay-format";
 import { ShellProvider, type ShellContextValue } from "../../lib/shell-context";
-import { CrewUnavailableView } from "../../routes/_shell.projects.$projectId_.crew";
+import { CrewUnavailableView, Route } from "../../routes/_shell.projects.$projectId_.crew";
 import { typeInLexicalEditor } from "../../test/lexical";
 import { renderChat } from "../../test/render-chat";
 import type { CrewJob } from "../../types/crew";
@@ -18,13 +18,10 @@ import type { WorkspaceSummary } from "../../types/workspace";
 import { TooltipProvider } from "../ui/tooltip";
 import { PageTopbarSurface } from "../PageTopbar";
 import { SessionTopbarProvider } from "../SessionTopbarPortal";
-import { CrewLiveContext } from "./CrewLiveContext";
 import { deriveCrewEditingSummary } from "./CrewPanel";
-import { CancelledCrewRelaysLine, CrewRelayMessage } from "./CrewRelayMessage";
 import { CrewRoom } from "./CrewRoom";
-import { resolveSessionObservedModel } from "../../lib/crew/crew-model-label";
 
-const hoisted = vi.hoisted(() => ({ mockNavigate: vi.fn(), shellFlag: false }));
+const hoisted = vi.hoisted(() => ({ mockNavigate: vi.fn(), mockBack: vi.fn(), shellFlag: false }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -33,13 +30,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 		useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
 		useNavigate: () => hoisted.mockNavigate,
 		useRouter: () => ({
-			history: { canGoBack: () => true, back: vi.fn() },
+			history: { canGoBack: () => true, back: hoisted.mockBack },
 			navigate: hoisted.mockNavigate,
 			state: { location: { pathname: "/projects/notes/crew" } },
 		}),
 	};
 });
 
+vi.mock("../../lib/crew/crew-flag", () => ({ crewEnabled: () => true }));
 vi.mock("../../lib/shell/shell-flag", () => ({ shellEnabled: () => hoisted.shellFlag }));
 
 const PROJECT = "notes";
@@ -180,6 +178,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 
 	it("derives Editing bar copy from the active editor and next queued member", () => {
 		const t = appI18n.t.bind(appI18n);
+		const crewById = new Map(DEFAULT_CREW.map((member) => [member.id, member]));
 		const base: Pick<CrewJob, "phase" | "pen" | "seats"> = {
 			phase: "running",
 			pen: "builder",
@@ -188,14 +187,37 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 				{ memberId: "qa", state: "idle", waiting: { kind: "pen", afterMemberId: "builder" } },
 			],
 		};
-		expect(deriveCrewEditingSummary(base, DEFAULT_CREW, t).label).toBe("Builder is editing · QA next");
-		expect(deriveCrewEditingSummary({ ...base, seats: [{ memberId: "builder", state: "working" }] }, DEFAULT_CREW, t).label).toBe(
+		expect(deriveCrewEditingSummary(base, crewById, t).label).toBe("Builder is editing · QA next");
+		expect(deriveCrewEditingSummary({ ...base, seats: [{ memberId: "builder", state: "working" }] }, crewById, t).label).toBe(
 			"Builder is editing",
 		);
-		expect(deriveCrewEditingSummary({ phase: "awaiting_approval", seats: [] }, DEFAULT_CREW, t).label).toBe(
+		expect(deriveCrewEditingSummary({ phase: "awaiting_approval", seats: [] }, crewById, t).label).toBe(
 			"Starts after your yes",
 		);
-		expect(deriveCrewEditingSummary({ phase: "done", seats: [] }, DEFAULT_CREW, t).label).toBe("No one is editing");
+		expect(deriveCrewEditingSummary({ phase: "done", seats: [] }, crewById, t).label).toBe("No one is editing");
+	});
+
+	it("says a pen holder is editing only while they work, and still running once the job is paused", () => {
+		const t = appI18n.t.bind(appI18n);
+		const crewById = new Map(DEFAULT_CREW.map((member) => [member.id, member]));
+		const seats = (state: "idle" | "working"): CrewJob["seats"] => [{ memberId: "builder", state }];
+		const base = { phase: "running", pen: "builder" } as const;
+		expect(deriveCrewEditingSummary({ ...base, seats: seats("idle") }, crewById, t)).toMatchObject({ active: false, label: "Builder's turn to edit" });
+		expect(deriveCrewEditingSummary({ ...base, pausedAt: "2026-12-08T10:00:00Z", seats: seats("working") }, crewById, t)).toMatchObject({
+			active: false, paused: true, label: "Builder · Still running",
+		});
+	});
+
+	it("shows each member's agent, model and effort with the shell off too", async () => {
+		hoisted.shellFlag = false;
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		renderChat(
+			<CrewClientContext.Provider value={fake}>
+				<CrewRoom job={{ ...job, seats: [{ memberId: "captain", state: "idle", harness: "claude-code", observedModel: "claude-opus-5-6", observedEffort: "high" }] }} projectName="Notes" />
+			</CrewClientContext.Provider>,
+		);
+		expect((await screen.findByTestId("crew-seat-model-captain")).textContent).toBe("Claude Code · Opus 5.6 · High");
 	});
 
 	it("renders waiting plan dock, Details tabs, clickable member rows, Crew tab link, and approves once", async () => {
@@ -304,6 +326,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 				expect.any(String),
 				"@Builder Keep the existing border token",
 				["builder"],
+				expect.any(String),
 			),
 		);
 
@@ -333,6 +356,18 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		await waitFor(() => expect(within(memberBar).queryByTestId("crew-member-call")).toBeNull());
 	});
 
+	it("does not offer to call a standby member while the crew is paused", async () => {
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		renderChat(
+			<CrewClientContext.Provider value={fake}>
+				<CrewRoom job={{ ...job, pausedAt: "2026-12-08T10:00:00Z" }} projectName="Notes" selectedMemberId="reviewer" />
+			</CrewClientContext.Provider>,
+		);
+		expect((await screen.findByTestId("crew-member-chat-bar")).textContent).toContain("Called last");
+		expect(screen.queryByTestId("crew-member-call")).toBeNull();
+	});
+
 	it("uses background service wording on approval error and shows plain message when crew is unavailable", async () => {
 		const fake = engine("awaiting");
 		const client = {
@@ -356,73 +391,246 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(unavailable.textContent).toContain("Crew sessions aren't available for this project.");
 	});
 
-	it("shows truthful idle, paused, budget-paused, and active strips wired to pause/resume without a split Room|Live toggle", async () => {
-		hoisted.shellFlag = true;
-		const fake = engine("running");
-		const pauseSpy = vi.spyOn(fake, "pauseJob");
-		const resumeSpy = vi.spyOn(fake, "resumeJob");
-		const [runningJob] = await fake.listJobs(PROJECT);
-
-		const renderJob = (overrides: Partial<CrewJob>) =>
+	describe("the dock's notices", () => {
+		async function renderJob(overrides: Partial<CrewJob>) {
+			const fake = engine("running");
+			const [job] = await fake.listJobs(PROJECT);
 			renderChat(
 				<CrewClientContext.Provider value={fake}>
-					<CrewRoom job={{ ...runningJob, ...overrides }} projectName="Notes" />
+					<CrewRoom job={{ ...job, ...overrides }} projectName="Notes" />
 				</CrewClientContext.Provider>,
 			);
+			return { fake, job };
+		}
 
-		// 1. Active working job shows Live Crew Activity Strip and Pause button.
-		const { unmount } = renderJob({
-			pen: "builder",
-			seats: [
-				{ memberId: "captain", state: "idle" },
-				{ memberId: "builder", state: "working", doing: "Drafting F-5" },
-			],
+		it("lists the working members with a Pause button", async () => {
+			const { fake, job } = await renderJob({
+				pen: "builder",
+				seats: [
+					{ memberId: "captain", state: "idle" },
+					{ memberId: "builder", state: "working", doing: "Drafting F-5" },
+				],
+			});
+			const pause = vi.spyOn(fake, "pauseJob");
+			expect((await screen.findByTestId("crew-active-seat-builder")).textContent).toContain("Builder");
+			fireEvent.click(screen.getByTestId("crew-strip-pause"));
+			await waitFor(() => expect(pause).toHaveBeenCalledWith(job.id));
 		});
-		expect(await screen.findByTestId("crew-working-indicator")).toBeTruthy();
-		expect(screen.getByTestId("crew-active-seat-builder").textContent).toContain("Builder");
-		fireEvent.click(screen.getByTestId("crew-strip-pause"));
-		await waitFor(() => expect(pauseSpy).toHaveBeenCalledWith(runningJob.id));
-		unmount();
 
-		// 2. Idle running job (0 working seats) shows Continue crew banner and header Resume button.
-		const { unmount: unmountIdle } = renderJob({
-			pen: "builder",
-			seats: [
-				{ memberId: "captain", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
-				{ memberId: "builder", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
-			],
+		it("offers to continue a running crew in which nobody works", async () => {
+			const { fake, job } = await renderJob({
+				pen: "builder",
+				seats: [
+					{ memberId: "captain", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
+					{ memberId: "builder", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
+				],
+			});
+			const resume = vi.spyOn(fake, "resumeJob");
+			expect(await screen.findByTestId("crew-idle-banner")).toBeTruthy();
+			expect(screen.getByTestId("crew-header-resume")).toBeTruthy();
+			fireEvent.click(screen.getByTestId("crew-idle-continue"));
+			await waitFor(() => expect(resume).toHaveBeenCalledWith(job.id));
 		});
-		expect(await screen.findByTestId("crew-idle-banner")).toBeTruthy();
-		expect(screen.getByTestId("crew-header-resume")).toBeTruthy();
-		fireEvent.click(screen.getByTestId("crew-idle-continue"));
-		await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith(runningJob.id));
-		unmountIdle();
 
-		// 3. Paused + budget-blocked job renders Paused and Budget Paused banners with Add +50 & resume.
-		resumeSpy.mockClear();
-		const { unmount: unmountPaused } = renderJob({
-			pausedAt: "2026-12-08T10:00:00Z",
-			agentMsgCount: 120,
-			agentMsgBudget: 120,
-			budgetBlocked: ["pm", "reviewer"],
-			seats: [{ memberId: "captain", state: "idle" }],
+		it("says who the message budget holds back while the crew is paused", async () => {
+			const { fake, job } = await renderJob({
+				pausedAt: "2026-12-08T10:00:00Z",
+				agentMsgCount: 120,
+				agentMsgBudget: 120,
+				budgetBlocked: ["pm", "reviewer"],
+				seats: [{ memberId: "captain", state: "idle" }],
+			});
+			const resume = vi.spyOn(fake, "resumeJob");
+			const budgetBanner = await screen.findByTestId("crew-budget-banner");
+			expect(screen.queryByTestId("crew-paused-banner")).toBeNull();
+			expect(budgetBanner.textContent).toContain("120/120");
+			expect(budgetBanner.textContent).toContain("PM");
+			fireEvent.click(screen.getByTestId("crew-budget-resume"));
+			await waitFor(() => expect(resume).toHaveBeenCalledWith(job.id));
 		});
-		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
-		const budgetBanner = screen.getByTestId("crew-budget-banner");
-		expect(budgetBanner.textContent).toContain("120/120");
-		expect(budgetBanner.textContent).toContain("PM");
-		fireEvent.click(screen.getByTestId("crew-budget-resume"));
-		await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith(runningJob.id));
-		unmountPaused();
 
-		// 4. Unified member view has no Room | Live session toggle; member switcher and standby Call button stay available.
-		renderRoom(fake, "reviewer");
+		it("counts the waiting turns and the stopped members", async () => {
+			await renderJob({
+				pen: "builder",
+				penQueue: [{ memberId: "qa" }],
+				seats: [
+					{ memberId: "builder", state: "failed", sessionId: "s1" },
+					{ memberId: "qa", state: "failed", sessionId: "s2" },
+				],
+			});
+			expect((await screen.findByTestId("crew-pen-queue-banner")).textContent).toBe("1 queued turn waiting to edit: QA");
+			expect(screen.getByTestId("crew-resume-banner").textContent).toContain("2 crew members stopped.");
+		});
+
+		it("names a member whose own chat holds a message until they can edit", async () => {
+			await renderJob({
+				pen: "builder",
+				seats: [
+					{ memberId: "builder", state: "working" },
+					{ memberId: "qa", state: "waiting", waiting: { kind: "pen", afterMemberId: "builder" } },
+				],
+			});
+			expect((await screen.findByTestId("crew-pen-queue-banner")).textContent).toBe("1 queued turn waiting to edit: QA");
+		});
+
+		it("counts every waiting turn of a member, and names the member once", async () => {
+			await renderJob({
+				pen: "builder",
+				penQueue: [{ memberId: "qa" }, { memberId: "qa" }],
+				seats: [{ memberId: "builder", state: "working" }, { memberId: "qa", state: "idle" }],
+			});
+			expect((await screen.findByTestId("crew-pen-queue-banner")).textContent).toBe("2 queued turns waiting to edit: QA");
+		});
+
+		it("says nothing of a queue for editing once the job is closed", async () => {
+			await renderJob({ phase: "cancelled", pen: "builder", penQueue: [{ memberId: "qa" }], seats: [{ memberId: "builder", state: "idle" }, { memberId: "qa", state: "idle" }] });
+			await screen.findByTestId("crew-panel");
+			expect(screen.queryByTestId("crew-pen-queue-banner")).toBeNull();
+		});
+
+		it("does not offer to continue while a member waits for the user's answer", async () => {
+			await renderJob({ pen: "builder", seats: [{ memberId: "builder", state: "waiting", waiting: { kind: "input" } }, { memberId: "qa", state: "idle" }] });
+			await screen.findByTestId("crew-panel");
+			expect(screen.queryByTestId("crew-idle-banner")).toBeNull();
+		});
+
+		it("takes an error away when the next action starts", async () => {
+			const fake = engine("running");
+			const [job] = await fake.listJobs(PROJECT);
+			const seats: CrewJob["seats"] = [{ memberId: "builder", state: "working" }];
+			vi.spyOn(fake, "pauseJob").mockRejectedValue(new Error("Builder did not stop"));
+			vi.spyOn(fake, "resumeJob").mockResolvedValue(job);
+			renderChat(
+				<CrewClientContext.Provider value={fake}>
+					<CrewRoom job={{ ...job, seats, pausedAt: "2026-12-08T10:00:00Z" }} projectName="Notes" />
+				</CrewClientContext.Provider>,
+			);
+			fireEvent.click(await screen.findByTestId("crew-strip-pause"));
+			expect((await screen.findByRole("alert")).textContent).toContain("Builder did not stop");
+			fireEvent.click(screen.getByTestId("crew-paused-resume"));
+			await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+		});
+
+		it("announces short text that stays the same, not buttons or a running clock", async () => {
+			await renderJob({
+				pen: "builder",
+				seats: [{ memberId: "builder", state: "working", doing: "Drafting F-5" }],
+			});
+			const strip = await screen.findByTestId("crew-working-indicator");
+			const status = within(strip).getByRole("status");
+			expect(status.textContent).toBe("Working: Builder");
+			expect(within(status).queryByRole("button")).toBeNull();
+			cleanup();
+			await renderJob({ pen: "builder", seats: [{ memberId: "builder", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" }] });
+			const idle = await screen.findByTestId("crew-idle-banner");
+			expect(within(idle).getByRole("status").textContent).toBe("No crew members are active right now · Builder's turn to edit");
+			expect(idle.textContent).toContain("last activity");
+		});
+
+		it("stays up while a member's chat is open", async () => {
+			const fake = engine("running");
+			const [job] = await fake.listJobs(PROJECT);
+			renderChat(
+				<CrewClientContext.Provider value={fake}>
+					<CrewRoom job={{ ...job, pausedAt: "2026-12-08T10:00:00Z" }} projectName="Notes" selectedMemberId="qa" />
+				</CrewClientContext.Provider>,
+			);
+			expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		});
+	});
+
+	it("stops the open member's turn on the first Esc, and leaves the crew only on the next", async () => {
+		vi.spyOn(Route, "useParams").mockReturnValue({ projectId: PROJECT });
+		vi.spyOn(Route, "useSearch").mockReturnValue({});
+		const onStop = vi.fn();
+		hoisted.mockBack.mockReset();
+		const CrewRoute = Route.options.component! as ComponentType & { preload?: () => Promise<unknown> };
+		await CrewRoute.preload?.();
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+		client.setQueryData(workspaceQueryKey, [{ id: PROJECT, name: "Notes", path: "/tmp/notes", sessions: [] }]);
+		const page = (running: boolean) => (
+			<QueryClientProvider client={client}>
+				<TooltipProvider>
+					<CrewClientContext.Provider value={engine("running")}>
+						<Suspense><CrewRoute /></Suspense>
+						<div data-chat-find-scope="">{running ? <button type="button" data-telemetry-id="composer.stop" onClick={onStop}>Stop</button> : null}</div>
+					</CrewClientContext.Provider>
+				</TooltipProvider>
+			</QueryClientProvider>
+		);
+		const { rerender } = render(page(true));
+		await screen.findByTestId("crew-panel");
+		act(() => (document.activeElement as HTMLElement | null)?.blur());
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onStop).toHaveBeenCalledOnce();
+		expect(hoisted.mockBack).not.toHaveBeenCalled();
+		rerender(page(false));
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(hoisted.mockBack).toHaveBeenCalledOnce();
+		vi.restoreAllMocks();
+	});
+
+	it("switches members without a separate Room and Live view", async () => {
+		renderRoom(engine("running"), "reviewer");
 		const memberBar = await screen.findByTestId("crew-member-chat-bar");
 		expect(within(memberBar).queryByTestId("crew-member-view-room")).toBeNull();
 		expect(within(memberBar).queryByTestId("crew-member-view-session")).toBeNull();
 		expect(within(memberBar).getByTestId("crew-member-switcher")).toBeTruthy();
 		expect(within(memberBar).getByTestId("crew-switch-reviewer").getAttribute("aria-pressed")).toBe("true");
+		expect(within(memberBar).getByTestId("crew-switch-builder").textContent).toContain("Editing");
 		expect(within(memberBar).getByTestId("crew-member-call")).toBeTruthy();
+	});
+
+	it("offers Hand over only for a running job, and never to a member on a split branch", async () => {
+		const user = userEvent.setup({ pointerEventsCheck: 0 });
+		const fake = engine("running");
+		const [job] = await fake.listJobs(PROJECT);
+		const view = (overrides: Partial<CrewJob>) => (
+			<CrewClientContext.Provider value={fake}>
+				<CrewRoom job={{ ...job, pen: "builder", ...overrides }} projectName="Notes" />
+			</CrewClientContext.Provider>
+		);
+		const seats: CrewJob["seats"] = [
+			{ memberId: "builder", state: "working" },
+			{ memberId: "qa", state: "idle" },
+			{ memberId: "designer", state: "idle", splitBranch: "crew/split" },
+		];
+		const running = renderChat(view({ seats }));
+		await user.click(await screen.findByTestId("crew-handoff-trigger"));
+		expect(await screen.findByTestId("crew-handoff-to-qa")).toBeTruthy();
+		expect(screen.queryByTestId("crew-handoff-to-designer")).toBeNull();
+		running.unmount();
+
+		renderChat(view({ seats, pausedAt: "2026-12-08T10:00:00Z" }));
+		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		expect(screen.queryByTestId("crew-handoff-trigger")).toBeNull();
+	});
+
+	it("moves a member's idle time on by itself, in the app's language", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const fake = engine("running");
+			const [job] = await fake.listJobs(PROJECT);
+			const seats: CrewJob["seats"] = [{ memberId: "qa", state: "idle", lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString() }];
+			await appI18n.changeLanguage("de");
+			renderChat(
+				<CrewClientContext.Provider value={fake}>
+					<CrewRoom job={{ ...job, seats }} projectName="Notes" />
+				</CrewClientContext.Provider>,
+			);
+			await waitFor(() => expect(document.querySelector('[data-crew-seat="qa"]')?.textContent).toContain("vor 5"));
+			await act(async () => void (await vi.advanceTimersByTimeAsync(3 * 60_000)));
+			expect(document.querySelector('[data-crew-seat="qa"]')?.textContent).toContain("vor 8");
+		} finally {
+			await appI18n.changeLanguage("en");
+			vi.useRealTimers();
+		}
+	});
+
+	it("names a member's state and model to a screen reader beside the row's own name", async () => {
+		renderRoom(engine("running"));
+		const row = await screen.findByRole("button", { name: "Open Builder's chat" });
+		expect(row).toHaveAccessibleDescription(/Editing · Adding the theme switch/);
 	});
 
 	it("never presents a paused or closed job as working, and still shows a member that is really running", async () => {
@@ -472,7 +680,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(screen.getByTestId("crew-strip-pause")).toBeTruthy();
 		expect(seatLine("builder")).toContain("Still running");
 		expect(seatRow("builder")?.querySelector('[data-crew-state="working"]')).not.toBeNull();
-		expect(screen.getByTestId("crew-working-indicator").textContent).toContain("Still running");
+		expect(screen.getByTestId("crew-active-seat-builder").textContent).toContain("(Still running)");
 		expect(screen.getByTestId("session-header-status").textContent).toContain("Still running");
 		expect(document.querySelectorAll('[data-crew-task="in_progress"] [data-crew-state="working"]')).toHaveLength(0);
 		overrun.unmount();
@@ -480,18 +688,12 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		renderJob({ phase: "cancelled", seats: seats("idle") });
 		expect((await screen.findByTestId("crew-editing-bar")).textContent).toContain("No one is editing");
 		expect(spinning()).toHaveLength(0);
+		fireEvent.click(screen.getByTestId("inspector-tab-plan"));
+		expect(await screen.findByTestId("plan-inspector-tab")).toBeTruthy();
+		expect(spinning()).toHaveLength(0);
 	});
 
-	it("shows observed, configured, and unreported model/effort without bare Default and prefers newer observed report over stale reroute", async () => {
-		expect(
-			resolveSessionObservedModel({
-				modelReroute: { toModel: "claude-opus-5-5", at: "2026-12-22T09:00:00Z" },
-				observedModel: "claude-opus-5-6",
-				observedEffort: "xhigh",
-				observedModelAt: "2026-12-22T09:05:00Z",
-			}),
-		).toEqual({ model: "claude-opus-5-6", effort: "xhigh" });
-
+	it("shows observed, configured, and unreported model/effort without bare Default", async () => {
 		hoisted.shellFlag = true;
 		const fake = engine("running");
 		const [runningJob] = await fake.listJobs(PROJECT);
@@ -532,7 +734,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(barModel.textContent).toContain("Extra high");
 	});
 
-	it("mounts the focused live seat through SessionView by default, provides Team chat in the side panel, and renders clean crew relays", async () => {
+	it("mounts the focused live seat through SessionView by default, and provides Team chat in the side panel", async () => {
 		hoisted.shellFlag = true;
 		const fake = engine("running");
 		const postSpy = vi.spyOn(fake, "post");
@@ -609,7 +811,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 			openRemoteProjectSettings: vi.fn(),
 		} as unknown as ShellContextValue;
 
-		const rendered = render(
+		render(
 			<QueryClientProvider client={client}>
 				<TooltipProvider>
 					<ShellProvider value={shellValue}>
@@ -625,7 +827,6 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 			</QueryClientProvider>,
 		);
 
-		// Pen holder (Builder) is focused by default inside real SessionView without a split Room/Live toggle.
 		const liveHost = await screen.findByTestId("crew-member-live-session");
 		expect(within(liveHost).getByTestId("session-detail")).toBeTruthy();
 		expect(screen.queryByTestId("crew-member-view-room")).toBeNull();
@@ -636,115 +837,21 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(within(memberBar).getByTestId("crew-member-model").textContent).toContain("Codex");
 		expect(within(memberBar).getByTestId("crew-switch-builder").getAttribute("aria-pressed")).toBe("true");
 
-		// Only the outer CrewRoom inspector rail is mounted — SessionView does not duplicate it.
 		expect(screen.getAllByTestId("crew-panel")).toHaveLength(1);
 
-		// Switching to Team chat in the right Crew panel displays room traffic and posts to the room.
-		fireEvent.click(screen.getByTestId("crew-panel-tab-team-chat"));
+		await userEvent.setup({ pointerEventsCheck: 0 }).click(screen.getByTestId("crew-panel-tab-team-chat"));
 		const teamChat = await screen.findByTestId("crew-team-chat-panel");
 		fireEvent.change(within(teamChat).getByTestId("crew-team-chat-input"), {
 			target: { value: "@Captain check the diff" },
 		});
 		fireEvent.click(within(teamChat).getByTestId("crew-team-chat-send"));
 		await waitFor(() =>
-			expect(postSpy).toHaveBeenCalledWith(liveJob.id, "@Captain check the diff", ["captain"]),
+			expect(postSpy).toHaveBeenCalledWith(liveJob.id, "@Captain check the diff", ["captain"], expect.any(String)),
 		);
 
-		// Switching member navigates cleanly via the top switcher.
 		fireEvent.click(within(memberBar).getByTestId("crew-switch-captain"));
 		expect(hoisted.mockNavigate).toHaveBeenCalledWith(
 			expect.objectContaining({ search: { job: liveJob.id, member: "captain" } }),
 		);
-		rendered.unmount();
-
-		// Clean crew relay parser & collapsible cancelled relay run.
-		const rawRoom =
-			"[Live crew state: Captain idle, Builder working (pen)]\n[Crew room · job j1 · #7 · from Captain]\nPlease run the full suite.\n\nReply in the room with `ao crew say`.";
-		const parsedRoom = parseCrewRelayMessage(rawRoom);
-		expect(parsedRoom).toEqual({
-			kind: "room",
-			jobId: "j1",
-			sequence: 7,
-			senderName: "Captain",
-			body: "Please run the full suite.",
-			liveState: "Captain idle, Builder working (pen)",
-		});
-
-		const rawHandoff =
-			"[Crew handoff · job j1 · #8 · from Designer]\nYou now hold the pen on branch crew/demo.\nWire up the modal.\n\nCommit your work on crew/demo and pass the pen with `ao crew handoff <next>` when done.";
-		expect(parseCrewRelayMessage(rawHandoff)).toEqual({
-			kind: "handoff",
-			jobId: "j1",
-			sequence: 8,
-			senderName: "Designer",
-			body: "Wire up the modal.",
-			branch: "crew/demo",
-		});
-		expect(parseCrewRelayMessage("Normal user message")).toBeNull();
-
-		const collapsed = collapseCancelledCrewRelays([
-			{
-				key: "g1",
-				anchor: 1,
-				items: [{ kind: "message", id: "m1", role: "user", text: rawRoom, createdAt: "2026-12-22T09:00:00Z" }],
-				outcome: { state: "not_run" },
-			},
-			{
-				key: "g2",
-				anchor: 2,
-				items: [{ kind: "message", id: "m2", role: "user", text: rawHandoff, createdAt: "2026-12-22T09:01:00Z" }],
-				outcome: { state: "interrupted" },
-			},
-			{
-				key: "g3",
-				anchor: 3,
-				items: [{ kind: "message", id: "m3", role: "user", text: "Real prompt", createdAt: "2026-12-22T09:02:00Z" }],
-				outcome: { state: "completed" },
-			},
-		]);
-		expect(collapsed).toHaveLength(2);
-		expect(collapsed[0]?.cancelledCrewRelays).toHaveLength(2);
-		expect(collapsed[1]?.key).toBe("g3");
-
-		// CrewRelayMessage renders sender CrewFace + clean body + collapsible live state, without raw bracket transport headers.
-		const onSelectMember = vi.fn();
-		const relayRender = renderChat(
-			<CrewLiveContext.Provider
-				value={{
-					job: liveJob,
-					members: DEFAULT_CREW,
-					roomMessages: [],
-					onSelectMember,
-					embeddedInCrewRoom: true,
-				}}
-			>
-				<>
-					<CrewRelayMessage parsed={parsedRoom!} createdAt="2026-12-22T09:00:00Z" />
-					<CancelledCrewRelaysLine
-						items={[
-							{ id: "m1", text: rawRoom, createdAt: "2026-12-22T09:00:00Z" },
-							{ id: "m2", text: rawHandoff, createdAt: "2026-12-22T09:01:00Z" },
-						]}
-					/>
-				</>
-			</CrewLiveContext.Provider>,
-		);
-
-		const relayEl = screen.getByTestId("crew-relay-message");
-		expect(relayEl.textContent).toContain("Captain");
-		expect(relayEl.textContent).toContain("#7");
-		expect(relayEl.textContent).toContain("Please run the full suite.");
-		expect(relayEl.textContent).not.toContain("[Crew room");
-		expect(relayEl.textContent).not.toContain("ao crew say");
-		expect(relayEl.textContent).not.toContain("Builder working (pen)");
-		fireEvent.click(within(relayEl).getByRole("button", { name: "Live crew state" }));
-		expect(relayEl.textContent).toContain("Builder working (pen)");
-
-		const cancelledEl = screen.getByTestId("crew-cancelled-relays");
-		expect(cancelledEl.textContent).toContain("2 cancelled crew messages");
-		expect(within(cancelledEl).queryAllByTestId("crew-relay-message")).toHaveLength(0);
-		fireEvent.click(within(cancelledEl).getByRole("button", { name: /2 cancelled crew messages/i }));
-		expect(within(cancelledEl).getAllByTestId("crew-relay-message")).toHaveLength(2);
-		relayRender.unmount();
 	});
 });

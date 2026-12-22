@@ -28,17 +28,19 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	unlock := s.lockPosts(jobID)
+	defer unlock()
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
 	if !domain.IsOpenCrewJob(job.Phase) {
 		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed", nil)
 	}
-	if err := s.requireCaptainOrUser(ctx, job.ID, input.CallerSession, "Only the Captain or user can call members onto a job"); err != nil {
+	if err := s.requireCaptainOrUser(ctx, job, input.CallerSession, "Only the Captain or user can call members onto a job"); err != nil {
 		return domain.CrewJob{}, err
 	}
-	if err := refuseWhilePaused(job); err != nil {
+	if err := refuseWhilePaused(job, input.CallerSession); err != nil {
 		return domain.CrewJob{}, err
 	}
 
@@ -81,11 +83,12 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 			seat.Standby = false
 		}
 	}
+	ctx = context.WithoutCancel(ctx)
 	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
 		return domain.CrewJob{}, err
 	}
-	if existing != nil && existing.CompletedAt != nil && !seat.Standby {
-		_ = s.store.ClearCrewJobSeatCompletedAt(ctx, job.ID, target.ID)
+	if existing != nil {
+		seat.CompletedAt, seat.DoneNote = existing.CompletedAt, existing.DoneNote
 	}
 
 	// Log the call-in in the room.
@@ -115,16 +118,27 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewJob{}, err
 	}
 
+	unlock()
+
 	// If the job is running and this isn't a standby-only seat, spawn or notify now.
 	if job.Phase == domain.CrewJobPhaseRunning && !seat.Standby {
 		deliveryText := formatRoomDelivery(job.ID, msg.Sequence, senderName, postText)
-		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+target.ID, msg.Sequence, ports.MessageDeliveryOptions{
+		s.clearStalled(job.ID)
+		if err := s.deliverRoomTurnWithPen(ctx, &job, crew, seat, deliveryText, domain.CrewRelayClientMessageID(msg.ID, target.ID), msg.Sequence, ports.MessageDeliveryOptions{
 			SenderSessionID: string(input.CallerSession),
 			SenderName:      senderName,
 			AuthoredByUser:  input.CallerSession == "",
 		}); err != nil {
+			if existing == nil {
+				s.logFailure("remove unstarted seat", job.ID, s.store.DeleteUnstartedCrewJobSeat(ctx, job.ID, target.ID))
+			} else if existing.SessionID == "" {
+				s.logFailure("restore standby seat", job.ID, s.store.UpsertCrewJobSeat(ctx, *existing))
+			}
+			s.postDeliveryFailure(ctx, job.ID, target.Name, err, fmt.Sprintf("@%s was called in but could not start: %v. Call @%s again to retry.", target.Name, err, target.Name))
+			s.settlePen(ctx, job.ID, crew)
 			return domain.CrewJob{}, err
 		}
+		s.settlePen(ctx, job.ID, crew)
 	}
 
 	return s.GetJob(ctx, projectID, job.ID)

@@ -7,7 +7,7 @@ import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, use
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, LogOut, MessagesSquare, PanelBottomClose, PictureInPicture2, Pin, Plus, Send, Users } from "@/components/app-icons";
-import { useApproveCrewPlan, useCallCrewMember, useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, usePostToCrewRoom } from "../../hooks/useCrew";
+import { useApproveCrewPlan, useCallCrewMember, useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, useDraftMessageId, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { aoBridge } from "../../lib/bridge";
 import { mentionText } from "../../lib/cloud-mentions";
@@ -886,6 +886,7 @@ function RoomComposer({
 	const { t } = useTranslation();
 	const post = usePostToCrewRoom(job.id);
 	const [text, setText] = useState("");
+	const clientMessageId = useDraftMessageId(text, targetMember?.id);
 	const placeholder = targetMember
 		? t("studio.composer.messageMember", { name: targetMember.name, defaultValue: "Message {{name}}" })
 		: t("crew.room.placeholder");
@@ -899,7 +900,7 @@ function RoomComposer({
 				? `${mentionText(targetMember)} ${body}`
 				: body;
 		const mentions = targetMember ? [targetMember.id] : undefined;
-		post.mutate({ text: finalBody, mentions }, { onSuccess: () => setText("") });
+		post.mutate({ text: finalBody, mentions, clientMessageId }, { onSuccess: () => setText("") });
 	};
 	return (
 		<form className="flex w-full items-center gap-2" onSubmit={submit}>

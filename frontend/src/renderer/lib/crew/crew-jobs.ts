@@ -4,6 +4,7 @@ import type { PlanDetail, PlanStepStatus, PlanTimedStep } from "../plans/plans-t
 import { planIdFor } from "../plans/plans-keys";
 import type { CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
+import { isSessionRowWorking } from "../session-presentation";
 
 /** Planning, waiting for the user's yes, or at work. */
 export function isOpenJob(job: Pick<CrewJob, "phase">): boolean {
@@ -18,8 +19,40 @@ export function crewRunState(job: Pick<CrewJob, "phase" | "pausedAt">, working: 
 	return working ? "stillRunning" : "paused";
 }
 
-export function isSeatWorking(seat: CrewSeat, live: WorkspaceSession | undefined): boolean {
-	return live ? live.activity?.state === "active" : seat.state === "working";
+export function isSeatWorking(seat: Pick<CrewSeat, "state">, live: WorkspaceSession | undefined): boolean {
+	return live ? isSessionRowWorking(live) : seat.state === "working";
+}
+
+export interface CrewSeatActivity {
+	seat: CrewSeat;
+	live?: WorkspaceSession;
+	working: boolean;
+	/** Holds the pen and is at work: what every crew screen calls "editing". */
+	editing: boolean;
+	run: CrewRunState;
+}
+
+export function crewSeatActivity(
+	job: Pick<CrewJob, "phase" | "pausedAt" | "pen" | "seats">,
+	sessionsById?: ReadonlyMap<string, WorkspaceSession>,
+): CrewSeatActivity[] {
+	return job.seats.map((seat) => {
+		const live = seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined;
+		const working = isSeatWorking(seat, live);
+		const run = crewRunState(job, working);
+		return { seat, live, working, run, editing: run === "active" && working && job.pen === seat.memberId };
+	});
+}
+
+const rosterMaps = new WeakMap<object, ReadonlyMap<string, unknown>>();
+
+export function membersById<Member extends Pick<CrewMember, "id">>(members: readonly Member[]): ReadonlyMap<string, Member> {
+	let byId = rosterMaps.get(members) as ReadonlyMap<string, Member> | undefined;
+	if (!byId) {
+		byId = new Map(members.map((member) => [member.id, member]));
+		rosterMaps.set(members, byId);
+	}
+	return byId;
 }
 
 export function seatLastActivityAt(seat: CrewSeat, live: WorkspaceSession | undefined): string | undefined {
@@ -111,7 +144,7 @@ export function crewJobPlanDetail(
 	projectName: string,
 ): PlanDetail | undefined {
 	const rawSteps = job.plan?.steps ?? [];
-	const byId = new Map(members.map((member) => [member.id, member]));
+	const byId = membersById(members);
 	const stateMap: Record<CrewJob["tasks"][number]["state"], PlanStepStatus> = {
 		pending: "pending",
 		in_progress: "in_progress",

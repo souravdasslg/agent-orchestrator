@@ -31,6 +31,7 @@ import {
 	crewQueryRoot,
 	useApproveCrewPlan,
 	useArchiveCrewJob,
+	useDraftMessageId,
 	usePostToCrewRoom,
 	useRenameCrewJob,
 } from "../../hooks/useCrew";
@@ -336,6 +337,7 @@ function OpenQuestionBody({
 	const defaultOption = parsed.kind === "inline" ? parsed.defaultOptionIndex : 0;
 	const [selectedOption, setSelectedOption] = useState(defaultOption);
 	const [customText, setCustomText] = useState("");
+	const clientMessageId = useDraftMessageId(customText, seatMember?.id);
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const otherInputRef = useRef<HTMLInputElement>(null);
@@ -418,6 +420,7 @@ function OpenQuestionBody({
 				await postToRoom.mutateAsync({
 					text: `${mentionText(seatMember)} ${trimmed}`,
 					mentions: [seatMember.id],
+					clientMessageId,
 				});
 				setCustomText("");
 				refreshAfterResolution();
@@ -425,7 +428,7 @@ function OpenQuestionBody({
 				setError(reason instanceof Error ? reason.message : t("shell.needsYou.questionSendError"));
 			}
 		},
-		[customText, job, postToRoom, refreshAfterResolution, seatMember, t],
+		[clientMessageId, customText, job, postToRoom, refreshAfterResolution, seatMember, t],
 	);
 
 	const branch = session?.branch && !session.branchNaming ? session.branch : job?.branch;

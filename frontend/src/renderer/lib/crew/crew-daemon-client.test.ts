@@ -53,6 +53,16 @@ describe("the daemon's crew client", () => {
 		expect(maxInflight).toBe(3);
 	});
 
+	it("sends a room post's own ID so a resend is not stored twice", async () => {
+		rememberJobProject("job-1", "mer");
+		api.POST.mockResolvedValue({ data: { id: "msg-1", jobId: "job-1", sequence: 1, author: { kind: "user" }, kind: "post", text: "Hi", createdAt: "2026-12-10T07:00:00Z" } });
+		await daemonCrewClient.jobs!.post("job-1", "Hi", ["qa"], "c1");
+		expect(api.POST).toHaveBeenCalledWith("/api/v1/projects/{id}/crew/jobs/{jobId}/room", {
+			params: { path: { id: "mer", jobId: "job-1" } },
+			body: { text: "Hi", mentions: ["qa"], clientMessageId: "c1" },
+		});
+	});
+
 	it("sends mentions on createJob and PATCHes renameJob and archiveJob with titleSource/archivedAt mapped", async () => {
 		const wireJob = {
 			id: "job-1",

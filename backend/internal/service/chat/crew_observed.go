@@ -1,105 +1,154 @@
-// Fork addition (Crew). Captures provider-reported model and effort from live
-// ConfigOptions and ModelRerouted events without mutating user settings.
+// Fork addition (Crew). Records the model and effort a provider reports, apart from the user's own settings.
 package chat
 
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
 
-type observedModelStore interface {
-	RecordObservedModel(ctx context.Context, conversationID string, sessionID domain.SessionID, model, effort string, observedAt time.Time) error
-	ConversationObservedModel(ctx context.Context, conversationID string) (*domain.ObservedModelReport, error)
+type observedModel struct {
+	mu                       sync.Mutex
+	loaded                   bool
+	last                     *domain.ObservedModelReport
+	reroutedFrom, reroutedTo string
+	reroutedAt               time.Time
 }
 
-func isPlaceholderModelValue(v string) bool {
-	s := strings.TrimSpace(strings.ToLower(v))
-	return s == "" || s == "default" || s == "auto"
-}
-
-// extractObservedFromConfigOptions reads the provider's live reported model and
-// effort values from its ConfigOptions catalog.
-func extractObservedFromConfigOptions(options []ports.ChatConfigOption) (model, effort string) {
+// extractObservedFromConfigOptions reads the current model and effort; one the provider does not advertise is nil.
+func extractObservedFromConfigOptions(options []ports.ChatConfigOption) (model, effort *string) {
 	for _, opt := range options {
-		val := strings.TrimSpace(opt.Current.Select)
-		cat := strings.ToLower(strings.TrimSpace(opt.Category))
-		id := strings.ToLower(strings.TrimSpace(opt.ID))
+		cat, id := strings.ToLower(strings.TrimSpace(opt.Category)), strings.ToLower(strings.TrimSpace(opt.ID))
 		switch {
 		case cat == "model" || id == "model":
-			if !isPlaceholderModelValue(val) {
-				model = val
-			} else {
-				for _, ch := range opt.Choices {
-					if ch.Value == val && !isPlaceholderModelValue(ch.Name) {
-						model = strings.TrimSpace(ch.Name)
-						break
-					}
-				}
-			}
+			model = new(strings.TrimSpace(opt.Current.Select))
 		case cat == "thought_level" || id == "thought_level" || id == "effort" || id == "reasoning_effort":
-			if val != "" && !strings.EqualFold(val, "default") {
-				effort = val
-			}
+			effort = new(concreteChoice(opt.Current.Select))
 		}
 	}
 	return model, effort
 }
 
-func (s *Service) recordObservedModel(ctx context.Context, conversationID string, sessionID domain.SessionID, model, effort string, at time.Time) {
-	store, ok := s.store.(observedModelStore)
-	if !ok || conversationID == "" || (strings.TrimSpace(model) == "" && strings.TrimSpace(effort) == "") {
-		return
+// concreteChoice drops a value that leaves the choice to the provider.
+func concreteChoice(value string) string {
+	value = strings.TrimSpace(value)
+	if strings.EqualFold(value, "default") || strings.EqualFold(value, "auto") {
+		return ""
 	}
-	_ = store.RecordObservedModel(ctx, conversationID, sessionID, model, effort, at)
+	return value
 }
 
-func (s *Service) recordObservedFromOptions(ctx context.Context, conversationID string, sessionID domain.SessionID, options []ports.ChatConfigOption) {
+func (c *Controller) recordObservedFromOptions(ctx context.Context, options []ports.ChatConfigOption) {
 	model, effort := extractObservedFromConfigOptions(options)
-	if model == "" && effort == "" {
+	if model == nil && effort == nil {
 		return
 	}
-	s.recordObservedModel(ctx, conversationID, sessionID, model, effort, s.now())
+	c.observed.mu.Lock()
+	defer c.observed.mu.Unlock()
+	if !c.loadObservedLocked(ctx) {
+		return
+	}
+	if model != nil {
+		// Options keep naming the requested model after the provider substitutes another.
+		if c.observed.reroutedTo != "" && *model == c.observed.reroutedFrom {
+			*model = c.observed.reroutedTo
+		} else {
+			c.observed.reroutedFrom, c.observed.reroutedTo = "", ""
+		}
+		*model = concreteChoice(*model)
+		if effort == nil {
+			effort = new("")
+		}
+	}
+	c.recordObservedLocked(ctx, model, effort)
 }
 
-func (s *Service) observeControllerConfigOptions(ctx context.Context, controller *Controller) {
-	if controller == nil || controller.reviewID != "" {
+// observeCommittedReroute runs after the event's transaction, whose write lock recordObservedLocked needs.
+func (c *Controller) observeCommittedReroute(ctx context.Context, event ports.ChatEvent) {
+	if event.Kind != ports.ChatEventModelRerouted || event.Reroute == nil || event.Reroute.ToModel == "" || c.reviewID != "" {
 		return
 	}
-	configurer, ok := controller.conv.(ports.ChatConfigOptionController)
-	if !ok {
+	c.observed.mu.Lock()
+	defer c.observed.mu.Unlock()
+	c.observed.reroutedFrom, c.observed.reroutedTo, c.observed.reroutedAt = event.Reroute.FromModel, event.Reroute.ToModel, c.now()
+	c.recordObservedLocked(ctx, &event.Reroute.ToModel, nil)
+}
+
+// loadObservedLocked reads the last report once, with the reroute still in force from before this controller.
+func (c *Controller) loadObservedLocked(ctx context.Context) bool {
+	if c.observed.loaded {
+		return true
+	}
+	last, err := c.store.ConversationObservedModel(ctx, c.conversation.ID)
+	if err != nil {
+		return false
+	}
+	c.observed.last, c.observed.loaded = last, true
+	reroute := c.conversation.ModelReroute
+	if reroute != nil && last != nil && c.observed.reroutedTo == "" && (last.Model == reroute.ToModel || reroute.At.After(last.ObservedAt)) {
+		c.observed.reroutedFrom, c.observed.reroutedTo, c.observed.reroutedAt = reroute.FromModel, reroute.ToModel, reroute.At
+	}
+	return true
+}
+
+// recordObservedLocked stores a changed report; a nil model or effort keeps the last one.
+func (c *Controller) recordObservedLocked(ctx context.Context, model, effort *string) {
+	if !c.loadObservedLocked(ctx) {
 		return
 	}
-	readCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	options, err := configurer.ListConfigOptions(readCtx)
-	if err != nil || len(options) == 0 {
+	next := domain.ObservedModelReport{}
+	if c.observed.last != nil {
+		next = *c.observed.last
+	}
+	next.ObservedAt = c.now()
+	if model != nil {
+		next.Model = *model
+	}
+	if effort != nil {
+		next.Effort = *effort
+	}
+	if last := c.observed.last; last == nil {
+		if next.Model == "" && next.Effort == "" {
+			return
+		}
+	} else if next.Model == last.Model && next.Effort == last.Effort && !c.observed.reroutedAt.After(last.ObservedAt) {
 		return
 	}
-	s.recordObservedFromOptions(readCtx, controller.conversation.ID, controller.sessionID, options)
+	if err := c.store.RecordObservedModel(ctx, c.conversation.ID, next.Model, next.Effort, next.ObservedAt); err == nil {
+		c.observed.last = &next
+	}
+}
+
+// startObservedTurn ends the last turn's reroute for a provider that names one each turn; others name it once per selection.
+func (c *Controller) startObservedTurn(ctx context.Context) {
+	if _, reportsOnce := c.conv.(ports.ChatConfigOptionController); reportsOnce || c.reviewID != "" {
+		return
+	}
+	c.observed.mu.Lock()
+	defer c.observed.mu.Unlock()
+	c.observed.reroutedFrom, c.observed.reroutedTo = "", ""
+	c.recordObservedLocked(ctx, new(""), nil)
+}
+
+// observeSentTurn records what the provider runs a turn with, so a member nobody opens still shows it.
+func (c *Controller) observeSentTurn(ctx context.Context) {
+	configurer, ok := c.conv.(ports.ChatConfigOptionController)
+	if !ok || c.reviewID != "" {
+		return
+	}
+	if options, err := configurer.ListConfigOptions(ctx); err == nil {
+		c.recordObservedFromOptions(ctx, options)
+	}
 }
 
 func (s *Service) hydrateObservedModel(ctx context.Context, conv *domain.ConversationRecord) {
-	if conv == nil || conv.ID == "" {
-		return
+	if conv.ID != "" {
+		if obs, err := s.store.ConversationObservedModel(ctx, conv.ID); err == nil {
+			conv.ObservedModel = obs
+		}
 	}
-	store, ok := s.store.(observedModelStore)
-	if !ok {
-		return
-	}
-	obs, err := store.ConversationObservedModel(ctx, conv.ID)
-	if err == nil && obs != nil {
-		conv.ObservedModel = obs
-	}
-}
-
-func (c *Controller) recordObservedModel(ctx context.Context, model, effort string, at time.Time) {
-	store, ok := c.store.(observedModelStore)
-	if !ok || c.conversation.ID == "" || (strings.TrimSpace(model) == "" && strings.TrimSpace(effort) == "") {
-		return
-	}
-	_ = store.RecordObservedModel(ctx, c.conversation.ID, c.sessionID, model, effort, at)
 }

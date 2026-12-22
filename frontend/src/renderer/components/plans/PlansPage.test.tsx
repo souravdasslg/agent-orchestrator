@@ -2,30 +2,35 @@
 // time strip, detail panel, step selection, and Show older toggle.
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { appI18n } from "../../i18n/instance";
+import { type CrewClient, CrewClientContext } from "../../lib/crew/crew-client";
 import { PlansClientContext, type PlansClient } from "../../lib/plans/plans-client";
 import { PlansFake } from "../../lib/plans/plans-fake";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
+import { pausedCrewClient } from "./paused-crew-client";
+import { buildStructuredCsvExportPlan } from "../../lib/plans/structured-plan-fixtures";
 import { PlanDetail } from "./PlanDetail";
 import { PlansPage } from "./PlansPage";
 
-function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}) {
+function renderPlansPage(props: Partial<Parameters<typeof PlansPage>[0]> = {}, overrides: Partial<PlansClient> = {}, crew?: CrewClient) {
 	const fake = new PlansFake();
 	const client: PlansClient = {
 		list: (opts) => fake.list(opts),
 		get: (id) => fake.get(id),
 		subscribe: (fn) => fake.subscribe(fn),
+		...overrides,
 	};
 	const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+	const page = <PlansPage {...props} />;
 	const view = render(
 		<I18nextProvider i18n={appI18n}>
 			<QueryClientProvider client={qc}>
 				<PlansClientContext.Provider value={client}>
-					<PlansPage {...props} />
+					{crew ? <CrewClientContext.Provider value={crew}>{page}</CrewClientContext.Provider> : page}
 				</PlansClientContext.Provider>
 			</QueryClientProvider>
 		</I18nextProvider>,
@@ -62,6 +67,49 @@ describe("PlansPage", () => {
 		// Pop out button forwards selected plan ID.
 		fireEvent.click(screen.getByTestId("plans-pop-out"));
 		expect(onPopOut).toHaveBeenCalledWith("session.ao-demo-1");
+	});
+
+	it.each(["session.ao-demo-1", "ctasks.workspace-build"])("stops counting time on the finished plan %s whose step was left open", async (id) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const plan = await new PlansFake().get(id);
+			const finished = { ...plan, state: "finished" as const, updatedAt: new Date().toISOString() };
+			expect(finished.steps?.some((step) => step.startedAt && !step.endedAt)).toBe(true);
+			renderPlansPage({ initialPlanId: id }, { get: async () => finished });
+			await waitFor(() => expect(document.querySelector(".plans-canvas-t2 .plans-num")).not.toBeNull());
+			const before = document.querySelector(".plans-canvas-t2")!.textContent;
+			await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000)));
+			expect(document.querySelector(".plans-canvas-t2")!.textContent).toBe(before);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it.each(["chain", "run graph"])("stands still while the plan's crew job is paused, and moves again once it runs: %s", async (kind) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			const plan = kind === "chain" ? await new PlansFake().get("crew.export-csv") : { ...buildStructuredCsvExportPlan("running"), id: "crew.export-csv", jobId: "export-csv" };
+			const moving = '.plans-canvas .session-spinner, .plans-detail .session-spinner, .rg-edge[data-state="live"]';
+			const watch = async (crew: CrewClient) => {
+				const view = renderPlansPage({ initialPlanId: "crew.export-csv" }, { get: async () => plan }, crew);
+				await waitFor(() => expect(document.querySelector(".plans-canvas")?.textContent).toContain(plan.title));
+				await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+				const text = () => `${document.querySelector(".plans-canvas")!.textContent}${document.querySelector(".plans-detail")?.textContent}`;
+				const before = text();
+				await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000)));
+				const seen = { ticks: text() !== before, spins: document.querySelector(moving) !== null };
+				view.unmount();
+				return { seen, before };
+			};
+			const pausedAt = new Date().toISOString();
+			const paused = await watch(await pausedCrewClient("export-csv", { pausedAt }));
+			expect(paused.seen).toEqual({ ticks: false, spins: false });
+			const openedLater = await watch(await pausedCrewClient("export-csv", { pausedAt }));
+			expect(openedLater.before).toBe(paused.before);
+			expect((await watch(await pausedCrewClient("export-csv", { pausedAt: undefined }))).seen).toEqual({ ticks: true, spins: true });
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("reveals older Claude Code plans when Show older is clicked", async () => {

@@ -119,6 +119,10 @@ func (c *countingBatchStore) GetSession(ctx context.Context, id domain.SessionID
 	return domain.SessionRecord{}, false, nil
 }
 
+func (c *countingBatchStore) CrewSessionsWithHeldTurns(context.Context, domain.ProjectID, string) ([]domain.SessionID, error) {
+	return nil, nil
+}
+
 func (c *countingBatchStore) CrewMembers(_ context.Context, _ domain.ProjectID) ([]domain.CrewMember, error) {
 	return nil, nil
 }
@@ -134,7 +138,7 @@ type fakeModelFactsStore struct {
 	project domain.ProjectRecord
 }
 
-func (f *fakeModelFactsStore) ListSessionModelFacts(_ context.Context, _ domain.ProjectID) (map[domain.SessionID]domain.SessionModelFacts, error) {
+func (f *fakeModelFactsStore) ListSessionModelFacts(_ context.Context, _ domain.ProjectID, _ string) (map[domain.SessionID]domain.SessionModelFacts, error) {
 	return f.facts, nil
 }
 
@@ -166,18 +170,15 @@ func TestHydrateDerivedJobs_ObservedModelBeatsStaleRerouteAndBlankSettings(t *te
 		facts: map[domain.SessionID]domain.SessionModelFacts{
 			// Newer observed report beats stale reroute, even with blank saved settings.
 			"mer-cap": {
-				SessionID:    "mer-cap",
 				ModelReroute: &domain.ConversationModelReroute{ToModel: "claude-opus-5-5", At: t0},
 				Observed:     &domain.ObservedModelReport{Model: "claude-opus-5-6", Effort: "xhigh", ObservedAt: t0.Add(time.Minute)},
 			},
 			// Blank saved settings + usage fallback before first live report.
 			"mer-bld": {
-				SessionID:  "mer-bld",
 				UsageModel: "claude-opus-5-6",
 			},
 			// Newer reroute beats an older observed report.
 			"mer-rev": {
-				SessionID:        "mer-rev",
 				ConfiguredModel:  "gpt-6.3-astra",
 				ConfiguredEffort: "high",
 				Observed:         &domain.ObservedModelReport{Model: "gpt-6.3-astra", Effort: "high", ObservedAt: t0},
@@ -197,7 +198,7 @@ func TestHydrateDerivedJobs_ObservedModelBeatsStaleRerouteAndBlankSettings(t *te
 			},
 		},
 	}
-	svc.hydrateDerivedJobs(context.Background(), "mer", jobs)
+	svc.hydrateDerivedJobs(context.Background(), "mer", jobs, fs.members, &fs.project)
 
 	capSeat := jobs[0].Seats[0]
 	if capSeat.ObservedModel != "claude-opus-5-6" || capSeat.ObservedEffort != "xhigh" || capSeat.ConfiguredModel != "" {
@@ -217,6 +218,40 @@ func TestHydrateDerivedJobs_ObservedModelBeatsStaleRerouteAndBlankSettings(t *te
 	}
 }
 
+func TestConfiguredModelIsWhatTheSeatsAgentStartsWith(t *testing.T) {
+	project := domain.ProjectRecord{ID: "mer"}
+	project.Config.Worker.Harness = domain.HarnessClaudeCode
+	project.Config.Worker.AgentConfig.Model = "claude-opus-5-6"
+	fs := &fakeModelFactsStore{
+		countingBatchStore: countingBatchStore{sessions: []domain.SessionRecord{
+			{ID: "switched", ProjectID: "mer", Harness: domain.HarnessCodex},
+		}},
+		project: project,
+		members: []domain.CrewMember{
+			{ID: "designer", Name: "Designer"},
+			{ID: "builder", Name: "Builder", Harness: domain.HarnessCodex},
+			{ID: "qa", Name: "QA", Model: "claude-sonnet-5-6", Effort: "high"},
+		},
+	}
+	jobs := []domain.CrewJob{{ID: "job", ProjectID: "mer", Phase: domain.CrewJobPhaseRunning, Seats: []domain.CrewJobSeat{
+		{MemberID: "designer"}, {MemberID: "builder"}, {MemberID: "qa", SessionID: "switched"},
+	}}}
+	New(fs, nil).hydrateDerivedJobs(context.Background(), "mer", jobs, fs.members, &project)
+	for i, want := range []string{"claude-opus-5-6", "", ""} {
+		if got := jobs[0].Seats[i]; got.ConfiguredModel != want || got.ConfiguredEffort != "" {
+			t.Errorf("%s = %q %q, want %q and no effort", got.MemberID, got.ConfiguredModel, got.ConfiguredEffort, want)
+		}
+	}
+}
+
+func TestHydratingClearsAnOldBudgetBlock(t *testing.T) {
+	jobs := []domain.CrewJob{{ID: "job", ProjectID: "mer", BudgetBlocked: []string{"builder"}}}
+	New(&countingBatchStore{}, nil).hydrateDerivedJobs(context.Background(), "mer", jobs, nil, nil)
+	if len(jobs[0].BudgetBlocked) != 0 {
+		t.Fatalf("budget blocked = %v after it was cleared", jobs[0].BudgetBlocked)
+	}
+}
+
 func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
 	cs := &countingBatchStore{
 		sessions: []domain.SessionRecord{
@@ -228,7 +263,7 @@ func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
 	jobs := []domain.CrewJob{
 		{ID: "job-1", ProjectID: "mer", Phase: domain.CrewJobPhaseRunning, Seats: []domain.CrewJobSeat{{MemberID: "captain", SessionID: "mer-1"}, {MemberID: "builder", SessionID: "mer-2"}}},
 	}
-	svc.hydrateDerivedJobs(context.Background(), "mer", jobs)
+	svc.hydrateDerivedJobs(context.Background(), "mer", jobs, nil, nil)
 	if cs.listCalls != 1 || cs.getCalls != 0 {
 		t.Fatalf("expected 1 ListSessions and 0 GetSession calls, got list=%d get=%d", cs.listCalls, cs.getCalls)
 	}
@@ -238,9 +273,11 @@ func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
 
 	// Verify runtime maps clear on cleanupJobRuntimeState.
 	svc.allowRate("job-1", "builder", time.Now())
-	_ = svc.seatSpawnLock("job-1", "builder")
+	svc.setStalled("job-1", "builder")
+	svc.notePenWait("job-1", "builder", "waits")
+	svc.recordBudgetBlocked("job-1", "builder")
 	svc.cleanupJobRuntimeState("job-1")
-	if len(svc.rateBuckets) != 0 || len(svc.spawnLocks) != 0 {
-		t.Fatalf("runtime maps not cleaned: rateBuckets=%d spawnLocks=%d", len(svc.rateBuckets), len(svc.spawnLocks))
+	if kept := len(svc.rateBuckets) + len(svc.stalled) + len(svc.penWaits) + len(svc.budgetBlocked); kept != 0 {
+		t.Fatalf("a closed job kept %d runtime entries", kept)
 	}
 }

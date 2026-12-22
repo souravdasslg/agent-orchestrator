@@ -107,9 +107,7 @@ func (c *CrewController) updateJob(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "PATCH", "/api/v1/projects/{id}/crew/jobs/{jobId}")
 		return
 	}
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", "Only the user can rename or archive a crew job", nil)
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can rename or archive a crew job") {
 		return
 	}
 	var req UpdateCrewJobRequest
@@ -246,9 +244,7 @@ func (c *CrewController) cancelJob(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel")
 		return
 	}
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", "Only the user can cancel a crew job", nil)
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can cancel a crew job") {
 		return
 	}
 	var req CancelCrewJobRequest
@@ -308,6 +304,8 @@ func (c *CrewController) postRoom(w http.ResponseWriter, r *http.Request) {
 		MentionAll:    req.MentionAll,
 		Kind:          req.Kind,
 		CallerSession: callerSession,
+
+		ClientMessageID: req.ClientMessageID,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -482,28 +480,6 @@ func crewTimestamp(t *time.Time) string {
 		return ""
 	}
 	return t.UTC().Format(time.RFC3339)
-}
-
-func observedModelField(obs *domain.ObservedModelReport) string {
-	if obs == nil {
-		return ""
-	}
-	return obs.Model
-}
-
-func observedEffortField(obs *domain.ObservedModelReport) string {
-	if obs == nil {
-		return ""
-	}
-	return obs.Effort
-}
-
-func observedModelAtField(obs *domain.ObservedModelReport) *string {
-	if obs == nil || obs.ObservedAt.IsZero() {
-		return nil
-	}
-	formatted := obs.ObservedAt.UTC().Format(time.RFC3339)
-	return &formatted
 }
 
 func crewJobView(job domain.CrewJob) CrewJobView {

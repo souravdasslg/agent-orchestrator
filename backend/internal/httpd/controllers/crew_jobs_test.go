@@ -279,6 +279,18 @@ func TestCrewJobsAPI_PauseResumeUserOnlyAndTelemetryFields(t *testing.T) {
 		}
 	}
 
+	var sent, resent controllers.CrewRoomMessageView
+	for _, message := range []*controllers.CrewRoomMessageView{&sent, &resent} {
+		body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/room", `{"text":"same post","clientMessageId":"c1"}`, nil)
+		if status >= http.StatusMultipleChoices {
+			t.Fatalf("room post = %d: %s", status, body)
+		}
+		mustJSON(t, body, message)
+	}
+	if sent.ID == "" || sent.ID != resent.ID {
+		t.Fatalf("resending a post stored %q and %q, want one message", sent.ID, resent.ID)
+	}
+
 	// User pauses job -> pausedAt set; agent room post blocked with 409 CREW_JOB_PAUSED.
 	body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/pause", `{}`, nil)
 	if status != http.StatusOK {
@@ -304,5 +316,65 @@ func TestCrewJobsAPI_PauseResumeUserOnlyAndTelemetryFields(t *testing.T) {
 	mustJSON(t, body, &resumed)
 	if resumed.PausedAt != "" {
 		t.Fatalf("expected empty pausedAt after resume, got %q", resumed.PausedAt)
+	}
+}
+
+type stuckChats struct{ err error }
+
+func (s *stuckChats) PauseSession(context.Context, domain.SessionID) (bool, error) {
+	return false, s.err
+}
+func (s *stuckChats) ResumeSession(context.Context, domain.SessionID) error { return nil }
+
+func TestCrewJobsAPI_AnIncompletePauseNamesTheMemberAndCanBeRetried(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	chats := &stuckChats{err: context.DeadlineExceeded}
+	srv := newCrewRouter(crewsvc.New(st, &apiCrewSpawns{store: st}, crewsvc.WithSessionPauser(chats)))
+	body, status := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs", `{"text":"Audit"}`, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("createJob = %d: %s", status, body)
+	}
+	var job controllers.CrewJobView
+	mustJSON(t, body, &job)
+	jobPath := "/api/v1/projects/mer/crew/jobs/" + job.ID
+	body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/pause", `{}`, nil)
+	if status != http.StatusConflict || !strings.Contains(string(body), "CREW_PAUSE_INCOMPLETE") || !strings.Contains(string(body), "@Captain") {
+		t.Fatalf("pause = %d: %s, want 409 CREW_PAUSE_INCOMPLETE naming the Captain", status, body)
+	}
+	body, _ = doReqWithHeaders(t, srv, http.MethodGet, jobPath, "", nil)
+	mustJSON(t, body, &job)
+	if job.PausedAt == "" {
+		t.Fatal("an incomplete pause must still pause the job")
+	}
+	chats.err = nil
+	if body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/pause", `{}`, nil); status != http.StatusOK {
+		t.Fatalf("second pause = %d: %s", status, body)
+	}
+}
+
+func TestCrewJobsAPI_AnEmptyAssigneeUnassignsATask(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	srv := newCrewRouter(crewsvc.New(st, &apiCrewSpawns{store: st}))
+	body, _ := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs", `{"text":"Audit"}`, nil)
+	var job controllers.CrewJobView
+	mustJSON(t, body, &job)
+	var task controllers.CrewTaskView
+	save := func(request string) {
+		t.Helper()
+		body, status := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs/"+job.ID+"/tasks", request, nil)
+		if status != http.StatusOK {
+			t.Fatalf("task = %d: %s", status, body)
+		}
+		task = controllers.CrewTaskView{}
+		mustJSON(t, body, &task)
+	}
+	save(`{"title":"Ship","assigneeId":"builder"}`)
+	save(fmt.Sprintf(`{"id":%q,"state":"in_progress"}`, task.ID))
+	if task.AssigneeID != "builder" {
+		t.Fatalf("assignee = %q after an update that leaves it out", task.AssigneeID)
+	}
+	save(fmt.Sprintf(`{"id":%q,"assigneeId":""}`, task.ID))
+	if task.AssigneeID != "" || task.State != domain.CrewTaskInProgress {
+		t.Fatalf("task = %+v, want it unassigned and otherwise unchanged", task)
 	}
 }

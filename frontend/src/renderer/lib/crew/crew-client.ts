@@ -48,7 +48,7 @@ export interface CrewJobsClient {
 	/** Only the user can approve a plan; a message from an agent never does. */
 	approvePlan(jobId: string): Promise<CrewJob>;
 	/** The user's post; mentions are the member ids its @ chips name (typed @names count too). */
-	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
+	post(jobId: string, text: string, mentions?: readonly string[], clientMessageId?: string): Promise<CrewRoomMessage>;
 	/** Cancels an open job. */
 	cancel?(jobId: string, reason?: string): Promise<CrewJob>;
 	/** Pauses an open job and interrupts active member turns (user only). */

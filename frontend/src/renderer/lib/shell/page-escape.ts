@@ -46,6 +46,12 @@ export interface PageEscapeRouter {
 	};
 }
 
+export function dismissRunningTurn(): boolean {
+	const stop = queryShown<HTMLButtonElement>('[data-chat-find-scope] [data-telemetry-id="composer.stop"]:not(:disabled)');
+	stop?.click();
+	return stop !== null;
+}
+
 export interface UsePageEscapeOptions {
 	enabled?: boolean;
 	onDismissLayer?: () => boolean;

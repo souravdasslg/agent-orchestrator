@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Download, Ellipsis, Eye, Pencil, Plus, Trash2 } from "@/components/app-icons";
 import { agentModelsQueryOptions } from "../../../hooks/useAgentModelsQuery";
 import { useCrewAgentFiles, useImportCrewMember, useSaveCrewMembers } from "../../../hooks/useCrew";
+import { agentModelDisplayLabel } from "../../../lib/agent-model-choices";
 import { AGENT_OPTIONS, agentLabel } from "../../../lib/agent-options";
 import { apiErrorMessage } from "../../../lib/api-client";
 import { BOT_CHARACTERS, botLookToken, nextBotColor, parseBotLook } from "../../../lib/bot-palette";
@@ -360,15 +361,17 @@ function CrewMemberDialog({
 	}, [member]);
 
 	const modelsQuery = useQuery({
-		...agentModelsQueryOptions(harness || "claude-code", projectId, undefined, true),
+		...agentModelsQueryOptions(harness, projectId, undefined, true),
 		enabled: member !== null && Boolean(harness),
 	});
 	const catalogModels = modelsQuery.data?.models ?? [];
-	const selectedCatalogModel = catalogModels.find((item) => item.id === model);
-	const effortChoices =
-		selectedCatalogModel && selectedCatalogModel.efforts && selectedCatalogModel.efforts.length > 0
-			? selectedCatalogModel.efforts
-			: [...FALLBACK_EFFORTS];
+	const catalogModel = (id: string) => catalogModels.find((item) => (id ? item.id === id : item.isDefault));
+	// The daemon leaves out the efforts of a model that takes none; a model it does not list may take any.
+	const effortsOf = (id: string): readonly string[] => {
+		const listed = catalogModel(id);
+		return listed ? (listed.efforts ?? []) : FALLBACK_EFFORTS;
+	};
+	const effortChoices = effortsOf(model);
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
@@ -377,9 +380,6 @@ function CrewMemberDialog({
 			.split(",")
 			.map((s) => s.trim())
 			.filter(Boolean);
-		const trimmedHarness = harness.trim();
-		const trimmedModel = model.trim();
-		const trimmedEffort = effort.trim();
 		onSave({
 			...member,
 			look,
@@ -387,9 +387,9 @@ function CrewMemberDialog({
 			description: description.trim(),
 			callWhen: member.role === "captain" ? [] : callWhen,
 			access: member.role === "captain" ? "reads" : access,
-			...(trimmedHarness ? { harness: trimmedHarness } : { harness: undefined }),
-			...(trimmedModel ? { model: trimmedModel } : { model: undefined }),
-			...(trimmedEffort ? { effort: trimmedEffort } : { effort: undefined }),
+			harness: harness.trim() || undefined,
+			model: model.trim() || undefined,
+			effort: effort.trim() || undefined,
 			instructions: instructions.trim(),
 		});
 	};
@@ -505,10 +505,10 @@ function CrewMemberDialog({
 								</>
 							) : null}
 
-							<div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-								<div>
+							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+								<div className="sm:col-span-2">
 									<label htmlFor="crew-drawer-agent" className="mb-1.5 block text-xs text-muted-foreground">
-										{t("crew.manage.agent", "Agent")}
+										{t("crew.manage.agent")}
 									</label>
 									<Select
 										value={harness || PROJECT_DEFAULT_VALUE}
@@ -524,8 +524,11 @@ function CrewMemberDialog({
 										</SelectTrigger>
 										<SelectContent>
 											<SelectItem value={PROJECT_DEFAULT_VALUE}>
-												{t("crew.manage.projectDefault", "Project default")}
+												{t("crew.manage.projectDefault")}
 											</SelectItem>
+											{harness && !(AGENT_OPTIONS as readonly string[]).includes(harness) ? (
+												<SelectItem value={harness}>{agentLabel(harness)}</SelectItem>
+											) : null}
 											{AGENT_OPTIONS.map((agentId) => (
 												<SelectItem key={agentId} value={agentId}>
 													{agentLabel(agentId)}
@@ -537,18 +540,16 @@ function CrewMemberDialog({
 
 								<div>
 									<label htmlFor="crew-drawer-model" className="mb-1.5 block text-xs text-muted-foreground">
-										{t("crew.manage.model", "Model")}
+										{t("crew.manage.model")}
 									</label>
-									{catalogModels.length > 0 ? (
+									{catalogModels.length > 0 || modelsQuery.isLoading ? (
 										<Select
 											value={model || PROJECT_DEFAULT_VALUE}
+											disabled={modelsQuery.isLoading}
 											onValueChange={(next) => {
 												const value = next === PROJECT_DEFAULT_VALUE ? "" : next;
 												setModel(value);
-												const picked = catalogModels.find((m) => m.id === value);
-												if (picked && effort && picked.efforts && !picked.efforts.includes(effort)) {
-													setEffort("");
-												}
+												if (!effortsOf(value).includes(effort)) setEffort("");
 											}}
 										>
 											<SelectTrigger id="crew-drawer-model" data-testid="crew-member-model-select" size="sm" className="w-full">
@@ -556,14 +557,14 @@ function CrewMemberDialog({
 											</SelectTrigger>
 											<SelectContent>
 												<SelectItem value={PROJECT_DEFAULT_VALUE}>
-													{t("crew.manage.projectDefault", "Project default")}
+													{t("crew.manage.projectDefault")}
 												</SelectItem>
 												{model && !catalogModels.some((m) => m.id === model) ? (
 													<SelectItem value={model}>{model}</SelectItem>
 												) : null}
 												{catalogModels.map((item) => (
 													<SelectItem key={item.id} value={item.id}>
-														{item.label || item.id}
+														{agentModelDisplayLabel(harness, item.label || item.id)}
 													</SelectItem>
 												))}
 											</SelectContent>
@@ -573,8 +574,9 @@ function CrewMemberDialog({
 											id="crew-drawer-model"
 											data-testid="crew-member-model-input"
 											value={model}
+											disabled={!harness && !model}
 											onChange={(e) => setModel(e.target.value)}
-											placeholder={t("crew.manage.projectDefault", "Project default")}
+											placeholder={t("crew.manage.projectDefault")}
 											maxLength={256}
 										/>
 									)}
@@ -582,10 +584,11 @@ function CrewMemberDialog({
 
 								<div>
 									<label htmlFor="crew-drawer-effort" className="mb-1.5 block text-xs text-muted-foreground">
-										{t("crew.manage.effort", "Effort")}
+										{t("crew.manage.effort")}
 									</label>
 									<Select
 										value={effort || PROJECT_DEFAULT_VALUE}
+										disabled={!effort && (!harness || effortChoices.length === 0)}
 										onValueChange={(next) => setEffort(next === PROJECT_DEFAULT_VALUE ? "" : next)}
 									>
 										<SelectTrigger id="crew-drawer-effort" data-testid="crew-member-effort-select" size="sm" className="w-full">
@@ -593,7 +596,7 @@ function CrewMemberDialog({
 										</SelectTrigger>
 										<SelectContent>
 											<SelectItem value={PROJECT_DEFAULT_VALUE}>
-												{t("crew.manage.projectDefault", "Project default")}
+												{t("crew.manage.projectDefault")}
 											</SelectItem>
 											{effort && !effortChoices.includes(effort) ? (
 												<SelectItem value={effort}>{formatEffortLabel(effort, t)}</SelectItem>

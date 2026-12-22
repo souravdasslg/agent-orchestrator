@@ -90,8 +90,7 @@ type CrewMember struct {
 	// CallWhen holds hints that bring the member into a job, such as "figma.com".
 	CallWhen []string
 	Access   CrewAccess
-	// Harness, Model and Effort pick the member's agent; empty means the
-	// project's own worker agent.
+	// Harness, Model and Effort pick the member's agent; empty means the project's own worker agent.
 	Harness AgentHarness
 	Model   string
 	Effort  string
@@ -226,6 +225,10 @@ func (m CrewMember) validate() error {
 	}
 	if m.Name == "" || m.Name != strings.TrimSpace(m.Name) || utf8.RuneCountInString(m.Name) > MaxCrewNameLength {
 		return invalidCrew("Member %q needs a name of 1 to %d characters without surrounding spaces", m.ID, MaxCrewNameLength)
+	}
+	// Members read who wrote a room message from "[Crew room · … · from Name]", where the user and AO have their own names.
+	if strings.Contains(m.Name, "]") || slices.ContainsFunc([]string{"User", "System", "Crew"}, func(reserved string) bool { return SameCrewName(m.Name, reserved) }) {
+		return invalidCrew("Member %q can't be called %q: the names User, System and Crew are taken, and a name can't contain ]", m.ID, m.Name)
 	}
 	// Each of these is one line of the roster in every member's prompt.
 	if multiline(m.Name) || multiline(m.Description) || slices.ContainsFunc(m.CallWhen, multiline) || multiline(m.Model) || multiline(m.Effort) {

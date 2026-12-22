@@ -1,10 +1,8 @@
-// Fork addition (Crew). Provider-observed model and effort facts, kept separate
-// from user-configured choices so a newer provider report supersedes a stale
-// reroute and blank settings never pass as observed truth.
+// Fork addition (Crew). The model and effort a provider reports, apart from what the user configured.
 package domain
 
 import (
-	"strings"
+	"cmp"
 	"time"
 )
 
@@ -15,10 +13,8 @@ type ObservedModelReport struct {
 	ObservedAt time.Time `json:"observedAt"`
 }
 
-// SessionModelFacts groups configured settings, reroute, provider-observed report,
-// and latest native transcript usage model for one session.
+// SessionModelFacts groups what is configured, reported and used as one session's model.
 type SessionModelFacts struct {
-	SessionID        SessionID
 	ConfiguredModel  string
 	ConfiguredEffort string
 	ModelReroute     *ConversationModelReroute
@@ -26,34 +22,14 @@ type SessionModelFacts struct {
 	UsageModel       string
 }
 
-// ResolveObservedModel picks the newest provider-reported model and effort:
-// a newer ObservedModelReport beats a stale ModelReroute, and native transcript
-// usage_model serves as a fallback before the first live config-option report.
+// ResolveObservedModel picks the reported model and effort; a reroute newer than obs wins, and usageModel fills a missing model.
 func ResolveObservedModel(obs *ObservedModelReport, reroute *ConversationModelReroute, usageModel string) (model, effort string) {
+	model = usageModel
 	if obs != nil {
-		effort = strings.TrimSpace(obs.Effort)
+		model, effort = cmp.Or(obs.Model, usageModel), obs.Effort
 	}
-	obsModel := ""
-	if obs != nil {
-		obsModel = strings.TrimSpace(obs.Model)
-	}
-	rerouteModel := ""
-	if reroute != nil {
-		rerouteModel = strings.TrimSpace(reroute.ToModel)
-	}
-	switch {
-	case obsModel != "" && rerouteModel != "":
-		if reroute.At.After(obs.ObservedAt) {
-			model = rerouteModel
-		} else {
-			model = obsModel
-		}
-	case obsModel != "":
-		model = obsModel
-	case rerouteModel != "":
-		model = rerouteModel
-	default:
-		model = strings.TrimSpace(usageModel)
+	if reroute != nil && reroute.ToModel != "" && (obs == nil || reroute.At.After(obs.ObservedAt)) {
+		model = reroute.ToModel
 	}
 	return model, effort
 }

@@ -173,6 +173,26 @@ describe("CrewJobRow and CrewJobRows", () => {
 		expect(captain.getAttribute("data-crew-member-state")).toBe("working");
 	});
 
+	it("shows nobody as working, asking or next once the job is closed", () => {
+		const active = { activity: { state: "active" } as WorkspaceSession["activity"] };
+		const sessions = new Map([
+			["s-bld", makeLiveSession("s-bld", active)],
+			["s-cap", makeLiveSession("s-cap", { status: "needs_input", displayStatus: "Needs input" })],
+		]);
+		renderWithQuery(<CrewJobRow job={makeJob({ id: "job-closed", phase: "cancelled" })} members={DEFAULT_CREW} sessionsById={sessions} />);
+		if (!document.querySelector('[data-crew-job-members="job-closed"]')) fireEvent.click(document.querySelector('[data-crew-job-chevron="job-closed"]')!);
+		const stateOf = (memberId: string) => document.querySelector(`[data-crew-member-row="job-closed:${memberId}"]`)?.getAttribute("data-crew-member-state");
+		expect(["builder", "captain", "qa"].map(stateOf)).toEqual(["idle", "idle", "idle"]);
+		expect(document.querySelector("[data-crew-spinner]")).toBeNull();
+	});
+
+	it("does not show the pen holder as editing once its live session stopped", () => {
+		const job = makeJob({ id: "job-stale", pen: "builder", seats: [{ memberId: "builder", sessionId: "s-bld", state: "working" }] });
+		const idle = new Map([["s-bld", makeLiveSession("s-bld", { activity: { state: "idle" } as WorkspaceSession["activity"] })]]);
+		renderWithQuery(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={idle} />);
+		expect(document.querySelector('[data-crew-member-row="job-stale:builder"]')?.getAttribute("data-crew-member-state")).toBe("idle");
+	});
+
 	it("shows shimmer bar while naming is pending and active fill on open room or selected member row", () => {
 		routePathname = "/projects/ao-demo/crew";
 		routeSearch = { job: "job-naming" };

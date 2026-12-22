@@ -38,15 +38,11 @@ export interface CrewSeat {
 	splitBranch?: string;
 	/** Last observed activity timestamp from the backing live session (read-time derived). */
 	lastActivityAt?: string;
-	/** Effective harness for this seat (read-time derived). */
 	harness?: string;
-	/** Provider-reported model for this seat (separate from user config). */
+	/** What the provider last reported, apart from the choice in configuredModel and configuredEffort. */
 	observedModel?: string;
-	/** Provider-reported reasoning effort for this seat (separate from user config). */
 	observedEffort?: string;
-	/** Configured model choice (session/member/project). */
 	configuredModel?: string;
-	/** Configured reasoning effort choice (session/member/project). */
 	configuredEffort?: string;
 }
 
@@ -145,7 +141,7 @@ export interface CrewRoomMessage {
 	/** Member ids this message names. A mention wakes only those members. */
 	mentions: string[];
 	handoff?: { toId: string; taskId?: string };
-	/** True when the daemon suppressed a duplicate/repeat post within 60s. */
+	/** True when the daemon returned an earlier post instead of storing this one. */
 	suppressed?: boolean;
 }
 

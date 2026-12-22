@@ -5,8 +5,6 @@ package controllers
 
 import "github.com/aoagents/agent-orchestrator/backend/internal/domain"
 
-// CrewApprovalSecretHeader carries Electron main's per-launch approval secret
-// from trusted desktop windows to the daemon it spawned.
 // CrewApprovalSecretHeader carries the desktop app's per-launch approval secret.
 //
 //nolint:gosec // HTTP header name, not a credential
@@ -253,13 +251,15 @@ type PostCrewRoomRequest struct {
 	Mentions   []string               `json:"mentions,omitempty" maxItems:"24"`
 	MentionAll bool                   `json:"mentionAll,omitempty"`
 	Kind       domain.CrewMessageKind `json:"kind,omitempty" enum:"post,plan,handoff,task"`
+	// ClientMessageID makes a resend return the first post instead of posting twice.
+	ClientMessageID string `json:"clientMessageId,omitempty" maxLength:"128"`
 }
 
 // UpsertCrewTaskRequest creates or updates a shared job task.
 type UpsertCrewTaskRequest struct {
 	ID         string               `json:"id,omitempty" maxLength:"64"`
 	Title      string               `json:"title,omitempty" maxLength:"200"`
-	AssigneeID string               `json:"assigneeId,omitempty" maxLength:"64"`
+	AssigneeID *string              `json:"assigneeId,omitempty" maxLength:"64" description:"Omit to keep the assignee; send an empty string to remove it."`
 	State      domain.CrewTaskState `json:"state,omitempty" enum:"pending,in_progress,done"`
 }
 

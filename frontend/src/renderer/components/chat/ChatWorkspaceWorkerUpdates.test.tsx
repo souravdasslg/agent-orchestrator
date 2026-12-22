@@ -73,6 +73,62 @@ function renderOrchestrator(items: ConversationItem[], onRollback = vi.fn(), wor
 	return onRollback;
 }
 
+describe("crew messages in a member's chat", () => {
+	const room = (sequence: number, text: string) => `[Crew room · job j1 · #${sequence} · from Captain]\n${text}\n\nReply in the room with \`ao crew say\`.`;
+	const show = (base: ConversationSnapshot) => {
+		const view = (value: ConversationSnapshot) => (
+			<QueryClientProvider client={client}><TooltipProvider><ChatWorkspace snapshot={value} sessionRole="worker" /></TooltipProvider></QueryClientProvider>
+		);
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		client.setQueryData(workspaceQueryKey, []);
+		const rendered = render(view(base));
+		return (next: ConversationSnapshot) => rendered.rerender(view(next));
+	};
+
+	it("draws each message joined into one turn, without the text sent to the agent", () => {
+		show(snapshot([automation("t1", 1, `${room(7, "Run the suite.")}\n\n---\n\n${room(8, "Then open the pull request.")}`), reply("t1", 1, "On it.")]));
+		expect(screen.getAllByTestId("crew-relay-message")).toHaveLength(2);
+		expect(screen.getByText("Then open the pull request.")).toBeInTheDocument();
+		expect(document.body.textContent).not.toContain("ao crew say");
+	});
+
+	it("leaves a room message a person pasted into any chat as that person's own", () => {
+		const pasted: ConversationMessage = {
+			kind: "message", id: "t1-user", turnId: "t1", sequence: 1, revision: 0, role: "user", origin: "human", clientMessageId: "c1", streaming: false, createdAt: "2026-12-22T09:00:00Z", text: room(7, "Run the suite."),
+		};
+		show(snapshot([pasted, reply("t1", 1, "On it.")]));
+		expect(screen.queryByTestId("crew-relay-message")).not.toBeInTheDocument();
+		expect(document.body.textContent).toContain("ao crew say");
+	});
+
+	it("keeps an opened run open when older history joins it", async () => {
+		const user = userEvent.setup();
+		const cancelled = (...sequences: number[]): ConversationSnapshot => {
+			const base = snapshot(sequences.map((sequence) => automation(`t${sequence}`, sequence, room(sequence, `Message ${sequence}`))));
+			return { ...base, turns: base.turns.map((turn) => ({ ...turn, state: "interrupted" })) };
+		};
+		const update = show(cancelled(2, 3));
+		await user.click(screen.getByRole("button", { name: "2 cancelled crew messages" }));
+		update(cancelled(1, 2, 3));
+		expect(screen.getByRole("button", { name: "3 cancelled crew messages" })).toHaveAttribute("aria-expanded", "true");
+	});
+
+	it("folds a run of cancelled messages, and keeps it open while more join", async () => {
+		const user = userEvent.setup();
+		const cancelled = (...sequences: number[]): ConversationSnapshot => {
+			const base = snapshot(sequences.map((sequence) => automation(`t${sequence}`, sequence, room(sequence, `Message ${sequence}`))));
+			return { ...base, turns: base.turns.map((turn) => ({ ...turn, state: "interrupted" })) };
+		};
+		const update = show(cancelled(1, 2));
+		expect(screen.queryByTestId("crew-relay-message")).not.toBeInTheDocument();
+		await user.click(screen.getByRole("button", { name: "2 cancelled crew messages" }));
+		expect(screen.getAllByTestId("crew-relay-message")).toHaveLength(2);
+		update(cancelled(1, 2, 3));
+		expect(screen.getByRole("button", { name: "3 cancelled crew messages" })).toHaveAttribute("aria-expanded", "true");
+		expect(screen.getAllByTestId("crew-relay-message")).toHaveLength(3);
+	});
+});
+
 describe("orchestrator worker updates", () => {
 	const worker = (overrides: Record<string, unknown> = {}) => [{
 		id: "proj", name: "proj", path: "/tmp/proj",

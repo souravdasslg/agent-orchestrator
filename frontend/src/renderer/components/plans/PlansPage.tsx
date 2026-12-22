@@ -9,10 +9,10 @@ import { BridgeHorizon } from "../fork/BridgeHorizon";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import type { PlansNavTarget } from "../../../shared/plans-window";
-import { useApproveCrewPlan } from "../../hooks/useCrew";
+import { useApproveCrewPlan, useCrewJobPausedAt } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
 import { useClockNowMs } from "../../lib/format-time";
-import { formatClock, formatShortAge } from "../../lib/plans/plans-duration";
+import { formatClock, formatShortAge, planStoppedAt } from "../../lib/plans/plans-duration";
 import type { PlanStageItem, PlanTimedStep } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
 import { PlanDetail } from "./PlanDetail";
@@ -121,6 +121,8 @@ export function PlansPage({
 
 	const detailQuery = usePlan(selectedId, { enabled: Boolean(selectedId), source: "all" });
 	const detail = detailQuery.data;
+	const stoppedAt = planStoppedAt(detail, useCrewJobPausedAt(detail));
+	const stoppedMs = stoppedAt ? Date.parse(stoppedAt) : undefined;
 
 	// Sync initialPlanId when navigating directly to a specific plan.
 	useEffect(() => {
@@ -309,7 +311,7 @@ export function PlansPage({
 													<span>{t("plans.meta.runningParallel", { count: parallelRunningCount })}</span>
 												</>
 											) : null}
-											<LivePlanElapsed steps={detail.steps} prefix=" · " />
+											<LivePlanElapsed steps={detail.steps} nowMs={stoppedMs} prefix=" · " />
 										</>
 									) : (
 										<>
@@ -320,7 +322,7 @@ export function PlansPage({
 													<span>{t("plans.meta.doneOfTotal", { done: detail.done, total: detail.total })}</span>
 												</>
 											) : null}
-											<LivePlanElapsed steps={detail.steps} prefix=" · " />
+											<LivePlanElapsed steps={detail.steps} nowMs={stoppedMs} prefix=" · " />
 											{detail.source === "crew" && detail.approvedAt ? (
 												<>
 													<span>·</span>
@@ -346,6 +348,7 @@ export function PlansPage({
 								<RunGraphView
 									detail={detail}
 									initialStepId={initialStepId}
+									stoppedAt={stoppedAt}
 									onOpenTarget={onOpenTarget}
 								/>
 							) : detail.source === "claude_plan" ? (
@@ -361,6 +364,8 @@ export function PlansPage({
 									steps={detail.steps ?? []}
 									edges={detail.edges}
 									graphNote={detail.graphNote}
+									nowMs={stoppedMs}
+									paused={Boolean(stoppedAt)}
 									selectedIndex={selectedStepIdx}
 									onSelectStep={(s) =>
 										setSelectedStepIdx((prev) => (prev === s.index ? null : s.index))
@@ -409,6 +414,7 @@ export function PlansPage({
 												<PlanTimeStrip
 													steps={detail.steps}
 													startedAt={detail.startedAt}
+													nowMs={stoppedMs}
 												/>
 											) : null}
 
@@ -416,6 +422,8 @@ export function PlansPage({
 												<PlanChain
 													steps={detail.steps}
 													handoffs={detail.handoffs}
+													nowMs={stoppedMs}
+													paused={Boolean(stoppedAt)}
 													selectedIndex={selectedStep?.index ?? null}
 													onSelectStep={(s) => setSelectedStepIdx(s.index)}
 												/>
@@ -433,6 +441,7 @@ export function PlansPage({
 						plan={detail}
 						selectedStep={selectedStep}
 						selectedStageItem={selectedStageItem}
+						nowMs={stoppedMs}
 						onOpenTarget={onOpenTarget}
 					/>
 				) : null}

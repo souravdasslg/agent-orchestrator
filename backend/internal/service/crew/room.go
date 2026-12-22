@@ -5,6 +5,8 @@ package crew
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -12,9 +14,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
+
+const maxClientMessageID = 128
 
 // PostInput is one message posted to a job's room.
 type PostInput struct {
@@ -23,6 +28,8 @@ type PostInput struct {
 	MentionAll    bool
 	Kind          domain.CrewMessageKind
 	CallerSession domain.SessionID
+	// ClientMessageID makes a resend return the first post.
+	ClientMessageID string
 }
 
 // PostResult is the stored (or deduplicated) room message.
@@ -33,7 +40,7 @@ type PostResult struct {
 
 // ListRoom returns a job's room messages strictly after afterSequence, oldest first.
 func (s *Service) ListRoom(ctx context.Context, projectID domain.ProjectID, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error) {
-	if _, err := s.GetJob(ctx, projectID, jobID); err != nil {
+	if _, err := s.loadJob(ctx, projectID, jobID); err != nil {
 		return nil, err
 	}
 	if afterSequence < 0 {
@@ -48,15 +55,12 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 	if err != nil {
 		return PostResult{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	unlock := s.lockPosts(jobID)
+	defer unlock()
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return PostResult{}, err
 	}
-	// Closed jobs reject new posts (settled decision).
-	if !domain.IsOpenCrewJob(job.Phase) {
-		return PostResult{}, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed; start a follow-up job", nil)
-	}
-
 	text := strings.TrimSpace(input.Text)
 	if text == "" {
 		return PostResult{}, apierr.Invalid("CREW_MESSAGE_EMPTY", "Message text is required", nil)
@@ -64,12 +68,15 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 	if utf8.RuneCountInString(text) > domain.MaxCrewRoomMessageLength {
 		return PostResult{}, apierr.Invalid("CREW_MESSAGE_TOO_LONG", fmt.Sprintf("Message must be %d characters or fewer", domain.MaxCrewRoomMessageLength), nil)
 	}
+	if len(input.ClientMessageID) > maxClientMessageID {
+		return PostResult{}, apierr.Invalid("CREW_CLIENT_MESSAGE_ID_TOO_LONG", fmt.Sprintf("clientMessageId must be %d characters or fewer", maxClientMessageID), nil)
+	}
 
 	authorKind := domain.CrewAuthorUser
 	authorID := ""
 	senderName := "User"
 	if input.CallerSession != "" {
-		memberID, err := s.requireSeatOnJob(ctx, input.CallerSession, job.ID)
+		memberID, err := s.requireSeatOnJob(ctx, input.CallerSession, job)
 		if err != nil {
 			return PostResult{}, err
 		}
@@ -80,17 +87,35 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 
 	now := s.now()
 	isAgent := authorKind == domain.CrewAuthorMember
+	messageID := s.newID("msg")
+	// Explicit mention IDs (composer chips / --mention flags) come before parsed @mentions.
+	mentions := make([]string, 0, len(input.Mentions))
+	for _, ref := range input.Mentions {
+		if m, ok := domain.FindCrewMember(crew, ref); ok && !slices.Contains(mentions, m.ID) {
+			mentions = append(mentions, m.ID)
+		}
+	}
+	if input.ClientMessageID != "" {
+		messageID = clientPostID(job.ID, authorID, input.ClientMessageID)
+		if prev, found, err := s.earlierPost(ctx, messageID, text, mentions); err != nil || found {
+			return PostResult{Message: prev, Suppressed: found}, err
+		}
+	}
+	// Closed jobs reject new posts (settled decision).
+	if !domain.IsOpenCrewJob(job.Phase) {
+		return PostResult{}, apierr.Conflict("CREW_JOB_CLOSED", "Job is closed; start a follow-up job", nil)
+	}
 
 	// Identical repeat suppression within 60 seconds: return 200 with original message,
 	// no re-wake, and no budget increment (settled decision).
 	if isAgent {
 		if job.PausedAt != nil {
-			asked, err := s.userAskedSince(ctx, job.ID, authorID, *job.PausedAt)
+			asked, err := s.userAskedSince(ctx, job.ID, authorID, input.CallerSession, *job.PausedAt)
 			if err != nil {
 				return PostResult{}, err
 			}
 			if !asked {
-				return PostResult{}, errJobPaused()
+				return PostResult{}, refuseWhilePaused(job, input.CallerSession)
 			}
 		}
 		recent, err := s.store.ListRecentCrewMessagesByAuthor(ctx, job.ID, authorKind, authorID, now.Add(-domain.CrewDuplicateWindow))
@@ -119,15 +144,9 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 		}
 	}
 
-	// Merge explicit mention IDs (composer chips / --mention flags) with parsed @mentions.
 	parsedMentions, parsedAll := domain.ExtractCrewMentions(text, crew)
 	mentionAll := input.MentionAll || parsedAll
-	mentions := make([]string, 0, len(input.Mentions)+len(parsedMentions))
-	for _, ref := range input.Mentions {
-		if m, ok := domain.FindCrewMember(crew, ref); ok && !slices.Contains(mentions, m.ID) {
-			mentions = append(mentions, m.ID)
-		}
-	}
+	explicit := slices.Clone(mentions)
 	for _, id := range parsedMentions {
 		if !slices.Contains(mentions, id) {
 			mentions = append(mentions, id)
@@ -169,8 +188,10 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 		budgetDelta = domain.CrewUserBudgetBump
 	}
 
+	// A resend returns the stored post without delivering it again, so from here on the delivery outlives the request.
+	ctx = context.WithoutCancel(ctx)
 	saved, err := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
-		ID:         s.newID("msg"),
+		ID:         messageID,
 		JobID:      job.ID,
 		AuthorKind: authorKind,
 		AuthorID:   authorID,
@@ -180,8 +201,14 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 		CreatedAt:  now,
 	}, agentDelta, budgetDelta)
 	if err != nil {
+		if input.ClientMessageID != "" {
+			if prev, found, prevErr := s.earlierPost(ctx, messageID, text, explicit); prevErr != nil || found {
+				return PostResult{Message: prev, Suppressed: found}, prevErr
+			}
+		}
 		return PostResult{}, err
 	}
+	unlock()
 
 	// Soft system warning once at 80% of agent message budget.
 	if isAgent && job.AgentMsgBudget > 0 {
@@ -191,14 +218,37 @@ func (s *Service) PostMessage(ctx context.Context, projectID domain.ProjectID, j
 		}
 	}
 
+	job.AgentMsgCount += agentDelta
+	job.AgentMsgBudget += budgetDelta
+	if !isAgent {
+		s.clearStalled(job.ID)
+	}
 	// Deliver only to mentioned members (never sender, never unmentioned idle members).
-	s.deliverRoomMessage(ctx, projectID, job, crew, saved, senderName, input.CallerSession, !isAgent)
+	s.deliverRoomMessage(ctx, job, crew, saved, senderName, input.CallerSession, !isAgent)
+	s.settlePen(ctx, job.ID, crew, mentions...)
 	return PostResult{Message: saved}, nil
+}
+
+// clientPostID derives a room message's ID from its sender's own, so the same post cannot be stored twice.
+func clientPostID(jobID, authorID, clientMessageID string) string {
+	sum := sha256.Sum256([]byte(jobID + "\x00" + authorID + "\x00" + clientMessageID))
+	return "msg-" + hex.EncodeToString(sum[:16])
+}
+
+func (s *Service) earlierPost(ctx context.Context, messageID, text string, mentions []string) (domain.CrewRoomMessage, bool, error) {
+	prev, found, err := s.store.GetCrewMessage(ctx, messageID)
+	if err != nil || !found {
+		return domain.CrewRoomMessage{}, false, err
+	}
+	unnamed := func(memberID string) bool { return !slices.Contains(prev.Mentions, memberID) }
+	if prev.Text != text || slices.ContainsFunc(mentions, unnamed) {
+		return domain.CrewRoomMessage{}, false, apierr.Conflict("CHAT_MESSAGE_IDEMPOTENCY_CONFLICT", "clientMessageId belongs to a different message", nil)
+	}
+	return prev, true, nil
 }
 
 func (s *Service) deliverRoomMessage(
 	ctx context.Context,
-	projectID domain.ProjectID,
 	job domain.CrewJob,
 	crew []domain.CrewMember,
 	msg domain.CrewRoomMessage,
@@ -208,11 +258,6 @@ func (s *Service) deliverRoomMessage(
 ) {
 	if len(msg.Mentions) == 0 {
 		return
-	}
-	captainStateHeader := ""
-	if msg.AuthorID != domain.CrewCaptainID && slices.Contains(msg.Mentions, domain.CrewCaptainID) {
-		s.hydrateDerivedJobSeats(ctx, &job)
-		captainStateHeader = formatLiveCrewStateHeader(job, crew, s.now())
 	}
 	seatByMember := make(map[string]domain.CrewJobSeat, len(job.Seats))
 	for _, seat := range job.Seats {
@@ -229,15 +274,13 @@ func (s *Service) deliverRoomMessage(
 		if !seated {
 			continue
 		}
-		deliveryText := baseDeliveryText
-		if targetID == domain.CrewCaptainID {
-			deliveryText = captainStateHeader + "\n" + baseDeliveryText
-		}
-		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+targetID, msg.Sequence, ports.MessageDeliveryOptions{
+		if err := s.deliverRoomTurnWithPen(ctx, &job, crew, seat, baseDeliveryText, domain.CrewRelayClientMessageID(msg.ID, targetID), msg.Sequence, ports.MessageDeliveryOptions{
 			SenderSessionID: string(senderSession),
 			SenderName:      senderName,
 			AuthoredByUser:  authoredByUser,
-		}); err != nil {
+		}); errors.Is(err, errTurnRecorded) {
+			s.postDeliveryFailure(ctx, job.ID, crewMemberName(crew, targetID), err, "")
+		} else if err != nil {
 			failed = append(failed, fmt.Sprintf("@%s (%v)", crewMemberName(crew, targetID), err))
 		}
 	}
@@ -246,8 +289,17 @@ func (s *Service) deliverRoomMessage(
 	}
 }
 
+// postDeliveryFailure posts failure, unless the member's chat already has the message and must not get it twice.
+func (s *Service) postDeliveryFailure(ctx context.Context, jobID, name string, err error, failure string) {
+	if errors.Is(err, errTurnRecorded) {
+		cause := strings.TrimPrefix(err.Error(), errTurnRecorded.Error()+": ")
+		failure = fmt.Sprintf("@%s has the message, but its agent may not have started: %s. Check its chat and retry the message there.", name, cause)
+	}
+	s.postSystemMessage(ctx, jobID, failure, s.now())
+}
+
 func (s *Service) postSystemMessage(ctx context.Context, jobID, text string, at time.Time) {
-	_, _ = s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
+	_, err := s.store.AppendCrewMessage(context.WithoutCancel(ctx), domain.CrewRoomMessage{
 		ID:         s.newID("msg"),
 		JobID:      jobID,
 		AuthorKind: domain.CrewAuthorSystem,
@@ -255,10 +307,16 @@ func (s *Service) postSystemMessage(ctx context.Context, jobID, text string, at 
 		Text:       text,
 		CreatedAt:  at,
 	}, 0, 0)
+	s.logFailure("post in room", jobID, err)
 }
 
 func formatRoomDelivery(jobID string, sequence int64, senderName, text string) string {
 	return fmt.Sprintf("[Crew room · job %s · #%d · from %s]\n%s\n\nReply in the room with `ao crew say`.", jobID, sequence, senderName, text)
+}
+
+func formatHandoff(job domain.CrewJob, sequence int64, senderName, note string) string {
+	return fmt.Sprintf("[Crew handoff · job %s · #%d · from %s]\nYou now hold the pen on branch %s.\n%s\n\nCommit your work on %s and pass the pen with `ao crew handoff <next>` when done.",
+		job.ID, sequence, senderName, job.Branch, note, job.Branch)
 }
 
 func crewMemberName(crew []domain.CrewMember, memberID string) string {

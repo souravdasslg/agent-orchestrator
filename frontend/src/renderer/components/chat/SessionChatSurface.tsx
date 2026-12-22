@@ -82,7 +82,8 @@ import { CONTINUE_STOPPED_TURN_PROMPT, ChatWorkspace, SENT_OUTSIDE_TRANSCRIPT, c
 import { startingConversationSnapshot } from "./OrchestratorStartingChat";
 import { hasProviderPermissionMode, withUltracode } from "./TurnSettingsBar";
 import { useComposerReferences } from "./useComposerReferences";
-import { useCrewLiveContext } from "../crew/CrewLiveContext"; // Fork addition (Crew)
+import { CrewDockSlot, useCrewEdit, useCrewLiveContext, useCrewSteer } from "../crew/CrewLiveContext"; // Fork addition (Crew)
+import { CrewChatProvider } from "../crew/CrewSessionTab"; // Fork addition (Crew)
 
 export interface ConversationWorkState {
 	controllerBusy: boolean;
@@ -656,7 +657,9 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 		revealPending();
 		return subscribeSessionSearchReveal(uiSessionId, revealPending);
 	}, [onSelectChat, uiSessionId]);
-	const sideEnabled = useSideChatsAvailable(session, hostId) && !unavailable;
+	const crewSteer = useCrewSteer(commands.steer); // Fork addition (Crew)
+	const crewEdit = useCrewEdit(commands.editMessage, snapshot?.items); // Fork addition (Crew)
+	const sideEnabled = useSideChatsAvailable(session, hostId) && !unavailable && !crewLive; // Fork addition (Crew): a crew session has no side-chat panel
 	const sideCreationEnabled = sideEnabled && Boolean(snapshot && can(snapshot, "resume"));
 	// A background task opens in its own temporary side-panel tab.
 	const openBackgroundTask = useCallback((task: BackgroundTask) => {
@@ -989,7 +992,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 	const composerNotice = useMemo(
 		() => (
 			<>
-				<SessionBackgroundTasks session={session} hostId={hostId} onOpenTask={openBackgroundTask} />
+				<SessionBackgroundTasks session={session} hostId={hostId} onOpenTask={crewLive ? undefined : openBackgroundTask /* Fork addition (Crew) */} />
 				<SessionRestoreComposerRow key={`restore-row-${session.id}`} session={session} hostId={hostId} readOnly={newWorkDisabled || savedCopy} />
 				{interfaceSwitch?.errorNotice ?? (switchError ? (
 					<ComposerErrorNotice
@@ -1010,6 +1013,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 			session,
 			hostId,
 			openBackgroundTask,
+			crewLive, // Fork addition (Crew)
 			newWorkDisabled,
 			savedCopy,
 			interfaceSwitch?.errorNotice,
@@ -1071,6 +1075,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 			{sideChatContainer ? createPortal(sideChats.panel, sideChatContainer) : null}
 			{accountSwitch.dialog}
 			<ForkSessionContext.Provider value={session}>
+			<CrewChatProvider sessionId={hostId ? undefined : session.id}> {/* Fork addition (Crew) */}
 			<ChatWorkspace
 				showSetupStep={showSetupStep}
 				onAddToSideChat={sideEnabled && (sideChats.activeId || sideCreationEnabled) ? attachToSide : undefined}
@@ -1151,10 +1156,8 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 				excerptsEnabled
 				fileReferencesEnabled={Boolean(renderSnapshot.supportsFileReferences)}
 				onSend={async (text, attachments, clientMessageId, excerpts, fileReferences, _displayText, mentions) => {
-					// Fork addition (Crew): route @mentions and non-pen shared-writer sends via the crew room.
-					if (crewLive?.onCrewSend && !attachments?.length && !fileReferences?.length && !excerpts?.length) {
-						if (await crewLive.onCrewSend(text, mentions)) return SENT_OUTSIDE_TRANSCRIPT;
-					}
+					// Fork addition (Crew): a message for the crew room is not one for this agent.
+					if (await crewLive?.onCrewSend(text, mentions, clientMessageId, { hasFiles: Boolean(attachments?.length || fileReferences?.length || excerpts?.length) })) return SENT_OUTSIDE_TRANSCRIPT;
 					// Only claim /btw where side chats can open. Elsewhere the
 					// text goes to the agent as typed (it may be the harness's own skill),
 					// so a failed side launch can never strand the main draft.
@@ -1217,8 +1220,9 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 					void commands.resumeAgent().catch(() => {});
 				}}
 				connectorsMenu={connectorsMenu}
-				connectorDock={crewLive?.crewDock ? <>{crewLive.crewDock}{connectorDock}</> : connectorDock}
-				composerMentions={crewLive?.crewMentions}
+				connectorDock={crewLive ? <><CrewDockSlot />{connectorDock}</> : connectorDock} // Fork addition (Crew)
+				composerMentions={crewLive?.crewMentions} // Fork addition (Crew)
+				crewRoute={crewLive ?? undefined} // Fork addition (Crew)
 				resumingAgent={commands.resumingAgent || (renderSnapshot.controller.state === "hibernated" && controllerBusy)}
 				resumeError={commands.resumeError ?? controllerResumeError}
 				resumeOpenElsewhere={commands.resumeError ? commands.resumeOpenElsewhere : controllerResumeOpenElsewhere}
@@ -1256,7 +1260,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 				onOpenArtifact={onOpenArtifact}
 				onOpenFileAnnotation={onOpenFileAnnotation}
 				retryControl={resumeOnPickedAgent ? { ...commands.retryControl, resumeOnPick: resumeOnPickedAgent } : commands.retryControl}
-				onEditMessage={commands.editMessage}
+				onEditMessage={crewEdit} // Fork addition (Crew)
 				editMessagePending={commands.editMessagePending}
 				editMessageError={commands.editMessageError}
 				onActivateBranch={commands.activateBranch}
@@ -1279,7 +1283,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 				// covers the window before the controller reports, and it is the last word
 				// afterwards, since the capability is a property of the driver.
 				// A message for another agent is not guidance for the running turn, so it queues.
-				onSteer={can(renderSnapshot, "steer") && !commands.steerUnsupported && !startupHold && !pendingSwitch ? commands.steer : undefined}
+				onSteer={can(renderSnapshot, "steer") && !commands.steerUnsupported && !startupHold && !pendingSwitch ? crewSteer : undefined} // Fork addition (Crew)
 				sendPending={commands.sendPending}
 				steerPending={commands.steerPending}
 				steerRefusal={commands.steerRefusal}
@@ -1295,6 +1299,7 @@ export const SessionChatSurface = memo(function SessionChatSurface({
 				cancelQueuedTurnPendingTurnId={commands.cancelQueuedTurnPendingTurnId}
 				editQueuedTurnPendingTurnId={commands.editQueuedTurnPendingTurnId}
 			/>
+			</CrewChatProvider>
 			</ForkSessionContext.Provider>
 		</div>
 		</>

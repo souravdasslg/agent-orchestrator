@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../../components/ui/hover-card";
 import { useUiStore } from "../../stores/ui-store";
 import {
+	dismissRunningTurn,
 	isEditableElement,
 	isOverlayLayerOpen,
 	PAGE_ESCAPE_ROOT_ATTR,
@@ -45,6 +46,30 @@ function resetUiStore() {
 		updateInstallPromptOpen: false,
 	});
 }
+
+describe("dismissRunningTurn", () => {
+	afterEach(() => {
+		document.body.innerHTML = "";
+	});
+
+	it("stops the running turn before Esc leaves the page", () => {
+		mockRouter.history.back.mockReset();
+		const onStop = vi.fn();
+		const page = (running: boolean) => (
+			<div data-chat-find-scope="">
+				<PageHarness onDismissLayer={dismissRunningTurn} />
+				{running ? <button type="button" data-telemetry-id="composer.stop" onClick={onStop}>Stop</button> : null}
+			</div>
+		);
+		const { rerender } = render(page(true));
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(onStop).toHaveBeenCalledOnce();
+		expect(mockRouter.history.back).not.toHaveBeenCalled();
+		rerender(page(false));
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(mockRouter.history.back).toHaveBeenCalledOnce();
+	});
+});
 
 describe("usePageEscape", () => {
 	beforeEach(() => {

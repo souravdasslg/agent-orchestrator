@@ -217,6 +217,9 @@ func (s *Service) EditMessage(
 	if err != nil {
 		return EditMessageResult{}, err
 	}
+	if err := source.requireCrewPen(ctx); err != nil {
+		return EditMessageResult{}, err
+	}
 	if msg.ClientMessageID != "" {
 		delivery, created, reserveErr := s.store.ReserveEditDelivery(
 			ctx, source.conversation.ID, msg.ClientMessageID, requestJSON, s.now())
@@ -451,6 +454,7 @@ func (s *Service) EditMessage(
 	conversation.ActiveBranchID = branchID
 	replacement := newController(id, source.owner(), conversation, generation, source.harness, source.workspacePath, provider, s.store, s.activity, s.log, s.newID, s.now, s.onAccountChanged, s.recheckAccount, s.prChanged, s.prCreated, s.onCodexCapacityChanged, s.runQueuedSwitch, s.reader)
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
+	replacement.crewPen = &s.crewPen
 	replacement.workspaceDir = source.workspaceDir
 	if err := s.store.CreateAndActivateConversationBranch(
 		operationCtx, id, branch, generation, s.now(),
@@ -979,6 +983,7 @@ func (s *Service) activateBranchLocked(ctx context.Context, id domain.SessionID,
 	conversation.ActiveBranchID = branch.ID
 	replacement := newController(id, source.owner(), conversation, generation, source.harness, source.workspacePath, provider, s.store, s.activity, s.log, s.newID, s.now, s.onAccountChanged, s.recheckAccount, s.prChanged, s.prCreated, s.onCodexCapacityChanged, s.runQueuedSwitch, s.reader)
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
+	replacement.crewPen = &s.crewPen
 	replacement.workspaceDir = source.workspaceDir
 	if err := s.store.ActivateConversationBranch(operationCtx, id, conversation.ID, branch.ID,
 		branch.ProviderConversationID, generation, s.now()); err != nil {
@@ -1107,6 +1112,7 @@ func (s *Service) restoreClosedSourceController(
 	replacement := newController(
 		id, source.owner(), conversation, generation, source.harness, source.workspacePath, provider, s.store, s.activity, s.log, s.newID, s.now, s.onAccountChanged, s.recheckAccount, s.prChanged, s.prCreated, s.onCodexCapacityChanged, s.runQueuedSwitch, s.reader)
 	replacement.artifactDir, replacement.dataDir = source.artifactDir, source.dataDir
+	replacement.crewPen = &s.crewPen
 	replacement.workspaceDir = source.workspaceDir
 	if err := s.store.ActivateConversationBranch(recoveryCtx, id, conversation.ID, branch.ID,
 		providerConversationID, generation, s.now()); err != nil {

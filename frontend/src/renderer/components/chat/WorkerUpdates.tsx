@@ -25,8 +25,9 @@ import { formatMessageTimestamp, formatTime, humanVisibleText, QueuedNote, Respo
 import { ConversationContentItems } from "./ConversationContentItems";
 import { AgentAvatar } from "../AgentAvatar";
 import { AGENT_LABELS, type AgentId } from "../../lib/agent-options";
-import { parseCrewRelayMessage } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
-import { CrewRelayMessage } from "../crew/CrewRelayMessage"; // Fork addition (Crew)
+import { crewRelaysOf } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
+import { CrewRelayMessages, senderSessionOf } from "../crew/CrewRelayMessage"; // Fork addition (Crew)
+import { useInCrewChat } from "../crew/CrewSessionTab"; // Fork addition (Crew)
 import { Pressable } from "../ui/pressable";
 
 export interface WorkerUpdate {
@@ -666,10 +667,10 @@ export function FromAgent({ item, queued, children }: { item: ConversationItem; 
 	const updates = workerUpdatesOf(item);
 	const update = updates.length === 1 && !updates[0]!.state ? updates[0] : undefined;
 	const session = useWorkerSession(update?.sessionId, update?.projectId);
+	const crewRelays = crewRelaysOf(item, useInCrewChat()); // Fork addition (Crew)
+	if (crewRelays) return <CrewRelayMessages parts={crewRelays} createdAt={item.createdAt} senderSessionId={senderSessionOf(item)} queuedNote={queued ? <QueuedNote /> : undefined} />; // Fork addition (Crew)
 	const via = relayedVia(item);
 	if (via) {
-		const crewRelay = parseCrewRelayMessage(via.body); // Fork addition (Crew)
-		if (crewRelay) return <CrewRelayMessage parsed={crewRelay} createdAt={item.createdAt} queued={queued} />; // Fork addition (Crew)
 		const terminal = /^ao send(?= |$)/.test(via.name);
 		const [agent = "", ...rest] = via.name.split(" ");
 		const harness = Object.hasOwn(AGENT_LABELS, agent) ? (agent as AgentId) : undefined;
@@ -691,8 +692,6 @@ export function FromAgent({ item, queued, children }: { item: ConversationItem; 
 		);
 	}
 	if (!update || !session) return <>{children}</>;
-	const crewRelay = parseCrewRelayMessage(update.body); // Fork addition (Crew)
-	if (crewRelay) return <CrewRelayMessage parsed={crewRelay} createdAt={update.createdAt} queued={queued} />; // Fork addition (Crew)
 	const name = session.kind === "orchestrator" ? t("shell.orchestrator") : session.title || update.name;
 	const href = sessionHref({ sessionId: update.sessionId, projectId: update.projectId ?? session.workspaceId });
 	return (

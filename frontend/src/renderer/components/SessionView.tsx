@@ -130,6 +130,7 @@ import { SessionTopbarActions } from "./SessionTopbarActions";
 import { SessionHeader } from "./shell/SessionHeader"; // Fork addition (Shell)
 import { SessionHeaderPresenceContext } from "./shell/SessionCrumb"; // Fork addition (Shell)
 import { isArchivedSession } from "../lib/standalone-archive"; // Fork addition (Shell)
+import { openLinkInSystemBrowser } from "../lib/external-link-policy"; // Fork addition (Crew)
 import { shellEnabled } from "../lib/shell/shell-flag"; // Fork addition (Shell)
 import { captureTopbarAction } from "../lib/topbar-telemetry";
 import { PageTopbar, PageTopbarTrailingAction } from "./PageTopbar";
@@ -275,8 +276,9 @@ function previewRevealKey(previewUrl?: string, previewRevision?: number): string
 
 const BROWSER_REVEAL_ACTIONS = new Set(["open", "tab-new"]);
 
-function browserIsVisible(sessionId: string, browserPoppedOut: boolean): boolean {
+function browserIsVisible(sessionId: string, browserPoppedOut: boolean, crewSlot?: HTMLElement | null): boolean {
 	if (browserPoppedOut) return true;
+	if (crewSlot !== undefined) return crewSlot !== null; // Fork addition (Crew)
 	const { inspectorSessions } = useUiStore.getState();
 	return inspectorIsOpen(inspectorSessions, sessionId) && (inspectorSessions[sessionId]?.view ?? "summary") === "browser";
 }
@@ -729,7 +731,9 @@ type PendingFileClose =
 export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: SessionViewProps) {
 	const { t } = useTranslation();
 	const crewLive = useCrewLiveContext(); // Fork addition (Crew)
-	const embeddedInCrew = Boolean(crewLive?.embeddedInCrewRoom); // Fork addition (Crew)
+	const embeddedInCrew = Boolean(crewLive); // Fork addition (Crew)
+	const crewBrowserSlot = crewLive?.browserSlot; // Fork addition (Crew)
+	const onShowCrewBrowser = crewLive?.onShowBrowser; // Fork addition (Crew)
 	const queryClient = useQueryClient();
 	const uiSessionId = sessionUiKey(sessionId, hostId);
 	const sessionTopbarRoute = useMemo(() => ({ hostId, projectId, sessionId }), [hostId, projectId, sessionId]);
@@ -1955,8 +1959,9 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	}, [cloudReviewIsRunning, cloudReviewerHandleId, cloudReviewerHarness, cloudReviewerTrigger, session?.cloud, sessionId]);
 	const isOrchestrator = session ? isOrchestratorSession(session) : false;
 	const hasInspector = Boolean(session);
-	const sessionCrewView = useSessionCrewView(hostId ? undefined : session?.id); // Fork addition (Crew)
-	const sessionPlanView = useSessionPlanView(hostId ? undefined : session?.id); // Fork addition (Plans)
+	const ownsInspector = hasInspector && !embeddedInCrew; // Fork addition (Crew): the crew session has its own rail
+	const sessionCrewView = useSessionCrewView(hostId || embeddedInCrew ? undefined : session?.id); // Fork addition (Crew)
+	const sessionPlanView = useSessionPlanView(hostId || embeddedInCrew ? undefined : session?.id); // Fork addition (Plans)
 	const sizing = useMemo(() => inspectorSizing(inspectorView), [inspectorView]);
 	const browserEntryWidthFloorRef = useRef<number | null>(null);
 
@@ -2144,7 +2149,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	const browserSlotVisible = Boolean(
 		session &&
 			hasInspector &&
-			(browserPoppedOut || (browserPanelVisible && inspectorView === "browser")),
+			(browserPoppedOut || (embeddedInCrew ? Boolean(crewBrowserSlot) : browserPanelVisible && inspectorView === "browser")), // Fork addition (Crew)
 	);
 	useEffect(() => {
 		if (hostId && remoteBase && browserSlotVisible) void remoteSessionQuery.refetch();
@@ -2189,9 +2194,10 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			window.ao?.browser.onClosePanel((targetViewId) => {
 				if (!browserViewId || targetViewId !== browserViewId) return;
 				setBrowserPopOutState({ sessionId, phase: "docked" });
+				if (onShowCrewBrowser) return onShowCrewBrowser(false); // Fork addition (Crew)
 				setInspectorOpenForSession(uiSessionId, false);
 			}),
-		[browserViewId, sessionId, uiSessionId, setInspectorOpenForSession],
+		[browserViewId, onShowCrewBrowser, sessionId, uiSessionId, setInspectorOpenForSession],
 	);
 	const browserUrl = browserView.navState.url.trim();
 	// A terminated session's `previewUrl` is a stale DB fact; useBrowserView
@@ -2953,7 +2959,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	const artifactFiles = session?.artifactFiles;
 	const artifactListUnsettled = (Boolean(hostId) && remoteSessionQuery.isStale) || Boolean(session?.artifactFilesPending);
 	useEffect(() => {
-		if (!hasInspector) return;
+		if (!ownsInspector) return;
 		const registered = (artifactFiles ?? []).filter((file) => file.registered);
 		const keyOf = (file: SessionArtifact) => file.id ?? file.path;
 		const baseline = registeredArtifactsBaselineRef.current;
@@ -2990,7 +2996,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			return;
 		}
 		handleOpenArtifact({ path: newest.path });
-	}, [artifactFiles, browserPoppedOut, filesPoppedOut, handleOpenArtifact, hasBrowserContent, artifactListUnsettled, hasInspector, setArtifactsUnseen, showGlobalToast, t, terminated, uiSessionId]);
+	}, [artifactFiles, browserPoppedOut, filesPoppedOut, handleOpenArtifact, hasBrowserContent, artifactListUnsettled, ownsInspector, setArtifactsUnseen, showGlobalToast, t, terminated, uiSessionId]);
 
 	// The toast's Open writes this session's inspector state through its own
 	// closure, so it must not outlive the session it was raised for.
@@ -3314,11 +3320,12 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	const revealBrowserPanel = useCallback(() => {
 		setBrowserContentRevealed(uiSessionId, true);
 		setBrowserUnseen(uiSessionId, false);
-		if (browserIsVisible(uiSessionId, browserPoppedOut)) return;
+		if (browserIsVisible(uiSessionId, browserPoppedOut, crewBrowserSlot)) return;
 		setFilesPoppedOut(false);
+		if (onShowCrewBrowser) return onShowCrewBrowser(true); // Fork addition (Crew)
 		transitionInspectorView("browser");
 		setInspectorOpenForSession(uiSessionId, true);
-	}, [browserPoppedOut, uiSessionId, setBrowserContentRevealed, setBrowserUnseen, transitionInspectorView, setInspectorOpenForSession]);
+	}, [browserPoppedOut, crewBrowserSlot, onShowCrewBrowser, uiSessionId, setBrowserContentRevealed, setBrowserUnseen, transitionInspectorView, setInspectorOpenForSession]);
 
 	useEffect(() => {
 		if (!hasInspector) return;
@@ -3357,7 +3364,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		const activity = browserView.agentBrowserActivity;
 		if (activity && BROWSER_REVEAL_ACTIONS.has(activity.action)) {
 			if (!activity.commandId || activity.viewId !== browserView.viewId || !activity.startObserved) {
-				if (browserView.agentBrowserActive && !browserIsVisible(uiSessionId, browserPoppedOut)) setBrowserUnseen(uiSessionId, true);
+				if (browserView.agentBrowserActive && !browserIsVisible(uiSessionId, browserPoppedOut, crewBrowserSlot)) setBrowserUnseen(uiSessionId, true);
 				return;
 			}
 			const commands = revealedBrowserCommandsRef.current.commands;
@@ -3373,9 +3380,10 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		if (browserOnly && !useUiStore.getState().inspectorSessions[uiSessionId]?.browserContentRevealed) {
 			setBrowserContentRevealed(uiSessionId, true);
 		}
-		if (!browserIsVisible(uiSessionId, browserPoppedOut)) setBrowserUnseen(uiSessionId, true);
+		if (!browserIsVisible(uiSessionId, browserPoppedOut, crewBrowserSlot)) setBrowserUnseen(uiSessionId, true);
 	}, [
 		browserPoppedOut,
+		crewBrowserSlot,
 		browserView.agentBrowserActive,
 		browserView.agentBrowserActivity,
 		browserView.viewId,
@@ -3393,10 +3401,10 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	// Opening Browser consumes the pending activity indicator, including the
 	// case where the inspector was collapsed while already parked on Browser.
 	useEffect(() => {
-		if (hasInspector && browserIsVisible(uiSessionId, browserPoppedOut)) {
+		if (hasInspector && browserIsVisible(uiSessionId, browserPoppedOut, crewBrowserSlot)) {
 			setBrowserUnseen(uiSessionId, false);
 		}
-	}, [browserPoppedOut, hasInspector, inspectorView, browserInspectorOpen, uiSessionId, setBrowserUnseen]);
+	}, [browserPoppedOut, crewBrowserSlot, hasInspector, inspectorView, browserInspectorOpen, uiSessionId, setBrowserUnseen]);
 
 	const navigate = useNavigate();
 	const terminateSession = useTerminateSession();
@@ -3558,7 +3566,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 		computerUseVisitRef.current = { sessionId: uiSessionId, enteredAt: Date.now(), seen: null, lastAt: null };
 	}, [uiSessionId]);
 	useEffect(() => {
-		if (!hasInspector || !computerUseTimeline.isSuccess) return;
+		if (!ownsInspector || !computerUseTimeline.isSuccess) return;
 		const visit = computerUseVisitRef.current;
 		if (!visit || visit.sessionId !== uiSessionId || latestComputerUseStep === visit.seen) return;
 		const previousSeen = visit.seen;
@@ -3596,7 +3604,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	}, [
 		computerUseTimeline.data,
 		computerUseTimeline.isSuccess,
-		hasInspector,
+		ownsInspector,
 		latestComputerUseStep,
 		sessionId,
 		setComputerUseUnseen,
@@ -3607,8 +3615,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	]);
 	// Reopening the inspector while parked on Computer Use also clears its badge.
 	useEffect(() => {
-		if (hasInspector && computerUseInspectorOpen) setComputerUseUnseen(uiSessionId, false);
-	}, [computerUseInspectorOpen, hasInspector, setComputerUseUnseen, uiSessionId]);
+		if (ownsInspector && computerUseInspectorOpen) setComputerUseUnseen(uiSessionId, false);
+	}, [computerUseInspectorOpen, ownsInspector, setComputerUseUnseen, uiSessionId]);
 
 	const handleToggleInspector = useCallback(() => {
 		if (browserOnly && inspectorView === "browser") setBrowserContentRevealed(uiSessionId, true);
@@ -3618,8 +3626,8 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 	// Keyboard commands scoped to the session on screen. The main process matches
 	// the chord (see main/app-shortcuts.ts), so these also work from xterm and the
 	// native Browser view.
-	useSessionShortcut("toggle-inspector", handleToggleInspector, hasInspector);
-	useSessionMenuAvailable("toggle-inspector", hasInspector);
+	useSessionShortcut("toggle-inspector", handleToggleInspector, ownsInspector);
+	useSessionMenuAvailable("toggle-inspector", ownsInspector);
 	useSessionMenuAvailable("new-shell-terminal", Boolean(session) && !isOrchestrator);
 	useSessionShortcut(
 		"toggle-diff",
@@ -3635,7 +3643,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 			}
 			prepareFilesInspector();
 		},
-		hasInspector,
+		ownsInspector,
 	);
 	useSessionShortcut(
 		"toggle-terminal",
@@ -3806,7 +3814,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 							// A docked Quick Details card makes room below the topbar only
 							// (styles.css pads this while the rail is closed; the rail trades
 							// it for its own column frame by frame across a handover).
-							data-quick-details-docked={hasInspector && quickDetailsWanted && canDockQuickDetails ? "" : undefined}
+							data-quick-details-docked={ownsInspector && quickDetailsWanted && canDockQuickDetails ? "" : undefined}
 							// Shown with the inspector closed, in the same commit as the rail, so a
 							// session switch never paints the room beside an open sidebar.
 							data-quick-details-shown={isQuickDetailsVisible ? "" : undefined}
@@ -3893,7 +3901,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 									sideChatContainer={sideChatContainer}
 									onSideChatsChange={onSideChatsChange}
 									subagentContainer={subagentContainer}
-									onRevealSubagents={revealSubagentsPanel}
+									onRevealSubagents={ownsInspector ? revealSubagentsPanel : undefined} // Fork addition (Crew)
 									key={uiSessionId}
 									assetBaseUrl={remoteBase}
 									hostId={hostId}
@@ -3941,12 +3949,12 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 									shellError={
 										openShellTerminal.error ? apiErrorMessage(openShellTerminal.error) : undefined
 									}
-									onOpenFiles={embeddedInCrew ? crewLive?.onOpenFiles : (browserOnly ? undefined : handleOpenFiles)}
-									onOpenFile={embeddedInCrew && crewLive?.onOpenFile ? crewLive.onOpenFile : handleOpenFile}
+									onOpenFiles={crewLive ? crewLive.onOpenFiles : (browserOnly ? undefined : handleOpenFiles)}
+									onOpenFile={handleOpenFile}
 									onOpenFileDefault={canOpenLocalDesktopFile ? handleOpenFileDefault : undefined}
-									onOpenArtifact={hasInspector ? handleOpenArtifact : undefined}
+									onOpenArtifact={ownsInspector ? handleOpenArtifact : undefined} // Fork addition (Crew)
 									onOpenFileAnnotation={handleOpenFileAnnotation}
-									onOpenLinkInBrowser={browserView.openLink}
+									onOpenLinkInBrowser={crewLive ? openLinkInSystemBrowser : browserView.openLink} // Fork addition (Crew)
 								/>
 								</SessionTopbarScope>
 							) : null}
@@ -4170,7 +4178,7 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 						</div>
 					</div>
 				</div>
-				{hasInspector && !embeddedInCrew ? (
+				{ownsInspector ? (
 					<SessionInspectorRailHost
 						uiSessionId={uiSessionId}
 						onPanelVisibleChange={handleInspectorPanelVisibleChange}
@@ -4418,6 +4426,10 @@ export function SessionView({ sessionId, cloudOrgId, projectId, hostId }: Sessio
 						</SessionBrowserPopOut>,
 						document.body,
 					)
+				: null}
+			{/* Fork addition (Crew) */}
+			{crewBrowserSlot && !browserPopOutMounted && session
+				? createPortal(<BrowserPanelView active annotationQueue={browserAnnotationQueue} browserView={browserView} onTogglePopOut={handleToggleBrowserPopOut} poppedOut={false} session={session} />, crewBrowserSlot)
 				: null}
 		</div>
 	);

@@ -166,6 +166,7 @@ import { rememberAttachmentName } from "../../lib/chat-attachment-names";
 import { noteComposerDropTargetFocus, registerComposerDropTarget, type ComposerDropTarget } from "../../lib/composer-drop-targets";
 import { rememberSentAttachments } from "../../lib/sent-attachment-previews";
 import { isCloudAttachmentReference } from "../../lib/cloud-attachment-reference";
+import type { CrewComposerRoute } from "../crew/CrewLiveContext"; // Fork addition (Crew)
 import { setChatDraftBoundary } from "../../lib/chat-draft-boundary";
 import { subscribeChatComposerReferences, subscribeChatComposerText, takeComposerHandoff, type ComposerHandoff } from "../../lib/chat-context-bus";
 import { EASE_OUT, MOTION_S } from "@/lib/motion";
@@ -424,6 +425,7 @@ export const ChatComposer = memo(function ChatComposer({
 	messageByteLimit = LOCAL_CHAT_MESSAGE_BYTES,
 	parkUnsentSends = true,
 	mentions: mentionSource,
+	crewRoute,
 	references,
 }: {
 	onSelectAnnotation?: (annotation: { text: string; messageId?: string; revision?: number }) => void;
@@ -450,6 +452,7 @@ export const ChatComposer = memo(function ChatComposer({
 	) => void | Promise<unknown>;
 	/** People and teams in the `@` menu; absent, `@` offers files only. */
 	mentions?: ComposerMentionSource;
+	crewRoute?: CrewComposerRoute; // Fork addition (Crew)
 	/** Sessions, pull requests and changed files in the `@` menu of a local session. */
 	references?: ComposerReferenceSource;
 	settings?: ReactNode;
@@ -2449,7 +2452,8 @@ export const ChatComposer = memo(function ChatComposer({
 		// what was typed after it, as many as fit; the rest wait for the next
 		// message. A retry already carries the ones it was first sent with.
 		let sentCanvasIds: string[] = [];
-		if (!recoveringDelivery && !savingQueuedEdit && pendingCanvasComments.length > 0) {
+		const forCrew = crewRoute?.isForCrew(body, sendMentions, { steering: forceSteer, hasFiles: attachedPaths.length > 0 || contextReferences.length > 0 }); // Fork addition (Crew): the room takes no canvas comments
+		if (!recoveringDelivery && !savingQueuedEdit && !forCrew && pendingCanvasComments.length > 0) {
 			const carried = formatCanvasCommentsWithMessage(pendingCanvasComments, canvasFrames, body, LOCAL_CHAT_MESSAGE_BYTES);
 			if (carried) {
 				body = carried.message;

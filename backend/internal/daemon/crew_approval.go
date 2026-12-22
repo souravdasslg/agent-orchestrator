@@ -6,11 +6,14 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
+	"log/slog"
 	"os"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
+	"github.com/aoagents/agent-orchestrator/backend/internal/cdc"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
@@ -18,6 +21,7 @@ import (
 	chatsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/chat"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 	sessionsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/session"
+	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
@@ -85,8 +89,29 @@ func (c crewSessions) ResumeCrewSession(ctx context.Context, sessionID domain.Se
 	return err
 }
 
+type tuiTurnStopper interface {
+	StopTUITurn(ctx context.Context, id domain.SessionID) error
+}
+
+type crewTerminals struct {
+	turns tuiTurnStopper
+}
+
+func (c crewTerminals) StopCrewTerminal(ctx context.Context, sessionID domain.SessionID) (bool, error) {
+	switch err := c.turns.StopTUITurn(ctx, sessionID); {
+	case errors.Is(err, sessionmanager.ErrNoActiveTurn):
+		return false, nil
+	case err == nil, errors.Is(err, sessionmanager.ErrTurnStopPending):
+		return true, nil
+	default:
+		return false, err
+	}
+}
+
 func newCrewService(
 	ctx context.Context,
+	log *slog.Logger,
+	events *cdc.Broadcaster,
 	st *store.Store,
 	sessionSvc *sessionsvc.Service,
 	chatSvc *chatsvc.Service,
@@ -98,11 +123,17 @@ func newCrewService(
 	taskNamer, _ := sessMgr.(crewsvc.TaskNamer)
 	branchRenamer, _ := sessMgr.(crewsvc.BranchRenamer)
 	sessions := crewSessions{svc: sessionSvc}
+	var terminals crewsvc.TerminalStopper
+	if stopper, ok := sessMgr.(tuiTurnStopper); ok {
+		terminals = crewTerminals{turns: stopper}
+	}
 	svc := crewsvc.New(st, sessionSvc,
 		crewsvc.WithRelay(chatSvc),
 		crewsvc.WithSessionPauser(chatSvc),
 		crewsvc.WithBusyRoomNotifier(chatSvc),
 		crewsvc.WithSessionResumer(sessions),
+		crewsvc.WithTerminalStopper(terminals),
+		crewsvc.WithLogger(log),
 		crewsvc.WithApprovalSecret(approvalSecret),
 		crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error {
 			_, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret)
@@ -114,10 +145,26 @@ func newCrewService(
 		crewsvc.WithPRClaimer(sessions),
 		crewsvc.WithBackgroundContext(ctx),
 	)
-	if chatSvc != nil {
-		chatSvc.SetCrewPenEnqueuer(svc.EnqueueDirectTurnForPen)
-	}
+	chatSvc.SetCrewPen(svc)
+	events.Subscribe(forwardStoppedMembers(svc.MemberStopped))
+	svc.SettleAfterStart()
 	return svc
+}
+
+// forwardStoppedMembers tells the crew about sessions whose agent ended, so the pen does not stay with them.
+func forwardStoppedMembers(stopped func(domain.SessionID)) func(cdc.Event) {
+	return func(e cdc.Event) {
+		if e.Type != cdc.EventSessionUpdated {
+			return
+		}
+		var payload struct {
+			Activity     domain.ActivityState `json:"activity"`
+			IsTerminated bool                 `json:"isTerminated"`
+		}
+		if err := json.Unmarshal(e.Payload, &payload); err == nil && (payload.IsTerminated || payload.Activity == domain.ActivityExited) {
+			stopped(domain.SessionID(e.SessionID))
+		}
+	}
 }
 
 func wireForkCallbacks(

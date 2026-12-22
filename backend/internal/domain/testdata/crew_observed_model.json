@@ -1,0 +1,145 @@
+[
+	{
+		"name": "nothing reported",
+		"want": {}
+	},
+	{
+		"name": "report only",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"effort": "xhigh",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"want": {
+			"model": "claude-opus-5-6",
+			"effort": "xhigh"
+		}
+	},
+	{
+		"name": "reroute only",
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T09:00:00Z"
+		},
+		"want": {
+			"model": "claude-opus-5-5"
+		}
+	},
+	{
+		"name": "reroute older than the report",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"effort": "high",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T09:00:00Z"
+		},
+		"want": {
+			"model": "claude-opus-5-6",
+			"effort": "high"
+		}
+	},
+	{
+		"name": "reroute newer than the report",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"effort": "high",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T09:10:00Z"
+		},
+		"want": {
+			"model": "claude-opus-5-5",
+			"effort": "high"
+		}
+	},
+	{
+		"name": "reroute at the time of the report",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T09:05:00Z"
+		},
+		"want": {
+			"model": "claude-opus-5-6"
+		}
+	},
+	{
+		"name": "reroute newer by less than a second",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"observedAt": "2026-12-22T09:05:00.100Z"
+		},
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T09:05:00.200Z"
+		},
+		"want": {
+			"model": "claude-opus-5-5"
+		}
+	},
+	{
+		"name": "reroute in another time zone, older",
+		"observed": {
+			"model": "claude-opus-5-6",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"reroute": {
+			"toModel": "claude-opus-5-5",
+			"at": "2026-12-22T14:30:00+05:30"
+		},
+		"want": {
+			"model": "claude-opus-5-6"
+		}
+	},
+	{
+		"name": "newer report without a model ends the reroute",
+		"observed": {
+			"effort": "low",
+			"observedAt": "2026-12-22T09:05:00Z"
+		},
+		"reroute": {
+			"toModel": "gpt-6-mini",
+			"at": "2026-12-22T09:00:00Z"
+		},
+		"want": {
+			"effort": "low"
+		}
+	},
+	{
+		"name": "older report without a model keeps the reroute",
+		"observed": {
+			"effort": "low",
+			"observedAt": "2026-12-22T09:00:00Z"
+		},
+		"reroute": {
+			"toModel": "gpt-6-mini",
+			"at": "2026-12-22T09:05:00Z"
+		},
+		"want": {
+			"model": "gpt-6-mini",
+			"effort": "low"
+		}
+	},
+	{
+		"name": "reroute that names no model",
+		"observed": {
+			"model": "gpt-6.3",
+			"observedAt": "2026-12-22T09:00:00Z"
+		},
+		"reroute": {
+			"toModel": "",
+			"at": "2026-12-22T09:05:00Z"
+		},
+		"want": {
+			"model": "gpt-6.3"
+		}
+	}
+]

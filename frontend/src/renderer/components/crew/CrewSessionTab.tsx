@@ -3,11 +3,12 @@
 // GET /api/v1/sessions/{sessionId}/crew-seat.
 // Returns undefined for non-crew sessions so the Crew tab stays hidden there.
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { type ReactNode, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { crewQueryRoot, useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
 import { useCrewClient } from "../../lib/crew/crew-client";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
+import { useCrewLiveContext } from "./CrewLiveContext";
 import { CrewPanel } from "./CrewPanel";
 
 export interface CrewSessionInfo {
@@ -47,6 +48,18 @@ function useCrewSessionInfoLive(sessionId: string | undefined): CrewSessionInfo 
 }
 
 export const useCrewSessionInfo: typeof useCrewSessionInfoLive = whenCrew(useCrewSessionInfoLive, () => undefined);
+
+const InCrewChatContext = createContext(false);
+
+export function CrewChatProvider({ sessionId, children }: { sessionId: string | undefined; children: ReactNode }) {
+	const crewLive = useCrewLiveContext();
+	const info = useCrewSessionInfo(crewLive ? undefined : sessionId);
+	return <InCrewChatContext.Provider value={Boolean(crewLive ?? info)}>{children}</InCrewChatContext.Provider>;
+}
+
+export function useInCrewChat(): boolean {
+	return useContext(InCrewChatContext);
+}
 
 function useSessionCrewViewLive(sessionId: string | undefined): ReactNode | undefined {
 	const info = useCrewSessionInfoLive(sessionId);

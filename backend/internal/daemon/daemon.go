@@ -1552,11 +1552,11 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew:               newCrewService(ctx, store, sessionSvc, chatSvc, planSvc, specSvc, wiredSessMgr, crewApprovalSecret), // Fork addition (Crew).
-		Plans:              planSvc,                                                                                             // Fork addition (Plans).
-		StructuredPlans:    planSvc,                                                                                             // Fork addition (Plans).
-		Specs:              specSvc,                                                                                             // Fork addition (Specs).
-		Codemap:            codemapSvc,                                                                                          // Fork addition (Map).
+		Crew:               newCrewService(ctx, log, cdcPipe.Broadcaster, store, sessionSvc, chatSvc, planSvc, specSvc, wiredSessMgr, crewApprovalSecret), // Fork addition (Crew).
+		Plans:              planSvc,                                                                                                                       // Fork addition (Plans).
+		StructuredPlans:    planSvc,                                                                                                                       // Fork addition (Plans).
+		Specs:              specSvc,                                                                                                                       // Fork addition (Specs).
+		Codemap:            codemapSvc,                                                                                                                    // Fork addition (Map).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {

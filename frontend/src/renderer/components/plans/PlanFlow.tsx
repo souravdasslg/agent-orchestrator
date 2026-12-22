@@ -23,6 +23,7 @@ export interface PlanFlowProps {
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
 	nowMs?: number;
+	paused?: boolean;
 }
 
 interface PositionedNode {
@@ -137,6 +138,7 @@ export const PlanFlow = memo(function PlanFlow({
 	selectedIndex,
 	onSelectStep,
 	nowMs,
+	paused,
 }: PlanFlowProps) {
 	const { t } = useTranslation();
 
@@ -168,6 +170,7 @@ export const PlanFlow = memo(function PlanFlow({
 					selectedIndex={selectedIndex}
 					onSelectStep={onSelectStep}
 					nowMs={nowMs}
+					paused={paused}
 				/>
 			</div>
 		);
@@ -263,7 +266,7 @@ export const PlanFlow = memo(function PlanFlow({
 						>
 							<div className="flex items-center gap-1.5 text-caption" style={{ color: "var(--plans-text-faint)" }}>
 								<span className="inline-grid place-items-center" aria-hidden="true">
-									<PlanStepMark status={step.status} size="sm" />
+									<PlanStepMark status={step.status} size="sm" paused={paused} />
 								</span>
 								<span>#{node.id}</span>
 								<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} className="plans-num ml-auto" />

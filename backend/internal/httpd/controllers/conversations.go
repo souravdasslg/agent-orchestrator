@@ -1712,13 +1712,14 @@ func conversationTailResponse(s chatsvc.Snapshot, through int64, digest string) 
 		CompactedAt:                      optionalTimestamp(s.Conversation.CompactedAt),
 		Title:                            s.Conversation.ProviderTitle,
 		ModelReroute:                     modelReroutePayload(s.Conversation.ModelReroute),
-		ObservedModel:                    observedModelField(s.Conversation.ObservedModel),
-		ObservedEffort:                   observedEffortField(s.Conversation.ObservedModel),
-		ObservedModelAt:                  observedModelAtField(s.Conversation.ObservedModel),
 		Account:                          accountPayload(s.Conversation.Account),
 		ThreadState:                      threadStatePayload(s.Conversation.ThreadStateFor(s.Harness, s.ActiveBranch.ProviderConversationID)),
 		MCPServers:                       mcpServersPayload(s.Conversation.MCPServers),
 		Capabilities:                     capabilityNames(s.Capabilities),
+	}
+	if observed := s.Conversation.ObservedModel; observed != nil {
+		out.ObservedModel, out.ObservedEffort = observed.Model, observed.Effort
+		out.ObservedModelAt = optionalTimestamp(&observed.ObservedAt)
 	}
 
 	for _, turn := range s.Turns {

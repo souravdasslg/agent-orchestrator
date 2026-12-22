@@ -57,6 +57,9 @@ func (s *Service) queueWithoutController(
 
 	now := s.now()
 	turnID := s.newID()
+	if msg.ClientMessageID, err = crewMessageKey(ctx, s.store, record.ID, msg, turnID); err != nil {
+		return domain.ConversationTurn{}, err
+	}
 	deliveryContent := ""
 	if len(msg.Content) > 0 {
 		encoded, marshalErr := json.Marshal(msg.Content)

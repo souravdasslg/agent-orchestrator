@@ -116,6 +116,7 @@ export function RunGraphCanvas({
 	focusStepId,
 	compact = false,
 	paused = false,
+	stoppedAt,
 }: {
 	plan: StructuredPlan;
 	faces?: readonly PlanMemberFace[];
@@ -124,11 +125,13 @@ export function RunGraphCanvas({
 	focusStepId?: string | null;
 	compact?: boolean;
 	paused?: boolean;
+	stoppedAt?: string;
 }) {
 	const { t } = useTranslation();
 	const planProposed = plan.state === "proposed";
 	const hasRunning = plan.steps.some((s) => s.state === "running" || s.state === "ran");
-	const nowMs = useVisibleNowMs(hasRunning && !compact);
+	const tickNowMs = useVisibleNowMs(hasRunning && !compact && !stoppedAt);
+	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
 
 	const layout = useMemo(() => computeRunGraphLayout(plan.steps, { compact }), [plan.steps, compact]);
 	const stepById = useMemo(() => new Map(plan.steps.map((s) => [s.id, s])), [plan.steps]);
@@ -408,8 +411,8 @@ export function RunGraphCanvas({
 	);
 }
 
-function EvidenceIcon({ item }: { item: StepEvidenceItem }) {
-	if (item.status === "run") return <PlanSpinner size={12} />;
+function EvidenceIcon({ item, paused }: { item: StepEvidenceItem; paused: boolean }) {
+	if (item.status === "run" && !paused) return <PlanSpinner size={12} />;
 	if (item.kind === "check") {
 		return item.status === "fail" ? (
 			<CircleX className="size-icon-sm shrink-0 text-[var(--bhq-hot,#ef6461)]" aria-hidden="true" />
@@ -516,9 +519,11 @@ export function RunGraphView({
 	detail,
 	initialStepId,
 	onOpenTarget,
+	stoppedAt,
 }: {
 	detail: PlanDetail;
 	initialStepId?: string;
+	stoppedAt?: string;
 	onOpenTarget?: (target: PlansNavTarget) => void;
 }) {
 	const { t } = useTranslation();
@@ -865,6 +870,8 @@ export function RunGraphView({
 				faces={detail.faces}
 				selectedStepId={selectedStepId}
 				focusStepId={initialStepId}
+				paused={Boolean(stoppedAt)}
+				stoppedAt={stoppedAt}
 				onSelectStep={(stepId) => {
 					setShowReviewPanel(false);
 					setSelectedStepId((prev) => (prev === stepId && plan.state === "proposed" ? null : stepId));
@@ -941,7 +948,7 @@ export function RunGraphView({
 				<BridgePanel tone="default" data-testid="run-graph-step-detail">
 					<div className="flex flex-col gap-4 p-4">
 						<div className="flex items-center gap-2 flex-wrap">
-							<StepStateGlyph state={selectedStep.state} planProposed={plan.state === "proposed"} />
+							<StepStateGlyph state={selectedStep.state} planProposed={plan.state === "proposed"} paused={Boolean(stoppedAt)} />
 							<span className="font-mono text-xs text-muted-foreground">
 								{t("plans.run.stepNumber", { n: selectedStep.position + 1 })}
 							</span>
@@ -995,7 +1002,7 @@ export function RunGraphView({
 								) : (
 									evidenceQuery.data!.items.slice(0, 8).map((item, idx) => (
 										<div key={idx} className="rg-ev-row">
-											<EvidenceIcon item={item} />
+											<EvidenceIcon item={item} paused={Boolean(stoppedAt)} />
 											<span className="flex-1 truncate text-xs text-foreground">{item.title}</span>
 											{item.subtitle ? (
 												<span className="font-mono text-caption text-muted-foreground shrink-0">

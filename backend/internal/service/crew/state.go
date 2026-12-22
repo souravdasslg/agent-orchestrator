@@ -3,80 +3,57 @@
 package crew
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
 )
 
-type crewSessionBatchReader interface {
-	ListSessions(ctx context.Context, project domain.ProjectID) ([]domain.SessionRecord, error)
-}
-
-type crewModelFactsReader interface {
-	ListSessionModelFacts(ctx context.Context, projectID domain.ProjectID) (map[domain.SessionID]domain.SessionModelFacts, error)
-}
-
 type seatHydrationContext struct {
+	held         []domain.SessionID
 	sessionsByID map[domain.SessionID]domain.SessionRecord
 	factsByID    map[domain.SessionID]domain.SessionModelFacts
-	crewByID     map[string]domain.CrewMember
-	projectCfg   domain.ProjectConfig
+	crew         []domain.CrewMember
+	// project is nil when the caller does not need the seats' models.
+	project *domain.ProjectRecord
 }
 
-func (s *Service) loadSeatHydrationContext(ctx context.Context, projectID domain.ProjectID, batchSessions bool) seatHydrationContext {
-	var hctx seatHydrationContext
-	if batchSessions {
-		if reader, ok := s.store.(crewSessionBatchReader); ok {
-			if list, err := reader.ListSessions(ctx, projectID); err == nil {
-				hctx.sessionsByID = make(map[domain.SessionID]domain.SessionRecord, len(list))
-				for _, rec := range list {
-					hctx.sessionsByID[rec.ID] = rec
-				}
+func (s *Service) loadSeatHydrationContext(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, project *domain.ProjectRecord) seatHydrationContext {
+	hctx := seatHydrationContext{crew: crew, project: project}
+	var err error
+	hctx.held, err = s.store.CrewSessionsWithHeldTurns(ctx, projectID, jobID)
+	s.logFailure("read held messages", jobID, err)
+	if jobID == "" {
+		if list, err := s.store.ListSessions(ctx, projectID); err == nil {
+			hctx.sessionsByID = make(map[domain.SessionID]domain.SessionRecord, len(list))
+			for _, rec := range list {
+				hctx.sessionsByID[rec.ID] = rec
 			}
 		}
 	}
-	if reader, ok := s.store.(crewModelFactsReader); ok {
-		if facts, err := reader.ListSessionModelFacts(ctx, projectID); err == nil {
-			hctx.factsByID = facts
-		}
-	}
-	if saved, err := s.store.CrewMembers(ctx, projectID); err == nil {
-		crew := domain.CrewOrDefaults(saved)
-		hctx.crewByID = make(map[string]domain.CrewMember, len(crew))
-		for _, m := range crew {
-			hctx.crewByID[m.ID] = m
-		}
-	}
-	if proj, found, err := s.store.GetProject(ctx, string(projectID)); err == nil && found {
-		hctx.projectCfg = proj.Config
+	if project != nil {
+		hctx.factsByID, err = s.store.ListSessionModelFacts(ctx, projectID, jobID)
+		s.logFailure("read member models", jobID, err)
 	}
 	return hctx
 }
 
-// hydrateDerivedJobs batch-loads project sessions and model facts once so
-// ListJobs and ProjectStatuses avoid N+1 queries across seats and jobs.
-func (s *Service) hydrateDerivedJobs(ctx context.Context, projectID domain.ProjectID, jobs []domain.CrewJob) {
+// hydrateDerivedJobs reads the project's sessions once for all jobs, and their models when project is set.
+func (s *Service) hydrateDerivedJobs(ctx context.Context, projectID domain.ProjectID, jobs []domain.CrewJob, crew []domain.CrewMember, project *domain.ProjectRecord) {
 	if len(jobs) == 0 {
 		return
 	}
-	hctx := s.loadSeatHydrationContext(ctx, projectID, true)
+	hctx := s.loadSeatHydrationContext(ctx, projectID, "", crew, project)
 	for i := range jobs {
 		s.hydrateDerivedJobSeatsWithContext(ctx, &jobs[i], hctx)
 	}
 }
 
-func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJob) {
-	hctx := s.loadSeatHydrationContext(ctx, job.ProjectID, false)
-	s.hydrateDerivedJobSeatsWithContext(ctx, job, hctx)
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
+// hydrateDerivedJobSeats fills one job's seat states, without their models.
+func (s *Service) hydrateDerivedJobSeats(ctx context.Context, job *domain.CrewJob, crew []domain.CrewMember) {
+	s.hydrateDerivedJobSeatsWithContext(ctx, job, s.loadSeatHydrationContext(ctx, job.ProjectID, job.ID, crew, nil))
 }
 
 func (s *Service) hydrateDerivedJobSeatsWithContext(ctx context.Context, job *domain.CrewJob, hctx seatHydrationContext) {
@@ -88,9 +65,6 @@ func (s *Service) hydrateDerivedJobSeatsWithContext(ctx context.Context, job *do
 			}
 		}
 	}
-	projWorkerHarness := hctx.projectCfg.Worker.Harness
-	projWorkerModel := firstNonEmpty(hctx.projectCfg.Worker.AgentConfig.Model, hctx.projectCfg.AgentConfig.Model)
-	projWorkerEffort := firstNonEmpty(hctx.projectCfg.Worker.AgentConfig.Effort, hctx.projectCfg.AgentConfig.Effort)
 
 	for i := range job.Seats {
 		seat := &job.Seats[i]
@@ -105,24 +79,15 @@ func (s *Service) hydrateDerivedJobSeatsWithContext(ctx context.Context, job *do
 			}
 		}
 		seat.State, seat.Waiting = deriveSeatState(*job, *seat, rec, hasSession)
+		if (seat.State == domain.CrewSeatIdle || seat.State == domain.CrewSeatWaiting) && waitsBehindPen(*job, hctx.crew, seat.MemberID) &&
+			(slices.Contains(hctx.held, seat.SessionID) || slices.ContainsFunc(job.PenQueue, func(item domain.CrewPenQueueItem) bool { return item.MemberID == seat.MemberID })) {
+			seat.State, seat.Waiting = domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitPen, AfterMemberID: job.Pen}
+		}
 		seat.Doing = inProgressTaskByMember[seat.MemberID]
 
-		member := hctx.crewByID[seat.MemberID]
-		harness := member.Harness
-		if hasSession && rec.Harness != "" {
-			harness = rec.Harness
+		if hctx.project != nil {
+			hctx.hydrateSeatModel(seat, rec)
 		}
-		if harness == "" {
-			harness = projWorkerHarness
-		}
-		seat.Harness = harness
-
-		facts := hctx.factsByID[seat.SessionID]
-		obsModel, obsEffort := domain.ResolveObservedModel(facts.Observed, facts.ModelReroute, facts.UsageModel)
-		seat.ObservedModel = obsModel
-		seat.ObservedEffort = obsEffort
-		seat.ConfiguredModel = firstNonEmpty(facts.ConfiguredModel, member.Model, projWorkerModel)
-		seat.ConfiguredEffort = firstNonEmpty(facts.ConfiguredEffort, member.Effort, projWorkerEffort)
 
 		if hasSession {
 			if !rec.Activity.LastActivityAt.IsZero() {
@@ -134,9 +99,26 @@ func (s *Service) hydrateDerivedJobSeatsWithContext(ctx context.Context, job *do
 			}
 		}
 	}
-	if blocked := s.budgetBlockedMembers(job.ID); len(blocked) > 0 {
-		job.BudgetBlocked = blocked
+	job.BudgetBlocked = s.budgetBlockedMembers(job.ID)
+}
+
+func (h seatHydrationContext) hydrateSeatModel(seat *domain.CrewJobSeat, rec domain.SessionRecord) {
+	member, _ := domain.CrewMemberByID(h.crew, seat.MemberID)
+	facts := h.factsByID[seat.SessionID]
+	startsOn := cmp.Or(member.Harness, h.project.Config.Worker.Harness)
+	seat.Harness = cmp.Or(rec.Harness, startsOn)
+	if seat.Harness != startsOn {
+		member.Model, member.Effort = "", ""
 	}
+	member.Harness = seat.Harness
+	configured := sessionmanager.EffectiveSpawnAgentConfig(memberSpawnConfig("", member, ""), h.project.Config)
+	seat.ObservedModel, seat.ObservedEffort = domain.ResolveObservedModel(facts.Observed, facts.ModelReroute, facts.UsageModel)
+	seat.ConfiguredModel = cmp.Or(facts.ConfiguredModel, configured.Model)
+	seat.ConfiguredEffort = cmp.Or(facts.ConfiguredEffort, configured.Effort)
+}
+
+func waitsBehindPen(job domain.CrewJob, crew []domain.CrewMember, memberID string) bool {
+	return job.Phase == domain.CrewJobPhaseRunning && job.Pen != "" && job.Pen != memberID && needsPen(job, crew, memberID)
 }
 
 // deriveSeatState computes a seat's state and structured waiting reason purely
@@ -159,15 +141,6 @@ func deriveSeatState(job domain.CrewJob, seat domain.CrewJobSeat, rec domain.Ses
 		return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStandby}
 	}
 
-	// Writer queued behind the current pen holder waits for the pen even before its session spawns.
-	if job.Phase == domain.CrewJobPhaseRunning && job.Pen != "" && job.Pen != seat.MemberID {
-		for _, item := range job.PenQueue {
-			if item.MemberID == seat.MemberID {
-				return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitPen, AfterMemberID: job.Pen}
-			}
-		}
-	}
-
 	// Non-standby seats queued for kickoff after approval.
 	if !hasSession {
 		if job.Phase == domain.CrewJobPhaseAwaitingApproval || job.Phase == domain.CrewJobPhasePlanning {
@@ -184,9 +157,6 @@ func deriveSeatState(job domain.CrewJob, seat domain.CrewJobSeat, rec domain.Ses
 		return domain.CrewSeatWorking, nil
 	}
 	if rec.IsTerminated {
-		if seat.CompletedAt != nil {
-			return domain.CrewSeatDone, nil
-		}
 		return domain.CrewSeatFailed, nil
 	}
 	if rec.Activity.State.NeedsInput() {

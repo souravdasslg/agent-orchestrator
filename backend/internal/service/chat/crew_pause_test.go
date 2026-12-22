@@ -90,8 +90,8 @@ func TestCrewPauseHoldsAutomationUntilResumeAndLosesNothing(t *testing.T) {
 
 	h.advance(time.Second)
 	setCrewPaused(t, h, true)
-	if err := h.svc.PauseSession(ctx, testSession); err != nil {
-		t.Fatal(err)
+	if stopped, err := h.svc.PauseSession(ctx, testSession); err != nil || !stopped {
+		t.Fatalf("pause = (%v, %v), want the turn stopped", stopped, err)
 	}
 	if recorder.attemptCount() != 1 {
 		t.Fatalf("interrupts = %d, want the running turn stopped once", recorder.attemptCount())
@@ -109,8 +109,8 @@ func TestCrewPauseHoldsAutomationUntilResumeAndLosesNothing(t *testing.T) {
 	for _, text := range []string{"queued before pause", "sent while paused", "spec changed"} {
 		assertTurnStaysQueued(t, h, text)
 	}
-	if err := h.svc.PauseSession(ctx, testSession); err != nil {
-		t.Fatalf("pausing an idle member = %v, want nil", err)
+	if stopped, err := h.svc.PauseSession(ctx, testSession); err != nil || stopped {
+		t.Fatalf("pausing an idle member = (%v, %v), want nothing stopped", stopped, err)
 	}
 	if got := h.conv.sentTexts(); len(got) != 1 {
 		t.Fatalf("provider received %q while paused", got[1:])
@@ -120,10 +120,17 @@ func TestCrewPauseHoldsAutomationUntilResumeAndLosesNothing(t *testing.T) {
 	if err := h.svc.ResumeSession(ctx, testSession); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"queued before pause", "sent while paused", "spec changed"} {
+	for i := 2; len(queuedTexts(t, h)) > 0; i++ {
+		finishTurn(h, i, domain.TurnStateCompleted)
 		h.awaitSnapshot(t, func(s store.ConversationSnapshot) bool {
-			return turnStateByText(t, s)[text] != domain.TurnStateQueued
+			return len(h.conv.sentTexts()) >= i+1 || len(queuedTexts(t, h)) == 0
 		})
+	}
+	received := strings.Join(h.conv.sentTexts()[1:], "\n")
+	for _, text := range []string{"queued before pause", "sent while paused", "spec changed"} {
+		if strings.Count(received, text) != 1 {
+			t.Fatalf("after the resume the provider received %q, want %q once", received, text)
+		}
 	}
 }
 
@@ -145,11 +152,6 @@ func TestCrewPauseRunsOnlyWhatTheUserAsksTheMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitTurn(t, h, "direct question", domain.TurnStateRunning)
-	if _, err := h.svc.SteerOrSend(ctx, testSession, ports.ChatUserMessage{
-		Text: "also this", ClientMessageID: "c2", Origin: domain.MessageOriginHuman,
-	}, false); err != nil {
-		t.Logf("steer = %v", err)
-	}
 	finishTurn(h, 2, domain.TurnStateCompleted)
 	awaitTurn(t, h, "direct question", domain.TurnStateCompleted)
 
@@ -215,7 +217,7 @@ func TestCrewPauseStopsARelayThatRacesIt(t *testing.T) {
 			wg.Go(func() {
 				setCrewPaused(t, h, true)
 				go h.conv.emit(ports.ChatEvent{Kind: ports.ChatEventTurnStarted, ProviderTurnID: "provider-turn-1"})
-				if err := h.svc.PauseSession(ctx, testSession); err != nil {
+				if _, err := h.svc.PauseSession(ctx, testSession); err != nil {
 					t.Error(err)
 				}
 			})
@@ -295,66 +297,4 @@ func TestCrewPauseUserMessageToHibernatedMemberRunsAlone(t *testing.T) {
 	if got := resumed.sentTexts(); !slices.Equal(got, []string{"wake only for me"}) {
 		t.Fatalf("woken paused member received %q, want only the user message", got)
 	}
-}
-
-func TestBusyCrewRoomNoticeSteersOrCoalescesSingleQueuedTurn(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("non-steerable busy controller updates one queued turn in place", func(t *testing.T) {
-		h := newHarness(t)
-		seatOnCrewJob(t, h)
-		relayFromRoom(t, h, "m0", domain.CrewAuthorMember, "long running turn")
-		h.conv.emit(ports.ChatEvent{Kind: ports.ChatEventTurnStarted, ProviderTurnID: "provider-turn-1"})
-		awaitTurn(t, h, "long running turn", domain.TurnStateRunning)
-
-		turnID, canSteer, paused := h.svc.BusyCrewTurnState(ctx, testSession)
-		if turnID == "" || canSteer || paused {
-			t.Fatalf("BusyCrewTurnState = (%q, %v, %v), want busy non-steerable unpaused", turnID, canSteer, paused)
-		}
-
-		steered, qid1, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "1 new room message (#2). Run `ao crew room --after 1` to read it.", "notice-1", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
-		if err != nil || steered || !busy || qid1 == "" {
-			t.Fatalf("first notice = (%v, %q, %v, %v)", steered, qid1, busy, err)
-		}
-		steered, qid2, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "4 new room messages (#2–#5). Run `ao crew room --after 1` to read them.", "notice-2", qid1, false, ports.MessageDeliveryOptions{SenderName: "Crew"})
-		if err != nil || steered || !busy || qid2 != qid1 {
-			t.Fatalf("second notice = (%v, %q, %v, %v), want same qid %q", steered, qid2, busy, err, qid1)
-		}
-		conv, err := h.st.ConversationForSession(ctx, testSession)
-		if err != nil {
-			t.Fatal(err)
-		}
-		batch, err := h.st.ListQueuedBatch(ctx, conv.ID, 0)
-		if err != nil || len(batch) != 1 || !strings.Contains(batch[0].Text, "4 new room messages") {
-			t.Fatalf("queued batch = %+v (%v), want 1 updated notice", batch, err)
-		}
-	})
-
-	t.Run("steerable busy controller steers mid-turn and skips while paused", func(t *testing.T) {
-		recorder := newSteerRecorder()
-		h := newHarnessWithConversation(t, recorder)
-		seatOnCrewJob(t, h)
-		relayFromRoom(t, h, "m0", domain.CrewAuthorMember, "long running turn")
-		recorder.emit(ports.ChatEvent{Kind: ports.ChatEventTurnStarted, ProviderTurnID: "provider-turn-1"})
-		awaitTurn(t, h, "long running turn", domain.TurnStateRunning)
-
-		turnID, canSteer, paused := h.svc.BusyCrewTurnState(ctx, testSession)
-		if turnID == "" || !canSteer || paused {
-			t.Fatalf("BusyCrewTurnState = (%q, %v, %v), want busy steerable unpaused", turnID, canSteer, paused)
-		}
-		steered, _, busy, err := h.svc.DeliverBusyCrewNotice(ctx, testSession, "1 new room message (#2). Run `ao crew room --after 1` to read it.", "notice-steer-1", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
-		if err != nil || !steered || !busy {
-			t.Fatalf("steered notice = (%v, %v, %v), want steered+busy", steered, busy, err)
-		}
-
-		setCrewPaused(t, h, true)
-		_, _, paused = h.svc.BusyCrewTurnState(ctx, testSession)
-		if !paused {
-			t.Fatal("expected paused=true after pausing job")
-		}
-		steered, _, busy, err = h.svc.DeliverBusyCrewNotice(ctx, testSession, "should not steer", "notice-steer-paused", "", true, ports.MessageDeliveryOptions{SenderName: "Crew"})
-		if err != nil || steered || busy {
-			t.Fatalf("paused notice = (%v, %v, %v), want false/false/nil", steered, busy, err)
-		}
-	})
 }

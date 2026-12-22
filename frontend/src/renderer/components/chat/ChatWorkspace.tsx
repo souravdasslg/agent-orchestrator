@@ -151,9 +151,10 @@ import { SessionTopbarPortal } from "../SessionTopbarPortal";
 import { SessionTabsTopbar } from "../PageTopbar";
 import { BotSessionCrumb } from "../bots/BotSessionCrumb";
 import { useCrewMemberHeader } from "../crew/CrewMemberHeader"; // Fork addition (Crew)
-import { useCrewLiveContext } from "../crew/CrewLiveContext"; // Fork addition (Crew)
+import { type CrewComposerRoute, useCrewLiveContext } from "../crew/CrewLiveContext"; // Fork addition (Crew)
 import { CancelledCrewRelaysLine } from "../crew/CrewRelayMessage"; // Fork addition (Crew)
-import { collapseCancelledCrewRelays, type CancelledCrewRelayItem } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
+import { useInCrewChat } from "../crew/CrewSessionTab"; // Fork addition (Crew)
+import { collapseCancelledCrewRelays, crewRelaysOf } from "../../lib/crew/crew-relay-format"; // Fork addition (Crew)
 import { ShellTerminalTab } from "../ShellTerminalTab";
 import { TerminalPane } from "../TerminalPane";
 import {
@@ -596,6 +597,7 @@ export interface ChatWorkspaceProps {
 	) => void | Promise<unknown>;
 	/** People and teams in the composer's @ menu (a shared Cloud session). */
 	composerMentions?: ComposerMentionSource;
+	crewRoute?: CrewComposerRoute; // Fork addition (Crew)
 	/** Sessions, pull requests and changed files in the composer's @ menu (a local session). */
 	composerReferences?: ComposerReferenceSource;
 	/** Shown beside the conversation, under the tabs: a shared Cloud chat's open aside. */
@@ -1060,6 +1062,7 @@ function ChatWorkspaceContent({
 	settingsLocked = false,
 	onComposerInput,
 	composerMentions,
+	crewRoute,
 	composerReferences,
 	sidePane,
 	focusMessage,
@@ -1658,6 +1661,7 @@ function ChatWorkspaceContent({
 			mentions?: ComposerMention[],
 		) => {
 			if (capturedQueueEdit) {
+				crewRoute?.checkQueuedEdit(text, queuedMessages.find((entry) => entry.turnId === capturedQueueEdit.turnId)?.message.text); // Fork addition (Crew)
 				if (!onEditQueuedTurn) {
 					throw new Error("chat.draft.queueUnavailable");
 				}
@@ -1716,7 +1720,8 @@ function ChatWorkspaceContent({
 			}
 			// The open artifact's unsent comments go in this message, ahead of the text, so the
 			// agent reads them, and what was typed about them, in one turn.
-			const carried = onSend ? carryComments(snapshot.sessionId, text, clientMessageId) : null;
+			const forCrew = crewRoute?.isForCrew(text, mentions, { hasFiles: Boolean(attachments?.length || fileReferences?.length || excerpts?.length) }); // Fork addition (Crew): the room takes no artifact comments
+			const carried = onSend && !forCrew ? carryComments(snapshot.sessionId, text, clientMessageId) : null;
 			const prefix = carried ? carried.text.slice(0, carried.text.length - text.length) : "";
 			let sent: unknown;
 			try {
@@ -1749,6 +1754,7 @@ function ChatWorkspaceContent({
 	const stableInterrupt = useStableCallback(onInterrupt);
 	const stableContinueTurn = useStableCallback(onContinueTurn);
 	const stableSteer = useStableCallback(onSteer);
+	const steersCrew = useStableCallback(crewRoute?.isForCrew); // Fork addition (Crew)
 	const beginQueuedEdit = useCallback(
 		(turnId: string, text: string) => {
 			if (newWorkDisabled || queueEditRef.current?.clientMessageId) return;
@@ -1820,9 +1826,10 @@ function ChatWorkspaceContent({
 			}
 			// The open artifact's unsent comments go in the steer itself, ahead of the text; a
 			// recovery re-asks about the steer, and with it the comments it carried.
-			const carried = recoverOnly ? carriedByMessage.current.get(id)?.carried ?? null : carryComments(sessionId, text, id);
+			const forCrew = steersCrew(text, mentions, { steering: true, hasFiles: Boolean(attachments?.length) }); // Fork addition (Crew): a room post is no guidance for this turn
+			const carried = recoverOnly ? carriedByMessage.current.get(id)?.carried ?? null : forCrew ? null : carryComments(sessionId, text, id);
 			const steerText = carried && !recoverOnly ? carried.text : text;
-			const target = recoverOnly ? undefined : steerEchoTarget();
+			const target = recoverOnly || forCrew ? undefined : steerEchoTarget();
 			if (target) {
 				setSteerEchoes((current) => [
 					...current.filter((echo) => echo.clientMessageId !== id),
@@ -1849,7 +1856,7 @@ function ChatWorkspaceContent({
 				throw error;
 			}
 		},
-		[carryComments, latestSequence, onboardingSession, settleCarried, stableSteer, steerEchoTarget, steerSessionId],
+		[carryComments, latestSequence, onboardingSession, settleCarried, stableSteer, steerEchoTarget, steerSessionId, steersCrew],
 	);
 	const acceptedClientMessageIdsNow = useMemo(
 		() =>
@@ -2921,6 +2928,7 @@ function ChatWorkspaceContent({
 										elicitation={composerElicitation}
 										onSend={handleComposerSend}
 										mentions={composerMentions}
+										crewRoute={crewRoute}
 										references={composerReferences}
 						fileReferencesEnabled={fileReferencesEnabled && Boolean(snapshot.supportsFileReferences)}
 						fileReferenceDelivery={fileReferenceDelivery}
@@ -3569,7 +3577,7 @@ function ChatHeader({
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(isMac);
 	const tabListRef = useTabListTabStop<HTMLDivElement>();
 	const crewLive = useCrewLiveContext(); // Fork addition (Crew)
-	const crewHeader = useCrewMemberHeader(crewLive?.embeddedInCrewRoom ? undefined : session, { actions: headerActions, clearanceRef, clearanceClassName: cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux"), className: slideIn ? "chat-header-slide-in" : undefined, fullscreen }); // Fork addition (Crew)
+	const crewHeader = useCrewMemberHeader(crewLive ? undefined : session, { actions: headerActions, clearanceRef, clearanceClassName: cn(isMac && "session-topbar-titlebar-clearance-mac", !isSidebarOpen && isLinux && "session-topbar-titlebar-clearance-linux"), className: slideIn ? "chat-header-slide-in" : undefined, fullscreen }); // Fork addition (Crew)
 	const header = crewHeader ?? (
 		<SessionTabsTopbar
 			leading={<BotSessionCrumb botId={session?.botId} ownerName={session?.ownerName} />}
@@ -5276,6 +5284,7 @@ export function Timeline({
 	const childReports = useWorkerUpdateIndex(workerUpdates ? undefined : snapshot.items);
 	const workingChildren = useWorkingSpawns(workerUpdates ? undefined : snapshot.items);
 	const runKeys = useRef<ReadonlyMap<string, string>>(new Map());
+	const crewRunKeys = useRef(new Map<string, string>()); // Fork addition (Crew)
 	const developerMode = useUiStore((state) => state.developerMode);
 	const grouped = useMemo(() => {
 		const hiddenTurns = hiddenTimelineTurnIds(snapshot);
@@ -5292,14 +5301,14 @@ export function Timeline({
 			.filter((group) => !group.turnId || !hiddenTurns.has(group.turnId)));
 		// The user's own queued prompts sit in the dock, so feedback queued around one still merges.
 		// After the live labels are set, since a label takes the live row a compaction would show on.
-		const groups = collapseCancelledCrewRelays(withTurnCompactions((developerMode ? mergeQueuedPullRequestFeedback(visible, queuedTurnIds(snapshot)) : visible)
+		const groups = withTurnCompactions((developerMode ? mergeQueuedPullRequestFeedback(visible, queuedTurnIds(snapshot)) : visible)
 			.map((group, index) => openingPending && (firstTurn ? group.turnId === firstTurn.id : index === 0 && group.turnId?.startsWith("local:"))
 				? { ...group, live: true, liveStartedAt: openingStartedAt, liveStartupLabel: openingStartupLabel }
 				: group)
 			.map((group) => group.live && !group.liveStartupLabel && pendingTurnLabel && group.turnId && pendingTurns.has(group.turnId)
 				? { ...group, liveStartupLabel: pendingTurnLabel }
-				: group)));
-		if (!workerUpdates) return groups;
+				: group));
+		if (!workerUpdates) return collapseCancelledCrewRelays(groups, crewRunKeys.current); // Fork addition (Crew)
 		const placed = batchedReports.moved.size > 0 ? groups.filter((group) => !group.turnId || !batchedReports.moved.has(group.turnId)) : groups;
 		// A worker this chat spawned is drawn by its spawn tree row and then by its reports,
 		// so the daemon's records of it would only repeat them: its termination while the row
@@ -5319,7 +5328,7 @@ export function Timeline({
 			.filter((group) => group.live || group.items.length > 0);
 		const folded = foldBackground(cleaned, workerUpdateIndex, endedSpawns, new Set(snapshot.turns.map((turn) => turn.id)), runKeys.current, batchedReports.under, find.gapBeforeSequence, queued);
 		runKeys.current = new Map(folded.flatMap((group) => group.folded ? group.folded.members.map((member) => [member.key, group.key] as const) : []));
-		return folded;
+		return collapseCancelledCrewRelays(folded, crewRunKeys.current); // Fork addition (Crew)
 	}, [batchedReports, childReports, controllerStopped, developerMode, endedSpawns, find.gapBeforeSequence, openingPending, openingStartedAt, openingStartupLabel, openingTurnId, pendingTurnLabel, queued, snapshot, timelineItems, workerUpdateIndex, workerUpdates, workingChildren]);
 	const groups = useStableList(grouped, groupKey, sameGroup);
 	// Read from every group, not the mounted ones: the timeline is virtualized, and the
@@ -6902,6 +6911,8 @@ export function Timeline({
 												Boolean(newWorkDisabled),
 										}
 									: undefined;
+							// Fork addition (Crew)
+							if (turn.cancelledCrewRelays) return <CancelledCrewRelaysLine items={turn.items} open={Boolean(activityDisclosureOverrides[`${turn.key}:worked`])} onOpenChange={(open) => onActivityDisclosureChange(`${turn.key}:worked`, open)} />;
 							return (
 								<ForkableTurnContext.Provider value={forkableGroup(turn) ? (turn.turnId as string) : null}>
 								<TurnGroup
@@ -7470,7 +7481,6 @@ const TurnGroup = memo(function TurnGroup({
 	// other failure is named from its error text, which itself is never sent.
 	const reportedFailureCode = group.outcome?.failureCode ?? (group.outcome?.usageLimit ? "usage_limit" : chatFailureReason(group.outcome?.error));
 	useFreshFailureReport(endsWithOutcome ? group.outcome?.state : undefined, group.outcome?.completedAt, group.turnId, reportedFailureCode);
-	if (group.cancelledCrewRelays?.length) return <CancelledCrewRelaysLine items={group.cancelledCrewRelays} />; // Fork addition (Crew)
 	const copyableMessage = endsWithOutcome && copyableMessageId
 		? group.items.find(
 				(item): item is ConversationMessage => item.kind === "message" && item.id === copyableMessageId,
@@ -7981,6 +7991,7 @@ const TimelineItem = memo(function TimelineItem({
 	/** This message's PR feedback burst (see `pullRequestBursts` and `reviewBursts`): the messages it draws for, or null when another draws it. */
 	pullRequestBurst?: readonly ConversationMessage[] | null;
 }) {
+	const inCrewChat = useInCrewChat(); // Fork addition (Crew)
 	if (item.kind === "message") {
 		if (item.role === "assistant") {
 			return (
@@ -8003,7 +8014,7 @@ const TimelineItem = memo(function TimelineItem({
 		// A user-role message that did not come from this human is an automation or
 		// worker relay, and is attributed differently. So is one an outside tool
 		// sent through the API, which AO can store as the human's.
-		if (item.origin === "human" && !relayedVia(item)) {
+		if (item.origin === "human" && !relayedVia(item) && !crewRelaysOf(item, inCrewChat)) { // Fork addition (Crew)
 			const editAvailable = Boolean(
 				item.editAvailable && item.turnId && editableTurns.has(item.turnId) && onEditHumanMessage,
 			);
@@ -8572,7 +8583,7 @@ type TimelineGroup = {
 	/** Where this group sits in the timeline: the lowest sequence it contains. */
 	anchor: number;
 	items: ConversationItem[];
-	cancelledCrewRelays?: CancelledCrewRelayItem[];
+	cancelledCrewRelays?: true; // Fork addition (Crew)
 	outcome?: {
 		/**
 		 * `unknown`: the controller stopped while the turn ran, so nothing reported how it ended.

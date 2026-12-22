@@ -1,7 +1,7 @@
 // Fork addition (Crew). Picks the members a request calls for before the
 // Captain reads it: a Figma link brings in the Designer, "test" brings in QA.
 import { splitComposerLinks } from "../../components/chat/composerLinks";
-import { continuesMentionName } from "../cloud-mentions";
+import { continuesMentionName, mentionText } from "../cloud-mentions";
 import type { CrewLink, CrewMember } from "../../types/crew";
 
 /** The request's web links, each once, in order (the composer's own link rules). */
@@ -65,6 +65,21 @@ function hintMatches(haystack: string, rawHint: string): boolean {
 	return pattern.test(haystack);
 }
 
+/** A hyphen carries on a crew name, as in the daemon: "@qa-lead" is not QA. */
+function continuesCrewName(text: string, index: number): boolean {
+	return text.charAt(index) === "-" || continuesMentionName(text, index);
+}
+
+/** Whether a post calls the whole crew with "@all". */
+export function mentionsEveryone(text: string): boolean {
+	return [...text.matchAll(/(?<!\S)@all/gi)].some((match) => !continuesCrewName(text, match.index + match[0].length));
+}
+
+/** The text with the member's "@Name" in front, unless it already names them. */
+export function addressedTo(member: CrewMember, text: string, members: readonly CrewMember[]): string {
+	return mentionsIn(text, members).includes(member.id) ? text : `${mentionText(member)} ${text}`;
+}
+
 /**
  * The members a post names with "@", by name or id, any case, each once:
  * "@builder", "@QA" and "@Docs writer". As in the composer, an @ starts the
@@ -78,7 +93,7 @@ export function mentionsIn(text: string, members: readonly CrewMember[]): string
 	const ids: string[] = [];
 	for (let at = lower.indexOf("@"); at >= 0; at = lower.indexOf("@", at + 1)) {
 		if (at > 0 && !/\s/.test(lower.charAt(at - 1))) continue;
-		const hit = names.find(({ name }) => lower.startsWith(name, at + 1) && !continuesMentionName(lower, at + 1 + name.length));
+		const hit = names.find(({ name }) => lower.startsWith(name, at + 1) && !continuesCrewName(lower, at + 1 + name.length));
 		if (hit && !ids.includes(hit.id)) ids.push(hit.id);
 	}
 	return ids;

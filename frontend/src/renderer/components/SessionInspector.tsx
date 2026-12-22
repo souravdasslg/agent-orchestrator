@@ -259,6 +259,7 @@ export const SessionInspector = memo(function SessionInspector({
 	sideChatView,
 	subagentsView,
 	crewView,
+	crewBrowser,
 	planView,
 	view: viewProp,
 	onViewChange,
@@ -293,6 +294,8 @@ export const SessionInspector = memo(function SessionInspector({
 	subagentsView?: ReactNode;
 	/** Fork addition (Crew): the job's Crew tab inside a room or crew member session. */
 	crewView?: ReactNode;
+	/** Fork addition (Crew): the open member's Browser, in place of this session's own. */
+	crewBrowser?: { view: ReactNode; unseen: boolean };
 	/** Fork addition (Plans): the session's live Plan tab, shown only while the session has a plan. */
 	planView?: ReactNode;
 	/** Controlled active tab. Omit to let the inspector own its own selection. */
@@ -319,9 +322,10 @@ export const SessionInspector = memo(function SessionInspector({
 	const closeInspectorTab = useUiStore((state) => state.closeInspectorTab);
 	const reorderInspectorTabs = useUiStore((state) => state.reorderInspectorTabs);
 	// Badge the Browser tab when a preview target arrived without us opening it.
-	const browserUnseen = useUiStore((state) =>
+	const ownBrowserUnseen = useUiStore((state) =>
 		uiSessionId ? Boolean(state.inspectorSessions[uiSessionId]?.browserUnseen) : false,
 	);
+	const browserUnseen = crewBrowser?.unseen ?? ownBrowserUnseen; // Fork addition (Crew)
 	const devicesEnabled = useDevicesEnabled();
 	// Badge the Artifacts tab when an artifact was registered while Browser or Files was in use.
 	const artifactsUnseen = useUiStore((state) =>
@@ -902,7 +906,7 @@ export const SessionInspector = memo(function SessionInspector({
 				deviceView={session && deviceAvailable ? <DevicePanel isActive={isInspectorVisible} key={session.id} sessionId={session.id} /> : undefined}
 				computerUseView={dockedSet.has("computerUse") ? undefined : panelNodes.computerUse}
 				browserView={
-					session && (!hostId || browserView) ? (
+					crewBrowser ? crewBrowser.view : session && (!hostId || browserView) ? (
 						<BrowserView
 							browserPoppedOut={browserPoppedOut}
 							browserAnnotationQueue={browserAnnotationQueue}

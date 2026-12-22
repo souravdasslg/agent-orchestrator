@@ -31,18 +31,16 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
-import { crewRunState } from "../../lib/crew/crew-jobs";
-import { resolveSessionObservedModel, summarizeCrewJobModels, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
+import { crewRunState, crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
+import { describeModel, resolveSessionObservedModel, summarizeCrewJobModels, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
 import { crewAvailable } from "../../lib/crew/crew-scope";
-import { formatEffortLabel } from "../settings/EffortPicker";
-import { queryShown } from "../../lib/dom-selectors";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { openPR } from "../../lib/pr-tabs";
 import { isSessionRowWorking } from "../../lib/session-presentation";
 import { useForkSessionMenuAvailable } from "../../lib/shell/fork-menu-commands";
 import { classifySessionNeedsYou, isCrewSeatWaitingForInput, sessionTimestamp } from "../../lib/shell/needs-you";
-import { usePageEscape } from "../../lib/shell/page-escape";
+import { dismissRunningTurn, usePageEscape } from "../../lib/shell/page-escape";
 import { projectTabRoute, writeLastProjectTab, type ProjectTabId } from "../../lib/shell/project-tabs";
 import { isArchivedSession } from "../../lib/standalone-archive";
 import { inspectorIsOpen, useUiStore } from "../../stores/ui-store";
@@ -61,6 +59,8 @@ import {
 import { AgentAvatar } from "../AgentAvatar";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CrewFaceStack } from "../crew/CrewFace";
+import { CrewModelLabel } from "../crew/CrewModelLabel";
+import { useCrewSessionInfo } from "../crew/CrewSessionTab";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
@@ -135,27 +135,27 @@ export function deriveSessionHeaderStatus(session: WorkspaceSession, t: TFunctio
 }
 
 function anySeatWorking(job: CrewJob): boolean {
-	return job.seats.some((seat) => !seat.standby && seat.state === "working");
+	return crewSeatActivity(job).some(({ seat, working }) => !seat.standby && working);
 }
 
-export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, working = anySeatWorking(job)): SessionHeaderStatusView {
+export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, anyWorking = anySeatWorking(job)): SessionHeaderStatusView {
 	if (job.archivedAt) {
 		return { tone: "muted", glyph: "none", label: t("shell.session.statusArchived"), showAge: false };
 	}
 	if (job.phase === "awaiting_approval") {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusPlanNeedsYes"), showAge: false };
 	}
-	if (job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))) {
+	const open = isOpenJob(job);
+	if (open && job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))) {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
-	if (job.pausedAt) {
-		if (crewRunState(job, working) === "stillRunning") {
+	if (open && job.pausedAt) {
+		if (crewRunState(job, anyWorking) === "stillRunning") {
 			return { tone: "accent", glyph: "spin", label: `${t("crew.state.paused")} · ${t("crew.state.stillRunning")}`, showAge: false };
 		}
 		return { tone: "muted", glyph: "none", label: t("crew.state.paused"), showAge: false };
 	}
 	if (job.phase === "planning" || job.phase === "running") {
-		const anyWorking = working;
 		const anyFailed = job.seats.some((seat) => !seat.standby && seat.state === "failed");
 		const showProgress = job.phase === "running" && job.tasks.length > 0;
 		const done = job.tasks.filter((task) => task.state === "done").length;
@@ -164,7 +164,7 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, working = any
 			return {
 				tone: "hot",
 				glyph: "fail",
-				label: t("crew.session.stopped", "Stopped"),
+				label: t("crew.session.stopped"),
 				showAge: false,
 			};
 		}
@@ -173,7 +173,7 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, working = any
 				return {
 					tone: "muted",
 					glyph: "none",
-					label: t("crew.session.idleProgress", { done, total, defaultValue: "Idle · {{done}} of {{total}} tasks" }),
+					label: t("crew.session.idleProgress", { done, total }),
 					showAge: false,
 				};
 			}
@@ -223,17 +223,18 @@ function readCachedSessionModel(
 	sessionId: string | undefined,
 	hostId: string | undefined,
 	t: TFunction,
+	crewHarness: string | undefined,
 ): string | undefined {
 	if (!sessionId) return undefined;
 	const cached = queryClient.getQueryData<InfiniteData<ObservedModelSnapshot>>(conversationQueryKey(sessionId, hostId));
 	const page = cached?.pages?.[0];
+	if (!crewHarness) return page?.modelReroute?.toModel?.trim() || page?.settings?.model?.trim() || undefined;
 	const { model, effort } = resolveSessionObservedModel(page);
-	if (!model) return undefined;
-	return effort ? `${model} · ${formatEffortLabel(effort, t)}` : model;
+	return model ? describeModel(crewHarness, model, effort, t) : undefined;
 }
 
-/** Reads the session's active model from cached conversation data without triggering fetches. */
-export function useSessionModelName(sessionId: string | undefined, hostId?: string): string | undefined {
+/** Reads the session's active model from cached conversation data without triggering fetches; a crew member's as its agent reports it. */
+export function useSessionModelName(sessionId: string | undefined, hostId?: string, crewHarness?: string): string | undefined {
 	const { t } = useTranslation();
 	const queryClient = useQueryClient();
 	const targetHash = useMemo(
@@ -253,8 +254,8 @@ export function useSessionModelName(sessionId: string | undefined, hostId?: stri
 		[queryClient, targetHash],
 	);
 	const getSnapshot = useCallback(
-		() => readCachedSessionModel(queryClient, sessionId, hostId, t),
-		[hostId, queryClient, sessionId, t],
+		() => readCachedSessionModel(queryClient, sessionId, hostId, t, crewHarness),
+		[crewHarness, hostId, queryClient, sessionId, t],
 	);
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
@@ -460,14 +461,8 @@ export function SessionHeader({
 	const navigate = useNavigate();
 	const [renameOpen, setRenameOpen] = useState(false);
 	const archive = useConfirmedSessionArchive();
-	const model = useSessionModelName(session?.id, hostId);
-
-	const dismissRunningTurn = useCallback((): boolean => {
-		const stopBtn = queryShown<HTMLButtonElement>('[data-chat-find-scope] [data-telemetry-id="composer.stop"]:not(:disabled)');
-		if (!stopBtn) return false;
-		stopBtn.click();
-		return true;
-	}, []);
+	const inCrew = Boolean(useCrewSessionInfo(hostId ? undefined : session?.id));
+	const model = useSessionModelName(session?.id, hostId, inCrew ? session?.provider : undefined);
 
 	usePageEscape({ enabled: Boolean(session), onDismissLayer: dismissRunningTurn });
 
@@ -702,7 +697,7 @@ export function CrewSessionHeader({
 	onResume,
 	pausePending = false,
 	resumePending = false,
-	seatsWorking,
+	seatsWorking = anySeatWorking(job),
 }: CrewSessionHeaderProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -722,7 +717,8 @@ export function CrewSessionHeader({
 	const status = useMemo(() => deriveCrewHeaderStatus(job, t, seatsWorking), [job, seatsWorking, t]);
 	const modelSummary = useMemo(() => summarizeCrewJobModels(job, members, t), [job, members, t]);
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
-	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !(seatsWorking ?? anySeatWorking(job)));
+	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !seatsWorking);
+	const showPause = seatsWorking || !showResume;
 	const activeCount = job.seats.length;
 	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 
@@ -761,8 +757,7 @@ export function CrewSessionHeader({
 						</span>
 						<span className="bhq-sh-dot" aria-hidden="true" />
 						<span className="bhq-sh-agent min-w-0" data-testid="crew-header-model" title={modelSummary.title}>
-							{modelSummary.harness ? <AgentAvatar provider={modelSummary.harness as WorkspaceSession["provider"]} className="size-icon-xs shrink-0" decorative /> : null}
-							<span className="truncate">{modelSummary.label}</span>
+							<CrewModelLabel harness={modelSummary.harness} label={modelSummary.label} />
 						</span>
 						{branch ? <SessionBranchChip branch={branch} /> : null}
 						<SessionStatusBadge status={status} />
@@ -780,10 +775,10 @@ export function CrewSessionHeader({
 							onClick={onResume}
 						>
 							<Play className="size-icon-xs" aria-hidden="true" />
-							<span>{t("crew.room.resume", "Resume")}</span>
+							<span>{t("crew.room.resume")}</span>
 						</Button>
 					) : null}
-					{!showResume && onPause ? (
+					{showPause && onPause ? (
 						<Button
 							type="button"
 							size="sm"
@@ -793,7 +788,7 @@ export function CrewSessionHeader({
 							onClick={onPause}
 						>
 							<Pause className="size-icon-xs" aria-hidden="true" />
-							<span>{t("crew.room.pause", "Pause")}</span>
+							<span>{t("crew.room.pause")}</span>
 						</Button>
 					) : null}
 

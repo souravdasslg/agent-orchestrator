@@ -628,6 +628,9 @@ func (s *Store) CommitProviderSwitch(ctx context.Context, rec domain.SessionReco
 		}); err != nil {
 			return errors.Errorf("clear switched conversation model reroute: %w", err)
 		}
+		if err := q.DeleteConversationObservedModel(ctx, branch.ConversationID); err != nil {
+			return errors.Errorf("clear switched conversation observed model: %w", err)
+		}
 		// The old provider's view of its thread says nothing about the new one.
 		if err := q.UpdateConversationThreadState(ctx, gen.UpdateConversationThreadStateParams{
 			ThreadStateJson: sql.NullString{}, ID: branch.ConversationID,
@@ -3013,6 +3016,7 @@ func (s *Store) ListQueuedBatch(ctx context.Context, conversationID string, limi
 			Origin: row.Origin, DeliveryContentJSON: row.DeliveryContentJson,
 			SenderSessionID: row.SenderSessionID, SenderProjectID: row.SenderProjectID,
 			SenderDisplayName: row.SenderDisplayName, ProviderSwitchJSON: row.ProviderSwitchJson,
+			AuthoredByUser: row.AuthoredByUser != 0, SentAt: row.CreatedAt,
 		})
 	}
 	return batch, nil
@@ -3049,6 +3053,7 @@ func (s *Store) ClaimQueuedBatch(ctx context.Context, conversationID string, dis
 				Origin: row.Origin, DeliveryContentJSON: row.DeliveryContentJson,
 				SenderSessionID: row.SenderSessionID, SenderProjectID: row.SenderProjectID,
 				SenderDisplayName: row.SenderDisplayName,
+				AuthoredByUser:    row.AuthoredByUser != 0, SentAt: row.CreatedAt,
 			})
 		}
 		if dispatch && len(batch) > 0 {

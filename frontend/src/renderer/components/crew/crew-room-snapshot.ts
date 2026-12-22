@@ -3,6 +3,7 @@
 // bubbles, each drawn from its message alone. The approval and handoff lines
 // are drawn under the message they follow (see CrewMessageSlot).
 import { mentionText, splitByMentions } from "../../lib/cloud-mentions";
+import { membersById } from "../../lib/crew/crew-jobs";
 import type { ConversationItem, ConversationSnapshot } from "../../types/conversation";
 import type { CrewMember, CrewRoomMessage } from "../../types/crew";
 import { startingConversationSnapshot } from "../chat/OrchestratorStartingChat";
@@ -11,8 +12,13 @@ export function crewRoomId(jobId: string): string {
 	return `crew:${jobId}`;
 }
 
+/** Whose draft the room chat keeps: the crew's, or that of the member opened in it. */
+export function crewRoomChatId(jobId: string, memberId?: string): string {
+	return memberId ? `${crewRoomId(jobId)}:${memberId}` : crewRoomId(jobId);
+}
+
 export function crewRoomSnapshot(jobId: string, title: string, messages: readonly CrewRoomMessage[], members: readonly CrewMember[]): ConversationSnapshot {
-	const byId = new Map(members.map((member) => [member.id, member]));
+	const byId = membersById(members);
 	const items: ConversationItem[] = [];
 	for (const message of messages) {
 		if (message.kind === "approval") continue;

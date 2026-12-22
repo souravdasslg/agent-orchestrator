@@ -26,7 +26,7 @@ import type { ChatComposerHandle, ComposerMentionSource } from "../chat/ChatComp
 import { CHAT_MENU_CLASS, TRIGGER_CLASS } from "../chat/TurnSettingsBar";
 import { Button } from "../ui/button";
 import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuLabel, OptionMenuTrigger } from "../ui/option-menu";
-import { CrewFace, CrewFaceStack } from "./CrewFace";
+import { CrewFaceStack } from "./CrewFace";
 import {
 	composerMentionsFromText,
 	crewStartMentionSuggestions,
@@ -69,7 +69,7 @@ export interface CrewStart {
 	chip: ReactNode;
 	/** Replaces the ignored one-agent TurnSettingsBar when sending to Crew. */
 	settingsSummary?: ReactNode;
-	/** Replaced by the strip; kept null for NewChatPage slot compatibility. */
+	/** The "Who works" switch while the shell is on, else null. */
 	notice: ReactNode;
 	/** `@` menu source listing crew members first (with faces, roles, and "already in"), then files. */
 	mentions?: ComposerMentionSource;
@@ -327,23 +327,18 @@ function CrewStartSettingsSummary({
 	onEditCrew: () => void;
 }) {
 	const { t } = useTranslation();
-	const summaryTitle = members.map((m) => `${m.name}: ${formatCrewMemberConfig(m, t)}`).join("\n");
-	const uniqueConfigs = [...new Set(members.map((m) => formatCrewMemberConfig(m, t)))];
+	const configs = members.map((m) => formatCrewMemberConfig(m, t));
+	const lines = members.map((m, i) => `${m.name}: ${configs[i]}`);
 	const summaryText =
-		uniqueConfigs.length === 1
-			? uniqueConfigs[0]
-			: members.slice(0, 2).map((m) => `${m.name}: ${formatCrewMemberConfig(m, t)}`).join(" · ") +
-				(members.length > 2 ? ` +${members.length - 2}` : "");
+		new Set(configs).size === 1
+			? configs[0]
+			: lines.slice(0, 2).join(" · ") + (lines.length > 2 ? ` +${lines.length - 2}` : "");
 	return (
-		<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="crew-start-settings-summary" title={summaryTitle}>
-			<span className="inline-flex items-center gap-1">
-				{members.slice(0, 3).map((member) => (
-					<CrewFace key={member.id} member={member} size="xs" />
-				))}
-			</span>
+		<div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid="crew-start-settings-summary" title={lines.join("\n")}>
+			<CrewFaceStack members={members} ringClassName="ring-surface" />
 			<span className="min-w-0 truncate">{summaryText}</span>
 			<Button type="button" size="xs" variant="ghost" data-testid="crew-start-edit-crew" onClick={onEditCrew}>
-				{t("crew.start.editCrew", "Edit crew")}
+				{t("crew.start.editCrew")}
 			</Button>
 		</div>
 	);

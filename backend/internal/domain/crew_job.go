@@ -17,6 +17,9 @@ import (
 // ErrCrewJobNotAwaitingApproval indicates a concurrent or stale approval attempt.
 var ErrCrewJobNotAwaitingApproval = errors.New("crew job is not awaiting approval")
 
+// ErrCrewJobPlanSettled refuses a plan for a job that was approved or closed meanwhile.
+var ErrCrewJobPlanSettled = errors.New("crew job no longer takes a plan")
+
 // Crew room and job limits (settled for Phase 3).
 const (
 	CrewDefaultAgentMsgBudget = 120
@@ -107,6 +110,7 @@ type CrewPlanSplit struct {
 
 // CrewPenQueueItem is one queued room delivery waiting for the shared-checkout pen.
 type CrewPenQueueItem struct {
+	ID       string `json:"id,omitempty"`
 	MemberID string `json:"memberId"`
 	Message  string `json:"message"`
 }
@@ -124,6 +128,7 @@ type CrewJobSeat struct {
 	SplitBranch       string
 	SplitWorktreePath string
 	SplitMerged       bool
+	StoppedByPause    bool
 	CreatedAt         time.Time
 	// Derived at read time; never stored in SQLite.
 	State            CrewSeatState
@@ -193,6 +198,17 @@ type CrewRoomMessage struct {
 	HandoffToID   string
 	HandoffTaskID string
 	CreatedAt     time.Time
+}
+
+// CrewRelayClientMessageID keys the relay of a room message to one member.
+func CrewRelayClientMessageID(messageID, memberID string) string {
+	return messageID + ":" + memberID
+}
+
+// CrewRelayMessageID returns the room message a CrewRelayClientMessageID was built from.
+func CrewRelayMessageID(clientMessageID string) string {
+	messageID, _, _ := strings.Cut(clientMessageID, ":")
+	return messageID
 }
 
 // CrewJobTitleSource tracks where a job's current title came from.

@@ -106,7 +106,7 @@ func TestCrewServiceRecordsPlanRevisionsThroughCDCFeed(t *testing.T) {
 	if _, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crew.TaskInput{
 		ID:         job.Tasks[0].ID,
 		Title:      job.Tasks[0].Title,
-		AssigneeID: "captain",
+		AssigneeID: new("captain"),
 		State:      domain.CrewTaskInProgress,
 	}); err != nil {
 		t.Fatalf("UpsertTask in_progress: %v", err)
@@ -117,7 +117,7 @@ func TestCrewServiceRecordsPlanRevisionsThroughCDCFeed(t *testing.T) {
 	if _, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crew.TaskInput{
 		ID:         job.Tasks[0].ID,
 		Title:      job.Tasks[0].Title,
-		AssigneeID: "captain",
+		AssigneeID: new("captain"),
 		State:      domain.CrewTaskDone,
 	}); err != nil {
 		t.Fatalf("UpsertTask done: %v", err)

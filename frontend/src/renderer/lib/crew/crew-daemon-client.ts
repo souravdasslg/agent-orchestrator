@@ -219,11 +219,11 @@ const daemonJobsClient: CrewJobsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);
 	},
-	async post(jobId, text, mentions) {
+	async post(jobId, text, mentions, clientMessageId) {
 		const projectId = await resolveProjectId(jobId);
 		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/room", {
 			params: { path: { id: projectId, jobId } },
-			body: { text, ...(mentions && mentions.length > 0 ? { mentions: [...mentions] } : {}) },
+			body: { text, ...(mentions && mentions.length > 0 ? { mentions: [...mentions] } : {}), ...(clientMessageId ? { clientMessageId } : {}) },
 		});
 		if (error || !data) throw apiErrorException(error);
 		return mapMessage(data);

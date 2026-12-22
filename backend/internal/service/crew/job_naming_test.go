@@ -126,7 +126,8 @@ func TestCrewJobNamingNeverOverwritesUserRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.UpdateCrewJobTitle(ctx, job.ID, "My custom title", domain.CrewJobTitleUser, time.Now().UTC()); err != nil {
+	title := "My custom title"
+	if err := store.UpdateCrewJob(ctx, job.ID, &title, domain.CrewJobTitleUser, false, nil, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CREW } from "./crew-fixtures";
-import { callsFor, linksIn, mentionsIn } from "./crew-match";
+import { addressedTo, callsFor, linksIn, mentionsEveryone, mentionsIn } from "./crew-match";
 
 const crew = DEFAULT_CREW.map((member, position) => ({ ...member, projectId: "notes", position }));
 const names = (text: string) => callsFor(text, crew).map((call) => call.member.name);
@@ -45,5 +45,19 @@ describe("crew matching", () => {
 		const docs = { ...crew[2], id: "docs-writer", name: "Docs writer" };
 		expect(mentionsIn("@Docs writer, add a note for @QA", [...crew, docs])).toEqual(["docs-writer", "qa"]);
 		expect(mentionsIn("mail me at me@builder.dev", crew)).toEqual([]);
+	});
+
+	it("reads @all as the whole crew, and a hyphen as part of the name, as the daemon does", () => {
+		expect(["@all stop", "Stop @ALL, please", "hey @all"].map(mentionsEveryone)).toEqual([true, true, true]);
+		expect(["@all-day event", "@allan", "me@all", "all"].map(mentionsEveryone)).toEqual([false, false, false, false]);
+		expect(mentionsIn("@qa-lead look", crew)).toEqual([]);
+	});
+
+	it("tags a member only when the text does not already name them", () => {
+		const qa = crew.find((member) => member.id === "qa")!;
+		const lead = { ...qa, id: "qa-2", name: "QA lead" };
+		expect(addressedTo(qa, "@qa look", [...crew, lead])).toBe("@qa look");
+		expect(addressedTo(qa, "@QA lead look", [...crew, lead])).toBe("@QA @QA lead look");
+		expect(addressedTo(qa, "mail me@qa.dev", crew)).toBe("@QA mail me@qa.dev");
 	});
 });

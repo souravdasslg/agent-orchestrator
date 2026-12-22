@@ -11,6 +11,7 @@ import {
 	useCallCrewMember,
 	useCrewHandoff,
 	useCrewRoom,
+	useDraftMessageId,
 	usePostToCrewRoom,
 	useSeatSession,
 } from "../../hooks/useCrew";
@@ -66,6 +67,7 @@ export function StudioSelectionPanel({
 	const [inspectorView, setInspectorView] = useState<InspectorView>("summary");
 	const [filesSplit, setFilesSplit] = useState(false);
 	const [replyDraft, setReplyDraft] = useState("");
+	const clientMessageId = useDraftMessageId(replyDraft, member.id);
 	const cmdLabels = useMemberCommandLabels(shellOn);
 
 	const seatSession = useSeatSession(seat, projectId);
@@ -135,7 +137,7 @@ export function StudioSelectionPanel({
 		const body = replyDraft.trim();
 		if (!body || !job || post.isPending) return;
 		const text = body.startsWith("@") ? body : `${mentionText(member)} ${body}`;
-		post.mutate({ text, mentions: [member.id] }, { onSuccess: () => setReplyDraft("") });
+		post.mutate({ text, mentions: [member.id], clientMessageId }, { onSuccess: () => setReplyDraft("") });
 	};
 
 	const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);

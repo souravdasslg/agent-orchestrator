@@ -11426,6 +11426,7 @@ export interface components {
             title: string;
         };
         ControllersPostCrewRoomRequest: {
+            clientMessageId?: string;
             /** @enum {string} */
             kind?: "post" | "plan" | "handoff" | "task";
             mentionAll?: boolean;
@@ -11689,7 +11690,8 @@ export interface components {
             title?: null | string;
         };
         ControllersUpsertCrewTaskRequest: {
-            assigneeId?: string;
+            /** @description Omit to keep the assignee; send an empty string to remove it. */
+            assigneeId?: null | string;
             id?: string;
             /** @enum {string} */
             state?: "pending" | "in_progress" | "done";

@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -34,6 +35,7 @@ type Store interface {
 	CrewSeatDetails(ctx context.Context, sessionID domain.SessionID) (memberID, jobID string, found bool, err error)
 	CreateCrewJob(ctx context.Context, job domain.CrewJob) error
 	GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, bool, error)
+	ListRunningCrewJobIDs(ctx context.Context) ([]string, error)
 	ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error)
 	UpdateCrewJobPlan(ctx context.Context, jobID string, phase domain.CrewJobPhase, plan domain.CrewPlan, splits []domain.CrewPlanSplit, seats []domain.CrewJobSeat, tasks []domain.CrewTask, now time.Time) error
 	UpdateCrewJobOwner(ctx context.Context, jobID string, owner domain.SessionID, now time.Time) error
@@ -43,19 +45,24 @@ type Store interface {
 	UpdateCrewJobPausedAt(ctx context.Context, jobID string, pausedAt *time.Time, now time.Time) error
 	UpdateCrewJobBranch(ctx context.Context, jobID, oldBranch, newBranch string, now time.Time) (bool, error)
 	UpdateCrewJobPhase(ctx context.Context, jobID string, phase domain.CrewJobPhase, now time.Time) error
-	UpdateCrewJobTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) error
 	ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) (bool, error)
-	UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error
 	UpdateCrewJob(ctx context.Context, jobID string, title *string, source domain.CrewJobTitleSource, updateArchived bool, archivedAt *time.Time, now time.Time) error
 	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error
 	ClearCrewJobSeatCompletedAt(ctx context.Context, jobID, memberID string) error
-	SessionInterruptedSince(ctx context.Context, sessionID domain.SessionID, at time.Time) (bool, error)
-	CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error)
+	DeleteUnstartedCrewJobSeat(ctx context.Context, jobID, memberID string) error
+	SetCrewJobSeatStopped(ctx context.Context, jobID, memberID string) error
+	ClearCrewJobSeatsStopped(ctx context.Context, jobID string) error
+	CancelQueuedCrewJobTurns(ctx context.Context, jobID string, now time.Time) error
+	CrewSessionsWithHeldTurns(ctx context.Context, projectID domain.ProjectID, jobID string) ([]domain.SessionID, error)
+	SessionHasRunningTurn(ctx context.Context, sessionID domain.SessionID) (bool, error)
+	ListSessions(ctx context.Context, project domain.ProjectID) ([]domain.SessionRecord, error)
+	ListSessionModelFacts(ctx context.Context, projectID domain.ProjectID, jobID string) (map[domain.SessionID]domain.SessionModelFacts, error)
+	SessionAskedSince(ctx context.Context, sessionID domain.SessionID, at time.Time) (bool, error)
 	AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error)
 	GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomMessage, bool, error)
 	ListCrewMessagesAfter(ctx context.Context, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error)
 	ListRecentCrewMessagesByAuthor(ctx context.Context, jobID string, authorKind domain.CrewAuthorKind, authorID string, since time.Time) ([]domain.CrewRoomMessage, error)
-	UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domain.CrewTask, error)
+	UpsertCrewTask(ctx context.Context, jobID, taskID string, build func(existing *domain.CrewTask) (domain.CrewTask, error)) (domain.CrewTask, error)
 	CreateCrewRecord(ctx context.Context, rec domain.CrewRecord) (domain.CrewRecord, error)
 	GetCrewRecord(ctx context.Context, id string) (domain.CrewRecord, bool, error)
 	ListCrewRecords(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind, status string) ([]domain.CrewRecord, error)
@@ -84,10 +91,15 @@ type Relay interface {
 	RelaySessionChatTurn(ctx context.Context, id domain.SessionID, text, clientMessageID string, options ports.MessageDeliveryOptions) (string, error)
 }
 
-// SessionPauser stops a member's running turn, and later sends what was held for it.
+// SessionPauser stops a member's running turn, reporting whether there was one, and later sends what was held for it.
 type SessionPauser interface {
-	PauseSession(ctx context.Context, id domain.SessionID) error
+	PauseSession(ctx context.Context, id domain.SessionID) (stopped bool, err error)
 	ResumeSession(ctx context.Context, id domain.SessionID) error
+}
+
+// TerminalStopper stops the turn of a member whose chat was moved to a terminal, reporting whether there was one.
+type TerminalStopper interface {
+	StopCrewTerminal(ctx context.Context, id domain.SessionID) (stopped bool, err error)
 }
 
 // SessionResumer relaunches an exited member session before relaying a turn.
@@ -106,6 +118,25 @@ func WithRelay(relay Relay) Option {
 // WithSessionPauser wires PauseJob and ResumeJob to the members' chats.
 func WithSessionPauser(pauser SessionPauser) Option {
 	return func(s *Service) { s.pauser = pauser }
+}
+
+// WithTerminalStopper wires PauseJob to members whose chat was moved to a terminal.
+func WithTerminalStopper(stopper TerminalStopper) Option {
+	return func(s *Service) { s.terminals = stopper }
+}
+
+// WithPenStopGrace sets how long a member whose agent ended keeps the pen.
+func WithPenStopGrace(grace time.Duration) Option {
+	return func(s *Service) { s.penStopGrace = grace }
+}
+
+// WithLogger sets where the service reports what it could not finish.
+func WithLogger(log *slog.Logger) Option {
+	return func(s *Service) {
+		if log != nil {
+			s.log = log
+		}
+	}
 }
 
 // WithSessionResumer wires exited-session relaunch before relaying turns or resuming a job.
@@ -150,6 +181,9 @@ type Service struct {
 	pauser               SessionPauser
 	busyNotifier         BusyRoomNotifier
 	resumer              SessionResumer
+	terminals            TerminalStopper
+	penStopGrace         time.Duration
+	log                  *slog.Logger
 	namer                TaskNamer
 	branchRenamer        BranchRenamer
 	bgCtx                context.Context
@@ -166,9 +200,14 @@ type Service struct {
 	rateBuckets    map[string]*rateBucket
 	spawnLocks     map[string]*sync.Mutex
 	penLocks       map[string]*sync.Mutex
+	pauseLocks     map[string]*sync.Mutex
+	postLocks      map[string]*sync.Mutex
 	budgetBlocked  map[string]map[string]bool
 	budgetNoticeAt map[string]int
-	busyNotices    map[string]*busyRoomNotice
+	busy           map[string]int
+	stalled        map[string]map[string]bool
+	penWaits       map[string]map[string]string
+	returnedPens   map[domain.SessionID]bool
 }
 
 // New returns a crew service.
@@ -181,9 +220,17 @@ func New(store Store, sessions Sessions, opts ...Option) *Service {
 		rateBuckets:    make(map[string]*rateBucket),
 		spawnLocks:     make(map[string]*sync.Mutex),
 		penLocks:       make(map[string]*sync.Mutex),
+		pauseLocks:     make(map[string]*sync.Mutex),
+		postLocks:      make(map[string]*sync.Mutex),
 		budgetBlocked:  make(map[string]map[string]bool),
 		budgetNoticeAt: make(map[string]int),
-		busyNotices:    make(map[string]*busyRoomNotice),
+		busy:           make(map[string]int),
+		stalled:        make(map[string]map[string]bool),
+		penWaits:       make(map[string]map[string]string),
+		returnedPens:   make(map[domain.SessionID]bool),
+		penStopGrace:   30 * time.Second,
+		bgCtx:          context.Background(),
+		log:            slog.Default(),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -233,8 +280,14 @@ func (s *Service) keyedLock(locks map[string]*sync.Mutex, key string) *sync.Mute
 	return lk
 }
 
-// cleanupJobRuntimeState removes closed-job rate buckets and spawn locks so
-// long-lived daemons do not retain per-job map entries forever.
+func (s *Service) logFailure(step, jobID string, err error) {
+	if err != nil {
+		s.log.Error("crew job step failed", "step", step, "job", jobID, "error", err)
+	}
+}
+
+// cleanupJobRuntimeState removes a closed job's entries so long-lived daemons
+// do not keep them forever. Its locks stay: someone may still hold one.
 func (s *Service) cleanupJobRuntimeState(jobID string) {
 	prefix := jobID + "\x00"
 	s.mu.Lock()
@@ -244,17 +297,8 @@ func (s *Service) cleanupJobRuntimeState(jobID string) {
 			delete(s.rateBuckets, k)
 		}
 	}
-	for k := range s.spawnLocks {
-		if strings.HasPrefix(k, prefix) {
-			delete(s.spawnLocks, k)
-		}
-	}
-	for k := range s.busyNotices {
-		if strings.HasPrefix(k, prefix) {
-			delete(s.busyNotices, k)
-		}
-	}
-	delete(s.penLocks, jobID)
+	delete(s.stalled, jobID)
+	delete(s.penWaits, jobID)
 	delete(s.budgetBlocked, jobID)
 	delete(s.budgetNoticeAt, jobID)
 }
@@ -289,13 +333,11 @@ func (s *Service) budgetBlockedMembers(jobID string) []string {
 	return slices.Sorted(maps.Keys(s.budgetBlocked[jobID]))
 }
 
-func (s *Service) clearBudgetBlocked(jobID string) []string {
+func (s *Service) clearBudgetBlocked(jobID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	set := s.budgetBlocked[jobID]
 	delete(s.budgetBlocked, jobID)
 	delete(s.budgetNoticeAt, jobID)
-	return slices.Sorted(maps.Keys(set))
 }
 
 // List returns a project's crew: what it saved, or the defaults. The project
@@ -492,7 +534,12 @@ func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, pr
 	if !ok {
 		return domain.CrewMember{}, domain.Session{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", strings.TrimSpace(ref)))
 	}
-	session, _, _, err := s.sessions.Spawn(ctx, ports.SpawnConfig{
+	session, _, _, err := s.sessions.Spawn(ctx, memberSpawnConfig(projectID, member, prompt))
+	return member, session, err
+}
+
+func memberSpawnConfig(projectID domain.ProjectID, member domain.CrewMember, prompt string) ports.SpawnConfig {
+	return ports.SpawnConfig{
 		ProjectID:           projectID,
 		Kind:                domain.KindWorker,
 		Harness:             member.Harness,
@@ -504,8 +551,7 @@ func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, pr
 		DisplayNameExplicit: true,
 		CrewMemberID:        member.ID,
 		ReadOnly:            member.Access == domain.CrewAccessReads,
-	})
-	return member, session, err
+	}
 }
 
 // project looks up a project the crew can belong to: an archived one counts

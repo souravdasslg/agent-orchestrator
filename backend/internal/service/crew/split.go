@@ -35,14 +35,14 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	if err != nil {
 		return MergeSplitsResult{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	job, err := s.loadJob(ctx, projectID, jobID)
 	if err != nil {
 		return MergeSplitsResult{}, err
 	}
 	if job.Phase != domain.CrewJobPhaseRunning {
 		return MergeSplitsResult{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot merge splits while job is %s", job.Phase), nil)
 	}
-	if err := s.requireCaptainOrUser(ctx, job.ID, callerSession, "Only the Captain or user can merge split branches"); err != nil {
+	if err := s.requireCaptainOrUser(ctx, job, callerSession, "Only the Captain or user can merge split branches"); err != nil {
 		return MergeSplitsResult{}, err
 	}
 	if err := refuseAgentWhilePaused(job, callerSession); err != nil {
@@ -54,6 +54,30 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 		return MergeSplitsResult{}, apierr.Conflict("CREW_NO_WORKSPACE", "Job has no shared worktree path to merge into", nil)
 	}
 
+	// Nobody starts to edit the shared checkout while the merge changes it.
+	var unblock func()
+	job, err = s.editPen(ctx, jobID, func(*domain.CrewJob) error {
+		var free bool
+		if unblock, free = s.claimBusy(jobID, ""); !free {
+			return errPenChanging
+		}
+		return nil
+	})
+	if err != nil {
+		return MergeSplitsResult{}, err
+	}
+	defer func() {
+		unblock()
+		s.sendHeldTurns(ctx, job, crew)
+		s.settlePen(ctx, job.ID, crew)
+	}()
+	busy, err := s.penHolderBusy(ctx, job)
+	if err != nil {
+		return MergeSplitsResult{}, err
+	}
+	if busy {
+		return MergeSplitsResult{}, apierr.Conflict("CREW_PEN_ACTIVE", fmt.Sprintf("Wait for %s to finish editing before merging splits", job.Pen), nil)
+	}
 	dirty, err := s.isWorktreeDirty(ctx, worktreePath)
 	if err != nil {
 		return MergeSplitsResult{}, errors.Errorf("check worktree before merge-splits: %w", err)
@@ -61,13 +85,13 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	if dirty {
 		return MergeSplitsResult{}, apierr.Conflict("CREW_WORKTREE_DIRTY", "Commit or discard uncommitted changes on the job branch before merging splits", nil)
 	}
-	if job.Pen != "" && s.penHolderAlive(ctx, job, job.Pen) {
-		if penSeat, ok := job.SeatFor(job.Pen); ok && penSeat.State == domain.CrewSeatWorking {
-			return MergeSplitsResult{}, apierr.Conflict("CREW_PEN_ACTIVE", fmt.Sprintf("Wait for %s to finish editing before merging splits", job.Pen), nil)
-		}
-	}
+	var splits []domain.CrewJobSeat
 	for _, seat := range job.Seats {
-		if seat.SplitBranch == "" || seat.SplitMerged || strings.TrimSpace(seat.SplitWorktreePath) == "" {
+		if !splitUnmerged(ctx, worktreePath, seat) {
+			continue
+		}
+		splits = append(splits, seat)
+		if strings.TrimSpace(seat.SplitWorktreePath) == "" {
 			continue
 		}
 		splitDirty, splitErr := s.isWorktreeDirty(ctx, seat.SplitWorktreePath)
@@ -78,10 +102,8 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 
 	res := MergeSplitsResult{Merged: []string{}}
 	now := s.now()
-	for _, seat := range job.Seats {
-		if seat.SplitBranch == "" || seat.SplitMerged {
-			continue
-		}
+	ctx = context.WithoutCancel(ctx)
+	for _, seat := range splits {
 		mergeCmd := process.CommandContext(ctx, "git", "-C", worktreePath, "merge", "--no-ff", "--no-edit", seat.SplitBranch)
 		if out, mergeErr := mergeCmd.CombinedOutput(); mergeErr != nil {
 			// Inspect conflicting files, then abort immediately so job.Branch stays clean.
@@ -111,7 +133,7 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 				CreatedAt:  now,
 			}, 0, 0)
 			if appendErr == nil {
-				s.deliverRoomMessage(ctx, projectID, job, crew, conflictMsg, "System", callerSession, callerSession == "")
+				s.deliverRoomMessage(ctx, job, crew, conflictMsg, "System", callerSession, callerSession == "")
 			}
 			continue
 		}
@@ -126,4 +148,29 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 		s.postSystemMessage(ctx, job.ID, fmt.Sprintf("Merged split branches into `%s`: %s.", job.Branch, strings.Join(res.Merged, ", ")), now)
 	}
 	return res, nil
+}
+
+// splitUnmerged reports a split branch to merge, which includes one merged before that has new commits.
+func splitUnmerged(ctx context.Context, worktreePath string, seat domain.CrewJobSeat) bool {
+	if seat.SplitBranch == "" || !seat.SplitMerged || worktreePath == "" {
+		return seat.SplitBranch != "" && !seat.SplitMerged
+	}
+	out, err := process.CommandContext(ctx, "git", "-C", worktreePath, "rev-list", "--count", "HEAD.."+seat.SplitBranch, "--").Output()
+	return err == nil && strings.TrimSpace(string(out)) != "0"
+}
+
+// penHolderBusy reports a pen holder that is starting or in the middle of a turn.
+func (s *Service) penHolderBusy(ctx context.Context, job domain.CrewJob) (bool, error) {
+	seat, seated := job.SeatFor(job.Pen)
+	if !seated || s.isBusy(job.ID, job.Pen) || seat.SessionID == "" {
+		return seated && s.isBusy(job.ID, job.Pen), nil
+	}
+	rec, found, err := s.store.GetSession(ctx, seat.SessionID)
+	if err != nil || !found || rec.IsTerminated {
+		return false, err
+	}
+	if rec.Activity.State == domain.ActivityActive || rec.ProvisionState.IsProvisioning() {
+		return true, nil
+	}
+	return s.store.SessionHasRunningTurn(ctx, seat.SessionID)
 }

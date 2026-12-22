@@ -438,7 +438,6 @@ type ConversationMessagesFt struct {
 
 type ConversationObservedModel struct {
 	ConversationID string
-	SessionID      string
 	Model          string
 	Effort         string
 	ObservedAt     string
@@ -520,6 +519,12 @@ type CrewContext struct {
 	LinkKind  string
 }
 
+type CrewHeldSession struct {
+	SessionID string
+	JobID     string
+	ProjectID string
+}
+
 type CrewJob struct {
 	ID             string
 	ProjectID      string
@@ -561,6 +566,7 @@ type CrewJobSeat struct {
 	SplitBranch       string
 	SplitWorktreePath string
 	SplitMerged       int64
+	StoppedByPause    int64
 }
 
 type CrewMember struct {
@@ -578,6 +584,16 @@ type CrewMember struct {
 	ImportedFrom string
 	Instructions string
 	Effort       string
+}
+
+type CrewMemberSession struct {
+	SessionID   string
+	MemberID    string
+	JobID       string
+	ProjectID   string
+	Phase       string
+	PausedAt    sql.NullString
+	PenMemberID string
 }
 
 type CrewMemory struct {

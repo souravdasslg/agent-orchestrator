@@ -135,6 +135,10 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 		t.Fatalf("assignee-only crew task: err=%v out=%s", err, out)
 	}
 
+	if out, err = runCrewCLI(t, "crew", "task", "--id", planTaskID, "--assignee", "", "--json"); err != nil || strings.Contains(out, "assigneeId") {
+		t.Fatalf("unassigning crew task: err=%v out=%s", err, out)
+	}
+
 	out, err = runCrewCLI(t, "crew", "say", "Kickoff @builder")
 	if err != nil {
 		t.Fatalf("crew say: %v\n%s", err, out)
@@ -246,6 +250,25 @@ func TestCrewRecordsCLI_DecideChangeFeatureListAndExport(t *testing.T) {
 	for _, name := range []string{"decisions.md", "changes.md", "features.md"} {
 		if _, err := os.Stat(filepath.Join(projDir, "docs", "crew", name)); err != nil {
 			t.Fatalf("exported file %s missing: %v", name, err)
+		}
+	}
+}
+
+func TestCrewStatusShowsWhatASeatWaitsForAndItsModel(t *testing.T) {
+	var seat crewSeatStatusDTO
+	if err := json.Unmarshal([]byte(`{"state":"waiting","waiting":{"kind":"pen","afterMemberId":"designer"}}`), &seat); err != nil {
+		t.Fatal(err)
+	}
+	if got := seat.stateText(); got != "waiting (pen: designer)" {
+		t.Errorf("state = %q", got)
+	}
+	for want, got := range map[string]string{
+		"claude-opus-5-6":   reportedOrConfigured("claude-opus-5-6", "claude-sonnet-5-6"),
+		"high (configured)": reportedOrConfigured("", "high"),
+		"-":                 reportedOrConfigured("", ""),
+	} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }

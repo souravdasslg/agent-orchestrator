@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { Plus } from "@/components/app-icons";
 import { continuesMentionName, type ComposerMention } from "../../lib/cloud-mentions";
+import { membersById } from "../../lib/crew/crew-jobs";
 import { callsFor, mentionsIn } from "../../lib/crew/crew-match";
 import { cn } from "../../lib/utils";
 import type { CrewMember } from "../../types/crew";
@@ -74,7 +75,7 @@ export function joiningMemberIds(text: string, members: readonly CrewMember[]): 
 
 /** Builds ComposerMention list matching every `@Name` currently present in `text`. */
 export function composerMentionsFromText(text: string, members: readonly CrewMember[]): ComposerMention[] {
-	const byId = new Map(members.map((m) => [m.id, m]));
+	const byId = membersById(members);
 	return mentionsIn(text, members)
 		.map((id) => byId.get(id))
 		.filter((m): m is CrewMember => Boolean(m))

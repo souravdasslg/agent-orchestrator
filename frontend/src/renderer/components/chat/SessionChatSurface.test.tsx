@@ -59,6 +59,7 @@ const {
 	providerSwitchMock: vi.fn(),
 	workspacePathsState: { paths: [] as string[] },
 	conversationCommandState: {
+		steer: vi.fn(async () => ({ status: "accepted" })),
 		busy: false,
 		resumingAgent: false,
 		send: vi.fn(),
@@ -110,6 +111,8 @@ const sideMocks = vi.hoisted(() => ({
 	stageAttachments: undefined as unknown,
 	settingsReady: undefined as boolean | undefined,
 	connectorRestart: undefined as ConnectorRestart | undefined,
+	connectorDock: undefined as ReactNode,
+	workspaceSteer: undefined as undefined | ((text: string, attachments: undefined, clientMessageId: string) => Promise<unknown>),
 	workspaceSend: undefined as
 		| undefined
 		| ((text: string, attachments: undefined, clientMessageId: string) => Promise<unknown>),
@@ -202,6 +205,7 @@ vi.mock("./ChatWorkspace", async () => {
 			shellTarget,
 			onAddToSideChat,
 			onSend,
+			onSteer,
 			onStageAttachments,
 			settingsReady,
 			connectorDock,
@@ -215,6 +219,7 @@ vi.mock("./ChatWorkspace", async () => {
 			welcomeHeading?: string;
 			importBlock?: string;
 			onSend: typeof sideMocks.workspaceSend;
+			onSteer?: typeof sideMocks.workspaceSteer;
 			onStageAttachments?: unknown;
 			settingsReady?: boolean;
 			onAddToSideChat?: typeof sideMocks.attach;
@@ -241,9 +246,11 @@ vi.mock("./ChatWorkspace", async () => {
 			shellTarget?: { handleId: string };
 		}) => {
 			sideMocks.workspaceSend = onSend;
+			sideMocks.workspaceSteer = onSteer;
 			sideMocks.stageAttachments = onStageAttachments;
 			sideMocks.settingsReady = settingsReady;
 			sideMocks.connectorRestart = connectorDock?.props.restart;
+			sideMocks.connectorDock = connectorDock;
 			sideMocks.attach = onAddToSideChat;
 			sideMocks.agentSwitch = agentSwitch;
 			sideMocks.retryControl = retryControl;
@@ -305,6 +312,8 @@ vi.mock("./ChatWorkspace", async () => {
 });
 
 import { sessionUiKey } from "../../lib/hosts";
+import { CrewDockContext, CrewLiveContext } from "../crew/CrewLiveContext";
+import { crewLiveFixture } from "../crew/crew-live-fixture";
 import { SessionChatSurface } from "./SessionChatSurface";
 import { rememberLaunchSettings } from "./LaunchSettingsBar";
 import {
@@ -2389,6 +2398,41 @@ describe("side command routing", () => {
 		});
 		expect(sideMocks.create).not.toHaveBeenCalled();
 		expect(mainSend).toHaveBeenCalledWith(expect.objectContaining({ text: "/btw what is this?", clientMessageId: "submission-main" }));
+	});
+
+	it("inside a crew session, keeps /btw in the main chat, draws the crew's dock and routes both send and steer through the room", async () => {
+		sideMocks.create.mockReset().mockResolvedValue({ id: "side" });
+		conversationState.snapshot = { ...conversationState.snapshot, capabilities: ["resume", "steer"] };
+		conversationCommandState.send.mockClear();
+		conversationCommandState.steer.mockClear();
+		const onCrewSend = vi.fn(async (text: string) => text.includes("@QA"));
+		render(
+			<Wrapper client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+				<CrewLiveContext.Provider value={crewLiveFixture({ onCrewSend })}>
+					<CrewDockContext.Provider value={{ dock: <p>Crew is paused</p>, onDrawn: vi.fn() }}>
+						<SessionChatSurface session={{ ...session, provider: "codex" }} />
+					</CrewDockContext.Provider>
+				</CrewLiveContext.Provider>
+			</Wrapper>,
+		);
+		await act(async () => void (await sideMocks.workspaceSend!("/btw what is this?", undefined, "m1")));
+		expect(sideMocks.create).not.toHaveBeenCalled();
+		expect(conversationCommandState.send).toHaveBeenCalledTimes(1);
+		await expect(sideMocks.workspaceSend!("@QA test it", undefined, "m2")).resolves.toBe(sideMocks.sentOutsideTranscript);
+		expect(conversationCommandState.send).toHaveBeenCalledTimes(1);
+		await sideMocks.workspaceSend!("@QA see this", [{ id: "a1" }] as never, "m3");
+		expect(onCrewSend).toHaveBeenLastCalledWith("@QA see this", undefined, "m3", { hasFiles: true });
+
+		await expect(sideMocks.workspaceSteer!("@QA stop", undefined, "m4")).resolves.toEqual({ status: "accepted" });
+		expect(onCrewSend).toHaveBeenLastCalledWith("@QA stop", undefined, "m4", { hasFiles: false, steering: true });
+		expect(conversationCommandState.steer).not.toHaveBeenCalled();
+		await sideMocks.workspaceSteer!("go faster", undefined, "m5");
+		expect(conversationCommandState.steer).toHaveBeenCalledTimes(1);
+
+		render(<>{sideMocks.connectorDock}</>, {
+			wrapper: ({ children }) => <CrewDockContext.Provider value={{ dock: <p>Crew is paused</p>, onDrawn: vi.fn() }}>{children}</CrewDockContext.Provider>,
+		});
+		expect(screen.getByText("Crew is paused")).toBeInTheDocument();
 	});
 
 	it("reports whether the session has side chats, and is creating one, only once their list has loaded", () => {

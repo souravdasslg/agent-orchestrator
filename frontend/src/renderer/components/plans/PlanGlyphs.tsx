@@ -10,6 +10,7 @@ import { useClockNowMs } from "../../lib/format-time";
 import { formatPlanDurationMs } from "../../lib/plans/plans-duration";
 import type { PlanSource, PlanState, PlanStepStatus, PlanSummary, PlanTimedStep } from "../../lib/plans/plans-types";
 import { CrewFace } from "../crew/CrewFace";
+import { cn } from "../../lib/utils";
 
 /** Shared module-level 1s clock (pauses automatically when hidden or disabled). */
 export function useVisibleNowMs(enabled: boolean): number {
@@ -140,7 +141,7 @@ export function PlanStepMark({
 	paused?: boolean;
 }) {
 	if (status === "completed") return <PlanDoneCircle size={size} />;
-	if (status === "in_progress" && paused) return <Pause aria-hidden="true" className="size-icon-sm shrink-0 text-muted-foreground" />;
+	if (status === "in_progress" && paused) return <Pause aria-hidden="true" className={cn("shrink-0 text-muted-foreground", size === "sm" ? "size-icon-sm" : "size-icon-lg")} />;
 	if (status === "in_progress") return <PlanSpinner size={size === "sm" ? 14 : 18} />;
 	if (next) return <span className="plans-next-ring" aria-hidden="true" />;
 	return <span className="plans-pending-ring" data-size={size === "sm" ? "sm" : undefined} aria-hidden="true" />;

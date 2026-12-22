@@ -110,6 +110,11 @@ func (s *Store) GetCrewJob(ctx context.Context, jobID string) (domain.CrewJob, b
 	return job, true, nil
 }
 
+// ListRunningCrewJobIDs lists every project's approved jobs that are neither paused nor closed.
+func (s *Store) ListRunningCrewJobIDs(ctx context.Context) ([]string, error) {
+	return s.qr.ListRunningCrewJobIDs(ctx)
+}
+
 // ListCrewJobs returns a project's crew jobs newest first, hydrated with seats and tasks.
 func (s *Store) ListCrewJobs(ctx context.Context, projectID domain.ProjectID) ([]domain.CrewJob, error) {
 	pid := string(projectID)
@@ -233,7 +238,7 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 		stepsJSON, _ := json.Marshal(nonNilSlice(plan.Steps))
 		splitsJSON, _ := json.Marshal(nonNilPlanSplits(splits))
 		stamp := formatCrewTime(now)
-		if err := q.UpdateCrewJobPlan(ctx, gen.UpdateCrewJobPlanParams{
+		rows, err := q.UpdateCrewJobPlan(ctx, gen.UpdateCrewJobPlanParams{
 			Phase:          string(phase),
 			PlanSummary:    plan.Summary,
 			PlanStepsJson:  string(stepsJSON),
@@ -241,8 +246,12 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 			PlanSplitsJson: string(splitsJSON),
 			UpdatedAt:      stamp,
 			ID:             jobID,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if rows == 0 {
+			return domain.ErrCrewJobPlanSettled
 		}
 		if err := q.DeleteUnspawnedNonCoreSeatsByJob(ctx, gen.DeleteUnspawnedNonCoreSeatsByJobParams{
 			JobID:     jobID,
@@ -349,18 +358,6 @@ func (s *Store) UpdateCrewJobPhase(ctx context.Context, jobID string, phase doma
 	})
 }
 
-// UpdateCrewJobTitle sets a job's title and title source unconditionally (user rename).
-func (s *Store) UpdateCrewJobTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	return s.qw.UpdateCrewJobTitle(ctx, gen.UpdateCrewJobTitleParams{
-		Title:       title,
-		TitleSource: string(source),
-		UpdatedAt:   formatCrewTime(now),
-		ID:          jobID,
-	})
-}
-
 // ApplyCrewJobGeneratedTitle stores a generated or fallback title unless the
 // user has already renamed the job. Reports whether the row was updated.
 func (s *Store) ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) (bool, error) {
@@ -373,17 +370,6 @@ func (s *Store) ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title str
 		ID:          jobID,
 	})
 	return rows > 0, err
-}
-
-// UpdateCrewJobArchivedAt sets or clears a job's archived_at timestamp.
-func (s *Store) UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	return s.qw.UpdateCrewJobArchivedAt(ctx, gen.UpdateCrewJobArchivedAtParams{
-		ArchivedAt: nullableCrewTime(archivedAt),
-		UpdatedAt:  formatCrewTime(now),
-		ID:         jobID,
-	})
 }
 
 // UpdateCrewJob atomically applies optional title and archive changes to a crew job in one transaction.
@@ -573,44 +559,60 @@ func (s *Store) ListRecentCrewMessagesByAuthor(ctx context.Context, jobID string
 	return out, nil
 }
 
-// UpsertCrewTask creates or updates a task on a job.
-func (s *Store) UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domain.CrewTask, error) {
+// UpsertCrewTask saves what build makes of the task's current row, which is nil for a new task.
+func (s *Store) UpsertCrewTask(ctx context.Context, jobID, taskID string, build func(existing *domain.CrewTask) (domain.CrewTask, error)) (domain.CrewTask, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	var saved domain.CrewTask
-	err := s.inTx(ctx, "upsert crew task "+task.ID, func(q *gen.Queries) error {
-		pos := int64(task.Position)
-		if existing, err := q.GetCrewTask(ctx, gen.GetCrewTaskParams{JobID: task.JobID, ID: task.ID}); err == nil {
-			pos = existing.Position
-		} else if errors.Is(err, sql.ErrNoRows) {
-			if pos == 0 {
-				nextPos, posErr := q.NextCrewTaskPosition(ctx, task.JobID)
-				if posErr != nil {
-					return posErr
-				}
-				pos = nextPos
+	err := s.inTx(ctx, "upsert crew task "+taskID, func(q *gen.Queries) error {
+		var existing *domain.CrewTask
+		row, err := q.GetCrewTask(ctx, gen.GetCrewTaskParams{JobID: jobID, ID: taskID})
+		if err == nil {
+			task := crewTaskFromGen(row)
+			existing = &task
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if saved, err = build(existing); err != nil {
+			return err
+		}
+		position := int64(saved.Position)
+		if existing != nil {
+			position = int64(existing.Position)
+		} else if position == 0 {
+			if position, err = q.NextCrewTaskPosition(ctx, jobID); err != nil {
+				return err
 			}
-		} else {
-			return err
 		}
-		now := task.UpdatedAt.UTC()
-		if err := q.UpsertCrewTask(ctx, gen.UpsertCrewTaskParams{
-			ID:         task.ID,
-			JobID:      task.JobID,
-			Position:   pos,
-			Title:      task.Title,
-			AssigneeID: task.AssigneeID,
-			State:      string(task.State),
-			UpdatedAt:  formatCrewTime(now),
-		}); err != nil {
-			return err
-		}
-		saved = task
-		saved.Position = int(pos)
-		saved.UpdatedAt = now
-		return nil
+		saved.ID, saved.JobID = taskID, jobID
+		saved.Position, saved.UpdatedAt = int(position), saved.UpdatedAt.UTC()
+		return q.UpsertCrewTask(ctx, gen.UpsertCrewTaskParams{
+			ID:         saved.ID,
+			JobID:      saved.JobID,
+			Position:   position,
+			Title:      saved.Title,
+			AssigneeID: saved.AssigneeID,
+			State:      string(saved.State),
+			UpdatedAt:  formatCrewTime(saved.UpdatedAt),
+		})
 	})
 	return saved, err
+}
+
+// UpdateQueuedCrewNotice rewrites a still-queued room notice, so repeated posts stay one turn.
+func (s *Store) UpdateQueuedCrewNotice(ctx context.Context, conversationID, turnID, text string, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	rows, err := s.qw.UpdateQueuedCrewNoticeMessage(ctx, gen.UpdateQueuedCrewNoticeMessageParams{
+		Text:           text,
+		UpdatedAt:      now,
+		ConversationID: conversationID,
+		TurnID:         sql.NullString{String: turnID, Valid: turnID != ""},
+	})
+	if err != nil {
+		return false, errors.Errorf("update queued crew notice %s: %w", turnID, err)
+	}
+	return rows > 0, nil
 }
 
 func toUpsertCrewJobSeatParams(jobID string, seat domain.CrewJobSeat, position int) gen.UpsertCrewJobSeatParams {
@@ -662,6 +664,7 @@ func crewJobSeatFromGen(row gen.CrewJobSeat) domain.CrewJobSeat {
 		SplitBranch:       row.SplitBranch,
 		SplitWorktreePath: row.SplitWorktreePath,
 		SplitMerged:       row.SplitMerged != 0,
+		StoppedByPause:    row.StoppedByPause != 0,
 		CreatedAt:         parseCrewTime(row.CreatedAt),
 	}
 	if t := parseCrewTime(row.CompletedAt); !t.IsZero() {

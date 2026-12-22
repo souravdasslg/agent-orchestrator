@@ -1,0 +1,8 @@
+{
+  "room": "[Crew room · job job-1 · #7 · from QA]\nTests fail.\n\n---\n\nSee the log.\n\nReply in the room with `ao crew say`.",
+  "handoff": "[Crew handoff · job job-1 · #8 · from Designer]\nYou now hold the pen on branch crew/demo.\nWire up the modal.\n\nCommit your work on crew/demo and pass the pen with `ao crew handoff <next>` when done.",
+  "withLiveState": "[Live crew state: Captain=idle, Builder=working (pen)]\n[Crew room · job job-1 · #9 · from User]\nShip it\n\nReply in the room with `ao crew say`.",
+  "noticeOfOne": "1 new room message (#7). Run `ao crew room --after 6` to read it.",
+  "noticeOfMany": "3 new room messages (#7–#9). Run `ao crew room --after 6` to read them.",
+  "joined": "[Crew room · job job-1 · #7 · from QA]\nTests fail.\n\n---\n\nSee the log.\n\nReply in the room with `ao crew say`.\n\n---\n\nAnd keep the border\n\n---\n\n[Crew handoff · job job-1 · #8 · from Designer]\nYou now hold the pen on branch crew/demo.\nWire up the modal.\n\nCommit your work on crew/demo and pass the pen with `ao crew handoff <next>` when done."
+}

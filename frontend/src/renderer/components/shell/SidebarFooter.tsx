@@ -200,7 +200,7 @@ export function SidebarFooter({ onOpenSettings, onOpenUsage, onOpenConnectMobile
 					<DropdownMenuContent align="end" side="top" className="w-48">
 						<DropdownMenuItem onSelect={onOpenUsage} className="flex items-center gap-2">
 							<Gauge className="size-icon-sm text-muted-foreground" aria-hidden="true" />
-							<span>{t("shell.usage", "Usage")}</span>
+							<span>{t("shell.usage")}</span>
 						</DropdownMenuItem>
 						<AwakeMenuItem stay={stayAwake} />
 						{SHELL_FLAGS.showConnectMobile && onOpenConnectMobile ? (

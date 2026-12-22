@@ -226,6 +226,8 @@ describe("the start screen's Crew strip and @crew", () => {
 		await waitFor(() => expect(whoWorks.dataset.crewAvailable).toBe("true"));
 		expect(whoWorks.dataset.crewSendTo).toBe("crew");
 		expect(start()?.chip).toBeNull();
+		expect(screen.getByTestId("crew-start-settings-summary")).toBeTruthy();
+		expect(screen.queryByTestId("single-agent-picker")).toBeNull();
 		expect(screen.getByTestId("crew-start-readout").textContent).toBe("captain plans first · nothing is built before your yes");
 		expect(screen.getByTestId("crew-who-works-crew").getAttribute("aria-pressed")).toBe("true");
 		expect(screen.getByTestId("crew-who-works-agent").getAttribute("aria-pressed")).toBe("false");
@@ -240,6 +242,7 @@ describe("the start screen's Crew strip and @crew", () => {
 		expect(whoWorks.dataset.crewSendTo).toBe("agent");
 		expect(screen.getByTestId("crew-start-heading").textContent).toBe("New session");
 		expect(screen.queryByTestId("crew-start-strip")).toBeNull();
+		expect(screen.getByTestId("single-agent-picker")).toBeTruthy();
 		expect(start()?.send).toBeUndefined();
 
 		// Switching back to Crew restores strip and crew send.

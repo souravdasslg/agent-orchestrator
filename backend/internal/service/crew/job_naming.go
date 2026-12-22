@@ -49,9 +49,6 @@ func (s *Service) startJobNaming(jobID, inputText, fallbackTitle, initialBranch 
 		return
 	}
 	baseCtx := s.bgCtx
-	if baseCtx == nil {
-		baseCtx = context.Background()
-	}
 	prompt := domain.WithoutRelayHeader(inputText)
 	s.namingWG.Add(1)
 	go func() {

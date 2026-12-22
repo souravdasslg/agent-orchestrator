@@ -7,7 +7,7 @@ import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PictureInPicture2 } from "../app-icons";
 import { usePlan } from "../../hooks/usePlans";
-import { formatPlanDurationMs, planElapsedMs } from "../../lib/plans/plans-duration";
+import { formatPlanDurationMs, planElapsedMs, planStoppedAt } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import { planIdFor } from "../../lib/plans/plans-keys";
 import type { PlanDetail } from "../../lib/plans/plans-types";
@@ -28,8 +28,9 @@ export function PlanInspectorTab({
 }) {
 	const { t } = useTranslation();
 	const hasRunning = Boolean(plan.steps?.some((s) => s.status === "in_progress"));
-	const tickNowMs = useVisibleNowMs(hasRunning && !pausedAt);
-	const nowMs = pausedAt ? Date.parse(pausedAt) : tickNowMs;
+	const stoppedAt = planStoppedAt(plan, pausedAt);
+	const tickNowMs = useVisibleNowMs(hasRunning && !stoppedAt);
+	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
 
 	const totalElapsedMs = useMemo(() => planElapsedMs(plan.steps, nowMs), [plan.steps, nowMs]);
 
@@ -57,13 +58,13 @@ export function PlanInspectorTab({
 						selectedStepId={null}
 						onSelectStep={() => onOpenInPlans?.(plan.id)}
 						compact
-						paused={Boolean(pausedAt)}
+						paused={Boolean(stoppedAt)}
 					/>
 				</div>
 			) : plan.steps && plan.steps.length > 0 ? (
 				<>
 					<PlanTimeStrip steps={plan.steps} startedAt={plan.startedAt} nowMs={nowMs} compact />
-					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} paused={Boolean(pausedAt)} compact />
+					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} paused={Boolean(stoppedAt)} compact />
 				</>
 			) : null}
 

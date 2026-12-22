@@ -5,8 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { SpinningIcon } from "@/components/app-icons";
+import { Pause, SpinningIcon } from "@/components/app-icons";
 import { useSeatSession } from "../../hooks/useCrew";
+import { membersById } from "../../lib/crew/crew-jobs";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -49,37 +50,28 @@ export function CrewMemberHeader({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 
-	const membersById = useMemo(() => {
-		const map = new Map<string, CrewMember>();
-		for (const item of members) map.set(item.id, item);
-		return map;
-	}, [members]);
+	const byId = membersById(members);
 
 	const roomFaces = useMemo(() => {
 		const primary = job.seats.filter((s) => !s.standby);
 		const source = primary.length > 0 ? primary : job.seats;
 		return source.slice(0, 2).map((s) => ({
 			key: s.memberId,
-			member: membersById.get(s.memberId) ?? { look: member.look, name: s.memberId },
+			member: byId.get(s.memberId) ?? { look: member.look, name: s.memberId },
 		}));
-	}, [job.seats, member.look, membersById]);
+	}, [byId, job.seats, member.look]);
 
-	const stateText =
-		state === "editing"
-			? t("crew.sidebar.editing", "Editing")
-			: state === "input"
-				? t("crew.state.waiting", "Waiting for you")
-				: state === "working"
-					? job.pausedAt
-						? t("crew.state.stillRunning")
-						: t("crew.state.working", "Working")
-					: state === "paused"
-						? t("crew.state.paused")
-					: state === "done"
-						? t("crew.state.done", "Done")
-						: state === "next"
-							? t("crew.sidebar.next", "Next")
-							: "";
+	const stateText = {
+		editing: t("crew.sidebar.editing"),
+		input: t("crew.state.waiting"),
+		working: job.pausedAt ? t("crew.state.stillRunning") : t("crew.state.working"),
+		paused: t("crew.state.paused"),
+		failed: t("crew.state.failed"),
+		done: t("crew.state.done"),
+		next: t("crew.sidebar.next"),
+		standby: "",
+		idle: "",
+	}[state];
 
 	const openRoom = () => {
 		void navigate({
@@ -119,6 +111,10 @@ export function CrewMemberHeader({
 						<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 					) : state === "done" ? (
 						<ShellIcons.Check size={12} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+					) : state === "paused" ? (
+						<Pause aria-hidden="true" className="size-icon-xs shrink-0 text-muted-foreground" />
+					) : state === "failed" ? (
+						<span aria-hidden="true" className="shrink-0 text-control font-bold leading-none text-destructive">!</span>
 					) : null}
 					<span className="truncate">{stateText ? `${stateText} · ${job.title}` : job.title}</span>
 				</span>

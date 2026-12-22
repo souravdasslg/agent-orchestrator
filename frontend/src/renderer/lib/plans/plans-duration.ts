@@ -3,7 +3,12 @@
 // "2m 05s" board format.
 
 import { formatDurationCompact, formatTimeTerse } from "../format-time";
-import type { PlanTimedStep } from "./plans-types";
+import type { PlanSummary, PlanTimedStep } from "./plans-types";
+
+/** When a plan's clocks stopped: at the pause, or at the end of a plan that finished with a step left open. */
+export function planStoppedAt(plan: Pick<PlanSummary, "state" | "updatedAt"> | undefined, pausedAt?: string): string | undefined {
+	return pausedAt ?? (plan?.state === "finished" ? (plan.updatedAt ?? undefined) : undefined);
+}
 
 export function planElapsedMs(steps: readonly PlanTimedStep[] | undefined, nowMs: number): number {
 	if (!steps || steps.length === 0) return 0;

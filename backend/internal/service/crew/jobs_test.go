@@ -359,7 +359,7 @@ func TestCrewUpsertTaskPreservesOmittedFieldsAndRefusesUnknownID(t *testing.T) {
 	// Assignee-only update keeps existing title and in_progress state (never resets to pending).
 	reassigned, err := svc.UpsertTask(ctx, crewtest.Project, job.ID, crewsvc.TaskInput{
 		ID:            taskID,
-		AssigneeID:    "qa",
+		AssigneeID:    new("qa"),
 		CallerSession: capSeat.SessionID,
 	})
 	if err != nil {

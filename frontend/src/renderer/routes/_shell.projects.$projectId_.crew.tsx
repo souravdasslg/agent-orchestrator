@@ -10,7 +10,7 @@ import { SessionCrumb } from "../components/shell/SessionCrumb";
 import { useCrewJobs, useCrewJobsAvailable } from "../hooks/useCrew";
 import { useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
 import { jobToOpen } from "../lib/crew/crew-jobs";
-import { usePageEscape } from "../lib/shell/page-escape";
+import { dismissRunningTurn, usePageEscape } from "../lib/shell/page-escape";
 import { shellEnabled } from "../lib/shell/shell-flag";
 import "../components/crew/crew-session.css";
 
@@ -28,7 +28,7 @@ function CrewRoute() {
 	const { projectId } = Route.useParams();
 	const available = useCrewJobsAvailable(projectId);
 	const shellOn = shellEnabled();
-	usePageEscape({ enabled: available !== undefined });
+	usePageEscape({ enabled: available !== undefined, onDismissLayer: dismissRunningTurn });
 	if (available === false) {
 		if (shellOn) return <CrewUnavailableView projectId={projectId} />;
 		return <Navigate to="/projects/$projectId" params={{ projectId }} replace />;
@@ -93,7 +93,7 @@ function CrewRouteBody({ projectId }: { projectId: string }) {
 	const jobs = useCrewJobs(projectId);
 	const job = jobs.data?.find((item) => item.id === jobId) ?? jobToOpen(jobs.data ?? []);
 	const projectName = workspaces.data?.find((item) => item.id === projectId)?.name ?? projectId;
-	if (job) return <CrewRoom key={job.id} job={job} projectName={projectName} selectedMemberId={memberId} />;
+	if (job) return <CrewRoom job={job} projectName={projectName} selectedMemberId={memberId} />;
 	const message = jobs.error
 		? t(shellOn ? "crew.session.error" : "crew.room.error", { message: jobs.error.message })
 		: jobs.isLoading

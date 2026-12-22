@@ -34134,6 +34134,9 @@ components:
       type: object
     ControllersPostCrewRoomRequest:
       properties:
+        clientMessageId:
+          maxLength: 128
+          type: string
         kind:
           enum:
           - post
@@ -34914,8 +34917,11 @@ components:
     ControllersUpsertCrewTaskRequest:
       properties:
         assigneeId:
+          description: Omit to keep the assignee; send an empty string to remove it.
           maxLength: 64
-          type: string
+          type:
+          - "null"
+          - string
         id:
           maxLength: 64
           type: string

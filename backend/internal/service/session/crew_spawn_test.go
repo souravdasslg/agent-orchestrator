@@ -25,6 +25,10 @@ func (n neverSavedCrew) GetSession(ctx context.Context, id domain.SessionID) (do
 	return n.fakeStore.GetSession(ctx, id)
 }
 
+func (n neverSavedCrew) ListSessions(ctx context.Context, project domain.ProjectID) ([]domain.SessionRecord, error) {
+	return n.fakeStore.ListSessions(ctx, project)
+}
+
 func (neverSavedCrew) CrewMembers(context.Context, domain.ProjectID) ([]domain.CrewMember, error) {
 	return nil, nil
 }

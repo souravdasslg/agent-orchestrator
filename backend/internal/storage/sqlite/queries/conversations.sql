@@ -243,6 +243,7 @@ WITH RECURSIVE active_path(branch_id, max_sequence) AS (
       AND (path.max_sequence IS NULL OR message.sequence <= path.max_sequence)
       AND (message.turn_id IS NULL OR turn.id IS NULL OR (
           turn.rolled_back_at IS NULL AND turn.promoted_to_turn_id IS NULL AND turn.state <> 'cancelled'
+          AND NOT (turn.state = 'queued' AND turn.promotion_started_at IS NULL)
       ))
     ORDER BY message.sequence DESC
     LIMIT 1
@@ -922,11 +923,8 @@ SET state = 'failed',
     completed_at = ?
 WHERE handled_by_session_id = ?
   AND (state = 'running' OR (state = 'queued' AND (promotion_started_at IS NOT NULL OR NOT EXISTS (
-      SELECT 1 FROM crew_seats
-      JOIN crew_jobs ON crew_jobs.id = crew_seats.job_id
-      WHERE crew_seats.session_id = conversation_turns.handled_by_session_id
-        AND crew_jobs.paused_at IS NOT NULL
-        AND crew_jobs.phase NOT IN ('done', 'cancelled')))));
+      SELECT 1 FROM crew_member_sessions
+      WHERE crew_member_sessions.session_id = conversation_turns.handled_by_session_id))));
 
 -- name: SettleStoppedControllerTurns :exec
 UPDATE conversation_turns
@@ -944,11 +942,8 @@ WHERE handled_by_session_id = sqlc.arg(handled_by_session_id)
         AND move.policy = 'drain'
         AND move.phase NOT IN ('completed', 'failed', 'cancelled', 'recovery_required'))
     AND (promotion_started_at IS NOT NULL OR NOT EXISTS (
-      SELECT 1 FROM crew_seats
-      JOIN crew_jobs ON crew_jobs.id = crew_seats.job_id
-      WHERE crew_seats.session_id = conversation_turns.handled_by_session_id
-        AND crew_jobs.paused_at IS NOT NULL
-        AND crew_jobs.phase NOT IN ('done', 'cancelled')))));
+      SELECT 1 FROM crew_member_sessions
+      WHERE crew_member_sessions.session_id = conversation_turns.handled_by_session_id))));
 
 -- Explicit desktop quit interrupts in-flight turns (including reserved queued
 -- turns whose provider delivery may already be in flight, so their prompt stays
@@ -967,7 +962,10 @@ WHERE handled_by_session_id = sqlc.arg(handled_by_session_id)
         AND conversations.queue_held_turn_id IS NOT NULL
         AND move.target_account_id <> ''
         AND move.policy = 'drain'
-        AND move.phase NOT IN ('completed', 'failed', 'cancelled', 'recovery_required'))));
+        AND move.phase NOT IN ('completed', 'failed', 'cancelled', 'recovery_required'))
+    AND (promotion_started_at IS NOT NULL OR NOT EXISTS (
+      SELECT 1 FROM crew_held_sessions
+      WHERE crew_held_sessions.session_id = conversation_turns.handled_by_session_id))));
 
 -- Reviewer Chat has its own controller generation on review, separate from
 -- the worker session. Settle only turns owned by that review conversation.
@@ -1451,7 +1449,9 @@ SELECT conversation_turns.id,
        conversation_messages.sender_session_id,
        conversation_messages.sender_project_id,
        conversation_messages.sender_display_name,
-       conversation_turns.provider_switch_json
+       conversation_turns.provider_switch_json,
+       conversation_messages.authored_by_user,
+       conversation_messages.created_at
 FROM conversation_turns
 JOIN conversation_messages
     ON conversation_messages.turn_id = conversation_turns.id

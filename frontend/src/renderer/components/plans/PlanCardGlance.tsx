@@ -4,8 +4,9 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCrewJobPausedAt } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
-import { formatPlanDurationMs, planElapsedMs } from "../../lib/plans/plans-duration";
+import { formatPlanDurationMs, planElapsedMs, planStoppedAt } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import type { PlanSummary } from "../../lib/plans/plans-types";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
@@ -43,7 +44,9 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 	const detailQuery = usePlan(plan.id, { enabled: true, source: "ao" });
 	const detail = detailQuery.data;
 	const hasRunning = Boolean(detail?.steps?.some((s) => s.status === "in_progress"));
-	const nowMs = useVisibleNowMs(hasRunning);
+	const stoppedAt = planStoppedAt(detail, useCrewJobPausedAt(plan));
+	const tickNowMs = useVisibleNowMs(hasRunning && !stoppedAt);
+	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
 
 	const totalElapsedMs = useMemo(() => planElapsedMs(detail?.steps, nowMs), [detail?.steps, nowMs]);
 
@@ -74,7 +77,7 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 			</div>
 			{detail?.steps && detail.steps.length > 0 ? (
 				<div className="max-h-[340px] overflow-y-auto">
-					<PlanChain steps={detail.steps} handoffs={detail.handoffs} nowMs={nowMs} compact />
+					<PlanChain steps={detail.steps} handoffs={detail.handoffs} nowMs={nowMs} paused={Boolean(stoppedAt)} compact />
 				</div>
 			) : null}
 		</div>

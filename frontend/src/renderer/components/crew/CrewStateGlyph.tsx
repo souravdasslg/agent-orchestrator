@@ -1,6 +1,4 @@
-// Fork addition (Crew). A member's state in the sidebar's own glyphs: a blue
-// spinner while working, the amber question mark while it waits on the user,
-// the red alert on failure, a check when done, a hollow ring when idle.
+// Fork addition (Crew). A member's state in the sidebar's own glyphs.
 import { useTranslation } from "react-i18next";
 import { Check, Pause } from "@/components/app-icons";
 import type { CrewSeatState } from "../../types/crew";

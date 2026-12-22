@@ -161,9 +161,9 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 							</p>
 						) : profileQuery.isError || !profileQuery.data ? (
 							<div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-								<span>{t("crew.manage.profileLoadError", "Could not load crew profile. Retry before making changes.")}</span>
+								<span>{t("crew.manage.profileLoadError")}</span>
 								<Button type="button" variant="secondary" size="sm" onClick={() => void profileQuery.refetch()}>
-									{t("common.retry", "Retry")}
+									{t("common.retry")}
 								</Button>
 							</div>
 						) : tab === "rules" ? (

@@ -48,4 +48,15 @@ describe("PlanInspectorTab", () => {
 			unmount();
 		}
 	});
+
+	it("stops the clock and the spinners of a finished plan whose step was left open", async () => {
+		const plan = await new PlansFake().get("session.ao-demo-1");
+		const { container } = render(
+			<I18nextProvider i18n={appI18n}>
+				<PlanInspectorTab plan={{ ...plan, state: "finished", updatedAt: new Date().toISOString() }} />
+			</I18nextProvider>,
+		);
+		expect(screen.getByTestId("plan-step-4")).toHaveAttribute("data-status", "in_progress");
+		expect(container.querySelector(".session-spinner")).toBeNull();
+	});
 });

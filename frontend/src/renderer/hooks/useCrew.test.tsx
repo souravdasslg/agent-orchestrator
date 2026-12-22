@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CrewClientContext } from "../lib/crew/crew-client";
 import { createCrewFake } from "../lib/crew/crew-fake";
+import { DEFAULT_CREW } from "../lib/crew/crew-fixtures";
 import {
+	crewQueryRoot,
 	useApproveCrewPlan,
 	useArchiveCrewJob,
 	useCopyCrew,
@@ -20,9 +22,12 @@ import {
 	useCrewRoom,
 	useCrewRooms,
 	useCrewStatus,
+	useDraftMessageId,
 	useDeleteCrewMemory,
+	usePauseCrewJob,
 	usePostToCrewRoom,
 	useRenameCrewJob,
+	useSaveCrewMembers,
 	useSaveCrewProfile,
 	useUpdateCrewMemory,
 } from "./useCrew";
@@ -41,7 +46,7 @@ function setup(withoutJobs = false) {
 			<CrewClientContext.Provider value={withoutJobs ? { ...fake, jobs: undefined } : fake}>{children}</CrewClientContext.Provider>
 		</QueryClientProvider>
 	);
-	return { fake, wrapper };
+	return { client, fake, wrapper };
 }
 
 describe("crew hooks", () => {
@@ -75,12 +80,61 @@ describe("crew hooks", () => {
 		await act(async () => {
 			await result.current.approve.mutateAsync(job.id);
 			// A composer chip names QA by id; "@Builder" is typed.
-			await result.current.post.mutateAsync({ text: "@Builder keep it small", mentions: ["qa"] });
+			await result.current.post.mutateAsync({ text: "@Builder keep it small", mentions: ["qa"], clientMessageId: "m1" });
 		});
 		await waitFor(() => expect(result.current.room.data?.length).toBeGreaterThan(before));
 		expect(result.current.room.data?.map((message) => message.kind)).toContain("approval");
 		expect(result.current.room.data?.at(-1)?.mentions).toEqual(["qa", "builder"]);
 		expect(rosterReads).toHaveBeenCalledTimes(1);
+	});
+
+	it("rereads the job after a pause that failed part-way, and reports the failure without waiting for the reads", async () => {
+		const { client, fake, wrapper } = setup();
+		const job = await fake.createJob(PROJECT, "Dark mode for the editor");
+		vi.spyOn(fake, "pauseJob").mockRejectedValue(new Error("QA did not stop"));
+		vi.spyOn(fake, "post").mockRejectedValue(new Error("offline"));
+		const reread = vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise(() => {}));
+		const { result } = renderHook(() => ({ pause: usePauseCrewJob(), post: usePostToCrewRoom(job.id) }), { wrapper });
+		act(() => result.current.pause.mutate(job.id));
+		await waitFor(() => expect(result.current.pause.error?.message).toBe("QA did not stop"));
+		expect(reread).toHaveBeenCalled();
+		reread.mockClear();
+		act(() => result.current.post.mutate({ text: "Hi", mentions: [], clientMessageId: "m1" }));
+		await waitFor(() => expect(result.current.post.error?.message).toBe("offline"));
+		expect(reread).not.toHaveBeenCalled();
+	});
+
+	it("posts under the id of the message itself, so the same words sent again are another post", async () => {
+		const { fake, wrapper } = setup();
+		const job = await fake.createJob(PROJECT, "Dark mode for the editor");
+		const post = vi.spyOn(fake, "post").mockRejectedValueOnce(new Error("offline"));
+		const { result } = renderHook(() => usePostToCrewRoom(job.id), { wrapper });
+		await act(async () => expect(result.current.mutateAsync({ text: "continue", clientMessageId: "m1" })).rejects.toThrow("offline"));
+		for (const clientMessageId of ["m1", "m2"]) await act(async () => void (await result.current.mutateAsync({ text: "continue", clientMessageId })));
+		expect(post.mock.calls.map((call) => call[3])).toEqual(["m1", "m1", "m2"]);
+	});
+
+	it("keeps a form's message id until its text or the member it is for changes", () => {
+		const { result, rerender } = renderHook(({ draft }) => useDraftMessageId(draft), { initialProps: { draft: "Ship" } });
+		const first = result.current;
+		rerender({ draft: "Ship" });
+		expect(result.current).toBe(first);
+		rerender({ draft: "" });
+		rerender({ draft: "Ship" });
+		expect(result.current).not.toBe(first);
+
+		const addressed = renderHook(({ to }) => useDraftMessageId("Ship", to), { initialProps: { to: "builder" } });
+		const forBuilder = addressed.result.current;
+		addressed.rerender({ to: "qa" });
+		expect(addressed.result.current).not.toBe(forBuilder);
+	});
+
+	it("rereads the jobs after a member is saved, since a seat shows its saved model", async () => {
+		const { client, wrapper } = setup();
+		const reread = vi.spyOn(client, "invalidateQueries");
+		const { result } = renderHook(() => useSaveCrewMembers(PROJECT), { wrapper });
+		await act(async () => void (await result.current.mutateAsync([...DEFAULT_CREW])));
+		expect(reread).toHaveBeenCalledWith({ queryKey: [...crewQueryRoot, "jobs", PROJECT] });
 	});
 
 	it("reads several rooms by job, again only once a job reports a message its room lacks, and keeps the map while nothing changed", async () => {

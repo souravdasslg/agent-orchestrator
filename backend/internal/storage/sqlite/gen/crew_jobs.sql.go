@@ -42,6 +42,25 @@ func (q *Queries) ApplyCrewJobGeneratedTitle(ctx context.Context, arg ApplyCrewJ
 	return result.RowsAffected()
 }
 
+const cancelQueuedCrewJobTurns = `-- name: CancelQueuedCrewJobTurns :exec
+UPDATE conversation_turns
+SET state = 'cancelled', completed_at = ?1
+WHERE state = 'queued' AND promotion_started_at IS NULL
+  AND handled_by_session_id IN (
+      SELECT session_id FROM crew_job_seats WHERE job_id = ?2 AND session_id IS NOT NULL
+  )
+`
+
+type CancelQueuedCrewJobTurnsParams struct {
+	CompletedAt sql.NullTime
+	JobID       string
+}
+
+func (q *Queries) CancelQueuedCrewJobTurns(ctx context.Context, arg CancelQueuedCrewJobTurnsParams) error {
+	_, err := q.db.ExecContext(ctx, cancelQueuedCrewJobTurns, arg.CompletedAt, arg.JobID)
+	return err
+}
+
 const clearCrewJobSeatCompletedAt = `-- name: ClearCrewJobSeatCompletedAt :exec
 UPDATE crew_job_seats
 SET completed_at = ''
@@ -59,25 +78,22 @@ func (q *Queries) ClearCrewJobSeatCompletedAt(ctx context.Context, arg ClearCrew
 	return err
 }
 
-const countSessionTurnsInterruptedSince = `-- name: CountSessionTurnsInterruptedSince :one
-SELECT COUNT(*) FROM conversation_turns
-WHERE handled_by_session_id = ?1
-  AND state = 'interrupted'
-  AND requested_at < ?2
-  AND completed_at >= ?3
+const clearCrewJobSeatsStopped = `-- name: ClearCrewJobSeatsStopped :exec
+UPDATE crew_job_seats SET stopped_by_pause = 0 WHERE job_id = ? AND stopped_by_pause <> 0
 `
 
-type CountSessionTurnsInterruptedSinceParams struct {
-	HandledBySessionID domain.SessionID
-	At                 time.Time
-	CompletedAt        sql.NullTime
+func (q *Queries) ClearCrewJobSeatsStopped(ctx context.Context, jobID string) error {
+	_, err := q.db.ExecContext(ctx, clearCrewJobSeatsStopped, jobID)
+	return err
 }
 
-func (q *Queries) CountSessionTurnsInterruptedSince(ctx context.Context, arg CountSessionTurnsInterruptedSinceParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countSessionTurnsInterruptedSince, arg.HandledBySessionID, arg.At, arg.CompletedAt)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+const deleteConversationObservedModel = `-- name: DeleteConversationObservedModel :exec
+DELETE FROM conversation_observed_models WHERE conversation_id = ?
+`
+
+func (q *Queries) DeleteConversationObservedModel(ctx context.Context, conversationID string) error {
+	_, err := q.db.ExecContext(ctx, deleteConversationObservedModel, conversationID)
+	return err
 }
 
 const deleteCrewTasksByJob = `-- name: DeleteCrewTasksByJob :exec
@@ -108,22 +124,37 @@ func (q *Queries) DeleteUnspawnedNonCoreSeatsByJob(ctx context.Context, arg Dele
 	return err
 }
 
+const deleteUnstartedCrewJobSeat = `-- name: DeleteUnstartedCrewJobSeat :exec
+DELETE FROM crew_job_seats
+WHERE job_id = ? AND member_id = ? AND session_id IS NULL
+`
+
+type DeleteUnstartedCrewJobSeatParams struct {
+	JobID    string
+	MemberID string
+}
+
+func (q *Queries) DeleteUnstartedCrewJobSeat(ctx context.Context, arg DeleteUnstartedCrewJobSeatParams) error {
+	_, err := q.db.ExecContext(ctx, deleteUnstartedCrewJobSeat, arg.JobID, arg.MemberID)
+	return err
+}
+
 const getConversationObservedModel = `-- name: GetConversationObservedModel :one
-SELECT conversation_id, session_id, model, effort, observed_at
+SELECT model, effort, observed_at
 FROM conversation_observed_models
 WHERE conversation_id = ?
 `
 
-func (q *Queries) GetConversationObservedModel(ctx context.Context, conversationID string) (ConversationObservedModel, error) {
+type GetConversationObservedModelRow struct {
+	Model      string
+	Effort     string
+	ObservedAt string
+}
+
+func (q *Queries) GetConversationObservedModel(ctx context.Context, conversationID string) (GetConversationObservedModelRow, error) {
 	row := q.db.QueryRowContext(ctx, getConversationObservedModel, conversationID)
-	var i ConversationObservedModel
-	err := row.Scan(
-		&i.ConversationID,
-		&i.SessionID,
-		&i.Model,
-		&i.Effort,
-		&i.ObservedAt,
-	)
+	var i GetConversationObservedModelRow
+	err := row.Scan(&i.Model, &i.Effort, &i.ObservedAt)
 	return i, err
 }
 
@@ -173,7 +204,7 @@ func (q *Queries) GetCrewJob(ctx context.Context, id string) (CrewJob, error) {
 const getCrewJobSeatBySession = `-- name: GetCrewJobSeatBySession :one
 SELECT job_id, member_id, position, session_id, standby,
        called_reason, done_note, completed_at, created_at,
-       split_branch, split_worktree_path, split_merged
+       split_branch, split_worktree_path, split_merged, stopped_by_pause
 FROM crew_job_seats
 WHERE session_id = ?
 `
@@ -194,6 +225,7 @@ func (q *Queries) GetCrewJobSeatBySession(ctx context.Context, sessionID sql.Nul
 		&i.SplitBranch,
 		&i.SplitWorktreePath,
 		&i.SplitMerged,
+		&i.StoppedByPause,
 	)
 	return i, err
 }
@@ -248,6 +280,17 @@ func (q *Queries) GetCrewTask(ctx context.Context, arg GetCrewTaskParams) (CrewT
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getSessionCrewSeat = `-- name: GetSessionCrewSeat :one
+SELECT paused_at FROM crew_member_sessions WHERE session_id = ?
+`
+
+func (q *Queries) GetSessionCrewSeat(ctx context.Context, sessionID string) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getSessionCrewSeat, sessionID)
+	var paused_at sql.NullString
+	err := row.Scan(&paused_at)
+	return paused_at, err
 }
 
 const insertCrewJob = `-- name: InsertCrewJob :exec
@@ -362,7 +405,7 @@ func (q *Queries) InsertCrewMessage(ctx context.Context, arg InsertCrewMessagePa
 const listCrewJobSeats = `-- name: ListCrewJobSeats :many
 SELECT job_id, member_id, position, session_id, standby,
        called_reason, done_note, completed_at, created_at,
-       split_branch, split_worktree_path, split_merged
+       split_branch, split_worktree_path, split_merged, stopped_by_pause
 FROM crew_job_seats
 WHERE job_id = ?
 ORDER BY position ASC, created_at ASC
@@ -390,6 +433,7 @@ func (q *Queries) ListCrewJobSeats(ctx context.Context, jobID string) ([]CrewJob
 			&i.SplitBranch,
 			&i.SplitWorktreePath,
 			&i.SplitMerged,
+			&i.StoppedByPause,
 		); err != nil {
 			return nil, err
 		}
@@ -407,7 +451,7 @@ func (q *Queries) ListCrewJobSeats(ctx context.Context, jobID string) ([]CrewJob
 const listCrewJobSeatsByProject = `-- name: ListCrewJobSeatsByProject :many
 SELECT s.job_id, s.member_id, s.position, s.session_id, s.standby,
        s.called_reason, s.done_note, s.completed_at, s.created_at,
-       s.split_branch, s.split_worktree_path, s.split_merged
+       s.split_branch, s.split_worktree_path, s.split_merged, s.stopped_by_pause
 FROM crew_job_seats s
 JOIN crew_jobs j ON j.id = s.job_id
 WHERE j.project_id = ?
@@ -436,6 +480,7 @@ func (q *Queries) ListCrewJobSeatsByProject(ctx context.Context, projectID strin
 			&i.SplitBranch,
 			&i.SplitWorktreePath,
 			&i.SplitMerged,
+			&i.StoppedByPause,
 		); err != nil {
 			return nil, err
 		}
@@ -558,6 +603,46 @@ func (q *Queries) ListCrewMessagesAfter(ctx context.Context, arg ListCrewMessage
 	return items, nil
 }
 
+const listCrewSessionsWithHeldTurns = `-- name: ListCrewSessionsWithHeldTurns :many
+SELECT held.session_id
+FROM crew_held_sessions held
+WHERE held.project_id = ?1
+  AND (CAST(?2 AS TEXT) = '' OR held.job_id = CAST(?2 AS TEXT))
+  AND EXISTS (
+      SELECT 1 FROM conversation_turns t
+      WHERE t.handled_by_session_id = held.session_id
+        AND t.state = 'queued' AND t.rolled_back_at IS NULL AND t.promoted_to_turn_id IS NULL
+  )
+`
+
+type ListCrewSessionsWithHeldTurnsParams struct {
+	ProjectID string
+	JobID     string
+}
+
+func (q *Queries) ListCrewSessionsWithHeldTurns(ctx context.Context, arg ListCrewSessionsWithHeldTurnsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listCrewSessionsWithHeldTurns, arg.ProjectID, arg.JobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var session_id string
+		if err := rows.Scan(&session_id); err != nil {
+			return nil, err
+		}
+		items = append(items, session_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCrewTasks = `-- name: ListCrewTasks :many
 SELECT id, job_id, position, title, assignee_id, state, updated_at
 FROM crew_tasks
@@ -644,14 +729,14 @@ SELECT
     CAST(COALESCE(o.model, '') AS TEXT) AS observed_model,
     CAST(COALESCE(o.effort, '') AS TEXT) AS observed_effort,
     CAST(COALESCE(o.observed_at, '') AS TEXT) AS observed_at,
-    CAST(COALESCE((
+    CAST(CASE WHEN COALESCE(o.model, '') <> '' THEN '' ELSE COALESCE((
         SELECT e.model_id
         FROM model_usage_events e
         JOIN usage_bindings b ON b.id = e.binding_id
-        WHERE b.session_id = s.id
+        WHERE b.session_id = s.id AND b.harness = s.harness
         ORDER BY e.id DESC
         LIMIT 1
-    ), '') AS TEXT) AS usage_model
+    ), '') END AS TEXT) AS usage_model
 FROM sessions s
 LEFT JOIN conversations c ON c.id = (
     SELECT c2.id FROM conversations c2
@@ -660,8 +745,17 @@ LEFT JOIN conversations c ON c.id = (
     LIMIT 1
 )
 LEFT JOIN conversation_observed_models o ON o.conversation_id = c.id
-WHERE s.project_id = ?
+WHERE s.project_id = ?1
+  AND s.id IN (
+      SELECT session_id FROM crew_job_seats
+      WHERE session_id IS NOT NULL AND (CAST(?2 AS TEXT) = '' OR job_id = CAST(?2 AS TEXT))
+  )
 `
+
+type ListProjectSessionModelFactsParams struct {
+	ProjectID *domain.ProjectID
+	JobID     string
+}
 
 type ListProjectSessionModelFactsRow struct {
 	SessionID        domain.SessionID
@@ -674,8 +768,8 @@ type ListProjectSessionModelFactsRow struct {
 	UsageModel       string
 }
 
-func (q *Queries) ListProjectSessionModelFacts(ctx context.Context, projectID *domain.ProjectID) ([]ListProjectSessionModelFactsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listProjectSessionModelFacts, projectID)
+func (q *Queries) ListProjectSessionModelFacts(ctx context.Context, arg ListProjectSessionModelFactsParams) ([]ListProjectSessionModelFactsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectSessionModelFacts, arg.ProjectID, arg.JobID)
 	if err != nil {
 		return nil, err
 	}
@@ -761,6 +855,82 @@ func (q *Queries) ListRecentCrewMessagesByAuthor(ctx context.Context, arg ListRe
 	return items, nil
 }
 
+const listRunningCrewJobIDs = `-- name: ListRunningCrewJobIDs :many
+SELECT id FROM crew_jobs WHERE phase = 'running' AND paused_at IS NULL
+`
+
+func (q *Queries) ListRunningCrewJobIDs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRunningCrewJobIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSessionMessagesSince = `-- name: ListSessionMessagesSince :many
+SELECT m.origin, m.client_message_id, m.sender_session_id, m.sender_display_name, m.authored_by_user
+FROM conversation_turns t
+JOIN conversation_messages m ON m.turn_id = t.id AND m.role = 'user'
+WHERE t.handled_by_session_id = ?1 AND m.created_at >= ?2
+`
+
+type ListSessionMessagesSinceParams struct {
+	HandledBySessionID domain.SessionID
+	At                 time.Time
+}
+
+type ListSessionMessagesSinceRow struct {
+	Origin            domain.MessageOrigin
+	ClientMessageID   string
+	SenderSessionID   string
+	SenderDisplayName string
+	AuthoredByUser    int64
+}
+
+func (q *Queries) ListSessionMessagesSince(ctx context.Context, arg ListSessionMessagesSinceParams) ([]ListSessionMessagesSinceRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSessionMessagesSince, arg.HandledBySessionID, arg.At)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSessionMessagesSinceRow{}
+	for rows.Next() {
+		var i ListSessionMessagesSinceRow
+		if err := rows.Scan(
+			&i.Origin,
+			&i.ClientMessageID,
+			&i.SenderSessionID,
+			&i.SenderDisplayName,
+			&i.AuthoredByUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextCrewMessageSequence = `-- name: NextCrewMessageSequence :one
 SELECT CAST(COALESCE(MAX(sequence), 0) + 1 AS INTEGER) AS next_seq
 FROM crew_messages
@@ -785,6 +955,45 @@ func (q *Queries) NextCrewTaskPosition(ctx context.Context, jobID string) (int64
 	var next_pos int64
 	err := row.Scan(&next_pos)
 	return next_pos, err
+}
+
+const sessionHasRunningTurn = `-- name: SessionHasRunningTurn :one
+SELECT CAST(EXISTS (
+    SELECT 1 FROM conversation_turns
+    WHERE handled_by_session_id = ? AND state = 'running' AND rolled_back_at IS NULL
+) AS INTEGER) AS running
+`
+
+func (q *Queries) SessionHasRunningTurn(ctx context.Context, handledBySessionID domain.SessionID) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sessionHasRunningTurn, handledBySessionID)
+	var running int64
+	err := row.Scan(&running)
+	return running, err
+}
+
+const sessionHeldByCrew = `-- name: SessionHeldByCrew :one
+SELECT CAST(EXISTS (SELECT 1 FROM crew_held_sessions WHERE session_id = ?) AS INTEGER) AS held
+`
+
+func (q *Queries) SessionHeldByCrew(ctx context.Context, sessionID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sessionHeldByCrew, sessionID)
+	var held int64
+	err := row.Scan(&held)
+	return held, err
+}
+
+const setCrewJobSeatStopped = `-- name: SetCrewJobSeatStopped :exec
+UPDATE crew_job_seats SET stopped_by_pause = 1 WHERE job_id = ? AND member_id = ?
+`
+
+type SetCrewJobSeatStoppedParams struct {
+	JobID    string
+	MemberID string
+}
+
+func (q *Queries) SetCrewJobSeatStopped(ctx context.Context, arg SetCrewJobSeatStoppedParams) error {
+	_, err := q.db.ExecContext(ctx, setCrewJobSeatStopped, arg.JobID, arg.MemberID)
+	return err
 }
 
 const updateCrewJobApproval = `-- name: UpdateCrewJobApproval :execrows
@@ -995,7 +1204,7 @@ func (q *Queries) UpdateCrewJobPhase(ctx context.Context, arg UpdateCrewJobPhase
 	return err
 }
 
-const updateCrewJobPlan = `-- name: UpdateCrewJobPlan :exec
+const updateCrewJobPlan = `-- name: UpdateCrewJobPlan :execrows
 UPDATE crew_jobs
 SET phase = ?,
     plan_summary = ?,
@@ -1004,6 +1213,7 @@ SET phase = ?,
     plan_splits_json = ?,
     updated_at = ?
 WHERE id = ?
+  AND phase IN ('planning', 'awaiting_approval')
 `
 
 type UpdateCrewJobPlanParams struct {
@@ -1016,8 +1226,8 @@ type UpdateCrewJobPlanParams struct {
 	ID             string
 }
 
-func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanParams) error {
-	_, err := q.db.ExecContext(ctx, updateCrewJobPlan,
+func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateCrewJobPlan,
 		arg.Phase,
 		arg.PlanSummary,
 		arg.PlanStepsJson,
@@ -1026,7 +1236,10 @@ func (q *Queries) UpdateCrewJobPlan(ctx context.Context, arg UpdateCrewJobPlanPa
 		arg.UpdatedAt,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateCrewJobTitle = `-- name: UpdateCrewJobTitle :exec
@@ -1057,15 +1270,16 @@ func (q *Queries) UpdateCrewJobTitle(ctx context.Context, arg UpdateCrewJobTitle
 const updateQueuedCrewNoticeMessage = `-- name: UpdateQueuedCrewNoticeMessage :execrows
 UPDATE conversation_messages
 SET text = ?1,
-    revision = revision + 1
-WHERE conversation_messages.conversation_id = ?2
-  AND conversation_messages.turn_id = ?3
+    revision = revision + 1,
+    updated_at = ?2
+WHERE conversation_messages.conversation_id = ?3
+  AND conversation_messages.turn_id = ?4
   AND conversation_messages.role = 'user'
   AND conversation_messages.origin = 'automation'
   AND EXISTS (
       SELECT 1 FROM conversation_turns
-      WHERE conversation_turns.id = ?3
-        AND conversation_turns.conversation_id = ?2
+      WHERE conversation_turns.id = ?4
+        AND conversation_turns.conversation_id = ?3
         AND conversation_turns.state = 'queued'
         AND conversation_turns.promotion_started_at IS NULL
   )
@@ -1073,12 +1287,18 @@ WHERE conversation_messages.conversation_id = ?2
 
 type UpdateQueuedCrewNoticeMessageParams struct {
 	Text           string
+	UpdatedAt      time.Time
 	ConversationID string
 	TurnID         sql.NullString
 }
 
 func (q *Queries) UpdateQueuedCrewNoticeMessage(ctx context.Context, arg UpdateQueuedCrewNoticeMessageParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateQueuedCrewNoticeMessage, arg.Text, arg.ConversationID, arg.TurnID)
+	result, err := q.db.ExecContext(ctx, updateQueuedCrewNoticeMessage,
+		arg.Text,
+		arg.UpdatedAt,
+		arg.ConversationID,
+		arg.TurnID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1086,22 +1306,17 @@ func (q *Queries) UpdateQueuedCrewNoticeMessage(ctx context.Context, arg UpdateQ
 }
 
 const upsertConversationObservedModel = `-- name: UpsertConversationObservedModel :exec
-INSERT INTO conversation_observed_models (
-    conversation_id, session_id, model, effort, observed_at
-) VALUES (
-    ?1, ?2, ?3, ?4, ?5
-)
+INSERT INTO conversation_observed_models (conversation_id, model, effort, observed_at)
+VALUES (?, ?, ?, ?)
 ON CONFLICT (conversation_id) DO UPDATE SET
-    session_id = CASE WHEN excluded.session_id <> '' THEN excluded.session_id ELSE conversation_observed_models.session_id END,
-    model = CASE WHEN excluded.model <> '' THEN excluded.model ELSE conversation_observed_models.model END,
-    effort = CASE WHEN excluded.effort <> '' THEN excluded.effort ELSE conversation_observed_models.effort END,
+    model = excluded.model,
+    effort = excluded.effort,
     observed_at = excluded.observed_at
 WHERE excluded.observed_at >= conversation_observed_models.observed_at
 `
 
 type UpsertConversationObservedModelParams struct {
 	ConversationID string
-	SessionID      string
 	Model          string
 	Effort         string
 	ObservedAt     string
@@ -1110,7 +1325,6 @@ type UpsertConversationObservedModelParams struct {
 func (q *Queries) UpsertConversationObservedModel(ctx context.Context, arg UpsertConversationObservedModelParams) error {
 	_, err := q.db.ExecContext(ctx, upsertConversationObservedModel,
 		arg.ConversationID,
-		arg.SessionID,
 		arg.Model,
 		arg.Effort,
 		arg.ObservedAt,

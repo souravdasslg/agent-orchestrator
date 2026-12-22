@@ -2,7 +2,7 @@
 // member's tag on the Studio floor: numbered options keyed 1-9, "Answer in
 // chat", and "Send" wired to commands.resolveInput (live session) or the room.
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConversation, useConversationCommands } from "../../hooks/useConversation";
 import { usePostToCrewRoom, useSeatSession } from "../../hooks/useCrew";
@@ -270,6 +270,7 @@ export function LiveStudioAnswerPopover({
 		currentTurn?.id,
 	);
 	const post = usePostToCrewRoom(job.id);
+	const answered = useRef<{ text: string; clientMessageId: string }>(undefined);
 
 	const spot = layout.people.find((p) => p.memberId === member.id);
 	const [bx, by] = spot ? headTop(spot.at, spot.pose) : [748, 354];
@@ -302,9 +303,10 @@ export function LiveStudioAnswerPopover({
 				);
 			return;
 		}
-		const textValue = String(answer);
+		const text = `${mentionText(member)} ${String(answer)}`;
+		if (answered.current?.text !== text) answered.current = { text, clientMessageId: crypto.randomUUID() };
 		post.mutate(
-			{ text: `${mentionText(member)} ${textValue}`, mentions: [member.id] },
+			{ ...answered.current, mentions: [member.id] },
 			{
 				onSuccess: onClose,
 				onError: (err: unknown) => {

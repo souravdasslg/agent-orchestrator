@@ -1,12 +1,12 @@
 // Fork addition (Crew). Queries and actions for the Crew screens. They poll
 // until the daemon has a live crew event to invalidate them with.
 import { type QueryClient, type QueryObserverResult, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, type CrewMemoryClient, type CrewProfileClient, useCrewClient } from "../lib/crew/crew-client";
-import { type CrewRooms, roomLags } from "../lib/crew/crew-jobs";
+import { type CrewRooms, isOpenJob, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
 export type { CrewRooms };
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
@@ -76,6 +76,13 @@ export function useCrewJobs(projectId: string, enabled = true) {
 		queryFn: jobs ? () => jobs.listJobs(projectId) : skipToken,
 		...polled(1_500, client.liveEvents),
 	});
+}
+
+/** When the crew job a plan belongs to was paused; undefined while it runs, and for any other plan. */
+export function useCrewJobPausedAt(plan: { source?: string; projectId?: string; jobId?: string } | undefined): string | undefined {
+	const { projectId = "", jobId = "" } = plan?.source === "crew" ? plan : {};
+	const job = useCrewJobs(projectId, Boolean(projectId && jobId)).data?.find((item) => item.id === jobId);
+	return job && isOpenJob(job) ? job.pausedAt : undefined;
 }
 
 const ROOM_POLL_MS = 1_500;
@@ -158,6 +165,7 @@ function useCrewAction<Arg, Result>(
 	run: (client: CrewClient, arg: Arg) => Promise<Result>,
 	changes: readonly CrewRead[],
 	onSuccess?: (queryClient: QueryClient, result: Result) => Promise<unknown>,
+	refreshOnError = false,
 ) {
 	const client = useCrewClient();
 	const queryClient = useQueryClient();
@@ -165,8 +173,9 @@ function useCrewAction<Arg, Result>(
 	return useMutation({
 		mutationFn: (arg: Arg) => run(client, arg),
 		onSuccess: (result) => Promise.all([onSuccess?.(queryClient, result), ...refresh()]),
-		// A pause that could not stop every member still paused the job.
-		onError: () => Promise.all(refresh()),
+		onError: () => {
+			if (refreshOnError) void Promise.all(refresh());
+		},
 	});
 }
 
@@ -210,8 +219,23 @@ export function useApproveCrewPlan() {
 	);
 }
 
+/** The daemon keeps one post per `clientMessageId`, so sending a message again must reuse its id. */
 export function usePostToCrewRoom(jobId: string) {
-	return useCrewAction((client, post: { text: string; mentions?: readonly string[] }) => jobsOf(client).post(jobId, post.text, post.mentions), ["jobs", "room"]);
+	return useCrewAction(
+		(client, post: { text: string; mentions?: readonly string[]; clientMessageId: string }) =>
+			jobsOf(client).post(jobId, post.text, post.mentions, post.clientMessageId),
+		["jobs", "room"],
+	);
+}
+
+/** A message id for a form that keeps its text when a send fails: the same until the text or the member it is for changes. */
+export function useDraftMessageId(text: string, memberId = ""): string {
+	const draft = `${memberId}\n${text}`;
+	const [held, setHeld] = useState(() => ({ draft, id: crypto.randomUUID() }));
+	if (held.draft === draft) return held.id;
+	const next = { draft, id: crypto.randomUUID() };
+	setHeld(next);
+	return next.id;
 }
 
 export function useCancelCrewJob() {
@@ -227,7 +251,8 @@ export function usePauseCrewJob() {
 		const jobs = jobsOf(client);
 		if (!jobs.pauseJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not pause jobs");
 		return jobs.pauseJob(jobId);
-	}, ["jobs", "room", "status"]);
+		// A pause that could not stop every member still paused the job.
+	}, ["jobs", "room", "status"], undefined, true);
 }
 
 export function useResumeCrewJob() {
@@ -370,7 +395,8 @@ export function useDeleteCrewMemory(projectId: string) {
 function crewChanged(projectId: string) {
 	return (queryClient: QueryClient, saved: CrewMember[]) => {
 		queryClient.setQueryData(crewKey("members", projectId), saved);
-		return queryClient.invalidateQueries({ queryKey: crewKey("status", projectId) });
+		// A seat shows its member's saved model until its agent reports one.
+		return Promise.all((["status", "jobs"] as const).map((part) => queryClient.invalidateQueries({ queryKey: crewKey(part, projectId) })));
 	};
 }
 
