@@ -192,3 +192,50 @@ func TestSpecWatcherStartsWithoutSpecsDirAndPicksUpExternalEdit(t *testing.T) {
 	require.Len(t, tree.Features, 1)
 	require.Equal(t, "F-7", tree.Features[0].FeatureID)
 }
+
+func TestSpecUpdateImmutableIDNoopAndSymlinkConfinement(t *testing.T) {
+	ctx := context.Background()
+	_, svc, repoDir := initSpecRepo(t)
+
+	created, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
+		Area:      "reports",
+		Slug:      "csv",
+		FeatureID: "F-1",
+		Title:     "CSV",
+		Status:    specs.StatusIdea,
+		Why:       "Export.",
+	}, "spec-secret-123")
+	require.NoError(t, err)
+
+	file, err := svc.GetFile(ctx, "proj-spec", created.Path)
+	require.NoError(t, err)
+
+	// Changing frontmatter id in UpdateFeature must fail with SPEC_ID_IMMUTABLE.
+	_, err = svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
+		Path:         created.Path,
+		Content:      strings.Replace(file.Raw, "id: F-1", "id: F-99", 1),
+		ExpectedHash: file.Hash,
+	}, "spec-secret-123")
+	var apiErr *apierr.Error
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "SPEC_ID_IMMUTABLE", apiErr.Code)
+
+	// No-op UpdateFeature short-circuits cleanly without creating a new commit.
+	noopRes, err := svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
+		Path:         created.Path,
+		Content:      file.Raw,
+		ExpectedHash: file.Hash,
+	}, "spec-secret-123")
+	require.NoError(t, err)
+	require.Equal(t, created.CommitSHA, noopRes.CommitSHA)
+
+	// Symlinked area directory pointing inside repoDir must be rejected.
+	escapeDir := filepath.Join(repoDir, "escape-target")
+	require.NoError(t, os.MkdirAll(escapeDir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(escapeDir, "evil.md"), []byte("---\nid: F-5\ntitle: Evil\nstatus: idea\n---\n"), 0o644))
+	require.NoError(t, os.Symlink(escapeDir, filepath.Join(repoDir, "specs", "features", "linked")))
+
+	_, err = svc.GetFile(ctx, "proj-spec", "specs/features/linked/evil.md")
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, string(specs.ErrPathInvalid), apiErr.Code)
+}

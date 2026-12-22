@@ -77,7 +77,7 @@ jobs:
         env:
           BUILD_VERSION: ${{ inputs.version }}
         run: |
-          node -e "const v=process.env.BUILD_VERSION.split('+')[0]; const fs=require('fs'); const p=require('./package.json'); p.version=v; fs.writeFileSync('./package.json', JSON.stringify(p,null,'\t')+'\n');"
+          bun -e "const v=process.env.BUILD_VERSION.split('+')[0]; const fs=require('fs'); const p=require('./package.json'); p.version=v; fs.writeFileSync('./package.json', JSON.stringify(p,null,'\t')+'\n');"
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -89,7 +89,7 @@ jobs:
         env:
           RELEASE_POSTHOG_KEY: ${{ vars.AO_RELEASE_POSTHOG_KEY }}
         run: |
-          version=$(node -p "require('./package.json').version.trim()")
+          version=$(bun -p "require('./package.json').version.trim()")
           # Keep in sync with publishedVersion in backend/internal/daemon/daemon.go.
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]{12}|-rc\.[0-9]+)?$ ]]; then
             exit 0

@@ -4,6 +4,7 @@ package gitexec
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,12 +25,14 @@ type FileCommit struct {
 }
 
 func command(ctx context.Context, root string, args ...string) *exec.Cmd {
-	global := make([]string, 0, 10+len(args))
+	global := make([]string, 0, 14+len(args))
 	global = append(global,
 		"--no-pager",
 		"--no-optional-locks",
 		"-c", "core.hooksPath="+os.DevNull,
 		"-c", "core.fsmonitor=false",
+		"-c", "commit.gpgsign=false",
+		"-c", "core.quotePath=false",
 		"-C", root,
 	)
 	cmd := process.CommandContext(ctx, "git", append(global, args...)...)
@@ -37,8 +40,7 @@ func command(ctx context.Context, root string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Run handles Run.
-func Run(ctx context.Context, root string, args ...string) (string, error) {
+func run(ctx context.Context, root string, args ...string) (string, error) {
 	cmd := command(ctx, root, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -49,16 +51,44 @@ func Run(ctx context.Context, root string, args ...string) (string, error) {
 			msg = strings.TrimSpace(stdout.String())
 		}
 		if msg != "" {
-			return "", fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), msg, err)
+			return stdout.String(), fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), msg, err)
 		}
-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return stdout.String(), fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
 	}
 	return stdout.String(), nil
+}
+
+// Run handles Run.
+func Run(ctx context.Context, root string, args ...string) (string, error) {
+	out, err := run(ctx, root, args...)
+	if err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
+// DiffNoIndex runs git diff --no-index treating exit code 1 as a valid diff.
+func DiffNoIndex(ctx context.Context, root, oldPath, newPath string) (string, error) {
+	out, err := run(ctx, root, "diff", "--no-index", "--no-ext-diff", "--", oldPath, newPath)
+	var exitErr *exec.ExitError
+	if err != nil && (!errors.As(err, &exitErr) || exitErr.ExitCode() != 1) {
+		return "", err
+	}
+	return out, nil
 }
 
 // CurrentBranch handles CurrentBranch.
 func CurrentBranch(ctx context.Context, root string) (string, error) {
 	out, err := Run(ctx, root, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
+// HeadSHA returns the full commit SHA of HEAD.
+func HeadSHA(ctx context.Context, root string) (string, error) {
+	out, err := Run(ctx, root, "rev-parse", "HEAD")
 	if err != nil {
 		return "", err
 	}
@@ -198,11 +228,12 @@ func CommitPaths(ctx context.Context, root, message string, relPaths []string) (
 	}
 	commitArgs := append([]string{"commit", "--no-verify", "-m", message, "--"}, relPaths...)
 	if _, err := Run(ctx, root, commitArgs...); err != nil {
+		resetArgs := append([]string{"reset", "--"}, relPaths...)
+		if _, resetErr := Run(ctx, root, resetArgs...); resetErr != nil {
+			rmArgs := append([]string{"rm", "--cached", "--"}, relPaths...)
+			_, _ = Run(ctx, root, rmArgs...)
+		}
 		return "", err
 	}
-	sha, err := Run(ctx, root, "rev-parse", "HEAD")
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(sha), nil
+	return HeadSHA(ctx, root)
 }

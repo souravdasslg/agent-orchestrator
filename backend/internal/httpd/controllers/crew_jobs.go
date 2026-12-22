@@ -147,6 +147,10 @@ func (c *CrewController) submitPlan(w http.ResponseWriter, r *http.Request) {
 			BranchSuffix: strings.TrimSpace(sp.BranchSuffix),
 		})
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	job, err := c.Svc.SubmitPlan(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.PlanInput{
 		Summary:       req.Summary,
 		Steps:         req.Steps,
@@ -155,7 +159,7 @@ func (c *CrewController) submitPlan(w http.ResponseWriter, r *http.Request) {
 		Standby:       req.Standby,
 		Splits:        splits,
 		Tasks:         tasks,
-		CallerSession: domain.SessionID(caller.From(r.Context())),
+		CallerSession: callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -193,7 +197,43 @@ func (c *CrewController) finishJob(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, true) {
 		return
 	}
-	job, err := c.Svc.FinishJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"), domain.SessionID(caller.From(r.Context())), req.Note)
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
+	job, err := c.Svc.FinishJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"), callerSession, req.Note)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
+func (c *CrewController) pauseJob(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/pause")
+		return
+	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can pause a crew job") {
+		return
+	}
+	job, err := c.Svc.PauseJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, crewJobView(job))
+}
+
+func (c *CrewController) resumeJob(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/resume")
+		return
+	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can resume a crew job") {
+		return
+	}
+	job, err := c.Svc.ResumeJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"))
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -258,12 +298,16 @@ func (c *CrewController) postRoom(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	res, err := c.Svc.PostMessage(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.PostInput{
 		Text:          req.Text,
 		Mentions:      req.Mentions,
 		MentionAll:    req.MentionAll,
 		Kind:          req.Kind,
-		CallerSession: domain.SessionID(caller.From(r.Context())),
+		CallerSession: callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -285,11 +329,15 @@ func (c *CrewController) handoffPen(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	job, err := c.Svc.Handoff(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.HandoffInput{
 		ToMemberID:    req.ToMemberID,
 		TaskID:        req.TaskID,
 		Note:          req.Note,
-		CallerSession: domain.SessionID(caller.From(r.Context())),
+		CallerSession: callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -307,11 +355,15 @@ func (c *CrewController) callMember(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	job, err := c.Svc.CallMember(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.CallMemberInput{
 		MemberID:      req.MemberID,
 		Note:          req.Note,
 		Standby:       req.Standby,
-		CallerSession: domain.SessionID(caller.From(r.Context())),
+		CallerSession: callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -329,13 +381,18 @@ func (c *CrewController) openJobPR(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, true) {
 		return
 	}
-	job, err := c.Svc.OpenJobPR(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.OpenJobPRInput{
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
+	input := crewsvc.OpenJobPRInput{
 		Title:         req.Title,
 		Body:          req.Body,
 		Draft:         req.Draft,
 		PRURL:         req.PRURL,
-		CallerSession: domain.SessionID(caller.From(r.Context())),
-	})
+		CallerSession: callerSession,
+	}
+	job, err := c.Svc.OpenJobPR(r.Context(), projectID(r), chi.URLParam(r, "jobId"), input)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -348,7 +405,11 @@ func (c *CrewController) mergeSplits(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/merge-splits")
 		return
 	}
-	res, err := c.Svc.MergeSplits(r.Context(), projectID(r), chi.URLParam(r, "jobId"), domain.SessionID(caller.From(r.Context())))
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
+	res, err := c.Svc.MergeSplits(r.Context(), projectID(r), chi.URLParam(r, "jobId"), callerSession)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -376,11 +437,16 @@ func (c *CrewController) upsertTask(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	task, err := c.Svc.UpsertTask(r.Context(), projectID(r), chi.URLParam(r, "jobId"), crewsvc.TaskInput{
-		ID:         req.ID,
-		Title:      req.Title,
-		AssigneeID: req.AssigneeID,
-		State:      req.State,
+		ID:            req.ID,
+		Title:         req.Title,
+		AssigneeID:    req.AssigneeID,
+		State:         req.State,
+		CallerSession: callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -411,6 +477,13 @@ func (c *CrewController) sessionSeat(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func crewTimestamp(t *time.Time) string {
+	if t == nil || t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
 func crewJobView(job domain.CrewJob) CrewJobView {
 	links := make([]CrewLinkView, 0, len(job.InputLinks))
 	for _, l := range job.InputLinks {
@@ -432,12 +505,13 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 	var splits []CrewSplitView
 	for _, seat := range job.Seats {
 		v := CrewSeatView{
-			MemberID:    seat.MemberID,
-			SessionID:   string(seat.SessionID),
-			State:       seat.State,
-			Doing:       seat.Doing,
-			Standby:     seat.Standby,
-			SplitBranch: seat.SplitBranch,
+			MemberID:       seat.MemberID,
+			SessionID:      string(seat.SessionID),
+			State:          seat.State,
+			Doing:          seat.Doing,
+			Standby:        seat.Standby,
+			SplitBranch:    seat.SplitBranch,
+			LastActivityAt: crewTimestamp(seat.LastActivityAt),
 		}
 		if seat.SplitBranch != "" {
 			splits = append(splits, CrewSplitView{
@@ -462,9 +536,9 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 	if titleSource == "" {
 		titleSource = domain.CrewJobTitleInput
 	}
-	archivedAt := ""
-	if job.ArchivedAt != nil && !job.ArchivedAt.IsZero() {
-		archivedAt = job.ArchivedAt.UTC().Format(time.RFC3339)
+	penQueue := make([]CrewPenQueueItemView, 0, len(job.PenQueue))
+	for _, item := range job.PenQueue {
+		penQueue = append(penQueue, CrewPenQueueItemView{MemberID: item.MemberID})
 	}
 	return CrewJobView{
 		ID:             job.ID,
@@ -479,11 +553,16 @@ func crewJobView(job domain.CrewJob) CrewJobView {
 		Branch:         job.Branch,
 		OwnerSessionID: string(job.OwnerSessionID),
 		Pen:            job.Pen,
+		PenQueue:       penQueue,
 		PRURL:          job.PRURL,
 		PRNumber:       job.PRNumber,
 		Splits:         splits,
+		AgentMsgCount:  job.AgentMsgCount,
+		AgentMsgBudget: job.AgentMsgBudget,
+		BudgetBlocked:  job.BudgetBlocked,
 		LatestSequence: job.LatestSequence,
-		ArchivedAt:     archivedAt,
+		ArchivedAt:     crewTimestamp(job.ArchivedAt),
+		PausedAt:       crewTimestamp(job.PausedAt),
 		CreatedAt:      job.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:      job.UpdatedAt.UTC().Format(time.RFC3339),
 	}

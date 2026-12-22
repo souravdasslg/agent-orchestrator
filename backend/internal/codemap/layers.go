@@ -263,6 +263,72 @@ func GroupIDForPath(relPath, lang, goModDir string) (groupID, pkgPath string) {
 	}
 }
 
+func repoDirForGroup(groupID string, filePaths []string) string {
+	return repoDirFor(groupID, filePaths, func(d string) string {
+		if d == groupID || strings.HasPrefix(d, groupID+"/") {
+			return groupID
+		}
+		if strings.HasSuffix(d, "/"+groupID) {
+			return d
+		}
+		if idx := strings.Index(d, "/"+groupID+"/"); idx >= 0 {
+			return d[:idx+1+len(groupID)]
+		}
+		return ""
+	})
+}
+
+func repoDirForPackage(pkg string, filePaths []string) string {
+	return repoDirFor(pkg, filePaths, func(d string) string {
+		if d == pkg || strings.HasSuffix(d, "/"+pkg) {
+			return d
+		}
+		return ""
+	})
+}
+
+// repoDirFor returns the first directory match accepts, or the files' common directory.
+func repoDirFor(id string, filePaths []string, match func(dir string) string) string {
+	if len(filePaths) == 0 {
+		return id
+	}
+	named := id != "" && !strings.HasPrefix(id, "(")
+	dirs := make([]string, 0, len(filePaths))
+	for _, fp := range filePaths {
+		d := path.Dir(filepath.ToSlash(fp))
+		if named {
+			if m := match(d); m != "" {
+				return m
+			}
+		}
+		dirs = append(dirs, d)
+	}
+	return commonDirPrefix(dirs)
+}
+
+func commonDirPrefix(dirs []string) string {
+	split := func(d string) []string {
+		if d == "." {
+			return nil
+		}
+		return strings.Split(d, "/")
+	}
+	prefix := split(dirs[0])
+	for _, d := range dirs[1:] {
+		parts := split(d)
+		n := min(len(prefix), len(parts))
+		i := 0
+		for i < n && prefix[i] == parts[i] {
+			i++
+		}
+		prefix = prefix[:i]
+	}
+	if len(prefix) == 0 {
+		return "."
+	}
+	return strings.Join(prefix, "/")
+}
+
 // RecomputeRollups re-applies layer rules to all stored nodes and rebuilds group & layer rollups.
 func RecomputeRollups(ctx context.Context, st *Store) error {
 	rules, err := st.ListLayerRules(ctx)

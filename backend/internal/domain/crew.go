@@ -39,6 +39,9 @@ const (
 // but never removed, so its id never changes.
 const CrewCaptainID = "captain"
 
+// CrewPMID is the product manager's id on every crew that has one.
+const CrewPMID = "pm"
+
 // Limits on a crew, so a roster stays small enough to sit in every member's
 // prompt. The API's field limits and its body cap follow these.
 const (

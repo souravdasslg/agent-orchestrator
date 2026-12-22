@@ -21,8 +21,13 @@ func TestCrewReadOnlyOptionsAndPolicy(t *testing.T) {
 	allowed := opts["allowedTools"].([]string)
 	disallowed := opts["disallowedTools"].([]string)
 
-	if !slices.Contains(allowed, "mcp__*") || !slices.Contains(allowed, "Bash(ao crew *)") {
-		t.Fatalf("crew allowedTools missing mcp or ao crew: %v", allowed)
+	if !slices.Contains(allowed, "Bash(ao crew *)") {
+		t.Fatalf("crew allowedTools missing ao crew: %v", allowed)
+	}
+	for _, mustOmit := range []string{"mcp__*", "Bash(git branch*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)"} {
+		if slices.Contains(allowed, mustOmit) {
+			t.Fatalf("crew allowedTools must not auto-approve %q: %v", mustOmit, allowed)
+		}
 	}
 	for _, mustDeny := range []string{"Edit", "Write", "NotebookEdit", "Bash(git commit*)", "Bash(gh pr merge*)"} {
 		if !slices.Contains(disallowed, mustDeny) {
@@ -46,6 +51,10 @@ func TestCrewReadOnlyOptionsAndPolicy(t *testing.T) {
 		`ao crew say "hi" && rm -rf /`,
 		`git status > /tmp/out`,
 		`echo x > file.go`,
+		"git status\ngit commit -am x",
+		`git status & touch pwned`,
+		`git diff --output=/tmp/pwned`,
+		`git diff <(cat /etc/passwd)`,
 	} {
 		if CrewReadOnlyCommandAllowed(badCmd) {
 			t.Errorf("CrewReadOnlyCommandAllowed(%q) = true, want false", badCmd)

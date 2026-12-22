@@ -230,4 +230,35 @@ describe("CrewJobRow and CrewJobRows", () => {
 		fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
 		await waitFor(() => expect(archiveSpy).toHaveBeenCalledWith("job-done", true));
 	});
+
+	it("shows no fake working spinner when all seats are idle, renders idle pen + age, and shows paused glyph when paused", () => {
+		const idleRunningJob = makeJob({
+			id: "job-idle",
+			phase: "running",
+			pen: "builder",
+			seats: [
+				{ memberId: "captain", sessionId: "s-cap", state: "idle", lastActivityAt: "2026-12-10T09:30:00Z" },
+				{ memberId: "builder", sessionId: "s-bld", state: "idle", lastActivityAt: "2026-12-10T09:00:00Z" },
+			],
+		});
+		const pausedJob = makeJob({
+			id: "job-paused",
+			phase: "running",
+			pausedAt: "2026-12-10T09:55:00Z",
+			seats: [{ memberId: "captain", sessionId: "s-cap", state: "idle" }],
+		});
+		renderWithQuery(<CrewJobRows jobs={[idleRunningJob, pausedJob]} members={DEFAULT_CREW} sessionsById={new Map()} />);
+
+		const idleEnd = document.querySelector('[data-crew-job-end="job-idle"]')!;
+		expect(idleEnd.querySelector('[data-crew-job-glyph="working"]')).toBeNull();
+		expect(idleEnd.querySelector("[data-crew-job-age]")).not.toBeNull();
+
+		const bldRow = document.querySelector('[data-crew-member-row="job-idle:builder"]')!;
+		expect(bldRow.querySelector("[data-crew-pen-idle]")).not.toBeNull();
+		expect(bldRow.querySelector("[data-crew-member-age]")).not.toBeNull();
+
+		const pausedEnd = document.querySelector('[data-crew-job-end="job-paused"]')!;
+		expect(pausedEnd.querySelector('[data-crew-job-glyph="paused"]')).not.toBeNull();
+		expect(pausedEnd.querySelector('[data-crew-job-glyph="working"]')).toBeNull();
+	});
 });

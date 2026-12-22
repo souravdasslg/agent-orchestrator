@@ -170,12 +170,21 @@ PY
 fi
 
 ao="$resources/daemon/ao"
+acp_compiled="$resources/acp-runtime/claude-agent-acp"
 node="$resources/acp-runtime/node/bin/node"
 adapter="$resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
 tmux="$resources/tmux/bin/tmux"
-for required in "$ao" "$node" "$adapter"; do
-	[[ -f "$required" ]] || { printf 'Incomplete Orchestrator host package: %s\n' "$required" >&2; exit 1; }
-done
+[[ -f "$ao" ]] || { printf 'Incomplete Orchestrator host package: %s\n' "$ao" >&2; exit 1; }
+if [[ -f "$acp_compiled" ]]; then
+	[[ -x "$acp_compiled" ]] || { printf 'Orchestrator host package bundled claude-agent-acp is not executable.\n' >&2; exit 1; }
+	acp_bin="$acp_compiled"
+elif [[ -f "$node" ]]; then
+	[[ -x "$node" ]] || { printf 'Orchestrator host package bundled Node is not executable.\n' >&2; exit 1; }
+	[[ -f "$adapter" ]] || { printf 'Incomplete Orchestrator host package: %s\n' "$adapter" >&2; exit 1; }
+	acp_bin="$node"
+else
+	printf 'Incomplete Orchestrator host package: %s\n' "$acp_compiled" >&2; exit 1
+fi
 [[ -f "$tmux" ]] || {
 	printf '%s\n' 'Orchestrator host package is missing its bundled tmux.' >&2; exit 1;
 }
@@ -197,7 +206,7 @@ else
 	printf '%s\n' 'This Orchestrator build predates self-hosted remote support; use --bundle from this PR.' >&2
 	exit 1
 fi
-"$node" --version >/dev/null
+"$acp_bin" --version >/dev/null
 
 # Do not attach a second service to a daemon owned by another AO installation.
 status="$("$ao" status --json)"
@@ -275,7 +284,11 @@ fi
 runner="$host_root/run-daemon.sh"
 if ! "$upgrade"; then
 # A daemon launched by a service must see the same harness tools as this shell.
-service_path="$HOME/.local/bin:$HOME/.ao/bin:$host_root/current/resources/acp-runtime/node/bin:$PATH"
+service_path="$HOME/.local/bin:$HOME/.ao/bin"
+if [[ -d "$release/resources/acp-runtime/node/bin" ]]; then
+	service_path+=":$host_root/current/resources/acp-runtime/node/bin"
+fi
+service_path+=":$PATH"
 printf '#!/usr/bin/env bash\nexport PATH=%q\n' "$service_path" > "$runner"
 for name in AO_DATA_DIR AO_RUN_FILE AO_PORT; do
 	if [[ -n "${!name-}" ]]; then

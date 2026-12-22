@@ -26,7 +26,7 @@ describe("dev:web launcher", () => {
 
 	it("is the package script and starts Vite successfully", async () => {
 		const manifest = JSON.parse(await readFile(path.join(frontendDir, "package.json"), "utf8"));
-		expect(manifest.scripts["dev:web"]).toBe("node ./scripts/dev-web.mjs");
+		expect(manifest.scripts["dev:web"]).toBe("bun ./scripts/dev-web.mjs");
 
 		const result = spawnSync(process.execPath, [path.join(scriptsDir, "dev-web.mjs"), "--version"], {
 			cwd: path.resolve(frontendDir, ".."),

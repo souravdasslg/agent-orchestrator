@@ -156,3 +156,51 @@ func TestCrewJobWithoutNamerStartsAsInput(t *testing.T) {
 		t.Fatalf("titleSource without namer = %q, want input", job.TitleSource)
 	}
 }
+
+type fakeBranchRenamer struct {
+	mu        sync.Mutex
+	renamedTo string
+	lastOld   string
+	lastSlug  string
+	lastOwner domain.SessionID
+	lastSeats []domain.SessionID
+}
+
+func (f *fakeBranchRenamer) RenameCrewJobBranch(_ context.Context, owner domain.SessionID, oldBranch, slug string, seatSessionIDs []domain.SessionID) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.lastOwner = owner
+	f.lastOld = oldBranch
+	f.lastSlug = slug
+	f.lastSeats = append([]domain.SessionID(nil), seatSessionIDs...)
+	f.renamedTo = "crew/" + slug
+	return f.renamedTo, nil
+}
+
+func TestCrewJobNamingRenamesBranchContextually(t *testing.T) {
+	store, _ := crewtest.NewStore(t)
+	spawns := &jobSpawns{store: store}
+	namer := &fakeJobNamer{
+		reply: `{"title":"Explore codebase and backfill specs","slug":"backfill-specs"}`,
+	}
+	renamer := &fakeBranchRenamer{}
+	svc := crew.New(store, spawns, crew.WithTaskNamer(namer), crew.WithBranchRenamer(renamer))
+	ctx := context.Background()
+
+	job, err := svc.CreateJob(ctx, crewtest.Project, "I want you to explore the entire codebase and backfill all missing specs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitForJobNaming()
+
+	got, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Branch != "crew/backfill-specs" {
+		t.Fatalf("branch = %q, want crew/backfill-specs", got.Branch)
+	}
+	if renamer.lastSlug != "backfill-specs" || renamer.lastOwner == "" {
+		t.Fatalf("renamer called with slug=%q owner=%q", renamer.lastSlug, renamer.lastOwner)
+	}
+}

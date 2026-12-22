@@ -73,6 +73,31 @@ describe("MapOverview, MapInspector, and MapHolo", () => {
 		expect(onChangeLayer).toHaveBeenCalledWith("internal/service", "internal/service/**", "entry");
 	});
 
+	it("opens monorepo group dirPath in editor when populated", async () => {
+		const user = userEvent.setup();
+		const onOpenFile = vi.fn();
+		const monoOverview: CodemapOverview = {
+			...sampleOverview,
+			groups: [
+				{
+					...sampleOverview.groups![1]!,
+					dirPath: "backend/internal/service",
+				},
+			],
+		};
+		render(
+			<MapInspector
+				overview={monoOverview}
+				selectedGroupId="internal/service"
+				onChangeLayer={vi.fn()}
+				onOpenPackages={vi.fn()}
+				onOpenFile={onOpenFile}
+			/>,
+		);
+		await user.click(screen.getByTestId("map-open-editor-btn"));
+		expect(onOpenFile).toHaveBeenCalledWith("backend/internal/service");
+	});
+
 	it("renders 2.5D holo view with plates and nodes and flattens to 2D on click", async () => {
 		const user = userEvent.setup();
 		const onFlatten = vi.fn();

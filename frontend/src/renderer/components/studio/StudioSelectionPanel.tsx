@@ -16,7 +16,7 @@ import {
 } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { mentionText } from "../../lib/cloud-mentions";
-import { crewMemberMessages } from "../../lib/crew/crew-jobs";
+import { crewMemberMessages, nextWriterFor } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -83,18 +83,7 @@ export function StudioSelectionPanel({
 	const handoff = useCrewHandoff();
 	const callMember = useCallCrewMember();
 
-	const nextWriter = useMemo(() => {
-		if (!job) return undefined;
-		const candidates = job.seats
-			.filter((s) => !s.standby && s.memberId !== member.id)
-			.map((s) => ({ seat: s, member: members.find((m) => m.id === s.memberId) }))
-			.filter((x): x is { seat: CrewSeat; member: CrewMember } => Boolean(x.member && x.member.access === "writes"));
-		return (
-			candidates.find((x) => x.seat.waiting?.kind === "pen")?.member ??
-			candidates.find((x) => x.seat.state !== "done")?.member ??
-			candidates[0]?.member
-		);
-	}, [job, member.id, members]);
+	const nextWriter = useMemo(() => (job ? nextWriterFor(job, member.id, members) : undefined), [job, member.id, members]);
 
 	const commands = useMemo(
 		() =>

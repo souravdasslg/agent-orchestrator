@@ -92,7 +92,7 @@ func (s *Store) SaveStructuredPlan(
 			}
 			normalizeStructuredPlan(&plan)
 
-			payload, err := json.Marshal(plan)
+			payload, err := marshalStoredStructuredPlan(plan)
 			if err != nil {
 				return err
 			}
@@ -167,7 +167,7 @@ func (s *Store) ProposeStructuredPlanChange(
 			proposed.Revision = nextRev
 			proposed.UpdatedAt = recordedAt
 			normalizeStructuredPlan(&proposed)
-			payload, err := json.Marshal(proposed)
+			payload, err := marshalStoredStructuredPlan(proposed)
 			if err != nil {
 				return err
 			}
@@ -196,7 +196,7 @@ func (s *Store) ProposeStructuredPlanChange(
 			}
 			cur.PendingChangeRevision = nextRev
 			cur.UpdatedAt = recordedAt
-			curPayload, err := json.Marshal(cur)
+			curPayload, err := marshalStoredStructuredPlan(cur)
 			if err != nil {
 				return err
 			}
@@ -256,7 +256,7 @@ func (s *Store) MutateStructuredPlan(
 				plan.UpdatedAt = plan.UpdatedAt.UTC()
 			}
 			normalizeStructuredPlan(&plan)
-			payload, err := json.Marshal(plan)
+			payload, err := marshalStoredStructuredPlan(plan)
 			if err != nil {
 				return err
 			}
@@ -431,13 +431,30 @@ func normalizeStructuredPlan(plan *domain.StructuredPlan) {
 	}
 }
 
+type storedStructuredPlan struct {
+	domain.StructuredPlan
+	ProposedAt          *time.Time `json:"proposedAt,omitempty"`
+	ConsumedApprovalIDs []string   `json:"consumedApprovalIds,omitempty"`
+}
+
+func marshalStoredStructuredPlan(plan domain.StructuredPlan) ([]byte, error) {
+	return json.Marshal(storedStructuredPlan{
+		StructuredPlan:      plan,
+		ProposedAt:          plan.ProposedAt,
+		ConsumedApprovalIDs: plan.ConsumedApprovalIDs,
+	})
+}
+
 func structuredPlanFromRow(row gen.PlanvizPlan) (domain.StructuredPlan, error) {
-	var plan domain.StructuredPlan
+	var raw storedStructuredPlan
 	if row.PlanJson != "" && row.PlanJson != "{}" {
-		if err := json.Unmarshal([]byte(row.PlanJson), &plan); err != nil {
+		if err := json.Unmarshal([]byte(row.PlanJson), &raw); err != nil {
 			return domain.StructuredPlan{}, errors.Errorf("decode structured plan %s json: %w", row.ID, err)
 		}
 	}
+	plan := raw.StructuredPlan
+	plan.ProposedAt = raw.ProposedAt
+	plan.ConsumedApprovalIDs = raw.ConsumedApprovalIDs
 	plan.ID = row.ID
 	plan.ProjectID = domain.ProjectID(row.ProjectID)
 	plan.SessionID = domain.SessionID(row.SessionID.String)
@@ -485,6 +502,10 @@ func formatOptionalCrewTime(ts *time.Time) string {
 		return ""
 	}
 	return formatCrewTime(*ts)
+}
+
+func nullableCrewTime(ts *time.Time) sql.NullString {
+	return nullableString(formatOptionalCrewTime(ts))
 }
 
 func parseOptionalCrewTime(raw string) *time.Time {

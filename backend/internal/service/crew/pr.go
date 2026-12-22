@@ -6,6 +6,7 @@ package crew
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -106,9 +107,19 @@ func (s *Service) OpenJobPR(ctx context.Context, projectID domain.ProjectID, job
 	}
 
 	explicitURL := strings.TrimSpace(input.PRURL)
-	// Idempotent: if a PR is already recorded and no new URL was passed, return as-is.
-	if job.PRURL != "" && explicitURL == "" {
-		return job, nil
+	if explicitURL != "" {
+		parsed, parseErr := url.Parse(explicitURL)
+		if parseErr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.TrimSpace(parsed.Host) == "" {
+			return domain.CrewJob{}, apierr.Invalid("CREW_PR_URL_INVALID", "PR URL must be a valid http or https URL", nil)
+		}
+	}
+	// Idempotent: if a PR is already recorded and matches (or none supplied), return as-is;
+	// refuse silently overwriting an already-recorded PR with a different URL.
+	if job.PRURL != "" {
+		if explicitURL == "" || explicitURL == job.PRURL {
+			return job, nil
+		}
+		return domain.CrewJob{}, apierr.Conflict("CREW_PR_ALREADY_SET", fmt.Sprintf("Job already has pull request %s", job.PRURL), nil)
 	}
 
 	var prURL string

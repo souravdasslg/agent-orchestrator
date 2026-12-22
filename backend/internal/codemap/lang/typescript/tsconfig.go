@@ -12,9 +12,10 @@ import (
 )
 
 type tsConfigRule struct {
-	prefix  string
-	suffix  string
-	targets []string
+	prefix      string
+	suffix      string
+	hasWildcard bool
+	targets     []string
 }
 
 type tsConfigEntry struct {
@@ -97,6 +98,7 @@ func (r *Resolver) loadTSConfigs() {
 			idx := strings.Index(pattern, "*")
 			rule := tsConfigRule{targets: targets}
 			if idx >= 0 {
+				rule.hasWildcard = true
 				rule.prefix = pattern[:idx]
 				rule.suffix = pattern[idx+1:]
 			} else {
@@ -105,7 +107,10 @@ func (r *Resolver) loadTSConfigs() {
 			entry.rules = append(entry.rules, rule)
 		}
 		sort.Slice(entry.rules, func(i, j int) bool {
-			return len(entry.rules[i].prefix) > len(entry.rules[j].prefix)
+			if len(entry.rules[i].prefix) != len(entry.rules[j].prefix) {
+				return len(entry.rules[i].prefix) > len(entry.rules[j].prefix)
+			}
+			return !entry.rules[i].hasWildcard && entry.rules[j].hasWildcard
 		})
 		r.configs = append(r.configs, entry)
 	}
@@ -218,17 +223,35 @@ func (r *Resolver) Resolve(fromRelFile, specifier string) (string, bool) {
 			continue
 		}
 		for _, rule := range cfg.rules {
-			if strings.HasPrefix(specifier, rule.prefix) && strings.HasSuffix(specifier, rule.suffix) {
-				mid := specifier[len(rule.prefix) : len(specifier)-len(rule.suffix)]
-				for _, t := range rule.targets {
-					mapped := strings.Replace(t, "*", mid, 1)
-					joined := path.Clean(path.Join(cfg.baseURL, mapped))
-					if target, ok := r.probeFile(joined); ok {
-						return target, false
-					}
-					// Even if file wasn't in knownFiles, it's an internal alias match.
-					return joined, false
+			var mid string
+			if !rule.hasWildcard {
+				if specifier != rule.prefix {
+					continue
 				}
+			} else {
+				if len(specifier) < len(rule.prefix)+len(rule.suffix) ||
+					!strings.HasPrefix(specifier, rule.prefix) ||
+					!strings.HasSuffix(specifier, rule.suffix) {
+					continue
+				}
+				mid = specifier[len(rule.prefix) : len(specifier)-len(rule.suffix)]
+			}
+			var fallback string
+			for _, t := range rule.targets {
+				mapped := t
+				if rule.hasWildcard {
+					mapped = strings.Replace(t, "*", mid, 1)
+				}
+				joined := path.Clean(path.Join(cfg.baseURL, mapped))
+				if target, ok := r.probeFile(joined); ok {
+					return target, false
+				}
+				if fallback == "" {
+					fallback = joined
+				}
+			}
+			if fallback != "" {
+				return fallback, false
 			}
 		}
 		if cfg.baseURL != "" {

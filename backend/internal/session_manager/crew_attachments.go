@@ -4,6 +4,8 @@ package sessionmanager
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/attachmentstore"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -12,17 +14,19 @@ import (
 )
 
 // writeCrewSpawnAttachments writes spawn attachments under `.ao/attachments/<id>/`
-// when id shares a worktree with another live session. Returns handled=false for
-// ordinary single-session workspaces so upstream's default path runs unchanged.
+// when id belongs to a crew job or shares workspacePath with another live session.
 func (m *Manager) writeCrewSpawnAttachments(ctx context.Context, id domain.SessionID, workspacePath string, attachments []ports.SpawnAttachment) ([]string, bool, error) {
 	if m.store == nil {
 		return nil, false, nil
 	}
-	rec, ok, err := m.store.GetSession(ctx, id)
-	if err != nil {
-		return nil, false, nil //nolint:nilerr // fall back to default attachment path on lookup error
+	scoped := m.isCrewJobSession(ctx, id)
+	if !scoped {
+		if rec, ok, err := m.store.GetSession(ctx, id); err == nil && ok {
+			rec.Metadata.WorkspacePath = workspacePath
+			scoped = m.isSharedWorkspaceSession(ctx, rec)
+		}
 	}
-	if !ok || !m.isSharedWorkspaceSession(ctx, rec) {
+	if !scoped {
 		return nil, false, nil
 	}
 	dir := attachmentstore.WorkspaceDirFor(id, true)
@@ -35,4 +39,17 @@ func (m *Manager) writeCrewSpawnAttachments(ctx context.Context, id domain.Sessi
 		refs[i] = dir + "/" + name
 	}
 	return refs, true, nil
+}
+
+func (m *Manager) shouldUseScopedAttachments(ctx context.Context, rec domain.SessionRecord) bool {
+	if m.isCrewJobSession(ctx, rec.ID) {
+		return true
+	}
+	if rec.Metadata.WorkspacePath != "" {
+		scopedDir := filepath.Join(rec.Metadata.WorkspacePath, filepath.FromSlash(attachmentstore.WorkspaceDirFor(rec.ID, true)))
+		if info, err := os.Stat(scopedDir); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return m.isSharedWorkspaceSession(ctx, rec)
 }

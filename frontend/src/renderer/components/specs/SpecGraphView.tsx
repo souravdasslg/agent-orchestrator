@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Check, FileText, RefreshCw } from "../app-icons";
 import { computeDagLayout, type DagEdgeInput } from "../../lib/plans/run-graph-layout";
+import { hasFeatureRecheck } from "../../lib/specs/spec-recheck";
 import type { SpecTreeEntry } from "../../lib/specs/specs-types";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
@@ -123,13 +124,14 @@ export function SpecGraphView({
 							const feat = byId.get(node.id);
 							if (!feat) return null;
 							const isSelected = selected?.featureId === feat.featureId;
+							const needsRecheck = hasFeatureRecheck(feat);
 							return (
 								<button
 									key={feat.featureId}
 									type="button"
 									className="sp-graph-node"
 									data-status={feat.status}
-									data-recheck={feat.recheckReason ? "true" : "false"}
+									data-recheck={needsRecheck ? "true" : "false"}
 									data-selected={isSelected ? "true" : "false"}
 									data-testid={`spec-graph-node-${feat.featureId}`}
 									style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
@@ -142,9 +144,9 @@ export function SpecGraphView({
 										<span className="truncate text-xs font-medium text-foreground">{feat.title}</span>
 									</div>
 									<div className="flex items-center gap-1.5">
-										<span className="sp-dot" data-status={feat.recheckReason ? "recheck" : feat.status} />
+										<span className="sp-dot" data-status={needsRecheck ? "recheck" : feat.status} />
 										<span className="font-mono text-caption text-muted-foreground">
-											{feat.recheckReason ? t("specs.status.recheck") : feat.status}
+											{needsRecheck ? t("specs.status.recheck") : feat.status}
 										</span>
 										{feat.recheckReason ? (
 											<span className="ml-auto font-mono text-caption text-[var(--bhq-warn,#f0a640)]">
@@ -178,7 +180,7 @@ export function SpecGraphView({
 						</div>
 						<div className="flex items-center gap-2">
 							<Badge variant="outline">{selected.status}</Badge>
-							{selected.recheckReason ? (
+							{hasFeatureRecheck(selected) ? (
 								<Badge variant="outline">{t("specs.status.recheck")}</Badge>
 							) : null}
 						</div>

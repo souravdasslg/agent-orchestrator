@@ -537,6 +537,7 @@ type CrewJob struct {
 	PlanSplitsJson string
 	TitleSource    string
 	ArchivedAt     sql.NullString
+	PausedAt       sql.NullString
 }
 
 type CrewJobSeat struct {

@@ -24,11 +24,12 @@ var traceLaneOrder = map[string]int{
 
 // Trace computes an end-to-end trace starting from (or passing through) from toward to.
 func (s *Service) Trace(ctx context.Context, projectID, checkout, from, to string) (TraceResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	_, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return TraceResponse{}, err
 	}
-	return ComputeTrace(ctx, entry.store, from, to)
+	defer release()
+	return ComputeTrace(ctx, st, from, to)
 }
 
 // ComputeTrace finds the shortest lane-ordered path over call, HTTP, route, IPC, and SQL edges.

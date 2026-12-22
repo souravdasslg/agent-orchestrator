@@ -1,6 +1,6 @@
 // Fork addition (Map): Data view showing SQL tables, sqlc queries, and Go store callers
 // with read/write lines and schema inspector (matching map-data.html).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExternalLink, FileCode2 as FileCode, Route as RouteIcon, Table2 as TableIcon } from "../app-icons";
 import type { CodemapDataView, CodemapOverview } from "../../lib/map/map-client";
@@ -26,6 +26,15 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 		initialTable ?? tables[0]?.name ?? null,
 	);
 	const [visibleTableCount, setVisibleTableCount] = useState(INITIAL_TABLE_COUNT);
+
+	useEffect(() => {
+		if (!initialTable) return;
+		setSelectedTableName(initialTable);
+		const idx = tables.findIndex((tbl) => tbl.name === initialTable);
+		if (idx >= visibleTableCount) {
+			setVisibleTableCount(idx + 1);
+		}
+	}, [initialTable, tables, visibleTableCount]);
 
 	const activeTable = tables.find((tbl) => tbl.name === selectedTableName) ?? tables[0];
 	const visibleTables = tables.slice(0, visibleTableCount);
@@ -69,7 +78,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 				}
 			>
 				{/* SVG connections */}
-				<svg className="map-lines" width={1080} height={852} viewBox="0 0 1080 852" aria-hidden="true">
+				<svg className="map-lines" width={1080} height={contentHeight} viewBox={`0 0 1080 ${contentHeight}`} aria-hidden="true">
 					{queries.map((q, idx) => {
 						const qy = 70 + idx * 54 + 21;
 						return (

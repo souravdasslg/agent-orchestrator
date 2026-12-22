@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { CodemapOverview } from "../../lib/map/map-client";
+import { codemapClient, type CodemapOverview } from "../../lib/map/map-client";
 import { MapOverview } from "./MapOverview";
+import { MapShell } from "./MapShell";
 import { MapBuildingState } from "./MapStates";
 
 vi.mock("react-i18next", () => ({
@@ -75,5 +77,26 @@ describe("MapStates", () => {
 		expect(screen.getByTestId("map-pan-layer").contains(unread)).toBe(true);
 		expect(screen.getByTestId("map-state-grouped")).toBeTruthy();
 		expect(screen.getByText(".github/scripts")).toBeTruthy();
+	});
+
+	it("renders explicit error view with Retry and Rebuild instead of MapBuildingState when overview fails", async () => {
+		const overviewSpy = vi.spyOn(codemapClient, "overview").mockRejectedValueOnce(new Error("codemap build failed"));
+		const eventsSpy = vi.spyOn(codemapClient, "subscribeEvents").mockReturnValue(() => undefined);
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		try {
+			render(
+				<QueryClientProvider client={qc}>
+					<MapShell projectId="ao" mode="window" />
+				</QueryClientProvider>,
+			);
+			await waitFor(() => expect(screen.getByTestId("map-state-error")).toBeTruthy());
+			expect(screen.getByText("codemap build failed")).toBeTruthy();
+			expect(screen.getByTestId("map-error-retry")).toBeTruthy();
+			expect(screen.getByTestId("map-error-rebuild")).toBeTruthy();
+			expect(screen.queryByTestId("map-state-building")).toBeNull();
+		} finally {
+			overviewSpy.mockRestore();
+			eventsSpy.mockRestore();
+		}
 	});
 });

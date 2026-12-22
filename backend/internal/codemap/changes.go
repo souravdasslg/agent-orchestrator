@@ -33,11 +33,12 @@ func validateGitRef(ref string) error {
 // Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
 // and computes blast radius from stored import edges.
 func (s *Service) Changes(ctx context.Context, projectID, checkout, base string) (ChangesResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	entry, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return ChangesResponse{}, err
 	}
-	return ComputeChanges(ctx, entry.store, entry.checkoutPath, base)
+	defer release()
+	return ComputeChanges(ctx, st, entry.checkoutPath, base)
 }
 
 // ComputeChanges calculates diff groups and blast radius directly against a Store and checkout root.
@@ -312,20 +313,19 @@ func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 		if err != nil {
 			return
 		}
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if line == "" {
-				continue
-			}
-			fields := strings.Split(line, "\t")
+		records := strings.Split(string(out), "\x00")
+		for i := 0; i < len(records); i++ {
+			fields := strings.SplitN(records[i], "\t", 3)
 			if len(fields) < 3 {
 				continue
 			}
 			add, _ := strconv.Atoi(fields[0])
 			del, _ := strconv.Atoi(fields[1])
 			p := fields[2]
-			// Handle rename format "old => new"
-			if idx := strings.Index(p, " => "); idx >= 0 {
-				p = strings.Trim(p[idx+4:], "{}")
+			// With -z, a rename has an empty path here and its old and new paths in the next two records.
+			if p == "" && i+2 < len(records) {
+				p = records[i+2]
+				i += 2
 			}
 			cur := merged[p]
 			cur.path = p
@@ -335,10 +335,10 @@ func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 		}
 	}
 	if base != "" && base != "HEAD" {
-		parseInto("diff", "--numstat", base+"...HEAD", "--")
+		parseInto("diff", "--numstat", "-z", base+"...HEAD", "--")
 	}
 	// Also include uncommitted working-tree changes against HEAD.
-	parseInto("diff", "--numstat", "HEAD", "--")
+	parseInto("diff", "--numstat", "-z", "HEAD", "--")
 
 	out := make([]numstatRow, 0, len(merged))
 	for _, r := range merged {

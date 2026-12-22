@@ -246,3 +246,63 @@ func TestCrewJobsAPI_CreateWithMentions(t *testing.T) {
 		t.Fatalf("room message #1 missing mentions: %d %s", roomStatus, roomBody)
 	}
 }
+
+func TestCrewJobsAPI_PauseResumeUserOnlyAndTelemetryFields(t *testing.T) {
+	st, _ := crewtest.NewStore(t)
+	spawns := &apiCrewSpawns{store: st}
+	svc := crewsvc.New(st, spawns)
+	srv := newCrewRouter(svc)
+
+	body, status := doReqWithHeaders(t, srv, http.MethodPost, "/api/v1/projects/mer/crew/jobs", `{"text":"Audit telemetry"}`, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("createJob = %d: %s", status, body)
+	}
+	var job controllers.CrewJobView
+	mustJSON(t, body, &job)
+	if job.AgentMsgBudget != domain.CrewDefaultAgentMsgBudget {
+		t.Fatalf("agentMsgBudget = %d, want %d", job.AgentMsgBudget, domain.CrewDefaultAgentMsgBudget)
+	}
+	if len(job.Seats) == 0 || job.Seats[0].LastActivityAt == "" {
+		t.Fatalf("expected non-empty lastActivityAt on Captain seat: %+v", job.Seats)
+	}
+
+	jobPath := "/api/v1/projects/mer/crew/jobs/" + job.ID
+	captainSession := job.Seats[0].SessionID
+
+	// Agent session cannot pause or resume a crew job.
+	for _, action := range []string{"/pause", "/resume"} {
+		b, code := doReqWithHeaders(t, srv, http.MethodPost, jobPath+action, `{}`, map[string]string{
+			"X-AO-Caller-Session": captainSession,
+		})
+		if code != http.StatusForbidden {
+			t.Fatalf("agent %s = %d: %s, want 403", action, code, b)
+		}
+	}
+
+	// User pauses job -> pausedAt set; agent room post blocked with 409 CREW_JOB_PAUSED.
+	body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/pause", `{}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("pause = %d: %s", status, body)
+	}
+	mustJSON(t, body, &job)
+	if job.PausedAt == "" {
+		t.Fatalf("expected non-empty pausedAt after pause: %+v", job)
+	}
+	b, code := doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/room", `{"text":"agent ping"}`, map[string]string{
+		"X-AO-Caller-Session": captainSession,
+	})
+	if code != http.StatusConflict || !strings.Contains(string(b), "CREW_JOB_PAUSED") {
+		t.Fatalf("agent room post while paused = %d: %s, want 409 CREW_JOB_PAUSED", code, b)
+	}
+
+	// User resumes job -> pausedAt cleared.
+	body, status = doReqWithHeaders(t, srv, http.MethodPost, jobPath+"/resume", `{}`, nil)
+	if status != http.StatusOK {
+		t.Fatalf("resume = %d: %s", status, body)
+	}
+	var resumed controllers.CrewJobView
+	mustJSON(t, body, &resumed)
+	if resumed.PausedAt != "" {
+		t.Fatalf("expected empty pausedAt after resume, got %q", resumed.PausedAt)
+	}
+}

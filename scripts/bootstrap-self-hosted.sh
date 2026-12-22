@@ -30,9 +30,17 @@ fi
 [[ "$(id -u)" != 0 ]] || { printf '%s\n' 'Run as the host user, not root.' >&2; exit 1; }
 # go_sha256 is go.dev's official checksum of go${go_version}.linux-${go_arch}.tar.gz.
 go_version=1.27.4
+# bun_sha256 is oven-sh/bun's official checksum of bun-linux-${bun_arch}.zip.
+bun_version=1.5.0
 case "$(uname -s):$(uname -m)" in
-	Linux:x86_64) go_arch=amd64 node_arch=x64 go_sha256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;;
-	Linux:aarch64|Linux:arm64) go_arch=arm64 node_arch=arm64 go_sha256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;;
+	Linux:x86_64)
+		go_arch=amd64 node_arch=x64 go_sha256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+		bun_arch=x64 bun_sha256=a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
+		;;
+	Linux:aarch64|Linux:arm64)
+		go_arch=arm64 node_arch=arm64 go_sha256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+		bun_arch=aarch64 bun_sha256=24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159
+		;;
 	*) printf '%s\n' 'This bootstrap supports Linux on x64 or arm64 only.' >&2; exit 1 ;;
 esac
 glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
@@ -88,9 +96,9 @@ if [[ -z "$source_ref" ]]; then
 	curl -fsSL https://raw.githubusercontent.com/OrchestratorInc/agent-orchestrator/main/scripts/setup-self-hosted.sh -o "$installer"
 else
 	if [[ "$pm" == apt ]]; then
-		sudo apt-get install -y build-essential pkg-config xz-utils
+		sudo apt-get install -y build-essential pkg-config unzip xz-utils
 	else
-		sudo dnf install -y gcc gcc-c++ make pkgconf-pkg-config xz
+		sudo dnf install -y gcc gcc-c++ make pkgconf-pkg-config unzip xz
 	fi
 	tools="$HOME/.local/ao-build-tools"
 	mkdir -p "$tools"
@@ -103,15 +111,26 @@ else
 		tar -xzf "$stage/go.tar.gz" -C "$tools"
 	fi
 	bun_install_dir="$tools/bun"
-	if [[ ! -x "$bun_install_dir/bin/bun" ]]; then
-		BUN_INSTALL="$bun_install_dir" curl -fsSL https://bun.sh/install | BUN_INSTALL="$bun_install_dir" bash
+	cached_bun="$("$bun_install_dir/bin/bun" --version 2>/dev/null || true)"
+	if [[ "$cached_bun" != "$bun_version" ]]; then
+		rm -rf "$bun_install_dir"
+		curl -fsSL "https://github.com/oven-sh/bun/releases/download/bun-v${bun_version}/bun-linux-${bun_arch}.zip" -o "$stage/bun.zip"
+		printf '%s  %s\n' "$bun_sha256" "$stage/bun.zip" | sha256sum -c -
+		mkdir -p "$bun_install_dir/bin" "$stage/bun-extract"
+		unzip -oqd "$stage/bun-extract" "$stage/bun.zip"
+		mv "$stage/bun-extract/bun-linux-${bun_arch}/bun" "$bun_install_dir/bin/bun"
+		chmod 755 "$bun_install_dir/bin/bun"
 	fi
 	export PATH="$tools/go/bin:$bun_install_dir/bin:$PATH"
 	git clone --depth 1 --single-branch --branch "$source_ref" https://github.com/OrchestratorInc/agent-orchestrator.git "$stage/source"
 	(
 		cd "$stage/source/frontend"
 		export GOMAXPROCS=2
-		bun install --frozen-lockfile
+		if [[ -f bun.lock ]]; then
+			bun install --frozen-lockfile
+		else
+			bun install
+		fi
 		bun run build:daemon
 		bun run build:tmux
 		bun run build:acp-runtime

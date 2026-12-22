@@ -732,6 +732,25 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			fake.cancelJob(jobId);
 			return structuredClone(state.job);
 		},
+		async pauseJob(jobId) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			state.job.pausedAt = now().toISOString();
+			for (const seat of state.job.seats) {
+				if (seat.state === "working") seat.state = "idle";
+			}
+			post(state, { kind: "system" }, "post", "Crew paused.");
+			return structuredClone(state.job);
+		},
+		async resumeJob(jobId) {
+			const state = jobs.get(jobId);
+			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");
+			delete state.job.pausedAt;
+			delete state.job.budgetBlocked;
+			post(state, { kind: "system" }, "post", "Crew resumed.");
+			wake();
+			return structuredClone(state.job);
+		},
 		async callMember(jobId, memberId, reason) {
 			const state = jobs.get(jobId);
 			if (!state) throw new AoError("CREW_JOB_NOT_FOUND", "Unknown crew job");

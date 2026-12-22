@@ -231,6 +231,6 @@ run: |
   it("only runs maker-zip on macOS in the unsigned artifact builder", async () => {
     const contents = await readFile(artifactBuilder, "utf8");
 
-    expect(contents).toContain("npm run make -- --targets @electron-forge/maker-zip");
+    expect(contents).toContain("bun run make -- --targets @electron-forge/maker-zip");
   });
 });

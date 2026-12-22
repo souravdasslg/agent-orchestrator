@@ -69,4 +69,30 @@ describe("SpecsPage", () => {
 
 		expect(await screen.findByTestId("specs-tree-item-F-17")).toBeTruthy();
 	});
+
+	it("opens a pending proposal even when the repo has no features yet", async () => {
+		const fake = new SpecsFake();
+		const emptyClient = Object.assign(Object.create(Object.getPrototypeOf(fake)), fake, {
+			getTree: async (projectId: string) => ({
+				projectId,
+				branch: "main",
+				headShortSha: "abc1234",
+				dirtyCount: 0,
+				highestFeatureId: 0,
+				features: [],
+			}),
+		}) as SpecsFake;
+		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		render(
+			<QueryClientProvider client={qc}>
+				<SpecsClientContext.Provider value={emptyClient}>
+					<SpecsPage projectId="ao-demo" />
+				</SpecsClientContext.Provider>
+			</QueryClientProvider>,
+		);
+
+		expect(await screen.findByTestId("specs-empty-state")).toBeTruthy();
+		fireEvent.click(await screen.findByTestId("specs-open-proposal"));
+		expect(await screen.findByTestId("spec-change-review")).toBeTruthy();
+	});
 });

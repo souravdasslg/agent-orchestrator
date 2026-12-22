@@ -64,9 +64,10 @@ html[data-bhq] :is(
 	[data-bhq-question-dock="true"],
 	[data-bhq-question-dock="true"] label:has(input[data-elicitation-answer]:checked),
 	[data-bhq-approval-card="true"],
-	[data-testid="approval-prompt"],
-	.cursor-chat-composer
-) {
+	[data-testid="approval-prompt"]
+),
+html[data-bhq] .cursor-chat-composer::before,
+html[data-bhq] .cursor-chat-composer::after {
 	border-radius: 0;
 	clip-path: polygon(
 		var(--bhq-cut) 0,
@@ -141,7 +142,19 @@ html[data-bhq] [data-bhq-question-dock="true"] label:has(input[data-elicitation-
 html[data-bhq] .cursor-chat-composer {
 	--bhq-cut: var(--bhq-cut-panel, 10px);
 	position: relative;
+	isolation: isolate;
 	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	box-shadow: none;
+}
+
+html[data-bhq] .cursor-chat-composer::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
 	background-color: var(--bhq-panel, var(--card));
 	box-shadow: inset 0 0 0 1px var(--bhq-edge, var(--color-border-strong));
 }
@@ -154,11 +167,11 @@ html[data-bhq] .cursor-chat-composer::after {
 	background: linear-gradient(90deg, var(--bhq-edge-hi, var(--bhq-accent)), transparent 28%) top left / 100% 1px no-repeat;
 }
 
-html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] .cursor-chat-composer {
+html[data-bhq][data-bhq-material="glass"][data-window-translucent="true"] .cursor-chat-composer::before {
 	backdrop-filter: blur(30px);
 }
 
-html[data-bhq][data-bhq-material="subtle"][data-window-translucent="true"] .cursor-chat-composer {
+html[data-bhq][data-bhq-material="subtle"][data-window-translucent="true"] .cursor-chat-composer::before {
 	backdrop-filter: blur(18px);
 }
 

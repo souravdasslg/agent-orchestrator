@@ -312,6 +312,10 @@ func (w *ClaudeWatcher) rescanOnce() []string {
 func (w *ClaudeWatcher) loop(stopCh, doneCh, readyCh chan struct{}) {
 	defer close(doneCh)
 
+	w.mu.Lock()
+	w.watchedDirs = nil
+	w.mu.Unlock()
+
 	fsw, err := fsnotify.NewWatcher()
 	if err == nil {
 		defer func() { _ = fsw.Close() }()

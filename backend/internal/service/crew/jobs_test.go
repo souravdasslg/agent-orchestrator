@@ -159,7 +159,9 @@ func TestCrewJobLifecycleApprovalAndCleanup(t *testing.T) {
 		}
 	}
 
-	// Valid desktop secret approves and kicks off Designer + Builder, keeping Reviewer standby.
+	// Valid desktop secret approves and kicks off the first writer (Designer) while
+	// queueing the second shared-checkout writer (Builder) behind Designer's pen and
+	// keeping Reviewer standby.
 	running, err := svc.ApprovePlan(ctx, crewtest.Project, job.ID, secret)
 	if err != nil {
 		t.Fatalf("ApprovePlan: %v", err)
@@ -167,8 +169,11 @@ func TestCrewJobLifecycleApprovalAndCleanup(t *testing.T) {
 	if running.Phase != domain.CrewJobPhaseRunning {
 		t.Fatalf("phase = %s, want running", running.Phase)
 	}
-	if len(spawns.spawned) != 4 {
-		t.Fatalf("spawned count = %d, want 4 (captain, pm, designer, builder; reviewer standby)", len(spawns.spawned))
+	if len(spawns.spawned) != 3 {
+		t.Fatalf("spawned count = %d, want 3 (captain, pm, designer; builder queued behind pen, reviewer standby)", len(spawns.spawned))
+	}
+	if running.Pen != "designer" || len(running.PenQueue) != 1 || running.PenQueue[0].MemberID != "builder" {
+		t.Fatalf("pen=%q queue=%+v; want designer holding pen with builder queued", running.Pen, running.PenQueue)
 	}
 	for _, seat := range running.Seats {
 		if seat.MemberID == "reviewer" && (seat.SessionID != "" || !seat.Standby) {
@@ -176,12 +181,17 @@ func TestCrewJobLifecycleApprovalAndCleanup(t *testing.T) {
 		}
 	}
 
-	// Captain closes job; all 4 live sessions are killed and history remains readable.
+	// Unrelated session cannot finish the job.
+	if _, err := svc.FinishJob(ctx, crewtest.Project, job.ID, "unrelated-session", "hijack"); !errors.As(err, &apiErr) || apiErr.Code != "CREW_NOT_ON_JOB" {
+		t.Fatalf("unrelated FinishJob = %v, want CREW_NOT_ON_JOB", err)
+	}
+
+	// Captain closes job; all 3 live sessions are killed and history remains readable.
 	done, err := svc.FinishJob(ctx, crewtest.Project, job.ID, captainSession, "All finished.")
 	if err != nil {
 		t.Fatalf("FinishJob: %v", err)
 	}
-	if done.Phase != domain.CrewJobPhaseDone || len(spawns.killed) != 4 {
+	if done.Phase != domain.CrewJobPhaseDone || len(spawns.killed) != 3 {
 		t.Fatalf("done phase=%s killed=%d", done.Phase, len(spawns.killed))
 	}
 	msgs, err := svc.ListRoom(ctx, crewtest.Project, job.ID, 0)

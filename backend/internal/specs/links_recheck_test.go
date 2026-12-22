@@ -50,17 +50,7 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	t.Cleanup(func() { _, _ = gitexec.Run(ctx, repoDir, "worktree", "remove", "--force", wtDir) })
 
 	now := time.Now().UTC().Truncate(time.Second)
-	sess, err := st.CreateSession(ctx, domain.SessionRecord{
-		ID:        "sess-s4",
-		ProjectID: "proj-spec",
-		Harness:   domain.HarnessClaudeCode,
-		Kind:      domain.KindWorker,
-		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
-		Metadata:  domain.SessionMetadata{Branch: "feat/csv", WorkspacePath: wtDir},
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
-	require.NoError(t, err)
+	sess := seedSpecSession(t, st, "sess-s4", "proj-spec", domain.SessionMetadata{Branch: "feat/csv", WorkspacePath: wtDir}, now)
 
 	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("spec-secret-123"))
 	t.Cleanup(planSvc.Close)
@@ -171,4 +161,79 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	require.NoError(t, err)
 	require.Contains(t, exp.Markdown, "### F-7: Sign in")
 	require.Contains(t, exp.Markdown, "- [x] **R-1**")
+}
+
+func TestRecheckPreservedAgainstOlderPlanUpdateAndRemovedReqDetected(t *testing.T) {
+	ctx := context.Background()
+	st, specSvc, _ := initSpecRepo(t)
+
+	f7, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
+		Area:      "accounts",
+		Slug:      "sign-in",
+		FeatureID: "F-7",
+		Title:     "Sign in",
+		Status:    specs.StatusShipped,
+		Why:       "Auth.",
+		Requirements: []specs.Requirement{
+			{ID: "R-1", Text: "Email login"},
+			{ID: "R-2", Text: "Password reset"},
+		},
+	}, "spec-secret-123")
+	require.NoError(t, err)
+
+	_, err = specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
+		Area:      "accounts",
+		Slug:      "sessions",
+		FeatureID: "F-9",
+		Title:     "Sessions",
+		Status:    specs.StatusPlanned,
+		Needs:     []string{"F-7"},
+		Why:       "Tokens.",
+	}, "spec-secret-123")
+	require.NoError(t, err)
+
+	t1 := time.Now().UTC().Add(-2 * time.Minute)
+	plan := domain.StructuredPlan{
+		ID:        "session.recheck-test",
+		ProjectID: "proj-spec",
+		Title:     "Verify auth",
+		State:     domain.StructuredPlanRunning,
+		UpdatedAt: t1,
+		Steps: []domain.StructuredPlanStep{
+			{
+				ID:        "step-1",
+				Title:     "Check R-1 via check requirement",
+				State:     domain.StructuredStepChecked,
+				CheckedAt: &t1,
+				Checks: []domain.StructuredPlanCheck{
+					{ID: "chk-1", Text: "Login test", Requirement: "F-7 R-1", Kind: domain.PlanCheckManual, State: domain.PlanCheckChecked},
+				},
+			},
+		},
+	}
+
+	// OnPlanUpdated must pick up ck.Requirement even when st.Requirements is empty.
+	specSvc.OnPlanUpdated(ctx, plan)
+	states, err := st.ListSpecRequirementStatesByProject(ctx, "proj-spec")
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	require.Equal(t, "checked", states[0].State)
+
+	// Editing F-7 to remove R-2 and change R-1 flags both R-1 recheck and F-9 recheck.
+	file7, err := specSvc.GetFile(ctx, "proj-spec", f7.Path)
+	require.NoError(t, err)
+	updatedRaw := strings.Replace(file7.Raw, "Email login", "Passkey login", 1)
+	updatedRaw = strings.Replace(updatedRaw, "\n- R-2 Password reset", "", 1)
+	_, err = specSvc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
+		Path:         f7.Path,
+		Content:      updatedRaw,
+		ExpectedHash: file7.Hash,
+	}, "spec-secret-123")
+	require.NoError(t, err)
+
+	// Re-running OnPlanUpdated with the older checkedAt (t1) must NOT overwrite the newer recheck state!
+	specSvc.OnPlanUpdated(ctx, plan)
+	states, err = st.ListSpecRequirementStatesByProject(ctx, "proj-spec")
+	require.NoError(t, err)
+	require.Equal(t, "recheck", states[0].State)
 }

@@ -7,14 +7,19 @@ export type StudioSelection =
 	| { kind: "member"; memberId: string; jobId?: string }
 	| { kind: "job"; jobId: string };
 
+export interface StudioPopoverTarget {
+	memberId: string;
+	jobId?: string;
+}
+
 interface StudioSelectionState {
 	selection: StudioSelection | null;
 	locatedMemberId: string | null;
-	popoverMemberId: string | null;
+	popover: StudioPopoverTarget | null;
 	select: (next: StudioSelection | null) => void;
 	clearSelection: () => void;
 	setLocated: (memberId: string | null) => void;
-	openPopover: (memberId: string | null) => void;
+	openPopover: (target: StudioPopoverTarget | null) => void;
 	reset: () => void;
 }
 
@@ -29,14 +34,14 @@ function sameSelection(a: StudioSelection | null, b: StudioSelection | null): bo
 export const useStudioSelectionStore = create<StudioSelectionState>((set) => ({
 	selection: null,
 	locatedMemberId: null,
-	popoverMemberId: null,
+	popover: null,
 	select: (next) =>
 		set((state) => ({
 			selection: next && sameSelection(state.selection, next) ? null : next,
-			popoverMemberId: null,
+			popover: null,
 		})),
 	clearSelection: () => set({ selection: null }),
 	setLocated: (memberId) => set({ locatedMemberId: memberId }),
-	openPopover: (memberId) => set({ popoverMemberId: memberId }),
-	reset: () => set({ selection: null, locatedMemberId: null, popoverMemberId: null }),
+	openPopover: (target) => set({ popover: target }),
+	reset: () => set({ selection: null, locatedMemberId: null, popover: null }),
 }));

@@ -520,4 +520,37 @@ describe("plan_gate items in Needs you", () => {
 			stepId: "step-4",
 		});
 	});
+
+	it("steps cleanly past a plan_gate sharing sessionId or jobId without looping", () => {
+		const demo = makeWorkspace({
+			id: "ao-demo",
+			name: "ao-demo",
+			sessions: [makeSession({ id: "s-1", status: "needs_input", updatedAt: "2026-12-18T14:57:00Z" })],
+		});
+		const items = selectNeedsYou(
+			[demo],
+			{},
+			[
+				{
+					id: "session.s-1",
+					source: "session",
+					title: "CSV plan",
+					projectId: "ao-demo",
+					sessionId: "s-1",
+					state: "running",
+					done: 1,
+					total: 2,
+					updatedAt: "2026-12-18T14:58:00Z",
+					structured: true,
+					hasFailedGate: true,
+					failedChecks: 1,
+					failedStepId: "step-2",
+					failedStepPos: 2,
+				},
+			],
+		);
+		expect(items.map((i) => i.id)).toEqual(["plan-gate:session.s-1", "session:s-1"]);
+		expect(stepNeedsYouItem(items, { planId: "session.s-1" }, 1)?.id).toBe("session:s-1");
+		expect(stepNeedsYouItem(items, { sessionId: "s-1" }, 1)?.id).toBe("plan-gate:session.s-1");
+	});
 });

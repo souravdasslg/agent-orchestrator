@@ -77,12 +77,8 @@ func TestOpenJobPR_CaptainOnlyDirtyUnmergedAndIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var builderSess domain.SessionID
-	for _, s := range job.Seats {
-		if s.MemberID == "builder" {
-			builderSess = s.SessionID
-		}
-	}
+	builderSeat, _ := job.SeatFor("builder")
+	builderSess := builderSeat.SessionID
 
 	// 1. Non-Captain writer refused with CREW_CAPTAIN_ONLY.
 	if _, err := svc.OpenJobPR(ctx, crewtest.Project, job.ID, crewsvc.OpenJobPRInput{

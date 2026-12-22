@@ -44,6 +44,24 @@ afterAll(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
+function setupAotApp(name, plutilScript, binScript) {
+	const mockBin = join(dir, `mock-bin-aot-${name}`);
+	const app = join(dir, `Aot-${name}.app`);
+	const acpBin = join(app, "Contents", "Resources", "acp-runtime", "claude-agent-acp");
+	mkdirSync(mockBin, { recursive: true });
+	mkdirSync(dirname(acpBin), { recursive: true });
+
+	writeExecutable(join(mockBin, "uname"), "echo Darwin\n");
+	writeExecutable(join(mockBin, "codesign"), 'if [[ "$1" == "-d" ]]; then echo "<plist><dict></dict></plist>"; fi\n');
+	writeExecutable(join(mockBin, "spctl"), "exit 0\n");
+	writeExecutable(join(mockBin, "xcrun"), "exit 0\n");
+	writeExecutable(join(mockBin, "ditto"), "exit 0\n");
+	writeExecutable(join(mockBin, "lipo"), "echo x86_64\n");
+	writeExecutable(join(mockBin, "plutil"), plutilScript);
+	writeExecutable(acpBin, binScript);
+	return { mockBin, app, sentinel: join(dir, `aot-bin-executed-on-${name}`) };
+}
+
 describe("verify-mac-artifact.sh", () => {
 	it("is committed executable so CI and humans invoke it the same way", () => {
 		expect(statSync(SCRIPT).mode & 0o111).not.toBe(0);
@@ -186,6 +204,43 @@ describe("verify-mac-artifact.sh", () => {
 		expect(existsSync(sentinel)).toBe(false);
 	});
 
+	it("checks x64 entitlements on the compiled claude-agent-acp binary and skips execution when missing", async () => {
+		const { mockBin, app, sentinel } = setupAotApp(
+			"fail",
+			"echo '  \"com.apple.security.cs.allow-jit\" => true'\n",
+			'echo executed > "$ACP_BIN_SENTINEL"\necho 0.70.0\n',
+		);
+
+		const { code, stderr } = await run([app], {
+			PATH: `${mockBin}:${process.env.PATH}`,
+			ACP_BIN_SENTINEL: sentinel,
+		});
+
+		expect(code).toBe(1);
+		expect(stderr).toContain("ACP compiled binary x64 executable-memory entitlement");
+		expect(existsSync(sentinel)).toBe(false);
+	});
+
+	it("passes and executes --version when the compiled claude-agent-acp binary carries x64 entitlements", async () => {
+		const { mockBin, app, sentinel } = setupAotApp(
+			"pass",
+			"echo '  \"com.apple.security.cs.allow-jit\" => true'\n" +
+				"echo '  \"com.apple.security.cs.allow-unsigned-executable-memory\" => true'\n",
+			'echo "$*" > "$ACP_BIN_SENTINEL"\necho 0.70.0\n',
+		);
+
+		const { code, stdout } = await run([app], {
+			PATH: `${mockBin}:${process.env.PATH}`,
+			ACP_BIN_SENTINEL: sentinel,
+		});
+
+		expect(code).toBe(0);
+		expect(stdout).toContain("ACP compiled binary allow-jit entitlement");
+		expect(stdout).toContain("ACP compiled binary x64 executable-memory entitlement");
+		expect(stdout).toContain("ACP compiled binary execution");
+		expect(existsSync(sentinel)).toBe(true);
+	});
+
 	it("encodes the verified command set (ditto, spctl -vv, stapler validate)", async () => {
 		const { readFileSync } = await import("node:fs");
 		const src = readFileSync(SCRIPT, "utf8");
@@ -203,6 +258,7 @@ describe("verify-mac-artifact.sh", () => {
 		expect(src).toContain("spctl -a -vv -t open --context context:primary-signature");
 		// A valid outer seal can still contain the Intel Node regression from
 		// #3879, so the canonical gate also checks the final nested executable.
+		expect(src).toContain("Contents/Resources/acp-runtime/claude-agent-acp");
 		expect(src).toContain("Contents/Resources/acp-runtime/node/bin/node");
 		expect(src).toContain("com.apple.security.cs.allow-jit");
 		expect(src).toContain("com.apple.security.cs.allow-unsigned-executable-memory");

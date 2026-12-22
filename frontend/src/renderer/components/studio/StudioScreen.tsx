@@ -7,11 +7,13 @@ import { type CSSProperties, type FormEvent, lazy, type ReactNode, Suspense, use
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, LogOut, MessagesSquare, PanelBottomClose, PictureInPicture2, Pin, Plus, Send, Users } from "@/components/app-icons";
-import { useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, usePostToCrewRoom } from "../../hooks/useCrew";
+import { useApproveCrewPlan, useCallCrewMember, useCrewHandoff, useCrewJobs, useCrewMembers, useCrewRooms, usePostToCrewRoom } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
+import { aoBridge } from "../../lib/bridge";
 import { mentionText } from "../../lib/cloud-mentions";
-import { isOpenJob, jobToOpen, membersOnJob } from "../../lib/crew/crew-jobs";
+import { isOpenJob, jobToOpen, membersOnJob, nextWriterFor } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
+import { clientForSessionHost } from "../../lib/host-clients";
 import { isMacPlatform } from "../../lib/platform";
 import { selectNeedsYou } from "../../lib/shell/needs-you";
 import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
@@ -31,6 +33,7 @@ import { Input } from "../ui/input";
 import { ShortcutCaps } from "../ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { LiveStudioAnswerPopover } from "./StudioAnswerPopover";
+import type { StudioPenDropPayload } from "./floor/FloorOverlay";
 import { StudioFeed } from "./StudioFeed";
 import { StudioJobPanel } from "./StudioJobPanel";
 import { StudioRail, type StudioNeedsYouItem } from "./StudioRail";
@@ -85,6 +88,10 @@ export interface StudioScreenProps {
 	}) => ReactNode;
 }
 
+function seatAsks(job: CrewJob, memberId: string): boolean {
+	return job.seats.some((seat) => seat.memberId === memberId && seat.waiting?.kind === "input");
+}
+
 export function StudioScreen({
 	projectId,
 	mode,
@@ -108,10 +115,13 @@ export function StudioScreen({
 	const floor = useFloor(jobs, members);
 	const rooms = useCrewRooms(jobs);
 	const handoff = useCrewHandoff();
+	const approvePlan = useApproveCrewPlan();
+	const callMember = useCallCrewMember();
 
 	const selection = useStudioSelectionStore((s) => s.selection);
 	const locatedMemberId = useStudioSelectionStore((s) => s.locatedMemberId);
-	const popoverMemberId = useStudioSelectionStore((s) => s.popoverMemberId);
+	const popover = useStudioSelectionStore((s) => s.popover);
+	const popoverMemberId = popover?.memberId ?? null;
 	const select = useStudioSelectionStore((s) => s.select);
 	const clearSelection = useStudioSelectionStore((s) => s.clearSelection);
 	const setLocated = useStudioSelectionStore((s) => s.setLocated);
@@ -127,8 +137,12 @@ export function StudioScreen({
 	const [windowWidth, setWindowWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
 	const [railWidth, setRailWidth] = useState(RAIL_DEFAULT_WIDTH);
 	const [activeJobId, setActiveJobId] = useState<string | null>(null);
+	const [callMenuJobId, setCallMenuJobId] = useState<string | null>(null);
 	const composerInputRef = useRef<HTMLInputElement | null>(null);
+	const railResizeCleanupRef = useRef<(() => void) | null>(null);
 	const [needsCycleIdx, setNeedsCycleIdx] = useState(0);
+
+	useEffect(() => () => railResizeCleanupRef.current?.(), []);
 
 	useEffect(() => {
 		setActiveJobId(null);
@@ -244,7 +258,7 @@ export function StudioScreen({
 		(item: StudioNeedsYouItem) => {
 			if (item.kind === "question" && item.memberId) {
 				clearSelection();
-				openPopover(item.memberId);
+				openPopover({ memberId: item.memberId, jobId: item.jobId });
 			} else if (item.kind === "plan" && item.jobId) {
 				select({ kind: "job", jobId: item.jobId });
 			} else if (item.kind === "session" && item.sessionId) {
@@ -252,6 +266,18 @@ export function StudioScreen({
 			}
 		},
 		[clearSelection, select, openPopover, onOpenSession],
+	);
+
+	const handleStopTurn = useCallback(
+		(sessionId: string) => {
+			const session = projectWorkspace.sessions.find((s) => s.id === sessionId);
+			void clientForSessionHost(session?.hostId)
+				.POST("/api/v1/sessions/{sessionId}/conversation/interrupt", {
+					params: { path: { sessionId } },
+				})
+				.catch(() => undefined);
+		},
+		[projectWorkspace.sessions],
 	);
 
 	const cycleNeedsYou = useCallback(() => {
@@ -321,15 +347,20 @@ export function StudioScreen({
 					} else if (lower === "o") {
 						event.preventDefault();
 						handleOpenInApp(selectedMember, selectedSeat?.sessionId, selectedJob?.id);
+					} else if (lower === "a" && selectedMember.role === "captain" && selectedJob?.phase === "awaiting_approval" && !approvePlan.isPending) {
+						event.preventDefault();
+						approvePlan.mutate(selectedJob.id);
+					} else if (lower === "r" && selectedMember.role === "captain" && selectedJob?.phase === "awaiting_approval") {
+						event.preventDefault();
+						onOpenRoom(selectedJob.id);
+					} else if (lower === "c" && selectedSeat?.standby && selectedJob && !callMember.isPending) {
+						event.preventDefault();
+						callMember.mutate({ jobId: selectedJob.id, memberId: selectedMember.id });
+					} else if (lower === "s" && selectedSeat?.state === "working" && selectedSeat.sessionId) {
+						event.preventDefault();
+						handleStopTurn(selectedSeat.sessionId);
 					} else if (lower === "p" && selectedJob && selectedJob.phase === "running" && selectedJob.pen === selectedMember.id) {
-						const candidates = selectedJob.seats
-							.filter((s) => !s.standby && s.memberId !== selectedMember.id)
-							.map((s) => ({ seat: s, member: members.find((m) => m.id === s.memberId) }))
-							.filter((x): x is { seat: (typeof selectedJob.seats)[number]; member: CrewMember } => Boolean(x.member && x.member.access === "writes"));
-						const nextW =
-							candidates.find((x) => x.seat.waiting?.kind === "pen")?.member ??
-							candidates.find((x) => x.seat.state !== "done")?.member ??
-							candidates[0]?.member;
+						const nextW = nextWriterFor(selectedJob, selectedMember.id, members);
 						if (nextW) {
 							event.preventDefault();
 							handoff.mutate({ jobId: selectedJob.id, toMemberId: nextW.id });
@@ -339,6 +370,14 @@ export function StudioScreen({
 					if (lower === "r") {
 						event.preventDefault();
 						onOpenRoom(selectedJob.id);
+					} else if (lower === "c" && isOpenJob(selectedJob)) {
+						if (membersOnJob(selectedJob, members).length < members.length) {
+							event.preventDefault();
+							setCallMenuJobId(selectedJob.id);
+						}
+					} else if (lower === "g" && selectedJob.prUrl) {
+						event.preventDefault();
+						void aoBridge.app.openExternal(selectedJob.prUrl);
 					}
 				}
 			}
@@ -358,46 +397,60 @@ export function StudioScreen({
 		openJobs,
 		select,
 		handleOpenInApp,
+		handleStopTurn,
+		approvePlan,
+		callMember,
 		handoff,
 		onOpenRoom,
 	]);
 
 	const startRailResize = (event: React.PointerEvent<HTMLDivElement>) => {
 		event.preventDefault();
+		railResizeCleanupRef.current?.();
 		const startX = event.clientX;
 		const startW = railWidth;
 		const onMove = (ev: PointerEvent) => {
 			const next = Math.max(RAIL_MIN_WIDTH, Math.min(RAIL_MAX_WIDTH, startW + (ev.clientX - startX)));
 			setRailWidth(next);
 		};
-		const onUp = () => {
+		const cleanup = () => {
 			window.removeEventListener("pointermove", onMove);
-			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointerup", cleanup);
+			window.removeEventListener("pointercancel", cleanup);
+			if (railResizeCleanupRef.current === cleanup) {
+				railResizeCleanupRef.current = null;
+			}
 		};
+		railResizeCleanupRef.current = cleanup;
 		window.addEventListener("pointermove", onMove);
-		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointerup", cleanup);
+		window.addEventListener("pointercancel", cleanup);
 	};
 
 	const handleSelectMemberFromFloor = useCallback(
 		(memberId: string, jobId?: string) => {
 			if (waitingMemberIds.has(memberId)) {
 				clearSelection();
-				openPopover(memberId);
+				const waitingJob =
+					jobs.find((j) => j.id === jobId && seatAsks(j, memberId)) ?? openJobs.find((j) => seatAsks(j, memberId));
+				openPopover({ memberId, jobId: waitingJob?.id ?? jobId });
 				return;
 			}
 			select({ kind: "member", memberId, jobId });
 		},
-		[clearSelection, select, openPopover, waitingMemberIds],
+		[clearSelection, jobs, openJobs, select, openPopover, waitingMemberIds],
 	);
 
 	const handlePenDrop = useCallback(
-		(toMemberId: string) => {
-			const running = openJobs.find((j) => j.phase === "running" && j.pen && j.pen !== toMemberId);
-			if (running) {
-				handoff.mutate({ jobId: running.id, toMemberId });
-			}
+		({ jobId, toMemberId }: StudioPenDropPayload) => {
+			const targetJob = openJobs.find((j) => j.id === jobId && j.phase === "running" && j.pen && j.pen !== toMemberId);
+			if (!targetJob) return;
+			const targetSeat = targetJob.seats.find((s) => s.memberId === toMemberId && !s.standby);
+			const targetMember = members.find((m) => m.id === toMemberId && m.access === "writes");
+			if (!targetSeat || !targetMember) return;
+			handoff.mutate({ jobId: targetJob.id, toMemberId });
 		},
-		[openJobs, handoff],
+		[openJobs, members, handoff],
 	);
 
 	usePageEscape({
@@ -549,14 +602,18 @@ export function StudioScreen({
 															closePopover: closePopoverFn,
 														});
 													}
-													if (!popoverMemberId) return null;
-													const pMember = members.find((m) => m.id === popoverMemberId);
+													if (!popover) return null;
+													const pMember = members.find((m) => m.id === popover.memberId);
 													const pJob =
-														openJobs.find((j) => j.seats.some((s) => s.memberId === popoverMemberId)) ?? activeJob;
+														(popover.jobId ? jobs.find((j) => j.id === popover.jobId) : undefined) ??
+														openJobs.find((j) => seatAsks(j, popover.memberId)) ??
+														openJobs.find((j) => j.seats.some((s) => s.memberId === popover.memberId)) ??
+														activeJob;
 													if (!pMember || !pJob) return null;
-													const pSeat = pJob.seats.find((s) => s.memberId === popoverMemberId);
+													const pSeat = pJob.seats.find((s) => s.memberId === popover.memberId);
 													return (
 														<LiveStudioAnswerPopover
+															key={`${pMember.id}:${pJob.id}`}
 															projectId={projectId}
 															member={pMember}
 															job={pJob}
@@ -605,6 +662,7 @@ export function StudioScreen({
 
 				{selectedMember ? (
 					<StudioSelectionPanel
+						key={selectedMember.id}
 						projectId={projectId}
 						member={selectedMember}
 						members={members}
@@ -617,18 +675,22 @@ export function StudioScreen({
 						onMessageMember={() => composerInputRef.current?.focus()}
 						onOpenInApp={handleOpenInApp}
 						onOpenRoom={onOpenRoom}
+						onStopTurn={handleStopTurn}
 					/>
 				) : selection?.kind === "job" && selectedJob ? (
 					renderJobPanel ? (
 						renderJobPanel({ job: selectedJob, overlay: panelOverlay, onClose: clearSelectionFn })
 					) : (
 						<StudioJobPanel
+							key={selectedJob.id}
 							projectId={projectId}
 							job={selectedJob}
 							members={members}
 							mode={mode}
 							shellOn={shellOn}
 							overlay={panelOverlay}
+							callMenuOpen={callMenuJobId === selectedJob.id}
+							onCallMenuOpenChange={(open) => setCallMenuJobId(open ? selectedJob.id : null)}
 							onClose={clearSelectionFn}
 							onOpenRoom={onOpenRoom}
 							onOpenSession={onOpenSession}

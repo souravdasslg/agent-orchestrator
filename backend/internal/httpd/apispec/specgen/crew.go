@@ -153,6 +153,18 @@ func crewOperations() []operation {
 			resps:           crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict, http.StatusRequestEntityTooLarge),
 		},
 		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/pause", id: "pauseCrewJob", tag: "projects",
+			summary:    "Pause an open crew job and interrupt active member turns (user only)",
+			pathParams: job,
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
+			method: http.MethodPost, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/resume", id: "resumeCrewJob", tag: "projects",
+			summary:    "Resume a paused or idle open crew job and wake active members (user only)",
+			pathParams: job,
+			resps:      crewResps(http.StatusOK, controllers.CrewJobView{}, http.StatusForbidden, http.StatusConflict),
+		},
+		{
 			method: http.MethodGet, path: "/api/v1/projects/{id}/crew/jobs/{jobId}/room", id: "listCrewRoom", tag: "projects",
 			summary:    "Read a crew job's room messages oldest first, optionally after a sequence",
 			pathParams: append(append([]any(nil), job...), controllers.CrewRoomQuery{}),

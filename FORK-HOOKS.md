@@ -4,12 +4,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 
 | File | Purpose | Lines |
 |---|---|---|
-| `.github/workflows/build-artifacts.yml` | Use Bun 1.5 instead of npm for desktop artifact builds | +7/-8 |
+| `.github/workflows/build-artifacts.yml` | Use Bun 1.5 instead of npm for desktop artifact builds | +9/-8 |
 | `.github/workflows/deploy-docs.yml` | Use Bun 1.5 instead of npm for docs deployment | +4/-6 |
 | `.github/workflows/frontend.yml` | Use Bun 1.5 instead of npm across frontend, docs, cloud, and product-ui CI jobs | +58/-81 |
 | `.github/workflows/go.yml` | Use Bun 1.5 instead of npm for sqlc and OpenAPI codegen checks | +5/-5 |
-| `.github/workflows/host-packages.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for host packages | +9/-9 |
-| `.github/workflows/linux-arm64-host.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for Linux arm64 host packages | +11/-11 |
+| `.github/workflows/host-packages.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for host packages | +10/-10 |
+| `.github/workflows/linux-arm64-host.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for Linux arm64 host packages | +13/-13 |
 | `.github/workflows/mobile.yml` | Use Bun 1.5 instead of npm for mobile CI checks | +5/-8 |
 | `.github/workflows/pr-review-leaderboard.yml` | Guard leaderboard job to upstream repository only | +1/-0 |
 | `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +8/-7 |
@@ -19,8 +19,13 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +12/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/fork_session.go` | Prefer compiled AOT `claude-agent-acp --ao-fork-session` binary for Claude session forking | +9/-1 |
+| `backend/internal/adapters/chatdriver/claudeacp/fork_session_test.go` | Test AOT `claude-agent-acp` fork dispatch and legacy Node fallback | +73/-0 |
+| `backend/internal/adapters/chatdriver/persistenthost/host.go` | Upstream fix #10881: stop chat hosts that lost their daemon | +43/-4 |
+| `backend/internal/adapters/chatdriver/persistenthost/host_test.go` | Upstream fix #10881: test chat host exit on daemon loss | +118/-0 |
 | `backend/internal/adapters/chatdriver/unrealagent/provider.go` | Adapt `ResumeState.InputIDs` and `llm.ItemProvider` reasoning for `unreal-agent` v0.3.1 | +10/-7 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
+| `backend/internal/cdc/poller.go` | Upstream fix #9455: publish CDC change bursts without 100ms delay | +22/-3 |
 | `backend/internal/cli/root.go` | Register `ao crew` subcommand and Builder HQ root Short/Long text | +8/-3 |
 | `backend/internal/cli/serve.go` | Use `fork.Name` in `ao serve` descriptions and banner | +7/-6 |
 | `backend/internal/cli/serve_test.go` | Match `fork.Name` in serve lock error assertion | +1/-1 |
@@ -28,33 +33,47 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +29/-3 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +27/-2 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +122/-99 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17039/-9544 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17236/-9585 |
 | `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
+| `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client | +32/-30 |
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO | +2/-0 |
 | `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
 | `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
+| `backend/internal/service/chat/excerpt_selection.go` | Upstream fix #9812: support HTML `<br>` line breaks in chat excerpts | +8/-4 |
+| `backend/internal/service/chat/excerpt_selection_test.go` | Upstream fix #9812: test HTML `<br>` line breaks in chat excerpts | +2/-0 |
 | `backend/internal/service/chat/file_snapshot.go` | Disable file rollback on shared crew checkouts | +7/-1 |
 | `backend/internal/service/chat/find_message_text.go` | Allow member-scoped attachment paths | +2/-2 |
+| `backend/internal/service/chat/history.go` | Preserve `ReadOnly` across edit, branch switch, and rollback, and carry `AO_CREW_READONLY` forward for crew sessions | +7/-2 |
 | `backend/internal/service/chat/session_fork.go` | Allow member-scoped attachment paths on fork | +1/-1 |
 | `backend/internal/service/report/service.go` | Guard report creation on crew jobs | +3/-0 |
 | `backend/internal/service/session/claim_pr.go` | Restrict PR claim to crew captain | +3/-0 |
 | `backend/internal/service/session/move.go` | Refuse moving shared crew checkout sessions | +3/-0 |
 | `backend/internal/service/usage/collector.go` | Skip git stats when multiple crew sessions share a workspace | +1/-1 |
+| `backend/internal/session_manager/chat_cold_switch.go` | Preserve crew read-only posture across cold provider switches | +2/-0 |
 | `backend/internal/session_manager/chat_spawn.go` | Apply crew read-only env on chat spawn | +4/-0 |
-| `backend/internal/session_manager/chat_spawn_async.go` | Skip setup steps when joining a shared crew checkout | +2/-2 |
-| `backend/internal/session_manager/manager.go` | Validate shared checkout join and crew lifecycle hooks | +28/-3 |
-| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +238/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +8/-0 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +37/-0 |
+| `backend/internal/session_manager/chat_spawn_async.go` | Skip setup steps on shared crew join and restore crew seat metadata on spawn retry | +2/-1 |
+| `backend/internal/session_manager/chat_spawn_test.go` | Upstream fix #11384: test spawn fallback termination deadline | +62/-22 |
+| `backend/internal/session_manager/manager.go` | Validate shared checkout join, crew lifecycle hooks, and upstream fixes #11384/#11936 | +62/-3 |
+| `backend/internal/session_manager/provision_test.go` | Upstream fix #11936: test unattended spawn default effort fallback | +84/-0 |
+| `backend/internal/session_manager/task_naming.go` | Skip task branch naming when joining a shared crew checkout | +1/-1 |
+| `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
+| `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns | +74/-38 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +239/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +10/-0 |
+| `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns | +23/-1 |
+| `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups | +16/-24 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +38/-0 |
+| `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
+| `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
 | `frontend/acp-runtime/package-lock.json` | Replaced npm lockfile with `frontend/acp-runtime/bun.lock` | +0/-1428 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
-| `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +10/-10 |
-| `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +24/-26 |
+| `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +34/-10 |
+| `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +30/-29 |
 | `frontend/makers/maker-dmg.test.ts` | Expect Builder HQ DMG volume title | +1/-1 |
 | `frontend/native/dictation-helper/Info.plist` | Set dictation helper display name and privacy prompts to Builder HQ | +4/-4 |
 | `frontend/native/dictation-helper/main.swift` | Use Builder HQ in dictation permission prompts | +2/-2 |
@@ -64,32 +83,37 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeBrowserActions.swift` | Use Builder HQ in wake helper browser error domain | +1/-1 |
 | `frontend/native/wake-helper/WakeLowPower.swift` | Use Builder HQ in sudoers rule header comment | +1/-1 |
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
-| `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and message | +5/-5 |
+| `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and upstream fix #12140 autorelease pool drain | +87/-85 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
 | `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +108/-105 |
-| `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +7/-17 |
-| `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +26/-21 |
-| `frontend/scripts/build-acp-runtime.mjs` | Compile patched claude-agent-acp to standalone AOT binary via `bun compile --trim` | +89/-113 |
+| `frontend/release-workflows.test.ts` | Expect `bun run make` in desktop artifact workflow test after Bun migration | +1/-1 |
+| `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +25/-17 |
+| `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +37/-21 |
+| `frontend/scripts/build-acp-runtime.mjs` | Compile patched claude-agent-acp to standalone AOT binary via `bun compile --trim` | +96/-113 |
 | `frontend/scripts/build-host-bundle.mjs` | Package compiled AOT `claude-agent-acp` binary alongside legacy Node layout | +10/-2 |
 | `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +2/-2 |
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/dev-cache.mjs` | Detect `node_modules` drift against `bun.lock` and `.ao-warm.json` | +35/-16 |
 | `frontend/scripts/dev-prepare.mjs` | Key predev steps on `bun.lock` and compiled `claude-agent-acp` binary | +8/-10 |
 | `frontend/scripts/dev-warm.mjs` | Replace `npm ci` and `package-lock.json` caching with `bun install --frozen-lockfile` and `bun.lock` | +39/-41 |
+| `frontend/scripts/dev-web.test.mjs` | Expect `bun ./scripts/dev-web.mjs` after Bun migration | +1/-1 |
 | `frontend/scripts/release-telemetry.test.ts` | Match Electron Forge 8 `.vite/build/main.cjs` output path | +2/-2 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
-| `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary alongside legacy Node runtime | +27/-18 |
+| `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary entitlements and architecture alongside legacy Node runtime | +30/-16 |
+| `frontend/scripts/verify-mac-artifact.test.mjs` | Cover compiled AOT `claude-agent-acp` entitlement checks in macOS artifact verifier tests | +56/-0 |
 | `frontend/scripts/verify-release-telemetry.mjs` | Check Electron Forge 8 `.vite/build/main.cjs` bundle path | +1/-1 |
-| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +8065/-838 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +12527/-5097 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
 | `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
-| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +83/-22 |
+| `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +84/-22 |
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
+| `frontend/src/main/browser-view-host.test.ts` | Upstream perf #11042: test background tab throttling | +22/-4 |
+| `frontend/src/main/browser-view-host.ts` | Upstream perf #11042: throttle idle background browser tabs | +14/-5 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
-| `frontend/src/main/sentry-main.test.ts` | Update Sentry main tests for `@sentry/electron` 8 and `@sentry/core/server` | +3/-4 |
-| `frontend/src/main/sentry-main.ts` | Adapt Sentry init options and scope clearing for `@sentry/electron` 8 | +8/-4 |
+| `frontend/src/main/sentry-main.test.ts` | Update Sentry main tests for `@sentry/electron` 8 and `@sentry/core/server` | +23/-9 |
+| `frontend/src/main/sentry-main.ts` | Adapt Sentry init options and scope clearing for `@sentry/electron` 8 | +18/-5 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
 | `frontend/src/renderer/artifact-snapshot-main.tsx` | Import fork stylesheet after upstream stylesheet and apply fork theme scope | +3/-0 |
 | `frontend/src/renderer/components/AOMascot.tsx` | Render fork `BrandTile` when shell is enabled | +3/-0 |
@@ -122,6 +146,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +14/-9 |
+| `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
+| `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +10/-1 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook and export `providerLive` | +9/-4 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
@@ -130,7 +156,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
 | `frontend/src/renderer/components/cloud-workspace/CloudDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/components/diffs/AoDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
-| `frontend/src/renderer/components/diffs/WorkspaceReviewPane.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
+| `frontend/src/renderer/components/diffs/WorkspaceReviewPane.test.tsx` | Upstream perf #11052: test bounded parsed review history | +27/-2 |
+| `frontend/src/renderer/components/diffs/WorkspaceReviewPane.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 and upstream perf #11052 | +27/-12 |
 | `frontend/src/renderer/components/diffs/trailingContext.test.ts` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +3/-3 |
 | `frontend/src/renderer/components/onboarding/FirstRunOnboarding.tsx` | Skip Cloud sign-in onboarding step when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/components/onboarding/OnboardingPreviews.tsx` | Show fork brand in onboarding preview titlebar | +2/-2 |
@@ -155,6 +182,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/hooks/useAppMenuCommand.ts` | Include fork desktop menu command IDs in atomic menu availability reports when shell is enabled | +7/-4 |
 | `frontend/src/renderer/hooks/useBotsExperience.ts` | Force bots experience off when fork shell hides bots | +3/-2 |
 | `frontend/src/renderer/hooks/useCloudGate.ts` | Force `cloudEnabled` false when fork shell hides cloud | +2/-1 |
+| `frontend/src/renderer/hooks/useConversation.test.tsx` | Upstream fixes #11041/#11708: test live page reuse and immediate approval close | +99/-0 |
+| `frontend/src/renderer/hooks/useConversation.ts` | Upstream fixes #11041/#11708: reuse settled history and close approval on accept | +107/-27 |
 | `frontend/src/renderer/hooks/useSessionWorkspaceFiles.ts` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/hooks/useWorkspaceQuery.ts` | Filter bot sessions out of tray selection when fork shell hides bots | +5/-1 |
 | `frontend/src/renderer/i18n/all-messages.ts` | Merge fork locale overlays into eager test catalogs | +10/-9 |
@@ -207,8 +236,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `packages/product-ui/package.json` | Migrate product-ui scripts to `bun check` and `bun test --isolate=modules` | +18/-19 |
 | `packages/product-ui/src/SessionInspectorView.tsx` | Add `crew`, `plan`, and `checks` inspector panel types, fork `customTopbar` slot, and opt-in `showActivity` timeline rendering | +20/-1 |
 | `packages/product-ui/src/SessionsBoardView.tsx` | Add `data-slot="board-card"` for Bridge card styling | +1/-0 |
-| `scripts/bootstrap-self-hosted.sh` | Install Bun instead of Node/npm for self-hosted source builds | +10/-15 |
+| `scripts/bootstrap-self-hosted.sh` | Install Bun instead of Node/npm for self-hosted source builds | +33/-19 |
 | `scripts/ci-sharding.test.mjs` | Match `bun run vitest` shard commands in frontend CI workflow | +2/-2 |
 | `scripts/create-migration.mjs` | Update migration usage hint from `npm` to `bun` | +1/-1 |
 | `scripts/create-migration.test.mjs` | Expect `bun run migration:create` in usage test | +1/-1 |
+| `scripts/install.sh` | Accept AOT compiled `claude-agent-acp` runtime in host bundles alongside legacy Node layout | +15/-5 |
+| `scripts/install.test.sh` | Verify AOT and legacy ACP runtime layouts in host installer tests | +43/-7 |
 | `scripts/package-lock.json` | Replaced npm lockfile with `scripts/bun.lock` | +0/-2490 |
+| `scripts/setup-self-hosted.sh` | Accept AOT compiled `claude-agent-acp` runtime and guard optional `node/bin` PATH entry | +18/-5 |
+| `scripts/setup-self-hosted.test.sh` | Add AOT bundle and `unzip` bootstrap coverage to self-hosted setup tests | +44/-2 |

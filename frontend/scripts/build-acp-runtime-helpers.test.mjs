@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	acpEntryWrapperSource,
 	archiveExtraction,
 	bunInvocation,
 	createWorkDirectory,
@@ -55,6 +56,16 @@ describe("runtimeSourceFiles", () => {
 			"package.json",
 			"bun.lock",
 		]);
+	});
+});
+
+describe("acpEntryWrapperSource", () => {
+	it("routes --ao-fork-session to the bundled SDK and delegates default execution to claude-agent-acp", () => {
+		const source = acpEntryWrapperSource();
+		expect(source).toContain('process.argv[2] === "--ao-fork-session"');
+		expect(source).toContain('import("@anthropic-ai/claude-agent-sdk")');
+		expect(source).toContain("forkSession(sessionId, options)");
+		expect(source).toContain('import("./node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js")');
 	});
 });
 

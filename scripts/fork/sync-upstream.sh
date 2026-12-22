@@ -199,7 +199,7 @@ upstream_touched() {
 # 4a. Migration ledger union.
 LEDGER="backend/internal/storage/sqlite/migrate_burned_versions_test.go"
 if is_unmerged "$LEDGER"; then
-	node "$SCRIPT_DIR/resolve-ledger.mjs" "$WORK_DIR/$LEDGER"
+	bun "$SCRIPT_DIR/resolve-ledger.mjs" "$WORK_DIR/$LEDGER"
 	git -C "$WORK_DIR" add -- "$LEDGER"
 	record_resolution "$LEDGER" "auto-resolved (union sorted by migration version + gofmt)"
 fi
@@ -279,7 +279,7 @@ if is_unmerged "$ROUTE_TREE" || upstream_touched '^frontend/src/renderer/routes/
 	done < <(git -C "$WORK_DIR" diff --name-only --diff-filter=U -- 'frontend/src/renderer/routes/' || true)
 
 	ROUTE_OK=1
-	if ! node "$SCRIPT_DIR/gen-route-tree.mjs" "$WORK_DIR/frontend"; then
+	if ! bun "$SCRIPT_DIR/gen-route-tree.mjs" "$WORK_DIR/frontend"; then
 		ROUTE_OK=0
 	fi
 
@@ -300,12 +300,15 @@ for NPM_LOCK in package-lock.json frontend/package-lock.json frontend/acp-runtim
 		record_resolution "$NPM_LOCK" "auto-resolved (removed upstream package-lock.json; fork uses bun.lock)"
 	fi
 done
-if upstream_touched '^frontend/package\.json$' && ! is_unmerged "frontend/package.json"; then
-	if (cd "$WORK_DIR/frontend" && bun install --lockfile-only --ignore-scripts >/dev/null 2>&1); then
-		git -C "$WORK_DIR" add -- frontend/bun.lock
-		record_resolution "frontend/bun.lock" "auto-resolved (regenerated via bun install --lockfile-only)"
+while IFS= read -r PKG_JSON; do
+	BUN_LOCK="${PKG_JSON%package.json}bun.lock"
+	if [ -f "$WORK_DIR/$PKG_JSON" ] && [ -f "$WORK_DIR/$BUN_LOCK" ] && ! is_unmerged "$PKG_JSON"; then
+		if (cd "$WORK_DIR/$(dirname "$PKG_JSON")" && bun install --lockfile-only --ignore-scripts >/dev/null 2>&1); then
+			git -C "$WORK_DIR" add -- "$BUN_LOCK"
+			record_resolution "$BUN_LOCK" "auto-resolved (regenerated via bun install --lockfile-only)"
+		fi
 	fi
-fi
+done < <(grep -E '(^|/)package\.json$' <<< "$UPSTREAM_CHANGED_FILES" || true)
 
 UNRESOLVED="$(git -C "$WORK_DIR" diff --name-only --diff-filter=U)"
 
@@ -352,7 +355,7 @@ if [ "$NO_CHECKS" -eq 0 ] && [ -z "$UNRESOLVED" ]; then
 				HOOKED_GO_PKGS+=("$pkg")
 			fi
 		done < <(
-			node --input-type=module -e '
+			bun -e '
 				import { existsSync, readFileSync } from "node:fs";
 				import { dirname, resolve } from "node:path";
 				import { pathToFileURL } from "node:url";
@@ -383,7 +386,7 @@ elif [ "$NO_CHECKS" -eq 0 ] && [ -n "$UNRESOLVED" ]; then
 fi
 
 # 6. Write report.
-node "$SCRIPT_DIR/sync-report.mjs" \
+bun "$SCRIPT_DIR/sync-report.mjs" \
 	--repo "$WORK_DIR" \
 	--base "$BASE_SHA" \
 	--upstream "$UPSTREAM_SHA" \

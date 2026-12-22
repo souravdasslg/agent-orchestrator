@@ -344,8 +344,11 @@ export function needsYouToTraySessions(items: readonly NeedsYouItem[]): TraySess
 }
 
 function matchesNeedsYouCursor(item: NeedsYouItem, current: NeedsYouCursor): boolean {
-	if (current.planId && item.planId === current.planId) {
-		return true;
+	if (item.group === "plan_gate") {
+		return Boolean(current.planId && item.planId === current.planId);
+	}
+	if (current.planId) {
+		return false;
 	}
 	if (current.jobId && item.jobId === current.jobId && (!current.sessionId || item.sessionId === current.sessionId)) {
 		return true;

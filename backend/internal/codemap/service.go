@@ -25,6 +25,7 @@ type CheckoutResolver interface {
 type OverviewGroup struct {
 	ID           string          `json:"id"`
 	Label        string          `json:"label"`
+	DirPath      string          `json:"dirPath,omitempty"`
 	Layer        string          `json:"layer"`
 	Lines        int             `json:"lines"`
 	Files        int             `json:"files"`
@@ -93,6 +94,7 @@ type PackageSummary struct {
 	ID         string        `json:"id"`
 	Name       string        `json:"name"`
 	Pkg        string        `json:"pkg"`
+	DirPath    string        `json:"dirPath,omitempty"`
 	Lines      int           `json:"lines"`
 	Files      int           `json:"files"`
 	FileList   []FileSummary `json:"fileList"`
@@ -184,23 +186,28 @@ type DataViewResponse struct {
 	Tables []DataTableSummary `json:"tables"`
 }
 
+const defaultBuildTimeout = 10 * time.Minute
+
+var errServiceClosed = fmt.Errorf("codemap service closed")
+
 type checkoutEntry struct {
-	mu            sync.Mutex
-	workMu        sync.Mutex // serializes store-mutating builds, refreshes, and rebuilds
-	wg            sync.WaitGroup
-	projectID     string
-	checkoutPath  string
-	store         *Store
-	status        string // "building", "refreshing", "ready", "error"
-	lastErr       string
-	progress      *BuildProgress
-	changedGroups map[string]int
-	cancelWatch   context.CancelFunc
-	workCtx       context.Context
-	cancelWork    context.CancelFunc
-	watchStarted  bool
-	closed        bool
-	buildDone     chan struct{}
+	mu             sync.Mutex
+	workMu         sync.Mutex // serializes store-mutating builds, refreshes, rule updates, and rebuilds
+	wg             sync.WaitGroup
+	projectID      string
+	checkoutPath   string
+	store          *Store
+	status         string // "building", "refreshing", "ready", "error"
+	lastErr        string
+	progress       *BuildProgress
+	changedGroups  map[string]int
+	cancelWatch    context.CancelFunc
+	workCtx        context.Context
+	cancelWork     context.CancelFunc
+	watchStarted   bool
+	pendingRefresh bool
+	closed         bool
+	buildDone      chan struct{}
 }
 
 // Service owns all codemap checkout stores, background watchers, and the live event hub.
@@ -272,41 +279,43 @@ func (s *Service) Close() error {
 		}
 		e.mu.Unlock()
 
-		// Wait for any in-flight build, rebuild, or incremental refresh before closing SQLite.
+		// Wait for any in-flight reads, builds, rebuilds, updates, or incremental refreshes before closing SQLite.
 		e.wg.Wait()
 		e.workMu.Lock()
+		e.mu.Lock()
 		if e.store != nil {
 			if err := e.store.Close(); err != nil && firstErr == nil {
 				firstErr = err
 			}
 			e.store = nil
 		}
+		e.mu.Unlock()
 		e.workMu.Unlock()
 	}
 	return firstErr
 }
 
-func (s *Service) resolveEntry(ctx context.Context, projectID, checkout string, ensureBuilt bool) (*checkoutEntry, string, error) {
+func (s *Service) acquireEntry(ctx context.Context, projectID, checkout string, ensureBuilt bool) (*checkoutEntry, *Store, string, func(), error) {
 	if s.resolver == nil {
-		return nil, "", fmt.Errorf("codemap checkout resolver not configured")
+		return nil, nil, "", nil, fmt.Errorf("codemap checkout resolver not configured")
 	}
 	checkoutPath, projectName, err := s.resolver.ResolveCheckout(ctx, projectID, checkout)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", nil, err
 	}
 	key := projectID + "|" + filepath.Clean(checkoutPath)
 
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
-		return nil, "", fmt.Errorf("codemap service closed")
+		return nil, nil, "", nil, errServiceClosed
 	}
 	entry, ok := s.entries[key]
 	if !ok {
 		st, openErr := OpenStore(s.dataDir, projectID, checkoutPath)
 		if openErr != nil {
 			s.mu.Unlock()
-			return nil, "", openErr
+			return nil, nil, "", nil, openErr
 		}
 		workCtx, cancelWork := context.WithCancel(context.Background())
 		entry = &checkoutEntry{
@@ -324,19 +333,32 @@ func (s *Service) resolveEntry(ctx context.Context, projectID, checkout string, 
 		}
 		s.entries[key] = entry
 	}
+	entry.mu.Lock()
+	if entry.closed || entry.store == nil {
+		entry.mu.Unlock()
+		s.mu.Unlock()
+		return nil, nil, "", nil, errServiceClosed
+	}
+	entry.wg.Add(1)
+	st := entry.store
+	entry.mu.Unlock()
 	s.mu.Unlock()
 
+	release := func() { entry.wg.Done() }
 	if ensureBuilt {
-		s.ensureBuiltAndWatching(ctx, entry)
+		if err := s.ensureBuiltAndWatching(ctx, entry); err != nil {
+			release()
+			return nil, nil, "", nil, err
+		}
 	}
-	return entry, projectName, nil
+	return entry, st, projectName, release, nil
 }
 
-func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEntry) {
+func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEntry) error {
 	entry.mu.Lock()
 	if entry.closed {
 		entry.mu.Unlock()
-		return
+		return errServiceClosed
 	}
 	needBuild := entry.status == "idle" || entry.status == "error"
 	needWatch := !entry.watchStarted
@@ -347,6 +369,15 @@ func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEnt
 		waitCh = make(chan struct{})
 		entry.buildDone = waitCh
 		entry.wg.Add(1)
+		workCtx := entry.workCtx
+		go func() {
+			defer entry.wg.Done()
+			entry.workMu.Lock()
+			defer entry.workMu.Unlock()
+			buildCtx, cancel := context.WithTimeout(workCtx, defaultBuildTimeout)
+			defer cancel()
+			s.runFullBuild(buildCtx, entry, waitCh)
+		}()
 	} else if entry.status == "building" && entry.buildDone != nil {
 		waitCh = entry.buildDone
 	}
@@ -358,37 +389,20 @@ func (s *Service) ensureBuiltAndWatching(ctx context.Context, entry *checkoutEnt
 			s.runIncrementalRefresh(wctx, entry)
 		})
 	}
-	workCtx := entry.workCtx
 	entry.mu.Unlock()
 
-	if needBuild {
-		defer entry.wg.Done()
-		buildCtx, cancel := context.WithCancel(workCtx)
-		go func() {
-			select {
-			case <-ctx.Done():
-				cancel()
-			case <-buildCtx.Done():
-			}
-		}()
-		entry.workMu.Lock()
-		s.runFullBuild(buildCtx, entry, waitCh)
-		entry.workMu.Unlock()
-		cancel()
-	} else if waitCh != nil {
+	if waitCh != nil {
 		select {
 		case <-waitCh:
 		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
+	return nil
 }
 
 func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh chan struct{}) {
-	defer func() {
-		if doneCh != nil {
-			close(doneCh)
-		}
-	}()
+	defer close(doneCh)
 	entry.mu.Lock()
 	closed := entry.closed || entry.store == nil
 	st := entry.store
@@ -398,8 +412,7 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 	}
 	_, err := BuildFull(ctx, st, entry.checkoutPath, func(p BuildProgress) {
 		entry.mu.Lock()
-		cp := p
-		entry.progress = &cp
+		entry.progress = &p
 		entry.mu.Unlock()
 		s.hub.Publish(Event{
 			Kind:      "progress",
@@ -411,8 +424,8 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 		})
 	})
 
-	entry.mu.Lock()
 	if err != nil {
+		entry.mu.Lock()
 		entry.status = "error"
 		entry.lastErr = err.Error()
 		entry.mu.Unlock()
@@ -424,10 +437,13 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 		})
 		return
 	}
+
+	builtAt, _, _ := st.GetMeta(ctx, "built_at")
+	entry.mu.Lock()
 	entry.status = "ready"
 	entry.progress = nil
 	entry.changedGroups = map[string]int{}
-	builtAt, _, _ := st.GetMeta(ctx, "built_at")
+	followUp := entry.takePendingRefreshLocked()
 	entry.mu.Unlock()
 
 	s.hub.Publish(Event{
@@ -436,15 +452,41 @@ func (s *Service) runFullBuild(ctx context.Context, entry *checkoutEntry, doneCh
 		Checkout:  entry.checkoutPath,
 		BuiltAt:   builtAt,
 	})
+	if followUp {
+		s.startFollowUp(entry)
+	}
+}
+
+// takePendingRefreshLocked consumes a queued refresh and holds entry.wg for startFollowUp.
+func (e *checkoutEntry) takePendingRefreshLocked() bool {
+	if !e.pendingRefresh || e.closed {
+		return false
+	}
+	e.pendingRefresh = false
+	e.wg.Add(1)
+	return true
+}
+
+func (s *Service) startFollowUp(entry *checkoutEntry) {
+	go func() {
+		defer entry.wg.Done()
+		s.runIncrementalRefresh(entry.workCtx, entry)
+	}()
 }
 
 func (s *Service) runIncrementalRefresh(ctx context.Context, entry *checkoutEntry) {
 	entry.mu.Lock()
-	if entry.closed || entry.status == "building" || entry.status == "refreshing" {
+	if entry.closed {
+		entry.mu.Unlock()
+		return
+	}
+	if entry.status == "building" || entry.status == "refreshing" {
+		entry.pendingRefresh = true
 		entry.mu.Unlock()
 		return
 	}
 	entry.status = "refreshing"
+	entry.pendingRefresh = false
 	entry.wg.Add(1)
 	st := entry.store
 	entry.mu.Unlock()
@@ -476,20 +518,22 @@ func (s *Service) runIncrementalRefresh(ctx context.Context, entry *checkoutEntr
 		})
 	})
 
+	var builtAt string
+	if err == nil && res.ChangedFiles > 0 {
+		builtAt, _, _ = st.GetMeta(ctx, "built_at")
+	}
 	entry.mu.Lock()
 	entry.changedGroups = map[string]int{}
-	if err != nil {
-		entry.status = "ready"
-		entry.lastErr = err.Error()
-		entry.mu.Unlock()
-		s.hub.Publish(Event{Kind: "error", ProjectID: entry.projectID, Checkout: entry.checkoutPath, Error: err.Error()})
-		return
-	}
 	entry.status = "ready"
-	builtAt, _, _ := st.GetMeta(ctx, "built_at")
+	if err != nil {
+		entry.lastErr = err.Error()
+	}
+	followUp := entry.takePendingRefreshLocked()
 	entry.mu.Unlock()
 
-	if res.ChangedFiles > 0 {
+	if err != nil {
+		s.hub.Publish(Event{Kind: "error", ProjectID: entry.projectID, Checkout: entry.checkoutPath, Error: err.Error()})
+	} else if res.ChangedFiles > 0 {
 		s.hub.Publish(Event{
 			Kind:          "updated",
 			ProjectID:     entry.projectID,
@@ -499,68 +543,65 @@ func (s *Service) runIncrementalRefresh(ctx context.Context, entry *checkoutEntr
 			BuiltAt:       builtAt,
 		})
 	}
+	if followUp {
+		s.startFollowUp(entry)
+	}
 }
 
-// Rebuild clears derived data (preserving user layer rules) and runs a fresh full build.
+// Rebuild runs a fresh full build atomically while preserving user layer rules.
 func (s *Service) Rebuild(ctx context.Context, projectID, checkout string) (OverviewResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, false)
+	entry, _, _, release, err := s.acquireEntry(ctx, projectID, checkout, false)
 	if err != nil {
 		return OverviewResponse{}, err
 	}
-	entry.mu.Lock()
-	if entry.closed {
-		entry.mu.Unlock()
-		return OverviewResponse{}, fmt.Errorf("codemap service closed")
-	}
-	entry.wg.Add(1)
-	workCtx := entry.workCtx
-	entry.mu.Unlock()
-	defer entry.wg.Done()
+	defer release()
 
-	entry.workMu.Lock()
 	entry.mu.Lock()
 	if entry.closed || entry.store == nil {
 		entry.mu.Unlock()
-		entry.workMu.Unlock()
-		return OverviewResponse{}, fmt.Errorf("codemap service closed")
+		return OverviewResponse{}, errServiceClosed
 	}
-	st := entry.store
-	entry.status = "building"
-	entry.lastErr = ""
 	doneCh := make(chan struct{})
-	entry.buildDone = doneCh
+	entry.wg.Add(1)
+	workCtx := entry.workCtx
 	entry.mu.Unlock()
 
-	if err := st.Reset(ctx, true); err != nil {
-		close(doneCh)
-		entry.mu.Lock()
-		entry.status = "error"
-		entry.lastErr = err.Error()
-		entry.mu.Unlock()
-		entry.workMu.Unlock()
-		return OverviewResponse{}, err
-	}
-
-	buildCtx, cancel := context.WithCancel(workCtx)
 	go func() {
-		select {
-		case <-ctx.Done():
-			cancel()
-		case <-buildCtx.Done():
+		defer entry.wg.Done()
+		entry.workMu.Lock()
+		defer entry.workMu.Unlock()
+		entry.mu.Lock()
+		if entry.closed || entry.store == nil {
+			entry.mu.Unlock()
+			close(doneCh)
+			return
 		}
+		entry.status = "building"
+		entry.lastErr = ""
+		entry.buildDone = doneCh
+		entry.mu.Unlock()
+
+		buildCtx, cancel := context.WithTimeout(workCtx, defaultBuildTimeout)
+		defer cancel()
+		s.runFullBuild(buildCtx, entry, doneCh)
 	}()
-	s.runFullBuild(buildCtx, entry, doneCh)
-	cancel()
-	entry.workMu.Unlock()
+
+	select {
+	case <-doneCh:
+	case <-ctx.Done():
+		return OverviewResponse{}, ctx.Err()
+	}
 	return s.Overview(ctx, projectID, checkout)
 }
 
 // UpdateRules replaces user layer rules, recomputes rollups, and broadcasts an update event.
 func (s *Service) UpdateRules(ctx context.Context, projectID, checkout string, userRules []LayerRule) (OverviewResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	entry, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return OverviewResponse{}, err
 	}
+	defer release()
+
 	cleaned := make([]LayerRule, 0, len(userRules))
 	for i, r := range userRules {
 		if strings.TrimSpace(r.Glob) == "" {
@@ -577,24 +618,29 @@ func (s *Service) UpdateRules(ctx context.Context, projectID, checkout string, u
 			Priority: prio,
 		})
 	}
-	if err := entry.store.ReplaceLayerRules(ctx, LayerRuleUser, cleaned); err != nil {
+	entry.workMu.Lock()
+	if err := st.ReplaceLayerRules(ctx, LayerRuleUser, cleaned); err != nil {
+		entry.workMu.Unlock()
 		return OverviewResponse{}, err
 	}
-	if err := RecomputeRollups(ctx, entry.store); err != nil {
+	if err := RecomputeRollups(ctx, st); err != nil {
+		entry.workMu.Unlock()
 		return OverviewResponse{}, err
 	}
-	builtAt, _, _ := entry.store.GetMeta(ctx, "built_at")
+	builtAt, _, _ := st.GetMeta(ctx, "built_at")
+	entry.workMu.Unlock()
+
 	s.hub.Publish(Event{Kind: "updated", ProjectID: projectID, Checkout: entry.checkoutPath, BuiltAt: builtAt})
 	return s.Overview(ctx, projectID, checkout)
 }
 
 // Overview returns the complete 2D/2.5D overview snapshot for a project checkout.
 func (s *Service) Overview(ctx context.Context, projectID, checkout string) (OverviewResponse, error) {
-	entry, projectName, err := s.resolveEntry(ctx, projectID, checkout, true)
+	entry, st, projectName, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return OverviewResponse{}, err
 	}
-	st := entry.store
+	defer release()
 
 	entry.mu.Lock()
 	status := entry.status
@@ -629,6 +675,7 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 
 	groupAgg := map[string]*OverviewGroup{}
 	groupPkgs := map[string]map[string]bool{}
+	groupFilePaths := map[string][]string{}
 	unreadAgg := map[string]*UnreadFolder{}
 	langFiles := map[string]int{}
 	langPkgs := map[string]map[string]bool{}
@@ -686,6 +733,7 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 		}
 		g.Files++
 		g.Lines += f.Lines
+		groupFilePaths[f.GroupID] = append(groupFilePaths[f.GroupID], f.Path)
 		if f.Pkg != "" {
 			groupPkgs[f.GroupID][f.Pkg] = true
 		}
@@ -694,6 +742,7 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 	groups := make([]OverviewGroup, 0, len(groupAgg))
 	for id, g := range groupAgg {
 		g.Packages = len(groupPkgs[id])
+		g.DirPath = repoDirForGroup(id, groupFilePaths[id])
 		if cnt, ok := changedGroups[id]; ok {
 			g.Refreshing = true
 			g.ChangedFiles = cnt
@@ -833,11 +882,11 @@ func (s *Service) Overview(ctx context.Context, projectID, checkout string) (Ove
 
 // GroupPackages returns packages inside one group together with above/below neighbors (Map-Packages).
 func (s *Service) GroupPackages(ctx context.Context, projectID, checkout, groupID string) (GroupPackagesResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	_, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return GroupPackagesResponse{}, err
 	}
-	st := entry.store
+	defer release()
 	rules, _ := st.ListLayerRules(ctx)
 	layer, glob, _ := MatchLayerRule(groupID, rules)
 
@@ -846,6 +895,7 @@ func (s *Service) GroupPackages(ctx context.Context, projectID, checkout, groupI
 		return GroupPackagesResponse{}, err
 	}
 	pkgMap := map[string]*PackageSummary{}
+	pkgFilePaths := map[string][]string{}
 	for _, f := range files {
 		if f.GroupID != groupID || isTestFilePath(f.Path) || !f.Parsed {
 			continue
@@ -865,37 +915,75 @@ func (s *Service) GroupPackages(ctx context.Context, projectID, checkout, groupI
 		}
 		ps.Files++
 		ps.Lines += f.Lines
+		pkgFilePaths[f.Pkg] = append(pkgFilePaths[f.Pkg], f.Path)
 		ps.FileList = append(ps.FileList, FileSummary{
 			Path:  f.Path,
 			Name:  path.Base(f.Path),
 			Lines: f.Lines,
 		})
 	}
+	for pkg, ps := range pkgMap {
+		ps.DirPath = repoDirForPackage(pkg, pkgFilePaths[pkg])
+	}
 
 	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
 	allPkgNodes, _ := st.ListNodes(ctx, NodeKindPackage, "", "")
-	pkgLayer := map[string]string{}
+	allFileNodes, _ := st.ListNodes(ctx, NodeKindFile, "", "")
+	nodePkg := make(map[string]string, len(allPkgNodes)+len(allFileNodes))
+	nodeGroup := make(map[string]string, len(allPkgNodes)+len(allFileNodes))
+	nodeLayer := make(map[string]string, len(allPkgNodes)+len(allFileNodes))
 	for _, n := range allPkgNodes {
-		pkgLayer[n.ID] = n.Layer
+		nodePkg[n.ID] = n.Pkg
+		nodeGroup[n.ID] = n.GroupID
+		nodeLayer[n.ID] = n.Layer
 	}
+	for _, n := range allFileNodes {
+		nodePkg[n.ID] = n.Pkg
+		nodeGroup[n.ID] = n.GroupID
+		nodeLayer[n.ID] = n.Layer
+	}
+	resolveNodePkg := func(nodeID string) string {
+		if p := nodePkg[nodeID]; p != "" {
+			return p
+		}
+		if strings.HasPrefix(nodeID, "pkg:") {
+			return strings.TrimPrefix(nodeID, "pkg:")
+		}
+		return ""
+	}
+
 	aboveSet := map[string]bool{}
 	belowSet := map[string]bool{}
 	var upwardEv []EvidenceRecord
 
 	for _, e := range importEdges {
-		fromPkg := strings.TrimPrefix(e.FromID, "pkg:")
-		toPkg := strings.TrimPrefix(e.ToID, "pkg:")
+		fromPkg := resolveNodePkg(e.FromID)
+		toPkg := resolveNodePkg(e.ToID)
+		if fromPkg == "" || toPkg == "" || fromPkg == toPkg {
+			continue
+		}
+		fromInGroup := nodeGroup[e.FromID] == groupID || pkgMap[fromPkg] != nil
+		toInGroup := nodeGroup[e.ToID] == groupID || pkgMap[toPkg] != nil
+
 		if ps, ok := pkgMap[fromPkg]; ok {
 			ps.Imports = appendUnique(ps.Imports, toPkg)
-			belowSet[toPkg] = true
-			if LayerOrder(pkgLayer[e.ToID]) < LayerOrder(layer) {
+			if !toInGroup {
+				belowSet[toPkg] = true
+			}
+			toLayer := nodeLayer[e.ToID]
+			if toLayer == "" {
+				toLayer = nodeLayer["pkg:"+toPkg]
+			}
+			if toLayer != "" && LayerOrder(toLayer) < LayerOrder(layer) {
 				ps.Upward = appendUnique(ps.Upward, toPkg)
 				upwardEv = append(upwardEv, e.Evidence...)
 			}
 		}
 		if ps, ok := pkgMap[toPkg]; ok {
 			ps.ImportedBy = appendUnique(ps.ImportedBy, fromPkg)
-			aboveSet[fromPkg] = true
+			if !fromInGroup {
+				aboveSet[fromPkg] = true
+			}
 		}
 	}
 
@@ -924,11 +1012,11 @@ func (s *Service) GroupPackages(ctx context.Context, projectID, checkout, groupI
 
 // NodeFocus returns callers, callees, source snippet, and store table reads/writes for a node (Map-Focus).
 func (s *Service) NodeFocus(ctx context.Context, projectID, checkout, nodeID string) (NodeFocusResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	entry, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return NodeFocusResponse{}, err
 	}
-	st := entry.store
+	defer release()
 	node, ok, err := st.GetNode(ctx, nodeID)
 	if err != nil {
 		return NodeFocusResponse{}, err
@@ -964,7 +1052,7 @@ func (s *Service) NodeFocus(ctx context.Context, projectID, checkout, nodeID str
 			return FocusNeighbor{NodeID: otherID, Name: otherID, Kind: e.Kind, Precision: e.Precision, Evidence: e.Evidence}
 		}
 		line := other.LineStart
-		if len(e.Evidence) > 0 && e.Evidence[0].Line > 0 {
+		if len(e.Evidence) > 0 && e.Evidence[0].Line > 0 && e.Evidence[0].FilePath == other.Path {
 			line = e.Evidence[0].Line
 		}
 		return FocusNeighbor{
@@ -1028,11 +1116,11 @@ func (s *Service) NodeFocus(ctx context.Context, projectID, checkout, nodeID str
 
 // DataView returns SQL tables, sqlc queries, and store callers for the Data screen (Map-Data).
 func (s *Service) DataView(ctx context.Context, projectID, checkout string) (DataViewResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	_, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return DataViewResponse{}, err
 	}
-	st := entry.store
+	defer release()
 	tableNodes, err := st.ListNodes(ctx, NodeKindTable, "", "")
 	if err != nil {
 		return DataViewResponse{}, err
@@ -1120,11 +1208,12 @@ func (s *Service) DataView(ctx context.Context, projectID, checkout string) (Dat
 
 // Search runs FTS5 search over the checkout's codemap index.
 func (s *Service) Search(ctx context.Context, projectID, checkout, query string, limit int) ([]SearchHit, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
+	_, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return nil, err
 	}
-	return entry.store.Search(ctx, query, limit)
+	defer release()
+	return st.Search(ctx, query, limit)
 }
 
 func readSourceSnippet(checkoutRoot, relPath string, startLine, maxLines int) []FocusSnippetLine {

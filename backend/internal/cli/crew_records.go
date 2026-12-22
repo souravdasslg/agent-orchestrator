@@ -4,6 +4,7 @@ package cli
 // changes (C-n), features (F-n), and explicit export to docs/crew/.
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -11,6 +12,9 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 )
 
 type crewRecordDTO struct {
@@ -170,7 +174,8 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 			}
 			if err != nil {
 				// Once a project has moved features to specs/, route `ao crew feature` through spec_propose.
-				if strings.Contains(err.Error(), "CREW_FEATURES_MOVED_TO_SPECS") {
+				var apiErr apiResponseError
+				if errors.As(err, &apiErr) && apiErr.ErrorBody.Code == "CREW_FEATURES_MOVED_TO_SPECS" {
 					sid := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))
 					if sid != "" {
 						fid := strings.TrimSpace(id)
@@ -181,16 +186,34 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 						if st == "" {
 							st = "idea"
 						}
+						frontmatterID := fid
+						if strings.EqualFold(fid, "new") {
+							var tree struct {
+								HighestFeatureID int `json:"highestFeatureId"`
+							}
+							if treeErr := ctx.getJSON(cmd.Context(), "projects/"+url.PathEscape(projectID)+"/specs", &tree); treeErr != nil {
+								return treeErr
+							}
+							frontmatterID = domain.CrewRecordCode(domain.CrewRecordFeature, tree.HighestFeatureID+1)
+						}
+						fmBytes, fmErr := yaml.Marshal(struct {
+							ID     string `yaml:"id"`
+							Title  string `yaml:"title"`
+							Status string `yaml:"status"`
+							Owner  string `yaml:"owner"`
+						}{
+							ID:     frontmatterID,
+							Title:  strings.TrimSpace(title),
+							Status: st,
+							Owner:  domain.CrewPMID,
+						})
+						if fmErr != nil {
+							return fmErr
+						}
 						var md strings.Builder
 						md.WriteString("---\n")
-						if fid == "new" {
-							md.WriteString("id: F-1\n")
-						} else {
-							md.WriteString("id: " + fid + "\n")
-						}
-						md.WriteString("title: " + strings.TrimSpace(title) + "\n")
-						md.WriteString("status: " + st + "\n")
-						md.WriteString("owner: pm\n---\n\n")
+						md.Write(fmBytes)
+						md.WriteString("---\n\n")
 						if strings.TrimSpace(bodyText) != "" {
 							md.WriteString("## Why\n\n" + strings.TrimSpace(bodyText) + "\n\n")
 						}
@@ -202,17 +225,19 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 						}
 						var prop cliSpecProposalDTO
 						propPath := "sessions/" + url.PathEscape(sid) + "/specs/propose"
-						if pErr := ctx.postJSON(cmd.Context(), propPath, map[string]any{
+						pErr := ctx.postJSON(cmd.Context(), propPath, map[string]any{
 							"featureId": fid,
 							"content":   md.String(),
 							"summary":   strings.TrimSpace(title),
-						}, &prop); pErr == nil {
-							if jsonOutput {
-								return writeJSON(cmd.OutOrStdout(), prop)
-							}
-							_, pErr = fmt.Fprintf(cmd.OutOrStdout(), "proposed spec %s (%s -> %s)\n", prop.Proposal.ID, prop.Proposal.FeatureID, prop.Proposal.RelPath)
+						}, &prop)
+						if pErr != nil {
 							return pErr
 						}
+						if jsonOutput {
+							return writeJSON(cmd.OutOrStdout(), prop)
+						}
+						_, pErr = fmt.Fprintf(cmd.OutOrStdout(), "proposed spec %s (%s -> %s)\n", prop.Proposal.ID, prop.Proposal.FeatureID, prop.Proposal.RelPath)
+						return pErr
 					}
 				}
 				return err

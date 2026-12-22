@@ -3796,6 +3796,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/crew/jobs/{jobId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause an open crew job and interrupt active member turns (user only) */
+        post: operations["pauseCrewJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/crew/jobs/{jobId}/plan": {
         parameters: {
             query?: never;
@@ -3824,6 +3841,23 @@ export interface paths {
         put?: never;
         /** Push the job branch and open (or record) the job's single pull request (Captain or user only) */
         post: operations["openCrewJobPR"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/crew/jobs/{jobId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a paused or idle open crew job and wake active members (user only) */
+        post: operations["resumeCrewJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10228,6 +10262,7 @@ export interface components {
         };
         CodemapOverviewGroup: {
             changedFiles?: number;
+            dirPath?: string;
             files: number;
             id: string;
             label: string;
@@ -10266,6 +10301,7 @@ export interface components {
             unreadFolders: components["schemas"]["CodemapUnreadFolder"][];
         };
         CodemapPackageSummary: {
+            dirPath?: string;
             fileList: components["schemas"]["CodemapFileSummary"][];
             files: number;
             id: string;
@@ -10945,15 +10981,20 @@ export interface components {
             text: string;
         };
         ControllersCrewJobView: {
+            agentMsgBudget?: number;
+            agentMsgCount?: number;
             archivedAt?: string;
             branch: string;
+            budgetBlocked?: string[];
             createdAt: string;
             id: string;
             input: components["schemas"]["ControllersCrewJobInputView"];
             /** Format: int64 */
             latestSequence: number;
             ownerSessionId?: string;
+            pausedAt?: string;
             pen?: string;
+            penQueue?: components["schemas"]["ControllersCrewPenQueueItemView"][];
             /** @enum {string} */
             phase: "planning" | "awaiting_approval" | "running" | "done" | "cancelled";
             plan?: components["schemas"]["ControllersCrewPlanView"];
@@ -11014,6 +11055,9 @@ export interface components {
         };
         ControllersCrewMemoryResponse: {
             notes: components["schemas"]["ControllersCrewMemoryNoteView"][];
+        };
+        ControllersCrewPenQueueItemView: {
+            memberId: string;
         };
         ControllersCrewPlanView: {
             approvedAt?: string;
@@ -11081,6 +11125,7 @@ export interface components {
         };
         ControllersCrewSeatView: {
             doing?: string;
+            lastActivityAt?: string;
             memberId: string;
             sessionId?: string;
             splitBranch?: string;
@@ -30206,6 +30251,85 @@ export interface operations {
             };
         };
     };
+    pauseCrewJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersCrewJobView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
     submitCrewPlan: {
         parameters: {
             query?: never;
@@ -30315,6 +30439,85 @@ export interface operations {
                 "application/json": components["schemas"]["ControllersOpenCrewJobPRRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControllersCrewJobView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    resumeCrewJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+                /** @description Crew job id. */
+                jobId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

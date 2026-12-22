@@ -36,12 +36,18 @@ export interface CrewSeat {
 	standby?: boolean;
 	/** Parallel split branch when the approved plan gave this member its own worktree. */
 	splitBranch?: string;
+	/** Last observed activity timestamp from the backing live session (read-time derived). */
+	lastActivityAt?: string;
 }
 
 export interface CrewSplit {
 	memberId: string;
 	branch: string;
 	merged: boolean;
+}
+
+export interface CrewPenQueueItem {
+	memberId: string;
 }
 
 export interface CrewSessionSeat {
@@ -95,13 +101,19 @@ export interface CrewJob {
 	ownerSessionId?: string;
 	/** The writer editing now. A writer's turn waits while another holds it; a handoff passes it on. */
 	pen?: string;
+	/** Queued writer turns waiting for the shared-checkout pen. */
+	penQueue?: CrewPenQueueItem[];
 	/** The job's single pull request URL, once opened by the Captain. */
 	prUrl?: string;
 	prNumber?: number;
 	splits?: CrewSplit[];
+	agentMsgCount?: number;
+	agentMsgBudget?: number;
+	budgetBlocked?: string[];
 	/** The sequence of the newest room message, so a reader can ask for what follows. */
 	latestSequence: number;
 	archivedAt?: string;
+	pausedAt?: string;
 	createdAt: string;
 	updatedAt: string;
 }

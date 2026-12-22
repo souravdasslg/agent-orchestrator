@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import {
+	acpEntryWrapperSource,
 	bunInvocation,
 	createWorkDirectory,
 	patchClaudeContextUsage,
@@ -130,11 +131,17 @@ try {
 		}
 	}
 
+	if (!existsSync(claudeEntry)) {
+		throw new Error(`claude-agent-acp entry missing at ${claudeEntry}`);
+	}
+	const wrapperEntry = join(workDir, ".ao-claude-agent-acp-entry.mjs");
+	writeFileSync(wrapperEntry, acpEntryWrapperSource());
+
 	const compile = bunInvocation([
 		"compile",
 		"--trim",
 		"--production",
-		claudeEntry,
+		wrapperEntry,
 		"--outfile",
 		compiledBinary,
 	]);

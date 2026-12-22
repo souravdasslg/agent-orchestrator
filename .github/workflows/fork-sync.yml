@@ -82,7 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
         run: |
-          node scripts/fork/workflow-sync.mjs \
+          bun scripts/fork/workflow-sync.mjs \
             --status "${{ steps.sync.outputs.status }}" \
             --branch "${{ steps.sync.outputs.branch }}" \
             --report "${{ steps.sync.outputs.report }}" \

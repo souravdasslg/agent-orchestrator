@@ -78,7 +78,7 @@ func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectI
 	return out, nil
 }
 
-// UpsertSpecFeatureRecheck stores a feature-level recheck flag in spec_requirement_state (requirement_id = '').
+// UpsertSpecFeatureRecheck stores a feature-level recheck flag in spec_requirement_state with an empty requirement_id.
 func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID, reason string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()

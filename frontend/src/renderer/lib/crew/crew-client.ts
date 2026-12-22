@@ -51,6 +51,10 @@ export interface CrewJobsClient {
 	post(jobId: string, text: string, mentions?: readonly string[]): Promise<CrewRoomMessage>;
 	/** Cancels an open job. */
 	cancel?(jobId: string, reason?: string): Promise<CrewJob>;
+	/** Pauses an open job and interrupts active member turns (user only). */
+	pauseJob?(jobId: string): Promise<CrewJob>;
+	/** Resumes a paused or idle open job and wakes active members (user only). */
+	resumeJob?(jobId: string): Promise<CrewJob>;
 	/** Activates a standby member or adds a roster member onto an open job. */
 	callMember?(jobId: string, memberId: string, reason?: string): Promise<CrewJob>;
 	/** Passes the shared-checkout pen to another writer on the job. */

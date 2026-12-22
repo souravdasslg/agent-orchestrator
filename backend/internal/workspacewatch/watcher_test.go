@@ -496,3 +496,43 @@ func TestReleaseIgnoresPathsTheLimiterNeverWatched(t *testing.T) {
 		t.Fatalf("limiter budget after releasing unwatched paths = %d, want 0", limiter.used)
 	}
 }
+
+func TestAddInitialDirectoriesPreservesGitMetadataWithSkip(t *testing.T) {
+	root := t.TempDir()
+	runGit(t, root, "init")
+	runGit(t, root, "config", "user.email", "ao@example.com")
+	runGit(t, root, "config", "user.name", "AO Tests")
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatalf("write README: %v", err)
+	}
+	runGit(t, root, "add", "README.md")
+	runGit(t, root, "commit", "-m", "init")
+
+	git := discoverGitWorkspace(context.Background(), root)
+	git.skip = func(rel string) bool {
+		return rel != "specs" && !strings.HasPrefix(rel, "specs/")
+	}
+
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		t.Fatalf("new watcher: %v", err)
+	}
+	defer func() { _ = watcher.Close() }()
+
+	limiter := newDirWatchLimiter(watcher, maxWatchedDirectories)
+	if err := addInitialDirectories(context.Background(), limiter, root, git); err != nil {
+		t.Fatalf("addInitialDirectories: %v", err)
+	}
+
+	watchedSet := make(map[string]struct{})
+	for _, d := range watcher.WatchList() {
+		watchedSet[d] = struct{}{}
+	}
+	gitDir := filepath.Join(root, ".git")
+	if realGitDir, evalErr := filepath.EvalSymlinks(gitDir); evalErr == nil {
+		gitDir = realGitDir
+	}
+	if _, ok := watchedSet[gitDir]; !ok {
+		t.Fatalf("watched directories = %v, want .git metadata dir %q preserved", watcher.WatchList(), gitDir)
+	}
+}

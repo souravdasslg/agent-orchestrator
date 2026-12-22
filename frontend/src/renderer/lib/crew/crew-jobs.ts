@@ -2,16 +2,35 @@
 // engine share: which jobs are still open, who is on one, and which to open.
 import type { PlanDetail, PlanStepStatus, PlanTimedStep } from "../plans/plans-types";
 import { planIdFor } from "../plans/plans-keys";
-import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
+import type { CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../../types/crew";
+import type { WorkspaceSession } from "../../types/workspace";
 
 /** Planning, waiting for the user's yes, or at work. */
 export function isOpenJob(job: Pick<CrewJob, "phase">): boolean {
 	return job.phase === "planning" || job.phase === "awaiting_approval" || job.phase === "running";
 }
 
+export function seatLastActivityAt(seat: CrewSeat, live: WorkspaceSession | undefined): string | undefined {
+	return seat.lastActivityAt ?? live?.activity?.lastActivityAt;
+}
+
 /** The members with a seat on the job, in roster order; those called in later are left out. */
 export function membersOnJob<Member extends Pick<CrewMember, "id">>(job: Pick<CrewJob, "seats">, members: readonly Member[]): Member[] {
 	return members.filter((member) => job.seats.some((seat) => seat.memberId === member.id && !seat.standby));
+}
+
+/** Who takes the pen after `memberId`: a writer waiting for it, else one still at work, else any other writer. */
+export function nextWriterFor(job: Pick<CrewJob, "seats">, memberId: string, members: readonly CrewMember[]): CrewMember | undefined {
+	const candidates = job.seats.flatMap((seat) => {
+		if (seat.standby || seat.memberId === memberId) return [];
+		const member = members.find((m) => m.id === seat.memberId);
+		return member?.access === "writes" ? [{ seat, member }] : [];
+	});
+	return (
+		candidates.find(({ seat }) => seat.waiting?.kind === "pen") ??
+		candidates.find(({ seat }) => seat.state !== "done") ??
+		candidates[0]
+	)?.member;
 }
 
 export function captainOf<Member extends Pick<CrewMember, "role">>(members: readonly Member[]): Member | undefined {

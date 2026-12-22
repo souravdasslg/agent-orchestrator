@@ -2,14 +2,14 @@ package codemap
 
 import (
 	"context"
-	"os"
-	"os/exec"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 )
 
 type fakeCrewReader struct {
@@ -38,26 +38,11 @@ func TestCrewOverlayAttributedAndUnattributedFallback(t *testing.T) {
 	repo := t.TempDir()
 	mustWrite := func(rel, body string) {
 		t.Helper()
-		full := filepath.Join(repo, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeTestFile(t, repo, rel, body)
 	}
 	gitRun := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
-			"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=false",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+		runTestGit(t, repo, args...)
 	}
 
 	mustWrite("frontend/src/renderer/components/Palette.ts", "export const P = 1;\n")
@@ -74,15 +59,6 @@ func TestCrewOverlayAttributedAndUnattributedFallback(t *testing.T) {
 
 	// Builder has uncommitted edit in Switch.tsx
 	mustWrite("frontend/src/renderer/components/Switch.tsx", "export const S = 2;\n")
-
-	st, err := OpenStore(t.TempDir(), "proj-crew", repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if _, err := BuildFull(ctx, st, repo, nil); err != nil {
-		t.Fatal(err)
-	}
 
 	t0 := time.Now().UTC().Add(-31 * time.Minute)
 	doneAt := t0.Add(9 * time.Minute)
@@ -128,9 +104,12 @@ func TestCrewOverlayAttributedAndUnattributedFallback(t *testing.T) {
 		},
 	}
 
-	res, err := ComputeCrewOverlay(ctx, st, repo, "proj-crew", "job-1", reader)
+	svc := NewService(t.TempDir(), staticResolver{root: repo, name: "crew"}, WithCrewReader(reader))
+	defer svc.Close()
+
+	res, err := svc.CrewOverlay(ctx, "proj-crew", "", "job-1")
 	if err != nil {
-		t.Fatalf("ComputeCrewOverlay: %v", err)
+		t.Fatalf("CrewOverlay: %v", err)
 	}
 	if !res.Attributed || len(res.Timeline) != 2 || res.DurationMinutes != 31 {
 		t.Fatalf("unexpected overlay header: attr=%v timeline=%+v dur=%d", res.Attributed, res.Timeline, res.DurationMinutes)
@@ -143,11 +122,134 @@ func TestCrewOverlayAttributedAndUnattributedFallback(t *testing.T) {
 	}
 
 	// Unattributed fallback: no member attribution and no pen -> returns diff without faces + note.
-	unattr, err := ComputeCrewOverlay(ctx, st, repo, "proj-crew", "job-unattr", reader)
+	unattr, err := svc.CrewOverlay(ctx, "proj-crew", "", "job-unattr")
 	if err != nil {
-		t.Fatalf("ComputeCrewOverlay unattr: %v", err)
+		t.Fatalf("CrewOverlay unattr: %v", err)
 	}
 	if unattr.Attributed || unattr.AttributionNote == "" || len(unattr.UnattributedFiles) < 2 {
 		t.Fatalf("expected unattributed fallback with note and files, got %+v", unattr)
+	}
+
+	// Cross-project job access must be rejected with not-found.
+	_, err = svc.CrewOverlay(ctx, "other-project", "", "job-1")
+	var ae *apierr.Error
+	if !errors.As(err, &ae) || ae.Code != "CODEMAP_CREW_JOB_NOT_FOUND" {
+		t.Fatalf("expected CODEMAP_CREW_JOB_NOT_FOUND for mismatched projectID, got %v", err)
+	}
+}
+
+type mapCheckoutResolver struct {
+	checkouts map[string]string
+}
+
+func (r mapCheckoutResolver) ResolveCheckout(_ context.Context, _, checkout string) (string, string, error) {
+	if checkout == "" {
+		return r.checkouts["default"], "demo", nil
+	}
+	if p, ok := r.checkouts[checkout]; ok {
+		return p, "demo", nil
+	}
+	return "", "", apierr.NotFound("CODEMAP_CHECKOUT_NOT_FOUND", "missing checkout")
+}
+
+func TestCrewOverlayResolvesJobWorktreeAndFallsBackToJobBranchWithoutMainDirtyFiles(t *testing.T) {
+	ctx := context.Background()
+	mainRepo := t.TempDir()
+	worktreeDir := filepath.Join(t.TempDir(), "wt-job")
+
+	writeTestFile(t, mainRepo, "frontend/src/renderer/components/Base.ts", "export const B = 1;\n")
+	writeTestFile(t, mainRepo, "frontend/src/renderer/components/MainOnly.ts", "export const M = 1;\n")
+	runTestGit(t, mainRepo, "init", "-q", "-b", "main")
+	runTestGit(t, mainRepo, "add", ".")
+	runTestGit(t, mainRepo, "commit", "-m", "base")
+	runTestGit(t, mainRepo, "worktree", "add", "-b", "crew/feat", worktreeDir)
+
+	// Commit on crew/feat inside the job worktree, plus an uncommitted edit inside the job worktree.
+	writeTestFile(t, worktreeDir, "frontend/src/renderer/components/Base.ts", "export const B = 2;\n")
+	runTestGit(t, worktreeDir, "add", ".")
+	runTestGit(t, worktreeDir, "commit", "-m", "job commit\n\nCo-authored-by: Designer <designer@ao.local>")
+	writeTestFile(t, worktreeDir, "frontend/src/renderer/components/WtDirty.ts", "export const W = 1;\n")
+
+	// Dirty uncommitted edit on main checkout must NOT be attributed when falling back to main.
+	writeTestFile(t, mainRepo, "frontend/src/renderer/components/MainOnly.ts", "export const M = 999;\n")
+
+	t0 := time.Now().UTC().Add(-15 * time.Minute)
+	reader := &fakeCrewReader{
+		members: []domain.CrewMember{
+			{ID: "designer", Name: "Designer", Role: domain.CrewRoleMember},
+			{ID: "builder", Name: "Builder", Role: domain.CrewRoleMember},
+		},
+		jobs: map[string]domain.CrewJob{
+			"job-wt": {
+				ID:             "job-wt",
+				ProjectID:      "proj-wt",
+				Title:          "Worktree job",
+				Branch:         "crew/feat",
+				OwnerSessionID: "sess-owner",
+				Phase:          domain.CrewJobPhaseRunning,
+				Pen:            "builder",
+				CreatedAt:      t0,
+				UpdatedAt:      t0.Add(15 * time.Minute),
+				Seats: []domain.CrewJobSeat{
+					{MemberID: "designer", SessionID: "s-des"},
+					{MemberID: "builder", SessionID: "s-bld"},
+				},
+			},
+			"job-main-fallback": {
+				ID:        "job-main-fallback",
+				ProjectID: "proj-wt",
+				Title:     "Fallback job",
+				Branch:    "crew/feat",
+				Phase:     domain.CrewJobPhaseRunning,
+				Pen:       "builder",
+				CreatedAt: t0,
+				UpdatedAt: t0.Add(15 * time.Minute),
+				Seats: []domain.CrewJobSeat{
+					{MemberID: "designer", SessionID: "s-des"},
+					{MemberID: "builder", SessionID: "s-bld"},
+				},
+			},
+		},
+		attr: map[domain.SessionID]string{
+			"s-des": "Co-authored-by: Designer <designer@ao.local>",
+		},
+	}
+
+	svc := NewService(
+		t.TempDir(),
+		mapCheckoutResolver{checkouts: map[string]string{
+			"default":    mainRepo,
+			"sess-owner": worktreeDir,
+		}},
+		WithDebounce(50*time.Millisecond),
+		WithCrewReader(reader),
+	)
+	defer svc.Close()
+
+	// 1. With checkout == "", Service.CrewOverlay resolves job.OwnerSessionID's worktree.
+	resWT, err := svc.CrewOverlay(ctx, "proj-wt", "", "job-wt")
+	if err != nil {
+		t.Fatalf("CrewOverlay job-wt: %v", err)
+	}
+	if !slices.Contains(resWT.Members[0].Files, "frontend/src/renderer/components/Base.ts") {
+		t.Fatalf("expected Designer to own committed Base.ts, got %+v", resWT.Members[0])
+	}
+	if !slices.Contains(resWT.Members[1].Files, "frontend/src/renderer/components/WtDirty.ts") {
+		t.Fatalf("expected Builder to own worktree uncommitted WtDirty.ts, got %+v", resWT.Members[1])
+	}
+	if slices.Contains(resWT.Members[1].Files, "frontend/src/renderer/components/MainOnly.ts") {
+		t.Fatalf("must not leak main checkout uncommitted file into worktree overlay: %+v", resWT.Members[1])
+	}
+
+	// 2. Fallback to main checkout diffs against job.Branch (crew/feat) and ignores main's uncommitted files.
+	resFallback, err := svc.CrewOverlay(ctx, "proj-wt", "", "job-main-fallback")
+	if err != nil {
+		t.Fatalf("CrewOverlay job-main-fallback: %v", err)
+	}
+	if !slices.Contains(resFallback.Members[0].Files, "frontend/src/renderer/components/Base.ts") {
+		t.Fatalf("expected fallback to diff job.Branch and find Base.ts, got %+v", resFallback.Members[0])
+	}
+	if slices.Contains(resFallback.Members[1].Files, "frontend/src/renderer/components/MainOnly.ts") {
+		t.Fatalf("fallback on main checkout must not attribute main uncommitted files: %+v", resFallback.Members[1])
 	}
 }

@@ -70,4 +70,20 @@ func TestGitExecLogShowDiffCommitAndStatus(t *testing.T) {
 	patch, err := DiffFile(ctx, repo, sha1, sha2, specRel)
 	require.NoError(t, err)
 	require.True(t, strings.Contains(patch, "-v1") && strings.Contains(patch, "+v2"))
+
+	// DiffNoIndex treats exit code 1 as a valid diff and exit code 0 as empty diff.
+	dir := t.TempDir()
+	f1 := filepath.Join(dir, "a.md")
+	f2 := filepath.Join(dir, "b.md")
+	require.NoError(t, os.WriteFile(f1, []byte("hello\n"), 0o600))
+	require.NoError(t, os.WriteFile(f2, []byte("world\n"), 0o600))
+
+	noIdxDiff, err := DiffNoIndex(ctx, repo, f1, f2)
+	require.NoError(t, err)
+	require.Contains(t, noIdxDiff, "-hello")
+	require.Contains(t, noIdxDiff, "+world")
+
+	sameDiff, err := DiffNoIndex(ctx, repo, f1, f1)
+	require.NoError(t, err)
+	require.Empty(t, sameDiff)
 }

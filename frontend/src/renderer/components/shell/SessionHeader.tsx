@@ -18,6 +18,8 @@ import {
 	LoaderCircle,
 	MessageSquare,
 	PanelRight,
+	Pause,
+	Play,
 	SpinningIcon,
 	Terminal,
 } from "@/components/app-icons";
@@ -129,6 +131,10 @@ export function deriveSessionHeaderStatus(session: WorkspaceSession, t: TFunctio
 	return { tone: "muted", glyph: "none", label: t("shell.session.statusIdle"), showAge: true };
 }
 
+function anySeatWorking(job: CrewJob): boolean {
+	return job.seats.some((seat) => !seat.standby && seat.state === "working");
+}
+
 export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeaderStatusView {
 	if (job.archivedAt) {
 		return { tone: "muted", glyph: "none", label: t("shell.session.statusArchived"), showAge: false };
@@ -139,13 +145,39 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeade
 	if (job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))) {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
+	if (job.pausedAt) {
+		return { tone: "muted", glyph: "none", label: t("crew.session.paused", "Paused"), showAge: false };
+	}
 	if (job.phase === "planning" || job.phase === "running") {
-		if (job.phase === "running" && job.tasks.length > 0) {
-			const done = job.tasks.filter((task) => task.state === "done").length;
+		const anyWorking = anySeatWorking(job);
+		const anyFailed = job.seats.some((seat) => !seat.standby && seat.state === "failed");
+		const showProgress = job.phase === "running" && job.tasks.length > 0;
+		const done = job.tasks.filter((task) => task.state === "done").length;
+		const total = job.tasks.length;
+		if (!anyWorking && anyFailed) {
+			return {
+				tone: "hot",
+				glyph: "fail",
+				label: t("crew.session.stopped", "Stopped"),
+				showAge: false,
+			};
+		}
+		if (!anyWorking) {
+			if (showProgress) {
+				return {
+					tone: "muted",
+					glyph: "none",
+					label: t("crew.session.idleProgress", { done, total, defaultValue: "Idle · {{done}} of {{total}} tasks" }),
+					showAge: false,
+				};
+			}
+			return { tone: "muted", glyph: "none", label: t("shell.session.statusIdle"), showAge: true };
+		}
+		if (showProgress) {
 			return {
 				tone: "accent",
 				glyph: "spin",
-				label: t("crew.session.workingProgress", { done, total: job.tasks.length }),
+				label: t("crew.session.workingProgress", { done, total }),
 				showAge: false,
 			};
 		}
@@ -648,6 +680,10 @@ export interface CrewSessionHeaderProps {
 	ownerSession?: WorkspaceSession;
 	inspectorOpen: boolean;
 	onToggleInspector: () => void;
+	onPause?: () => void;
+	onResume?: () => void;
+	pausePending?: boolean;
+	resumePending?: boolean;
 }
 
 export function CrewSessionHeader({
@@ -657,6 +693,10 @@ export function CrewSessionHeader({
 	ownerSession,
 	inspectorOpen,
 	onToggleInspector,
+	onPause,
+	onResume,
+	pausePending = false,
+	resumePending = false,
 }: CrewSessionHeaderProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -675,6 +715,7 @@ export function CrewSessionHeader({
 
 	const status = useMemo(() => deriveCrewHeaderStatus(job, t), [job, t]);
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
+	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !anySeatWorking(job));
 	const activeCount = job.seats.length;
 	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 
@@ -717,6 +758,33 @@ export function CrewSessionHeader({
 				</div>
 
 				<div className="bhq-sh-actions">
+					{showResume && onResume ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="primary"
+							data-testid="crew-header-resume"
+							disabled={resumePending}
+							onClick={onResume}
+						>
+							<Play className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.room.resume", "Resume")}</span>
+						</Button>
+					) : null}
+					{!showResume && onPause ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							data-testid="crew-header-pause"
+							disabled={pausePending}
+							onClick={onPause}
+						>
+							<Pause className="size-icon-xs" aria-hidden="true" />
+							<span>{t("crew.room.pause", "Pause")}</span>
+						</Button>
+					) : null}
+
 					{ownerSession ? (
 						<SessionOpenEditorButton
 							key={`open-workspace-${ownerSession.id}`}

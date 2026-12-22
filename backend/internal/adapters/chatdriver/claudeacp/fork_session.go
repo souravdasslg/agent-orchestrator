@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -250,7 +251,10 @@ var runForkScript = func(ctx context.Context, env []string, sourceID, dir, upTo 
 	if runtimeDir == "" {
 		return "", errors.New("AO ACP runtime is not installed")
 	}
-	node := filepath.Join(runtimeDir, "node", "bin", "node")
+	if compiled, ok := compiledACPRuntime(runtimeDir); ok { // Fork addition (AOT runtime)
+		return runForkCommand(aoprocess.CommandContext(ctx, compiled, "--ao-fork-session", sourceID, dir, upTo), env, dir)
+	}
+	node := packagedNodePath(runtimeDir)
 	sdk := filepath.Join(runtimeDir, "node_modules", "@anthropic-ai", "claude-agent-sdk", "sdk.mjs")
 	if err := requireFile(node, "packaged Node runtime"); err != nil {
 		return "", err
@@ -273,6 +277,10 @@ var runForkScript = func(ctx context.Context, env []string, sourceID, dir, upTo 
 	}
 	_ = script.Close()
 	cmd := aoprocess.CommandContext(ctx, node, script.Name(), sdk, sourceID, dir, upTo)
+	return runForkCommand(cmd, env, dir)
+}
+
+func runForkCommand(cmd *exec.Cmd, env []string, dir string) (string, error) {
 	cmd.Env = env
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer

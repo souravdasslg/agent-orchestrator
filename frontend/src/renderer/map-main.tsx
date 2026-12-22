@@ -2,7 +2,7 @@
  * Fork addition (Map). The Map pop-out window entry point, mirroring studio-main.tsx.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -60,7 +60,7 @@ const mapRootRoute = createRootRoute({
 const mapCatchAllRoute = createRoute({ getParentRoute: () => mapRootRoute, path: "$", component: () => null });
 const mapIndexRoute = createRoute({ getParentRoute: () => mapRootRoute, path: "/", component: () => null });
 const mapRouter = createRouter({
-	history: createHashHistory(),
+	history: createMemoryHistory({ initialEntries: ["/"] }),
 	routeTree: mapRootRoute.addChildren([mapIndexRoute, mapCatchAllRoute]),
 });
 

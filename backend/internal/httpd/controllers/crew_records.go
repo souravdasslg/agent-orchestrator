@@ -46,6 +46,10 @@ func (c *CrewController) createRecord(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	rec, err := c.Svc.CreateRecord(r.Context(), projectID(r), crewsvc.CreateRecordInput{
 		Kind:            req.Kind,
 		Title:           req.Title,
@@ -59,7 +63,7 @@ func (c *CrewController) createRecord(w http.ResponseWriter, r *http.Request) {
 		JobID:           req.JobID,
 		PRURL:           req.PRURL,
 		FeatureRefs:     req.FeatureRefs,
-		CallerSession:   domain.SessionID(caller.From(r.Context())),
+		CallerSession:   callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -77,6 +81,10 @@ func (c *CrewController) updateRecord(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	rec, err := c.Svc.UpdateRecord(r.Context(), projectID(r), chi.URLParam(r, "recordId"), crewsvc.UpdateRecordInput{
 		Title:           req.Title,
 		Status:          req.Status,
@@ -89,7 +97,7 @@ func (c *CrewController) updateRecord(w http.ResponseWriter, r *http.Request) {
 		PRURL:           req.PRURL,
 		FeatureRefs:     req.FeatureRefs,
 		SupersededBy:    req.SupersededBy,
-		CallerSession:   domain.SessionID(caller.From(r.Context())),
+		CallerSession:   callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)

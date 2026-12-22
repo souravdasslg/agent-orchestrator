@@ -298,3 +298,57 @@ func TestCrewJobTitleSourceAndArchive(t *testing.T) {
 		t.Fatalf("after atomic UpdateCrewJob: title=%q source=%q archivedAt=%v", got.Title, got.TitleSource, got.ArchivedAt)
 	}
 }
+
+func TestCrewTasksCompositePKAndPlanResubmissionReplacesTasks(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	seedProject(t, s, "mer")
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
+	for _, id := range []string{"job-a", "job-b"} {
+		if err := s.CreateCrewJob(ctx, domain.CrewJob{
+			ID: id, ProjectID: "mer", Title: id, InputText: id, Phase: domain.CrewJobPhasePlanning, Branch: "crew/" + id, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Two different jobs reusing the same structured step ID ("step-1") must stay isolated.
+	if err := s.UpdateCrewJobPlan(ctx, "job-a", domain.CrewJobPhaseAwaitingApproval, domain.CrewPlan{Summary: "Plan A", Steps: []string{"S1"}}, nil, nil, []domain.CrewTask{
+		{ID: "step-1", JobID: "job-a", Position: 0, Title: "Job A step 1", State: domain.CrewTaskDone, UpdatedAt: now},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateCrewJobPlan(ctx, "job-b", domain.CrewJobPhaseAwaitingApproval, domain.CrewPlan{Summary: "Plan B", Steps: []string{"S1"}}, nil, nil, []domain.CrewTask{
+		{ID: "step-1", JobID: "job-b", Position: 0, Title: "Job B step 1", State: domain.CrewTaskPending, UpdatedAt: now},
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	jobA, _, err := s.GetCrewJob(ctx, "job-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobB, _, err := s.GetCrewJob(ctx, "job-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobA.Tasks) != 1 || jobA.Tasks[0].Title != "Job A step 1" || jobA.Tasks[0].State != domain.CrewTaskDone {
+		t.Fatalf("job-a tasks corrupted by job-b: %+v", jobA.Tasks)
+	}
+	if len(jobB.Tasks) != 1 || jobB.Tasks[0].Title != "Job B step 1" || jobB.Tasks[0].State != domain.CrewTaskPending {
+		t.Fatalf("job-b tasks missing: %+v", jobB.Tasks)
+	}
+
+	// Resubmitting a revised plan replaces previous tasks instead of duplicating them.
+	if err := s.UpdateCrewJobPlan(ctx, "job-b", domain.CrewJobPhaseAwaitingApproval, domain.CrewPlan{Summary: "Plan B v2", Steps: []string{"Revised"}}, nil, nil, []domain.CrewTask{
+		{ID: "task-v2", JobID: "job-b", Position: 0, Title: "Revised task", State: domain.CrewTaskPending, UpdatedAt: now.Add(time.Minute)},
+	}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	jobB, _, err = s.GetCrewJob(ctx, "job-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobB.Tasks) != 1 || jobB.Tasks[0].ID != "task-v2" {
+		t.Fatalf("resubmitted plan duplicated tasks: %+v", jobB.Tasks)
+	}
+}

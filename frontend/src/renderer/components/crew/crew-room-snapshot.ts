@@ -15,10 +15,14 @@ export function crewRoomSnapshot(jobId: string, title: string, messages: readonl
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const items: ConversationItem[] = [];
 	for (const message of messages) {
-		if (message.kind === "approval" || message.author.kind === "system") continue;
+		if (message.kind === "approval") continue;
 		const base = { kind: "message", id: message.id, sequence: message.sequence, revision: 0, streaming: false, createdAt: message.createdAt } as const;
 		if (message.author.kind === "user") {
 			items.push({ ...base, role: "user", origin: "human", text: message.text });
+			continue;
+		}
+		if (message.author.kind === "system") {
+			items.push({ ...base, role: "assistant", origin: "daemon", text: strongMentions(message, byId), senderDisplayName: "Crew", senderLabel: "system" });
 			continue;
 		}
 		const member = byId.get(message.author.memberId);

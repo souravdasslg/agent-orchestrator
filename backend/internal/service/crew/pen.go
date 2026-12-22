@@ -6,7 +6,9 @@ package crew
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
@@ -21,6 +23,85 @@ type HandoffInput struct {
 	CallerSession domain.SessionID
 }
 
+const penQueueSeparator = "\n\n---\n\n"
+
+type penHandoff struct {
+	job            domain.CrewJob
+	target         domain.CrewMember
+	targetSeat     domain.CrewJobSeat
+	callerMemberID string
+	queued         []string
+	at             time.Time
+}
+
+func (s *Service) takePenForHandoff(ctx context.Context, projectID domain.ProjectID, jobID string, crew []domain.CrewMember, input HandoffInput) (penHandoff, error) {
+	penLk := s.jobPenLock(jobID)
+	penLk.Lock()
+	defer penLk.Unlock()
+	job, err := s.GetJob(ctx, projectID, jobID)
+	if err != nil {
+		return penHandoff{}, err
+	}
+	if job.Phase != domain.CrewJobPhaseRunning {
+		return penHandoff{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot hand off the pen while job is %s", job.Phase), nil)
+	}
+
+	callerMemberID := ""
+	if input.CallerSession != "" {
+		callerMemberID, err = s.requireSeatOnJob(ctx, input.CallerSession, job.ID)
+		if err != nil {
+			return penHandoff{}, err
+		}
+		if callerMemberID != domain.CrewCaptainID && job.Pen != "" && job.Pen != callerMemberID {
+			return penHandoff{}, apierr.Conflict("CREW_PEN_NOT_HELD", fmt.Sprintf("You do not hold the pen (currently held by %s)", job.Pen), nil)
+		}
+	}
+
+	target, ok := domain.FindCrewMember(crew, input.ToMemberID)
+	if !ok {
+		return penHandoff{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", input.ToMemberID))
+	}
+	if target.Access != domain.CrewAccessWrites {
+		return penHandoff{}, apierr.Invalid("CREW_PEN_TARGET_READONLY", fmt.Sprintf("%s is read-only and does not need the pen", target.Name), nil)
+	}
+
+	targetSeat, hasSeat := job.SeatFor(target.ID)
+	if targetSeat.SplitBranch != "" {
+		return penHandoff{}, apierr.Invalid("CREW_PEN_TARGET_SPLIT", fmt.Sprintf("%s works in a parallel split worktree (%s) and does not use the shared-checkout pen", target.Name, targetSeat.SplitBranch), nil)
+	}
+	if !hasSeat {
+		targetSeat = domain.CrewJobSeat{
+			JobID:     job.ID,
+			MemberID:  target.ID,
+			Position:  len(job.Seats),
+			CreatedAt: s.now(),
+		}
+		if err := s.store.UpsertCrewJobSeat(ctx, targetSeat); err != nil {
+			return penHandoff{}, err
+		}
+	} else if targetSeat.CompletedAt != nil {
+		_ = s.store.ClearCrewJobSeatCompletedAt(ctx, job.ID, target.ID)
+	}
+
+	queued, remaining := takeQueued(job.PenQueue, target.ID)
+	now := s.now()
+	if err := s.store.UpdateCrewJobPen(ctx, job.ID, target.ID, remaining, now); err != nil {
+		return penHandoff{}, err
+	}
+	return penHandoff{job: job, target: target, targetSeat: targetSeat, callerMemberID: callerMemberID, queued: queued, at: now}, nil
+}
+
+func takeQueued(queue []domain.CrewPenQueueItem, memberID string) (messages []string, remaining []domain.CrewPenQueueItem) {
+	for _, item := range queue {
+		if item.MemberID == memberID {
+			messages = append(messages, item.Message)
+		} else {
+			remaining = append(remaining, item)
+		}
+	}
+	return messages, remaining
+}
+
 // Handoff transfers the pen to ToMemberID, posts a handoff message in the room,
 // spawns the target if on standby, and delivers any queued messages for it.
 func (s *Service) Handoff(ctx context.Context, projectID domain.ProjectID, jobID string, input HandoffInput) (domain.CrewJob, error) {
@@ -28,82 +109,18 @@ func (s *Service) Handoff(ctx context.Context, projectID domain.ProjectID, jobID
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
-	job, err := s.GetJob(ctx, projectID, jobID)
+	handoff, err := s.takePenForHandoff(ctx, projectID, jobID, crew, input)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
-	if job.Phase != domain.CrewJobPhaseRunning {
-		return domain.CrewJob{}, apierr.Conflict("CREW_JOB_PHASE_INVALID", fmt.Sprintf("Cannot hand off the pen while job is %s", job.Phase), nil)
-	}
+	job, target, targetSeat := handoff.job, handoff.target, handoff.targetSeat
 
-	callerMemberID := ""
 	authorKind := domain.CrewAuthorUser
 	senderName := "User"
 	if input.CallerSession != "" {
-		memberID, seatJobID, found, err := s.store.CrewSeatDetails(ctx, input.CallerSession)
-		if err != nil {
-			return domain.CrewJob{}, err
-		}
-		if !found || seatJobID != job.ID {
-			return domain.CrewJob{}, apierr.Forbidden("CREW_NOT_ON_JOB", "Session does not belong to this crew job")
-		}
-		if memberID != domain.CrewCaptainID && job.Pen != "" && job.Pen != memberID {
-			return domain.CrewJob{}, apierr.Conflict("CREW_PEN_NOT_HELD", fmt.Sprintf("You do not hold the pen (currently held by %s)", job.Pen), nil)
-		}
-		callerMemberID = memberID
 		authorKind = domain.CrewAuthorMember
-		if m, ok := domain.CrewMemberByID(crew, memberID); ok {
-			senderName = m.Name
-		} else {
-			senderName = memberID
-		}
+		senderName = crewMemberName(crew, handoff.callerMemberID)
 	}
-
-	target, ok := domain.FindCrewMember(crew, input.ToMemberID)
-	if !ok {
-		return domain.CrewJob{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", input.ToMemberID))
-	}
-	if target.Access != domain.CrewAccessWrites {
-		return domain.CrewJob{}, apierr.Invalid("CREW_PEN_TARGET_READONLY", fmt.Sprintf("%s is read-only and does not need the pen", target.Name), nil)
-	}
-
-	// Find or create the target's seat.
-	var targetSeat *domain.CrewJobSeat
-	for i := range job.Seats {
-		if job.Seats[i].MemberID == target.ID {
-			targetSeat = &job.Seats[i]
-			break
-		}
-	}
-	if targetSeat == nil {
-		seat := domain.CrewJobSeat{
-			JobID:     job.ID,
-			MemberID:  target.ID,
-			Position:  len(job.Seats),
-			CreatedAt: s.now(),
-		}
-		if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
-			return domain.CrewJob{}, err
-		}
-		job.Seats = append(job.Seats, seat)
-		targetSeat = &job.Seats[len(job.Seats)-1]
-	}
-
-	// Drain queued messages addressed to target, preserving others in FIFO order.
-	var toDeliver []string
-	remaining := make([]domain.CrewPenQueueItem, 0, len(job.PenQueue))
-	for _, item := range job.PenQueue {
-		if item.MemberID == target.ID {
-			toDeliver = append(toDeliver, item.Message)
-		} else {
-			remaining = append(remaining, item)
-		}
-	}
-	now := s.now()
-	if err := s.store.UpdateCrewJobPen(ctx, job.ID, target.ID, remaining, now); err != nil {
-		return domain.CrewJob{}, err
-	}
-
 	note := strings.TrimSpace(input.Note)
 	if note == "" {
 		note = fmt.Sprintf("Handed the pen to @%s.", target.Name)
@@ -112,33 +129,85 @@ func (s *Service) Handoff(ctx context.Context, projectID domain.ProjectID, jobID
 		ID:            s.newID("msg"),
 		JobID:         job.ID,
 		AuthorKind:    authorKind,
-		AuthorID:      callerMemberID,
+		AuthorID:      handoff.callerMemberID,
 		Kind:          domain.CrewMessageHandoff,
 		Text:          note,
 		Mentions:      []string{target.ID},
 		HandoffToID:   target.ID,
 		HandoffTaskID: strings.TrimSpace(input.TaskID),
-		CreatedAt:     now,
+		CreatedAt:     handoff.at,
 	}, 0, 0)
 	if err != nil {
 		return domain.CrewJob{}, err
 	}
 
-	// Build delivery text combining any queued messages plus the handoff note.
-	toDeliver = append(toDeliver, fmt.Sprintf("[Crew handoff · job %s · #%d · from %s]\nYou now hold the pen on branch %s.\n%s\n\nCommit your work on %s and pass the pen with `ao crew handoff <next>` when done.", job.ID, msg.Sequence, senderName, job.Branch, note, job.Branch))
-	combined := strings.Join(toDeliver, "\n\n---\n\n")
+	handoff.queued = append(handoff.queued, fmt.Sprintf("[Crew handoff · job %s · #%d · from %s]\nYou now hold the pen on branch %s.\n%s\n\nCommit your work on %s and pass the pen with `ao crew handoff <next>` when done.", job.ID, msg.Sequence, senderName, job.Branch, note, job.Branch))
+	combined := strings.Join(handoff.queued, penQueueSeparator)
 
 	if targetSeat.SessionID == "" {
-		_ = s.spawnJobMember(ctx, projectID, job.ID, crew, target.ID, targetSeat.Position, combined)
+		if spawnErr := s.spawnJobMember(ctx, projectID, job.ID, crew, target.ID, targetSeat.Position, combined); spawnErr != nil {
+			penLk := s.jobPenLock(job.ID)
+			penLk.Lock()
+			if fresh, found, _ := s.store.GetCrewJob(ctx, job.ID); found && fresh.Pen == target.ID {
+				_ = s.store.UpdateCrewJobPen(ctx, job.ID, job.Pen, job.PenQueue, s.now())
+			}
+			penLk.Unlock()
+			return domain.CrewJob{}, spawnErr
+		}
 	} else if s.relay != nil {
-		_, _ = s.relay.RelaySessionChatTurn(ctx, targetSeat.SessionID, combined, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
+		if _, relayErr := s.relay.RelaySessionChatTurn(ctx, targetSeat.SessionID, combined, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
 			SenderSessionID: string(input.CallerSession),
 			SenderName:      senderName,
 			AuthoredByUser:  input.CallerSession == "",
-		})
+		}); relayErr != nil {
+			return domain.CrewJob{}, relayErr
+		}
 	}
 
 	return s.GetJob(ctx, projectID, job.ID)
+}
+
+type penClaim struct {
+	text    string
+	queued  bool
+	tookPen bool
+	prevPen string
+}
+
+// claimPenOrQueue refreshes job and seat, then gives the seat the pen with its
+// queued messages, or queues text behind a live holder.
+func (s *Service) claimPenOrQueue(ctx context.Context, job *domain.CrewJob, seat *domain.CrewJobSeat, text string) (penClaim, error) {
+	penLk := s.jobPenLock(job.ID)
+	penLk.Lock()
+	defer penLk.Unlock()
+	fresh, found, err := s.store.GetCrewJob(ctx, job.ID)
+	if err != nil {
+		return penClaim{}, err
+	}
+	if found {
+		*job = fresh
+		if latestSeat, hasLatest := fresh.SeatFor(seat.MemberID); hasLatest {
+			*seat = latestSeat
+		}
+	}
+	holder := job.Pen
+	if holder == seat.MemberID {
+		return penClaim{text: text}, nil
+	}
+	if holder != "" && s.penHolderAlive(ctx, *job, holder) {
+		job.PenQueue = append(job.PenQueue, domain.CrewPenQueueItem{
+			MemberID: seat.MemberID,
+			Message:  text,
+		})
+		return penClaim{queued: true}, s.store.UpdateCrewJobPen(ctx, job.ID, holder, job.PenQueue, s.now())
+	}
+	drained, remaining := takeQueued(job.PenQueue, seat.MemberID)
+	job.Pen = seat.MemberID
+	job.PenQueue = remaining
+	if err := s.store.UpdateCrewJobPen(ctx, job.ID, seat.MemberID, remaining, s.now()); err != nil {
+		return penClaim{}, err
+	}
+	return penClaim{text: strings.Join(append(drained, text), penQueueSeparator), tookPen: true, prevPen: holder}, nil
 }
 
 // deliverRoomTurnWithPen delivers a room turn immediately for readers, split
@@ -151,71 +220,95 @@ func (s *Service) deliverRoomTurnWithPen(
 	seat domain.CrewJobSeat,
 	deliveryText, dedupeKey string,
 	opts ports.MessageDeliveryOptions,
-) {
+) error {
 	member, ok := domain.CrewMemberByID(crew, seat.MemberID)
 	isSharedWriter := ok && member.Access == domain.CrewAccessWrites && seat.SplitBranch == ""
 
+	claim := penClaim{text: deliveryText}
 	if isSharedWriter && job.Phase == domain.CrewJobPhaseRunning {
-		holder := job.Pen
-		if holder != "" && holder != seat.MemberID && s.penHolderAlive(ctx, *job, holder) {
-			// Another live writer holds the pen: enqueue and wait.
-			job.PenQueue = append(job.PenQueue, domain.CrewPenQueueItem{
-				MemberID: seat.MemberID,
-				Message:  deliveryText,
-			})
-			_ = s.store.UpdateCrewJobPen(ctx, job.ID, holder, job.PenQueue, s.now())
-			return
-		}
-		if holder != seat.MemberID {
-			job.Pen = seat.MemberID
-			_ = s.store.UpdateCrewJobPen(ctx, job.ID, seat.MemberID, job.PenQueue, s.now())
+		var err error
+		claim, err = s.claimPenOrQueue(ctx, job, &seat, deliveryText)
+		if err != nil || claim.queued {
+			return err
 		}
 	}
 
 	if seat.SessionID == "" {
-		if job.Phase != domain.CrewJobPhaseRunning && seat.MemberID != domain.CrewCaptainID && seat.MemberID != "pm" {
-			return
+		if job.Phase != domain.CrewJobPhaseRunning && seat.MemberID != domain.CrewCaptainID && seat.MemberID != domain.CrewPMID {
+			return nil
 		}
-		_ = s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, deliveryText)
-		return
+		if err := s.spawnJobMember(ctx, projectID, job.ID, crew, seat.MemberID, seat.Position, claim.text); err != nil {
+			if claim.tookPen {
+				penLk := s.jobPenLock(job.ID)
+				penLk.Lock()
+				if fresh, found, _ := s.store.GetCrewJob(ctx, job.ID); found && fresh.Pen == seat.MemberID {
+					_ = s.store.UpdateCrewJobPen(ctx, job.ID, claim.prevPen, fresh.PenQueue, s.now())
+				}
+				penLk.Unlock()
+			}
+			return err
+		}
+		return nil
 	}
 	if s.relay == nil {
-		return
+		return nil
 	}
-	_, _ = s.relay.RelaySessionChatTurn(ctx, seat.SessionID, deliveryText, dedupeKey, opts)
+	s.resumeIfExited(ctx, seat.SessionID)
+	_, err := s.relay.RelaySessionChatTurn(ctx, seat.SessionID, claim.text, dedupeKey, opts)
+	return err
+}
+
+// passPenToNext releases the pen held by memberID, giving it to the first
+// eligible queued writer. ok is false when nobody took it over.
+func (s *Service) passPenToNext(ctx context.Context, jobID string, crew []domain.CrewMember, memberID string) (next domain.CrewJobSeat, messages []string, ok bool) {
+	penLk := s.jobPenLock(jobID)
+	penLk.Lock()
+	defer penLk.Unlock()
+	job, found, err := s.store.GetCrewJob(ctx, jobID)
+	if err != nil || !found || job.Pen != memberID {
+		return domain.CrewJobSeat{}, nil, false
+	}
+	index := slices.IndexFunc(job.PenQueue, func(item domain.CrewPenQueueItem) bool {
+		if item.MemberID == memberID {
+			return false
+		}
+		member, hasMember := domain.CrewMemberByID(crew, item.MemberID)
+		seat, hasSeat := job.SeatFor(item.MemberID)
+		return hasMember && member.Access == domain.CrewAccessWrites && hasSeat && seat.CompletedAt == nil && seat.SplitBranch == ""
+	})
+	if index < 0 {
+		_ = s.store.UpdateCrewJobPen(ctx, job.ID, "", nil, s.now())
+		return domain.CrewJobSeat{}, nil, false
+	}
+	next, _ = job.SeatFor(job.PenQueue[index].MemberID)
+	messages, remaining := takeQueued(job.PenQueue[index:], next.MemberID)
+	_ = s.store.UpdateCrewJobPen(ctx, job.ID, next.MemberID, remaining, s.now())
+	return next, messages, true
 }
 
 // releasePenAndDrain releases the pen held by memberID and hands it to the
-// first queued writer, if any.
+// first eligible queued writer, if any.
 func (s *Service) releasePenAndDrain(ctx context.Context, projectID domain.ProjectID, job domain.CrewJob, crew []domain.CrewMember, memberID string) {
-	if job.Pen != memberID {
-		return
-	}
-	if len(job.PenQueue) == 0 {
-		_ = s.store.UpdateCrewJobPen(ctx, job.ID, "", nil, s.now())
-		return
-	}
-	nextID := job.PenQueue[0].MemberID
-	var toDeliver []string
-	remaining := make([]domain.CrewPenQueueItem, 0, len(job.PenQueue))
-	for _, item := range job.PenQueue {
-		if item.MemberID == nextID {
-			toDeliver = append(toDeliver, item.Message)
-		} else {
-			remaining = append(remaining, item)
+	for {
+		next, messages, ok := s.passPenToNext(ctx, job.ID, crew, memberID)
+		if !ok {
+			return
 		}
-	}
-	_ = s.store.UpdateCrewJobPen(ctx, job.ID, nextID, remaining, s.now())
-
-	combined := strings.Join(toDeliver, "\n\n---\n\n")
-	if seat, ok := job.SeatFor(nextID); ok {
-		if seat.SessionID == "" {
-			_ = s.spawnJobMember(ctx, projectID, job.ID, crew, nextID, seat.Position, combined)
-		} else if s.relay != nil {
-			_, _ = s.relay.RelaySessionChatTurn(ctx, seat.SessionID, combined, fmt.Sprintf("pen-drain:%s:%d", nextID, s.now().UnixNano()), ports.MessageDeliveryOptions{
+		combined := strings.Join(messages, penQueueSeparator)
+		if next.SessionID == "" {
+			if err := s.spawnJobMember(ctx, projectID, job.ID, crew, next.MemberID, next.Position, combined); err != nil {
+				// Release pen from the failed candidate and advance to the next queued writer.
+				memberID = next.MemberID
+				continue
+			}
+			return
+		}
+		if s.relay != nil {
+			_, _ = s.relay.RelaySessionChatTurn(ctx, next.SessionID, combined, fmt.Sprintf("pen-drain:%s:%d", next.MemberID, s.now().UnixNano()), ports.MessageDeliveryOptions{
 				SenderName: "Crew",
 			})
 		}
+		return
 	}
 }
 
@@ -224,11 +317,8 @@ func (s *Service) penHolderAlive(ctx context.Context, job domain.CrewJob, holder
 	if !ok {
 		return false
 	}
-	if seat.CompletedAt != nil {
+	if seat.CompletedAt != nil || seat.SessionID == "" {
 		return false
-	}
-	if seat.SessionID == "" {
-		return true
 	}
 	rec, found, err := s.store.GetSession(ctx, seat.SessionID)
 	if err != nil || !found {

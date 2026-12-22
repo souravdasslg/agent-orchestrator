@@ -59,6 +59,18 @@ func (s *Service) hydrateDerivedJobSeatsWithMap(ctx context.Context, job *domain
 		}
 		seat.State, seat.Waiting = deriveSeatState(*job, *seat, rec, hasSession)
 		seat.Doing = inProgressTaskByMember[seat.MemberID]
+		if hasSession {
+			if !rec.Activity.LastActivityAt.IsZero() {
+				ts := rec.Activity.LastActivityAt.UTC()
+				seat.LastActivityAt = &ts
+			} else if !rec.UpdatedAt.IsZero() {
+				ts := rec.UpdatedAt.UTC()
+				seat.LastActivityAt = &ts
+			}
+		}
+	}
+	if blocked := s.budgetBlockedMembers(job.ID); len(blocked) > 0 {
+		job.BudgetBlocked = blocked
 	}
 }
 
@@ -82,21 +94,21 @@ func deriveSeatState(job domain.CrewJob, seat domain.CrewJobSeat, rec domain.Ses
 		return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStandby}
 	}
 
-	// Non-standby seats queued for kickoff after approval.
-	if !hasSession {
-		if job.Phase == domain.CrewJobPhaseAwaitingApproval || job.Phase == domain.CrewJobPhasePlanning {
-			return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStart}
-		}
-		return domain.CrewSeatIdle, nil
-	}
-
-	// Writer queued behind the current pen holder waits for the pen.
+	// Writer queued behind the current pen holder waits for the pen even before its session spawns.
 	if job.Phase == domain.CrewJobPhaseRunning && job.Pen != "" && job.Pen != seat.MemberID {
 		for _, item := range job.PenQueue {
 			if item.MemberID == seat.MemberID {
 				return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitPen, AfterMemberID: job.Pen}
 			}
 		}
+	}
+
+	// Non-standby seats queued for kickoff after approval.
+	if !hasSession {
+		if job.Phase == domain.CrewJobPhaseAwaitingApproval || job.Phase == domain.CrewJobPhasePlanning {
+			return domain.CrewSeatWaiting, &domain.CrewSeatWait{Kind: domain.CrewWaitStart}
+		}
+		return domain.CrewSeatIdle, nil
 	}
 
 	// Derive from real session record.

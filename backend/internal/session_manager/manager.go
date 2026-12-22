@@ -1629,7 +1629,7 @@ func (m *Manager) Spawn(ctx context.Context, cfg ports.SpawnConfig) (result doma
 		}
 	}()
 	if !asyncChat {
-		taskName, cancelNaming = m.startTaskNamingForSpawn(cfg, rec, project.Config) // Fork addition (Crew)
+		taskName, cancelNaming = m.startTaskNaming(cfg, rec, project.Config)
 		releaseWorkspaceGate := sync.OnceFunc(m.acquireWorkspaceGate(cfg.ProjectID))
 		ctx = context.WithValue(ctx, spawnWorkspaceGateKey{}, releaseWorkspaceGate)
 		defer releaseWorkspaceGate()
@@ -7568,7 +7568,7 @@ func (m *Manager) importAttachments(ctx context.Context, rec domain.SessionRecor
 	if rec.Metadata.WorkspacePath == "" {
 		return nil
 	}
-	return m.attachments.ImportWorkspaceScoped(ctx, rec.ID, rec.Metadata.WorkspacePath, m.isSharedWorkspaceSession(ctx, rec))
+	return m.attachments.ImportWorkspaceScoped(ctx, rec.ID, rec.Metadata.WorkspacePath, m.shouldUseScopedAttachments(ctx, rec))
 }
 
 func (m *Manager) restoreAttachments(ctx context.Context, id domain.SessionID, workspace ports.WorkspaceInfo) error {

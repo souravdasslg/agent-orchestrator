@@ -6,15 +6,15 @@ INSERT INTO crew_jobs (
     plan_summary, plan_steps_json, pm_brief, approved_at,
     agent_msg_count, agent_msg_budget, latest_sequence,
     owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
-    archived_at, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    archived_at, paused_at, created_at, updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetCrewJob :one
 SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
        owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
-       title_source, archived_at
+       title_source, archived_at, paused_at
 FROM crew_jobs
 WHERE id = ?;
 
@@ -23,7 +23,7 @@ SELECT id, project_id, title, input_text, input_links_json, phase, branch,
        plan_summary, plan_steps_json, pm_brief, approved_at,
        agent_msg_count, agent_msg_budget, latest_sequence, created_at, updated_at,
        owner_session_id, pen_member_id, pen_queue_json, pr_url, pr_number, plan_splits_json,
-       title_source, archived_at
+       title_source, archived_at, paused_at
 FROM crew_jobs
 WHERE project_id = ?
 ORDER BY created_at DESC, id DESC;
@@ -46,6 +46,12 @@ WHERE id = ?
 -- name: UpdateCrewJobArchivedAt :exec
 UPDATE crew_jobs
 SET archived_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+-- name: UpdateCrewJobPausedAt :exec
+UPDATE crew_jobs
+SET paused_at = ?,
     updated_at = ?
 WHERE id = ?;
 
@@ -79,12 +85,21 @@ SET pr_url = ?,
     updated_at = ?
 WHERE id = ?;
 
--- name: UpdateCrewJobApproval :exec
+-- name: UpdateCrewJobBranch :execrows
+UPDATE crew_jobs
+SET branch = ?,
+    updated_at = ?
+WHERE id = ?
+  AND branch = ?
+  AND pr_url = '';
+
+-- name: UpdateCrewJobApproval :execrows
 UPDATE crew_jobs
 SET phase = ?,
     approved_at = ?,
     updated_at = ?
-WHERE id = ?;
+WHERE id = ?
+  AND phase = 'awaiting_approval';
 
 -- name: UpdateCrewJobPhase :exec
 UPDATE crew_jobs
@@ -117,6 +132,18 @@ ON CONFLICT (job_id, member_id) DO UPDATE SET
     split_branch = CASE WHEN excluded.split_branch <> '' THEN excluded.split_branch ELSE crew_job_seats.split_branch END,
     split_worktree_path = CASE WHEN excluded.split_worktree_path <> '' THEN excluded.split_worktree_path ELSE crew_job_seats.split_worktree_path END,
     split_merged = CASE WHEN excluded.split_merged <> 0 THEN excluded.split_merged ELSE crew_job_seats.split_merged END;
+
+-- name: DeleteUnspawnedNonCoreSeatsByJob :exec
+DELETE FROM crew_job_seats
+WHERE job_id = sqlc.arg(job_id)
+  AND (session_id IS NULL OR session_id = '')
+  AND member_id NOT IN (sqlc.arg(captain_id), sqlc.arg(pm_id));
+
+-- name: ClearCrewJobSeatCompletedAt :exec
+UPDATE crew_job_seats
+SET completed_at = ''
+WHERE job_id = ?
+  AND member_id = ?;
 
 -- name: ListCrewJobSeats :many
 SELECT job_id, member_id, position, session_id, standby,
@@ -177,11 +204,15 @@ ORDER BY sequence DESC;
 INSERT INTO crew_tasks (
     id, job_id, position, title, assignee_id, state, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET
+ON CONFLICT (job_id, id) DO UPDATE SET
     title = excluded.title,
     assignee_id = excluded.assignee_id,
     state = excluded.state,
     updated_at = excluded.updated_at;
+
+-- name: DeleteCrewTasksByJob :exec
+DELETE FROM crew_tasks
+WHERE job_id = ?;
 
 -- name: ListCrewTasks :many
 SELECT id, job_id, position, title, assignee_id, state, updated_at
@@ -199,7 +230,7 @@ ORDER BY t.job_id ASC, t.position ASC, t.updated_at ASC;
 -- name: GetCrewTask :one
 SELECT id, job_id, position, title, assignee_id, state, updated_at
 FROM crew_tasks
-WHERE id = ?;
+WHERE job_id = ? AND id = ?;
 
 -- name: NextCrewTaskPosition :one
 SELECT CAST(COALESCE(MAX(position), -1) + 1 AS INTEGER) AS next_pos

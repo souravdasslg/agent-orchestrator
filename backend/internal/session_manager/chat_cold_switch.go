@@ -93,6 +93,7 @@ func (m *Manager) LaunchColdChatSwitch(
 	if hasAgent {
 		m.augmentAgentRuntimeEnv(agent, env)
 	}
+	readOnly := m.crewResumeReadOnly(ctx, rec, env)
 	return start(ctx, ChatStart{
 		SessionID:               rec.ID,
 		ProjectID:               rec.ProjectID,
@@ -102,6 +103,7 @@ func (m *Manager) LaunchColdChatSwitch(
 		WorkspacePath:           rec.Metadata.WorkspacePath,
 		Env:                     maps.Clone(env),
 		Permissions:             sourcePermissions,
+		ReadOnly:                readOnly,
 		SystemPrompt:            systemPrompt,
 		AdditionalDirectories:   additionalDirectories,
 		MCPServers:              m.aoMCPServers(ctx, target, env),

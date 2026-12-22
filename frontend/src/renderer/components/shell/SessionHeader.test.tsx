@@ -245,6 +245,28 @@ describe("deriveCrewHeaderStatus", () => {
 		});
 		expect(
 			deriveCrewHeaderStatus(
+				{ ...baseJob, phase: "running", seats: [{ memberId: "builder", state: "idle" }] },
+				t,
+			),
+		).toEqual({
+			tone: "muted",
+			glyph: "none",
+			label: "Idle",
+			showAge: true,
+		});
+		expect(
+			deriveCrewHeaderStatus(
+				{ ...baseJob, phase: "running", pausedAt: "2026-12-10T10:05:00Z", seats: [{ memberId: "builder", state: "idle" }] },
+				t,
+			),
+		).toEqual({
+			tone: "muted",
+			glyph: "none",
+			label: "Paused",
+			showAge: false,
+		});
+		expect(
+			deriveCrewHeaderStatus(
 				{ ...baseJob, phase: "running", seats: [{ memberId: "builder", state: "waiting", waiting: { kind: "input" } }] },
 				t,
 			),

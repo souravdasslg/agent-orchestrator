@@ -265,21 +265,6 @@ html[data-bhq] .bhq-crew-tile-add-ring {
 	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 6%, var(--bhq-bg-main, var(--background)));
 }
 
-.bhq-crew-working {
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	margin: 0 0 8px 2px;
-	font-family: var(--font-family-mono);
-	font-size: var(--font-size-caption, 11px);
-	font-weight: 500;
-	color: var(--bhq-accent-text, var(--color-status-working));
-}
-
-.bhq-crew-working-note {
-	color: var(--bhq-fg2, var(--muted-foreground));
-}
-
 /* ── Crew Details panel ── */
 
 .bhq-crew-panel {

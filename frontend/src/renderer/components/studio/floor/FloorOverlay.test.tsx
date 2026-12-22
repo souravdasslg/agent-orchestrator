@@ -7,7 +7,7 @@ import { GREEN, MUTED } from "../../../lib/studio/floor-colors";
 import { type GridPoint, iso, layoutFloor } from "../../../lib/studio/floor-layout";
 import { buildFloor } from "../../../lib/studio/floor-model";
 import { BIG_CREW, BOARD_CREW, darkModeJob } from "../../../test/studio-fixtures";
-import { FloorOverlay } from "./FloorOverlay";
+import { FloorOverlay, STUDIO_PEN_MIME } from "./FloorOverlay";
 
 describe("the floor's tags", () => {
 	it("tags QA Next while the Builder holds the pen, as Studio-Main does", () => {
@@ -48,7 +48,7 @@ describe("the floor's tags", () => {
 		expect(tag("designer")?.querySelector("polyline")?.getAttribute("stroke")).toBe(MUTED);
 	});
 
-	it("allows dragging the pen onto another writer's tag and ignores read-only members", () => {
+	it("allows dragging the pen onto another writer's tag with the pen MIME type and ignores unrelated drags and read-only members", () => {
 		const jobs = [darkModeJob()];
 		const floor = buildFloor(jobs, BOARD_CREW);
 		const onPenDrop = vi.fn();
@@ -67,15 +67,39 @@ describe("the floor's tags", () => {
 		expect(pen.getAttribute("draggable")).toBe("true");
 
 		const qaTag = container.querySelector('[data-floor-tag="qa"]') as HTMLElement;
-		fireEvent.dragOver(qaTag);
+
+		// Unrelated text/plain drag is ignored.
+		const plainDataTransfer = {
+			types: ["text/plain"],
+			getData: (type: string) => (type === "text/plain" ? "random text" : ""),
+		};
+		fireEvent.dragOver(qaTag, { dataTransfer: plainDataTransfer });
+		expect(onPenDragTarget).not.toHaveBeenCalled();
+		fireEvent.drop(qaTag, { dataTransfer: plainDataTransfer });
+		expect(onPenDrop).not.toHaveBeenCalled();
+
+		// Real pen drag carries STUDIO_PEN_MIME with jobId and fromMemberId.
+		const store = new Map<string, string>();
+		const penDataTransfer = {
+			effectAllowed: "",
+			setData: (type: string, value: string) => store.set(type, value),
+			get types() {
+				return Array.from(store.keys());
+			},
+			getData: (type: string) => store.get(type) ?? "",
+		};
+		fireEvent.dragStart(pen, { dataTransfer: penDataTransfer });
+		expect(store.has(STUDIO_PEN_MIME)).toBe(true);
+
+		fireEvent.dragOver(qaTag, { dataTransfer: penDataTransfer });
 		expect(onPenDragTarget).toHaveBeenCalledWith("qa");
-		fireEvent.drop(qaTag);
-		expect(onPenDrop).toHaveBeenCalledWith("qa");
+		fireEvent.drop(qaTag, { dataTransfer: penDataTransfer });
+		expect(onPenDrop).toHaveBeenCalledWith({ jobId: jobs[0]!.id, toMemberId: "qa" });
 
 		// Reviewer is read-only: drop is ignored.
 		onPenDrop.mockClear();
 		const revTag = container.querySelector('[data-floor-tag="reviewer"]') as HTMLElement;
-		fireEvent.drop(revTag);
+		fireEvent.drop(revTag, { dataTransfer: penDataTransfer });
 		expect(onPenDrop).not.toHaveBeenCalled();
 	});
 });

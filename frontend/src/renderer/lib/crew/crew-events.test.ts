@@ -51,17 +51,44 @@ describe("crew-events", () => {
 	});
 
 	it("invalidates profile key for profile/context events and memory key for memory events", () => {
-		const { client, invalidateQueries } = mockQueryClient();
-		handleCrewEvent(client, sseFrame("mer", { kind: "profile" }, 13));
-		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
-		invalidateQueries.mockClear();
+		const profileMock = mockQueryClient();
+		handleCrewEvent(profileMock.client, sseFrame("mer", { kind: "profile" }, 13));
+		expect(profileMock.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
 
-		handleCrewEvent(client, sseFrame("mer", { kind: "context" }, 14));
-		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
-		invalidateQueries.mockClear();
+		const contextMock = mockQueryClient();
+		handleCrewEvent(contextMock.client, sseFrame("mer", { kind: "context" }, 14));
+		expect(contextMock.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "profile", "mer"] });
 
-		handleCrewEvent(client, sseFrame("mer", { kind: "memory", noteId: "mem-1" }, 15));
-		expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "memory", "mer"] });
+		const memoryMock = mockQueryClient();
+		handleCrewEvent(memoryMock.client, sseFrame("mer", { kind: "memory", noteId: "mem-1" }, 15));
+		expect(memoryMock.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["crew", "memory", "mer"] });
+	});
+
+	it("coalesces rapid bursts within 150ms and ignores conversation-only session updates", () => {
+		vi.useFakeTimers();
+		try {
+			const { client, invalidateQueries } = mockQueryClient([
+				[["crew", "jobs", "mer"], [{ id: "job-1", projectId: "mer", seats: [{ memberId: "builder", sessionId: "mer-seat-2" }] }]],
+			]);
+			// Conversation-only and id-only session_updated payloads must not trigger refetches.
+			handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "mer-seat-2", payload: { conversationId: "conv-1" } }) } as unknown as Event);
+			handleCrewSessionUpdated(client, { data: JSON.stringify({ type: "session_updated", sessionId: "mer-seat-2", payload: { id: "mer-seat-2" } }) } as unknown as Event);
+			expect(invalidateQueries).not.toHaveBeenCalled();
+
+			// Burst of 5 task events: leading event fires immediately, next 4 coalesce into one trailing flush.
+			handleCrewEvent(client, sseFrame("mer", { kind: "task", jobId: "job-1" }, 20));
+			expect(invalidateQueries).toHaveBeenCalledTimes(3);
+			invalidateQueries.mockClear();
+
+			for (let seq = 21; seq <= 24; seq++) {
+				handleCrewEvent(client, sseFrame("mer", { kind: "task", jobId: "job-1" }, seq));
+			}
+			expect(invalidateQueries).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(150);
+			expect(invalidateQueries).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("falls back to invalidating all crew caches on malformed payload or reconnect", () => {

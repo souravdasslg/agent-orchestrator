@@ -25,6 +25,7 @@ import {
 	ZoomOut,
 } from "../app-icons";
 import { planDetailKey, PLANS_QUERY_ROOT } from "../../hooks/usePlans";
+import { apiErrorMessage } from "../../lib/api-client";
 import { boundsOf, type Camera, fitCamera, zoomAt, zoomTo } from "../../lib/canvas-camera";
 import { formatPlanDurationMs } from "../../lib/plans/plans-duration";
 import { usePlansClient } from "../../lib/plans/plans-client";
@@ -45,11 +46,15 @@ import { Button } from "../ui/button";
 import { PlanFace, PlanSpinner, useVisibleNowMs } from "./PlanGlyphs";
 import "./run-graph.css";
 
+function isCheckedState(state: string): boolean {
+	return state === "checked" || state === "accepted";
+}
+
 function stepEdgeState(from: StructuredPlanStep, to: StructuredPlanStep, planProposed: boolean): string {
 	if (planProposed) return "plan";
 	if (from.state === "failed") return "fail";
 	if (to.state === "running" || to.state === "ran") return "live";
-	if ((from.state === "checked" || from.state === "accepted") && to.state !== "pending") return "done";
+	if (isCheckedState(from.state) && to.state !== "pending") return "done";
 	return "wait";
 }
 
@@ -92,7 +97,7 @@ function checkTally(step: StructuredPlanStep, planProposed: boolean): { text: st
 		return { text: `${total} ${total === 1 ? "check" : "checks"}`, tone: "muted" };
 	}
 	const failed = step.checks.filter((c) => c.state === "failed").length;
-	const passed = step.checks.filter((c) => c.state === "checked" || c.state === "accepted").length;
+	const passed = step.checks.filter((c) => isCheckedState(c.state)).length;
 	if (failed > 0) return { text: `${failed} failed`, tone: "hot" };
 	if (passed === total && total > 0) return { text: `${passed}/${total}`, tone: "ok" };
 	return { text: `${passed}/${total}`, tone: "muted" };
@@ -430,7 +435,7 @@ function CheckStateIndicators({
 		check.state === "failed" ||
 		check.state === "accepted" ||
 		Boolean(check.evidence?.startedAt || check.evidence?.activityId);
-	const checked = check.state === "checked" || check.state === "accepted";
+	const checked = isCheckedState(check.state);
 	const failed = check.state === "failed";
 
 	return (
@@ -526,11 +531,15 @@ export function RunGraphView({
 
 	const [selectedStepId, setSelectedStepId] = useState<string | null>(defaultStepId);
 	const [showReviewPanel, setShowReviewPanel] = useState(false);
+	const [actionError, setActionError] = useState<string | null>(null);
+	const defaultStepIdRef = useRef(defaultStepId);
+	defaultStepIdRef.current = defaultStepId;
 
 	useEffect(() => {
-		setSelectedStepId(defaultStepId);
+		setSelectedStepId(defaultStepIdRef.current);
 		setShowReviewPanel(false);
-	}, [plan.id, defaultStepId]);
+		setActionError(null);
+	}, [plan.id, initialStepId]);
 
 	const selectedStep = useMemo(
 		() => (selectedStepId ? plan.steps.find((s) => s.id === selectedStepId) ?? null : null),
@@ -552,25 +561,33 @@ export function RunGraphView({
 		void queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT });
 	};
 
+	const actionCallbacks = {
+		onSuccess: () => {
+			setActionError(null);
+			invalidate();
+		},
+		onError: (err: unknown) => setActionError(apiErrorMessage(err)),
+	};
+
 	const approveMutation = useMutation({
 		mutationFn: async () => {
 			if (client.approveStructuredPlan) await client.approveStructuredPlan(detail.id);
 		},
-		onSuccess: invalidate,
+		...actionCallbacks,
 	});
 
 	const decideMutation = useMutation({
 		mutationFn: async ({ checkId, decision }: { checkId: string; decision: "accept" | "tick" }) => {
 			if (client.decideStructuredCheck) await client.decideStructuredCheck(detail.id, checkId, decision);
 		},
-		onSuccess: invalidate,
+		...actionCallbacks,
 	});
 
 	const sendBackMutation = useMutation({
 		mutationFn: async ({ stepId, note }: { stepId: string; note?: string }) => {
 			if (client.sendBackStructuredStep) await client.sendBackStructuredStep(detail.id, stepId, note);
 		},
-		onSuccess: invalidate,
+		...actionCallbacks,
 	});
 
 	const failedStep = useMemo(() => plan.steps.find((s) => s.state === "failed") ?? null, [plan.steps]);
@@ -585,7 +602,7 @@ export function RunGraphView({
 		let failed = 0;
 		let todo = 0;
 		for (const st of plan.steps) {
-			if (st.state === "checked" || st.state === "accepted") checked += 1;
+			if (isCheckedState(st.state)) checked += 1;
 			else if (st.state === "running" || st.state === "ran") running += 1;
 			else if (st.state === "failed") failed += 1;
 			else todo += 1;
@@ -637,15 +654,17 @@ export function RunGraphView({
 						<span>{t("plans.run.featuresLabel")}</span>
 					</span>
 					{plan.features.map((feat) => {
-						const reqRefs = new Set<string>();
-						const checkedReqRefs = new Set<string>();
+						const reqComplete = new Map<string, boolean>();
 						for (const st of plan.steps) {
-							for (const ref of st.requirements) {
-								if (!ref.startsWith(`${feat.featureId} `)) continue;
-								reqRefs.add(ref);
-								if (st.state === "checked" || st.state === "accepted") checkedReqRefs.add(ref);
+							const stepDone = isCheckedState(st.state);
+							for (const ref of [...st.requirements, ...st.checks.map((ck) => ck.requirement)]) {
+								if (ref?.startsWith(`${feat.featureId} `)) {
+									reqComplete.set(ref, (reqComplete.get(ref) ?? true) && stepDone);
+								}
 							}
 						}
+						const reqEntries = [...reqComplete.entries()];
+						const checkedCount = reqEntries.filter(([, done]) => done).length;
 						return (
 							<span key={feat.featureId} className="rg-fpill" data-relation={feat.relation}>
 								<span className="font-mono text-caption text-muted-foreground">
@@ -655,21 +674,31 @@ export function RunGraphView({
 								{feat.relation === "adds" && plan.state === "proposed" ? (
 									<Badge variant="outline">{t("plans.run.newSpecDraft")}</Badge>
 								) : null}
-								{reqRefs.size > 0 && plan.state !== "proposed" ? (
+								{reqEntries.length > 0 && plan.state !== "proposed" ? (
 									<>
 										<span className="rg-req-strip" aria-hidden="true">
-											{[...reqRefs].map((ref) => (
-												<i key={ref} data-state={checkedReqRefs.has(ref) ? "checked" : "pending"} />
+											{reqEntries.map(([ref, done]) => (
+												<i key={ref} data-state={done ? "checked" : "pending"} />
 											))}
 										</span>
 										<span className="font-mono text-caption text-muted-foreground">
-											{t("plans.run.requirementsProgress", { checked: checkedReqRefs.size, total: reqRefs.size })}
+											{t("plans.run.requirementsProgress", { checked: checkedCount, total: reqEntries.length })}
 										</span>
 									</>
 								) : null}
 							</span>
 						);
 					})}
+				</div>
+			) : null}
+
+			{actionError ? (
+				<div
+					role="alert"
+					data-testid="run-graph-action-error"
+					className="rounded-sm border border-[var(--bhq-hot,#ef6461)] px-3 py-2 text-xs text-foreground"
+				>
+					{actionError}
 				</div>
 			) : null}
 

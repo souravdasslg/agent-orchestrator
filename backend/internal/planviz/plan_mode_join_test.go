@@ -2,6 +2,9 @@ package planviz_test
 
 import (
 	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,18 +30,17 @@ Export CSV.
 - R-1 Reports export as CSV
 `
 
-func seedPlanModeConversation(t *testing.T, st *sqlite.Store, sessionID domain.SessionID) (domain.SessionID, string) {
+func seedPlanSession(t *testing.T, st *sqlite.Store, projectID domain.ProjectID, sessionID domain.SessionID, now time.Time) domain.SessionRecord {
 	t.Helper()
 	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{
-		ID:           "proj-pm",
+		ID:           string(projectID),
 		Path:         t.TempDir(),
 		RegisteredAt: now,
 	}))
 	sess, err := st.CreateSession(ctx, domain.SessionRecord{
 		ID:        sessionID,
-		ProjectID: "proj-pm",
+		ProjectID: projectID,
 		Harness:   domain.HarnessClaudeCode,
 		Kind:      domain.KindWorker,
 		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
@@ -46,8 +48,16 @@ func seedPlanModeConversation(t *testing.T, st *sqlite.Store, sessionID domain.S
 		UpdatedAt: now,
 	})
 	require.NoError(t, err)
+	return sess
+}
+
+func seedPlanModeConversation(t *testing.T, st *sqlite.Store, sessionID domain.SessionID) (domain.SessionID, string) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	sess := seedPlanSession(t, st, "proj-pm", sessionID, now)
 	convID := "conv-" + string(sess.ID)
-	_, err = st.CreateConversation(ctx, convID, domain.ConversationScopeSession, "proj-pm", sess.ID, now)
+	_, err := st.CreateConversation(ctx, convID, domain.ConversationScopeSession, "proj-pm", sess.ID, now)
 	require.NoError(t, err)
 	_, err = st.AppendUserMessage(ctx, convID, sess.ID, "gen-1", domain.ConversationMessage{
 		ID: "msg-1", Origin: domain.MessageOriginHuman, Text: "Plan CSV export", ClientMessageID: "c-1", CreatedAt: now,
@@ -155,4 +165,78 @@ func TestPlanModeJoinMainApproveRejectAndFallback(t *testing.T) {
 	plan3 := proposeMinimalPlan(t, svc3, sid3)
 	require.Equal(t, domain.StructuredPlanApproved, plan3.State)
 	require.NotNil(t, plan3.ApprovedAt)
+}
+
+func TestPlanModeJoinNoHistoricalReuseAndConcurrentGetSerialization(t *testing.T) {
+	ctx := context.Background()
+	st, err := sqlite.Open(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	sid, convID := seedPlanModeConversation(t, st, "sess-reuse")
+
+	clock := time.Date(2026, 12, 18, 16, 0, 0, 0, time.UTC)
+	var approveCalls atomic.Int32
+	failHook := false
+	svc := planviz.NewService(st, planviz.NewRecorder(st, nil),
+		planviz.WithServiceClock(func() time.Time { return clock }),
+		planviz.WithApprovalSecret("join-secret"),
+	)
+	t.Cleanup(svc.Close)
+	svc.SetPlanSpecHooks(nil, func(_ context.Context, _ domain.StructuredPlan) error {
+		approveCalls.Add(1)
+		if failHook {
+			return errors.New("spec commit failed")
+		}
+		time.Sleep(20 * time.Millisecond)
+		return nil
+	})
+
+	// Cycle 1: propose, then approve via switch_mode with concurrent Get() calls.
+	plan1 := proposeMinimalPlan(t, svc, sid)
+	clock = clock.Add(5 * time.Second)
+	require.NoError(t, st.UpsertActivity(ctx, convID, "pt-1", domain.ConversationActivity{
+		ID:        "act-cycle-1",
+		Kind:      domain.ActivityKindApproval,
+		Status:    domain.ActivityStatusResolved,
+		Summary:   "Plan approval",
+		Detail:    []byte(`{"toolKind":"switch_mode","decision":"approve"}`),
+		CreatedAt: clock,
+		UpdatedAt: clock,
+	}, clock))
+
+	// When onPlanApproved errors, approval must abort (plan stays proposed).
+	failHook = true
+	detFail, found, err := svc.Get(ctx, plan1.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, domain.StructuredPlanProposed, detFail.StructuredPlan.State)
+
+	// Now succeed under 6 concurrent Get() calls: onPlanApproved must execute exactly ONCE more.
+	failHook = false
+	approveCalls.Store(0)
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d, ok, gErr := svc.Get(ctx, plan1.ID)
+			require.NoError(t, gErr)
+			require.True(t, ok)
+			require.Equal(t, domain.StructuredPlanApproved, d.StructuredPlan.State)
+		}()
+	}
+	wg.Wait()
+	require.Equal(t, int32(1), approveCalls.Load())
+
+	// Finish cycle 1, then propose cycle 2 within 10 minutes: act-cycle-1 must NOT auto-approve cycle 2!
+	_, err = svc.DecideStructuredCheck(ctx, plan1.ID, "chk-1", planviz.StructuredCheckDecisionInput{Decision: "tick"}, "join-secret")
+	require.NoError(t, err)
+
+	clock = clock.Add(30 * time.Second)
+	plan2 := proposeMinimalPlan(t, svc, sid)
+	require.Equal(t, domain.StructuredPlanProposed, plan2.State)
+	det2, found, err := svc.Get(ctx, plan2.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, domain.StructuredPlanProposed, det2.StructuredPlan.State)
 }

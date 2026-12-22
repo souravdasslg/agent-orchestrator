@@ -150,8 +150,18 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 		return t("crew.memory.decidedByOther", { status: rec.status, by: rec.decidedBy });
 	};
 
+	const runQuickMutation = async (fn: () => Promise<unknown>) => {
+		setError(null);
+		try {
+			await fn();
+		} catch (err) {
+			setError(apiErrorMessage(err));
+		}
+	};
+
 	const renderNoteRow = (note: CrewMemoryNote) => {
 		const isEditing = editingId === note.id;
+		const togglePin = () => void runQuickMutation(() => updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned }));
 		const sourceTag =
 			note.source === "pm"
 				? note.sourceRecordCode
@@ -163,13 +173,13 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 			buildCrewMemoryNoteMenuModel({
 				pinned: note.pinned,
 				archived: note.archived,
-				onTogglePin: () => void updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned }),
+				onTogglePin: togglePin,
 				onEdit: () => {
 					setEditingId(note.id);
 					setEditText(note.text);
 				},
-				onToggleArchive: () => void updateMemory.mutateAsync({ noteId: note.id, archived: !note.archived }),
-				onDelete: () => void deleteMemory.mutateAsync(note.id),
+				onToggleArchive: () => void runQuickMutation(() => updateMemory.mutateAsync({ noteId: note.id, archived: !note.archived })),
+				onDelete: () => void runQuickMutation(() => deleteMemory.mutateAsync(note.id)),
 			}),
 			t,
 		);
@@ -187,7 +197,7 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 					size="icon-xs"
 					aria-label={note.pinned ? t("shell.unpin") : t("shell.pin")}
 					data-pinned={note.pinned ? "true" : undefined}
-					onClick={() => void updateMemory.mutateAsync({ noteId: note.id, pinned: !note.pinned })}
+					onClick={togglePin}
 					className="bhq-crew-pin-btn"
 				>
 					<Pin className="size-icon-sm" aria-hidden="true" />

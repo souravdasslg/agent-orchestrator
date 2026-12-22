@@ -28,6 +28,7 @@ import {
 	useSpecsClient,
 	useSpecsTree,
 } from "../../lib/specs/specs-client";
+import { hasFeatureRecheck } from "../../lib/specs/spec-recheck";
 import type { SpecStatus, SpecTreeEntry } from "../../lib/specs/specs-types";
 import { BridgePanel } from "../fork/BridgePanel";
 import { MarkdownEditor } from "../MarkdownEditor";
@@ -247,7 +248,7 @@ export function SpecsPage({
 	};
 
 	const buildingCount = features.filter((f) => f.status === "building").length;
-	const recheckCount = features.filter((f) => Boolean(f.recheckReason)).length;
+	const recheckCount = features.filter(hasFeatureRecheck).length;
 
 	return (
 		<div className="sp-root" data-testid="specs-page">
@@ -335,7 +336,19 @@ export function SpecsPage({
 				</div>
 			) : null}
 
-			{features.length === 0 && !treeQuery.isLoading ? (
+			{activeProposal ? (
+				<div className="flex min-h-0 flex-1">
+					<SpecChangeReview
+						proposal={activeProposal}
+						history={historyQuery.data ?? []}
+						busy={acceptProposalMutation.isPending || rejectProposalMutation.isPending}
+						onAccept={() => acceptProposalMutation.mutate(activeProposal.id)}
+						onReject={(note) => rejectProposalMutation.mutate({ proposalId: activeProposal.id, note })}
+						onReply={(message) => replyProposalMutation.mutateAsync({ proposalId: activeProposal.id, message })}
+						onClose={() => setActiveProposalId(null)}
+					/>
+				</div>
+			) : features.length === 0 && !treeQuery.isLoading ? (
 				<BridgePanel tone="default" className="p-8" data-testid="specs-empty-state">
 					<div className="flex flex-col items-start gap-3">
 						<h2 className="text-subtitle font-medium text-foreground">{t("specs.empty.title")}</h2>
@@ -394,7 +407,8 @@ export function SpecsPage({
 										<span>{area}</span>
 									</div>
 									{items.map((feat) => {
-										const isSelected = activeFeature?.path === feat.path && !activeProposal;
+										const isSelected = activeFeature?.path === feat.path;
+										const featNeedsRecheck = hasFeatureRecheck(feat);
 										return (
 											<button
 												key={feat.featureId}
@@ -408,7 +422,7 @@ export function SpecsPage({
 													setEditing(false);
 												}}
 											>
-												<span className="sp-dot" data-status={feat.recheckReason ? "recheck" : feat.status} />
+												<span className="sp-dot" data-status={featNeedsRecheck ? "recheck" : feat.status} />
 												<span className="font-mono text-caption font-semibold text-[var(--bhq-accent,#5f9dff)] shrink-0">
 													{feat.featureId}
 												</span>
@@ -416,7 +430,7 @@ export function SpecsPage({
 												{feat.dirty ? (
 													<span className="font-mono text-caption font-semibold text-[var(--bhq-warn,#f0a640)]">M</span>
 												) : null}
-												{feat.recheckReason ? (
+												{featNeedsRecheck ? (
 													<AlertTriangle className="size-icon-xs text-[var(--bhq-warn,#f0a640)]" aria-hidden="true" />
 												) : null}
 											</button>
@@ -482,20 +496,8 @@ export function SpecsPage({
 						</div>
 					</BridgePanel>
 
-					{/* Center pane: proposal review OR rendered/edited spec */}
-					{activeProposal ? (
-						<div className="col-span-2 flex min-h-0">
-							<SpecChangeReview
-								proposal={activeProposal}
-								history={historyQuery.data ?? []}
-								busy={acceptProposalMutation.isPending || rejectProposalMutation.isPending}
-								onAccept={() => acceptProposalMutation.mutate(activeProposal.id)}
-								onReject={(note) => rejectProposalMutation.mutate({ proposalId: activeProposal.id, note })}
-								onReply={(message) => replyProposalMutation.mutateAsync({ proposalId: activeProposal.id, message })}
-								onClose={() => setActiveProposalId(null)}
-							/>
-						</div>
-					) : activeFeature ? (
+					{/* Center pane: rendered/edited spec */}
+					{activeFeature ? (
 						<>
 							<BridgePanel tone="default" className="overflow-y-auto" data-testid="specs-doc-pane">
 								<div className="flex flex-col gap-4 p-5">
@@ -543,9 +545,11 @@ export function SpecsPage({
 												type="button"
 												variant="secondary"
 												size="sm"
+												disabled={!fileQuery.data}
 												data-testid="specs-edit-btn"
 												onClick={() => {
-													setDraftContent(fileQuery.data?.raw ?? "");
+													if (!fileQuery.data) return;
+													setDraftContent(fileQuery.data.raw);
 													setEditing(true);
 												}}
 											>
@@ -634,9 +638,26 @@ export function SpecsPage({
 																		<span>{t("specs.reqState.checked")}</span>
 																	</span>
 																) : st?.state === "recheck" ? (
-																	<span className="inline-flex items-center gap-1 font-mono text-caption text-[var(--bhq-warn,#f0a640)] shrink-0">
-																		<AlertTriangle className="size-icon-xs" aria-hidden="true" />
-																		<span>{t("specs.reqState.recheck")}</span>
+																	<span className="inline-flex items-center gap-2 shrink-0">
+																		<span className="inline-flex items-center gap-1 font-mono text-caption text-[var(--bhq-warn,#f0a640)]">
+																			<AlertTriangle className="size-icon-xs" aria-hidden="true" />
+																			<span>{t("specs.reqState.recheck")}</span>
+																		</span>
+																		<Button
+																			type="button"
+																			variant="secondary"
+																			size="xs"
+																			disabled={dismissRecheckMutation.isPending}
+																			data-testid={`specs-dismiss-req-recheck-${req.id}`}
+																			onClick={() =>
+																				dismissRecheckMutation.mutate({
+																					featureId: activeFeature.featureId,
+																					requirementId: req.id,
+																				})
+																			}
+																		>
+																			{t("specs.recheck.dismiss")}
+																		</Button>
 																	</span>
 																) : (
 																	<span className="font-mono text-caption text-muted-foreground shrink-0">

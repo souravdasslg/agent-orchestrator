@@ -47,6 +47,7 @@ function mapSeat(seat: ApiSeat): CrewSeat {
 		...(waiting ? { waiting } : {}),
 		...(seat.standby ? { standby: true } : {}),
 		...(seat.splitBranch ? { splitBranch: seat.splitBranch } : {}),
+		...(seat.lastActivityAt ? { lastActivityAt: seat.lastActivityAt } : {}),
 	};
 }
 
@@ -78,11 +79,16 @@ function mapJob(job: ApiJob): CrewJob {
 		branch: job.branch,
 		...(job.ownerSessionId ? { ownerSessionId: job.ownerSessionId } : {}),
 		...(job.pen ? { pen: job.pen } : {}),
+		...(job.penQueue && job.penQueue.length > 0 ? { penQueue: job.penQueue.map((item) => ({ memberId: item.memberId })) } : {}),
 		...(job.prUrl ? { prUrl: job.prUrl } : {}),
 		...(job.prNumber ? { prNumber: job.prNumber } : {}),
 		...(job.splits && job.splits.length > 0 ? { splits: job.splits.map((sp) => ({ memberId: sp.memberId, branch: sp.branch, merged: sp.merged })) } : {}),
+		...(job.agentMsgCount !== undefined ? { agentMsgCount: job.agentMsgCount } : {}),
+		...(job.agentMsgBudget !== undefined ? { agentMsgBudget: job.agentMsgBudget } : {}),
+		...(job.budgetBlocked && job.budgetBlocked.length > 0 ? { budgetBlocked: [...job.budgetBlocked] } : {}),
 		latestSequence: job.latestSequence,
 		...(job.archivedAt ? { archivedAt: job.archivedAt } : {}),
+		...(job.pausedAt ? { pausedAt: job.pausedAt } : {}),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 	};
@@ -226,11 +232,27 @@ const daemonJobsClient: CrewJobsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);
 	},
-	async callMember(jobId, memberId, reason) {
+	async pauseJob(jobId) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/pause", {
+			params: { path: { id: projectId, jobId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async resumeJob(jobId) {
+		const projectId = await resolveProjectId(jobId);
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/resume", {
+			params: { path: { id: projectId, jobId } },
+		});
+		if (error || !data) throw apiErrorException(error);
+		return mapJob(data);
+	},
+	async callMember(jobId, memberId, note) {
 		const projectId = await resolveProjectId(jobId);
 		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/crew/jobs/{jobId}/call", {
 			params: { path: { id: projectId, jobId } },
-			body: { memberId, ...(reason ? { reason } : {}) },
+			body: { memberId, ...(note ? { note } : {}) },
 		});
 		if (error || !data) throw apiErrorException(error);
 		return mapJob(data);

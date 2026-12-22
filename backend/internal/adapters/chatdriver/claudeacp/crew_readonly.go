@@ -21,13 +21,8 @@ var crewReadOnlyAllowedTools = []string{
 	"LS",
 	"WebFetch",
 	"WebSearch",
-	"mcp__*",
 	"Bash(ao crew *)",
 	"Bash(git status*)",
-	"Bash(git diff*)",
-	"Bash(git log*)",
-	"Bash(git show*)",
-	"Bash(git branch*)",
 	"Bash(git rev-parse*)",
 }
 
@@ -67,10 +62,16 @@ func CrewReadOnlyCommandAllowed(command string) bool {
 	if cmd == "" {
 		return false
 	}
-	// Reject shell chaining, redirection, or command substitution that could
-	// hide a write after an allowed prefix.
-	for _, forbidden := range []string{">", ";", "&&", "||", "|", "`", "$("} {
+	// Reject shell chaining, newlines, redirection, backgrounding, or
+	// substitution that could hide a write after an allowed prefix.
+	for _, forbidden := range []string{">", "<", ";", "&", "|", "`", "$(", "\n", "\r"} {
 		if strings.Contains(cmd, forbidden) {
+			return false
+		}
+	}
+	// Block git output flags that write arbitrary files (e.g. git diff --output=...).
+	for _, field := range strings.Fields(cmd) {
+		if field == "--output" || strings.HasPrefix(field, "--output=") || strings.HasPrefix(field, "--ext-diff") {
 			return false
 		}
 	}

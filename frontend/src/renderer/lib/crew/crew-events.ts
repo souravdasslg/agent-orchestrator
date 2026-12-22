@@ -13,6 +13,9 @@ type CrewEventPayload = {
 	projectId?: unknown;
 	jobId?: unknown;
 	kind?: unknown;
+	conversationId?: unknown;
+	reviewId?: unknown;
+	shellTerminalHandleId?: unknown;
 };
 
 type CrewEventFrame = {
@@ -21,8 +24,68 @@ type CrewEventFrame = {
 	payload?: CrewEventPayload;
 };
 
+const CREW_INVALIDATE_WINDOW_MS = 150;
+
+type CrewBatchState = {
+	lastFlushAt: number;
+	timer: ReturnType<typeof setTimeout> | undefined;
+	pending: Map<string, readonly unknown[]>;
+};
+
+const batchByClient = new WeakMap<QueryClient, CrewBatchState>();
+
+function getBatchState(queryClient: QueryClient): CrewBatchState {
+	let state = batchByClient.get(queryClient);
+	if (!state) {
+		state = { lastFlushAt: Number.NEGATIVE_INFINITY, timer: undefined, pending: new Map() };
+		batchByClient.set(queryClient, state);
+	}
+	return state;
+}
+
+function flushBatch(queryClient: QueryClient, state: CrewBatchState): void {
+	state.timer = undefined;
+	state.lastFlushAt = Date.now();
+	const keys = [...state.pending.values()];
+	state.pending.clear();
+	for (const queryKey of keys) {
+		void queryClient.invalidateQueries({ queryKey });
+	}
+}
+
+function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<readonly unknown[]>): void {
+	if (keys.length === 0) return;
+	const state = getBatchState(queryClient);
+	for (const key of keys) {
+		state.pending.set(JSON.stringify(key), key);
+	}
+	if (state.timer !== undefined) return;
+	const elapsed = Date.now() - state.lastFlushAt;
+	if (elapsed < 0 || elapsed >= CREW_INVALIDATE_WINDOW_MS) {
+		flushBatch(queryClient, state);
+		return;
+	}
+	state.timer = setTimeout(() => flushBatch(queryClient, state), CREW_INVALIDATE_WINDOW_MS - elapsed);
+}
+
+function isConversationOnlyPayload(payload: CrewEventPayload | undefined): boolean {
+	if (!payload) return false;
+	if (typeof payload.conversationId === "string" || typeof payload.shellTerminalHandleId === "string" || typeof payload.reviewId === "string") {
+		return true;
+	}
+	const keys = Object.keys(payload);
+	return keys.length > 0 && keys.every((key) => key === "id" || key === "sessionId");
+}
+
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
 export function invalidateAllCrewCaches(queryClient: QueryClient): void {
+	const state = getBatchState(queryClient);
+	if (state.timer !== undefined) {
+		clearTimeout(state.timer);
+		state.timer = undefined;
+	}
+	state.pending.clear();
+	state.lastFlushAt = Date.now();
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
 }
 
@@ -34,6 +97,7 @@ export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event): void {
 	if (!("data" in event)) return;
 	let sessionId: string | undefined;
+	let payload: CrewEventPayload | undefined;
 	try {
 		const decoded = JSON.parse(String((event as MessageEvent).data)) as CrewEventFrame & { type?: unknown };
 		if (event.type && event.type !== "session_updated" && decoded.type !== "session_updated") return;
@@ -41,10 +105,13 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 		if (typeof decoded.sessionId === "string" && decoded.sessionId) {
 			sessionId = decoded.sessionId;
 		}
+		if (typeof decoded.payload === "object" && decoded.payload !== null) {
+			payload = decoded.payload;
+		}
 	} catch {
 		return;
 	}
-	if (!sessionId || typeof queryClient.getQueriesData !== "function") return;
+	if (!sessionId || isConversationOnlyPayload(payload) || typeof queryClient.getQueriesData !== "function") return;
 	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
 	const projectIds = new Set<string>();
 	for (const [queryKey, jobs] of entries) {
@@ -54,10 +121,11 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 		const projectId = typeof queryKey[2] === "string" ? queryKey[2] : undefined;
 		if (projectId) projectIds.add(projectId);
 	}
+	const keys: Array<readonly unknown[]> = [];
 	for (const projectId of projectIds) {
-		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });
-		void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "status", projectId] });
+		keys.push([...CREW_ROOT, "jobs", projectId], [...CREW_ROOT, "status", projectId]);
 	}
+	enqueueCrewInvalidation(queryClient, keys);
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */
@@ -78,23 +146,25 @@ export function handleCrewEvent(queryClient: QueryClient, event: Event): void {
 			invalidateAllCrewCaches(queryClient);
 			return;
 		}
+		const keys: Array<readonly unknown[]> = [];
 		if (projectId) {
-			void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "status", projectId] });
+			keys.push([...CREW_ROOT, "status", projectId]);
 			if (kind === "record") {
-				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "records", projectId] });
+				keys.push([...CREW_ROOT, "records", projectId]);
 			} else if (kind === "members") {
-				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "members", projectId] });
+				keys.push([...CREW_ROOT, "members", projectId]);
 			} else if (kind === "profile" || kind === "context") {
-				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "profile", projectId] });
+				keys.push([...CREW_ROOT, "profile", projectId]);
 			} else if (kind === "memory") {
-				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "memory", projectId] });
+				keys.push([...CREW_ROOT, "memory", projectId]);
 			} else {
-				void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "jobs", projectId] });
+				keys.push([...CREW_ROOT, "jobs", projectId]);
 			}
 		}
 		if (jobId) {
-			void queryClient.invalidateQueries({ queryKey: [...CREW_ROOT, "room", jobId] });
+			keys.push([...CREW_ROOT, "room", jobId]);
 		}
+		enqueueCrewInvalidation(queryClient, keys);
 	} catch {
 		invalidateAllCrewCaches(queryClient);
 	}

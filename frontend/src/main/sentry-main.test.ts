@@ -78,6 +78,15 @@ describe("Electron main Sentry configuration", () => {
 			ipcMode: 0,
 			defaultIntegrations: [],
 			maxBreadcrumbs: 0,
+			dataCollection: {
+				userInfo: false,
+				cookies: false,
+				httpHeaders: false,
+				httpBodies: [],
+				urlQueryParams: false,
+				stackFrameVariables: false,
+				frameContextLines: 0,
+			},
 		});
 		expect(Array.isArray(options.integrations) ? options.integrations.map((item) => item.name) : undefined).toEqual(["OnUncaughtException", "OnUnhandledRejection", "LinkedErrors", "ChildProcess"]);
 		expect(sdk.childProcessIntegration).toHaveBeenCalledWith({ breadcrumbs: false, events: ["abnormal-exit", "crashed", "oom", "launch-failed", "integrity-failure"] });
@@ -872,15 +881,21 @@ describe("Electron main error sampling and budget", () => {
 
 	it("maps main bundle frames and debug images to app URLs without install paths", async () => {
 		const debugId = "0a1f4c2e-1b3d-4e5f-9a6b-7c8d9e0f1a2b";
-		const bundle = "/Users/alice/Applications/Orchestrator.app/Contents/Resources/app.asar/.vite/build/main.js";
+		const chunkDebugId = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+		const cjsBundle = "/Users/alice/Applications/Orchestrator.app/Contents/Resources/app.asar/.vite/build/main.cjs";
+		const jsChunk = "/Users/alice/Applications/Orchestrator.app/Contents/Resources/app.asar/.vite/build/chunk.js";
 		await initMainSentry("1.0.0", dataDir, "/tmp/ao-electron-test");
 		const event = beforeSendOf()({
 			type: undefined,
-			exception: { values: [{ type: "TypeError", value: "private", stacktrace: { frames: [{ function: "startDaemon", filename: bundle, lineno: 10, colno: 2 }, { function: "x", filename: "/Users/alice/other.js", lineno: 1 }] } }] },
-			debug_meta: { images: [{ type: "sourcemap", code_file: bundle, debug_id: debugId }, { type: "sourcemap", code_file: "/Users/alice/other.js", debug_id: debugId }] },
+			exception: { values: [{ type: "TypeError", value: "private", stacktrace: { frames: [{ function: "startDaemon", filename: cjsBundle, lineno: 10, colno: 2 }, { function: "loadChunk", filename: jsChunk, lineno: 5, colno: 1 }, { function: "x", filename: "/Users/alice/other.js", lineno: 1 }] } }] },
+			debug_meta: { images: [{ type: "sourcemap", code_file: cjsBundle, debug_id: debugId }, { type: "sourcemap", code_file: jsChunk, debug_id: chunkDebugId }, { type: "sourcemap", code_file: "/Users/alice/other.js", debug_id: debugId }] },
 		});
-		expect(event?.exception?.values?.[0]?.stacktrace?.frames?.[0]).toMatchObject({ function: "startDaemon", abs_path: "app:///.vite/build/main.js" });
-		expect(event?.debug_meta?.images).toEqual([{ type: "sourcemap", code_file: "app:///.vite/build/main.js", debug_id: debugId }]);
+		expect(event?.exception?.values?.[0]?.stacktrace?.frames?.[0]).toMatchObject({ function: "startDaemon", abs_path: "app:///.vite/build/main.cjs" });
+		expect(event?.exception?.values?.[0]?.stacktrace?.frames?.[1]).toMatchObject({ function: "main_frame", abs_path: "app:///.vite/build/chunk.js" });
+		expect(event?.debug_meta?.images).toEqual([
+			{ type: "sourcemap", code_file: "app:///.vite/build/main.cjs", debug_id: debugId },
+			{ type: "sourcemap", code_file: "app:///.vite/build/chunk.js", debug_id: chunkDebugId },
+		]);
 		expect(event?.platform).toBe("node");
 		const handled = beforeSendOf()({ type: undefined, platform: "node", exception: { values: [{ type: "Error" }] }, tags: { "ao.origin": "main_handled", "ao.category": "daemon", "ao.reason": "spawn_failed" } });
 		expect(handled).toMatchObject({ message: "Electron main daemon failure (spawn_failed)", platform: "node" });

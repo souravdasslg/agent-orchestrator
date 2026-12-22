@@ -9,8 +9,10 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,12 +40,15 @@ type Store interface {
 	UpdateCrewJobPen(ctx context.Context, jobID, penMemberID string, queue []domain.CrewPenQueueItem, now time.Time) error
 	UpdateCrewJobPR(ctx context.Context, jobID, prURL string, prNumber int, now time.Time) error
 	ApproveCrewJob(ctx context.Context, jobID string, approvedAt time.Time) error
+	UpdateCrewJobPausedAt(ctx context.Context, jobID string, pausedAt *time.Time, now time.Time) error
+	UpdateCrewJobBranch(ctx context.Context, jobID, oldBranch, newBranch string, now time.Time) (bool, error)
 	UpdateCrewJobPhase(ctx context.Context, jobID string, phase domain.CrewJobPhase, now time.Time) error
 	UpdateCrewJobTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) error
 	ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title string, source domain.CrewJobTitleSource, now time.Time) (bool, error)
 	UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error
 	UpdateCrewJob(ctx context.Context, jobID string, title *string, source domain.CrewJobTitleSource, updateArchived bool, archivedAt *time.Time, now time.Time) error
 	UpsertCrewJobSeat(ctx context.Context, seat domain.CrewJobSeat) error
+	ClearCrewJobSeatCompletedAt(ctx context.Context, jobID, memberID string) error
 	CrewJobSeatBySession(ctx context.Context, sessionID domain.SessionID) (domain.CrewJobSeat, bool, error)
 	AppendCrewMessage(ctx context.Context, msg domain.CrewRoomMessage, agentMsgDelta, budgetDelta int) (domain.CrewRoomMessage, error)
 	GetCrewMessage(ctx context.Context, id string) (domain.CrewRoomMessage, bool, error)
@@ -78,12 +83,32 @@ type Relay interface {
 	RelaySessionChatTurn(ctx context.Context, id domain.SessionID, text, clientMessageID string, options ports.MessageDeliveryOptions) (string, error)
 }
 
+// TurnInterrupter cancels an in-flight turn on a member session when pausing a job.
+type TurnInterrupter interface {
+	Interrupt(ctx context.Context, id domain.SessionID) error
+}
+
+// SessionResumer relaunches an exited member session before relaying a turn.
+type SessionResumer interface {
+	ResumeCrewSession(ctx context.Context, id domain.SessionID) error
+}
+
 // Option configures optional crew service dependencies.
 type Option func(*Service)
 
 // WithRelay wires live chat-turn delivery for room @mentions.
 func WithRelay(relay Relay) Option {
 	return func(s *Service) { s.relay = relay }
+}
+
+// WithTurnInterrupter wires turn cancellation for PauseJob.
+func WithTurnInterrupter(interrupter TurnInterrupter) Option {
+	return func(s *Service) { s.interrupter = interrupter }
+}
+
+// WithSessionResumer wires exited-session relaunch before relaying turns or resuming a job.
+func WithSessionResumer(resumer SessionResumer) Option {
+	return func(s *Service) { s.resumer = resumer }
 }
 
 // WithApprovalSecret stores the per-launch desktop approval secret in memory only.
@@ -120,7 +145,10 @@ type Service struct {
 	store                Store
 	sessions             Sessions
 	relay                Relay
+	interrupter          TurnInterrupter
+	resumer              SessionResumer
 	namer                TaskNamer
+	branchRenamer        BranchRenamer
 	bgCtx                context.Context
 	prRunner             PRRunner
 	prClaimer            PRClaimer
@@ -130,21 +158,27 @@ type Service struct {
 	now                  func() time.Time
 	newID                func(prefix string) string
 
-	namingWG    sync.WaitGroup
-	mu          sync.Mutex
-	rateBuckets map[string]*rateBucket
-	spawnLocks  map[string]*sync.Mutex
+	namingWG       sync.WaitGroup
+	mu             sync.Mutex
+	rateBuckets    map[string]*rateBucket
+	spawnLocks     map[string]*sync.Mutex
+	penLocks       map[string]*sync.Mutex
+	budgetBlocked  map[string]map[string]bool
+	budgetNoticeAt map[string]int
 }
 
 // New returns a crew service.
 func New(store Store, sessions Sessions, opts ...Option) *Service {
 	s := &Service{
-		store:       store,
-		sessions:    sessions,
-		now:         func() time.Time { return time.Now().UTC() },
-		newID:       randomCrewID,
-		rateBuckets: make(map[string]*rateBucket),
-		spawnLocks:  make(map[string]*sync.Mutex),
+		store:          store,
+		sessions:       sessions,
+		now:            func() time.Time { return time.Now().UTC() },
+		newID:          randomCrewID,
+		rateBuckets:    make(map[string]*rateBucket),
+		spawnLocks:     make(map[string]*sync.Mutex),
+		penLocks:       make(map[string]*sync.Mutex),
+		budgetBlocked:  make(map[string]map[string]bool),
+		budgetNoticeAt: make(map[string]int),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -176,13 +210,20 @@ func (s *Service) HasApprovalSecret() bool {
 }
 
 func (s *Service) seatSpawnLock(jobID, memberID string) *sync.Mutex {
-	key := jobID + "\x00" + memberID
+	return s.keyedLock(s.spawnLocks, jobID+"\x00"+memberID)
+}
+
+func (s *Service) jobPenLock(jobID string) *sync.Mutex {
+	return s.keyedLock(s.penLocks, jobID)
+}
+
+func (s *Service) keyedLock(locks map[string]*sync.Mutex, key string) *sync.Mutex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lk, ok := s.spawnLocks[key]
+	lk, ok := locks[key]
 	if !ok {
 		lk = &sync.Mutex{}
-		s.spawnLocks[key] = lk
+		locks[key] = lk
 	}
 	return lk
 }
@@ -203,6 +244,48 @@ func (s *Service) cleanupJobRuntimeState(jobID string) {
 			delete(s.spawnLocks, k)
 		}
 	}
+	delete(s.penLocks, jobID)
+	delete(s.budgetBlocked, jobID)
+	delete(s.budgetNoticeAt, jobID)
+}
+
+func (s *Service) recordBudgetBlocked(jobID, memberID string) {
+	if jobID == "" || memberID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	set, ok := s.budgetBlocked[jobID]
+	if !ok {
+		set = make(map[string]bool)
+		s.budgetBlocked[jobID] = set
+	}
+	set[memberID] = true
+}
+
+func (s *Service) shouldEmitBudgetNotice(jobID string, budget int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.budgetNoticeAt[jobID] == budget {
+		return false
+	}
+	s.budgetNoticeAt[jobID] = budget
+	return true
+}
+
+func (s *Service) budgetBlockedMembers(jobID string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(maps.Keys(s.budgetBlocked[jobID]))
+}
+
+func (s *Service) clearBudgetBlocked(jobID string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	set := s.budgetBlocked[jobID]
+	delete(s.budgetBlocked, jobID)
+	delete(s.budgetNoticeAt, jobID)
+	return slices.Sorted(maps.Keys(set))
 }
 
 // List returns a project's crew: what it saved, or the defaults. The project
@@ -224,6 +307,40 @@ func (s *Service) List(ctx context.Context, projectID domain.ProjectID) ([]domai
 func (s *Service) Replace(ctx context.Context, projectID domain.ProjectID, crew []domain.CrewMember) ([]domain.CrewMember, error) {
 	if _, err := s.project(ctx, projectID); err != nil {
 		return nil, err
+	}
+	jobs, err := s.store.ListCrewJobs(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	seatedOpen := make(map[string]bool)
+	for _, job := range jobs {
+		if !domain.IsOpenCrewJob(job.Phase) {
+			continue
+		}
+		for _, seat := range job.Seats {
+			if seat.SessionID != "" || !seat.Standby {
+				seatedOpen[seat.MemberID] = true
+			}
+		}
+	}
+	if len(seatedOpen) > 0 {
+		existing, err := s.List(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		normalized := domain.NormalizeCrew(crew)
+		for _, oldMember := range existing {
+			if !seatedOpen[oldMember.ID] {
+				continue
+			}
+			nextMember, kept := domain.CrewMemberByID(normalized, oldMember.ID)
+			if !kept {
+				return nil, apierr.Conflict("CREW_OPEN_JOB_CONFLICT", fmt.Sprintf("Cannot remove member %q while an open crew job has it seated", oldMember.Name), nil)
+			}
+			if nextMember.Access != oldMember.Access {
+				return nil, apierr.Conflict("CREW_OPEN_JOB_CONFLICT", fmt.Sprintf("Cannot change access for member %q while an open crew job has it seated", oldMember.Name), nil)
+			}
+		}
 	}
 	return s.save(ctx, projectID, crew)
 }
@@ -375,6 +492,7 @@ func (s *Service) Start(ctx context.Context, projectID domain.ProjectID, ref, pr
 		DisplayName:         member.Name,
 		DisplayNameExplicit: true,
 		CrewMemberID:        member.ID,
+		ReadOnly:            member.Access == domain.CrewAccessReads,
 	})
 	return member, session, err
 }

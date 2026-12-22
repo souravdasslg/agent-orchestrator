@@ -95,3 +95,31 @@ func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"F-1"}, dec.FeatureRefs)
 }
+
+func TestMoveCrewFeaturesDisambiguatesCollisionsAndBlankTitle(t *testing.T) {
+	ctx := context.Background()
+	st, specSvc, _ := initSpecRepo(t)
+	now := time.Now().UTC()
+
+	for i, title := range []string{"Same title", "Same title", "   "} {
+		_, err := st.CreateCrewRecord(ctx, domain.CrewRecord{
+			ID:        "rec-col-" + string(rune('a'+i)),
+			ProjectID: "proj-spec",
+			Kind:      domain.CrewRecordFeature,
+			Title:     title,
+			Status:    "idea",
+			CreatedAt: now,
+			UpdatedAt: now,
+		})
+		require.NoError(t, err)
+	}
+
+	res, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", "spec-secret-123")
+	require.NoError(t, err)
+	require.Equal(t, 3, res.MovedCount)
+	require.Len(t, res.Paths, 3)
+
+	tree, err := specSvc.GetTree(ctx, "proj-spec")
+	require.NoError(t, err)
+	require.Len(t, tree.Features, 3)
+}

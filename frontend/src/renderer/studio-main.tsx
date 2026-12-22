@@ -6,7 +6,7 @@
  * daemon's address, and asks main for the rest through window.aoStudio.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createHashHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -59,7 +59,7 @@ function StudioWindow() {
 	);
 }
 
-// Hash router provides TanStack Router context for shared panels (such as SessionInspector's useNavigate).
+// Memory router provides TanStack Router context for shared panels without mutating window.location.hash.
 const studioRootRoute = createRootRoute({
 	component: () => (
 		<>
@@ -79,7 +79,7 @@ const studioIndexRoute = createRoute({
 	component: () => null,
 });
 const studioRouter = createRouter({
-	history: createHashHistory(),
+	history: createMemoryHistory({ initialEntries: ["/"] }),
 	routeTree: studioRootRoute.addChildren([studioIndexRoute, studioCatchAllRoute]),
 });
 

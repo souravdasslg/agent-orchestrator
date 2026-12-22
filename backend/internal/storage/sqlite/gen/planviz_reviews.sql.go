@@ -147,6 +147,22 @@ func (q *Queries) ListPlanReviews(ctx context.Context, planID string) ([]Planviz
 	return items, nil
 }
 
+const setPlanReviewSessionID = `-- name: SetPlanReviewSessionID :exec
+UPDATE planviz_plan_reviews
+SET reviewer_session_id = ?
+WHERE id = ?
+`
+
+type SetPlanReviewSessionIDParams struct {
+	ReviewerSessionID string
+	ID                string
+}
+
+func (q *Queries) SetPlanReviewSessionID(ctx context.Context, arg SetPlanReviewSessionIDParams) error {
+	_, err := q.db.ExecContext(ctx, setPlanReviewSessionID, arg.ReviewerSessionID, arg.ID)
+	return err
+}
+
 const updatePlanReview = `-- name: UpdatePlanReview :exec
 UPDATE planviz_plan_reviews
 SET reviewer_session_id = ?, status = ?, verdict = ?, summary = ?, notes_json = ?, started_at = ?, ended_at = ?

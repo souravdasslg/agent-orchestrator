@@ -301,6 +301,7 @@ func discoverGitWorkspace(ctx context.Context, root string) gitWorkspace {
 
 func addInitialDirectories(ctx context.Context, limiter *dirWatchLimiter, root string, git gitWorkspace) error {
 	dirs := map[string]struct{}{root: {}}
+	metadataDirs := make(map[string]struct{}, len(git.metadataFiles))
 	if git.available {
 		for _, rel := range git.files {
 			dir := filepath.Dir(filepath.Join(root, rel))
@@ -313,8 +314,10 @@ func addInitialDirectories(ctx context.Context, limiter *dirWatchLimiter, root s
 			}
 		}
 		for metadataFile := range git.metadataFiles {
-			if info, err := os.Stat(filepath.Dir(metadataFile)); err == nil && info.IsDir() {
-				dirs[filepath.Dir(metadataFile)] = struct{}{}
+			metaDir := filepath.Dir(metadataFile)
+			if info, err := os.Stat(metaDir); err == nil && info.IsDir() {
+				dirs[metaDir] = struct{}{}
+				metadataDirs[metaDir] = struct{}{}
 			}
 		}
 	} else if err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
@@ -334,6 +337,9 @@ func addInitialDirectories(ctx context.Context, limiter *dirWatchLimiter, root s
 	}
 	// A repository can list a skipped directory's files.
 	for dir := range dirs {
+		if _, isMeta := metadataDirs[dir]; isMeta {
+			continue
+		}
 		if git.skips(root, dir) {
 			delete(dirs, dir)
 		}

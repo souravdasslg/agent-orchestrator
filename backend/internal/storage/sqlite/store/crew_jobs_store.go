@@ -52,10 +52,6 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 		if titleSource == "" {
 			titleSource = domain.CrewJobTitleInput
 		}
-		var archivedAt sql.NullString
-		if job.ArchivedAt != nil && !job.ArchivedAt.IsZero() {
-			archivedAt = sql.NullString{String: formatCrewTime(*job.ArchivedAt), Valid: true}
-		}
 		if err := q.InsertCrewJob(ctx, gen.InsertCrewJobParams{
 			ID:             job.ID,
 			ProjectID:      string(job.ProjectID),
@@ -78,7 +74,8 @@ func (s *Store) CreateCrewJob(ctx context.Context, job domain.CrewJob) error {
 			PRURL:          job.PRURL,
 			PRNumber:       int64(job.PRNumber),
 			PlanSplitsJson: string(splitsJSON),
-			ArchivedAt:     archivedAt,
+			ArchivedAt:     nullableCrewTime(job.ArchivedAt),
+			PausedAt:       nullableCrewTime(job.PausedAt),
 			CreatedAt:      formatCrewTime(job.CreatedAt),
 			UpdatedAt:      formatCrewTime(job.UpdatedAt),
 		}); err != nil {
@@ -199,12 +196,6 @@ func assembleCrewJob(row gen.CrewJob, seats []gen.CrewJobSeat, tasks []gen.CrewT
 	if titleSource == "" {
 		titleSource = domain.CrewJobTitleInput
 	}
-	var archivedAt *time.Time
-	if row.ArchivedAt.Valid {
-		if t := parseCrewTime(row.ArchivedAt.String); !t.IsZero() {
-			archivedAt = &t
-		}
-	}
 	return domain.CrewJob{
 		ID:             row.ID,
 		ProjectID:      domain.ProjectID(row.ProjectID),
@@ -226,7 +217,8 @@ func assembleCrewJob(row gen.CrewJob, seats []gen.CrewJobSeat, tasks []gen.CrewT
 		AgentMsgCount:  int(row.AgentMsgCount),
 		AgentMsgBudget: int(row.AgentMsgBudget),
 		LatestSequence: row.LatestSequence,
-		ArchivedAt:     archivedAt,
+		ArchivedAt:     parseOptionalCrewTime(row.ArchivedAt.String),
+		PausedAt:       parseOptionalCrewTime(row.PausedAt.String),
 		CreatedAt:      parseCrewTime(row.CreatedAt),
 		UpdatedAt:      parseCrewTime(row.UpdatedAt),
 	}
@@ -252,6 +244,13 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 		}); err != nil {
 			return err
 		}
+		if err := q.DeleteUnspawnedNonCoreSeatsByJob(ctx, gen.DeleteUnspawnedNonCoreSeatsByJobParams{
+			JobID:     jobID,
+			CaptainID: domain.CrewCaptainID,
+			PmID:      domain.CrewPMID,
+		}); err != nil {
+			return errors.Errorf("clear stale preselected seats: %w", err)
+		}
 		for i, seat := range seats {
 			pos := seat.Position
 			if pos == 0 && i > 0 {
@@ -260,6 +259,9 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 			if err := q.UpsertCrewJobSeat(ctx, toUpsertCrewJobSeatParams(jobID, seat, pos)); err != nil {
 				return errors.Errorf("seat %s: %w", seat.MemberID, err)
 			}
+		}
+		if err := q.DeleteCrewTasksByJob(ctx, jobID); err != nil {
+			return errors.Errorf("clear prior plan tasks: %w", err)
 		}
 		for i, task := range tasks {
 			pos := task.Position
@@ -282,16 +284,57 @@ func (s *Store) UpdateCrewJobPlan(ctx context.Context, jobID string, phase domai
 	})
 }
 
-// ApproveCrewJob transitions a job to running and records its approval timestamp.
+// ApproveCrewJob transitions a job from awaiting_approval to running and records its approval timestamp.
 func (s *Store) ApproveCrewJob(ctx context.Context, jobID string, approvedAt time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	stamp := formatCrewTime(approvedAt)
-	return s.qw.UpdateCrewJobApproval(ctx, gen.UpdateCrewJobApprovalParams{
+	rows, err := s.qw.UpdateCrewJobApproval(ctx, gen.UpdateCrewJobApprovalParams{
 		Phase:      string(domain.CrewJobPhaseRunning),
 		ApprovedAt: stamp,
 		UpdatedAt:  stamp,
 		ID:         jobID,
+	})
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return domain.ErrCrewJobNotAwaitingApproval
+	}
+	return nil
+}
+
+// UpdateCrewJobBranch atomically updates a job's branch when it still holds oldBranch and has no PR.
+func (s *Store) UpdateCrewJobBranch(ctx context.Context, jobID, oldBranch, newBranch string, now time.Time) (bool, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	rows, err := s.qw.UpdateCrewJobBranch(ctx, gen.UpdateCrewJobBranchParams{
+		Branch:    newBranch,
+		UpdatedAt: formatCrewTime(now),
+		ID:        jobID,
+		Branch_2:  oldBranch,
+	})
+	return rows > 0, err
+}
+
+// ClearCrewJobSeatCompletedAt clears completed_at so a reactivated seat can hold the pen again.
+func (s *Store) ClearCrewJobSeatCompletedAt(ctx context.Context, jobID, memberID string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.ClearCrewJobSeatCompletedAt(ctx, gen.ClearCrewJobSeatCompletedAtParams{
+		JobID:    jobID,
+		MemberID: memberID,
+	})
+}
+
+// UpdateCrewJobPausedAt sets or clears a job's paused_at timestamp.
+func (s *Store) UpdateCrewJobPausedAt(ctx context.Context, jobID string, pausedAt *time.Time, now time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.UpdateCrewJobPausedAt(ctx, gen.UpdateCrewJobPausedAtParams{
+		PausedAt:  nullableCrewTime(pausedAt),
+		UpdatedAt: formatCrewTime(now),
+		ID:        jobID,
 	})
 }
 
@@ -336,12 +379,8 @@ func (s *Store) ApplyCrewJobGeneratedTitle(ctx context.Context, jobID, title str
 func (s *Store) UpdateCrewJobArchivedAt(ctx context.Context, jobID string, archivedAt *time.Time, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	var archived sql.NullString
-	if archivedAt != nil && !archivedAt.IsZero() {
-		archived = sql.NullString{String: formatCrewTime(*archivedAt), Valid: true}
-	}
 	return s.qw.UpdateCrewJobArchivedAt(ctx, gen.UpdateCrewJobArchivedAtParams{
-		ArchivedAt: archived,
+		ArchivedAt: nullableCrewTime(archivedAt),
 		UpdatedAt:  formatCrewTime(now),
 		ID:         jobID,
 	})
@@ -364,12 +403,8 @@ func (s *Store) UpdateCrewJob(ctx context.Context, jobID string, title *string, 
 			}
 		}
 		if updateArchived {
-			var archived sql.NullString
-			if archivedAt != nil && !archivedAt.IsZero() {
-				archived = sql.NullString{String: formatCrewTime(*archivedAt), Valid: true}
-			}
 			if err := q.UpdateCrewJobArchivedAt(ctx, gen.UpdateCrewJobArchivedAtParams{
-				ArchivedAt: archived,
+				ArchivedAt: nullableCrewTime(archivedAt),
 				UpdatedAt:  stamp,
 				ID:         jobID,
 			}); err != nil {
@@ -545,7 +580,7 @@ func (s *Store) UpsertCrewTask(ctx context.Context, task domain.CrewTask) (domai
 	var saved domain.CrewTask
 	err := s.inTx(ctx, "upsert crew task "+task.ID, func(q *gen.Queries) error {
 		pos := int64(task.Position)
-		if existing, err := q.GetCrewTask(ctx, task.ID); err == nil {
+		if existing, err := q.GetCrewTask(ctx, gen.GetCrewTaskParams{JobID: task.JobID, ID: task.ID}); err == nil {
 			pos = existing.Position
 		} else if errors.Is(err, sql.ErrNoRows) {
 			if pos == 0 {

@@ -204,7 +204,8 @@ type Service struct {
 	mu             sync.Mutex
 	scanCache      map[string]cachedFileScan
 	indexByProject map[domain.ProjectID][]SpecIndexEntry
-	worktreeMu     map[string]*sync.Mutex
+	worktreeMu     keyedMutex[string]
+	reindexMu      keyedMutex[domain.ProjectID]
 	watchers       map[string]*projectWatcher
 	subscribers    map[string]map[chan SpecEvent]struct{}
 	onIndexed      func(ctx context.Context, projectID domain.ProjectID, prev, next []SpecIndexEntry)
@@ -247,7 +248,6 @@ func NewService(st *store.Store, opts ...ServiceOption) *Service {
 		debounce:       250 * time.Millisecond,
 		scanCache:      make(map[string]cachedFileScan),
 		indexByProject: make(map[domain.ProjectID][]SpecIndexEntry),
-		worktreeMu:     make(map[string]*sync.Mutex),
 		watchers:       make(map[string]*projectWatcher),
 		subscribers:    make(map[string]map[chan SpecEvent]struct{}),
 	}
@@ -267,17 +267,28 @@ func (s *Service) SetOnIndexed(fn func(ctx context.Context, projectID domain.Pro
 	s.mu.Unlock()
 }
 
-func (s *Service) lockWorktree(dir string) func() {
-	key := filepath.Clean(dir)
-	s.mu.Lock()
-	m, ok := s.worktreeMu[key]
+type keyedMutex[K comparable] struct {
+	mu    sync.Mutex
+	locks map[K]*sync.Mutex
+}
+
+func (k *keyedMutex[K]) lock(key K) func() {
+	k.mu.Lock()
+	m, ok := k.locks[key]
 	if !ok {
+		if k.locks == nil {
+			k.locks = make(map[K]*sync.Mutex)
+		}
 		m = &sync.Mutex{}
-		s.worktreeMu[key] = m
+		k.locks[key] = m
 	}
-	s.mu.Unlock()
+	k.mu.Unlock()
 	m.Lock()
 	return m.Unlock
+}
+
+func (s *Service) lockWorktree(dir string) func() {
+	return s.worktreeMu.lock(filepath.Clean(dir))
 }
 
 func (s *Service) listIndex(ctx context.Context, pid domain.ProjectID) ([]SpecIndexEntry, error) {
@@ -307,42 +318,82 @@ func (s *Service) getIndexByFeature(ctx context.Context, pid domain.ProjectID, f
 }
 
 func resolveContainedPath(root, relPath string) (string, error) {
-	if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
+	area, slug, pathErr := ValidateFeaturePath(relPath)
+	if pathErr != nil {
 		return "", apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
 	}
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return "", fmt.Errorf("resolve project root: %w", err)
 	}
-	absPath := filepath.Join(realRoot, filepath.FromSlash(relPath))
+	realRoot = filepath.Clean(realRoot)
+	specsRoot := filepath.Join(realRoot, "specs")
+	featuresRoot := filepath.Join(specsRoot, "features")
 
-	// Check deepest existing ancestor does not escape realRoot through symlinks.
-	probe := absPath
-	for {
-		fi, statErr := os.Lstat(probe)
-		if statErr == nil {
-			if fi.Mode()&os.ModeSymlink != 0 {
-				return "", apierr.Invalid(string(ErrPathInvalid), "spec path must not traverse symlinks", nil)
+	segments := []string{"specs", "features", area, slug + ".md"}
+	cur := realRoot
+	for idx, seg := range segments {
+		cur = filepath.Join(cur, seg)
+		fi, statErr := os.Lstat(cur)
+		if statErr != nil {
+			if os.IsNotExist(statErr) {
+				continue
 			}
-			resolved, evalErr := filepath.EvalSymlinks(probe)
-			if evalErr != nil {
-				return "", apierr.Invalid(string(ErrPathInvalid), "spec path cannot be resolved safely", nil)
-			}
-			if resolved != realRoot && !strings.HasPrefix(resolved, realRoot+string(filepath.Separator)) {
-				return "", apierr.Invalid(string(ErrPathInvalid), "spec path escapes project root", nil)
-			}
-			break
-		}
-		if !os.IsNotExist(statErr) {
 			return "", statErr
 		}
-		parent := filepath.Dir(probe)
-		if parent == probe {
-			break
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return "", apierr.Invalid(string(ErrPathInvalid), "spec path must not traverse symlinks", nil)
 		}
-		probe = parent
+		if idx < len(segments)-1 && !fi.IsDir() {
+			return "", apierr.Invalid(string(ErrPathInvalid), "spec path parent is not a directory", nil)
+		}
+		resolved, evalErr := filepath.EvalSymlinks(cur)
+		if evalErr != nil {
+			return "", apierr.Invalid(string(ErrPathInvalid), "spec path cannot be resolved safely", nil)
+		}
+		if idx == 0 {
+			if resolved != specsRoot {
+				return "", apierr.Invalid(string(ErrPathInvalid), "spec path escapes specs root", nil)
+			}
+		} else if resolved != featuresRoot && !strings.HasPrefix(resolved, featuresRoot+string(filepath.Separator)) {
+			return "", apierr.Invalid(string(ErrPathInvalid), "spec path escapes specs/features root", nil)
+		}
+	}
+
+	absPath := filepath.Join(featuresRoot, area, slug+".md")
+	if !strings.HasPrefix(absPath, featuresRoot+string(filepath.Separator)) {
+		return "", apierr.Invalid(string(ErrPathInvalid), "spec path escapes specs/features root", nil)
 	}
 	return absPath, nil
+}
+
+func requireUnusedFeatureID(fid string, highest int) error {
+	if num, ok := ParseFeatureID(fid); ok && num <= highest {
+		return apierr.New(apierr.KindConflict, "SPEC_ID_REUSED", fmt.Sprintf("Feature id %s cannot be reused; next is %s", fid, NextFeatureID(highest)), nil)
+	}
+	return nil
+}
+
+func requireSpecFileAbsent(absPath, relPath string) error {
+	_, err := os.Stat(absPath)
+	if err == nil {
+		return apierr.New(apierr.KindConflict, "SPEC_FILE_EXISTS", fmt.Sprintf("Spec file %q already exists", relPath), nil)
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func defaultFeaturePath(area, slug, title string) string {
+	areaSlug := "general"
+	if strings.TrimSpace(area) != "" {
+		areaSlug = Slugify(area)
+	}
+	if strings.TrimSpace(slug) == "" {
+		slug = title
+	}
+	return FeatureFilePath(areaSlug, Slugify(slug))
 }
 
 // Close implements the Close operation.
@@ -453,12 +504,23 @@ func (s *Service) ensureWatcher(projectID string) {
 	}
 	wctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	s.watchers[projectID] = &projectWatcher{cancel: cancel, done: done}
+	pw := &projectWatcher{cancel: cancel, done: done}
+	s.watchers[projectID] = pw
 	s.mu.Unlock()
+
+	cleanup := func() {
+		cancel()
+		s.mu.Lock()
+		if s.watchers[projectID] == pw {
+			delete(s.watchers, projectID)
+		}
+		s.mu.Unlock()
+		close(done)
+	}
 
 	root, err := s.resolveProjectRoot(wctx, projectID)
 	if err != nil {
-		close(done)
+		cleanup()
 		return
 	}
 	skip := func(rel string) bool {
@@ -470,21 +532,23 @@ func (s *Service) ensureWatcher(projectID string) {
 	}
 	signals, err := workspacewatch.WatchSkipping(wctx, root, skip)
 	if err != nil {
-		close(done)
+		cleanup()
 		return
 	}
 
 	go func() {
-		defer close(done)
+		defer cleanup()
 
 		var timer *time.Timer
 		var timerCh <-chan time.Time
+		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
+		}()
 		for {
 			select {
 			case <-wctx.Done():
-				if timer != nil {
-					timer.Stop()
-				}
 				return
 			case _, ok := <-signals:
 				if !ok {
@@ -515,11 +579,14 @@ func (s *Service) ensureWatcher(projectID string) {
 
 // ReindexProject implements the ReindexProject operation.
 func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]SpecIndexEntry, error) {
+	pid := domain.ProjectID(projectID)
+	unlock := s.reindexMu.lock(pid)
+	defer unlock()
+
 	root, err := s.resolveProjectRoot(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	pid := domain.ProjectID(projectID)
 	s.mu.Lock()
 	prevEntries := make([]SpecIndexEntry, len(s.indexByProject[pid]))
 	copy(prevEntries, s.indexByProject[pid])
@@ -566,7 +633,7 @@ func (s *Service) ReindexProject(ctx context.Context, projectID string) ([]SpecI
 			}
 			reqs := make([]SpecIndexRequirement, 0, len(doc.Requirements))
 			for _, r := range doc.Requirements {
-				reqs = append(reqs, SpecIndexRequirement{ID: r.ID, Text: r.Text})
+				reqs = append(reqs, SpecIndexRequirement(r))
 				if rn, ok := ParseRequirementID(r.ID); ok && rn > highestReqs[doc.ID] {
 					highestReqs[doc.ID] = rn
 				}
@@ -733,7 +800,7 @@ func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, erro
 		}
 		reqs := make([]Requirement, 0, len(e.Requirements))
 		for _, r := range e.Requirements {
-			reqs = append(reqs, Requirement{ID: r.ID, Text: r.Text})
+			reqs = append(reqs, Requirement(r))
 		}
 		var unknownLinks []string
 		if e.PartOf != "" && !knownIDs[e.PartOf] {
@@ -964,11 +1031,6 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		return SpecWriteResult{}, err
 	}
 
-	area := Slugify(input.Area)
-	if strings.TrimSpace(input.Area) == "" {
-		area = "general"
-	}
-
 	var doc *SpecDoc
 	var content string
 	if strings.TrimSpace(input.Raw) != "" {
@@ -1010,37 +1072,19 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		doc = parsed
 	}
 
-	if num, ok := ParseFeatureID(doc.ID); ok && num <= ids.HighestFeatureNum {
+	if idErr := requireUnusedFeatureID(doc.ID, ids.HighestFeatureNum); idErr != nil {
 		if _, exists, _ := s.getIndexByFeature(ctx, domain.ProjectID(projectID), doc.ID); exists {
 			return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_ID_EXISTS", fmt.Sprintf("Feature %s already exists", doc.ID), nil)
 		}
-		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_ID_REUSED", fmt.Sprintf("Feature id %s cannot be reused; next is %s", doc.ID, NextFeatureID(ids.HighestFeatureNum)), nil)
+		return SpecWriteResult{}, idErr
 	}
 
-	slug := Slugify(input.Slug)
-	if strings.TrimSpace(input.Slug) == "" {
-		slug = Slugify(doc.Title)
-	}
-	relPath := FeatureFilePath(area, slug)
+	relPath := defaultFeaturePath(input.Area, input.Slug, doc.Title)
 	absPath, err := resolveContainedPath(root, relPath)
 	if err != nil {
 		return SpecWriteResult{}, err
 	}
-	if _, err := os.Stat(absPath); err == nil {
-		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_EXISTS", fmt.Sprintf("Spec file %q already exists", relPath), nil)
-	}
-	dirty, statusErr := gitexec.StatusPorcelainPaths(ctx, root, relPath)
-	if statusErr != nil {
-		return SpecWriteResult{}, statusErr
-	}
-	if len(dirty) > 0 {
-		return SpecWriteResult{}, apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes", relPath), nil)
-	}
-
-	if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
-		return SpecWriteResult{}, err
-	}
-	if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
+	if err := requireSpecFileAbsent(absPath, relPath); err != nil {
 		return SpecWriteResult{}, err
 	}
 
@@ -1049,7 +1093,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		summary = doc.Title
 	}
 	commitMsg := fmt.Sprintf("spec: %s v1, %s", doc.ID, summary)
-	sha, err := gitexec.CommitPaths(ctx, root, commitMsg, []string{relPath})
+	sha, err := CommitSpecFilesInDir(ctx, root, map[string]string{relPath: content}, commitMsg)
 	if err != nil {
 		return SpecWriteResult{}, err
 	}
@@ -1096,6 +1140,9 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 		}
 		return SpecWriteResult{}, err
 	}
+	if existingDoc, parseExistingErr := Parse(string(existingRaw)); parseExistingErr == nil && existingDoc.ID != "" && doc.ID != existingDoc.ID {
+		return SpecWriteResult{}, apierr.Invalid("SPEC_ID_IMMUTABLE", fmt.Sprintf("Cannot change feature id from %s to %s", existingDoc.ID, doc.ID), nil)
+	}
 	dirty, statusErr := gitexec.StatusPorcelainPaths(ctx, root, relPath)
 	if statusErr != nil {
 		return SpecWriteResult{}, statusErr
@@ -1115,8 +1162,18 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 	if !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
-		return SpecWriteResult{}, err
+	if content == string(existingRaw) {
+		sha := ""
+		if commits, logErr := gitexec.LogFile(ctx, root, relPath, 1); logErr == nil && len(commits) > 0 {
+			sha = commits[0].SHA
+		}
+		return SpecWriteResult{
+			Path:      relPath,
+			FeatureID: doc.ID,
+			Hash:      currentHash,
+			CommitSHA: sha,
+			Doc:       doc,
+		}, nil
 	}
 
 	commits, _ := gitexec.LogFile(ctx, root, relPath, 200)
@@ -1126,7 +1183,7 @@ func (s *Service) UpdateFeature(ctx context.Context, projectID string, input Upd
 		summary = "update " + doc.Title
 	}
 	commitMsg := fmt.Sprintf("spec: %s v%d, %s", doc.ID, nextVersion, summary)
-	sha, err := gitexec.CommitPaths(ctx, root, commitMsg, []string{relPath})
+	sha, err := CommitSpecFilesInDir(ctx, root, map[string]string{relPath: content}, commitMsg)
 	if err != nil {
 		return SpecWriteResult{}, err
 	}
@@ -1151,6 +1208,7 @@ func CommitSpecFilesInDir(ctx context.Context, worktreeDir string, files map[str
 	}
 	relPaths := make([]string, 0, len(files))
 	absPaths := make(map[string]string, len(files))
+	origContent := make(map[string][]byte, len(files))
 	for relPath := range files {
 		absPath, err := resolveContainedPath(worktreeDir, relPath)
 		if err != nil {
@@ -1163,24 +1221,56 @@ func CommitSpecFilesInDir(ctx context.Context, worktreeDir string, files map[str
 		if len(dirty) > 0 {
 			return "", apierr.New(apierr.KindConflict, "SPEC_FILE_DIRTY", fmt.Sprintf("Spec file %q has uncommitted changes", relPath), nil)
 		}
+		if raw, readErr := os.ReadFile(absPath); readErr == nil {
+			origContent[relPath] = raw
+		} else if !os.IsNotExist(readErr) {
+			return "", readErr
+		}
 		relPaths = append(relPaths, relPath)
 		absPaths[relPath] = absPath
 	}
 	slices.Sort(relPaths)
+
+	written := make([]string, 0, len(relPaths))
+	rollback := func() {
+		for _, rp := range written {
+			ap := absPaths[rp]
+			if orig, existed := origContent[rp]; existed {
+				_ = os.WriteFile(ap, orig, 0o600)
+			} else {
+				_ = os.Remove(ap)
+			}
+		}
+	}
 
 	for _, relPath := range relPaths {
 		content := files[relPath]
 		if !strings.HasSuffix(content, "\n") {
 			content += "\n"
 		}
+		if orig, existed := origContent[relPath]; existed && string(orig) == content {
+			continue
+		}
 		absPath := absPaths[relPath]
 		if err := os.MkdirAll(filepath.Dir(absPath), 0o750); err != nil {
+			rollback()
 			return "", err
 		}
 		if err := os.WriteFile(absPath, []byte(content), 0o600); err != nil {
+			rollback()
 			return "", err
 		}
+		written = append(written, relPath)
 	}
 
-	return gitexec.CommitPaths(ctx, worktreeDir, commitMsg, relPaths)
+	if len(written) == 0 {
+		return gitexec.HeadSHA(ctx, worktreeDir)
+	}
+
+	sha, err := gitexec.CommitPaths(ctx, worktreeDir, commitMsg, written)
+	if err != nil {
+		rollback()
+		return "", err
+	}
+	return sha, nil
 }

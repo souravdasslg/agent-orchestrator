@@ -11,6 +11,11 @@ UPDATE planviz_plan_reviews
 SET reviewer_session_id = ?, status = ?, verdict = ?, summary = ?, notes_json = ?, started_at = ?, ended_at = ?
 WHERE id = ?;
 
+-- name: SetPlanReviewSessionID :exec
+UPDATE planviz_plan_reviews
+SET reviewer_session_id = ?
+WHERE id = ?;
+
 -- name: GetLatestPlanReview :one
 SELECT * FROM planviz_plan_reviews
 WHERE plan_id = ?

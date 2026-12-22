@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,9 +135,22 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 		}
 	}
 
+	knownStepIDs := make(map[string]struct{}, len(input.Steps))
+	for _, st := range input.Steps {
+		if id := strings.TrimSpace(st.ID); id != "" {
+			knownStepIDs[id] = struct{}{}
+		}
+	}
+
 	checksByStep := make(map[string][]domain.StructuredPlanCheck)
 	for _, ck := range input.Checks {
 		stepID := strings.TrimSpace(ck.StepID)
+		if stepID == "" {
+			return domain.StructuredPlan{}, apierr.Invalid("PLAN_CHECK_STEP_UNKNOWN", fmt.Sprintf("check %q is missing stepId", strings.TrimSpace(ck.ID)), nil)
+		}
+		if _, ok := knownStepIDs[stepID]; !ok {
+			return domain.StructuredPlan{}, apierr.Invalid("PLAN_CHECK_STEP_UNKNOWN", fmt.Sprintf("check %q references unknown step %q", strings.TrimSpace(ck.ID), stepID), nil)
+		}
 		checksByStep[stepID] = append(checksByStep[stepID], domain.StructuredPlanCheck{
 			ID:          strings.TrimSpace(ck.ID),
 			StepID:      stepID,
@@ -226,6 +240,7 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 		ProposedBy:     proposedBy,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+		ProposedAt:     &now,
 		Features:       features,
 		Steps:          steps,
 	}
@@ -242,9 +257,19 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 	if err != nil {
 		return domain.StructuredPlan{}, err
 	}
+	plan.ConsumedApprovalIDs = slices.Clone(existing.ConsumedApprovalIDs)
 	if hasExisting && existing.ApprovedRevision > 0 && existing.State != domain.StructuredPlanCancelled && existing.State != domain.StructuredPlanFinished {
 		if _, err := s.store.ProposeStructuredPlanChange(ctx, planID, plan, now, store.DefaultMaxStructuredPlanRevisions); err != nil {
 			return domain.StructuredPlan{}, err
+		}
+		if s.onPlanProposed != nil {
+			if err := s.onPlanProposed(ctx, plan); err != nil {
+				_, _, _ = s.store.MutateStructuredPlan(ctx, planID, func(p *domain.StructuredPlan) error {
+					p.PendingChangeRevision = existing.PendingChangeRevision
+					return nil
+				})
+				return domain.StructuredPlan{}, err
+			}
 		}
 		updated, _, err := s.store.GetStructuredPlan(ctx, planID)
 		return updated, err
@@ -253,9 +278,10 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 	revState := domain.PlanRevisionProposed
 	fallbackAccepted := false
 	if crewJobID == "" {
-		if acceptedAt, ok := s.recentAcceptedSwitchMode(ctx, sessionID, now); ok {
+		if actID, acceptedAt, ok := s.recentAcceptedSwitchMode(ctx, sessionID, now, plan.HasConsumedApproval); ok {
 			plan.State = domain.StructuredPlanApproved
 			plan.ApprovedAt = &acceptedAt
+			plan.AddConsumedApproval(actID)
 			revState = domain.PlanRevisionApproved
 			fallbackAccepted = true
 		}
@@ -272,6 +298,11 @@ func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.Se
 	}
 	if fallbackAccepted && s.onPlanApproved != nil {
 		if err := s.onPlanApproved(ctx, saved); err != nil {
+			_, _, _ = s.store.MutateStructuredPlan(ctx, saved.ID, func(p *domain.StructuredPlan) error {
+				p.State = domain.StructuredPlanProposed
+				p.ApprovedAt = nil
+				return nil
+			})
 			return domain.StructuredPlan{}, err
 		}
 	}
@@ -296,6 +327,13 @@ func (s *Service) resolvePlanForSession(ctx context.Context, sessionID domain.Se
 		}
 	}
 	return domain.StructuredPlan{}, "", apierr.NotFound("PLAN_NOT_FOUND", "No structured plan found for this session")
+}
+
+func requireActivePlan(plan domain.StructuredPlan, action string) error {
+	if plan.IsActive() {
+		return nil
+	}
+	return apierr.New(apierr.KindConflict, "PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot %s", plan.ID, plan.State, action), nil)
 }
 
 func callerCanOperateStep(plan domain.StructuredPlan, sessionID domain.SessionID, seatMemberID string, step domain.StructuredPlanStep) bool {
@@ -367,27 +405,26 @@ func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.Ses
 	if !callerCanOperateStep(plan, sessionID, seatMember, plan.Steps[stepIdx]) {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindForbidden, "PLAN_STEP_FORBIDDEN", "Only the step's owner session or plan session may update this step", nil)
 	}
+	if err := requireActivePlan(plan, "update steps"); err != nil {
+		return domain.StructuredPlan{}, err
+	}
 
 	now := s.now().UTC()
 	var cmds []store.PlanvizCommandActivityRow
 	var prChecks []store.PlanvizPRCheckRow
 	if action == "ran" {
-		ownerSession := s.resolveStepOwnerSession(ctx, plan, plan.Steps[stepIdx])
-		if ownerSession != "" {
-			since := plan.CreatedAt
-			if plan.Steps[stepIdx].StartedAt != nil {
-				since = *plan.Steps[stepIdx].StartedAt
-			}
-			cmds, prChecks, err = s.fetchStepEvidence(ctx, ownerSession, since, now)
-			if err != nil {
-				return domain.StructuredPlan{}, err
-			}
+		cmds, prChecks, err = s.ownerStepEvidence(ctx, plan, plan.Steps[stepIdx], now)
+		if err != nil {
+			return domain.StructuredPlan{}, err
 		}
 	}
 
 	var newlyFailed []domain.StructuredPlanCheck
 	var updatedStep domain.StructuredPlanStep
 	updated, err := s.mutatePlan(ctx, plan.ID, now, func(p *domain.StructuredPlan) error {
+		if err := requireActivePlan(*p, "update steps"); err != nil {
+			return err
+		}
 		idx := findStepIndex(p.Steps, stepID)
 		if idx == -1 {
 			return apierr.NotFound("PLAN_STEP_NOT_FOUND", fmt.Sprintf("Unknown step %q", stepID))
@@ -402,7 +439,7 @@ func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.Ses
 				step.StartedAt = &now
 			}
 			step.State = domain.StructuredStepRunning
-			if p.State == domain.StructuredPlanApproved || p.State == domain.StructuredPlanProposed {
+			if p.State == domain.StructuredPlanApproved {
 				p.State = domain.StructuredPlanRunning
 			}
 		case "ran":
@@ -482,19 +519,28 @@ func (s *Service) RecordStructuredCheckRun(ctx context.Context, sessionID domain
 	var updatedCheck domain.StructuredPlanCheck
 	var updatedStep domain.StructuredPlanStep
 	updated, err := s.mutatePlan(ctx, ck.PlanID, now, func(plan *domain.StructuredPlan) error {
+		if err := requireActivePlan(*plan, "record check runs"); err != nil {
+			return err
+		}
 		for sIdx := range plan.Steps {
 			if plan.Steps[sIdx].ID != ck.StepID {
 				continue
-			}
-			if plan.Steps[sIdx].StartedAt == nil {
-				plan.Steps[sIdx].StartedAt = startedAt
-				plan.Steps[sIdx].TimeFromFirstActivity = true
 			}
 			for cIdx := range plan.Steps[sIdx].Checks {
 				if plan.Steps[sIdx].Checks[cIdx].ID != checkID {
 					continue
 				}
 				target := &plan.Steps[sIdx].Checks[cIdx]
+				if target.Kind != domain.PlanCheckCommand {
+					return apierr.Invalid("PLAN_CHECK_KIND_INVALID", fmt.Sprintf("Check %q has kind %q; only command checks accept recorded runs", checkID, target.Kind), nil)
+				}
+				if target.State == domain.PlanCheckAccepted {
+					return apierr.New(apierr.KindConflict, "PLAN_CHECK_ACCEPTED", fmt.Sprintf("Check %q was already accepted", checkID), nil)
+				}
+				if plan.Steps[sIdx].StartedAt == nil {
+					plan.Steps[sIdx].StartedAt = startedAt
+					plan.Steps[sIdx].TimeFromFirstActivity = true
+				}
 				target.Evidence = &domain.StructuredPlanCheckEvidence{
 					ExitCode:      &exitCode,
 					StartedAt:     startedAt,
@@ -537,6 +583,9 @@ func (s *Service) ClaimStructuredCheck(ctx context.Context, sessionID domain.Ses
 	if !ok {
 		return domain.StructuredPlanCheck{}, apierr.NotFound("PLAN_NOT_FOUND", "Plan not found")
 	}
+	if err := requireActivePlan(plan, "claim checks"); err != nil {
+		return domain.StructuredPlanCheck{}, err
+	}
 
 	now := s.now().UTC()
 	stepIdx := findStepIndex(plan.Steps, ck.StepID)
@@ -544,23 +593,18 @@ func (s *Service) ClaimStructuredCheck(ctx context.Context, sessionID domain.Ses
 		return domain.StructuredPlanCheck{}, apierr.NotFound("PLAN_STEP_NOT_FOUND", "Step not found")
 	}
 
-	var cmds []store.PlanvizCommandActivityRow
-	var prChecks []store.PlanvizPRCheckRow
-	if ownerSession := s.resolveStepOwnerSession(ctx, plan, plan.Steps[stepIdx]); ownerSession != "" {
-		since := plan.CreatedAt
-		if plan.Steps[stepIdx].StartedAt != nil {
-			since = *plan.Steps[stepIdx].StartedAt
-		}
-		cmds, prChecks, err = s.fetchStepEvidence(ctx, ownerSession, since, now)
-		if err != nil {
-			return domain.StructuredPlanCheck{}, err
-		}
+	cmds, prChecks, err := s.ownerStepEvidence(ctx, plan, plan.Steps[stepIdx], now)
+	if err != nil {
+		return domain.StructuredPlanCheck{}, err
 	}
 
 	var resultCheck domain.StructuredPlanCheck
 	var updatedStep domain.StructuredPlanStep
 	var newlyFailed []domain.StructuredPlanCheck
 	updated, err := s.mutatePlan(ctx, ck.PlanID, now, func(p *domain.StructuredPlan) error {
+		if err := requireActivePlan(*p, "claim checks"); err != nil {
+			return err
+		}
 		idx := findStepIndex(p.Steps, ck.StepID)
 		if idx == -1 {
 			return apierr.NotFound("PLAN_STEP_NOT_FOUND", "Step not found")
@@ -596,6 +640,9 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	if !s.VerifyApprovalSecret(secret) {
 		return domain.StructuredPlan{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can approve a plan", nil)
 	}
+	unlock := s.lockPlanReconcile(planID)
+	defer unlock()
+
 	plan, ok, err := s.store.GetStructuredPlan(ctx, planID)
 	if err != nil {
 		return domain.StructuredPlan{}, err
@@ -606,6 +653,9 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 
 	now := s.now().UTC()
 	if plan.PendingChangeRevision > 0 {
+		if plan.State == domain.StructuredPlanCancelled || plan.State == domain.StructuredPlanFinished {
+			return domain.StructuredPlan{}, apierr.New(apierr.KindConflict, "PLAN_NOT_APPROVABLE", fmt.Sprintf("Plan %q is %s and cannot approve changes", plan.ID, plan.State), nil)
+		}
 		rev, found, err := s.store.GetStructuredPlanRevision(ctx, planID, plan.PendingChangeRevision)
 		if err != nil || !found {
 			return domain.StructuredPlan{}, apierr.NotFound("PLAN_REVISION_NOT_FOUND", "Pending plan change revision not found")
@@ -655,9 +705,27 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 		proposed.ApprovedAt = &now
 		proposed.PendingChangeRevision = 0
 		proposed.CreatedAt = plan.CreatedAt
+		proposed.ProposedAt = plan.ProposedAt
+		proposed.ConsumedApprovalIDs = plan.ConsumedApprovalIDs
 		proposed.UpdatedAt = now
 		recomputePlanStates(&proposed, now)
-		return s.store.SaveStructuredPlan(ctx, proposed, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
+		if s.onPlanApproved != nil {
+			if err := s.onPlanApproved(ctx, proposed); err != nil {
+				return domain.StructuredPlan{}, err
+			}
+		}
+		saved, err := s.store.SaveStructuredPlan(ctx, proposed, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
+		if err != nil {
+			return domain.StructuredPlan{}, err
+		}
+		if s.onPlanUpdated != nil {
+			s.onPlanUpdated(ctx, saved)
+		}
+		return saved, nil
+	}
+
+	if plan.State != domain.StructuredPlanProposed {
+		return domain.StructuredPlan{}, apierr.New(apierr.KindConflict, "PLAN_NOT_PROPOSED", fmt.Sprintf("Plan %q is %s and cannot be approved", plan.ID, plan.State), nil)
 	}
 
 	plan.State = domain.StructuredPlanApproved
@@ -692,6 +760,9 @@ func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID str
 
 	var updated domain.StructuredPlanCheck
 	if _, err := s.mutatePlan(ctx, planID, now, func(plan *domain.StructuredPlan) error {
+		if err := requireActivePlan(*plan, "decide checks"); err != nil {
+			return err
+		}
 		for sIdx := range plan.Steps {
 			for cIdx := range plan.Steps[sIdx].Checks {
 				if plan.Steps[sIdx].Checks[cIdx].ID != checkID {
@@ -728,18 +799,27 @@ func (s *Service) SendBackStructuredStep(ctx context.Context, planID, stepID str
 	now := s.now().UTC()
 	var sentStep domain.StructuredPlanStep
 	updated, err := s.mutatePlan(ctx, planID, now, func(plan *domain.StructuredPlan) error {
+		if plan.State == domain.StructuredPlanProposed || plan.State == domain.StructuredPlanCancelled {
+			return apierr.New(apierr.KindConflict, "PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot send back steps", plan.ID, plan.State), nil)
+		}
 		idx := findStepIndex(plan.Steps, stepID)
 		if idx == -1 {
 			return apierr.NotFound("PLAN_STEP_NOT_FOUND", fmt.Sprintf("Unknown step %q", stepID))
 		}
 		plan.Steps[idx].State = domain.StructuredStepRunning
+		plan.Steps[idx].CheckedAt = nil
+		plan.Steps[idx].RanAt = nil
 		plan.Steps[idx].Tries++
 		if strings.TrimSpace(input.Note) != "" {
 			plan.Steps[idx].Note = strings.TrimSpace(input.Note)
 		}
 		for c := range plan.Steps[idx].Checks {
-			if plan.Steps[idx].Checks[c].State == domain.PlanCheckFailed {
-				plan.Steps[idx].Checks[c].State = domain.PlanCheckPending
+			ck := &plan.Steps[idx].Checks[c]
+			switch ck.State {
+			case domain.PlanCheckChecked, domain.PlanCheckAccepted, domain.PlanCheckFailed, domain.PlanCheckRan:
+				ck.State = domain.PlanCheckPending
+				ck.DecidedBy = ""
+				ck.DecidedAt = nil
 			}
 		}
 		if plan.State == domain.StructuredPlanFinished {
@@ -795,8 +875,20 @@ func recomputePlanStates(plan *domain.StructuredPlan, now time.Time) {
 			if st.CheckedAt == nil {
 				st.CheckedAt = &now
 			}
+		case len(st.Checks) == 0 && st.State == domain.StructuredStepRan:
+			st.State = domain.StructuredStepChecked
+			if st.CheckedAt == nil {
+				st.CheckedAt = &now
+			}
 		case st.State == domain.StructuredStepFailed:
 			st.State = domain.StructuredStepRunning
+		case (st.State == domain.StructuredStepChecked || st.State == domain.StructuredStepAccepted) && (len(st.Checks) > 0 || st.RanAt == nil):
+			if st.StartedAt != nil {
+				st.State = domain.StructuredStepRunning
+			} else {
+				st.State = domain.StructuredStepPending
+			}
+			st.CheckedAt = nil
 		}
 	}
 
@@ -832,7 +924,7 @@ func recomputePlanStates(plan *domain.StructuredPlan, now time.Time) {
 	}
 
 	// Update overall plan state.
-	if plan.State == domain.StructuredPlanApproved || plan.State == domain.StructuredPlanRunning {
+	if plan.State == domain.StructuredPlanApproved || plan.State == domain.StructuredPlanRunning || plan.State == domain.StructuredPlanFinished {
 		allClosed := len(plan.Steps) > 0
 		anyActive := false
 		for _, st := range plan.Steps {
@@ -848,7 +940,7 @@ func recomputePlanStates(plan *domain.StructuredPlan, now time.Time) {
 			if plan.FinishedAt == nil {
 				plan.FinishedAt = &now
 			}
-		} else if anyActive {
+		} else if anyActive || plan.State == domain.StructuredPlanFinished {
 			plan.State = domain.StructuredPlanRunning
 			plan.FinishedAt = nil
 		}

@@ -61,7 +61,7 @@ func (s *Service) CreateRecord(ctx context.Context, projectID domain.ProjectID, 
 	if _, err := s.project(ctx, projectID); err != nil {
 		return domain.CrewRecord{}, err
 	}
-	if err := s.requirePMOrUser(ctx, input.CallerSession); err != nil {
+	if err := s.requirePMOrUser(ctx, projectID, input.CallerSession); err != nil {
 		return domain.CrewRecord{}, err
 	}
 	if input.Kind == domain.CrewRecordFeature && s.featuresMovedToSpecs != nil && s.featuresMovedToSpecs(ctx, projectID) {
@@ -101,7 +101,7 @@ func (s *Service) UpdateRecord(ctx context.Context, projectID domain.ProjectID, 
 	if _, err := s.project(ctx, projectID); err != nil {
 		return domain.CrewRecord{}, err
 	}
-	if err := s.requirePMOrUser(ctx, input.CallerSession); err != nil {
+	if err := s.requirePMOrUser(ctx, projectID, input.CallerSession); err != nil {
 		return domain.CrewRecord{}, err
 	}
 	rec, found, err := s.store.GetCrewRecord(ctx, recordID)
@@ -221,15 +221,22 @@ func (s *Service) ExportRecords(ctx context.Context, projectID domain.ProjectID)
 	return written, nil
 }
 
-func (s *Service) requirePMOrUser(ctx context.Context, callerSession domain.SessionID) error {
+func (s *Service) requirePMOrUser(ctx context.Context, projectID domain.ProjectID, callerSession domain.SessionID) error {
 	if callerSession == "" {
 		return nil
+	}
+	rec, ok, err := s.store.GetSession(ctx, callerSession)
+	if err != nil {
+		return err
+	}
+	if !ok || rec.ProjectID != projectID {
+		return apierr.Forbidden("CREW_PM_ONLY", "Only the PM or the user on this project can write crew product records")
 	}
 	memberID, _, found, err := s.store.CrewSeatDetails(ctx, callerSession)
 	if err != nil {
 		return err
 	}
-	if !found || memberID != "pm" {
+	if !found || memberID != domain.CrewPMID {
 		return apierr.Forbidden("CREW_PM_ONLY", "Only the PM or the user can write crew product records")
 	}
 	return nil
@@ -242,6 +249,15 @@ func (s *Service) validateRecordAndSource(ctx context.Context, projectID domain.
 			return apierr.Invalid("CREW_DECISION_NEEDS_USER_SOURCE", invalid.Reason, nil)
 		}
 		return apierr.Invalid("CREW_INVALID", invalid.Reason, nil)
+	}
+	if rec.JobID != "" {
+		job, jobFound, err := s.store.GetCrewJob(ctx, rec.JobID)
+		if err != nil {
+			return err
+		}
+		if !jobFound || job.ProjectID != projectID {
+			return apierr.Invalid("CREW_INVALID", "Referenced crew job does not belong to this project", nil)
+		}
 	}
 	if rec.Kind == domain.CrewRecordDecision && rec.DecidedBy == domain.CrewDecidedByUser {
 		msg, found, err := s.store.GetCrewMessage(ctx, rec.SourceMessageID)

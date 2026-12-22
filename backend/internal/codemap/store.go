@@ -273,12 +273,7 @@ func (s *Store) Path() string {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil
-	}
-	err := s.db.Close()
-	s.db = nil
-	return err
+	return s.db.Close()
 }
 
 // Reset drops and recreates all tables while preserving user layer rules if keepUserRules is true.
@@ -316,6 +311,14 @@ func (s *Store) Reset(ctx context.Context, keepUserRules bool) error {
 		}
 	}
 	return nil
+}
+
+// Checkpoint truncates the WAL journal while holding the store lock.
+func (s *Store) Checkpoint(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	return err
 }
 
 // SetMeta writes a metadata key/value pair.
@@ -442,7 +445,7 @@ func (s *Store) UpsertFileFacts(ctx context.Context, file FileRecord, nodes []No
 	return tx.Commit()
 }
 
-// DeleteFileFacts removes a file and any nodes/evidence solely contributed by it.
+// DeleteFileFacts removes a file and its nodes and evidence. Call PruneOrphanedNodes after the last deletion.
 func (s *Store) DeleteFileFacts(ctx context.Context, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -457,21 +460,70 @@ func (s *Store) DeleteFileFacts(ctx context.Context, path string) error {
 	return tx.Commit()
 }
 
+// PruneOrphanedNodes removes package nodes with no indexed files and outside nodes with no incoming edges.
+func (s *Store) PruneOrphanedNodes(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := pruneOrphanedNodesTx(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func deleteFileFactsTx(ctx context.Context, tx *sql.Tx, path string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM codemap_fts WHERE node_id IN (SELECT id FROM node WHERE path = ?)`, path); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM evidence WHERE file_path = ?`, path); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE edge SET count = (SELECT COUNT(*) FROM evidence WHERE evidence.edge_id = edge.id AND evidence.file_path != ?1)
+		WHERE id IN (SELECT edge_id FROM evidence WHERE file_path = ?1)
+	`, path); err != nil {
 		return err
 	}
-	// Recompute counts on edges whose evidence changed and prune orphaned edges.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM edge WHERE id NOT IN (SELECT DISTINCT edge_id FROM evidence) AND from_id IN (SELECT id FROM node WHERE path = ?)`, path); err != nil {
+	// Edges left without evidence go first; their evidence rows cascade.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM edge WHERE id IN (SELECT edge_id FROM evidence WHERE file_path = ?) AND count = 0
+	`, path); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM evidence WHERE file_path = ?`, path); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM node WHERE path = ?`, path); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM file WHERE path = ?`, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+func pruneOrphanedNodesTx(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM codemap_fts WHERE node_id IN (
+			SELECT id FROM node WHERE kind = 'package' AND pkg NOT IN (SELECT DISTINCT pkg FROM file WHERE pkg != '')
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM node WHERE kind = 'package' AND pkg NOT IN (SELECT DISTINCT pkg FROM file WHERE pkg != '')
+	`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM codemap_fts WHERE node_id IN (
+			SELECT id FROM node WHERE kind = 'outside' AND id NOT IN (SELECT DISTINCT to_id FROM edge WHERE kind = 'outside')
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM node WHERE kind = 'outside' AND id NOT IN (SELECT DISTINCT to_id FROM edge WHERE kind = 'outside')
+	`); err != nil {
 		return err
 	}
 	return nil

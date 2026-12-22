@@ -79,9 +79,10 @@ function parseOpenFileRequest(value: unknown): MapOpenFileRequest {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) {
 		throw new AoError("MAP_WINDOW_INVALID_FILE", "Map window: invalid file request");
 	}
-	const { checkoutPath, filePath, line } = value as Record<string, unknown>;
-	if (typeof checkoutPath !== "string" || checkoutPath.length === 0 || checkoutPath.length > MAX_PATH_LENGTH) {
-		throw new AoError("MAP_WINDOW_INVALID_CHECKOUT", "Map window: invalid checkout path");
+	const { projectId, checkout, filePath, line } = value as Record<string, unknown>;
+	const safeProject = requireProjectId(projectId);
+	if (checkout !== undefined && (typeof checkout !== "string" || checkout.length === 0 || checkout.length > MAX_ID_LENGTH)) {
+		throw new AoError("MAP_WINDOW_INVALID_CHECKOUT", "Map window: invalid checkout id");
 	}
 	if (typeof filePath !== "string" || filePath.length === 0 || filePath.length > MAX_PATH_LENGTH) {
 		throw new AoError("MAP_WINDOW_INVALID_FILE_PATH", "Map window: invalid file path");
@@ -89,7 +90,12 @@ function parseOpenFileRequest(value: unknown): MapOpenFileRequest {
 	if (line !== undefined && (typeof line !== "number" || !Number.isInteger(line) || line < 0)) {
 		throw new AoError("MAP_WINDOW_INVALID_LINE", "Map window: invalid line number");
 	}
-	return { checkoutPath, filePath, ...(line !== undefined ? { line } : {}) };
+	return {
+		projectId: safeProject,
+		...(checkout !== undefined ? { checkout } : {}),
+		filePath,
+		...(line !== undefined ? { line } : {}),
+	};
 }
 
 function parseOpenRoomRequest(value: unknown): MapOpenRoomRequest {

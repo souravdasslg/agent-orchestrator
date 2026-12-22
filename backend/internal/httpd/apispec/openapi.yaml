@@ -10893,6 +10893,70 @@ paths:
         opening the PR
       tags:
       - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/pause:
+    post:
+      operationId: pauseCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Pause an open crew job and interrupt active member turns (user only)
+      tags:
+      - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/plan:
     post:
       operationId: submitCrewPlan
@@ -11037,6 +11101,71 @@ paths:
           description: Not Implemented
       summary: Push the job branch and open (or record) the job's single pull request
         (Captain or user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/crew/jobs/{jobId}/resume:
+    post:
+      operationId: resumeCrewJob
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      - description: Crew job id.
+        in: path
+        name: jobId
+        required: true
+        schema:
+          description: Crew job id.
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControllersCrewJobView'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+      summary: Resume a paused or idle open crew job and wake active members (user
+        only)
       tags:
       - projects
   /api/v1/projects/{id}/crew/jobs/{jobId}/room:
@@ -31059,6 +31188,8 @@ components:
       properties:
         changedFiles:
           type: integer
+        dirPath:
+          type: string
         files:
           type: integer
         id:
@@ -31180,6 +31311,8 @@ components:
       type: object
     CodemapPackageSummary:
       properties:
+        dirPath:
+          type: string
         fileList:
           items:
             $ref: '#/components/schemas/CodemapFileSummary'
@@ -32928,10 +33061,18 @@ components:
       type: object
     ControllersCrewJobView:
       properties:
+        agentMsgBudget:
+          type: integer
+        agentMsgCount:
+          type: integer
         archivedAt:
           type: string
         branch:
           type: string
+        budgetBlocked:
+          items:
+            type: string
+          type: array
         createdAt:
           type: string
         id:
@@ -32943,8 +33084,14 @@ components:
           type: integer
         ownerSessionId:
           type: string
+        pausedAt:
+          type: string
         pen:
           type: string
+        penQueue:
+          items:
+            $ref: '#/components/schemas/ControllersCrewPenQueueItemView'
+          type: array
         phase:
           enum:
           - planning
@@ -33129,6 +33276,13 @@ components:
           type: array
       required:
       - notes
+      type: object
+    ControllersCrewPenQueueItemView:
+      properties:
+        memberId:
+          type: string
+      required:
+      - memberId
       type: object
     ControllersCrewPlanView:
       properties:
@@ -33321,6 +33475,8 @@ components:
     ControllersCrewSeatView:
       properties:
         doing:
+          type: string
+        lastActivityAt:
           type: string
         memberId:
           type: string

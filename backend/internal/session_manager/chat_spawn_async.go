@@ -310,7 +310,7 @@ func (m *Manager) completeAsyncChatSpawn(ctx context.Context, in asyncChatSpawn)
 		return
 	}
 	m.logAsyncChatSpawnStage(id, "queue_drain", stageStarted)
-	taskName, cancelNaming = m.startTaskNamingForSpawn(in.cfg, in.record, in.project.Config) // Fork addition (Crew)
+	taskName, cancelNaming = m.startTaskNaming(in.cfg, in.record, in.project.Config)
 	stageStarted = time.Now()
 	if _, err := m.setProvisionState(ctx, id, domain.SessionProvisionReady, ""); err != nil {
 		m.failAsyncChatSpawn(ctx, id, err)
@@ -536,6 +536,7 @@ func (m *Manager) retryFailedChatSpawn(ctx context.Context, rec domain.SessionRe
 		Harness: rec.Harness, RequestedMode: domain.SessionModeChat,
 		AgentConfig: config, AgentConfigResolved: true, Async: true,
 	}
+	m.restoreCrewRetrySpawnConfig(ctx, rec, &cfg)
 	if m.forkRetry != nil && m.isSessionFork(ctx, rec.ID) {
 		// A fork that failed to start is copied again from its original;
 		// a plain restart would leave an empty chat in a blank worktree.

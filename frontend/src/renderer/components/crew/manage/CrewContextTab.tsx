@@ -138,6 +138,7 @@ export function CrewContextTab({ projectId, profile }: { projectId: string; prof
 
 			{editing ? (
 				<ContextItemForm
+					key={`${editing.kind}:${editing.index ?? "new"}:${editing.item.id ?? ""}`}
 					kind={editing.kind}
 					initial={editing.item}
 					saving={save.isPending}

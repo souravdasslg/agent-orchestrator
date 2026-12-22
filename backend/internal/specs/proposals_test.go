@@ -2,6 +2,8 @@ package specs_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,24 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
+
+func seedSpecSession(t *testing.T, st *store.Store, id domain.SessionID, projectID domain.ProjectID, meta domain.SessionMetadata, now time.Time) domain.SessionRecord {
+	t.Helper()
+	sess, err := st.CreateSession(context.Background(), domain.SessionRecord{
+		ID:        id,
+		ProjectID: projectID,
+		Harness:   domain.HarnessClaudeCode,
+		Kind:      domain.KindWorker,
+		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
+		Metadata:  meta,
+		CreatedAt: now,
+		UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	return sess
+}
 
 func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	ctx := context.Background()
@@ -42,20 +61,7 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	})
 
 	now := time.Now().UTC().Truncate(time.Second)
-	sess, err := st.CreateSession(ctx, domain.SessionRecord{
-		ID:        "sess-cap",
-		ProjectID: "proj-spec",
-		Harness:   domain.HarnessClaudeCode,
-		Kind:      domain.KindWorker,
-		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
-		Metadata: domain.SessionMetadata{
-			Branch:        "crew/export-csv",
-			WorkspacePath: wtDir,
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
-	require.NoError(t, err)
+	sess := seedSpecSession(t, st, "sess-cap", "proj-spec", domain.SessionMetadata{Branch: "crew/export-csv", WorkspacePath: wtDir}, now)
 
 	notices := []string{}
 	specSvc.SetProposerNotifier(func(_ context.Context, _ domain.ProjectID, _, _, message string) {
@@ -163,4 +169,88 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "rejected", rejected.State)
 	require.GreaterOrEqual(t, len(notices), 3)
+}
+
+func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
+	ctx := context.Background()
+	st, specSvc, repoDir := initSpecRepo(t)
+
+	// Seed F-3 in proj-spec.
+	created, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
+		Area:      "reports",
+		Slug:      "reports",
+		FeatureID: "F-3",
+		Title:     "Reports",
+		Status:    specs.StatusShipped,
+		Why:       "Core reports.",
+	}, "spec-secret-123")
+	require.NoError(t, err)
+
+	// Seed a second project with its own plan to test cross-project planId refusal.
+	otherDir := t.TempDir()
+	now := time.Now().UTC().Truncate(time.Second)
+	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{ID: "proj-other", Path: otherDir, RegisteredAt: now}))
+	otherSess := seedSpecSession(t, st, "sess-other", "proj-other", domain.SessionMetadata{}, now)
+	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("spec-secret-123"))
+	t.Cleanup(planSvc.Close)
+	otherPlan, err := planSvc.ProposeStructuredPlan(ctx, otherSess.ID, planviz.ProposeStructuredPlanInput{
+		Title: "Other project plan",
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-1", Relation: "adds", Draft: "---\nid: F-1\ntitle: Other\nstatus: planned\n---\n\n## Why\n\nOther.\n"},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{ID: "s1", Title: "Do", Checks: []planviz.ProposeStructuredPlanCheckInput{{ID: "c1", Text: "ok", Kind: "manual"}}},
+		},
+	})
+	require.NoError(t, err)
+
+	sess := seedSpecSession(t, st, "sess-proj1", "proj-spec", domain.SessionMetadata{}, now)
+
+	// Cross-project planId must be rejected.
+	_, err = specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
+		FeatureID: "F-4",
+		PlanID:    otherPlan.ID,
+		Content:   "---\nid: F-4\ntitle: New feature\nstatus: planned\n---\n\n## Why\n\nNew.\n",
+	})
+	var apiErr *apierr.Error
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, apierr.KindForbidden, apiErr.Kind)
+
+	// kind=new with burned ID <= HighestFeatureNum (F-2 <= 3) must be rejected.
+	_, err = specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
+		FeatureID: "F-2",
+		Area:      "reports",
+		Slug:      "fresh-slug",
+		Content:   "---\nid: F-2\ntitle: Burned ID\nstatus: planned\n---\n\n## Why\n\nBurned.\n",
+	})
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "SPEC_ID_REUSED", apiErr.Code)
+
+	// kind=new targeting an existing relPath on disk must be rejected.
+	_, err = specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
+		FeatureID: "F-4",
+		Path:      created.Path,
+		Content:   "---\nid: F-4\ntitle: Clobber reports\nstatus: planned\n---\n\n## Why\n\nClobber.\n",
+	})
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "SPEC_FILE_EXISTS", apiErr.Code)
+
+	// ReplyProposal without configured notifier returns 503 Unavailable.
+	editProp, err := specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
+		FeatureID: "F-3",
+		Content:   "---\nid: F-3\ntitle: Reports updated\nstatus: shipped\n---\n\n## Why\n\nUpdated.\n",
+	})
+	require.NoError(t, err)
+	require.Contains(t, editProp.Patch, "--- a/"+created.Path)
+	require.Contains(t, editProp.Patch, "+++ b/"+created.Path)
+
+	_, err = specSvc.ReplyProposal(ctx, "proj-spec", editProp.ID, "hello", "spec-secret-123")
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, apierr.KindUnavailable, apiErr.Kind)
+
+	// Deleting edit target on disk makes AcceptProposal fail with SPEC_PROPOSAL_STALE.
+	require.NoError(t, os.Remove(filepath.Join(repoDir, filepath.FromSlash(created.Path))))
+	_, err = specSvc.AcceptProposal(ctx, "proj-spec", editProp.ID, "spec-secret-123")
+	require.ErrorAs(t, err, &apiErr)
+	require.Equal(t, "SPEC_PROPOSAL_STALE", apiErr.Code)
 }

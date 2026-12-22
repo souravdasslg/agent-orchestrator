@@ -29,21 +29,7 @@ func TestEvidenceWindowMatchingGateSendBackAndAccept(t *testing.T) {
 	clock := t0
 	nowFn := func() time.Time { return clock }
 
-	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{
-		ID:           "proj-ev",
-		Path:         t.TempDir(),
-		RegisteredAt: t0,
-	}))
-	sess, err := st.CreateSession(ctx, domain.SessionRecord{
-		ID:        "sess-ev",
-		ProjectID: "proj-ev",
-		Harness:   domain.HarnessClaudeCode,
-		Kind:      domain.KindWorker,
-		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: t0},
-		CreatedAt: t0,
-		UpdatedAt: t0,
-	})
-	require.NoError(t, err)
+	sess := seedPlanSession(t, st, "proj-ev", "sess-ev", t0)
 	convID := "conv-ev"
 	_, err = st.CreateConversation(ctx, convID, domain.ConversationScopeSession, "proj-ev", sess.ID, t0)
 	require.NoError(t, err)
@@ -193,4 +179,181 @@ func TestEvidenceWindowMatchingGateSendBackAndAccept(t *testing.T) {
 	require.Equal(t, domain.PlanCheckAccepted, acc.State)
 	require.Equal(t, "alice", acc.DecidedBy)
 	require.NotNil(t, acc.DecidedAt)
+}
+
+func TestStructuredPlanStateGuardsSendBackChangeAndCICheckBeforeRan(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	st, err := sqlite.Open(dataDir)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+
+	rawDB, err := sql.Open("sqlite", "file:"+filepath.Join(dataDir, "ao.db")+"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = rawDB.Close() })
+
+	t0 := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	clock := t0
+	sess := seedPlanSession(t, st, "proj-guard", "sess-guard", t0)
+
+	proposedHookCalls := 0
+	approvedHookCalls := 0
+	updatedHookCalls := 0
+	svc := planviz.NewService(st, planviz.NewRecorder(st, nil),
+		planviz.WithServiceClock(func() time.Time { return clock }),
+		planviz.WithApprovalSecret("guard-secret"),
+	)
+	t.Cleanup(svc.Close)
+	svc.SetPlanSpecHooks(
+		func(_ context.Context, _ domain.StructuredPlan) error {
+			proposedHookCalls++
+			return nil
+		},
+		func(_ context.Context, _ domain.StructuredPlan) error {
+			approvedHookCalls++
+			return nil
+		},
+	)
+	svc.SetOnPlanUpdated(func(_ context.Context, _ domain.StructuredPlan) {
+		updatedHookCalls++
+	})
+
+	// Flat check referencing unknown stepId must fail validation.
+	_, err = svc.ProposeStructuredPlan(ctx, sess.ID, planviz.ProposeStructuredPlanInput{
+		Title: "Bad flat check",
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-12", Relation: "adds", Draft: joinTestDraft},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{ID: "step-1", Title: "Do work", Checks: []planviz.ProposeStructuredPlanCheckInput{{ID: "chk-1", Text: "ok", Kind: "manual"}}},
+		},
+		Checks: []planviz.ProposeStructuredPlanCheckInput{
+			{ID: "chk-orphan", StepID: "no-such-step", Text: "orphan", Kind: "manual"},
+		},
+	})
+	require.Error(t, err)
+
+	plan, err := svc.ProposeStructuredPlan(ctx, sess.ID, planviz.ProposeStructuredPlanInput{
+		Title:            "Guard test plan",
+		WaiveEmptyChecks: true,
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-12", Relation: "adds", Draft: joinTestDraft},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{
+				ID:    "step-1",
+				Title: "Command and manual checks",
+				Checks: []planviz.ProposeStructuredPlanCheckInput{
+					{ID: "chk-cmd", Text: "Run unit tests", Kind: "command", Proof: "go test ./..."},
+					{ID: "chk-man", Text: "Manual signoff", Kind: "manual"},
+					{ID: "chk-ci", Text: "CI passes", Kind: "ci", Proof: "ci-build"},
+				},
+			},
+			{
+				ID:    "step-empty",
+				Title: "Zero check waived step",
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, proposedHookCalls)
+
+	// Before approval (proposed state), execution mutations must be rejected (no self-approval bypass).
+	_, err = svc.UpdateStructuredStep(ctx, sess.ID, "step-1", planviz.StructuredStepActionInput{Action: "start"})
+	require.Error(t, err)
+	_, err = svc.RecordStructuredCheckRun(ctx, sess.ID, "chk-cmd", planviz.StructuredCheckRunInput{ExitCode: 0})
+	require.Error(t, err)
+	_, err = svc.ClaimStructuredCheck(ctx, sess.ID, "chk-cmd", planviz.StructuredCheckClaimInput{})
+	require.Error(t, err)
+	_, err = svc.DecideStructuredCheck(ctx, plan.ID, "chk-man", planviz.StructuredCheckDecisionInput{Decision: "tick"}, "guard-secret")
+	require.Error(t, err)
+
+	// Approve plan.
+	_, err = svc.ApproveStructuredPlan(ctx, plan.ID, "guard-secret")
+	require.NoError(t, err)
+	require.Equal(t, 1, approvedHookCalls)
+
+	// Re-approving an already approved plan without pending change must fail.
+	_, err = svc.ApproveStructuredPlan(ctx, plan.ID, "guard-secret")
+	require.Error(t, err)
+
+	// RecordStructuredCheckRun rejects non-command check kind.
+	_, err = svc.RecordStructuredCheckRun(ctx, sess.ID, "chk-man", planviz.StructuredCheckRunInput{ExitCode: 0})
+	require.Error(t, err)
+
+	// Start step-1 at t0 + 1m; CI completes at t0 + 2m BEFORE step ran at t0 + 3m.
+	clock = t0.Add(time.Minute)
+	_, err = svc.UpdateStructuredStep(ctx, sess.ID, "step-1", planviz.StructuredStepActionInput{Action: "start"})
+	require.NoError(t, err)
+
+	ciTime := t0.Add(2 * time.Minute)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO pr (url, session_id, number, pr_state, review_decision, ci_state, mergeability, updated_at, provider, host, repo, provider_id, source_branch, target_branch, head_sha, title, author, observed_at) VALUES ('https://github.com/o/r/pull/9', ?, 9, 'open', 'none', 'passing', 'mergeable', ?, 'github', 'github.com', 'o/r', '9', 'feat/g', 'main', 'sha9', 'Guard', 'dev', ?)`, string(sess.ID), ciTime.Format(time.RFC3339), ciTime.Format(time.RFC3339))
+	require.NoError(t, err)
+	_, err = rawDB.ExecContext(ctx, `INSERT INTO pr_checks (pr_url, name, commit_hash, status, url, log_tail, created_at, conclusion, details) VALUES ('https://github.com/o/r/pull/9', 'ci-build', 'sha9', 'passed', '', '', ?, 'success', '')`, ciTime.Format(time.RFC3339))
+	require.NoError(t, err)
+
+	clock = t0.Add(3 * time.Minute)
+	afterRan, err := svc.UpdateStructuredStep(ctx, sess.ID, "step-1", planviz.StructuredStepActionInput{Action: "ran"})
+	require.NoError(t, err)
+	require.Equal(t, domain.PlanCheckChecked, afterRan.Steps[0].Checks[2].State)
+
+	// Accept chk-cmd -> subsequent RecordStructuredCheckRun on accepted check must be rejected.
+	_, err = svc.DecideStructuredCheck(ctx, plan.ID, "chk-cmd", planviz.StructuredCheckDecisionInput{Decision: "accept"}, "guard-secret")
+	require.NoError(t, err)
+	_, err = svc.RecordStructuredCheckRun(ctx, sess.ID, "chk-cmd", planviz.StructuredCheckRunInput{ExitCode: 1})
+	require.Error(t, err)
+
+	// Tick chk-man -> step-1 closes; run step-empty -> zero-check step closes and plan finishes!
+	_, err = svc.DecideStructuredCheck(ctx, plan.ID, "chk-man", planviz.StructuredCheckDecisionInput{Decision: "tick"}, "guard-secret")
+	require.NoError(t, err)
+	afterEmpty, err := svc.UpdateStructuredStep(ctx, sess.ID, "step-empty", planviz.StructuredStepActionInput{Action: "ran"})
+	require.NoError(t, err)
+	require.Equal(t, domain.StructuredStepChecked, afterEmpty.Steps[1].State)
+	require.Equal(t, domain.StructuredPlanFinished, afterEmpty.State)
+
+	// Send back a checked step on a finished plan: must stay running and reopen the plan!
+	reopened, err := svc.SendBackStructuredStep(ctx, plan.ID, "step-1", planviz.StructuredStepSendBackInput{Note: "needs rework"}, "guard-secret")
+	require.NoError(t, err)
+	require.Equal(t, domain.StructuredPlanRunning, reopened.State)
+	require.Nil(t, reopened.FinishedAt)
+	require.Equal(t, domain.StructuredStepRunning, reopened.Steps[0].State)
+	require.Nil(t, reopened.Steps[0].CheckedAt)
+	require.Nil(t, reopened.Steps[0].RanAt)
+	for _, ck := range reopened.Steps[0].Checks {
+		require.Equal(t, domain.PlanCheckPending, ck.State)
+	}
+
+	// Mid-run change adding a new check to closed step-empty must downgrade step-empty and fire all hooks.
+	_, err = svc.ProposeStructuredPlan(ctx, sess.ID, planviz.ProposeStructuredPlanInput{
+		Title: "Guard test plan v2",
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-12", Relation: "adds", Draft: joinTestDraft},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{
+				ID:    "step-1",
+				Title: "Command and manual checks",
+				Checks: []planviz.ProposeStructuredPlanCheckInput{
+					{ID: "chk-cmd", Text: "Run unit tests", Kind: "command", Proof: "go test ./..."},
+				},
+			},
+			{
+				ID:    "step-empty",
+				Title: "Now requires a check",
+				Checks: []planviz.ProposeStructuredPlanCheckInput{
+					{ID: "chk-new", Text: "Added verification", Kind: "manual"},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, proposedHookCalls)
+
+	prevUpdatedCalls := updatedHookCalls
+	changedPlan, err := svc.ApproveStructuredPlan(ctx, plan.ID, "guard-secret")
+	require.NoError(t, err)
+	require.Equal(t, 2, approvedHookCalls)
+	require.Equal(t, prevUpdatedCalls+1, updatedHookCalls)
+	require.Equal(t, domain.StructuredStepRunning, changedPlan.Steps[1].State)
+	require.Nil(t, changedPlan.Steps[1].CheckedAt)
 }

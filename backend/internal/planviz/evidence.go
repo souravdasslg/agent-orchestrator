@@ -347,6 +347,23 @@ func (s *Service) fetchStepEvidence(
 	return cmds, prChecks, nil
 }
 
+func (s *Service) ownerStepEvidence(
+	ctx context.Context,
+	plan domain.StructuredPlan,
+	step domain.StructuredPlanStep,
+	now time.Time,
+) ([]store.PlanvizCommandActivityRow, []store.PlanvizPRCheckRow, error) {
+	ownerSession := s.resolveStepOwnerSession(ctx, plan, step)
+	if ownerSession == "" {
+		return nil, nil, nil
+	}
+	since := plan.CreatedAt
+	if step.StartedAt != nil {
+		since = *step.StartedAt
+	}
+	return s.fetchStepEvidence(ctx, ownerSession, since, now)
+}
+
 func applyStepEvidenceMatches(
 	plan *domain.StructuredPlan,
 	stepIdx int,
@@ -433,15 +450,11 @@ func applyStepEvidenceMatches(
 			}
 
 		case domain.PlanCheckCI:
-			minTime := since
-			if step.RanAt != nil {
-				minTime = *step.RanAt
-			}
 			wantCheck := normalizeProofText(ck.Proof)
 			var best *store.PlanvizPRCheckRow
 			for i := range prChecks {
 				prc := &prChecks[i]
-				if prc.CreatedAt.Before(minTime) {
+				if prc.CreatedAt.Before(since) {
 					continue
 				}
 				nameNorm := normalizeProofText(prc.Name)
@@ -490,19 +503,9 @@ func (s *Service) MatchStepChecks(ctx context.Context, plan *domain.StructuredPl
 	}
 	now := s.now().UTC()
 	stepID := plan.Steps[stepIdx].ID
-	ownerSession := s.resolveStepOwnerSession(ctx, *plan, plan.Steps[stepIdx])
-	var cmds []store.PlanvizCommandActivityRow
-	var prChecks []store.PlanvizPRCheckRow
-	if ownerSession != "" {
-		since := plan.CreatedAt
-		if plan.Steps[stepIdx].StartedAt != nil {
-			since = *plan.Steps[stepIdx].StartedAt
-		}
-		var err error
-		cmds, prChecks, err = s.fetchStepEvidence(ctx, ownerSession, since, now)
-		if err != nil {
-			return err
-		}
+	cmds, prChecks, err := s.ownerStepEvidence(ctx, *plan, plan.Steps[stepIdx], now)
+	if err != nil {
+		return err
 	}
 
 	var newlyFailed []domain.StructuredPlanCheck

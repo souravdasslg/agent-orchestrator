@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { EditorId } from "../shared/editor-handoff";
+import type { MapOpenFileRequest } from "../shared/map-window";
 import { AoError } from "../../../packages/shared/telemetry/ao-error";
 import { EDITOR_CANDIDATES, resolveEditor, type EditorHandoffDeps } from "./editor-handoff";
 
@@ -37,12 +38,50 @@ export interface CodemapOpenDeps {
 	platform: NodeJS.Platform;
 	env: NodeJS.ProcessEnv;
 	homeDir: string;
+	resolveCheckout: (projectId: string, checkout?: string) => Promise<string>;
 	readPreference: () => Promise<EditorId>;
 	launch: (command: string, args: readonly string[], cwd: string) => Promise<void>;
 	realPath: (candidatePath: string) => Promise<string>;
 	isExecutable?: (candidatePath: string) => boolean;
 	isDirectory?: (candidatePath: string) => boolean;
 	readFileHead?: (candidatePath: string) => string | undefined;
+}
+
+export interface CodemapCheckoutResolverDeps {
+	daemonPort: () => number | undefined;
+	timeoutMs: number;
+	unavailable: (message: string) => Error;
+	resolveSessionWorkspace: (sessionId: string) => Promise<string>;
+}
+
+/** Resolves a project, or a session checkout of it, to its path through the loopback daemon. */
+export function createCodemapCheckoutResolver(deps: CodemapCheckoutResolverDeps): CodemapOpenDeps["resolveCheckout"] {
+	async function getJson(route: string): Promise<{ ok: boolean; body: Record<string, unknown> }> {
+		const port = deps.daemonPort();
+		if (!port) throw deps.unavailable("Daemon is not ready.");
+		const signal = AbortSignal.timeout(deps.timeoutMs);
+		const response = await fetch(`http://127.0.0.1:${port}/api/v1/${route}`, { signal }).catch(() => {
+			throw deps.unavailable(signal.aborted ? "Timed out while resolving the project checkout." : "Daemon is not reachable.");
+		});
+		return { ok: response.ok, body: (await response.json().catch(() => ({}))) as Record<string, unknown> };
+	}
+
+	return async (projectId, checkout) => {
+		if (checkout && checkout !== "default") {
+			const { ok, body } = await getJson(`sessions/${encodeURIComponent(checkout)}`);
+			if (!ok || (body.session as { projectId?: unknown } | undefined)?.projectId !== projectId) {
+				throw new AoError("CODEMAP_OPEN_OUTSIDE_CHECKOUT", "Checkout does not belong to the requested project");
+			}
+			return deps.resolveSessionWorkspace(checkout);
+		}
+		const { ok, body } = await getJson(`projects/${encodeURIComponent(projectId)}`);
+		const projectPath = (body.project as { path?: unknown } | undefined)?.path;
+		if (!ok || typeof projectPath !== "string" || !path.isAbsolute(projectPath)) {
+			const message = !ok && typeof body.message === "string" ? body.message : "Project checkout is not available.";
+			throw new AoError("CODEMAP_OPEN_INVALID_CHECKOUT", message);
+		}
+		return projectPath;
+	};
 }
 
 /** Builds line-aware CLI arguments for editors that support opening at a specific line. */
@@ -122,14 +161,18 @@ function isInside(api: typeof path.posix | typeof path.win32, root: string, targ
 /** Opens a repo-relative file (optionally at a 1-based line) in the user's preferred editor. */
 export async function openCodemapFileInEditor(
 	deps: CodemapOpenDeps,
-	input: { checkoutPath: string; filePath: string; line?: number },
+	input: MapOpenFileRequest,
 ): Promise<{ editorId: EditorId; command: string; args: string[] }> {
-	const checkout = input.checkoutPath.trim();
+	const projectId = input.projectId.trim();
 	const rawFile = input.filePath.trim();
-	if (!checkout || !rawFile || /[\x00-\x1f]/.test(rawFile)) {
+	if (!projectId || !rawFile || /[\x00-\x1f]/.test(rawFile)) {
 		throw new AoError("CODEMAP_OPEN_INVALID_PATH", "Invalid file path");
 	}
 	const api = deps.platform === "win32" ? path.win32 : path.posix;
+	const checkout = (await deps.resolveCheckout(projectId, input.checkout?.trim() || undefined)).trim();
+	if (!api.isAbsolute(checkout)) {
+		throw new AoError("CODEMAP_OPEN_INVALID_CHECKOUT", "Project checkout could not be resolved");
+	}
 	const realRoot = await deps.realPath(checkout);
 	const candidate = api.isAbsolute(rawFile) ? rawFile : api.join(realRoot, rawFile);
 	const realTarget = await deps.realPath(candidate).catch(() => {

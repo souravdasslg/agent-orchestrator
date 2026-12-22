@@ -343,7 +343,8 @@ export function MapPackages({
 							<button
 								type="button"
 								className="map-btn"
-								onClick={() => onOpenFile(activePkg.pkg)}
+								data-testid="map-open-folder-btn"
+								onClick={() => onOpenFile(activePkg.dirPath ?? activePkg.pkg)}
 							>
 								<ExternalLink size={13} strokeWidth={2.4} aria-hidden="true" />
 								{t("map.actions.openFolder")}

@@ -343,4 +343,70 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		const unavailable = screen.getByTestId("crew-room-unavailable");
 		expect(unavailable.textContent).toContain("Crew sessions aren't available for this project.");
 	});
+
+	it("shows truthful idle, paused, budget-paused, and active strips wired to pause/resume and Room|Live session toggle", async () => {
+		hoisted.shellFlag = true;
+		const fake = engine("running");
+		const pauseSpy = vi.spyOn(fake, "pauseJob");
+		const resumeSpy = vi.spyOn(fake, "resumeJob");
+		const [runningJob] = await fake.listJobs(PROJECT);
+
+		const renderJob = (overrides: Partial<CrewJob>) =>
+			renderChat(
+				<CrewClientContext.Provider value={fake}>
+					<CrewRoom job={{ ...runningJob, ...overrides }} projectName="Notes" />
+				</CrewClientContext.Provider>,
+			);
+
+		// 1. Active working job shows Live Crew Activity Strip and Pause button.
+		const { unmount } = renderJob({
+			pen: "builder",
+			seats: [
+				{ memberId: "captain", state: "idle" },
+				{ memberId: "builder", state: "working", doing: "Drafting F-5" },
+			],
+		});
+		expect(await screen.findByTestId("crew-working-indicator")).toBeTruthy();
+		expect(screen.getByTestId("crew-active-seat-builder").textContent).toContain("Builder");
+		fireEvent.click(screen.getByTestId("crew-strip-pause"));
+		await waitFor(() => expect(pauseSpy).toHaveBeenCalledWith(runningJob.id));
+		unmount();
+
+		// 2. Idle running job (0 working seats) shows Continue crew banner and header Resume button.
+		const { unmount: unmountIdle } = renderJob({
+			pen: "builder",
+			seats: [
+				{ memberId: "captain", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
+				{ memberId: "builder", state: "idle", lastActivityAt: "2026-12-08T09:00:00Z" },
+			],
+		});
+		expect(await screen.findByTestId("crew-idle-banner")).toBeTruthy();
+		expect(screen.getByTestId("crew-header-resume")).toBeTruthy();
+		fireEvent.click(screen.getByTestId("crew-idle-continue"));
+		await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith(runningJob.id));
+		unmountIdle();
+
+		// 3. Paused + budget-blocked job renders Paused and Budget Paused banners with Add +50 & resume.
+		resumeSpy.mockClear();
+		const { unmount: unmountPaused } = renderJob({
+			pausedAt: "2026-12-08T10:00:00Z",
+			agentMsgCount: 120,
+			agentMsgBudget: 120,
+			budgetBlocked: ["pm", "reviewer"],
+			seats: [{ memberId: "captain", state: "idle" }],
+		});
+		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		const budgetBanner = screen.getByTestId("crew-budget-banner");
+		expect(budgetBanner.textContent).toContain("120/120");
+		expect(budgetBanner.textContent).toContain("PM");
+		fireEvent.click(screen.getByTestId("crew-budget-resume"));
+		await waitFor(() => expect(resumeSpy).toHaveBeenCalledWith(runningJob.id));
+		unmountPaused();
+
+		// 4. Member view renders Room | Live session toggle (Live session disabled when standby/no session).
+		renderRoom(fake, "reviewer");
+		const memberBar = await screen.findByTestId("crew-member-chat-bar");
+		expect(within(memberBar).getByTestId("crew-member-view-room").getAttribute("aria-pressed")).toBe("true");
+		expect((within(memberBar).getByTestId("crew-member-view-session") as HTMLButtonElement).disabled).toBe(true);
+	});
 });

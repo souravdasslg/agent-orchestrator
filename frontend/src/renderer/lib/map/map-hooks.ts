@@ -1,7 +1,7 @@
 // Fork addition (Map): React Query hooks and SSE cache invalidation for the Map screen.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { codemapClient, type CodemapLayerRule, type CodemapLiveEvent } from "./map-client";
+import { codemapClient, type CodemapLayerRule, type CodemapLiveEvent, type CodemapOverview } from "./map-client";
 
 export function codemapKey(projectId: string, checkout?: string, ...rest: unknown[]) {
 	return ["codemap", projectId, checkout ?? "default", ...rest] as const;
@@ -101,11 +101,25 @@ export function useCodemapLiveEvents(projectId: string): CodemapLiveEvent | null
 	useEffect(() => {
 		if (!projectId) return;
 		let invalidateTimer: ReturnType<typeof setTimeout> | null = null;
+		let updated = false;
+		const failedCheckouts = new Set<string | undefined>();
+		// Refetching a failed map starts another build, so an error the overview already shows must not refetch.
+		const errorsAlreadyShown = () => {
+			const overview = qc.getQueryData<CodemapOverview>(codemapKey(projectId, undefined, "overview"));
+			return overview?.status === "error" || !failedCheckouts.has(overview?.checkout);
+		};
 		const unsub = codemapClient.subscribeEvents(projectId, (ev) => {
 			setLastEvent(ev);
-			if (ev.kind === "updated" && !invalidateTimer) {
+			if (ev.kind === "updated") updated = true;
+			else if (ev.kind === "error") failedCheckouts.add(ev.checkout);
+			else return;
+			if (!invalidateTimer) {
 				invalidateTimer = setTimeout(() => {
 					invalidateTimer = null;
+					const skip = !updated && errorsAlreadyShown();
+					updated = false;
+					failedCheckouts.clear();
+					if (skip) return;
 					void qc.invalidateQueries({ queryKey: ["codemap", projectId] }, { cancelRefetch: false });
 				}, 250);
 			}

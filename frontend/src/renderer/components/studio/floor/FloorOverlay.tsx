@@ -18,6 +18,36 @@ import { headTop } from "../../../lib/studio/floor-throws";
 
 const PENCIL = "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z";
 
+export const STUDIO_PEN_MIME = "application/x-ao-studio-pen";
+
+interface StudioPenDragPayload {
+	jobId: string;
+	fromMemberId: string;
+}
+
+export interface StudioPenDropPayload {
+	jobId: string;
+	toMemberId: string;
+}
+
+export function hasStudioPenDrag(dt: DataTransfer | null | undefined): boolean {
+	return dt?.types?.includes(STUDIO_PEN_MIME) ?? false;
+}
+
+export function readStudioPenDrag(dt: DataTransfer | null | undefined): StudioPenDragPayload | null {
+	try {
+		const raw = dt?.getData(STUDIO_PEN_MIME);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw) as Partial<StudioPenDragPayload>;
+		if (typeof parsed.jobId === "string" && parsed.jobId && typeof parsed.fromMemberId === "string" && parsed.fromMemberId) {
+			return { jobId: parsed.jobId, fromMemberId: parsed.fromMemberId };
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Where a job's label stands in a slot, in board px, when the boards fix it:
  * over the task wall for the first row; for the second row's right half
@@ -56,7 +86,7 @@ interface FloorOverlayProps {
 	penDropTargetMemberId?: string | null;
 	onSelectMember?: (memberId: string, jobId?: string) => void;
 	onSelectJob?: (jobId: string) => void;
-	onPenDrop?: (toMemberId: string) => void;
+	onPenDrop?: (payload: StudioPenDropPayload) => void;
 	onPenDragTarget?: (memberId: string | null) => void;
 }
 
@@ -187,7 +217,7 @@ export function FloorOverlay({
 							onSelectMember(memberId, jobId);
 						}}
 						onDragOver={(event) => {
-							if (!onPenDrop || !isWriter || person.holdsPen) return;
+							if (!onPenDrop || !isWriter || person.holdsPen || !hasStudioPenDrag(event.dataTransfer)) return;
 							event.preventDefault();
 							onPenDragTarget?.(memberId);
 						}}
@@ -196,10 +226,12 @@ export function FloorOverlay({
 						}}
 						onDrop={(event) => {
 							if (!onPenDrop || !isWriter || person.holdsPen) return;
+							const payload = readStudioPenDrag(event.dataTransfer);
+							if (!payload || payload.fromMemberId === memberId) return;
 							event.preventDefault();
 							event.stopPropagation();
 							onPenDragTarget?.(null);
-							onPenDrop(memberId);
+							onPenDrop({ jobId: payload.jobId, toMemberId: memberId });
 						}}
 					>
 						<StateGlyph state={person.state} />
@@ -210,8 +242,12 @@ export function FloorOverlay({
 								draggable={Boolean(onPenDrop)}
 								data-floor-pen={memberId}
 								onDragStart={(event) => {
-									if (!onPenDrop) return;
-									event.dataTransfer.setData("text/plain", memberId);
+									const penJobId = jobs.find((j) => j.phase === "running" && j.pen === memberId)?.id ?? jobId;
+									if (!onPenDrop || !penJobId) return;
+									event.dataTransfer.setData(
+										STUDIO_PEN_MIME,
+										JSON.stringify({ jobId: penJobId, fromMemberId: memberId } satisfies StudioPenDragPayload),
+									);
 									event.dataTransfer.effectAllowed = "move";
 								}}
 								onDragEnd={() => onPenDragTarget?.(null)}

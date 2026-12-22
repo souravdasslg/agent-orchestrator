@@ -5,6 +5,7 @@ import { InspectorSection } from "@aoagents/product-ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, GitBranch, Pencil } from "@/components/app-icons";
+import { formatTimeTerse } from "../../lib/format-time";
 import { membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -94,6 +95,11 @@ export function formatCrewSeatSubline(
 		}
 	} else if (shellOn && seat.standby) {
 		base = t("crew.sidebar.calledLast");
+	} else if (seat.state === "failed") {
+		base = base || t("crew.session.stopped", "Stopped");
+	} else if (seat.state === "idle" && !base && seat.lastActivityAt) {
+		const idleAge = formatTimeTerse(seat.lastActivityAt);
+		if (idleAge) base = t("crew.session.idleAge", { age: idleAge, defaultValue: "Idle · {{age}}" });
 	} else if (shellOn && seat.state === "done") {
 		base = base ? t("crew.session.doneWithNote", { note: base }) : t("crew.state.done");
 	}
@@ -109,6 +115,8 @@ export function CrewPanel({
 	onOpenCrewPage,
 	onHandoff,
 	handoffPending = false,
+	onResumeSeat,
+	resumingSessionIds,
 }: {
 	job: CrewJob;
 	members: readonly CrewMember[];
@@ -118,6 +126,8 @@ export function CrewPanel({
 	onOpenCrewPage?: () => void;
 	onHandoff?: (toMemberId: string) => void;
 	handoffPending?: boolean;
+	onResumeSeat?: (sessionId: string) => void;
+	resumingSessionIds?: ReadonlySet<string>;
 }) {
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
@@ -180,11 +190,12 @@ export function CrewPanel({
 							const editing = job.pen === member.id;
 							const selected = selectedMemberId === member.id;
 							const doing = formatCrewSeatSubline(seat, editing, byId, t, true);
+							const resumeSessionId = seat.state === "failed" && onResumeSeat ? seat.sessionId : undefined;
 							return (
-								<li key={member.id}>
+								<li key={member.id} className="flex items-center gap-1">
 									<button
 										type="button"
-										className="bhq-crew-member-row"
+										className="bhq-crew-member-row min-w-0 flex-1"
 										data-crew-seat={member.id}
 										data-crew-editing={editing || undefined}
 										data-selected={selected ? "true" : undefined}
@@ -212,6 +223,18 @@ export function CrewPanel({
 										<CrewStateGlyph state={seat.state} />
 										<ChevronRight className="size-icon-sm shrink-0 text-passive" aria-hidden="true" />
 									</button>
+									{resumeSessionId ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="secondary"
+											data-testid={`crew-seat-resume-${member.id}`}
+											disabled={resumingSessionIds?.has(resumeSessionId)}
+											onClick={() => onResumeSeat?.(resumeSessionId)}
+										>
+											{t("chat.usageLimit.resume", "Resume")}
+										</Button>
+									) : null}
 								</li>
 							);
 						})}

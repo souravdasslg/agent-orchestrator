@@ -136,7 +136,7 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 		);
 	};
 
-	const contentHeight = Math.max(852, 112 + mainBoxes.length * 76 + 100);
+	const contentHeight = Math.max(852, 112 + mainBoxes.length * 76 + 100, 416 + sideBoxes.length * 76 + 100);
 
 	return (
 		<>
@@ -202,7 +202,7 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 				))}
 
 				{/* SVG arrows */}
-				<svg className="map-lines" width={1080} height={852} viewBox="0 0 1080 852" aria-hidden="true">
+				<svg className="map-lines" width={1080} height={contentHeight} viewBox={`0 0 1080 ${contentHeight}`} aria-hidden="true">
 					{mainBoxes.slice(0, -1).map((from, idx) => {
 						const to = mainBoxes[idx + 1];
 						const x1 = from.cx;

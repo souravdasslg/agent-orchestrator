@@ -271,7 +271,7 @@ PY
 		result=0
 		run_bootstrap --source-ref main || result=$?
 		[[ "$result" != 0 ]]
-		grep -Fxq 'dnf install -y gcc gcc-c++ make pkgconf-pkg-config xz' "$tmp/sudo" || { cat "$tmp/sudo" "$tmp/out" >&2; exit 1; }
+		grep -Fxq 'dnf install -y gcc gcc-c++ make pkgconf-pkg-config unzip xz' "$tmp/sudo" || { cat "$tmp/sudo" "$tmp/out" >&2; exit 1; }
 		for glibc in 2.28 none; do
 			: > "$tmp/sudo"
 			result=0
@@ -600,6 +600,48 @@ PY
 			! grep -q 'Pair this host' "$tmp/out" || { cat "$tmp/out" >&2; exit 1; }
 		fi
 		;;
-	*) printf 'Usage: %s {release-channels|bootstrap-nightly|release-arm64|bootstrap-arch|bootstrap-dnf|bad-tmux|no-systemd|inactive-systemd|prune|symlinked-home|failed-restarts|failed-first-install|failed-readiness|failed-mac-bootstrap|failed-mac-readiness|failed-mac-first|relative-current|concurrent|interrupted|piped|tunnel-pairing|tunnel-pairing-code|tunnel-pairing-legacy|tunnel-unavailable|tunnel-linked}\n' "$0" >&2; exit 2 ;;
+	aot-bundle)
+		printf '%s\n' '#!/bin/sh' 'exit 0' > "$tmp/bin/systemctl"
+		chmod +x "$tmp/bin/systemctl"
+		rm -rf "$tmp/pkg/resources/acp-runtime"
+		mkdir -p "$tmp/pkg/resources/acp-runtime"
+		COPYFILE_DISABLE=1 tar -czf "$bundle" -C "$tmp/pkg" resources
+		if env PATH="$tmp/bin" AO_HOST_INSTALL_DIR="$tmp/host-missing" /bin/bash "$script" --bundle "$bundle" --install-only > "$tmp/out" 2>&1; then
+			printf '%s\n' 'bundle missing ACP runtime was accepted' >&2; exit 1
+		fi
+		grep -q 'Incomplete Orchestrator host package: .*claude-agent-acp' "$tmp/out" || { cat "$tmp/out" >&2; exit 1; }
+		printf '%s\n' '#!/bin/sh' 'echo 0.70.0' > "$tmp/pkg/resources/acp-runtime/claude-agent-acp"
+		chmod -x "$tmp/pkg/resources/acp-runtime/claude-agent-acp"
+		COPYFILE_DISABLE=1 tar -czf "$bundle" -C "$tmp/pkg" resources
+		if env PATH="$tmp/bin" AO_HOST_INSTALL_DIR="$tmp/host-noexec" /bin/bash "$script" --bundle "$bundle" --install-only > "$tmp/out" 2>&1; then
+			printf '%s\n' 'non-executable claude-agent-acp was accepted' >&2; exit 1
+		fi
+		grep -q 'bundled claude-agent-acp is not executable' "$tmp/out" || { cat "$tmp/out" >&2; exit 1; }
+		chmod +x "$tmp/pkg/resources/acp-runtime/claude-agent-acp"
+		COPYFILE_DISABLE=1 tar -czf "$bundle" -C "$tmp/pkg" resources
+		env HOME="$tmp/home" PATH="$tmp/bin" AO_HOST_INSTALL_DIR="$tmp/host" \
+			TEST_AO_HOST_ROOT="$tmp/host" TEST_AO_READY_AFTER_INSTALL=1 TEST_AO_TUNNEL_PAIRING=linked \
+			/bin/bash "$script" --bundle "$bundle" --tunnel > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+		[[ -x "$(readlink "$tmp/host/current")/resources/acp-runtime/claude-agent-acp" ]]
+		TEST_SERVICE_PATH_CAPTURE="$tmp/service-path" "$tmp/host/run-daemon.sh"
+		if [[ ":$(<"$tmp/service-path"):" == *":$tmp/host/current/resources/acp-runtime/node/bin:"* ]]; then
+			printf '%s\n' 'AOT daemon service PATH unexpectedly included absent acp-runtime/node/bin' >&2; exit 1
+		fi
+		# Legacy Node layout still keeps acp-runtime/node/bin on the service PATH.
+		rm -rf "$tmp/pkg/resources/acp-runtime"
+		mkdir -p "$tmp/pkg/resources/acp-runtime/node/bin" "$tmp/pkg/resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist"
+		printf '%s\n' '#!/bin/sh' 'echo v22.0.0' > "$tmp/pkg/resources/acp-runtime/node/bin/node"
+		chmod +x "$tmp/pkg/resources/acp-runtime/node/bin/node"
+		: > "$tmp/pkg/resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
+		COPYFILE_DISABLE=1 tar -czf "$bundle" -C "$tmp/pkg" resources
+		env HOME="$tmp/home-legacy" PATH="$tmp/bin" AO_HOST_INSTALL_DIR="$tmp/host-legacy" \
+			TEST_AO_HOST_ROOT="$tmp/host-legacy" TEST_AO_READY_AFTER_INSTALL=1 TEST_AO_TUNNEL_PAIRING=linked \
+			/bin/bash "$script" --bundle "$bundle" --tunnel > "$tmp/out" 2>&1 || { cat "$tmp/out" >&2; exit 1; }
+		TEST_SERVICE_PATH_CAPTURE="$tmp/service-path-legacy" "$tmp/host-legacy/run-daemon.sh"
+		[[ ":$(<"$tmp/service-path-legacy"):" == *":$tmp/host-legacy/current/resources/acp-runtime/node/bin:"* ]] || {
+			printf '%s\n' 'legacy daemon service PATH omitted bundled Node' >&2; exit 1
+		}
+		;;
+	*) printf 'Usage: %s {release-channels|bootstrap-nightly|release-arm64|bootstrap-arch|bootstrap-dnf|bad-tmux|no-systemd|inactive-systemd|prune|symlinked-home|failed-restarts|failed-first-install|failed-readiness|failed-mac-bootstrap|failed-mac-readiness|failed-mac-first|relative-current|concurrent|interrupted|piped|tunnel-pairing|tunnel-pairing-code|tunnel-pairing-legacy|tunnel-unavailable|tunnel-linked|aot-bundle}\n' "$0" >&2; exit 2 ;;
 esac
 printf 'PASS %s\n' "$1"

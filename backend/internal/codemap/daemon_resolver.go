@@ -17,6 +17,11 @@ type ProjectLookup interface {
 	GetProject(ctx context.Context, id string) (domain.ProjectRecord, bool, error)
 }
 
+// SessionLookup resolves a session record to verify project ownership.
+type SessionLookup interface {
+	GetSession(ctx context.Context, id domain.SessionID) (domain.SessionRecord, bool, error)
+}
+
 // SessionWorkspaceLookup resolves a session's worktree paths.
 type SessionWorkspaceLookup interface {
 	WorkspaceWatchPaths(ctx context.Context, id domain.SessionID) ([]string, error)
@@ -25,8 +30,9 @@ type SessionWorkspaceLookup interface {
 // DaemonCheckoutResolver resolves ?checkout= via session.Service.WorkspaceWatchPaths
 // and falls back to ProjectRecord.Path.
 type DaemonCheckoutResolver struct {
-	Projects ProjectLookup
-	Sessions SessionWorkspaceLookup
+	Projects     ProjectLookup
+	SessionStore SessionLookup
+	Sessions     SessionWorkspaceLookup
 }
 
 // ResolveCheckout resolves the filesystem directory for projectID and optional session/worktree checkout ID.
@@ -49,7 +55,14 @@ func (r DaemonCheckoutResolver) ResolveCheckout(ctx context.Context, projectID, 
 	if checkout == "" || checkout == "default" || checkout == proj.Path {
 		return proj.Path, name, nil
 	}
-	if r.Sessions != nil {
+	if r.Sessions != nil && r.SessionStore != nil {
+		sess, found, err := r.SessionStore.GetSession(ctx, domain.SessionID(checkout))
+		if err != nil {
+			return "", "", err
+		}
+		if !found || string(sess.ProjectID) != projectID {
+			return "", "", apierr.NotFound("CODEMAP_CHECKOUT_NOT_FOUND", fmt.Sprintf("Checkout %q not found for project %q", checkout, projectID))
+		}
 		paths, err := r.Sessions.WorkspaceWatchPaths(ctx, domain.SessionID(checkout))
 		if err == nil && len(paths) > 0 && strings.TrimSpace(paths[0]) != "" {
 			return paths[0], name, nil
@@ -60,13 +73,12 @@ func (r DaemonCheckoutResolver) ResolveCheckout(ctx context.Context, projectID, 
 
 // NewDaemonService wires codemap.Service for the AO daemon.
 func NewDaemonService(dataDir string, store any, sessions SessionWorkspaceLookup) *Service {
-	var projLookup ProjectLookup
-	if p, ok := store.(ProjectLookup); ok {
-		projLookup = p
-	}
+	projLookup, _ := store.(ProjectLookup)
+	sessLookup, _ := store.(SessionLookup)
 	svc := NewService(dataDir, DaemonCheckoutResolver{
-		Projects: projLookup,
-		Sessions: sessions,
+		Projects:     projLookup,
+		SessionStore: sessLookup,
+		Sessions:     sessions,
 	})
 	svc.rawStore = store
 	return svc

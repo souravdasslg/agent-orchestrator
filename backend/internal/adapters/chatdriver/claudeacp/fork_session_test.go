@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -331,5 +332,77 @@ func TestForkCopyPointsEveryWorktreePathAtTheFork(t *testing.T) {
 	}
 	if !json.Valid([]byte(got)) {
 		t.Errorf("rewritten line is not JSON: %s", got)
+	}
+}
+
+func TestRunForkScriptUsesCompiledAcpBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub requires POSIX sh")
+	}
+	runtimeDir := realDir(t)
+	workDir := realDir(t)
+	argsLog := filepath.Join(runtimeDir, "args.txt")
+	bin := filepath.Join(runtimeDir, "claude-agent-acp")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"" + argsLog + "\"\nprintf '{\"sessionId\":\"compiled-child-id\"}\\n'\n"
+	if err := os.WriteFile(bin, []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AO_ACP_RUNTIME_DIR", runtimeDir)
+
+	got, err := runForkScript(context.Background(), os.Environ(), "src-session", workDir, "msg-uuid-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "compiled-child-id" {
+		t.Fatalf("sessionId = %q, want compiled-child-id", got)
+	}
+	raw, err := os.ReadFile(argsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgs := strings.Join([]string{"--ao-fork-session", "src-session", workDir, "msg-uuid-1"}, "\n") + "\n"
+	if string(raw) != wantArgs {
+		t.Fatalf("args = %q, want %q", string(raw), wantArgs)
+	}
+}
+
+func TestRunForkScriptFallsBackToLegacyNodeWhenCompiledAbsent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub requires POSIX sh")
+	}
+	runtimeDir := realDir(t)
+	workDir := realDir(t)
+	node := filepath.Join(runtimeDir, "node", "bin", "node")
+	sdk := filepath.Join(runtimeDir, "node_modules", "@anthropic-ai", "claude-agent-sdk", "sdk.mjs")
+	if err := os.MkdirAll(filepath.Dir(node), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(sdk), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sdk, []byte("export {};\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	argsLog := filepath.Join(runtimeDir, "node-args.txt")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$2\" \"$3\" \"$4\" \"$5\" > \"" + argsLog + "\"\nprintf '{\"sessionId\":\"legacy-child-id\"}\\n'\n"
+	if err := os.WriteFile(node, []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AO_ACP_RUNTIME_DIR", runtimeDir)
+
+	got, err := runForkScript(context.Background(), os.Environ(), "src-session", workDir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "legacy-child-id" {
+		t.Fatalf("sessionId = %q, want legacy-child-id", got)
+	}
+	raw, err := os.ReadFile(argsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgs := strings.Join([]string{sdk, "src-session", workDir, ""}, "\n") + "\n"
+	if string(raw) != wantArgs {
+		t.Fatalf("legacy args = %q, want %q", string(raw), wantArgs)
 	}
 }

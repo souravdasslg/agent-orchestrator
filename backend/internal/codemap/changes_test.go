@@ -18,26 +18,11 @@ func TestComputeChangesAndBlastRadius(t *testing.T) {
 	repo := t.TempDir()
 	mustWrite := func(rel, body string) {
 		t.Helper()
-		full := filepath.Join(repo, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeTestFile(t, repo, rel, body)
 	}
 	gitRun := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
-			"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=false",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+		runTestGit(t, repo, args...)
 	}
 
 	mustWrite("backend/go.mod", "module example.com/chg/backend\n\ngo 1.24\n")
@@ -91,6 +76,47 @@ func TestComputeChangesAndBlastRadius(t *testing.T) {
 	}
 }
 
+func TestGitNumstatReportsNewPathForRenames(t *testing.T) {
+	repo := t.TempDir()
+	body := "one\ntwo\nthree\nfour\nfive\n"
+	renames := map[string]string{
+		"old/a.go":     "new/b.go",
+		"a/old/b.go":   "a/new/b.go",
+		"a/c/old.go":   "a/c/new.go",
+		"d/b.go":       "d/sub/b.go",
+		"e/sub/b.go":   "e/b.go",
+		"dépôt/é.go":   "dépôt/è.go",
+		"f/a => b.txt": "f/c => d.txt",
+	}
+	for from := range renames {
+		writeTestFile(t, repo, from, body+from+"\n")
+	}
+	writeTestFile(t, repo, "plain/file.go", "one\n")
+	writeTestFile(t, repo, "plain/ünïcode.go", "one\n")
+	runTestGit(t, repo, "init", "-q", "-b", "main")
+	runTestGit(t, repo, "add", ".")
+	runTestGit(t, repo, "commit", "-m", "init")
+	want := []string{"plain/file.go", "plain/ünïcode.go"}
+	for from, to := range renames {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, to)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		runTestGit(t, repo, "mv", from, to)
+		want = append(want, to)
+	}
+	writeTestFile(t, repo, "plain/file.go", "one\ntwo\n")
+	writeTestFile(t, repo, "plain/ünïcode.go", "one\ntwo\n")
+	slices.Sort(want)
+
+	var got []string
+	for _, row := range runGitNumstat(context.Background(), repo, "HEAD") {
+		got = append(got, row.path)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("numstat paths = %q, want %q", got, want)
+	}
+}
+
 func TestComputeChangesSuggestsRegisteredPackTestCommands(t *testing.T) {
 	ctx := context.Background()
 	packs := registry.RegisteredPacks()
@@ -105,26 +131,11 @@ func TestComputeChangesSuggestsRegisteredPackTestCommands(t *testing.T) {
 			repo := t.TempDir()
 			mustWrite := func(rel, body string) {
 				t.Helper()
-				full := filepath.Join(repo, filepath.FromSlash(rel))
-				if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				writeTestFile(t, repo, rel, body)
 			}
 			gitRun := func(args ...string) {
 				t.Helper()
-				cmd := exec.Command("git", args...)
-				cmd.Dir = repo
-				cmd.Env = append(os.Environ(),
-					"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
-					"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
-					"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=false",
-				)
-				if out, err := cmd.CombinedOutput(); err != nil {
-					t.Fatalf("git %v: %v\n%s", args, err, out)
-				}
+				runTestGit(t, repo, args...)
 			}
 
 			srcFile := "src/app" + pack.Extensions[0]
@@ -207,5 +218,30 @@ func TestNoLanguagePackNamesOutsideLangDir(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("WalkDir: %v", err)
+	}
+}
+
+func writeTestFile(t *testing.T, root, rel, body string) {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runTestGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(),
+		"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.com",
+		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=commit.gpgsign", "GIT_CONFIG_VALUE_0=false",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }

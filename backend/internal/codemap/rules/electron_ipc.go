@@ -3,6 +3,8 @@
 package rules
 
 import (
+	"bytes"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -21,6 +23,8 @@ type IPCChannel struct {
 	RendererLine   int    `json:"rendererLine,omitempty"`
 	RendererSymbol string `json:"rendererSymbol,omitempty"`
 }
+
+const maxDedicatedBridgeChannels = 5
 
 var (
 	constChannelRe   = regexp.MustCompile(`(?:export\s+)?const\s+([A-Z][A-Z0-9_]*CHANNEL[A-Z0-9_]*)\s*=\s*["']([^"']+)["']`)
@@ -102,38 +106,18 @@ func ExtractElectronIPC(tsSources map[string][]byte) []IPCChannel {
 	}
 
 	// Pass 3: if a bridge name is known (e.g. aoCrewApproval), find renderer callers referencing window.<bridgeName>.
-	// Match on an exact identifier boundary (so ".ao" never matches ".aoCrewApproval"), and only
-	// whole-bridge match dedicated small bridges (<= 5 channels) so broad namespaces like window.ao
-	// do not attach every IPC channel to unrelated renderer files.
-	bridgeToChans := map[string][]*IPCChannel{}
+	all := make([]*IPCChannel, 0, len(channels))
 	for _, entry := range channels {
-		if entry.BridgeName != "" {
-			bridgeToChans[entry.BridgeName] = append(bridgeToChans[entry.BridgeName], entry)
-		}
+		all = append(all, entry)
 	}
-	if len(bridgeToChans) > 0 {
-		for _, p := range paths {
-			if !strings.Contains(p, "/renderer/") {
-				continue
+	bridges := DedicatedBridges(all)
+	for _, p := range paths {
+		MatchRendererBridges(p, tsSources[p], bridges, func(entry *IPCChannel, line int) {
+			if entry.RendererFile == "" {
+				entry.RendererFile = p
+				entry.RendererLine = line
 			}
-			lines := strings.Split(string(tsSources[p]), "\n")
-			for bridge, list := range bridgeToChans {
-				if len(list) > 5 {
-					continue
-				}
-				needle := "." + bridge
-				for idx, line := range lines {
-					if hasIdentPropAccess(line, needle) {
-						for _, entry := range list {
-							if entry.RendererFile == "" {
-								entry.RendererFile = p
-								entry.RendererLine = idx + 1
-							}
-						}
-					}
-				}
-			}
-		}
+		})
 	}
 
 	out := make([]IPCChannel, 0, len(channels))
@@ -157,6 +141,42 @@ func resolveChannelMatch(lit, ident string, constMap map[string]string) (string,
 		return ident, ident
 	}
 	return "", ""
+}
+
+// DedicatedBridges groups channels by bridge name, dropping broad namespaces such as window.ao
+// so they do not attach every IPC channel to unrelated renderer files.
+func DedicatedBridges(channels []*IPCChannel) map[string][]*IPCChannel {
+	bridges := map[string][]*IPCChannel{}
+	for _, ch := range channels {
+		if ch.BridgeName != "" {
+			bridges[ch.BridgeName] = append(bridges[ch.BridgeName], ch)
+		}
+	}
+	maps.DeleteFunc(bridges, func(_ string, list []*IPCChannel) bool { return len(list) > maxDedicatedBridgeChannels })
+	return bridges
+}
+
+// MatchRendererBridges calls hit with each channel whose bridge the renderer file at path uses,
+// and the first line that uses it. ".ao" never matches ".aoCrewApproval".
+func MatchRendererBridges(path string, src []byte, bridges map[string][]*IPCChannel, hit func(ch *IPCChannel, line int)) {
+	if !strings.Contains(path, "/renderer/") {
+		return
+	}
+	for bridge, channels := range bridges {
+		needle := "." + bridge
+		if !bytes.Contains(src, []byte(needle)) {
+			continue
+		}
+		for idx, line := range strings.Split(string(src), "\n") {
+			if !hasIdentPropAccess(line, needle) {
+				continue
+			}
+			for _, ch := range channels {
+				hit(ch, idx+1)
+			}
+			break
+		}
+	}
 }
 
 func hasIdentPropAccess(line, needle string) bool {

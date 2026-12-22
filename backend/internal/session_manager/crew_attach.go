@@ -102,12 +102,3 @@ func (m *Manager) provisionSpawnWorkspaceOrSkipJoined(ctx context.Context, proje
 	}
 	return m.provisionSpawnWorkspace(ctx, project, id, wsPath, attr)
 }
-
-// startTaskNamingForSpawn starts automatic branch/task naming unless this spawn
-// joined an existing shared checkout (whose branch must not be renamed).
-func (m *Manager) startTaskNamingForSpawn(cfg ports.SpawnConfig, rec domain.SessionRecord, projectCfg domain.ProjectConfig) (func() generatedTaskName, context.CancelFunc) {
-	if cfg.JoinSession != "" {
-		return nil, func() {}
-	}
-	return m.startTaskNaming(cfg, rec, projectCfg)
-}

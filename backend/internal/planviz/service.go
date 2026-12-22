@@ -29,23 +29,25 @@ type ConversationSnapshotReader interface {
 // Service aggregates AO session plans, crew job plans, and Claude Code plans,
 // and streams live change notifications through Hub.
 type Service struct {
-	store          *store.Store
-	snapshots      ConversationSnapshotReader
-	recorder       *Recorder
-	hub            *Hub
-	claude         *ClaudeWatcher
-	crewFeed       CrewEventFeed
-	now            func() time.Time
-	approvalSecret string
-	onPlanProposed func(ctx context.Context, plan domain.StructuredPlan) error
-	onPlanApproved func(ctx context.Context, plan domain.StructuredPlan) error
-	onPlanUpdated  func(ctx context.Context, plan domain.StructuredPlan)
-	onGateNotice   GateOwnerNotifier
-	reviewLauncher PlanReviewLauncher
-	crewStop       func()
-	crewDone       chan struct{}
-	crewStateMu    sync.Mutex
-	crewState      map[string]string
+	store           *store.Store
+	snapshots       ConversationSnapshotReader
+	recorder        *Recorder
+	hub             *Hub
+	claude          *ClaudeWatcher
+	crewFeed        CrewEventFeed
+	now             func() time.Time
+	approvalSecret  string
+	onPlanProposed  func(ctx context.Context, plan domain.StructuredPlan) error
+	onPlanApproved  func(ctx context.Context, plan domain.StructuredPlan) error
+	onPlanUpdated   func(ctx context.Context, plan domain.StructuredPlan)
+	onGateNotice    GateOwnerNotifier
+	reviewLauncher  PlanReviewLauncher
+	crewStop        func()
+	crewDone        chan struct{}
+	crewStateMu     sync.Mutex
+	crewState       map[string]string
+	planReconcileMu sync.Mutex
+	planLocks       map[string]*sync.Mutex
 }
 
 // ServiceOption configures optional Service settings (primarily for tests).
@@ -114,6 +116,7 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 		recorder:  recorder,
 		now:       func() time.Time { return time.Now().UTC() },
 		crewState: make(map[string]string),
+		planLocks: make(map[string]*sync.Mutex),
 	}
 	for _, opt := range opts {
 		if opt != nil {

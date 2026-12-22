@@ -89,7 +89,6 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/cloudsuggest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/computeruse"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/connectors"
-	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew" // Fork addition (Crew).
 	devimportsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/devimport"
 	fsbrowsersvc "github.com/aoagents/agent-orchestrator/backend/internal/service/fsbrowser"
 	"github.com/aoagents/agent-orchestrator/backend/internal/service/githubpat"
@@ -1509,6 +1508,9 @@ func Run(buildVersion string) (retErr error) {
 	// Devices are a Developer mode preview: the desktop turns them on through
 	// PUT /devices/availability, and only then do new sessions hear of them.
 	sessMgr.SetDevicesOffered(deviceSvc.Offered)
+	codemapSvc := codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc) // Fork addition (Map).
+	defer func() { _ = codemapSvc.Close() }()
+	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc, store) // Fork addition (Plans/Specs).
 	srv, err := httpd.NewWithDeps(cfg, log, termMgr, httpd.APIDeps{
 		SessionForks:       sessionForkSvc,
 		Awake:              awakeSvc,
@@ -1550,15 +1552,12 @@ func Run(buildVersion string) (retErr error) {
 		Bots:               botDeletes,
 		BotFolders:         botSvc,
 		Connectors:         connectorSvc,
-		Crew: crewsvc.New(store, sessionSvc, crewsvc.WithRelay(chatSvc), crewsvc.WithApprovalSecret(crewApprovalSecret), crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error {
-			_, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret)
-			return err
-		}), crewsvc.WithFeaturesMovedToSpecs(specSvc.HasMovedCrewFeatures), crewsvc.WithTaskNamer(crewTaskNamer(wiredSessMgr)), crewsvc.WithBackgroundContext(ctx)), // Fork addition (Crew).
-		Plans:           planSvc,                                                     // Fork addition (Plans).
-		StructuredPlans: planSvc,                                                     // Fork addition (Plans).
-		Specs:           specSvc,                                                     // Fork addition (Specs).
-		Codemap:         codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc), // Fork addition (Map).
-		AgentAuth:       agentAuthSvc,
+		Crew:               newCrewService(ctx, store, sessionSvc, chatSvc, planSvc, specSvc, wiredSessMgr, crewApprovalSecret), // Fork addition (Crew).
+		Plans:              planSvc,                                                                                             // Fork addition (Plans).
+		StructuredPlans:    planSvc,                                                                                             // Fork addition (Plans).
+		Specs:              specSvc,                                                                                             // Fork addition (Specs).
+		Codemap:            codemapSvc,                                                                                          // Fork addition (Map).
+		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{
 			Binary: func(ctx context.Context, h domain.AgentHarness) (string, error) {
 				if h == domain.HarnessCodex {

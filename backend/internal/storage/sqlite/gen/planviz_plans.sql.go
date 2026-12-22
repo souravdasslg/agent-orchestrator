@@ -298,6 +298,7 @@ ON CONFLICT(id) DO UPDATE SET
     approved_at = excluded.approved_at,
     finished_at = excluded.finished_at,
     plan_json = excluded.plan_json,
+    created_at = excluded.created_at,
     updated_at = excluded.updated_at
 `
 

@@ -86,6 +86,19 @@ function acpNodeWith(contents: Buffer): string {
 	return join(binDir, "node");
 }
 
+function acpCompiledWith(contents: Buffer): string {
+	const runtimeDir = join(
+		fixtureDir,
+		"Agent Orchestrator.app",
+		"Contents",
+		"Resources",
+		"acp-runtime",
+	);
+	mkdirSync(runtimeDir, { recursive: true });
+	writeFileSync(join(runtimeDir, "claude-agent-acp"), contents);
+	return join(runtimeDir, "claude-agent-acp");
+}
+
 beforeEach(() => {
 	fixtureDir = mkdtempSync(join(tmpdir(), "forge-signing-"));
 });
@@ -217,10 +230,16 @@ describe("macOS signing", () => {
 		expect(macSignOptionsForFile(acpNodeWith(thinMachO(CPU_TYPE_X86_64)))).toEqual({
 			entitlements: NODE_ENTITLEMENTS,
 		});
+		expect(macSignOptionsForFile(acpCompiledWith(thinMachO(CPU_TYPE_X86_64)))).toEqual({
+			entitlements: NODE_ENTITLEMENTS,
+		});
 	});
 
 	it("keeps the override for a universal binary carrying an x86_64 slice", () => {
 		expect(macSignOptionsForFile(acpNodeWith(fatMachO([CPU_TYPE_X86_64, CPU_TYPE_ARM64])))).toEqual({
+			entitlements: NODE_ENTITLEMENTS,
+		});
+		expect(macSignOptionsForFile(acpCompiledWith(fatMachO([CPU_TYPE_X86_64, CPU_TYPE_ARM64])))).toEqual({
 			entitlements: NODE_ENTITLEMENTS,
 		});
 	});
@@ -251,6 +270,8 @@ describe("macOS signing", () => {
 	it("keeps the narrower default JIT entitlement when the binary has no x86_64 slice", () => {
 		expect(macSignOptionsForFile(acpNodeWith(thinMachO(CPU_TYPE_ARM64)))).toEqual({});
 		expect(macSignOptionsForFile(acpNodeWith(fatMachO([CPU_TYPE_ARM64])))).toEqual({});
+		expect(macSignOptionsForFile(acpCompiledWith(thinMachO(CPU_TYPE_ARM64)))).toEqual({});
+		expect(macSignOptionsForFile(acpCompiledWith(fatMachO([CPU_TYPE_ARM64])))).toEqual({});
 	});
 
 	it("fails the signing pass when the file cannot be parsed", () => {
@@ -260,6 +281,9 @@ describe("macOS signing", () => {
 		expect(() =>
 			macSignOptionsForFile(acpNodeWith(Buffer.from([0xcf, 0xfa, 0xed, 0xfe]))),
 		).toThrow(MachOParseError);
+		expect(() => macSignOptionsForFile(acpCompiledWith(Buffer.from("garbage header")))).toThrow(
+			MachOParseError,
+		);
 	});
 
 	it("never consults the host architecture", () => {

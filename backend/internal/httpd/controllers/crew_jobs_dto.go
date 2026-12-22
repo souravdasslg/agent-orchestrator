@@ -66,13 +66,14 @@ type CrewSeatWaitingView struct {
 
 // CrewSeatView is one member's derived live seat state on a job.
 type CrewSeatView struct {
-	MemberID    string               `json:"memberId"`
-	SessionID   string               `json:"sessionId,omitempty"`
-	State       domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
-	Waiting     *CrewSeatWaitingView `json:"waiting,omitempty"`
-	Doing       string               `json:"doing,omitempty"`
-	Standby     bool                 `json:"standby,omitempty"`
-	SplitBranch string               `json:"splitBranch,omitempty"`
+	MemberID       string               `json:"memberId"`
+	SessionID      string               `json:"sessionId,omitempty"`
+	State          domain.CrewSeatState `json:"state" enum:"idle,working,waiting,needs_you,done,failed"`
+	Waiting        *CrewSeatWaitingView `json:"waiting,omitempty"`
+	Doing          string               `json:"doing,omitempty"`
+	Standby        bool                 `json:"standby,omitempty"`
+	SplitBranch    string               `json:"splitBranch,omitempty"`
+	LastActivityAt string               `json:"lastActivityAt,omitempty"`
 }
 
 // CrewSplitView describes one opt-in parallel split worktree on a job.
@@ -92,6 +93,11 @@ type CrewTaskView struct {
 	UpdatedAt  string               `json:"updatedAt"`
 }
 
+// CrewPenQueueItemView is one queued writer delivery waiting for the pen.
+type CrewPenQueueItemView struct {
+	MemberID string `json:"memberId"`
+}
+
 // CrewJobView is one crew job with its plan, derived seats, and tasks.
 type CrewJobView struct {
 	ID             string                    `json:"id"`
@@ -106,11 +112,16 @@ type CrewJobView struct {
 	Branch         string                    `json:"branch"`
 	OwnerSessionID string                    `json:"ownerSessionId,omitempty"`
 	Pen            string                    `json:"pen,omitempty"`
+	PenQueue       []CrewPenQueueItemView    `json:"penQueue,omitempty"`
 	PRURL          string                    `json:"prUrl,omitempty"`
 	PRNumber       int                       `json:"prNumber,omitempty"`
 	Splits         []CrewSplitView           `json:"splits,omitempty"`
+	AgentMsgCount  int                       `json:"agentMsgCount,omitempty"`
+	AgentMsgBudget int                       `json:"agentMsgBudget,omitempty"`
+	BudgetBlocked  []string                  `json:"budgetBlocked,omitempty"`
 	LatestSequence int64                     `json:"latestSequence"`
 	ArchivedAt     string                    `json:"archivedAt,omitempty"`
+	PausedAt       string                    `json:"pausedAt,omitempty"`
 	CreatedAt      string                    `json:"createdAt"`
 	UpdatedAt      string                    `json:"updatedAt"`
 }

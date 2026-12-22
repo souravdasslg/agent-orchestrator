@@ -137,8 +137,10 @@ export const daemonPlansClient: PlansClient = {
 		if (error) throw apiErrorException(error);
 	},
 	async triggerPlanReview(planId) {
+		const headers = await desktopApprovalHeaders();
 		const { error } = await apiClient.POST("/api/v1/plans/{planId}/review/trigger", {
 			params: { path: { planId } },
+			headers,
 		});
 		if (error) throw apiErrorException(error);
 	},

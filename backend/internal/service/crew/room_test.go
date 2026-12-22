@@ -3,6 +3,8 @@ package crew_test
 import (
 	"context"
 	"fmt"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -67,12 +69,8 @@ func TestCrewRoomMentionsStandbyWakeThrottleAndClosedJob(t *testing.T) {
 	}
 
 	// @all delivers immediately to the pen holder (builder) and readers (pm), while queueing the second writer (qa) behind the pen.
-	var pmSess domain.SessionID
-	for _, s := range job.Seats {
-		if s.MemberID == "pm" {
-			pmSess = s.SessionID
-		}
-	}
+	pmSeat, _ := job.SeatFor("pm")
+	pmSess := pmSeat.SessionID
 	beforeBuilder = relay.countFor(builderSess)
 	beforePM := relay.countFor(pmSess)
 	beforeQA = relay.countFor(qaSess)
@@ -88,8 +86,19 @@ func TestCrewRoomMentionsStandbyWakeThrottleAndClosedJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(updatedJob.PenQueue) != 1 || updatedJob.PenQueue[0].MemberID != "qa" {
-		t.Fatalf("expected qa queued behind builder's pen, got %+v", updatedJob.PenQueue)
+	if len(updatedJob.PenQueue) != 2 || updatedJob.PenQueue[0].MemberID != "qa" || updatedJob.PenQueue[1].MemberID != "qa" {
+		t.Fatalf("expected qa queued behind builder's pen (kickoff + @all), got %+v", updatedJob.PenQueue)
+	}
+
+	// Unmentioned user post defaults to waking Captain so plain room messages are never dropped.
+	beforeCaptain := relay.countFor(captainSess)
+	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+		Text: "whats the progress?",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if relay.countFor(captainSess) != beforeCaptain+1 {
+		t.Fatalf("unmentioned user post should wake Captain: captain=%d want %d", relay.countFor(captainSess), beforeCaptain+1)
 	}
 
 	// Mentioning standby Reviewer spawns Reviewer once.
@@ -142,7 +151,7 @@ func TestCrewRoomBudgetAndUserBump(t *testing.T) {
 			t.Fatalf("post %d failed: %v", i, err)
 		}
 	}
-	// 121st agent message hits CREW_BUDGET_EXCEEDED.
+	// 121st agent message hits CREW_BUDGET_EXCEEDED, records BudgetBlocked, and posts one system notice.
 	*now = now.Add(15 * time.Second)
 	_, err = svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
 		Text: "over budget", CallerSession: captainSess,
@@ -151,13 +160,167 @@ func TestCrewRoomBudgetAndUserBump(t *testing.T) {
 	if !errors.As(err, &apiErr) || apiErr.Code != "CREW_BUDGET_EXCEEDED" {
 		t.Fatalf("over-budget err = %v, want CREW_BUDGET_EXCEEDED", err)
 	}
-	// User post is always allowed and bumps budget by +50.
+	blockedJob, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(blockedJob.BudgetBlocked) != 1 || blockedJob.BudgetBlocked[0] != domain.CrewCaptainID {
+		t.Fatalf("BudgetBlocked = %v, want [captain]", blockedJob.BudgetBlocked)
+	}
+	msgsAfterBudget, err := svc.ListRoom(ctx, crewtest.Project, job.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msgsAfterBudget[len(msgsAfterBudget)-1].AuthorKind != domain.CrewAuthorSystem {
+		t.Fatalf("expected system budget notice at end of room, got %+v", msgsAfterBudget[len(msgsAfterBudget)-1])
+	}
+	// User post is always allowed, clears BudgetBlocked, and bumps budget by +50.
 	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{Text: "Keep going"}); err != nil {
 		t.Fatalf("user post failed: %v", err)
+	}
+	unblockedJob, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unblockedJob.BudgetBlocked) != 0 {
+		t.Fatalf("BudgetBlocked after user post = %v, want empty", unblockedJob.BudgetBlocked)
 	}
 	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
 		Text: "resumed after user bump", CallerSession: captainSess,
 	}); err != nil {
 		t.Fatalf("agent post after user bump failed: %v", err)
+	}
+}
+
+type fakeInterrupter struct {
+	mu          sync.Mutex
+	interrupted []domain.SessionID
+}
+
+func (f *fakeInterrupter) Interrupt(_ context.Context, id domain.SessionID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.interrupted = append(f.interrupted, id)
+	return nil
+}
+
+type fakeResumer struct {
+	resumed []domain.SessionID
+}
+
+func (f *fakeResumer) ResumeCrewSession(_ context.Context, id domain.SessionID) error {
+	f.resumed = append(f.resumed, id)
+	return nil
+}
+
+func TestCrewPauseResumeAutoResumeAndCaptainStateHeader(t *testing.T) {
+	store, _ := crewtest.NewStore(t)
+	spawns := &jobSpawns{store: store}
+	relay := &fakeRelay{}
+	interrupter := &fakeInterrupter{}
+	resumer := &fakeResumer{}
+	current := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	svc := crewsvc.New(
+		store,
+		spawns,
+		crewsvc.WithRelay(relay),
+		crewsvc.WithTurnInterrupter(interrupter),
+		crewsvc.WithSessionResumer(resumer),
+		crewsvc.WithApprovalSecret("sec"),
+		crewsvc.WithClock(func() time.Time { return current }),
+	)
+	ctx := context.Background()
+
+	job, err := svc.CreateJob(ctx, crewtest.Project, "Pause and resume test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	captainSess := job.Seats[0].SessionID
+	if _, err := svc.SubmitPlan(ctx, crewtest.Project, job.ID, crewsvc.PlanInput{
+		Summary: "Plan", Steps: []string{"Build"}, Seats: []string{"builder"}, CallerSession: captainSess,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	job, err = svc.ApprovePlan(ctx, crewtest.Project, job.ID, "sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	builderSeat, _ := job.SeatFor("builder")
+	builderSess := builderSeat.SessionID
+
+	// Pause sets PausedAt, interrupts live seats, and blocks agent room posts.
+	paused, err := svc.PauseJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paused.PausedAt == nil {
+		t.Fatal("PausedAt = nil after PauseJob")
+	}
+	if len(interrupter.interrupted) < 2 {
+		t.Fatalf("expected live seats interrupted, got %v", interrupter.interrupted)
+	}
+	var apiErr *apierr.Error
+	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+		Text: "agent while paused", CallerSession: captainSess,
+	}); !errors.As(err, &apiErr) || apiErr.Code != "CREW_JOB_PAUSED" {
+		t.Fatalf("agent post while paused = %v, want CREW_JOB_PAUSED", err)
+	}
+
+	// User post auto-unpauses, wakes both Captain (with live state header) and pen holder (Builder).
+	beforeCap := relay.countFor(captainSess)
+	beforeBld := relay.countFor(builderSess)
+	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
+		Text: "Continue with F-5 please",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	afterUser, err := svc.GetJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterUser.PausedAt != nil {
+		t.Fatalf("PausedAt should clear on user message, got %v", afterUser.PausedAt)
+	}
+	if relay.countFor(captainSess) != beforeCap+1 || relay.countFor(builderSess) != beforeBld+1 {
+		t.Fatalf("auto-resume wake counts: captain=%d (want %d), builder=%d (want %d)",
+			relay.countFor(captainSess), beforeCap+1, relay.countFor(builderSess), beforeBld+1)
+	}
+	foundLiveHeader := false
+	for _, d := range relay.deliveries {
+		if d.sessionID == captainSess && strings.Contains(d.text, "[Live crew state:") && strings.Contains(d.text, "pen") {
+			foundLiveHeader = true
+		}
+	}
+	if !foundLiveHeader {
+		t.Fatalf("expected Captain delivery to include [Live crew state: ...] with pen, got %+v", relay.deliveries)
+	}
+
+	// Pause + mark Builder exited + explicit ResumeJob auto-resumes exited Builder, clears PausedAt, and wakes pen holder + Captain.
+	if _, err := svc.PauseJob(ctx, crewtest.Project, job.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rec, ok, err := store.GetSession(ctx, builderSess); err != nil || !ok {
+		t.Fatalf("GetSession builder: ok=%v err=%v", ok, err)
+	} else {
+		rec.Activity = domain.Activity{State: domain.ActivityExited, LastActivityAt: current}
+		if err := store.UpdateSession(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beforeCap = relay.countFor(captainSess)
+	beforeBld = relay.countFor(builderSess)
+	resumed, err := svc.ResumeJob(ctx, crewtest.Project, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed.PausedAt != nil {
+		t.Fatalf("PausedAt after ResumeJob = %v, want nil", resumed.PausedAt)
+	}
+	if len(resumer.resumed) == 0 || resumer.resumed[0] != builderSess {
+		t.Fatalf("expected exited builder %q auto-resumed, got %v", builderSess, resumer.resumed)
+	}
+	if relay.countFor(captainSess) != beforeCap+1 || relay.countFor(builderSess) != beforeBld+1 {
+		t.Fatalf("ResumeJob wake counts: captain=%d (want %d), builder=%d (want %d)",
+			relay.countFor(captainSess), beforeCap+1, relay.countFor(builderSess), beforeBld+1)
 	}
 }

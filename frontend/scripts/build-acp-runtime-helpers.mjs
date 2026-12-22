@@ -9,6 +9,24 @@ export function runtimeSourceFiles() {
 	return ["package.json", "bun.lock"];
 }
 
+export function acpEntryWrapperSource() {
+	return [
+		'if (process.argv[2] === "--ao-fork-session") {',
+		"\tconst [sessionId, dir, upToMessageId] = process.argv.slice(3);",
+		'\tconst { forkSession } = await import("@anthropic-ai/claude-agent-sdk");',
+		"\tconst options = upToMessageId ? { dir, upToMessageId } : { dir };",
+		"\tconst result = await forkSession(sessionId, options);",
+		"\tawait new Promise((resolve, reject) => {",
+		'\t\tprocess.stdout.write(`${JSON.stringify({ sessionId: result.sessionId })}\\n`, (err) => (err ? reject(err) : resolve()));',
+		"\t});",
+		"\tprocess.exit(0);",
+		"} else {",
+		'\tawait import("./node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js");',
+		"}",
+		"",
+	].join("\n");
+}
+
 export function createWorkDirectory(outputRoot) {
 	// Windows runners commonly keep the checkout on D: and the OS temp directory
 	// on C:. Keep extraction beside its destination so the final rename remains

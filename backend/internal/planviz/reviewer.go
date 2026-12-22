@@ -122,9 +122,15 @@ func (s *Service) BuildPlanReviewPrompt(approved, current domain.StructuredPlan,
 }
 
 // TriggerPlanReview implements the TriggerPlanReview operation.
-func (s *Service) TriggerPlanReview(ctx context.Context, planID string) (store.PlanReviewRecord, error) {
+func (s *Service) TriggerPlanReview(ctx context.Context, planID, secret string) (store.PlanReviewRecord, error) {
 	if s.store == nil {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+	}
+	if !s.VerifyApprovalSecret(secret) {
+		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can trigger a plan review", nil)
+	}
+	if s.reviewLauncher == nil {
+		return store.PlanReviewRecord{}, apierr.Unavailable("PLAN_REVIEW_UNAVAILABLE", "Plan review launcher is not configured")
 	}
 	plan, ok, err := s.store.GetStructuredPlan(ctx, planID)
 	if err != nil {
@@ -177,32 +183,30 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID string) (store.P
 		return store.PlanReviewRecord{}, err
 	}
 
-	if s.reviewLauncher != nil {
-		prompt := s.BuildPlanReviewPrompt(approved, plan, diffText)
-		reviewerSID, launchErr := s.reviewLauncher(ctx, PlanReviewLaunchRequest{
-			ReviewID:     rec.ID,
-			Plan:         plan,
-			ApprovedPlan: approved,
-			CheckoutPath: checkoutPath,
-			Harness:      harness,
-			Prompt:       prompt,
-		})
-		if launchErr != nil {
-			ended := s.now().UTC()
-			rec.Status = "failed"
-			rec.Summary = launchErr.Error()
-			rec.EndedAt = &ended
-			if updateErr := s.store.UpdatePlanReview(ctx, rec); updateErr != nil {
-				return rec, fmt.Errorf("launch review: %w (persist failed status: %v)", launchErr, updateErr)
-			}
-			s.notifyPlan(plan.ID)
-			return rec, launchErr
+	prompt := s.BuildPlanReviewPrompt(approved, plan, diffText)
+	reviewerSID, launchErr := s.reviewLauncher(ctx, PlanReviewLaunchRequest{
+		ReviewID:     rec.ID,
+		Plan:         plan,
+		ApprovedPlan: approved,
+		CheckoutPath: checkoutPath,
+		Harness:      harness,
+		Prompt:       prompt,
+	})
+	if launchErr != nil {
+		ended := s.now().UTC()
+		rec.Status = "failed"
+		rec.Summary = launchErr.Error()
+		rec.EndedAt = &ended
+		if updateErr := s.store.UpdatePlanReview(ctx, rec); updateErr != nil {
+			return rec, fmt.Errorf("launch review: %w (persist failed status: %w)", launchErr, updateErr)
 		}
-		if reviewerSID != "" {
-			rec.ReviewerSessionID = reviewerSID
-			if updateErr := s.store.UpdatePlanReview(ctx, rec); updateErr != nil {
-				return rec, updateErr
-			}
+		s.notifyPlan(plan.ID)
+		return rec, launchErr
+	}
+	if reviewerSID != "" {
+		rec.ReviewerSessionID = reviewerSID
+		if updateErr := s.store.SetPlanReviewSessionID(ctx, rec.ID, reviewerSID); updateErr != nil {
+			return rec, updateErr
 		}
 	}
 
@@ -211,10 +215,17 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID string) (store.P
 }
 
 // SubmitPlanReview implements the SubmitPlanReview operation.
-func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input PlanReviewSubmitInput) (store.PlanReviewRecord, error) {
+func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input PlanReviewSubmitInput, secret string) (store.PlanReviewRecord, error) {
 	if s.store == nil {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
 	}
+	if !s.VerifyApprovalSecret(secret) {
+		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can submit a plan review", nil)
+	}
+	return s.submitPlanReview(ctx, planID, input, nil)
+}
+
+func (s *Service) submitPlanReview(ctx context.Context, planID string, input PlanReviewSubmitInput, targetReview *store.PlanReviewRecord) (store.PlanReviewRecord, error) {
 	verdict := strings.TrimSpace(input.Verdict)
 	if verdict != "matches" && verdict != "differs" {
 		return store.PlanReviewRecord{}, apierr.Invalid("PLAN_REVIEW_VERDICT_INVALID", "verdict must be matches or differs", nil)
@@ -241,9 +252,16 @@ func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input Pla
 	}
 
 	now := s.now().UTC()
-	rec, hasExisting, err := s.store.GetLatestPlanReview(ctx, plan.ID)
-	if err != nil {
-		return store.PlanReviewRecord{}, err
+	var rec store.PlanReviewRecord
+	var hasExisting bool
+	if targetReview != nil {
+		rec = *targetReview
+		hasExisting = true
+	} else {
+		rec, hasExisting, err = s.store.GetLatestPlanReview(ctx, plan.ID)
+		if err != nil {
+			return store.PlanReviewRecord{}, err
+		}
 	}
 	if !hasExisting || rec.Status == "completed" {
 		approvedRev := plan.ApprovedRevision
@@ -312,33 +330,25 @@ func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input Pla
 	return rec, nil
 }
 
-// SubmitPlanReviewFromSession resolves the plan authorized for sessionID (either
-// an assigned reviewer session or the plan's owning session) and rejects mismatched plan IDs.
+// SubmitPlanReviewFromSession requires sessionID to be the assigned reviewer session
+// of an active (running) plan review and rejects mismatched plan IDs or self-review.
 func (s *Service) SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input PlanReviewSubmitInput) (store.PlanReviewRecord, error) {
 	if s.store == nil {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
 	}
 	requestedPlanID := strings.TrimSpace(input.PlanID)
 
-	// 1. Check if sessionID is the assigned reviewer session for an active review.
-	if rev, ok, err := s.store.GetLatestPlanReviewByReviewerSession(ctx, string(sessionID)); err != nil {
-		return store.PlanReviewRecord{}, err
-	} else if ok && rev.PlanID != "" {
-		if requestedPlanID != "" && requestedPlanID != rev.PlanID {
-			return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_REVIEW_FORBIDDEN", "Session is not authorized to submit a review for this plan", nil)
-		}
-		return s.SubmitPlanReview(ctx, rev.PlanID, input)
-	}
-
-	// 2. Otherwise require sessionID to own the plan directly.
-	plan, _, err := s.resolvePlanForSession(ctx, sessionID)
+	rev, ok, err := s.store.GetLatestPlanReviewByReviewerSession(ctx, string(sessionID))
 	if err != nil {
 		return store.PlanReviewRecord{}, err
 	}
-	if requestedPlanID != "" && requestedPlanID != plan.ID {
+	if !ok || rev.PlanID == "" || rev.Status != "running" || rev.ReviewerSessionID != string(sessionID) {
+		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_REVIEW_FORBIDDEN", "Session is not an active assigned reviewer for a plan review", nil)
+	}
+	if requestedPlanID != "" && requestedPlanID != rev.PlanID {
 		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_REVIEW_FORBIDDEN", "Session is not authorized to submit a review for this plan", nil)
 	}
-	return s.SubmitPlanReview(ctx, plan.ID, input)
+	return s.submitPlanReview(ctx, rev.PlanID, input, &rev)
 }
 
 func (s *Service) notifyPlan(planID string) {

@@ -3,9 +3,11 @@ package specs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
@@ -51,14 +53,18 @@ func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectI
 		nextByFeature[e.FeatureID] = e
 	}
 
-	reqStates, _ := s.store.ListSpecRequirementStatesByProject(ctx, projectID)
-	reqStateByKey := make(map[string]store.SpecRequirementState, len(reqStates))
-	for _, rs := range reqStates {
-		reqStateByKey[rs.FeatureID+" "+rs.RequirementID] = rs
-	}
+	reqStateByKey := s.requirementStatesByKey(ctx, projectID)
 
 	now := s.now().UTC()
-	changedFeatures := map[string]bool{}
+	flagRecheck := func(fid, rid, reason string) {
+		if st, ok := reqStateByKey[fid+" "+rid]; ok && st.State == "checked" {
+			st.State = "recheck"
+			st.RecheckReason = reason
+			st.UpdatedAt = now
+			_ = s.store.UpsertSpecRequirementState(ctx, st)
+		}
+	}
+	changedFeatures := map[string]string{}
 
 	for fid, after := range nextByFeature {
 		before, existed := prevByFeature[fid]
@@ -69,23 +75,33 @@ func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectI
 		for _, r := range before.Requirements {
 			prevReqText[r.ID] = strings.TrimSpace(r.Text)
 		}
+		nextReqIDs := make(map[string]struct{}, len(after.Requirements))
 		featureReqsChanged := false
 		for _, r := range after.Requirements {
+			trimmed := strings.TrimSpace(r.Text)
+			nextReqIDs[r.ID] = struct{}{}
 			oldText, had := prevReqText[r.ID]
-			if had && oldText != strings.TrimSpace(r.Text) {
+			if had && oldText != trimmed {
 				featureReqsChanged = true
-				if st, ok := reqStateByKey[fid+" "+r.ID]; ok && st.State == "checked" {
-					st.State = "recheck"
-					st.RecheckReason = "requirement text changed"
-					st.UpdatedAt = now
-					_ = s.store.UpsertSpecRequirementState(ctx, st)
-				}
+				flagRecheck(fid, r.ID, "requirement text changed")
 			} else if !had {
 				featureReqsChanged = true
 			}
 		}
+		for _, r := range before.Requirements {
+			if _, stillExists := nextReqIDs[r.ID]; !stillExists {
+				featureReqsChanged = true
+				flagRecheck(fid, r.ID, "requirement removed")
+			}
+		}
 		if featureReqsChanged {
-			changedFeatures[fid] = true
+			changedFeatures[fid] = fmt.Sprintf("%s changed", fid)
+		}
+	}
+
+	for fid := range prevByFeature {
+		if _, stillExists := nextByFeature[fid]; !stillExists {
+			changedFeatures[fid] = fmt.Sprintf("%s removed", fid)
 		}
 	}
 
@@ -93,15 +109,24 @@ func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectI
 		return
 	}
 
-	// Any feature that `needs` a changed feature is flagged for recheck.
+	// Any feature that `needs` a changed or removed feature is flagged for recheck.
 	for _, entry := range next {
 		for _, dep := range entry.Needs {
-			if changedFeatures[dep] {
-				_ = s.store.UpsertSpecFeatureRecheck(ctx, projectID, entry.FeatureID, fmt.Sprintf("%s changed", dep), now)
+			if reason, changed := changedFeatures[dep]; changed {
+				_ = s.store.UpsertSpecFeatureRecheck(ctx, projectID, entry.FeatureID, reason, now)
 				break
 			}
 		}
 	}
+}
+
+func (s *Service) requirementStatesByKey(ctx context.Context, projectID domain.ProjectID) map[string]store.SpecRequirementState {
+	states, _ := s.store.ListSpecRequirementStatesByProject(ctx, projectID)
+	byKey := make(map[string]store.SpecRequirementState, len(states))
+	for _, rs := range states {
+		byKey[rs.FeatureID+" "+rs.RequirementID] = rs
+	}
+	return byKey
 }
 
 // OnPlanUpdated propagates checked requirements from a structured plan to
@@ -113,14 +138,29 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 	}
 	now := s.now().UTC()
 
-	// Group delivering steps per `F-n R-m` ref.
+	// Group delivering steps per `F-n R-m` ref from both step requirements and check requirements.
 	stepsByRef := make(map[string][]domain.StructuredPlanStep)
 	for _, st := range plan.Steps {
+		seenRefs := make(map[string]struct{}, len(st.Requirements)+len(st.Checks))
+		addRef := func(ref string) {
+			ref = strings.TrimSpace(ref)
+			if ref == "" {
+				return
+			}
+			if _, dup := seenRefs[ref]; !dup {
+				seenRefs[ref] = struct{}{}
+				stepsByRef[ref] = append(stepsByRef[ref], st)
+			}
+		}
 		for _, ref := range st.Requirements {
-			stepsByRef[ref] = append(stepsByRef[ref], st)
+			addRef(ref)
+		}
+		for _, ck := range st.Checks {
+			addRef(ck.Requirement)
 		}
 	}
 
+	var existingByKey map[string]store.SpecRequirementState
 	worktreeDir, _ := s.resolvePlanWorktreeDir(ctx, plan)
 	headCommit := ""
 	if worktreeDir != "" {
@@ -130,12 +170,18 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 	for ref, steps := range stepsByRef {
 		allClosed := len(steps) > 0
 		var lastStep domain.StructuredPlanStep
+		var latestCheckedAt time.Time
 		for _, st := range steps {
 			if st.State != domain.StructuredStepChecked && st.State != domain.StructuredStepAccepted {
 				allClosed = false
 				break
 			}
-			lastStep = st
+			if st.CheckedAt != nil && st.CheckedAt.After(latestCheckedAt) {
+				latestCheckedAt = *st.CheckedAt
+				lastStep = st
+			} else if lastStep.ID == "" {
+				lastStep = st
+			}
 		}
 		if !allClosed {
 			continue
@@ -143,6 +189,18 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 		fid, rid, ok := domain.ParseRequirementRef(ref)
 		if !ok {
 			continue
+		}
+		if latestCheckedAt.IsZero() {
+			latestCheckedAt = plan.UpdatedAt
+		}
+		if existingByKey == nil {
+			existingByKey = s.requirementStatesByKey(ctx, plan.ProjectID)
+		}
+		if cur, exists := existingByKey[fid+" "+rid]; exists && cur.State == "recheck" && !latestCheckedAt.IsZero() {
+			sameProof := cur.ProofPlanID == plan.ID && cur.ProofStepID == lastStep.ID
+			if cur.UpdatedAt.After(latestCheckedAt) || (cur.UpdatedAt.Equal(latestCheckedAt) && sameProof) {
+				continue
+			}
 		}
 		checkID := ""
 		commitSHA := headCommit
@@ -170,42 +228,50 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 
 	// When the last step closes, commit `status: shipped` on the plan's branch.
 	if plan.State == domain.StructuredPlanFinished && worktreeDir != "" {
-		filesToShip := map[string]string{}
-		shippedIDs := []string{}
-		for _, feat := range plan.Features {
-			if feat.Relation != domain.PlanFeatureAdds {
-				continue
+		shippedIDs := func() []string {
+			unlock := s.lockWorktree(worktreeDir)
+			defer unlock()
+			filesToShip := map[string]string{}
+			ids := []string{}
+			for _, feat := range plan.Features {
+				if feat.Relation != domain.PlanFeatureAdds {
+					continue
+				}
+				relPath := feat.Path
+				if relPath == "" {
+					if idx, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
+						relPath = idx.RelPath
+					}
+				}
+				if relPath == "" {
+					continue
+				}
+				absPath, err := resolveContainedPath(worktreeDir, relPath)
+				if err != nil {
+					continue
+				}
+				raw, err := os.ReadFile(absPath)
+				if err != nil {
+					continue
+				}
+				doc, err := Parse(string(raw))
+				if err != nil || doc.Status == StatusShipped {
+					continue
+				}
+				doc.Status = StatusShipped
+				filesToShip[relPath] = Format(doc)
+				ids = append(ids, feat.FeatureID)
 			}
-			relPath := feat.Path
-			if relPath == "" {
-				if idx, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
-					relPath = idx.RelPath
+			if len(filesToShip) > 0 {
+				msg := fmt.Sprintf("spec: %s shipped — %s", strings.Join(ids, ", "), plan.Title)
+				if _, err := CommitSpecFilesInDir(ctx, worktreeDir, filesToShip, msg); err == nil {
+					return ids
 				}
 			}
-			if relPath == "" {
-				continue
-			}
-			absPath, err := resolveContainedPath(worktreeDir, relPath)
-			if err != nil {
-				continue
-			}
-			raw, err := os.ReadFile(absPath)
-			if err != nil {
-				continue
-			}
-			doc, err := Parse(string(raw))
-			if err != nil || doc.Status == StatusShipped {
-				continue
-			}
-			doc.Status = StatusShipped
-			filesToShip[relPath] = Format(doc)
-			shippedIDs = append(shippedIDs, feat.FeatureID)
-		}
-		if len(filesToShip) > 0 {
-			msg := fmt.Sprintf("spec: %s shipped — %s", strings.Join(shippedIDs, ", "), plan.Title)
-			if _, err := CommitSpecFilesInDir(ctx, worktreeDir, filesToShip, msg); err == nil {
-				s.emitProposerNotice(ctx, plan.ProjectID, plan.ProposedBy, plan.ID, fmt.Sprintf("Committed status: shipped for %s on the plan branch; push if a PR is already open.", strings.Join(shippedIDs, ", ")))
-			}
+			return nil
+		}()
+		if len(shippedIDs) > 0 {
+			s.emitProposerNotice(ctx, plan.ProjectID, plan.ProposedBy, plan.ID, fmt.Sprintf("Committed status: shipped for %s on the plan branch; push if a PR is already open.", strings.Join(shippedIDs, ", ")))
 		}
 	}
 
@@ -224,38 +290,36 @@ func (s *Service) DismissRecheck(ctx context.Context, projectID string, input Di
 	pid := domain.ProjectID(projectID)
 	rid := strings.TrimSpace(input.RequirementID)
 	if rid != "" {
-		states, err := s.store.ListSpecRequirementStatesByProject(ctx, pid)
-		if err != nil {
+		if err := s.clearRequirementRechecks(ctx, pid, fid, rid); err != nil {
 			return err
-		}
-		for _, st := range states {
-			if st.FeatureID == fid && st.RequirementID == rid && st.State == "recheck" {
-				st.State = "checked"
-				st.RecheckReason = ""
-				st.UpdatedAt = s.now().UTC()
-				if err := s.store.UpsertSpecRequirementState(ctx, st); err != nil {
-					return err
-				}
-			}
 		}
 	} else {
 		if err := s.store.DeleteSpecFeatureRecheck(ctx, pid, fid); err != nil {
 			return err
 		}
-		states, err := s.store.ListSpecRequirementStatesByProject(ctx, pid)
-		if err == nil {
-			for _, st := range states {
-				if st.FeatureID == fid && st.State == "recheck" {
-					st.State = "checked"
-					st.RecheckReason = ""
-					st.UpdatedAt = s.now().UTC()
-					_ = s.store.UpsertSpecRequirementState(ctx, st)
-				}
-			}
-		}
+		_ = s.clearRequirementRechecks(ctx, pid, fid, "")
 	}
 	s.publish(projectID)
 	return nil
+}
+
+// clearRequirementRechecks marks rechecks on fid as checked; an empty rid means every requirement.
+func (s *Service) clearRequirementRechecks(ctx context.Context, pid domain.ProjectID, fid, rid string) error {
+	states, err := s.store.ListSpecRequirementStatesByProject(ctx, pid)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, st := range states {
+		if st.FeatureID != fid || (rid != "" && st.RequirementID != rid) || st.State != "recheck" {
+			continue
+		}
+		st.State = "checked"
+		st.RecheckReason = ""
+		st.UpdatedAt = s.now().UTC()
+		errs = append(errs, s.store.UpsertSpecRequirementState(ctx, st))
+	}
+	return errors.Join(errs...)
 }
 
 // ExportMarkdown implements the ExportMarkdown operation.

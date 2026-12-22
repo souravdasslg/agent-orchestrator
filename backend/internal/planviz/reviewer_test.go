@@ -21,21 +21,7 @@ func TestPlanReviewerPassDiffersAndMatches(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 
 	now := time.Now().UTC().Truncate(time.Second)
-	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{
-		ID:           "proj-rev",
-		Path:         t.TempDir(),
-		RegisteredAt: now,
-	}))
-	sess, err := st.CreateSession(ctx, domain.SessionRecord{
-		ID:        "sess-rev",
-		ProjectID: "proj-rev",
-		Harness:   domain.HarnessClaudeCode,
-		Kind:      domain.KindWorker,
-		Activity:  domain.Activity{State: domain.ActivityActive, LastActivityAt: now},
-		CreatedAt: now,
-		UpdatedAt: now,
-	})
-	require.NoError(t, err)
+	sess := seedPlanSession(t, st, "proj-rev", "sess-rev", now)
 
 	svc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("rev-secret"))
 	t.Cleanup(svc.Close)
@@ -66,7 +52,7 @@ func TestPlanReviewerPassDiffersAndMatches(t *testing.T) {
 	require.NoError(t, err)
 
 	// Trigger reviewer pass and verify prompt carries approved plan.
-	rec, err := svc.TriggerPlanReview(ctx, plan.ID)
+	rec, err := svc.TriggerPlanReview(ctx, plan.ID, "rev-secret")
 	require.NoError(t, err)
 	require.Equal(t, "running", rec.Status)
 	require.True(t, strings.Contains(launchedPrompt, "Add CSV export"))
@@ -79,7 +65,7 @@ func TestPlanReviewerPassDiffersAndMatches(t *testing.T) {
 		Notes: []store.PlanReviewNote{
 			{Kind: "missing", Text: "No test for empty report header row", StepID: "step-review"},
 		},
-	})
+	}, "rev-secret")
 	require.NoError(t, err)
 	require.Equal(t, "differs", rec.Verdict)
 
@@ -96,7 +82,7 @@ func TestPlanReviewerPassDiffersAndMatches(t *testing.T) {
 	rec, err = svc.SubmitPlanReview(ctx, plan.ID, planviz.PlanReviewSubmitInput{
 		Verdict: "matches",
 		Summary: "All approved requirements and checks match",
-	})
+	}, "rev-secret")
 	require.NoError(t, err)
 	require.Equal(t, "matches", rec.Verdict)
 
@@ -106,4 +92,75 @@ func TestPlanReviewerPassDiffersAndMatches(t *testing.T) {
 	require.False(t, det.HasFailedGate)
 	require.Equal(t, domain.PlanCheckChecked, det.StructuredPlan.Steps[0].Checks[0].State)
 	require.Equal(t, domain.StructuredPlanFinished, det.StructuredPlan.State)
+}
+
+func TestPlanReviewerAuthNilLauncherSelfReviewAndSessionIDRace(t *testing.T) {
+	ctx := context.Background()
+	st, err := sqlite.Open(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+
+	now := time.Now().UTC().Truncate(time.Second)
+	sess := seedPlanSession(t, st, "proj-rev-sec", "sess-owner", now)
+
+	svc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("rev-secret"))
+	t.Cleanup(svc.Close)
+
+	plan, err := svc.ProposeStructuredPlan(ctx, sess.ID, planviz.ProposeStructuredPlanInput{
+		Title: "Security review test",
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-12", Relation: "adds", Draft: joinTestDraft},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{
+				ID:     "step-review",
+				Title:  "Review",
+				Checks: []planviz.ProposeStructuredPlanCheckInput{{ID: "chk-review", Text: "Matches", Kind: "review"}},
+			},
+		},
+	})
+	require.NoError(t, err)
+	_, err = svc.ApproveStructuredPlan(ctx, plan.ID, "rev-secret")
+	require.NoError(t, err)
+
+	// Wrong secret is rejected on TriggerPlanReview and SubmitPlanReview.
+	_, err = svc.TriggerPlanReview(ctx, plan.ID, "wrong-secret")
+	require.Error(t, err)
+	_, err = svc.SubmitPlanReview(ctx, plan.ID, planviz.PlanReviewSubmitInput{Verdict: "matches"}, "wrong-secret")
+	require.Error(t, err)
+
+	// Nil reviewLauncher returns 503 Unavailable and does not insert a stranded running row.
+	_, err = svc.TriggerPlanReview(ctx, plan.ID, "rev-secret")
+	require.Error(t, err)
+	revs, err := st.ListPlanReviews(ctx, plan.ID)
+	require.NoError(t, err)
+	require.Empty(t, revs)
+
+	// Plan owner cannot self-review via SubmitPlanReviewFromSession.
+	_, err = svc.SubmitPlanReviewFromSession(ctx, sess.ID, planviz.PlanReviewSubmitInput{Verdict: "matches"})
+	require.Error(t, err)
+
+	// Assigned reviewer session succeeds while running; SetPlanReviewSessionID preserves verdict if completed early.
+	svc.SetPlanReviewLauncher(func(lCtx context.Context, req planviz.PlanReviewLaunchRequest) (string, error) {
+		require.NoError(t, st.SetPlanReviewSessionID(lCtx, req.ReviewID, "sess-reviewer-1"))
+		_, submitErr := svc.SubmitPlanReviewFromSession(lCtx, "sess-reviewer-1", planviz.PlanReviewSubmitInput{
+			Verdict: "matches",
+			Summary: "Fast reviewer finished before launcher returned",
+		})
+		require.NoError(t, submitErr)
+		return "sess-reviewer-1", nil
+	})
+	_, err = svc.TriggerPlanReview(ctx, plan.ID, "rev-secret")
+	require.NoError(t, err)
+
+	latest, ok, err := st.GetLatestPlanReview(ctx, plan.ID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, "completed", latest.Status)
+	require.Equal(t, "matches", latest.Verdict)
+	require.Equal(t, "sess-reviewer-1", latest.ReviewerSessionID)
+
+	// Completed reviewer session cannot re-submit.
+	_, err = svc.SubmitPlanReviewFromSession(ctx, "sess-reviewer-1", planviz.PlanReviewSubmitInput{Verdict: "differs"})
+	require.Error(t, err)
 }

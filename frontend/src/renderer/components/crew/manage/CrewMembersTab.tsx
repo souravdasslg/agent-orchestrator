@@ -238,7 +238,11 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 			<CrewMemberDialog
 				member={editing}
 				saving={save.isPending}
-				onCancel={() => setEditing(null)}
+				error={error}
+				onCancel={() => {
+					setError(null);
+					setEditing(null);
+				}}
 				onSave={(updated) => {
 					if (!editing) return;
 					const isNew = editing.id === "";
@@ -254,7 +258,11 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 				projectId={projectId}
 				members={members}
 				importing={importMember.isPending}
-				onOpenChange={setImportOpen}
+				error={error}
+				onOpenChange={(next) => {
+					if (!next) setError(null);
+					setImportOpen(next);
+				}}
 				onImport={async (paths) => {
 					setError(null);
 					try {
@@ -287,6 +295,7 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 				busy={save.isPending}
 				onConfirm={() => {
 					if (!removing) return;
+					setRemoving(null);
 					void persist(members.filter((m) => m.id !== removing.id));
 				}}
 			/>
@@ -297,11 +306,13 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 function CrewMemberDialog({
 	member,
 	saving,
+	error,
 	onCancel,
 	onSave,
 }: {
 	member: CrewMember | null;
 	saving: boolean;
+	error?: string | null;
 	onCancel: () => void;
 	onSave: (member: CrewMember) => void;
 }) {
@@ -366,6 +377,11 @@ function CrewMemberDialog({
 						</div>
 
 						<div data-slot="dialog-body" className={settingsDialogBodyClass}>
+							{error ? (
+								<p role="alert" className="text-xs text-destructive">
+									{error}
+								</p>
+							) : null}
 							<div>
 								<span className="mb-1.5 block text-xs text-muted-foreground">{t("crew.manage.look")}</span>
 								<div className="flex gap-2">
@@ -483,6 +499,7 @@ function CrewImportModal({
 	projectId,
 	members,
 	importing,
+	error,
 	onOpenChange,
 	onImport,
 }: {
@@ -490,6 +507,7 @@ function CrewImportModal({
 	projectId: string;
 	members: readonly CrewMember[];
 	importing: boolean;
+	error?: string | null;
 	onOpenChange: (open: boolean) => void;
 	onImport: (paths: string[]) => Promise<void>;
 }) {
@@ -530,6 +548,11 @@ function CrewImportModal({
 				</div>
 
 				<div data-slot="dialog-body" className={settingsDialogBodyClass}>
+					{error ? (
+						<p role="alert" className="mb-2 text-xs text-destructive">
+							{error}
+						</p>
+					) : null}
 					<div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
 						{files.length === 0 ? (
 							<p className="py-4 text-control text-passive">{t("crew.settings.importNone")}</p>

@@ -5,13 +5,21 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
+	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
+	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
+	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
+	chatsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/chat"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
+	sessionsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/session"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
+	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
 // crewApprovalSecretStdinEnv is a boolean marker ("1") telling the daemon that
@@ -63,11 +71,114 @@ func readDaemonStdin(r io.Reader) (browserStdin io.Reader, crewSecret string, er
 	return browserStdin, crewSecret, nil
 }
 
-// crewTaskNamer extracts a crew.TaskNamer from the daemon's session manager
-// when the concrete implementation supports RunBackgroundTask.
-func crewTaskNamer(candidate any) crewsvc.TaskNamer {
-	if namer, ok := candidate.(crewsvc.TaskNamer); ok {
-		return namer
-	}
-	return nil
+type crewSessions struct {
+	svc *sessionsvc.Service
+}
+
+func (c crewSessions) ClaimCrewPR(ctx context.Context, sessionID domain.SessionID, prURL string) error {
+	_, err := c.svc.ClaimPR(ctx, sessionID, prURL, sessionsvc.ClaimPROptions{OpenedBySession: true})
+	return err
+}
+
+func (c crewSessions) ResumeCrewSession(ctx context.Context, sessionID domain.SessionID) error {
+	_, err := c.svc.ResumeAgent(ctx, sessionID)
+	return err
+}
+
+func newCrewService(
+	ctx context.Context,
+	st *store.Store,
+	sessionSvc *sessionsvc.Service,
+	chatSvc *chatsvc.Service,
+	planSvc *planviz.Service,
+	specSvc *specs.Service,
+	sessMgr any,
+	approvalSecret string,
+) *crewsvc.Service {
+	taskNamer, _ := sessMgr.(crewsvc.TaskNamer)
+	branchRenamer, _ := sessMgr.(crewsvc.BranchRenamer)
+	sessions := crewSessions{svc: sessionSvc}
+	return crewsvc.New(st, sessionSvc,
+		crewsvc.WithRelay(chatSvc),
+		crewsvc.WithTurnInterrupter(chatSvc),
+		crewsvc.WithSessionResumer(sessions),
+		crewsvc.WithApprovalSecret(approvalSecret),
+		crewsvc.WithStructuredPlanApprover(func(ctx context.Context, jobID, secret string) error {
+			_, err := planSvc.ApproveStructuredPlan(ctx, planviz.CrewPlanID(jobID), secret)
+			return err
+		}),
+		crewsvc.WithFeaturesMovedToSpecs(specSvc.HasMovedCrewFeatures),
+		crewsvc.WithTaskNamer(taskNamer),
+		crewsvc.WithBranchRenamer(branchRenamer),
+		crewsvc.WithPRClaimer(sessions),
+		crewsvc.WithBackgroundContext(ctx),
+	)
+}
+
+func wireForkCallbacks(
+	planSvc *planviz.Service,
+	specSvc *specs.Service,
+	sessionSvc *sessionsvc.Service,
+	chatSvc *chatsvc.Service,
+	st *store.Store,
+) {
+	planSvc.SetPlanReviewLauncher(func(ctx context.Context, req planviz.PlanReviewLaunchRequest) (string, error) {
+		sess, _, _, err := sessionSvc.Spawn(ctx, ports.SpawnConfig{
+			ProjectID:           req.Plan.ProjectID,
+			Kind:                domain.KindWorker,
+			Harness:             domain.AgentHarness(req.Harness),
+			RequestedMode:       domain.SessionModeChat,
+			Prompt:              req.Prompt,
+			DisplayName:         "Plan review",
+			DisplayNameExplicit: true,
+			ReadOnly:            true,
+			JoinSession:         req.Plan.SessionID,
+		})
+		if err != nil {
+			return "", err
+		}
+		return string(sess.ID), nil
+	})
+	planSvc.SetGateOwnerNotifier(func(ctx context.Context, _ domain.StructuredPlan, _ domain.StructuredPlanStep, ownerSessionID domain.SessionID, message string) {
+		if ownerSessionID == "" || strings.TrimSpace(message) == "" {
+			return
+		}
+		_, _ = chatSvc.RelaySessionChatTurn(ctx, ownerSessionID, message, "", ports.MessageDeliveryOptions{
+			SenderName: "Plans",
+		})
+	})
+	specSvc.SetProposerNotifier(func(ctx context.Context, _ domain.ProjectID, proposedBy, planID, message string) {
+		if strings.TrimSpace(message) == "" {
+			return
+		}
+		var target domain.SessionID
+		if candidate := domain.SessionID(strings.TrimSpace(proposedBy)); candidate != "" {
+			if _, ok, err := st.GetSession(ctx, candidate); err == nil && ok {
+				target = candidate
+			}
+		}
+		if target == "" && planID != "" {
+			if sp, ok, err := st.GetStructuredPlan(ctx, planID); err == nil && ok {
+				if sp.CrewJobID != "" {
+					if job, jFound, jErr := st.GetCrewJob(ctx, sp.CrewJobID); jErr == nil && jFound {
+						if pmSeat, hasPM := job.SeatFor(domain.CrewPMID); hasPM && pmSeat.SessionID != "" {
+							target = pmSeat.SessionID
+						} else if job.OwnerSessionID != "" {
+							target = job.OwnerSessionID
+						}
+					}
+				}
+				if target == "" {
+					target = sp.SessionID
+				}
+			}
+		}
+		if target == "" {
+			return
+		}
+		_, _ = chatSvc.RelaySessionChatTurn(ctx, target, message, "", ports.MessageDeliveryOptions{
+			SenderName:     "Specs",
+			AuthoredByUser: true,
+		})
+	})
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -30,12 +31,13 @@ func WithCrewReader(r CrewStoreReader) Option {
 
 // CrewOverlay reads a crew job's member file marks and pen timeline (read-only).
 func (s *Service) CrewOverlay(ctx context.Context, projectID, checkout, jobID string) (CrewOverlayResponse, error) {
-	entry, _, err := s.resolveEntry(ctx, projectID, checkout, true)
-	if err != nil {
-		return CrewOverlayResponse{}, err
-	}
 	reader, ok := s.rawStore.(CrewStoreReader)
 	if !ok || reader == nil {
+		_, _, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
+		if err != nil {
+			return CrewOverlayResponse{}, err
+		}
+		defer release()
 		return CrewOverlayResponse{
 			JobID:           jobID,
 			Attributed:      false,
@@ -44,27 +46,62 @@ func (s *Service) CrewOverlay(ctx context.Context, projectID, checkout, jobID st
 			Timeline:        []CrewPenSegment{},
 		}, nil
 	}
-	return ComputeCrewOverlay(ctx, entry.store, entry.checkoutPath, projectID, jobID, reader)
-}
 
-// ComputeCrewOverlay assembles member file marks, pen timeline, and unattributed fallback.
-func ComputeCrewOverlay(
-	ctx context.Context,
-	st *Store,
-	checkoutRoot string,
-	projectID string,
-	jobID string,
-	reader CrewStoreReader,
-) (CrewOverlayResponse, error) {
-	job, found, err := reader.GetCrewJob(ctx, jobID)
+	job, err := loadCrewJob(ctx, reader, projectID, jobID)
 	if err != nil {
 		return CrewOverlayResponse{}, err
 	}
-	if !found {
-		return CrewOverlayResponse{}, apierr.NotFound("CODEMAP_CREW_JOB_NOT_FOUND", fmt.Sprintf("Crew job %q not found", jobID))
-	}
 
-	roster, err := reader.CrewMembers(ctx, domain.ProjectID(projectID))
+	var (
+		entry         *checkoutEntry
+		st            *Store
+		release       func()
+		isJobWorktree bool
+	)
+	trimmedCheckout := strings.TrimSpace(checkout)
+	if trimmedCheckout == "" && job.OwnerSessionID != "" {
+		if e, sStore, _, rel, rErr := s.acquireEntry(ctx, projectID, string(job.OwnerSessionID), true); rErr == nil {
+			entry, st, release, isJobWorktree = e, sStore, rel, true
+		}
+	}
+	if entry == nil {
+		e, sStore, _, rel, rErr := s.acquireEntry(ctx, projectID, trimmedCheckout, true)
+		if rErr != nil {
+			return CrewOverlayResponse{}, rErr
+		}
+		entry, st, release = e, sStore, rel
+		isJobWorktree = trimmedCheckout != "" && (trimmedCheckout == string(job.OwnerSessionID) ||
+			slices.ContainsFunc(job.Seats, func(seat domain.CrewJobSeat) bool { return string(seat.SessionID) == trimmedCheckout }))
+	}
+	defer release()
+	// acquireEntry may have waited for a full build, so read the job again.
+	job, err = loadCrewJob(ctx, reader, projectID, jobID)
+	if err != nil {
+		return CrewOverlayResponse{}, err
+	}
+	return computeCrewOverlay(ctx, st, entry.checkoutPath, job, reader, isJobWorktree)
+}
+
+func loadCrewJob(ctx context.Context, reader CrewStoreReader, projectID, jobID string) (domain.CrewJob, error) {
+	job, found, err := reader.GetCrewJob(ctx, jobID)
+	if err != nil {
+		return domain.CrewJob{}, err
+	}
+	if !found || string(job.ProjectID) != projectID {
+		return domain.CrewJob{}, apierr.NotFound("CODEMAP_CREW_JOB_NOT_FOUND", fmt.Sprintf("Crew job %q not found", jobID))
+	}
+	return job, nil
+}
+
+func computeCrewOverlay(
+	ctx context.Context,
+	st *Store,
+	checkoutRoot string,
+	job domain.CrewJob,
+	reader CrewStoreReader,
+	isJobWorktree bool,
+) (CrewOverlayResponse, error) {
+	roster, err := reader.CrewMembers(ctx, job.ProjectID)
 	if err != nil {
 		return CrewOverlayResponse{}, err
 	}
@@ -105,9 +142,21 @@ func ComputeCrewOverlay(
 		}
 	}
 
-	// Inspect git commits on the branch to attribute files per member via session_commit_attribution.
+	// Inspect git commits on the job branch to attribute files per member via session_commit_attribution.
+	onJobWorktree := isJobWorktree
+	if !onJobWorktree && job.Branch != "" {
+		headBranch, _ := readGitHead(ctx, checkoutRoot)
+		onJobWorktree = headBranch == job.Branch
+	}
+	targetRef := "HEAD"
+	if !onJobWorktree && strings.TrimSpace(job.Branch) != "" {
+		if err := validateGitRef(job.Branch); err != nil {
+			return CrewOverlayResponse{}, err
+		}
+		targetRef = strings.TrimSpace(job.Branch)
+	}
 	baseRef := resolveBaseRef(ctx, checkoutRoot, "", job.Branch)
-	commits := readBranchCommitFiles(ctx, checkoutRoot, baseRef)
+	commits := readBranchCommitFiles(ctx, checkoutRoot, baseRef, targetRef)
 	memberFileSet := map[string]map[string]bool{}
 	allTouched := map[string]bool{}
 	attributedAny := false
@@ -126,8 +175,11 @@ func ComputeCrewOverlay(
 		}
 	}
 
-	// Uncommitted working-tree diff belongs to the current pen holder when present.
-	dirtyFiles := readUncommittedFiles(ctx, checkoutRoot)
+	// Uncommitted working-tree diff belongs to the current pen holder only when inspecting the job's own worktree.
+	var dirtyFiles []string
+	if onJobWorktree {
+		dirtyFiles = readUncommittedFiles(ctx, checkoutRoot)
+	}
 	var activeFile string
 	if len(dirtyFiles) > 0 {
 		activeFile = dirtyFiles[0]
@@ -241,12 +293,22 @@ type commitFiles struct {
 	files []string
 }
 
-func readBranchCommitFiles(ctx context.Context, root, base string) []commitFiles {
-	revRange := "HEAD"
-	if base != "" && base != "HEAD" {
-		revRange = base + "..HEAD"
+func readBranchCommitFiles(ctx context.Context, root, base, target string) []commitFiles {
+	if err := validateGitRef(base); err != nil {
+		return nil
 	}
-	cmd := process.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange)
+	target = strings.TrimSpace(target)
+	if target == "" {
+		target = "HEAD"
+	}
+	if err := validateGitRef(target); err != nil {
+		return nil
+	}
+	revRange := target
+	if base != "" && base != target {
+		revRange = base + ".." + target
+	}
+	cmd := process.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange, "--")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -56,29 +57,44 @@ func inspectSwitchModeApproval(row store.PlanvizSessionApprovalRow) (switchModeO
 	}
 }
 
+func (s *Service) lockPlanReconcile(planID string) func() {
+	s.planReconcileMu.Lock()
+	m, ok := s.planLocks[planID]
+	if !ok {
+		m = &sync.Mutex{}
+		s.planLocks[planID] = m
+	}
+	s.planReconcileMu.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
 // recentAcceptedSwitchMode checks the fallback path: when an agent could not call
 // plan_propose inside plan mode and proposes immediately after the user accepted
 // the plan-mode approval, that accept approves the new proposal automatically.
-func (s *Service) recentAcceptedSwitchMode(ctx context.Context, sessionID domain.SessionID, now time.Time) (time.Time, bool) {
+func (s *Service) recentAcceptedSwitchMode(ctx context.Context, sessionID domain.SessionID, now time.Time, alreadyConsumed func(string) bool) (string, time.Time, bool) {
 	if s.store == nil || sessionID == "" {
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
 	rows, err := s.store.ListSessionApprovalActivities(ctx, sessionID)
 	if err != nil {
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
 	for _, row := range rows {
 		outcome, ts, ok := inspectSwitchModeApproval(row)
 		if !ok {
 			continue
 		}
+		if alreadyConsumed(row.ID) {
+			return "", time.Time{}, false
+		}
 		if outcome == switchModeAccepted && !ts.IsZero() && now.Sub(ts) <= fallbackAcceptWindow && ts.Sub(now) <= time.Minute {
-			return ts, true
+			return row.ID, ts, true
 		}
 		// Stop at the latest switch_mode approval so an older accept cannot approve a later rejected cycle.
-		return time.Time{}, false
+		return "", time.Time{}, false
 	}
-	return time.Time{}, false
+	return "", time.Time{}, false
 }
 
 // reconcilePlanModeApproval performs the read-side join for a session's proposed
@@ -88,18 +104,38 @@ func (s *Service) reconcilePlanModeApproval(ctx context.Context, sp domain.Struc
 	if s.store == nil || sp.CrewJobID != "" || sp.SessionID == "" || sp.State != domain.StructuredPlanProposed {
 		return sp
 	}
-	rows, err := s.store.ListSessionApprovalActivities(ctx, sp.SessionID)
-	if err != nil {
+
+	unlock := s.lockPlanReconcile(sp.ID)
+	defer unlock()
+
+	current, ok, err := s.store.GetStructuredPlan(ctx, sp.ID)
+	if err != nil || !ok || current.State != domain.StructuredPlanProposed {
+		if ok {
+			return current
+		}
 		return sp
 	}
+
+	rows, err := s.store.ListSessionApprovalActivities(ctx, current.SessionID)
+	if err != nil {
+		return current
+	}
+	proposedAt := current.CreatedAt
+	if current.ProposedAt != nil && !current.ProposedAt.IsZero() {
+		proposedAt = *current.ProposedAt
+	}
+
 	for _, row := range rows {
 		outcome, ts, ok := inspectSwitchModeApproval(row)
 		if !ok {
 			continue
 		}
+		if current.HasConsumedApproval(row.ID) {
+			return current
+		}
 		// Only resolve against a switch_mode approval created or updated around/after the plan proposal.
-		if !ts.IsZero() && ts.Before(sp.CreatedAt.Add(-time.Second)) {
-			return sp
+		if !ts.IsZero() && ts.Before(proposedAt.Add(-time.Second)) {
+			return current
 		}
 		switch outcome {
 		case switchModeAccepted:
@@ -107,31 +143,37 @@ func (s *Service) reconcilePlanModeApproval(ctx context.Context, sp domain.Struc
 			if approvedAt.IsZero() {
 				approvedAt = s.now().UTC()
 			}
-			sp.State = domain.StructuredPlanApproved
-			sp.ApprovedAt = &approvedAt
-			sp.UpdatedAt = approvedAt
+			next := current
+			next.State = domain.StructuredPlanApproved
+			next.ApprovedAt = &approvedAt
+			next.UpdatedAt = approvedAt
+			next.AddConsumedApproval(row.ID)
 			if s.onPlanApproved != nil {
-				_ = s.onPlanApproved(ctx, sp)
+				if err := s.onPlanApproved(ctx, next); err != nil {
+					return current
+				}
 			}
-			if saved, err := s.store.SaveStructuredPlan(ctx, sp, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions); err == nil {
+			if saved, err := s.store.SaveStructuredPlan(ctx, next, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions); err == nil {
 				return saved
 			}
-			return sp
+			return current
 		case switchModeRejected:
 			now := s.now().UTC()
-			if updated, ok, err := s.store.MutateStructuredPlan(ctx, sp.ID, func(p *domain.StructuredPlan) error {
+			if updated, ok, err := s.store.MutateStructuredPlan(ctx, current.ID, func(p *domain.StructuredPlan) error {
+				if p.State != domain.StructuredPlanProposed {
+					return nil
+				}
 				p.State = domain.StructuredPlanCancelled
+				p.AddConsumedApproval(row.ID)
 				p.UpdatedAt = now
 				return nil
 			}); err == nil && ok {
 				return updated
 			}
-			sp.State = domain.StructuredPlanCancelled
-			sp.UpdatedAt = now
-			return sp
+			return current
 		case switchModePending:
-			return sp
+			return current
 		}
 	}
-	return sp
+	return current
 }

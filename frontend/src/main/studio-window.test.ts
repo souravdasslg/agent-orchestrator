@@ -450,7 +450,7 @@ describe("the Studio window", () => {
 
 	it("is wired in main.ts with its state under userData/studio and the shell's trust check", () => {
 		const main = readFileSync(path.join(process.cwd(), "src/main.ts"), "utf8");
-		expect(main).toMatch(/registerStudioWindow\(\{[^}]*preload: path\.join\(__dirname, "studio-preload\.js"\)/);
+		expect(main).toMatch(/registerStudioWindow\(\{[^}]*preload: path\.join\(__dirname, "studio-preload\.cjs"\)/);
 		expect(main).toMatch(/registerStudioWindow\(\{[^}]*stateDir: path\.join\(app\.getPath\("userData"\), "studio"\)/);
 		expect(main).toMatch(/isTrustedShell: \(sender\) => trustedShellWebContents\.get\(sender\.id\) === sender/);
 	});

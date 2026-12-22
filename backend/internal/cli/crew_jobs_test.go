@@ -109,7 +109,23 @@ func TestCrewJobCLI_StartPlanSayTaskDoneAndNoApproveCommand(t *testing.T) {
 		t.Fatalf("ApprovePlan: %v", err)
 	}
 
-	// 5. Room say, ask, task, and done.
+	// 5. Room say, ask, task, status, and done.
+	out, err = runCrewCLI(t, "crew", "status")
+	if err != nil {
+		t.Fatalf("crew status: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, job.ID) || !strings.Contains(out, "pen=builder") || !strings.Contains(out, "MEMBER") || !strings.Contains(out, "standby") {
+		t.Fatalf("crew status output missing expected fields:\n%s", out)
+	}
+	outJSON, err := runCrewCLI(t, "crew", "status", "--json")
+	if err != nil {
+		t.Fatalf("crew status --json: %v\n%s", err, outJSON)
+	}
+	var statusDTO crewJobDTO
+	if err := json.Unmarshal([]byte(outJSON), &statusDTO); err != nil || statusDTO.ID != job.ID || statusDTO.Pen != "builder" || statusDTO.AgentMsgBudget <= 0 {
+		t.Fatalf("crew status --json = %+v, err=%v", statusDTO, err)
+	}
+
 	out, err = runCrewCLI(t, "crew", "say", "Kickoff @builder")
 	if err != nil {
 		t.Fatalf("crew say: %v\n%s", err, out)

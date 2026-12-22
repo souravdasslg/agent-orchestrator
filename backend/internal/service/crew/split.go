@@ -58,6 +58,20 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	if dirty {
 		return MergeSplitsResult{}, apierr.Conflict("CREW_WORKTREE_DIRTY", "Commit or discard uncommitted changes on the job branch before merging splits", nil)
 	}
+	if job.Pen != "" && s.penHolderAlive(ctx, job, job.Pen) {
+		if penSeat, ok := job.SeatFor(job.Pen); ok && penSeat.State == domain.CrewSeatWorking {
+			return MergeSplitsResult{}, apierr.Conflict("CREW_PEN_ACTIVE", fmt.Sprintf("Wait for %s to finish editing before merging splits", job.Pen), nil)
+		}
+	}
+	for _, seat := range job.Seats {
+		if seat.SplitBranch == "" || seat.SplitMerged || strings.TrimSpace(seat.SplitWorktreePath) == "" {
+			continue
+		}
+		splitDirty, splitErr := s.isWorktreeDirty(ctx, seat.SplitWorktreePath)
+		if splitErr == nil && splitDirty {
+			return MergeSplitsResult{}, apierr.Conflict("CREW_SPLIT_WORKTREE_DIRTY", fmt.Sprintf("Split worktree for %s (%s) has uncommitted changes; commit them before merging splits", seat.MemberID, seat.SplitBranch), nil)
+		}
+	}
 
 	res := MergeSplitsResult{Merged: []string{}}
 	now := s.now()
@@ -84,19 +98,18 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 				Branch:   seat.SplitBranch,
 				Files:    conflictFiles,
 			})
-			name := seat.MemberID
-			if m, ok := domain.CrewMemberByID(crew, seat.MemberID); ok {
-				name = m.Name
-			}
-			_, _ = s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
+			conflictMsg, appendErr := s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
 				ID:         s.newID("msg"),
 				JobID:      job.ID,
 				AuthorKind: domain.CrewAuthorSystem,
 				Kind:       domain.CrewMessagePost,
-				Text:       fmt.Sprintf("Split merge conflict merging `%s` into `%s` (@%s): %s. Merge aborted cleanly; resolve and retry `ao crew merge-splits`.", seat.SplitBranch, job.Branch, name, strings.Join(conflictFiles, ", ")),
+				Text:       fmt.Sprintf("Split merge conflict merging `%s` into `%s` (@%s): %s. Merge aborted cleanly; resolve and retry `ao crew merge-splits`.", seat.SplitBranch, job.Branch, crewMemberName(crew, seat.MemberID), strings.Join(conflictFiles, ", ")),
 				Mentions:   []string{seat.MemberID},
 				CreatedAt:  now,
 			}, 0, 0)
+			if appendErr == nil {
+				s.deliverRoomMessage(ctx, projectID, job, crew, conflictMsg, "System", callerSession, callerSession == "")
+			}
 			continue
 		}
 		seat.SplitMerged = true
@@ -107,14 +120,7 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 	}
 
 	if len(res.Merged) > 0 {
-		_, _ = s.store.AppendCrewMessage(ctx, domain.CrewRoomMessage{
-			ID:         s.newID("msg"),
-			JobID:      job.ID,
-			AuthorKind: domain.CrewAuthorSystem,
-			Kind:       domain.CrewMessagePost,
-			Text:       fmt.Sprintf("Merged split branches into `%s`: %s.", job.Branch, strings.Join(res.Merged, ", ")),
-			CreatedAt:  now,
-		}, 0, 0)
+		s.postSystemMessage(ctx, job.ID, fmt.Sprintf("Merged split branches into `%s`: %s.", job.Branch, strings.Join(res.Merged, ", ")), now)
 	}
 	return res, nil
 }

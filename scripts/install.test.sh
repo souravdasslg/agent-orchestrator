@@ -63,11 +63,18 @@ ao serve --json > "$root/serve.json" || { cat "$root/serve.json"; fail "ao serve
 grep -q '"url"' "$root/serve.json" || fail "ao serve printed no url"
 ao status --json > "$root/status.json"
 grep -Eq '"state": ?"ready"' "$root/status.json" || { cat "$root/status.json"; fail "daemon not ready"; }
-# The daemon finds its Node runtime and tmux beside the path it reports.
+# The daemon finds its ACP runtime and tmux beside the path it reports.
 # shellcheck disable=SC2020
 exe="$(tr ',{}' '\n\n\n' < "$root/status.json" | sed -n 's/.*"executablePath": *"\([^"]*\)".*/\1/p' | head -n 1)"
-[[ -f "$(dirname "$(dirname "$exe")")/acp-runtime/node/bin/node" ]] || fail "no acp-runtime beside the daemon's path $exe"
-[[ -x "$(dirname "$(dirname "$exe")")/tmux/bin/tmux" ]] || fail "no tmux beside the daemon's path $exe"
+runtime_root="$(dirname "$(dirname "$exe")")"
+if [[ -x "$runtime_root/acp-runtime/claude-agent-acp" ]]; then
+	acp_rel="acp-runtime/claude-agent-acp"
+elif [[ -x "$runtime_root/acp-runtime/node/bin/node" ]]; then
+	acp_rel="acp-runtime/node/bin/node"
+else
+	fail "no acp-runtime beside the daemon's path $exe"
+fi
+[[ -x "$runtime_root/tmux/bin/tmux" ]] || fail "no tmux beside the daemon's path $exe"
 pass "ao serve: daemon ready on port $AO_PORT, runtime found beside $exe"
 
 # 3. Re-run while the daemon runs: a new release, the running one is kept.
@@ -219,10 +226,10 @@ pass "link out of resources/ refused"
 before="$(readlink "$HOME/.ao/host/current")"
 mkdir -p "$root/broken"
 tar -xzf "$bundle" -C "$root/broken"
-printf '#!/bin/sh\necho "node: /lib/libc.so.6: version GLIBC_2.99 not found" >&2\nexit 1\n' > "$root/broken/resources/acp-runtime/node/bin/node"
+printf '#!/bin/sh\necho "acp: /lib/libc.so.6: version GLIBC_2.99 not found" >&2\nexit 1\n' > "$root/broken/resources/$acp_rel"
 tar -czf "$root/broken.tar.gz" -C "$root/broken" resources
-if sh "$installer" --bundle "$root/broken.tar.gz" >"$root/broken.out" 2>&1; then fail "installed a package whose node cannot run"; fi
-if ! grep -q "acp-runtime/node/bin/node does not run on this machine" "$root/broken.out" || ! grep -q "GLIBC_2.99" "$root/broken.out"; then cat "$root/broken.out"; fail "unrunnable-node message"; fi
+if sh "$installer" --bundle "$root/broken.tar.gz" >"$root/broken.out" 2>&1; then fail "installed a package whose $acp_rel cannot run"; fi
+if ! grep -q "$acp_rel does not run on this machine" "$root/broken.out" || ! grep -q "GLIBC_2.99" "$root/broken.out"; then cat "$root/broken.out"; fail "unrunnable-acp message"; fi
 [[ "$(readlink "$HOME/.ao/host/current")" == "$before" ]] || fail "a refused package changed current"
 printf 'not a program\n' > "$root/broken/resources/daemon/ao"
 tar -czf "$root/broken.tar.gz" -C "$root/broken" resources
@@ -236,7 +243,7 @@ if grep -q "glibc" "$root/broken.out"; then fail "glibc hint for a Permission de
 # A program printing warnings on stderr still reports its version from stdout.
 printf '#!/bin/sh\necho "warning: something" >&2\necho "9.9.9 commit x"\n' > "$root/broken/resources/daemon/ao"
 tar -czf "$root/broken.tar.gz" -C "$root/broken" resources
-tar -xzf "$bundle" -C "$root/broken" resources/acp-runtime/node/bin/node
+tar -xzf "$bundle" -C "$root/broken" "resources/$acp_rel"
 tar -czf "$root/broken.tar.gz" -C "$root/broken" resources
 out="$(sh "$installer" --bundle "$root/broken.tar.gz" 2>&1)" || { printf '%s\n' "$out"; fail "install with a warning on stderr"; }
 [[ "$out" == *"Installed ao 9.9.9 in"* ]] || { printf '%s\n' "$out"; fail "version read from stderr"; }
@@ -488,5 +495,34 @@ for _ in 1 2 3; do HOME="$kh" sh "$installer" --bundle "$bundle" --sha256 "$dige
 HOME="$kh" sh "$installer" --bundle "$bundle" --sha256 "$digest" >/dev/null 2>&1 || fail "upgrade after the program ended"
 [[ ! -d "$oldest" ]] || fail "kept a release nothing runs from any more"
 pass "a release its tmux server still runs from is kept until the server ends"
+
+# 27. Both AOT and legacy Node ACP runtime layouts are accepted, and incomplete layouts are refused.
+mkdir -p "$root/altpkg" "$root/althome"
+tar -xzf "$bundle" -C "$root/altpkg"
+rm -rf "$root/altpkg/resources/acp-runtime"
+mkdir -p "$root/altpkg/resources/acp-runtime"
+tar -czf "$root/missing-acp.tar.gz" -C "$root/altpkg" resources
+if HOME="$root/althome" sh "$installer" --bundle "$root/missing-acp.tar.gz" >"$root/alt.out" 2>&1; then fail "accepted a package with no ACP runtime"; fi
+grep -q "resources/acp-runtime/claude-agent-acp is missing" "$root/alt.out" || { cat "$root/alt.out"; fail "missing-acp message"; }
+printf '#!/bin/sh\necho 0.70.0\n' > "$root/altpkg/resources/acp-runtime/claude-agent-acp"
+chmod -x "$root/altpkg/resources/acp-runtime/claude-agent-acp"
+tar -czf "$root/noexec-aot.tar.gz" -C "$root/altpkg" resources
+if HOME="$root/althome" sh "$installer" --bundle "$root/noexec-aot.tar.gz" >"$root/alt.out" 2>&1; then fail "accepted non-executable claude-agent-acp"; fi
+grep -q "resources/acp-runtime/claude-agent-acp is not executable" "$root/alt.out" || { cat "$root/alt.out"; fail "noexec-aot message"; }
+chmod +x "$root/altpkg/resources/acp-runtime/claude-agent-acp"
+tar -czf "$root/aot.tar.gz" -C "$root/altpkg" resources
+HOME="$root/althome" sh "$installer" --bundle "$root/aot.tar.gz" >"$root/alt.out" 2>&1 || { cat "$root/alt.out"; fail "install AOT layout"; }
+rm -rf "$root/altpkg/resources/acp-runtime"
+mkdir -p "$root/altpkg/resources/acp-runtime/node/bin"
+printf '#!/bin/sh\necho v22.0.0\n' > "$root/altpkg/resources/acp-runtime/node/bin/node"
+chmod +x "$root/altpkg/resources/acp-runtime/node/bin/node"
+tar -czf "$root/legacy-no-adapter.tar.gz" -C "$root/altpkg" resources
+if HOME="$root/althome" sh "$installer" --bundle "$root/legacy-no-adapter.tar.gz" >"$root/alt.out" 2>&1; then fail "accepted legacy bundle missing adapter entrypoint"; fi
+grep -q "claude-agent-acp/dist/index.js is missing" "$root/alt.out" || { cat "$root/alt.out"; fail "missing-adapter message"; }
+mkdir -p "$root/altpkg/resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist"
+: > "$root/altpkg/resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js"
+tar -czf "$root/legacy.tar.gz" -C "$root/altpkg" resources
+HOME="$root/althome" sh "$installer" --bundle "$root/legacy.tar.gz" >"$root/alt.out" 2>&1 || { cat "$root/alt.out"; fail "install legacy Node layout"; }
+pass "both AOT and legacy Node ACP runtime layouts accepted; incomplete ones refused"
 
 printf 'install.sh: all checks passed\n'

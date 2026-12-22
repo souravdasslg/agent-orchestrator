@@ -215,7 +215,7 @@ export function MapInspector({
 					type="button"
 					className="map-btn"
 					data-testid="map-open-editor-btn"
-					onClick={() => onOpenFile(group.id)}
+					onClick={() => onOpenFile(group.dirPath ?? group.id)}
 				>
 					<ExternalLink size={13} strokeWidth={2.4} aria-hidden="true" />
 					{t("map.actions.openInEditor")}

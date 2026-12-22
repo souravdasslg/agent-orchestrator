@@ -61,6 +61,7 @@ func newCrewCommand(ctx *commandContext) *cobra.Command {
 		newCrewSayCommand(ctx),
 		newCrewAskCommand(ctx),
 		newCrewTaskCommand(ctx),
+		newCrewStatusCommand(ctx),
 		newCrewHandoffCommand(ctx),
 		newCrewCallCommand(ctx),
 		newCrewPRCommand(ctx),

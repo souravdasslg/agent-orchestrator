@@ -154,10 +154,24 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 					</div>
 
 					{tab === "members" ? <CrewMembersTab projectId={projectId} members={members} /> : null}
-					{tab === "rules" ? (
-						<CrewRulesTab projectId={projectId} projectName={projectName} profile={profile} />
+					{tab === "rules" || tab === "context" ? (
+						profileQuery.isLoading ? (
+							<p className="py-6 text-control text-muted-foreground" role="status">
+								{t("common.loading", "Loading…")}
+							</p>
+						) : profileQuery.isError || !profileQuery.data ? (
+							<div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+								<span>{t("crew.manage.profileLoadError", "Could not load crew profile. Retry before making changes.")}</span>
+								<Button type="button" variant="secondary" size="sm" onClick={() => void profileQuery.refetch()}>
+									{t("common.retry", "Retry")}
+								</Button>
+							</div>
+						) : tab === "rules" ? (
+							<CrewRulesTab projectId={projectId} projectName={projectName} profile={profileQuery.data} />
+						) : (
+							<CrewContextTab projectId={projectId} profile={profileQuery.data} />
+						)
 					) : null}
-					{tab === "context" ? <CrewContextTab projectId={projectId} profile={profile} /> : null}
 					{tab === "memory" ? <CrewMemoryTab projectId={projectId} /> : null}
 				</div>
 			</div>

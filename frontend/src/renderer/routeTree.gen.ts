@@ -11,31 +11,31 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as ShellRouteImport } from './routes/_shell'
 import { Route as ShellIndexRouteImport } from './routes/_shell.index'
-import { Route as ShellUsageRouteImport } from './routes/_shell.usage'
-import { Route as ShellThreadsRouteImport } from './routes/_shell.threads'
-import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
-import { Route as ShellSessionsRouteImport } from './routes/_shell.sessions'
-import { Route as ShellSearchRouteImport } from './routes/_shell.search'
-import { Route as ShellPullRequestsRouteImport } from './routes/_shell.pull-requests'
-import { Route as ShellPlansRouteImport } from './routes/_shell.plans'
-import { Route as ShellNewRouteImport } from './routes/_shell.new'
-import { Route as ShellNeedsYouRouteImport } from './routes/_shell.needs-you'
-import { Route as ShellAutomationsRouteImport } from './routes/_shell.automations'
-import { Route as ShellArtifactsRouteImport } from './routes/_shell.artifacts'
 import { Route as ShellArchiveRouteImport } from './routes/_shell.archive'
+import { Route as ShellArtifactsRouteImport } from './routes/_shell.artifacts'
+import { Route as ShellAutomationsRouteImport } from './routes/_shell.automations'
+import { Route as ShellNeedsYouRouteImport } from './routes/_shell.needs-you'
+import { Route as ShellNewRouteImport } from './routes/_shell.new'
+import { Route as ShellPlansRouteImport } from './routes/_shell.plans'
+import { Route as ShellPullRequestsRouteImport } from './routes/_shell.pull-requests'
+import { Route as ShellSearchRouteImport } from './routes/_shell.search'
+import { Route as ShellSessionsRouteImport } from './routes/_shell.sessions'
+import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
+import { Route as ShellThreadsRouteImport } from './routes/_shell.threads'
+import { Route as ShellUsageRouteImport } from './routes/_shell.usage'
+import { Route as ShellBotsBotIdRouteImport } from './routes/_shell.bots.$botId'
+import { Route as ShellProjectsProjectIdRouteImport } from './routes/_shell.projects.$projectId'
 import { Route as ShellSessionsIndexRouteImport } from './routes/_shell.sessions.index'
 import { Route as ShellSessionsSessionIdRouteImport } from './routes/_shell.sessions.$sessionId'
-import { Route as ShellProjectsProjectIdRouteImport } from './routes/_shell.projects.$projectId'
-import { Route as ShellBotsBotIdRouteImport } from './routes/_shell.bots.$botId'
-import { Route as ShellProjectsProjectIdStudioRouteImport } from './routes/_shell.projects.$projectId_.studio'
-import { Route as ShellProjectsProjectIdSpecsRouteImport } from './routes/_shell.projects.$projectId_.specs'
-import { Route as ShellProjectsProjectIdSettingsRouteImport } from './routes/_shell.projects.$projectId_.settings'
-import { Route as ShellProjectsProjectIdMapRouteImport } from './routes/_shell.projects.$projectId_.map'
 import { Route as ShellProjectsProjectIdCrewRouteImport } from './routes/_shell.projects.$projectId_.crew'
-import { Route as ShellProjectsProjectIdSessionsSessionIdRouteImport } from './routes/_shell.projects.$projectId_.sessions.$sessionId'
-import { Route as ShellProjectsProjectIdCrewManageRouteImport } from './routes/_shell.projects.$projectId_.crew_.manage'
-import { Route as ShellHostHostIdSessionSessionIdRouteImport } from './routes/_shell.host.$hostId.session.$sessionId'
+import { Route as ShellProjectsProjectIdMapRouteImport } from './routes/_shell.projects.$projectId_.map'
+import { Route as ShellProjectsProjectIdSettingsRouteImport } from './routes/_shell.projects.$projectId_.settings'
+import { Route as ShellProjectsProjectIdSpecsRouteImport } from './routes/_shell.projects.$projectId_.specs'
+import { Route as ShellProjectsProjectIdStudioRouteImport } from './routes/_shell.projects.$projectId_.studio'
 import { Route as ShellHostHostIdProjectProjectIdRouteImport } from './routes/_shell.host.$hostId.project.$projectId'
+import { Route as ShellHostHostIdSessionSessionIdRouteImport } from './routes/_shell.host.$hostId.session.$sessionId'
+import { Route as ShellProjectsProjectIdCrewManageRouteImport } from './routes/_shell.projects.$projectId_.crew_.manage'
+import { Route as ShellProjectsProjectIdSessionsSessionIdRouteImport } from './routes/_shell.projects.$projectId_.sessions.$sessionId'
 import { Route as ShellHostHostIdProjectProjectIdSessionSessionIdRouteImport } from './routes/_shell.host.$hostId.project.$projectId_.session.$sessionId'
 
 const ShellRoute = ShellRouteImport.update({
@@ -47,54 +47,9 @@ const ShellIndexRoute = ShellIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ShellRoute,
 } as any)
-const ShellUsageRoute = ShellUsageRouteImport.update({
-  id: '/usage',
-  path: '/usage',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellThreadsRoute = ShellThreadsRouteImport.update({
-  id: '/threads',
-  path: '/threads',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellSettingsRoute = ShellSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellSessionsRoute = ShellSessionsRouteImport.update({
-  id: '/sessions',
-  path: '/sessions',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellSearchRoute = ShellSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellPullRequestsRoute = ShellPullRequestsRouteImport.update({
-  id: '/pull-requests',
-  path: '/pull-requests',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellPlansRoute = ShellPlansRouteImport.update({
-  id: '/plans',
-  path: '/plans',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellNewRoute = ShellNewRouteImport.update({
-  id: '/new',
-  path: '/new',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellNeedsYouRoute = ShellNeedsYouRouteImport.update({
-  id: '/needs-you',
-  path: '/needs-you',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellAutomationsRoute = ShellAutomationsRouteImport.update({
-  id: '/automations',
-  path: '/automations',
+const ShellArchiveRoute = ShellArchiveRouteImport.update({
+  id: '/archive',
+  path: '/archive',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellArtifactsRoute = ShellArtifactsRouteImport.update({
@@ -102,9 +57,64 @@ const ShellArtifactsRoute = ShellArtifactsRouteImport.update({
   path: '/artifacts',
   getParentRoute: () => ShellRoute,
 } as any)
-const ShellArchiveRoute = ShellArchiveRouteImport.update({
-  id: '/archive',
-  path: '/archive',
+const ShellAutomationsRoute = ShellAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellNeedsYouRoute = ShellNeedsYouRouteImport.update({
+  id: '/needs-you',
+  path: '/needs-you',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellNewRoute = ShellNewRouteImport.update({
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellPlansRoute = ShellPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellPullRequestsRoute = ShellPullRequestsRouteImport.update({
+  id: '/pull-requests',
+  path: '/pull-requests',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSearchRoute = ShellSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSessionsRoute = ShellSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellSettingsRoute = ShellSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellThreadsRoute = ShellThreadsRouteImport.update({
+  id: '/threads',
+  path: '/threads',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellUsageRoute = ShellUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellBotsBotIdRoute = ShellBotsBotIdRouteImport.update({
+  id: '/bots/$botId',
+  path: '/bots/$botId',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellProjectsProjectIdRoute = ShellProjectsProjectIdRouteImport.update({
+  id: '/projects/$projectId',
+  path: '/projects/$projectId',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellSessionsIndexRoute = ShellSessionsIndexRouteImport.update({
@@ -117,32 +127,10 @@ const ShellSessionsSessionIdRoute = ShellSessionsSessionIdRouteImport.update({
   path: '/$sessionId',
   getParentRoute: () => ShellSessionsRoute,
 } as any)
-const ShellProjectsProjectIdRoute = ShellProjectsProjectIdRouteImport.update({
-  id: '/projects/$projectId',
-  path: '/projects/$projectId',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellBotsBotIdRoute = ShellBotsBotIdRouteImport.update({
-  id: '/bots/$botId',
-  path: '/bots/$botId',
-  getParentRoute: () => ShellRoute,
-} as any)
-const ShellProjectsProjectIdStudioRoute =
-  ShellProjectsProjectIdStudioRouteImport.update({
-    id: '/projects/$projectId_/studio',
-    path: '/projects/$projectId/studio',
-    getParentRoute: () => ShellRoute,
-  } as any)
-const ShellProjectsProjectIdSpecsRoute =
-  ShellProjectsProjectIdSpecsRouteImport.update({
-    id: '/projects/$projectId_/specs',
-    path: '/projects/$projectId/specs',
-    getParentRoute: () => ShellRoute,
-  } as any)
-const ShellProjectsProjectIdSettingsRoute =
-  ShellProjectsProjectIdSettingsRouteImport.update({
-    id: '/projects/$projectId_/settings',
-    path: '/projects/$projectId/settings',
+const ShellProjectsProjectIdCrewRoute =
+  ShellProjectsProjectIdCrewRouteImport.update({
+    id: '/projects/$projectId_/crew',
+    path: '/projects/$projectId/crew',
     getParentRoute: () => ShellRoute,
   } as any)
 const ShellProjectsProjectIdMapRoute =
@@ -151,22 +139,28 @@ const ShellProjectsProjectIdMapRoute =
     path: '/projects/$projectId/map',
     getParentRoute: () => ShellRoute,
   } as any)
-const ShellProjectsProjectIdCrewRoute =
-  ShellProjectsProjectIdCrewRouteImport.update({
-    id: '/projects/$projectId_/crew',
-    path: '/projects/$projectId/crew',
+const ShellProjectsProjectIdSettingsRoute =
+  ShellProjectsProjectIdSettingsRouteImport.update({
+    id: '/projects/$projectId_/settings',
+    path: '/projects/$projectId/settings',
     getParentRoute: () => ShellRoute,
   } as any)
-const ShellProjectsProjectIdSessionsSessionIdRoute =
-  ShellProjectsProjectIdSessionsSessionIdRouteImport.update({
-    id: '/projects/$projectId_/sessions/$sessionId',
-    path: '/projects/$projectId/sessions/$sessionId',
+const ShellProjectsProjectIdSpecsRoute =
+  ShellProjectsProjectIdSpecsRouteImport.update({
+    id: '/projects/$projectId_/specs',
+    path: '/projects/$projectId/specs',
     getParentRoute: () => ShellRoute,
   } as any)
-const ShellProjectsProjectIdCrewManageRoute =
-  ShellProjectsProjectIdCrewManageRouteImport.update({
-    id: '/projects/$projectId_/crew_/manage',
-    path: '/projects/$projectId/crew/manage',
+const ShellProjectsProjectIdStudioRoute =
+  ShellProjectsProjectIdStudioRouteImport.update({
+    id: '/projects/$projectId_/studio',
+    path: '/projects/$projectId/studio',
+    getParentRoute: () => ShellRoute,
+  } as any)
+const ShellHostHostIdProjectProjectIdRoute =
+  ShellHostHostIdProjectProjectIdRouteImport.update({
+    id: '/host/$hostId/project/$projectId',
+    path: '/host/$hostId/project/$projectId',
     getParentRoute: () => ShellRoute,
   } as any)
 const ShellHostHostIdSessionSessionIdRoute =
@@ -175,10 +169,16 @@ const ShellHostHostIdSessionSessionIdRoute =
     path: '/host/$hostId/session/$sessionId',
     getParentRoute: () => ShellRoute,
   } as any)
-const ShellHostHostIdProjectProjectIdRoute =
-  ShellHostHostIdProjectProjectIdRouteImport.update({
-    id: '/host/$hostId/project/$projectId',
-    path: '/host/$hostId/project/$projectId',
+const ShellProjectsProjectIdCrewManageRoute =
+  ShellProjectsProjectIdCrewManageRouteImport.update({
+    id: '/projects/$projectId_/crew_/manage',
+    path: '/projects/$projectId/crew/manage',
+    getParentRoute: () => ShellRoute,
+  } as any)
+const ShellProjectsProjectIdSessionsSessionIdRoute =
+  ShellProjectsProjectIdSessionsSessionIdRouteImport.update({
+    id: '/projects/$projectId_/sessions/$sessionId',
+    path: '/projects/$projectId/sessions/$sessionId',
     getParentRoute: () => ShellRoute,
   } as any)
 const ShellHostHostIdProjectProjectIdSessionSessionIdRoute =
@@ -386,74 +386,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellIndexRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/usage': {
-      id: '/_shell/usage'
-      path: '/usage'
-      fullPath: '/usage'
-      preLoaderRoute: typeof ShellUsageRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/threads': {
-      id: '/_shell/threads'
-      path: '/threads'
-      fullPath: '/threads'
-      preLoaderRoute: typeof ShellThreadsRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/settings': {
-      id: '/_shell/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof ShellSettingsRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/sessions': {
-      id: '/_shell/sessions'
-      path: '/sessions'
-      fullPath: '/sessions'
-      preLoaderRoute: typeof ShellSessionsRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/search': {
-      id: '/_shell/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof ShellSearchRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/pull-requests': {
-      id: '/_shell/pull-requests'
-      path: '/pull-requests'
-      fullPath: '/pull-requests'
-      preLoaderRoute: typeof ShellPullRequestsRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/plans': {
-      id: '/_shell/plans'
-      path: '/plans'
-      fullPath: '/plans'
-      preLoaderRoute: typeof ShellPlansRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/new': {
-      id: '/_shell/new'
-      path: '/new'
-      fullPath: '/new'
-      preLoaderRoute: typeof ShellNewRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/needs-you': {
-      id: '/_shell/needs-you'
-      path: '/needs-you'
-      fullPath: '/needs-you'
-      preLoaderRoute: typeof ShellNeedsYouRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/automations': {
-      id: '/_shell/automations'
-      path: '/automations'
-      fullPath: '/automations'
-      preLoaderRoute: typeof ShellAutomationsRouteImport
+    '/_shell/archive': {
+      id: '/_shell/archive'
+      path: '/archive'
+      fullPath: '/archive'
+      preLoaderRoute: typeof ShellArchiveRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/artifacts': {
@@ -463,11 +400,88 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellArtifactsRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/archive': {
-      id: '/_shell/archive'
-      path: '/archive'
-      fullPath: '/archive'
-      preLoaderRoute: typeof ShellArchiveRouteImport
+    '/_shell/automations': {
+      id: '/_shell/automations'
+      path: '/automations'
+      fullPath: '/automations'
+      preLoaderRoute: typeof ShellAutomationsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/needs-you': {
+      id: '/_shell/needs-you'
+      path: '/needs-you'
+      fullPath: '/needs-you'
+      preLoaderRoute: typeof ShellNeedsYouRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/new': {
+      id: '/_shell/new'
+      path: '/new'
+      fullPath: '/new'
+      preLoaderRoute: typeof ShellNewRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/plans': {
+      id: '/_shell/plans'
+      path: '/plans'
+      fullPath: '/plans'
+      preLoaderRoute: typeof ShellPlansRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/pull-requests': {
+      id: '/_shell/pull-requests'
+      path: '/pull-requests'
+      fullPath: '/pull-requests'
+      preLoaderRoute: typeof ShellPullRequestsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/search': {
+      id: '/_shell/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof ShellSearchRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/sessions': {
+      id: '/_shell/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof ShellSessionsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/settings': {
+      id: '/_shell/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof ShellSettingsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/threads': {
+      id: '/_shell/threads'
+      path: '/threads'
+      fullPath: '/threads'
+      preLoaderRoute: typeof ShellThreadsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/usage': {
+      id: '/_shell/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof ShellUsageRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/bots/$botId': {
+      id: '/_shell/bots/$botId'
+      path: '/bots/$botId'
+      fullPath: '/bots/$botId'
+      preLoaderRoute: typeof ShellBotsBotIdRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/projects/$projectId': {
+      id: '/_shell/projects/$projectId'
+      path: '/projects/$projectId'
+      fullPath: '/projects/$projectId'
+      preLoaderRoute: typeof ShellProjectsProjectIdRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/sessions/': {
@@ -484,39 +498,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSessionsSessionIdRouteImport
       parentRoute: typeof ShellSessionsRoute
     }
-    '/_shell/projects/$projectId': {
-      id: '/_shell/projects/$projectId'
-      path: '/projects/$projectId'
-      fullPath: '/projects/$projectId'
-      preLoaderRoute: typeof ShellProjectsProjectIdRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/bots/$botId': {
-      id: '/_shell/bots/$botId'
-      path: '/bots/$botId'
-      fullPath: '/bots/$botId'
-      preLoaderRoute: typeof ShellBotsBotIdRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/projects/$projectId_/studio': {
-      id: '/_shell/projects/$projectId_/studio'
-      path: '/projects/$projectId/studio'
-      fullPath: '/projects/$projectId/studio'
-      preLoaderRoute: typeof ShellProjectsProjectIdStudioRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/projects/$projectId_/specs': {
-      id: '/_shell/projects/$projectId_/specs'
-      path: '/projects/$projectId/specs'
-      fullPath: '/projects/$projectId/specs'
-      preLoaderRoute: typeof ShellProjectsProjectIdSpecsRouteImport
-      parentRoute: typeof ShellRoute
-    }
-    '/_shell/projects/$projectId_/settings': {
-      id: '/_shell/projects/$projectId_/settings'
-      path: '/projects/$projectId/settings'
-      fullPath: '/projects/$projectId/settings'
-      preLoaderRoute: typeof ShellProjectsProjectIdSettingsRouteImport
+    '/_shell/projects/$projectId_/crew': {
+      id: '/_shell/projects/$projectId_/crew'
+      path: '/projects/$projectId/crew'
+      fullPath: '/projects/$projectId/crew'
+      preLoaderRoute: typeof ShellProjectsProjectIdCrewRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/projects/$projectId_/map': {
@@ -526,25 +512,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellProjectsProjectIdMapRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/projects/$projectId_/crew': {
-      id: '/_shell/projects/$projectId_/crew'
-      path: '/projects/$projectId/crew'
-      fullPath: '/projects/$projectId/crew'
-      preLoaderRoute: typeof ShellProjectsProjectIdCrewRouteImport
+    '/_shell/projects/$projectId_/settings': {
+      id: '/_shell/projects/$projectId_/settings'
+      path: '/projects/$projectId/settings'
+      fullPath: '/projects/$projectId/settings'
+      preLoaderRoute: typeof ShellProjectsProjectIdSettingsRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/projects/$projectId_/sessions/$sessionId': {
-      id: '/_shell/projects/$projectId_/sessions/$sessionId'
-      path: '/projects/$projectId/sessions/$sessionId'
-      fullPath: '/projects/$projectId/sessions/$sessionId'
-      preLoaderRoute: typeof ShellProjectsProjectIdSessionsSessionIdRouteImport
+    '/_shell/projects/$projectId_/specs': {
+      id: '/_shell/projects/$projectId_/specs'
+      path: '/projects/$projectId/specs'
+      fullPath: '/projects/$projectId/specs'
+      preLoaderRoute: typeof ShellProjectsProjectIdSpecsRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/projects/$projectId_/crew_/manage': {
-      id: '/_shell/projects/$projectId_/crew_/manage'
-      path: '/projects/$projectId/crew/manage'
-      fullPath: '/projects/$projectId/crew/manage'
-      preLoaderRoute: typeof ShellProjectsProjectIdCrewManageRouteImport
+    '/_shell/projects/$projectId_/studio': {
+      id: '/_shell/projects/$projectId_/studio'
+      path: '/projects/$projectId/studio'
+      fullPath: '/projects/$projectId/studio'
+      preLoaderRoute: typeof ShellProjectsProjectIdStudioRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/host/$hostId/project/$projectId': {
+      id: '/_shell/host/$hostId/project/$projectId'
+      path: '/host/$hostId/project/$projectId'
+      fullPath: '/host/$hostId/project/$projectId'
+      preLoaderRoute: typeof ShellHostHostIdProjectProjectIdRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/host/$hostId/session/$sessionId': {
@@ -554,11 +547,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellHostHostIdSessionSessionIdRouteImport
       parentRoute: typeof ShellRoute
     }
-    '/_shell/host/$hostId/project/$projectId': {
-      id: '/_shell/host/$hostId/project/$projectId'
-      path: '/host/$hostId/project/$projectId'
-      fullPath: '/host/$hostId/project/$projectId'
-      preLoaderRoute: typeof ShellHostHostIdProjectProjectIdRouteImport
+    '/_shell/projects/$projectId_/crew_/manage': {
+      id: '/_shell/projects/$projectId_/crew_/manage'
+      path: '/projects/$projectId/crew/manage'
+      fullPath: '/projects/$projectId/crew/manage'
+      preLoaderRoute: typeof ShellProjectsProjectIdCrewManageRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/projects/$projectId_/sessions/$sessionId': {
+      id: '/_shell/projects/$projectId_/sessions/$sessionId'
+      path: '/projects/$projectId/sessions/$sessionId'
+      fullPath: '/projects/$projectId/sessions/$sessionId'
+      preLoaderRoute: typeof ShellProjectsProjectIdSessionsSessionIdRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/host/$hostId/project/$projectId_/session/$sessionId': {

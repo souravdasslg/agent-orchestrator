@@ -14,6 +14,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/access"
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
@@ -142,7 +143,8 @@ func (c *SpecsController) parseSpec(w http.ResponseWriter, r *http.Request) {
 	}
 	doc, err := specs.Parse(req.Content)
 	if err != nil {
-		if pe, ok := err.(*specs.ParseError); ok {
+		var pe *specs.ParseError
+		if errors.As(err, &pe) {
 			envelope.WriteJSON(w, http.StatusOK, SpecParseResponse{ParseError: pe})
 			return
 		}

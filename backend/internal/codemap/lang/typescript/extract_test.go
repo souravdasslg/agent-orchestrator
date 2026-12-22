@@ -10,13 +10,7 @@ func TestTSResolverAndExtractor(t *testing.T) {
 	dir := t.TempDir()
 	mustWrite := func(rel, body string) {
 		t.Helper()
-		full := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeTestFile(t, dir, rel, body)
 	}
 
 	mustWrite("package.json", `{"name":"root","workspaces":["packages/*"]}`)
@@ -98,5 +92,54 @@ export const PlanCard = memo(function PlanCard() {
 	}
 	if !sawHookCall || !sawAPICall {
 		t.Fatalf("missing expected calls: hook=%v api=%v calls=%+v", sawHookCall, sawAPICall, extracted.Calls)
+	}
+}
+
+func TestTSConfigPathsWildcardBoundsAndExactAlias(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite := func(rel, body string) {
+		t.Helper()
+		writeTestFile(t, dir, rel, body)
+	}
+
+	mustWrite("tsconfig.json", `{
+		"compilerOptions": {
+			"baseUrl": ".",
+			"paths": {
+				"a/*/a": ["./src/a/*/a.ts"],
+				"react": ["./src/shims/react.ts"]
+			}
+		}
+	}`)
+	mustWrite("src/a/mid/a.ts", `export const x = 1;`)
+	mustWrite("src/shims/react.ts", `export const React = {};`)
+
+	res := NewResolver(dir, []string{"src/a/mid/a.ts", "src/shims/react.ts", "src/app.ts"})
+
+	// Overlapping prefix+suffix ("a/*/a" vs "a/a") must not panic and must treat "a/a" as external.
+	if got, ext := res.Resolve("src/app.ts", "a/a"); !ext || got != "" {
+		t.Fatalf("Resolve(a/a) = (%q, %v), want (\"\", true)", got, ext)
+	}
+	if got, ext := res.Resolve("src/app.ts", "a/mid/a"); ext || got != "src/a/mid/a.ts" {
+		t.Fatalf("Resolve(a/mid/a) = (%q, %v), want (\"src/a/mid/a.ts\", false)", got, ext)
+	}
+
+	// Exact alias ("react") must not match "react-dom".
+	if got, ext := res.Resolve("src/app.ts", "react"); ext || got != "src/shims/react.ts" {
+		t.Fatalf("Resolve(react) = (%q, %v), want (\"src/shims/react.ts\", false)", got, ext)
+	}
+	if got, ext := res.Resolve("src/app.ts", "react-dom"); !ext || got != "" {
+		t.Fatalf("Resolve(react-dom) = (%q, %v), want (\"\", true)", got, ext)
+	}
+}
+
+func writeTestFile(t *testing.T, root, rel, body string) {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -14,15 +14,16 @@ import {
 	Search,
 } from "../app-icons";
 import { useRouter } from "@tanstack/react-router";
-import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { MAP_SEARCH_SHORTCUT_ID } from "../../../shared/fork-shortcuts";
 import { useAppShortcut } from "../../hooks/useAppShortcut";
 import { useCrewJobs, useCrewMembers } from "../../hooks/useCrew";
+import { apiErrorMessage } from "../../lib/api-client";
 import { crewEnabled } from "../../lib/crew/crew-flag";
 import { isOpenJob } from "../../lib/crew/crew-jobs";
-import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
+import { useCodemapChanges, useCodemapCrewOverlay, useCodemapData, useCodemapGroup, useCodemapLiveEvents, useCodemapNode, useCodemapOverview, useCodemapRebuild, useCodemapTrace, useCodemapUpdateRules } from "../../lib/map/map-hooks";
 import { mapBridge, useMapWindow } from "../../lib/map/map-window";
 import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
 import { CrewFaceStack } from "../crew/CrewFace";
@@ -119,6 +120,45 @@ function MapTabPendingState({ error }: { error: unknown }) {
 	);
 }
 
+function MapMessageCard({
+	width,
+	title,
+	message,
+	messageColor,
+	children,
+}: {
+	width: number;
+	title: string;
+	message: string;
+	messageColor: string;
+	children: ReactNode;
+}) {
+	return (
+		<div
+			style={{
+				position: "absolute",
+				left: "50%",
+				top: "42%",
+				transform: "translate(-50%, -50%)",
+				width,
+				maxWidth: "calc(100% - 32px)",
+				padding: "18px 20px",
+				borderRadius: 12,
+				background: "var(--map-bg-card)",
+				border: "1px solid var(--map-border-card)",
+				boxShadow: "var(--map-shadow-card)",
+				display: "flex",
+				flexDirection: "column",
+				gap: 12,
+			}}
+		>
+			<b style={{ fontSize: 14, color: "var(--map-text-canvas-primary)" }}>{title}</b>
+			<small style={{ fontSize: 12, lineHeight: 1.45, color: messageColor }}>{message}</small>
+			<div style={{ display: "flex", gap: 8 }}>{children}</div>
+		</div>
+	);
+}
+
 /** Isolates unexpected render errors inside Map subviews so the host window never blanks. */
 export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorBoundaryState> {
 	override state: MapErrorBoundaryState = { error: null };
@@ -140,41 +180,16 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, MapErrorB
 		if (this.state.error) {
 			return (
 				<div className="map-canvas full-width" data-testid="map-error-boundary">
-					<div
-						style={{
-							position: "absolute",
-							left: "50%",
-							top: "42%",
-							transform: "translate(-50%, -50%)",
-							width: 400,
-							maxWidth: "calc(100% - 32px)",
-							padding: "18px 20px",
-							borderRadius: 12,
-							background: "var(--map-bg-card)",
-							border: "1px solid var(--map-border-card)",
-							boxShadow: "var(--map-shadow-card)",
-							display: "flex",
-							flexDirection: "column",
-							gap: 12,
-						}}
+					<MapMessageCard
+						width={400}
+						title={this.props.resetTitle ?? "The map hit an error"}
+						message={this.state.error.message}
+						messageColor="var(--map-text-canvas-secondary)"
 					>
-						<b style={{ fontSize: 14, color: "var(--map-text-canvas-primary)" }}>
-							{this.props.resetTitle ?? "The map hit an error"}
-						</b>
-						<small style={{ fontSize: 12, lineHeight: 1.45, color: "var(--map-text-canvas-secondary)" }}>
-							{this.state.error.message}
-						</small>
-						<div>
-							<button
-								type="button"
-								className="map-btn pri"
-								data-testid="map-error-reset"
-								onClick={this.handleReset}
-							>
-								{this.props.resetLabel ?? "Reset view"}
-							</button>
-						</div>
-					</div>
+						<button type="button" className="map-btn pri" data-testid="map-error-reset" onClick={this.handleReset}>
+							{this.props.resetLabel ?? "Reset view"}
+						</button>
+					</MapMessageCard>
 				</div>
 			);
 		}
@@ -206,16 +221,16 @@ export function MapShell({
 	const [traceFrom, setTraceFrom] = useState("");
 	const [selectedTable, setSelectedTable] = useState<string | null>(null);
 	const [crewJobId, setCrewJobId] = useState<string | null>(initialCrewJobId);
+	const [openError, setOpenError] = useState<string | null>(null);
+	const openErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const overview = useCodemapOverview(projectId);
-	const groupQuery = useCodemapGroup(projectId, tab === "overview" && !focusedNode ? drilledGroup : null);
-	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
-	const dataQuery = useCodemapData(projectId, tab === "data");
-	const traceQuery = useCodemapTrace(projectId, traceFrom, "", tab === "trace");
-	const changesQuery = useCodemapChanges(projectId, "", tab === "changes" && !crewJobId);
-	const crewOverlayQuery = useCodemapCrewOverlay(projectId, crewJobId, tab === "changes" && Boolean(crewJobId));
-	const updateRules = useCodemapUpdateRules(projectId);
-	const liveEvent = useCodemapLiveEvents(projectId);
+	useEffect(
+		() => () => {
+			if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
+		},
+		[],
+	);
+
 	const mapWin = useMapWindow();
 	const bridge = mapBridge();
 	const crewFeatureOn = embeddedInShell && crewEnabled();
@@ -229,16 +244,47 @@ export function MapShell({
 		() => (crewJobId ? crewJobs.find((j) => j.id === crewJobId) : undefined),
 		[crewJobId, crewJobs],
 	);
+	const crewCheckout = activeCrewJob?.ownerSessionId || undefined;
+
+	const overview = useCodemapOverview(projectId);
+	const groupQuery = useCodemapGroup(projectId, tab === "overview" && !focusedNode ? drilledGroup : null);
+	const nodeQuery = useCodemapNode(projectId, tab === "overview" ? focusedNode : null);
+	const dataQuery = useCodemapData(projectId, tab === "data");
+	const traceQuery = useCodemapTrace(projectId, traceFrom, "", tab === "trace");
+	const changesQuery = useCodemapChanges(projectId, "", tab === "changes" && !crewJobId);
+	const crewOverlayQuery = useCodemapCrewOverlay(projectId, crewJobId, tab === "changes" && Boolean(crewJobId), crewCheckout);
+	const updateRules = useCodemapUpdateRules(projectId);
+	const rebuild = useCodemapRebuild(projectId);
+	const liveEvent = useCodemapLiveEvents(projectId);
 	const searchShortcutLabel = useShortcutLabel(MAP_SEARCH_SHORTCUT_ID, "⌘F", "Ctrl+F");
 
-	const checkoutPath = overview.data?.checkout ?? "";
+	const activeCheckout = tab === "changes" && crewJobId ? crewCheckout : undefined;
+
+	const showOpenError = useCallback((message: string) => {
+		if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
+		setOpenError(message);
+		openErrorTimerRef.current = setTimeout(() => {
+			openErrorTimerRef.current = null;
+			setOpenError(null);
+		}, 5000);
+	}, []);
 
 	const openFile = useCallback(
 		(filePath: string, line?: number) => {
-			if (!filePath || !bridge || !checkoutPath) return;
-			void bridge.openFile({ checkoutPath, filePath, ...(line ? { line } : {}) }).catch(() => undefined);
+			if (!filePath || !bridge) return;
+			setOpenError(null);
+			void bridge
+				.openFile({
+					projectId,
+					...(activeCheckout ? { checkout: activeCheckout } : {}),
+					filePath,
+					...(line ? { line } : {}),
+				})
+				.catch((err: unknown) => {
+					showOpenError(apiErrorMessage(err, "Unable to open file in editor."));
+				});
 		},
-		[bridge, checkoutPath],
+		[activeCheckout, bridge, projectId, showOpenError],
 	);
 
 	const openRoom = useCallback(
@@ -552,6 +598,38 @@ export function MapShell({
 			>
 				{children ? (
 					children(renderCtx)
+				) : overview.isError || overview.data?.status === "error" ? (
+					<div className="map-canvas full-width" data-testid="map-state-error">
+						<MapMessageCard
+							width={420}
+							title={t("map.states.errorTitle", "The map hit an error")}
+							message={
+								overview.data?.error ||
+								overview.error?.message ||
+								t("map.states.errorFallback", "Unable to build the codebase map.")
+							}
+							messageColor="var(--map-upward)"
+						>
+							<button
+								type="button"
+								className="map-btn pri"
+								data-testid="map-error-retry"
+								disabled={overview.isFetching}
+								onClick={() => void overview.refetch()}
+							>
+								{t("map.states.retry", "Retry")}
+							</button>
+							<button
+								type="button"
+								className="map-btn"
+								data-testid="map-error-rebuild"
+								disabled={rebuild.isPending}
+								onClick={() => rebuild.mutate()}
+							>
+								{t("map.states.rebuild", "Rebuild")}
+							</button>
+						</MapMessageCard>
+					</div>
 				) : !overview.data || overview.data.status === "building" ? (
 					<MapBuildingState projectName={projectName} overview={overview.data} liveEvent={liveEvent} />
 				) : (
@@ -708,6 +786,39 @@ export function MapShell({
 				</>
 			)}
 			</MapErrorBoundary>
+			{openError ? (
+				<div
+					role="alert"
+					data-testid="map-open-file-error"
+					style={{
+						position: "absolute",
+						right: 16,
+						bottom: 16,
+						zIndex: 40,
+						maxWidth: 380,
+						padding: "10px 12px",
+						borderRadius: 8,
+						background: "var(--map-bg-card)",
+						border: "1px solid var(--map-upward)",
+						boxShadow: "var(--map-shadow-card)",
+						display: "flex",
+						alignItems: "center",
+						gap: 10,
+						fontSize: 12,
+						color: "var(--map-text-canvas-primary)",
+					}}
+				>
+					<span style={{ flex: 1, color: "var(--map-upward)" }}>{openError}</span>
+					<button
+						type="button"
+						className="map-btn"
+						style={{ height: 24, padding: "0 8px" }}
+						onClick={() => setOpenError(null)}
+					>
+						{t("common.close", "Close")}
+					</button>
+				</div>
+			) : null}
 		</div>
 	);
 

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useCallCrewMember, useCancelCrewJob, useCrewRoom } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { aoBridge } from "../../lib/bridge";
-import { isOpenJob, stepAssignee } from "../../lib/crew/crew-jobs";
+import { isOpenJob, membersOnJob, stepAssignee } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -30,6 +30,8 @@ export interface StudioJobPanelProps {
 	mode: "main" | "window";
 	shellOn?: boolean;
 	overlay?: boolean;
+	callMenuOpen?: boolean;
+	onCallMenuOpenChange?: (open: boolean) => void;
 	onClose: () => void;
 	onOpenRoom: (jobId?: string) => void;
 	onOpenSession?: (sessionId: string) => void;
@@ -42,6 +44,8 @@ export function StudioJobPanel({
 	mode,
 	shellOn = shellEnabled(),
 	overlay = false,
+	callMenuOpen = false,
+	onCallMenuOpenChange,
 	onClose,
 	onOpenRoom,
 	onOpenSession,
@@ -66,9 +70,9 @@ export function StudioJobPanel({
 
 	// Standby or unseated members available to call onto the job.
 	const callableMembers = useMemo(() => {
-		const activeIds = new Set(job.seats.filter((s) => !s.standby).map((s) => s.memberId));
-		return members.filter((m) => !activeIds.has(m.id));
-	}, [job.seats, members]);
+		const active = membersOnJob(job, members);
+		return members.filter((m) => !active.includes(m));
+	}, [job, members]);
 
 	const penHolder = job.pen ? byId.get(job.pen) : undefined;
 	const nextWriter = useMemo(() => {
@@ -142,10 +146,11 @@ export function StudioJobPanel({
 				</button>
 
 				{open && callableMembers.length > 0 ? (
-					<DropdownMenu>
+					<DropdownMenu open={callMenuOpen} onOpenChange={onCallMenuOpenChange}>
 						<DropdownMenuTrigger asChild>
 							<button
 								type="button"
+								data-testid="studio-job-call-member"
 								disabled={callMember.isPending}
 								className="studio-cmd-btn flex h-8 items-center gap-2 rounded-md bg-[var(--shell-card)] px-2.5 text-control font-medium text-[var(--shell-row-text)] shadow-[inset_0_0_0_1px_var(--border)] hover:bg-accent hover:text-foreground disabled:opacity-50"
 							>

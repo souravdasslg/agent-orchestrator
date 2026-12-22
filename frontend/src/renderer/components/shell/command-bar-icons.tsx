@@ -6,6 +6,7 @@ import { plansEnabled } from "../../lib/plans/plans-flag";
 import { getSessionRowIndicator, isSessionRowWorkingIndicator } from "../../lib/session-presentation";
 import type { ForkCommandBarMeta } from "../../lib/shell/command-bar";
 import { classifySessionNeedsYou } from "../../lib/shell/needs-you";
+import { sessionsByIdFrom } from "../../lib/shell/sessions-by-id";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import type { CrewJob } from "../../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
@@ -80,16 +81,7 @@ export function useForkCommandBarMeta(
 		() => needsYou.items.filter((item) => item.group === "review").length,
 		[needsYou.items],
 	);
-	const sessionsById = useMemo(() => {
-		const map = new Map<string, WorkspaceSession>();
-		if (!enabled) return map;
-		for (const workspace of workspaces) {
-			for (const session of workspace.sessions ?? []) {
-				map.set(session.id, session);
-			}
-		}
-		return map;
-	}, [enabled, workspaces]);
+	const sessionsById = useMemo(() => sessionsByIdFrom(enabled ? workspaces : EMPTY_WORKSPACES), [enabled, workspaces]);
 	const crewJobsById = useMemo(() => {
 		const map = new Map<string, CrewJob>();
 		if (!enabled) return map;

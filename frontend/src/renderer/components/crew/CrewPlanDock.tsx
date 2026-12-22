@@ -31,16 +31,24 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 	const shellOn = shellEnabled();
 	const [changing, setChanging] = useState(false);
 	const [draft, setDraft] = useState("");
+	const [submittingChange, setSubmittingChange] = useState(false);
 	const steps = job?.plan?.steps ?? [];
 	const membersById = members ? new Map(members.map((member) => [member.id, member])) : undefined;
 	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
 	const submitChange = async (event: FormEvent) => {
 		event.preventDefault();
 		const text = draft.trim();
-		if (!text) return;
-		await onChange(text);
-		setDraft("");
-		setChanging(false);
+		if (!text || submittingChange) return;
+		setSubmittingChange(true);
+		try {
+			await onChange(text);
+			setDraft("");
+			setChanging(false);
+		} catch {
+			// Parent surfaces postError via the error prop.
+		} finally {
+			setSubmittingChange(false);
+		}
 	};
 
 	const changeForm = changing ? (
@@ -49,6 +57,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 				aria-label={t("crew.plan.changeAria", { name: captainName })}
 				autoFocus
 				className="min-h-9 flex-1 resize-none text-sm"
+				disabled={submittingChange}
 				onChange={(event) => setDraft(event.target.value)}
 				onKeyDown={(event) => {
 					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -60,7 +69,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 				rows={1}
 				value={draft}
 			/>
-			<Button type="submit" variant="secondary" size="sm" disabled={!draft.trim()}>
+			<Button type="submit" variant="secondary" size="sm" disabled={submittingChange || !draft.trim()}>
 				{t("crew.plan.send")}
 			</Button>
 		</form>

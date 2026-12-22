@@ -44,6 +44,8 @@ type CrewService interface {
 	OpenJobPR(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.OpenJobPRInput) (domain.CrewJob, error)
 	MergeSplits(ctx context.Context, projectID domain.ProjectID, jobID string, callerSession domain.SessionID) (crewsvc.MergeSplitsResult, error)
 	FinishJob(ctx context.Context, projectID domain.ProjectID, jobID string, callerSession domain.SessionID, note string) (domain.CrewJob, error)
+	PauseJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error)
+	ResumeJob(ctx context.Context, projectID domain.ProjectID, jobID string) (domain.CrewJob, error)
 	CancelJob(ctx context.Context, projectID domain.ProjectID, jobID, reason string) (domain.CrewJob, error)
 	ListRoom(ctx context.Context, projectID domain.ProjectID, jobID string, afterSequence int64) ([]domain.CrewRoomMessage, error)
 	PostMessage(ctx context.Context, projectID domain.ProjectID, jobID string, input crewsvc.PostInput) (crewsvc.PostResult, error)
@@ -86,6 +88,8 @@ func (c *CrewController) Register(r chi.Router) {
 	r.Post("/projects/{id}/crew/jobs/{jobId}/pr", c.openJobPR)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/merge-splits", c.mergeSplits)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/done", c.finishJob)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/pause", c.pauseJob)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/resume", c.resumeJob)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/cancel", c.cancelJob)
 	r.Get("/projects/{id}/crew/jobs/{jobId}/room", c.listRoom)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/room", c.postRoom)
@@ -118,6 +122,9 @@ func (c *CrewController) replace(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "PUT", "/api/v1/projects/{id}/crew")
 		return
 	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can edit the project crew") {
+		return
+	}
 	var req ReplaceCrewRequest
 	if !decodeCrewBody(w, r, &req, false) {
 		return
@@ -133,6 +140,9 @@ func (c *CrewController) replace(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) importable(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "GET", "/api/v1/projects/{id}/crew/importable")
+		return
+	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can list importable crew agent files") {
 		return
 	}
 	files, err := c.Svc.Importable(r.Context(), projectID(r))
@@ -152,6 +162,9 @@ func (c *CrewController) importFile(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/import")
 		return
 	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can import crew members") {
+		return
+	}
 	var req ImportCrewMemberRequest
 	if !decodeCrewBody(w, r, &req, false) {
 		return
@@ -163,6 +176,9 @@ func (c *CrewController) importFile(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) start(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/{member}/start")
+		return
+	}
+	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can start a standalone crew member session") {
 		return
 	}
 	member, err := url.PathUnescape(chi.URLParam(r, "member"))

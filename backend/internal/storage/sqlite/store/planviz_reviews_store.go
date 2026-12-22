@@ -89,6 +89,16 @@ func (s *Store) UpdatePlanReview(ctx context.Context, rec PlanReviewRecord) erro
 	})
 }
 
+// SetPlanReviewSessionID updates only the reviewer_session_id for a plan review row.
+func (s *Store) SetPlanReviewSessionID(ctx context.Context, reviewID, reviewerSessionID string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.SetPlanReviewSessionID(ctx, gen.SetPlanReviewSessionIDParams{
+		ReviewerSessionID: reviewerSessionID,
+		ID:                reviewID,
+	})
+}
+
 // GetLatestPlanReview implements the GetLatestPlanReview operation.
 func (s *Store) GetLatestPlanReview(ctx context.Context, planID string) (PlanReviewRecord, bool, error) {
 	row, err := s.qr.GetLatestPlanReview(ctx, planID)

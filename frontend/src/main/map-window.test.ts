@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { MAP_POP_OUT_CHANNEL, MAP_STATE_CHANNEL, NO_MAP_WINDOW } from "../shared/map-window";
+import { MAP_OPEN_FILE_CHANNEL, MAP_POP_OUT_CHANNEL, MAP_STATE_CHANNEL, NO_MAP_WINDOW } from "../shared/map-window";
 
 const mockState = vi.hoisted(() => ({
 	instances: [] as Array<EventEmitter & {
@@ -114,5 +114,10 @@ describe("registerMapWindow", () => {
 		await ctrl.dockBack();
 		expect(ctrl.state()).toEqual(NO_MAP_WINDOW);
 		expect(focusMainWindow).toHaveBeenCalledTimes(1);
+
+		// map:openFile rejects arbitrary caller checkoutPath without valid projectId
+		await expect(
+			handlers.get(MAP_OPEN_FILE_CHANNEL)?.({ sender: mainShell }, { checkoutPath: "/", filePath: "/etc/passwd" }),
+		).rejects.toThrow("invalid project id");
 	});
 });

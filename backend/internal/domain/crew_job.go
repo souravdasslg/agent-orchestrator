@@ -10,7 +10,12 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 )
+
+// ErrCrewJobNotAwaitingApproval indicates a concurrent or stale approval attempt.
+var ErrCrewJobNotAwaitingApproval = errors.New("crew job is not awaiting approval")
 
 // Crew room and job limits (settled for Phase 3).
 const (
@@ -121,9 +126,10 @@ type CrewJobSeat struct {
 	SplitMerged       bool
 	CreatedAt         time.Time
 	// Derived at read time; never stored in SQLite.
-	State   CrewSeatState
-	Waiting *CrewSeatWait
-	Doing   string
+	State          CrewSeatState
+	Waiting        *CrewSeatWait
+	Doing          string
+	LastActivityAt *time.Time
 }
 
 // CrewTaskState is the state of a shared job task.
@@ -216,8 +222,10 @@ type CrewJob struct {
 	PRNumber       int
 	AgentMsgCount  int
 	AgentMsgBudget int
+	BudgetBlocked  []string
 	LatestSequence int64
 	ArchivedAt     *time.Time
+	PausedAt       *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
@@ -249,6 +257,17 @@ func (j CrewJob) SeatFor(memberID string) (CrewJobSeat, bool) {
 		}
 	}
 	return CrewJobSeat{}, false
+}
+
+// SplitBranchFor returns the branch the approved plan gives memberID's split
+// worktree, or "" when the member has no split.
+func (j CrewJob) SplitBranchFor(memberID string) string {
+	for _, split := range j.PlanSplits {
+		if suffix := strings.TrimSpace(split.BranchSuffix); split.MemberID == memberID && suffix != "" {
+			return j.Branch + "-" + suffix
+		}
+	}
+	return ""
 }
 
 // CanTransitionCrewJob reports whether moving from -> to is permitted.

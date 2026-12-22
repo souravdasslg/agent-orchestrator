@@ -308,30 +308,22 @@ func assembleGraph(
 		toID   string
 	}
 	edgeMap := map[edgeKey]*EdgeRecord{}
-	addEdge := func(kind EdgeKind, fromID, toID string, prec Precision, source string, ev EvidenceRecord) {
-		if fromID == "" || toID == "" || fromID == toID {
+	addEdge := func(e EdgeRecord) {
+		if e.FromID == "" || e.ToID == "" || e.FromID == e.ToID {
 			return
 		}
-		k := edgeKey{kind: kind, fromID: fromID, toID: toID}
+		k := edgeKey{kind: e.Kind, fromID: e.FromID, toID: e.ToID}
 		existing, ok := edgeMap[k]
 		if !ok {
-			edgeMap[k] = &EdgeRecord{
-				Kind:      kind,
-				FromID:    fromID,
-				ToID:      toID,
-				Count:     1,
-				Precision: prec,
-				Source:    source,
-				Evidence:  []EvidenceRecord{ev},
-			}
+			edgeMap[k] = &e
 			return
 		}
 		existing.Count++
-		if prec == PrecisionResolved {
+		if e.Precision == PrecisionResolved {
 			existing.Precision = PrecisionResolved
 		}
 		if len(existing.Evidence) < 50 {
-			existing.Evidence = append(existing.Evidence, ev)
+			existing.Evidence = append(existing.Evidence, e.Evidence...)
 		}
 	}
 
@@ -348,26 +340,14 @@ func assembleGraph(
 	pkgFiles := map[string]int{}
 	pkgGroup := map[string]string{}
 	pkgLang := map[string]string{}
+	pkgFilePaths := map[string][]string{}
 	fileByPath := map[string]FileRecord{}
 	goPkgSet := map[string]bool{}
 	var stats graphBuildStats
 
 	for _, f := range fileRecords {
 		fileByPath[f.Path] = f
-		layer := resolveLayer(f.GroupID, f.Path)
-		addNode(NodeRecord{
-			ID:        "file:" + f.Path,
-			Kind:      NodeKindFile,
-			Name:      path.Base(f.Path),
-			Path:      f.Path,
-			LineStart: 1,
-			LineEnd:   f.Lines,
-			Precision: PrecisionResolved,
-			Source:    f.Language,
-			Pkg:       f.Pkg,
-			GroupID:   f.GroupID,
-			Layer:     layer,
-		})
+		addNode(fileNode(f, resolveLayer(f.GroupID, f.Path)))
 		if f.Language == "go" && !isTestFilePath(f.Path) {
 			goPkgSet[f.Pkg] = true
 		}
@@ -378,6 +358,7 @@ func assembleGraph(
 			pkgLines[f.Pkg] += f.Lines
 			pkgFiles[f.Pkg]++
 			pkgGroup[f.Pkg] = f.GroupID
+			pkgFilePaths[f.Pkg] = append(pkgFilePaths[f.Pkg], f.Path)
 			if pkgLang[f.Pkg] == "" {
 				pkgLang[f.Pkg] = f.Language
 			}
@@ -388,156 +369,49 @@ func assembleGraph(
 
 	for pkg, lines := range pkgLines {
 		grp := pkgGroup[pkg]
-		layer := resolveLayer(grp, pkg)
-		metaBytes, _ := json.Marshal(map[string]any{"files": pkgFiles[pkg], "lines": lines, "language": pkgLang[pkg]})
-		addNode(NodeRecord{
-			ID:        "pkg:" + pkg,
-			Kind:      NodeKindPackage,
-			Name:      pkg,
-			Path:      pkg,
-			LineStart: 1,
-			LineEnd:   lines,
-			Precision: PrecisionResolved,
-			Source:    pkgLang[pkg],
-			Pkg:       pkg,
-			GroupID:   grp,
-			Layer:     layer,
-			MetaJSON:  string(metaBytes),
-		})
+		addNode(packageNode(pkg, grp, resolveLayer(grp, pkg), pkgLang[pkg], pkgFiles[pkg], lines, pkgFilePaths[pkg]))
 	}
 
 	// Symbol index for call resolution: (pkg, symName) -> nodeID, and shortName -> []nodeID
-	pkgSymID := map[string]string{}
-	fileSymID := map[string]string{}
-	shortSymIDs := map[string][]string{}
+	symIdx := newSymbolIndex()
 	goPkgImportSeen := map[string]bool{}
+	fileExists := func(p string) bool {
+		_, ok := fileByPath[p]
+		return ok
+	}
 
 	for _, f := range extracted {
 		frec := fileByPath[f.Path]
 		layer := resolveLayer(frec.GroupID, f.Path)
 
 		for _, s := range f.Symbols {
-			symID := symbolNodeID(f.Language, f.Package, f.Path, s.Name)
-			metaBytes, _ := json.Marshal(map[string]any{"symbolKind": s.Kind, "signature": s.Signature, "exported": s.Exported})
-			addNode(NodeRecord{
-				ID:        symID,
-				Kind:      NodeKindSymbol,
-				Name:      s.Name,
-				Path:      f.Path,
-				LineStart: s.LineStart,
-				LineEnd:   s.LineEnd,
-				Precision: PrecisionResolved,
-				Source:    f.Language,
-				Pkg:       frec.Pkg,
-				GroupID:   frec.GroupID,
-				Layer:     layer,
-				MetaJSON:  string(metaBytes),
-			})
-			pkgSymID[f.Package+"::"+s.Name] = symID
-			fileSymID[f.Path+"::"+s.Name] = symID
-			short := s.Name
-			if idx := strings.LastIndex(short, "."); idx >= 0 {
-				short = short[idx+1:]
-			}
-			if len(shortSymIDs[short]) < 12 {
-				shortSymIDs[short] = append(shortSymIDs[short], symID)
-			}
+			symNode := symbolNode(f, s, frec.Pkg, frec.GroupID, layer)
+			addNode(symNode)
+			symIdx.add(symNode, f.Package)
 		}
 
-		// Import edges
-		for _, imp := range f.Imports {
-			if imp.External || imp.Resolved == "" {
-				continue
+		for _, e := range importEdges(f, fileExists) {
+			if f.Language == "go" && !goPkgImportSeen[e.FromID+"->"+e.ToID] {
+				goPkgImportSeen[e.FromID+"->"+e.ToID] = true
+				stats.goImports++
 			}
-			if f.Language == "go" {
-				fromPkgID := "pkg:" + f.Package
-				toPkgID := "pkg:" + imp.Resolved
-				if !goPkgImportSeen[f.Package+"->"+imp.Resolved] {
-					goPkgImportSeen[f.Package+"->"+imp.Resolved] = true
-					stats.goImports++
-				}
-				addEdge(EdgeKindImport, fromPkgID, toPkgID, PrecisionResolved, "go/ast", EvidenceRecord{
-					FilePath: f.Path,
-					Line:     imp.Line,
-					Detail:   "imports " + imp.Resolved,
-				})
-			} else {
-				fromID := "file:" + f.Path
-				toID := "file:" + imp.Resolved
-				if _, exists := fileByPath[imp.Resolved]; !exists {
-					toID = "pkg:" + imp.Resolved
-				}
-				addEdge(EdgeKindImport, fromID, toID, Precision(imp.Precision), f.Language, EvidenceRecord{
-					FilePath: f.Path,
-					Line:     imp.Line,
-					Detail:   "imports " + imp.RawPath,
-				})
-			}
+			addEdge(e)
 		}
 	}
 
 	// Language-pack intra-module syntactic edges
 	for _, pe := range packIntra {
-		addEdge(EdgeKindImport, "file:"+pe.FromFile, "file:"+pe.ToFile, PrecisionSyntactic, pe.Language, EvidenceRecord{
+		addEdge(newEdge(EdgeKindImport, "file:"+pe.FromFile, "file:"+pe.ToFile, PrecisionSyntactic, pe.Language, EvidenceRecord{
 			FilePath: pe.FromFile,
 			Line:     pe.Line,
 			Detail:   "references " + pe.Symbol,
-		})
+		}))
 	}
 
 	// Call edges across extracted symbols
 	for _, f := range extracted {
-		for _, c := range f.Calls {
-			callerID := symbolNodeID(f.Language, f.Package, f.Path, c.CallerSymbol)
-			if c.CallerSymbol == "" {
-				callerID = "file:" + f.Path
-			}
-			targetID := ""
-			prec := Precision(c.Precision)
-			if c.TargetPkg != "" {
-				if id, ok := pkgSymID[c.TargetPkg+"::"+c.CalleeName]; ok {
-					targetID = id
-				} else if id, ok := fileSymID[c.TargetPkg+"::"+c.CalleeName]; ok {
-					targetID = id
-				} else {
-					// Look for receiver method in target package (e.g. Service.ApprovePlan or Store.ApproveCrewJob)
-					for _, cand := range shortSymIDs[c.CalleeName] {
-						if cn, ok := nodeMap[cand]; ok && (cn.Pkg == c.TargetPkg || cn.Path == c.TargetPkg) {
-							targetID = cand
-							break
-						}
-					}
-				}
-			}
-			if targetID == "" && c.CalleeName != "" {
-				cands := shortSymIDs[c.CalleeName]
-				if len(cands) == 1 {
-					targetID = cands[0]
-					prec = PrecisionSyntactic
-				} else if len(cands) > 1 {
-					// Prefer match in an imported package/file of this file.
-					impSet := map[string]bool{}
-					for _, imp := range f.Imports {
-						if !imp.External && imp.Resolved != "" {
-							impSet[imp.Resolved] = true
-						}
-					}
-					for _, cand := range cands {
-						cn := nodeMap[cand]
-						if impSet[cn.Pkg] || impSet[cn.Path] {
-							targetID = cand
-							break
-						}
-					}
-				}
-			}
-			if targetID != "" && callerID != targetID {
-				addEdge(EdgeKindCall, callerID, targetID, prec, f.Language, EvidenceRecord{
-					FilePath: f.Path,
-					Line:     c.Line,
-					Detail:   "calls " + c.CalleeName,
-				})
-			}
+		for _, ce := range symIdx.resolveCalls(f) {
+			addEdge(ce)
 		}
 	}
 
@@ -581,25 +455,17 @@ func assembleGraph(
 			if q.IsWrite {
 				edgeKind = EdgeKindWrite
 			}
-			addEdge(edgeKind, qid, "table:"+q.Table, PrecisionResolved, "sqlc", EvidenceRecord{
+			addEdge(newEdge(edgeKind, qid, "table:"+q.Table, PrecisionResolved, "sqlc", EvidenceRecord{
 				FilePath: q.FilePath,
 				Line:     q.Line,
 				Detail:   q.Verb + " " + q.Table,
-			})
+			}))
 		}
 	}
 
 	// Go store calls -> sqlc query edges
 	for _, sc := range storeCalls {
-		fromID := symbolNodeID("go", sc.StorePkg, sc.FilePath, sc.StoreSymbol)
-		if sc.StoreSymbol == "" {
-			fromID = "file:" + sc.FilePath
-		}
-		addEdge(EdgeKindQuery, fromID, "query:"+sc.QueryName, PrecisionResolved, "sqlc-store", EvidenceRecord{
-			FilePath: sc.FilePath,
-			Line:     sc.Line,
-			Detail:   "calls " + sc.QueryName,
-		})
+		addEdge(storeQueryEdge(sc))
 	}
 
 	// Chi routes -> handler symbol edges
@@ -621,14 +487,14 @@ func assembleGraph(
 		})
 		if rt.Handler != "" {
 			handlerID := ""
-			if id, ok := pkgSymID[rt.Pkg+"::"+rt.Handler]; ok {
+			if id, ok := symIdx.pkgSymID[rt.Pkg+"::"+rt.Handler]; ok {
 				handlerID = id
 			} else {
 				short := rt.Handler
 				if idx := strings.LastIndex(short, "."); idx >= 0 {
 					short = short[idx+1:]
 				}
-				for _, cand := range shortSymIDs[short] {
+				for _, cand := range symIdx.shortSymIDs[short] {
 					if nodeMap[cand].Pkg == rt.Pkg {
 						handlerID = cand
 						break
@@ -636,30 +502,18 @@ func assembleGraph(
 				}
 			}
 			if handlerID != "" {
-				addEdge(EdgeKindRoute, rid, handlerID, PrecisionResolved, "chi", EvidenceRecord{
+				addEdge(newEdge(EdgeKindRoute, rid, handlerID, PrecisionResolved, "chi", EvidenceRecord{
 					FilePath: rt.FilePath,
 					Line:     rt.Line,
 					Detail:   "dispatches to " + rt.Handler,
-				})
+				}))
 			}
 		}
 	}
 
 	// TS apiClient -> chi route edges
 	for _, am := range apiMatches {
-		fromID := "file:" + am.FromFile
-		if am.CallerSymbol != "" {
-			if id, ok := fileSymID[am.FromFile+"::"+am.CallerSymbol]; ok {
-				fromID = id
-			} else {
-				fromID = symbolNodeID("typescript", path.Dir(am.FromFile), am.FromFile, am.CallerSymbol)
-			}
-		}
-		addEdge(EdgeKindHTTP, fromID, "route:"+am.Route.NormalizedKey, PrecisionResolved, "api-client", EvidenceRecord{
-			FilePath: am.FromFile,
-			Line:     am.Line,
-			Detail:   am.Method + " " + am.RawPath,
-		})
+		addEdge(symIdx.apiClientEdge(am))
 	}
 
 	// Electron IPC nodes & edges
@@ -680,37 +534,21 @@ func assembleGraph(
 			MetaJSON:  string(metaBytes),
 		})
 		if ch.RendererFile != "" {
-			addEdge(EdgeKindIPC, "file:"+ch.RendererFile, ipcID, PrecisionResolved, "electron-ipc", EvidenceRecord{
-				FilePath: ch.RendererFile,
-				Line:     ch.RendererLine,
-				Detail:   "IPC " + ch.Channel,
-			})
+			addEdge(ipcRendererEdge(ch.Channel, ch.RendererFile, ch.RendererLine))
 		}
 	}
 
 	// Outside systems nodes & edges
 	outsideCounts := map[string]int{}
+	hasNode := func(id string) bool {
+		_, ok := nodeMap[id]
+		return ok
+	}
 	for _, om := range outsideMatches {
 		outsideCounts[om.OutsideID]++
-		addNode(NodeRecord{
-			ID:        om.OutsideID,
-			Kind:      NodeKindOutside,
-			Name:      om.OutsideName,
-			Path:      om.Detail,
-			Precision: PrecisionResolved,
-			Source:    "outside-catalogue",
-			GroupID:   "outside",
-			Layer:     "outside",
-		})
-		fromID := "pkg:" + om.FromPkg
-		if _, ok := nodeMap[fromID]; !ok {
-			fromID = "file:" + om.FromFile
-		}
-		addEdge(EdgeKindOutside, fromID, om.OutsideID, PrecisionResolved, "outside-catalogue", EvidenceRecord{
-			FilePath: om.FromFile,
-			Line:     om.Line,
-			Detail:   om.Evidence,
-		})
+		node, edge := outsideFacts(om, hasNode)
+		addNode(node)
+		addEdge(edge)
 	}
 	// Enrich agent-clis detail with exact harness package count if detected.
 	if n, ok := nodeMap["outside:agent-clis"]; ok && outsideCounts["outside:agent-clis"] > 0 {
@@ -743,6 +581,105 @@ func symbolNodeID(lang, pkg, filePath, symName string) string {
 		return "sym:" + pkg + ":" + symName
 	}
 	return "sym:" + filePath + ":" + symName
+}
+
+type symbolOwner struct {
+	pkg, path string
+}
+
+type symbolIndex struct {
+	pkgSymID    map[string]string
+	fileSymID   map[string]string
+	shortSymIDs map[string][]string
+	owners      map[string]symbolOwner
+}
+
+func newSymbolIndex() *symbolIndex {
+	return &symbolIndex{
+		pkgSymID:    map[string]string{},
+		fileSymID:   map[string]string{},
+		shortSymIDs: map[string][]string{},
+		owners:      map[string]symbolOwner{},
+	}
+}
+
+func (idx *symbolIndex) add(n NodeRecord, pkgOverride string) {
+	pkg := pkgOverride
+	if pkg == "" {
+		pkg = n.Pkg
+	}
+	idx.owners[n.ID] = symbolOwner{pkg: n.Pkg, path: n.Path}
+	if pkg != "" {
+		idx.pkgSymID[pkg+"::"+n.Name] = n.ID
+	}
+	if n.Path != "" {
+		idx.fileSymID[n.Path+"::"+n.Name] = n.ID
+	}
+	short := n.Name
+	if i := strings.LastIndex(short, "."); i >= 0 {
+		short = short[i+1:]
+	}
+	if len(idx.shortSymIDs[short]) < 12 {
+		idx.shortSymIDs[short] = append(idx.shortSymIDs[short], n.ID)
+	}
+}
+
+func (idx *symbolIndex) resolveCalls(f registry.ExtractedFile) []EdgeRecord {
+	var out []EdgeRecord
+	var impSet map[string]bool
+	for _, c := range f.Calls {
+		callerID := symbolNodeID(f.Language, f.Package, f.Path, c.CallerSymbol)
+		if c.CallerSymbol == "" {
+			callerID = "file:" + f.Path
+		}
+		targetID := ""
+		prec := Precision(c.Precision)
+		if c.TargetPkg != "" {
+			if id, ok := idx.pkgSymID[c.TargetPkg+"::"+c.CalleeName]; ok {
+				targetID = id
+			} else if id, ok := idx.fileSymID[c.TargetPkg+"::"+c.CalleeName]; ok {
+				targetID = id
+			} else {
+				for _, cand := range idx.shortSymIDs[c.CalleeName] {
+					if owner := idx.owners[cand]; owner.pkg == c.TargetPkg || owner.path == c.TargetPkg {
+						targetID = cand
+						break
+					}
+				}
+			}
+		}
+		if targetID == "" && c.CalleeName != "" {
+			cands := idx.shortSymIDs[c.CalleeName]
+			if len(cands) == 1 {
+				targetID = cands[0]
+				prec = PrecisionSyntactic
+			} else if len(cands) > 1 {
+				if impSet == nil {
+					impSet = map[string]bool{}
+					for _, imp := range f.Imports {
+						if !imp.External && imp.Resolved != "" {
+							impSet[imp.Resolved] = true
+						}
+					}
+				}
+				for _, cand := range cands {
+					owner := idx.owners[cand]
+					if impSet[owner.pkg] || impSet[owner.path] {
+						targetID = cand
+						break
+					}
+				}
+			}
+		}
+		if targetID != "" && callerID != targetID {
+			out = append(out, newEdge(EdgeKindCall, callerID, targetID, prec, f.Language, EvidenceRecord{
+				FilePath: f.Path,
+				Line:     c.Line,
+				Detail:   "calls " + c.CalleeName,
+			}))
+		}
+	}
+	return out
 }
 
 func extractBatch(ctx context.Context, workers int, entries []InventoryEntry, fn func(InventoryEntry), onDone func(int)) {

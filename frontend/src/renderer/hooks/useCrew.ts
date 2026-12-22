@@ -219,6 +219,22 @@ export function useCancelCrewJob() {
 	}, ["jobs", "room", "status"]);
 }
 
+export function usePauseCrewJob() {
+	return useCrewAction((client, jobId: string) => {
+		const jobs = jobsOf(client);
+		if (!jobs.pauseJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not pause jobs");
+		return jobs.pauseJob(jobId);
+	}, ["jobs", "room", "status"]);
+}
+
+export function useResumeCrewJob() {
+	return useCrewAction((client, jobId: string) => {
+		const jobs = jobsOf(client);
+		if (!jobs.resumeJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not resume jobs");
+		return jobs.resumeJob(jobId);
+	}, ["jobs", "room", "status"]);
+}
+
 export function useCallCrewMember() {
 	return useCrewAction((client, input: { jobId: string; memberId: string; reason?: string }) => {
 		const jobs = jobsOf(client);

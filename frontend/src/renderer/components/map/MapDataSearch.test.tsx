@@ -39,7 +39,10 @@ vi.mock("../../lib/map/map-hooks", () => ({
 			rules: [],
 		},
 		isLoading: false,
+		isError: false,
+		isFetching: false,
 		error: null,
+		refetch: vi.fn(),
 	}),
 	useCodemapGroup: () => ({
 		data: {
@@ -82,6 +85,7 @@ vi.mock("../../lib/map/map-hooks", () => ({
 	useCodemapChanges: () => ({ data: undefined, error: null }),
 	useCodemapCrewOverlay: () => ({ data: undefined, error: null }),
 	useCodemapUpdateRules: () => ({ mutate: vi.fn() }),
+	useCodemapRebuild: () => ({ mutate: vi.fn(), isPending: false }),
 	useCodemapLiveEvents: () => null,
 	useCodemapSearch: (_pid: string, q: string) => ({
 		data: q.includes("crew")

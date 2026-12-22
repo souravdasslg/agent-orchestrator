@@ -1,10 +1,11 @@
 // Fork addition (Specs): daemon HTTP + SSE client, preview fake adapter, and React query hooks.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect } from "react";
-import { apiClient, getApiBaseUrl } from "../api-client";
+import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
 import { desktopApprovalHeaders as desktopSpecHeaders } from "../desktop-approval";
 import { usesPreviewWorkspaceData } from "../preview-mode";
+import { SseStream, sseUrl } from "../sse-stream";
 import type {
 	CreateSpecRequest,
 	SpecDiffResult,
@@ -40,7 +41,41 @@ export interface SpecsClient {
 
 export const SPECS_QUERY_ROOT = ["specs"] as const;
 
-const sharedSpecStreams = new Map<string, { source: EventSource; listeners: Set<() => void>; handler: () => void }>();
+interface ProjectSpecStream {
+	listeners: Set<() => void>;
+	stream: SseStream<string>;
+}
+
+const specStreams = new Map<string, ProjectSpecStream>();
+
+function openSpecStream(projectId: string): ProjectSpecStream {
+	const listeners = new Set<() => void>();
+	const emit = () => {
+		for (const fn of listeners) fn();
+	};
+	const stream = new SseStream<string>({
+		urlFor: (baseUrl, id) => sseUrl(baseUrl, `/api/v1/projects/${encodeURIComponent(id)}/specs/events`),
+		eventType: "changed",
+		onEvent: emit,
+		onReady: emit,
+	});
+	const entry = { listeners, stream };
+	specStreams.set(projectId, entry);
+	return entry;
+}
+
+function subscribeSpecEvents(projectId: string, onChange: () => void): () => void {
+	const entry = specStreams.get(projectId) ?? openSpecStream(projectId);
+	entry.listeners.add(onChange);
+	entry.stream.setTarget(projectId);
+	return () => {
+		if (specStreams.get(projectId) !== entry) return;
+		entry.listeners.delete(onChange);
+		if (entry.listeners.size > 0) return;
+		specStreams.delete(projectId);
+		entry.stream.setTarget(null);
+	};
+}
 
 export const daemonSpecsClient: SpecsClient = {
 	async parseMarkdown(content, signal) {
@@ -173,34 +208,7 @@ export const daemonSpecsClient: SpecsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
-	subscribe(projectId, onChange) {
-		if (typeof EventSource === "undefined") return () => {};
-		const base = getApiBaseUrl();
-		const key = `${base}::${projectId}`;
-		let entry = sharedSpecStreams.get(key);
-		if (!entry) {
-			const url = `${base}/api/v1/projects/${encodeURIComponent(projectId)}/specs/events`;
-			const source = new EventSource(url);
-			const listeners = new Set<() => void>();
-			const handler = () => {
-				for (const fn of listeners) fn();
-			};
-			source.addEventListener("changed", handler);
-			entry = { source, listeners, handler };
-			sharedSpecStreams.set(key, entry);
-		}
-		entry.listeners.add(onChange);
-		return () => {
-			const cur = sharedSpecStreams.get(key);
-			if (!cur) return;
-			cur.listeners.delete(onChange);
-			if (cur.listeners.size === 0) {
-				cur.source.removeEventListener("changed", cur.handler);
-				cur.source.close();
-				sharedSpecStreams.delete(key);
-			}
-		};
-	},
+	subscribe: subscribeSpecEvents,
 };
 
 let previewFakePromise: Promise<import("./specs-fake").SpecsFake> | null = null;

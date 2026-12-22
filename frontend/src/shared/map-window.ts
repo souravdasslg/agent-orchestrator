@@ -21,7 +21,8 @@ export interface MapWindowState {
 export const NO_MAP_WINDOW: MapWindowState = { projectId: null, keepOnTop: false };
 
 export interface MapOpenFileRequest {
-	checkoutPath: string;
+	projectId: string;
+	checkout?: string;
 	filePath: string;
 	line?: number;
 }

@@ -67,6 +67,9 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	}
 	if existing != nil {
 		seat.SessionID = existing.SessionID
+		seat.SplitBranch = existing.SplitBranch
+		seat.SplitWorktreePath = existing.SplitWorktreePath
+		seat.SplitMerged = existing.SplitMerged
 		if existing.CalledReason != "" {
 			seat.CalledReason = existing.CalledReason
 		}
@@ -77,6 +80,9 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 	}
 	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
 		return domain.CrewJob{}, err
+	}
+	if existing != nil && existing.CompletedAt != nil && !seat.Standby {
+		_ = s.store.ClearCrewJobSeatCompletedAt(ctx, job.ID, target.ID)
 	}
 
 	// Log the call-in in the room.
@@ -108,12 +114,14 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 
 	// If the job is running and this isn't a standby-only seat, spawn or notify now.
 	if job.Phase == domain.CrewJobPhaseRunning && !seat.Standby {
-		deliveryText := fmt.Sprintf("[Crew room · job %s · #%d · from %s]\n%s\n\nReply in the room with `ao crew say`.", job.ID, msg.Sequence, senderName, postText)
-		s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
+		deliveryText := formatRoomDelivery(job.ID, msg.Sequence, senderName, postText)
+		if err := s.deliverRoomTurnWithPen(ctx, projectID, &job, crew, seat, deliveryText, msg.ID+":"+target.ID, ports.MessageDeliveryOptions{
 			SenderSessionID: string(input.CallerSession),
 			SenderName:      senderName,
 			AuthoredByUser:  input.CallerSession == "",
-		})
+		}); err != nil {
+			return domain.CrewJob{}, err
+		}
 	}
 
 	return s.GetJob(ctx, projectID, job.ID)

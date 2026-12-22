@@ -88,12 +88,8 @@ func TestSplits_CleanMergeAndConflictAbort(t *testing.T) {
 	}
 
 	// Because QA has its own split branch, messaging @QA while Builder holds the pen delivers immediately!
-	var qaSess domain.SessionID
-	for _, s := range job.Seats {
-		if s.MemberID == "qa" {
-			qaSess = s.SessionID
-		}
-	}
+	qaSeat, _ := job.SeatFor("qa")
+	qaSess := qaSeat.SessionID
 	relay.deliveries = nil
 	if _, err := svc.PostMessage(ctx, crewtest.Project, job.ID, crewsvc.PostInput{
 		Text: "@QA start writing tests in your parallel checkout",

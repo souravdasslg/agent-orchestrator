@@ -4,6 +4,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -196,6 +197,25 @@ type StructuredPlan struct {
 	UpdatedAt             time.Time               `json:"updatedAt"`
 	Features              []StructuredPlanFeature `json:"features"`
 	Steps                 []StructuredPlanStep    `json:"steps"`
+	ProposedAt            *time.Time              `json:"-"`
+	ConsumedApprovalIDs   []string                `json:"-"`
+}
+
+// IsActive reports whether the plan is approved or running.
+func (p StructuredPlan) IsActive() bool {
+	return p.State == StructuredPlanApproved || p.State == StructuredPlanRunning
+}
+
+// HasConsumedApproval reports whether approval activity id was already reconciled.
+func (p StructuredPlan) HasConsumedApproval(id string) bool {
+	return id != "" && slices.Contains(p.ConsumedApprovalIDs, id)
+}
+
+// AddConsumedApproval records approval activity id so it cannot replay on later proposals.
+func (p *StructuredPlan) AddConsumedApproval(id string) {
+	if id != "" && !p.HasConsumedApproval(id) {
+		p.ConsumedApprovalIDs = append(p.ConsumedApprovalIDs, id)
+	}
 }
 
 // StructuredPlanRevision defines the StructuredPlanRevision type.

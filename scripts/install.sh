@@ -253,15 +253,15 @@ else
 		die "could not download $asset from $base. If this release predates the CLI-only install, use the desktop app (https://orchestrator.inc/download) or try --nightly."
 	fi
 	expected=""
-	if fetch "$base/$asset.sha256" "$stage/asset.sha256" 2>/dev/null; then
+	if fetch "$base/$asset.sha256" "$stage/asset.sha256" 2>/dev/null && [ -f "$stage/asset.sha256" ]; then
 		expected="$(awk 'NR == 1 {print $1}' "$stage/asset.sha256")"
 	else
 		# Older releases have no .sha256 file; GitHub's release API lists a digest for every asset.
 		release_json="$stage/release.json"
 		api_ok=true
 		case "$channel" in
-			stable) fetch "$API_URL/releases/latest" "$release_json" 2>/dev/null || api_ok=false ;;
-			*) fetch "$API_URL/releases/tags/$tag" "$release_json" 2>/dev/null || api_ok=false ;;
+			stable) fetch "$API_URL/releases/latest" "$release_json" 2>/dev/null && [ -f "$release_json" ] || api_ok=false ;;
+			*) fetch "$API_URL/releases/tags/$tag" "$release_json" 2>/dev/null && [ -f "$release_json" ] || api_ok=false ;;
 		esac
 		# An API that did not answer (it allows 60 requests an hour per address) is not
 		# the same as no checksum published.
@@ -343,10 +343,20 @@ awk -v list="$stage/list" '
 mkdir "$stage/unpacked"
 tar -xzf "$archive" -C "$stage/unpacked"
 resources="$stage/unpacked/resources"
-for required in daemon/ao daemon/ao-chat-host daemon/ao-mcp acp-runtime/node/bin/node tmux/bin/tmux; do
+for required in daemon/ao daemon/ao-chat-host daemon/ao-mcp tmux/bin/tmux; do
 	[ -f "$resources/$required" ] || die "the package is incomplete: resources/$required is missing"
 	[ -x "$resources/$required" ] || die "the package is broken: resources/$required is not executable"
 done
+if [ -f "$resources/acp-runtime/claude-agent-acp" ]; then
+	[ -x "$resources/acp-runtime/claude-agent-acp" ] || die "the package is broken: resources/acp-runtime/claude-agent-acp is not executable"
+	acp_bin="$resources/acp-runtime/claude-agent-acp"
+elif [ -f "$resources/acp-runtime/node/bin/node" ]; then
+	[ -x "$resources/acp-runtime/node/bin/node" ] || die "the package is broken: resources/acp-runtime/node/bin/node is not executable"
+	[ -f "$resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js" ] || die "the package is incomplete: resources/acp-runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js is missing"
+	acp_bin="$resources/acp-runtime/node/bin/node"
+else
+	die "the package is incomplete: resources/acp-runtime/claude-agent-acp is missing"
+fi
 # Run each bundled program once: an install that cannot start them would only fail
 # later, at the first session.
 runs_here() { # file args...  (its stdout is left in $ran)
@@ -364,7 +374,7 @@ runs_here() { # file args...  (its stdout is left in $ran)
 runs_here "$resources/daemon/ao" version
 new_version="$(printf '%s' "$ran" | awk 'NR == 1 {print $1}')"
 [ -n "$new_version" ] || die "the downloaded ao did not report a version"
-runs_here "$resources/acp-runtime/node/bin/node" --version
+runs_here "$acp_bin" --version
 runs_here "$resources/tmux/bin/tmux" -V
 
 # --- install --------------------------------------------------------------

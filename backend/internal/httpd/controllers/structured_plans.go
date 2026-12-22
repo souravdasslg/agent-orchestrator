@@ -29,8 +29,8 @@ type StructuredPlansService interface {
 	DecideStructuredCheck(ctx context.Context, planID, checkID string, input planviz.StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error)
 	SendBackStructuredStep(ctx context.Context, planID, stepID string, input planviz.StructuredStepSendBackInput, secret string) (domain.StructuredPlan, error)
 	GetStepEvidence(ctx context.Context, planID, stepID string) (planviz.StepEvidenceResponse, error)
-	TriggerPlanReview(ctx context.Context, planID string) (store.PlanReviewRecord, error)
-	SubmitPlanReview(ctx context.Context, planID string, input planviz.PlanReviewSubmitInput) (store.PlanReviewRecord, error)
+	TriggerPlanReview(ctx context.Context, planID, secret string) (store.PlanReviewRecord, error)
+	SubmitPlanReview(ctx context.Context, planID string, input planviz.PlanReviewSubmitInput, secret string) (store.PlanReviewRecord, error)
 	SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input planviz.PlanReviewSubmitInput) (store.PlanReviewRecord, error)
 }
 
@@ -296,11 +296,12 @@ func (c *StructuredPlansController) triggerReview(w http.ResponseWriter, r *http
 		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/trigger")
 		return
 	}
-	if _, ok := requireDesktopUserCaller(w, r); !ok {
+	secret, ok := requireDesktopUserCaller(w, r)
+	if !ok {
 		return
 	}
 	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
-	rec, err := c.Svc.TriggerPlanReview(r.Context(), planID)
+	rec, err := c.Svc.TriggerPlanReview(r.Context(), planID, secret)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -313,7 +314,8 @@ func (c *StructuredPlansController) submitReview(w http.ResponseWriter, r *http.
 		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/plans/{planId}/review/submit")
 		return
 	}
-	if _, ok := requireDesktopUserCaller(w, r); !ok {
+	secret, ok := requireDesktopUserCaller(w, r)
+	if !ok {
 		return
 	}
 	var req planviz.PlanReviewSubmitInput
@@ -321,7 +323,7 @@ func (c *StructuredPlansController) submitReview(w http.ResponseWriter, r *http.
 		return
 	}
 	planID := strings.TrimSpace(chi.URLParam(r, "planId"))
-	rec, err := c.Svc.SubmitPlanReview(r.Context(), planID, req)
+	rec, err := c.Svc.SubmitPlanReview(r.Context(), planID, req, secret)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return

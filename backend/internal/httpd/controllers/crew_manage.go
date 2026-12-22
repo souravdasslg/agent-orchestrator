@@ -28,6 +28,22 @@ func rejectAgentForUserOnlyCrewAction(w http.ResponseWriter, r *http.Request, me
 	return false
 }
 
+// resolveCrewCallerSession resolves the caller's crew session ID and blocks
+// unbound agent bearer tokens from impersonating the local desktop user.
+func resolveCrewCallerSession(w http.ResponseWriter, r *http.Request) (domain.SessionID, bool) {
+	who := access.CallerFrom(r.Context())
+	sess := domain.SessionID(strings.TrimSpace(caller.From(r.Context())))
+	if who.Kind == access.CallerToken && sess == "" {
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_TOKEN_SESSION_REQUIRED", "Agent tokens must include a bound crew session on crew mutations", nil)
+		return "", false
+	}
+	if who.Kind == access.CallerSession && sess == "" {
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_SESSION_REQUIRED", "Session caller header is missing", nil)
+		return "", false
+	}
+	return sess, true
+}
+
 func (c *CrewController) getProfile(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "GET", "/api/v1/projects/{id}/crew/profile")
@@ -104,13 +120,17 @@ func (c *CrewController) createMemory(w http.ResponseWriter, r *http.Request) {
 	if !decodeCrewBody(w, r, &req, false) {
 		return
 	}
+	callerSession, ok := resolveCrewCallerSession(w, r)
+	if !ok {
+		return
+	}
 	pid := projectID(r)
 	note, err := c.Svc.CreateMemory(r.Context(), pid, crewsvc.CreateMemoryInput{
 		Text:           req.Text,
 		SourceRecordID: req.SourceRecordID,
 		JobID:          req.JobID,
 		Pinned:         req.Pinned,
-		CallerSession:  domain.SessionID(caller.From(r.Context())),
+		CallerSession:  callerSession,
 	})
 	if err != nil {
 		envelope.WriteError(w, r, err)

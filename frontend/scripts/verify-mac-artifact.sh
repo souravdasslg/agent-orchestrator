@@ -204,9 +204,10 @@ if [[ "$ARTIFACT" == *.pkg ]]; then
 	exit 0
 fi
 
-has_acp_node_entitlement() {
-	local entitlement="$1"
-	codesign -d --entitlements :- "$ACP_NODE" 2>/dev/null \
+has_acp_entitlement() {
+	local binary="$1"
+	local entitlement="$2"
+	codesign -d --entitlements :- "$binary" 2>/dev/null \
 		| plutil -p - \
 		| grep -Fq "\"$entitlement\" => true"
 }
@@ -222,26 +223,30 @@ run_check "codesign" codesign --verify --deep --strict --verbose=2 "$APP"
 if [[ "$ARTIFACT" != *.dmg ]]; then
 	ACP_BIN="$APP/Contents/Resources/acp-runtime/claude-agent-acp"
 	ACP_NODE="$APP/Contents/Resources/acp-runtime/node/bin/node"
-	if [[ -x "$ACP_BIN" ]]; then
+	if [[ -e "$ACP_BIN" ]]; then
+		acp_target="$ACP_BIN"
+		acp_label="ACP compiled binary"
 		run_check "ACP compiled binary is bundled" test -x "$ACP_BIN"
 	else
+		acp_target="$ACP_NODE"
+		acp_label="ACP Node"
 		run_check "ACP Node is bundled" test -x "$ACP_NODE"
-		if [[ -x "$ACP_NODE" ]]; then
-			run_check "ACP Node allow-jit entitlement" \
-				has_acp_node_entitlement "com.apple.security.cs.allow-jit"
-			echo "--> ACP Node architecture: lipo -archs $ACP_NODE"
-			if acp_node_archs="$(lipo -archs "$ACP_NODE")"; then
-				echo "    ok: ACP Node architecture ($acp_node_archs)"
-				case " $acp_node_archs " in
-				*" x86_64 "*)
-					run_check "ACP Node x64 executable-memory entitlement (archs:$acp_node_archs)" \
-						has_acp_node_entitlement "com.apple.security.cs.allow-unsigned-executable-memory"
-					;;
-				esac
-			else
-				echo "::error::verify-mac-artifact: ACP Node architecture inspection failed for $APP" >&2
-				failed=1
-			fi
+	fi
+	if [[ -x "$acp_target" ]]; then
+		run_check "$acp_label allow-jit entitlement" \
+			has_acp_entitlement "$acp_target" "com.apple.security.cs.allow-jit"
+		echo "--> $acp_label architecture: lipo -archs $acp_target"
+		if acp_archs="$(lipo -archs "$acp_target")"; then
+			echo "    ok: $acp_label architecture ($acp_archs)"
+			case " $acp_archs " in
+			*" x86_64 "*)
+				run_check "$acp_label x64 executable-memory entitlement (archs:$acp_archs)" \
+					has_acp_entitlement "$acp_target" "com.apple.security.cs.allow-unsigned-executable-memory"
+				;;
+			esac
+		else
+			echo "::error::verify-mac-artifact: $acp_label architecture inspection failed for $APP" >&2
+			failed=1
 		fi
 	fi
 fi

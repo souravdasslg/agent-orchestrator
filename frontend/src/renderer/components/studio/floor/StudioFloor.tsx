@@ -27,7 +27,7 @@ import { momentAt } from "../../../lib/studio/floor-player";
 import { firstScene, nextScene, type Scene } from "../../../lib/studio/floor-scene";
 import type { CrewJob, CrewMember } from "../../../types/crew";
 import { ArtDefs, ArtLayer, type PlayedRule } from "./FloorArtLayer";
-import { FloorOverlay } from "./FloorOverlay";
+import { FloorOverlay, hasStudioPenDrag, readStudioPenDrag, type StudioPenDropPayload } from "./FloorOverlay";
 import { frameMaker } from "./floor-frame";
 import FloorScene from "./FloorScene";
 import { FRAME } from "./floor-stage";
@@ -48,7 +48,7 @@ interface StudioFloorProps {
 	waitingMemberIds?: ReadonlySet<string>;
 	onSelectMember?: (memberId: string, jobId?: string) => void;
 	onSelectJob?: (jobId: string) => void;
-	onPenDrop?: (toMemberId: string) => void;
+	onPenDrop?: (payload: StudioPenDropPayload) => void;
 	/** Optional pre-fetched rooms map from StudioScreen to avoid duplicate polling. */
 	rooms?: CrewRooms;
 	/** Optional popover element positioned in unscaled stage coords over the floor. */
@@ -130,7 +130,7 @@ interface FloorFrameProps {
 	waitingMemberIds?: ReadonlySet<string>;
 	onSelectMember?: (memberId: string, jobId?: string) => void;
 	onSelectJob?: (jobId: string) => void;
-	onPenDrop?: (toMemberId: string) => void;
+	onPenDrop?: (payload: StudioPenDropPayload) => void;
 	overlaySlot?: (ctx: { layout: FloorLayout; fit: number; stageWidth: number; stageHeight: number }) => React.ReactNode;
 }
 
@@ -202,7 +202,7 @@ function FloorFrame({
 	};
 
 	const handleStageDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-		if (!onPenDrop) return;
+		if (!onPenDrop || !hasStudioPenDrag(event.dataTransfer)) return;
 		const rect = stageRef.current?.getBoundingClientRect();
 		if (!rect || fit <= 0) return;
 		const [bx, by] = clientToBoard(event.clientX, event.clientY, rect, fit);
@@ -220,16 +220,18 @@ function FloorFrame({
 
 	const handleStageDrop = (event: React.DragEvent<HTMLDivElement>) => {
 		if (!onPenDrop) return;
+		const payload = readStudioPenDrag(event.dataTransfer);
+		setPenDropTarget(null);
+		if (!payload) return;
 		const rect = stageRef.current?.getBoundingClientRect();
 		if (!rect || fit <= 0) return;
 		const [bx, by] = clientToBoard(event.clientX, event.clientY, rect, fit);
 		const hit = hitTestFloor(bx, by, shownFloor);
-		setPenDropTarget(null);
-		if (hit?.kind === "member") {
+		if (hit?.kind === "member" && hit.memberId !== payload.fromMemberId) {
 			const targetMember = members.find((m) => m.id === hit.memberId);
 			if (targetMember?.access === "writes") {
 				event.preventDefault();
-				onPenDrop(hit.memberId);
+				onPenDrop({ jobId: payload.jobId, toMemberId: hit.memberId });
 			}
 		}
 	};

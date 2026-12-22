@@ -89,7 +89,7 @@ func (s *Service) CreateMemory(ctx context.Context, projectID domain.ProjectID, 
 	if _, err := s.project(ctx, projectID); err != nil {
 		return domain.CrewMemoryNote{}, err
 	}
-	if err := s.requirePMOrUser(ctx, input.CallerSession); err != nil {
+	if err := s.requirePMOrUser(ctx, projectID, input.CallerSession); err != nil {
 		return domain.CrewMemoryNote{}, err
 	}
 	count, err := s.store.CountCrewMemory(ctx, projectID)

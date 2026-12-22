@@ -139,7 +139,10 @@ export function extraResourcesForPlatform(platform: NodeJS.Platform): string[] {
 	];
 }
 
-const ACP_RUNTIME_NODE_PATH = "/Contents/Resources/acp-runtime/node/bin/node";
+const ACP_RUNTIME_PATHS = [
+	"/Contents/Resources/acp-runtime/claude-agent-acp",
+	"/Contents/Resources/acp-runtime/node/bin/node",
+];
 // V8 uses MAP_JIT on arm64 and mprotect on x64. electron-osx-sign's default
 // allows only the former, so its re-signing makes the bundled Node crash on
 // Intel (#3879). Which entitlements a file needs is a property of its bytes,
@@ -169,8 +172,8 @@ const DICTATION_HELPER_ENTITLEMENTS = ["com.apple.security.device.audio-input"];
 export function macSignOptionsForFile(filePath: string): { entitlements?: string[] } {
 	if (DICTATION_HELPER_PATHS.some((helper) => filePath.endsWith(helper))) return { entitlements: DICTATION_HELPER_ENTITLEMENTS };
 	// Cheap gate first: optionsForFile is invoked for every Mach-O in the
-	// bundle, and only the nested Node path can need an override.
-	if (!filePath.endsWith(ACP_RUNTIME_NODE_PATH)) return {};
+	// bundle, and only the nested ACP runtime paths can need an override.
+	if (!ACP_RUNTIME_PATHS.some((runtimePath) => filePath.endsWith(runtimePath))) return {};
 	// Fail closed: an unreadable or unparseable binary throws out of
 	// optionsForFile and aborts the signing pass. Never fall back to
 	// process.arch or to "no entitlements" — silently signing the Intel Node

@@ -6,6 +6,7 @@ package crew_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -112,20 +113,15 @@ func TestPen_SecondWriterWaitsUntilHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetJob: %v", err)
 	}
-	var builderSeat domain.CrewJobSeat
-	for _, s := range job.Seats {
-		if s.MemberID == "builder" {
-			builderSeat = s
-		}
-	}
+	builderSeat, _ := job.SeatFor("builder")
 	if builderSeat.State != domain.CrewSeatWaiting || builderSeat.Waiting == nil || builderSeat.Waiting.Kind != domain.CrewWaitPen || builderSeat.Waiting.AfterMemberID != "designer" {
 		t.Fatalf("builder seat = state:%s waiting:%+v, want waiting/pen/designer", builderSeat.State, builderSeat.Waiting)
 	}
 
-	// Builder cannot steal the pen via Handoff while Designer holds it.
+	// A non-holder live seat cannot steal the pen via Handoff while Designer holds it.
 	if _, err := svc.Handoff(ctx, crewtest.Project, job.ID, crewsvc.HandoffInput{
 		ToMemberID:    "builder",
-		CallerSession: builderSess,
+		CallerSession: reviewerSess,
 	}); err == nil {
 		t.Fatal("non-holder handoff succeeded")
 	} else {
@@ -148,7 +144,7 @@ func TestPen_SecondWriterWaitsUntilHandoff(t *testing.T) {
 		}
 	}
 
-	// Designer hands off the pen to Builder: pen moves, handoff message logged, and Builder's queued message delivers!
+	// Designer hands off the pen to Builder: pen moves, handoff message logged, and Builder spawns with its queued messages!
 	job, err = svc.Handoff(ctx, crewtest.Project, job.ID, crewsvc.HandoffInput{
 		ToMemberID:    "builder",
 		Note:          "Design tokens committed",
@@ -160,13 +156,13 @@ func TestPen_SecondWriterWaitsUntilHandoff(t *testing.T) {
 	if job.Pen != "builder" {
 		t.Fatalf("job.Pen after handoff = %q, want builder", job.Pen)
 	}
-	builderDelivered = 0
-	for _, d := range relay.deliveries {
-		if d.sessionID == builderSess {
-			builderDelivered++
+	var spawnedBuilderPrompt string
+	for _, sp := range spawns.spawned {
+		if sp.CrewMemberID == "builder" {
+			spawnedBuilderPrompt = sp.Prompt
 		}
 	}
-	if builderDelivered != 1 {
-		t.Fatalf("builder deliveries after handoff = %d, want 1", builderDelivered)
+	if spawnedBuilderPrompt == "" || !strings.Contains(spawnedBuilderPrompt, "Design tokens committed") || !strings.Contains(spawnedBuilderPrompt, "@Builder") {
+		t.Fatalf("builder did not receive queued + handoff prompt on spawn: %q", spawnedBuilderPrompt)
 	}
 }

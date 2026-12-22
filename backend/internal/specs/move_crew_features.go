@@ -71,17 +71,35 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 		return a.Number - b.Number
 	})
 
+	pathAvailable := func(candidate string) bool {
+		if usedPaths[candidate] {
+			return false
+		}
+		absCandidate, err := resolveContainedPath(root, candidate)
+		if err != nil {
+			return false
+		}
+		_, statErr := os.Stat(absCandidate)
+		return os.IsNotExist(statErr)
+	}
+
 	for _, rec := range records {
-		fid := fmt.Sprintf("F-%d", rec.Number)
+		fid := FormatFeatureID(rec.Number)
 		if existingByID[fid] {
 			continue
 		}
-		slug := Slugify(rec.Title)
+		title := strings.TrimSpace(rec.Title)
+		if title == "" {
+			title = fid
+		}
+		slug := Slugify(title)
 		relPath := FeatureFilePath("general", slug)
-		absCandidate, _ := resolveContainedPath(root, relPath)
-		_, existsOnDisk := os.Stat(absCandidate)
-		if usedPaths[relPath] || existsOnDisk == nil {
-			relPath = FeatureFilePath("general", fmt.Sprintf("%s-%d", slug, rec.Number))
+		if !pathAvailable(relPath) {
+			baseCandidate := fmt.Sprintf("%s-%d", slug, rec.Number)
+			relPath = FeatureFilePath("general", baseCandidate)
+			for suffix := 2; !pathAvailable(relPath); suffix++ {
+				relPath = FeatureFilePath("general", fmt.Sprintf("%s-%d", baseCandidate, suffix))
+			}
 		}
 		usedPaths[relPath] = true
 
@@ -90,26 +108,32 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 			status = StatusIdea
 		}
 		reqs := make([]Requirement, 0, len(rec.DoneWhen))
-		for idx, line := range rec.DoneWhen {
+		reqNum := 0
+		for _, line := range rec.DoneWhen {
 			trimmed := strings.TrimSpace(line)
 			if trimmed == "" {
 				continue
 			}
+			reqNum++
 			reqs = append(reqs, Requirement{
-				ID:   fmt.Sprintf("R-%d", idx+1),
+				ID:   FormatRequirementID(reqNum),
 				Text: trimmed,
 			})
 		}
 
 		doc := &SpecDoc{
 			ID:           fid,
-			Title:        strings.TrimSpace(rec.Title),
+			Title:        title,
 			Status:       status,
-			Owner:        "pm",
+			Owner:        domain.CrewPMID,
 			Why:          strings.TrimSpace(rec.Body),
 			Requirements: reqs,
 		}
-		files[relPath] = Format(doc)
+		rendered := Format(doc)
+		if _, parseErr := Parse(rendered); parseErr != nil {
+			return MoveCrewFeaturesResult{}, parseErrToAPI(parseErr)
+		}
+		files[relPath] = rendered
 		paths = append(paths, relPath)
 	}
 
