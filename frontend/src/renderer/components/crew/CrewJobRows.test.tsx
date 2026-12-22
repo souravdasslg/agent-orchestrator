@@ -151,6 +151,28 @@ describe("CrewJobRow and CrewJobRows", () => {
 		});
 	});
 
+	it("shows members of a paused job as paused, except one whose live session is still active", () => {
+		const job = makeJob({
+			id: "job-paused",
+			pausedAt: "2026-12-10T08:06:00Z",
+			seats: [
+				{ memberId: "captain", sessionId: "s-cap", state: "working" },
+				{ memberId: "builder", sessionId: "s-bld", state: "working" },
+			],
+		});
+		const stopped = new Map<string, WorkspaceSession>([
+			["s-cap", makeLiveSession("s-cap", { activity: { state: "active" } as WorkspaceSession["activity"] })],
+			["s-bld", makeLiveSession("s-bld", { activity: { state: "idle" } as WorkspaceSession["activity"] })],
+		]);
+		renderWithQuery(<CrewJobRow job={job} members={DEFAULT_CREW} sessionsById={stopped} />);
+
+		const builder = document.querySelector('[data-crew-member-row="job-paused:builder"]')!;
+		expect(builder.getAttribute("data-crew-member-state")).toBe("paused");
+		expect(builder.querySelector("[data-crew-spinner], [data-crew-pen-icon]")).toBeNull();
+		const captain = document.querySelector('[data-crew-member-row="job-paused:captain"]')!;
+		expect(captain.getAttribute("data-crew-member-state")).toBe("working");
+	});
+
 	it("shows shimmer bar while naming is pending and active fill on open room or selected member row", () => {
 		routePathname = "/projects/ao-demo/crew";
 		routeSearch = { job: "job-naming" };

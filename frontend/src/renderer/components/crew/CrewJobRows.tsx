@@ -7,7 +7,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, Pause, Pencil, SpinningIcon } from "@/components/app-icons";
 import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
-import { isOpenJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
+import { crewRunState, isOpenJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
 import { formatTimeTerse } from "../../lib/format-time";
 import { getSessionRowIndicator } from "../../lib/session-presentation";
 import {
@@ -77,7 +77,7 @@ function memberForSeat(seat: CrewSeat, membersById: ReadonlyMap<string, CrewMemb
 	return { look: FALLBACK_LOOK, name: seat.memberId };
 }
 
-type SeatVisualState = "editing" | "input" | "working" | "next" | "done" | "standby" | "failed" | "idle";
+type SeatVisualState = "editing" | "input" | "working" | "next" | "done" | "standby" | "failed" | "paused" | "idle";
 
 export function deriveMemberSidebarState(
 	job: CrewJob,
@@ -90,13 +90,17 @@ export function deriveMemberSidebarState(
 	const isWaitingOnYou = liveIndicator !== undefined ? liveIndicator === "input" : seat.waiting?.kind === "input";
 	const isFailed = liveSession ? liveSession.status === "exited" || liveSession.isTerminated === true : seat.state === "failed";
 
+	const run = crewRunState(job, isWorking);
+
 	if (isWaitingOnYou) return "input";
-	if (job.pen === seat.memberId && (isWorking || seat.state === "working")) return "editing";
+	if (run === "stillRunning") return "working";
+	if (run === "active" && job.pen === seat.memberId && (isWorking || seat.state === "working")) return "editing";
 	if (isWorking) return "working";
 	if (seat.standby && !hasSession) return "standby";
 	if (seat.waiting?.kind === "pen") return "next";
 	if (seat.state === "done") return "done";
 	if (isFailed) return "failed";
+	if (run === "paused") return "paused";
 	return "idle";
 }
 
@@ -354,7 +358,7 @@ export function CrewJobRow({
 							(matchesThisJob && roomRoute.memberId === seat.memberId) ||
 								(hasSession && effectiveActiveSessionId && seat.sessionId === effectiveActiveSessionId),
 						);
-						const dimmed = visualState === "idle" || visualState === "standby";
+						const dimmed = visualState === "idle" || visualState === "paused" || visualState === "standby";
 
 						const seatAge = visualState === "idle" ? formatTimeTerse(seatLastActivityAt(seat, liveSession)) : "";
 						const holdsPenIdle = visualState === "idle" && job.pen === seat.memberId;
@@ -414,6 +418,8 @@ export function CrewJobRow({
 											<span>{t("crew.sidebar.calledLast", "Called last")}</span>
 										) : visualState === "failed" ? (
 											<span className="text-control font-bold leading-none text-destructive" data-crew-failed-icon="">!</span>
+										) : visualState === "paused" ? (
+											<Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-paused-icon="" />
 										) : holdsPenIdle || seatAge ? (
 											<>
 												{holdsPenIdle ? <Pencil aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-pen-idle="" /> : null}

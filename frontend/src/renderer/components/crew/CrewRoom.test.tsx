@@ -409,4 +409,60 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(within(memberBar).getByTestId("crew-member-view-room").getAttribute("aria-pressed")).toBe("true");
 		expect((within(memberBar).getByTestId("crew-member-view-session") as HTMLButtonElement).disabled).toBe(true);
 	});
+
+	it("never presents a paused or closed job as working, and still shows a member that is really running", async () => {
+		const fake = engine("running");
+		const [runningJob] = await fake.listJobs(PROJECT);
+		const task = { jobId: runningJob.id, assigneeId: "builder", updatedAt: "2026-12-08T09:00:00Z" };
+		const renderJob = (overrides: Partial<CrewJob>) =>
+			renderChat(
+				<CrewClientContext.Provider value={fake}>
+					<CrewRoom
+						job={{
+							...runningJob,
+							pen: "builder",
+							tasks: [
+								{ ...task, id: "t1", title: "Palette", state: "in_progress" },
+								{ ...task, id: "t2", title: "Theme", state: "in_progress" },
+							],
+							...overrides,
+						}}
+						projectName="Notes"
+					/>
+				</CrewClientContext.Provider>,
+			);
+		const spinning = () => document.querySelectorAll(".session-spinner, .animate-spin");
+		const pausedAt = "2026-12-08T10:00:00Z";
+		const seats = (builder: CrewJob["seats"][number]["state"]): CrewJob["seats"] => [
+			{ memberId: "captain", state: "idle" },
+			{ memberId: "builder", state: builder, doing: "Palette" },
+		];
+
+		const paused = renderJob({ pausedAt, seats: seats("idle") });
+		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		expect(spinning()).toHaveLength(0);
+		expect(document.querySelectorAll('[data-crew-task="in_progress"] [data-crew-state="paused"]')).toHaveLength(2);
+		expect(screen.getByTestId("crew-editing-bar").dataset.active).toBe("false");
+		expect(screen.getByTestId("crew-editing-bar").textContent).not.toContain("is editing");
+		expect(seatLine("builder")).toContain("Paused");
+		expect(seatLine("builder")).not.toContain("Editing");
+		expect(screen.queryByTestId("crew-working-indicator")).toBeNull();
+		fireEvent.click(screen.getByTestId("inspector-tab-plan"));
+		expect(await screen.findByTestId("plan-inspector-tab")).toBeTruthy();
+		expect(spinning()).toHaveLength(0);
+		paused.unmount();
+
+		const overrun = renderJob({ pausedAt, seats: seats("working") });
+		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		expect(seatLine("builder")).toContain("Still running");
+		expect(seatRow("builder")?.querySelector('[data-crew-state="working"]')).not.toBeNull();
+		expect(screen.getByTestId("crew-working-indicator").textContent).toContain("Still running");
+		expect(screen.getByTestId("session-header-status").textContent).toContain("Still running");
+		expect(document.querySelectorAll('[data-crew-task="in_progress"] [data-crew-state="working"]')).toHaveLength(0);
+		overrun.unmount();
+
+		renderJob({ phase: "cancelled", seats: seats("idle") });
+		expect((await screen.findByTestId("crew-editing-bar")).textContent).toContain("No one is editing");
+		expect(spinning()).toHaveLength(0);
+	});
 });

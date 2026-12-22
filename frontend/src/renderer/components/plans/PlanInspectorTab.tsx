@@ -19,14 +19,17 @@ import "./plans.css";
 
 export function PlanInspectorTab({
 	plan,
+	pausedAt,
 	onOpenInPlans,
 }: {
 	plan: PlanDetail;
+	pausedAt?: string;
 	onOpenInPlans?: (planId: string) => void;
 }) {
 	const { t } = useTranslation();
 	const hasRunning = Boolean(plan.steps?.some((s) => s.status === "in_progress"));
-	const nowMs = useVisibleNowMs(hasRunning);
+	const tickNowMs = useVisibleNowMs(hasRunning && !pausedAt);
+	const nowMs = pausedAt ? Date.parse(pausedAt) : tickNowMs;
 
 	const totalElapsedMs = useMemo(() => planElapsedMs(plan.steps, nowMs), [plan.steps, nowMs]);
 
@@ -54,12 +57,13 @@ export function PlanInspectorTab({
 						selectedStepId={null}
 						onSelectStep={() => onOpenInPlans?.(plan.id)}
 						compact
+						paused={Boolean(pausedAt)}
 					/>
 				</div>
 			) : plan.steps && plan.steps.length > 0 ? (
 				<>
 					<PlanTimeStrip steps={plan.steps} startedAt={plan.startedAt} nowMs={nowMs} compact />
-					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} compact />
+					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} paused={Boolean(pausedAt)} compact />
 				</>
 			) : null}
 

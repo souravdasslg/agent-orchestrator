@@ -4,12 +4,13 @@
 import { InspectorSection } from "@aoagents/product-ui";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { ChevronRight, GitBranch, Pencil } from "@/components/app-icons";
+import { ChevronRight, GitBranch, Pause, Pencil } from "@/components/app-icons";
 import { formatTimeTerse } from "../../lib/format-time";
-import { membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
+import { type CrewRunState, crewRunState, isSeatWorking, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTask, CrewTaskState } from "../../types/crew";
+import type { WorkspaceSession } from "../../types/workspace";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { CrewFace } from "./CrewFace";
@@ -17,6 +18,17 @@ import { CrewStateGlyph } from "./CrewStateGlyph";
 import "./crew-session.css";
 
 const TASK_GLYPH: Record<CrewTaskState, CrewSeatState> = { pending: "idle", in_progress: "working", done: "done" };
+
+function taskGlyph(job: Pick<CrewJob, "phase" | "pausedAt">, state: CrewTaskState): CrewSeatState | "paused" {
+	if (state !== "in_progress") return TASK_GLYPH[state];
+	const run = crewRunState(job, false);
+	return run === "active" ? "working" : run === "closed" ? "idle" : "paused";
+}
+
+function seatGlyph(seat: CrewSeat, run: CrewRunState): CrewSeatState | "paused" {
+	if (run === "stillRunning") return "working";
+	return run === "paused" && (seat.state === "idle" || seat.state === "working") ? "paused" : seat.state;
+}
 
 export interface CrewEditingSummary {
 	active: boolean;
@@ -27,10 +39,11 @@ export interface CrewEditingSummary {
 
 /** Formats the active editor and next queued writer for the Crew panel's Editing bar. */
 export function deriveCrewEditingSummary(
-	job: Pick<CrewJob, "phase" | "pen" | "seats">,
+	job: Pick<CrewJob, "phase" | "pausedAt" | "pen" | "seats">,
 	members: readonly CrewMember[],
 	t: TFunction,
 	membersById?: ReadonlyMap<string, CrewMember>,
+	editorWorking = job.seats.some((seat) => seat.memberId === job.pen && seat.state === "working"),
 ): CrewEditingSummary {
 	if (job.phase === "awaiting_approval" || job.phase === "planning") {
 		return { active: false, label: t("crew.wait.start") };
@@ -39,6 +52,13 @@ export function deriveCrewEditingSummary(
 	const editor = job.pen ? byId.get(job.pen) : undefined;
 	if (!editor) {
 		return { active: false, label: t("crew.session.editingNone") };
+	}
+	const run = crewRunState(job, editorWorking);
+	if (run === "closed") {
+		return { active: false, label: t("crew.session.editingNone") };
+	}
+	if (run === "paused") {
+		return { active: false, editor, label: t("crew.session.editingPaused", { editor: editor.name }) };
 	}
 	const nextId = nextEditorMemberId(job);
 	const next = nextId ? byId.get(nextId) : undefined;
@@ -71,6 +91,7 @@ export function formatCrewSeatSubline(
 	byId: Map<string, CrewMember>,
 	t: TFunction,
 	shellOn: boolean,
+	run: CrewRunState = "active",
 ): string | undefined {
 	let base = normalizeCrewDoing(seat.doing, t, shellOn);
 	if (seat.waiting) {
@@ -103,7 +124,11 @@ export function formatCrewSeatSubline(
 	} else if (shellOn && seat.state === "done") {
 		base = base ? t("crew.session.doneWithNote", { note: base }) : t("crew.state.done");
 	}
-	return editing ? [t("crew.panel.editing"), base].filter(Boolean).join(" · ") : base;
+	if (run === "stillRunning") return [t("crew.state.stillRunning"), base].filter(Boolean).join(" · ");
+	if (run === "paused" && !seat.waiting && !seat.standby && (seat.state === "idle" || seat.state === "working")) {
+		return t("crew.state.paused");
+	}
+	return editing && run === "active" ? [t("crew.panel.editing"), base].filter(Boolean).join(" · ") : base;
 }
 
 export function CrewPanel({
@@ -117,6 +142,7 @@ export function CrewPanel({
 	handoffPending = false,
 	onResumeSeat,
 	resumingSessionIds,
+	sessionsById,
 }: {
 	job: CrewJob;
 	members: readonly CrewMember[];
@@ -128,13 +154,16 @@ export function CrewPanel({
 	handoffPending?: boolean;
 	onResumeSeat?: (sessionId: string) => void;
 	resumingSessionIds?: ReadonlySet<string>;
+	sessionsById?: ReadonlyMap<string, WorkspaceSession>;
 }) {
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
 	const byId = new Map(members.map((member) => [member.id, member]));
 	const seats = job.seats.flatMap((seat) => {
 		const member = byId.get(seat.memberId);
-		return member ? [{ seat, member }] : [];
+		if (!member) return [];
+		const live = seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined;
+		return [{ seat, member, run: crewRunState(job, isSeatWorking(seat, live)) }];
 	});
 	const onJob = membersOnJob(job, members).length;
 	const doingTasks: CrewTask[] = [];
@@ -154,7 +183,13 @@ export function CrewPanel({
 	).filter((g) => g.items.length > 0);
 
 	if (shellOn) {
-		const editingSummary = deriveCrewEditingSummary(job, members, t, byId);
+		const editingSummary = deriveCrewEditingSummary(
+			job,
+			members,
+			t,
+			byId,
+			seats.some(({ member, run }) => member.id === job.pen && (run === "active" || run === "stillRunning")),
+		);
 		const doneTasks = doneTasksList.length;
 		const handoffTargets =
 			job.phase === "running" && onHandoff
@@ -186,10 +221,10 @@ export function CrewPanel({
 						) : null}
 					</div>
 					<ul className="m-0 flex list-none flex-col p-0">
-						{seats.map(({ seat, member }) => {
-							const editing = job.pen === member.id;
+						{seats.map(({ seat, member, run }) => {
+							const editing = job.pen === member.id && (run === "active" || run === "stillRunning");
 							const selected = selectedMemberId === member.id;
-							const doing = formatCrewSeatSubline(seat, editing, byId, t, true);
+							const doing = formatCrewSeatSubline(seat, editing, byId, t, true, run);
 							const resumeSessionId = seat.state === "failed" && onResumeSeat ? seat.sessionId : undefined;
 							return (
 								<li key={member.id} className="flex items-center gap-1">
@@ -220,7 +255,7 @@ export function CrewPanel({
 												</p>
 											) : null}
 										</div>
-										<CrewStateGlyph state={seat.state} />
+										<CrewStateGlyph state={seatGlyph(seat, run)} />
 										<ChevronRight className="size-icon-sm shrink-0 text-passive" aria-hidden="true" />
 									</button>
 									{resumeSessionId ? (
@@ -250,7 +285,11 @@ export function CrewPanel({
 						data-active={editingSummary.active ? "true" : "false"}
 						data-testid="crew-editing-bar"
 					>
-						<Pencil className="size-icon-xs shrink-0" aria-hidden="true" />
+						{job.pausedAt && editingSummary.editor && !editingSummary.active ? (
+							<Pause className="size-icon-xs shrink-0" aria-hidden="true" />
+						) : (
+							<Pencil className="size-icon-xs shrink-0" aria-hidden="true" />
+						)}
 						{editingSummary.editor ? <CrewFace member={editingSummary.editor} size="xs" /> : null}
 						<span className="min-w-0 flex-1 truncate">{editingSummary.label}</span>
 						{handoffTargets.length > 0 && onHandoff ? (
@@ -323,7 +362,7 @@ export function CrewPanel({
 													className="flex min-h-[28px] items-center gap-2 py-1"
 													data-crew-task={task.state}
 												>
-													<CrewStateGlyph state={TASK_GLYPH[task.state]} />
+													<CrewStateGlyph state={taskGlyph(job, task.state)} />
 													<span
 														className={cn(
 															"min-w-0 flex-1 truncate text-control",
@@ -377,10 +416,10 @@ export function CrewPanel({
 			) : null}
 			<InspectorSection title={t("crew.panel.title")} meta={t("crew.panel.onJob", { n: onJob })} surface={false}>
 				<ul className="flex flex-col divide-y divide-border">
-					{seats.map(({ seat, member }) => {
-						const editing = job.pen === member.id;
+					{seats.map(({ seat, member, run }) => {
+						const editing = job.pen === member.id && (run === "active" || run === "stillRunning");
 						const selected = selectedMemberId === member.id;
-						const doing = formatCrewSeatSubline(seat, editing, byId, t, false);
+						const doing = formatCrewSeatSubline(seat, editing, byId, t, false, run);
 						return (
 							<li
 								key={member.id}
@@ -403,7 +442,7 @@ export function CrewPanel({
 										</p>
 									) : null}
 								</div>
-								<CrewStateGlyph state={seat.state} />
+								<CrewStateGlyph state={seatGlyph(seat, run)} />
 							</li>
 						);
 					})}
@@ -420,7 +459,7 @@ export function CrewPanel({
 										const owner = task.assigneeId ? byId.get(task.assigneeId) : undefined;
 										return (
 											<li key={task.id} className="flex min-h-[30px] items-center gap-2.5 px-1 py-1" data-crew-task={task.state}>
-												<CrewStateGlyph state={TASK_GLYPH[task.state]} />
+												<CrewStateGlyph state={taskGlyph(job, task.state)} />
 												<span className={cn("min-w-0 flex-1 truncate text-control", task.state === "done" ? "text-[var(--shell-faint,var(--color-text-passive))] line-through" : "text-[var(--shell-row-text,var(--foreground))]")}>{task.title}</span>
 												{owner ? <CrewFace member={owner} size="xs" /> : null}
 											</li>

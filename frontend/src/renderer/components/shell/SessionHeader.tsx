@@ -31,6 +31,7 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
+import { crewRunState } from "../../lib/crew/crew-jobs";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { queryShown } from "../../lib/dom-selectors";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
@@ -135,7 +136,7 @@ function anySeatWorking(job: CrewJob): boolean {
 	return job.seats.some((seat) => !seat.standby && seat.state === "working");
 }
 
-export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeaderStatusView {
+export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, working = anySeatWorking(job)): SessionHeaderStatusView {
 	if (job.archivedAt) {
 		return { tone: "muted", glyph: "none", label: t("shell.session.statusArchived"), showAge: false };
 	}
@@ -146,10 +147,13 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction): SessionHeade
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
 	if (job.pausedAt) {
-		return { tone: "muted", glyph: "none", label: t("crew.session.paused", "Paused"), showAge: false };
+		if (crewRunState(job, working) === "stillRunning") {
+			return { tone: "accent", glyph: "spin", label: `${t("crew.state.paused")} · ${t("crew.state.stillRunning")}`, showAge: false };
+		}
+		return { tone: "muted", glyph: "none", label: t("crew.state.paused"), showAge: false };
 	}
 	if (job.phase === "planning" || job.phase === "running") {
-		const anyWorking = anySeatWorking(job);
+		const anyWorking = working;
 		const anyFailed = job.seats.some((seat) => !seat.standby && seat.state === "failed");
 		const showProgress = job.phase === "running" && job.tasks.length > 0;
 		const done = job.tasks.filter((task) => task.state === "done").length;
@@ -684,6 +688,7 @@ export interface CrewSessionHeaderProps {
 	onResume?: () => void;
 	pausePending?: boolean;
 	resumePending?: boolean;
+	seatsWorking?: boolean;
 }
 
 export function CrewSessionHeader({
@@ -697,6 +702,7 @@ export function CrewSessionHeader({
 	onResume,
 	pausePending = false,
 	resumePending = false,
+	seatsWorking,
 }: CrewSessionHeaderProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -713,9 +719,9 @@ export function CrewSessionHeader({
 		return () => cancelAnimationFrame(frame);
 	}, [job.title, renameOpen]);
 
-	const status = useMemo(() => deriveCrewHeaderStatus(job, t), [job, t]);
+	const status = useMemo(() => deriveCrewHeaderStatus(job, t, seatsWorking), [job, seatsWorking, t]);
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
-	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !anySeatWorking(job));
+	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !(seatsWorking ?? anySeatWorking(job)));
 	const activeCount = job.seats.length;
 	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 

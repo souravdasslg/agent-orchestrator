@@ -14,6 +14,7 @@ export interface PlanChainProps {
 	onSelectStep?: (step: PlanTimedStep) => void;
 	nowMs?: number;
 	compact?: boolean;
+	paused?: boolean;
 }
 
 export const PlanChain = memo(function PlanChain({
@@ -23,6 +24,7 @@ export const PlanChain = memo(function PlanChain({
 	onSelectStep,
 	nowMs,
 	compact = false,
+	paused = false,
 }: PlanChainProps) {
 	const { t } = useTranslation();
 
@@ -60,7 +62,7 @@ export const PlanChain = memo(function PlanChain({
 						>
 							{!compact ? <span className="plans-node-no">{step.index}</span> : null}
 							<span className="plans-node-mk">
-								<PlanStepMark status={step.status} />
+								<PlanStepMark status={step.status} paused={paused} />
 							</span>
 							{step.owner ? <PlanFace look={step.owner.look} size="sm" /> : null}
 							<span className={step.dropped ? "plans-node-tx plans-node-dropped" : "plans-node-tx"}>

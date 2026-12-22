@@ -50,7 +50,7 @@ import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeomet
 import { useWorkspaceQuery, workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
 import { apiErrorMessage } from "../../lib/api-client";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
-import { captainOf, crewJobPlanDetail, crewMemberMessages, isOpenJob, membersOnJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
+import { captainOf, crewJobPlanDetail, crewMemberMessages, crewRunState, isOpenJob, isSeatWorking, membersOnJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact, formatTimeTerse } from "../../lib/format-time";
@@ -201,10 +201,11 @@ export function CrewRoom({
 			resolvedPlan ? (
 				<PlanInspectorTab
 					plan={resolvedPlan}
+					pausedAt={job.pausedAt}
 					onOpenInPlans={(id) => void navigate({ to: "/plans", search: { plan: id } })}
 				/>
 			) : undefined,
-		[navigate, resolvedPlan],
+		[job.pausedAt, navigate, resolvedPlan],
 	);
 
 	// The composer's chips already read "@Name" in the text; their ids tell the engine whom to wake.
@@ -367,6 +368,7 @@ export function CrewRoom({
 			handoffPending={handoff.isPending}
 			onResumeSeat={(sessionId) => void resumeSeats([sessionId])}
 			resumingSessionIds={resumingSessionIds}
+			sessionsById={sessionsById}
 		/>
 	);
 
@@ -398,8 +400,7 @@ export function CrewRoom({
 		return job.seats.flatMap((seat) => {
 			if (seat.standby) return [];
 			const live = seat.sessionId ? sessionsById.get(seat.sessionId) : undefined;
-			const isWorking = live ? live.activity?.state === "active" : seat.state === "working";
-			if (!isWorking) return [];
+			if (!isSeatWorking(seat, live)) return [];
 			const member = crewById.get(seat.memberId);
 			if (!member) return [];
 			const doing = normalizeCrewDoing(seat.doing, t, shellOn) || live?.displayStatus;
@@ -554,22 +555,28 @@ export function CrewRoom({
 						<SpinningIcon icon={LoaderCircle} className="size-icon-xs animate-spin motion-reduce:animate-none" aria-hidden="true" />
 						<CrewFace member={member} size="xs" />
 						<span>{member.name}</span>
-						{editing ? <span className="text-muted-foreground">({t("crew.panel.editing", "Editing")})</span> : null}
+						{job.pausedAt ? (
+							<span className="text-muted-foreground">({t("crew.state.stillRunning")})</span>
+						) : editing ? (
+							<span className="text-muted-foreground">({t("crew.panel.editing", "Editing")})</span>
+						) : null}
 						{doing ? <span className="max-w-48 truncate text-muted-foreground">· {doing}</span> : null}
 					</Button>
 				))}
 			</div>
-			<Button
-				type="button"
-				size="sm"
-				variant="secondary"
-				data-testid="crew-strip-pause"
-				disabled={pauseJob.isPending}
-				onClick={() => pauseJob.mutate(job.id)}
-			>
-				<Pause className="size-icon-xs" aria-hidden="true" />
-				<span>{t("crew.room.pause", "Pause")}</span>
-			</Button>
+			{job.pausedAt ? null : (
+				<Button
+					type="button"
+					size="sm"
+					variant="secondary"
+					data-testid="crew-strip-pause"
+					disabled={pauseJob.isPending}
+					onClick={() => pauseJob.mutate(job.id)}
+				>
+					<Pause className="size-icon-xs" aria-hidden="true" />
+					<span>{t("crew.room.pause", "Pause")}</span>
+				</Button>
+			)}
 		</div>
 	) : null;
 
@@ -603,12 +610,12 @@ export function CrewRoom({
 	const selectedMemberStatus = useMemo(() => {
 		if (!selectedMember) return undefined;
 		if (selectedSeat) {
-			const sub = formatCrewSeatSubline(selectedSeat, job.pen === selectedMember.id, crewById, t, shellOn);
+			const sub = formatCrewSeatSubline(selectedSeat, job.pen === selectedMember.id, crewById, t, shellOn, crewRunState(job, isSeatWorking(selectedSeat, selectedLiveSession)));
 			if (sub) return sub;
 		}
 		if (selectedLiveSession?.displayStatus) return selectedLiveSession.displayStatus;
 		return t("crew.session.memberSelectedHint", { name: selectedMember.name });
-	}, [crewById, job.pen, selectedLiveSession?.displayStatus, selectedMember, selectedSeat, shellOn, t]);
+	}, [crewById, job, selectedLiveSession, selectedMember, selectedSeat, shellOn, t]);
 
 	const composerPlaceholder = selectedMember
 		? t("crew.session.messageMemberPlaceholder", { name: selectedMember.name })
@@ -633,6 +640,7 @@ export function CrewRoom({
 					onResume={isOpen ? () => resumeJob.mutate(job.id) : undefined}
 					pausePending={pauseJob.isPending}
 					resumePending={resumeJob.isPending}
+					seatsWorking={workingSeats.length > 0}
 				/>
 			) : null}
 			<div

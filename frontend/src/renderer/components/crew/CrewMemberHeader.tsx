@@ -70,7 +70,11 @@ export function CrewMemberHeader({
 			: state === "input"
 				? t("crew.state.waiting", "Waiting for you")
 				: state === "working"
-					? t("crew.state.working", "Working")
+					? job.pausedAt
+						? t("crew.state.stillRunning")
+						: t("crew.state.working", "Working")
+					: state === "paused"
+						? t("crew.state.paused")
 					: state === "done"
 						? t("crew.state.done", "Done")
 						: state === "next"

@@ -16,6 +16,7 @@ import {
 	Layers,
 	Maximize2,
 	MessageSquare,
+	Pause,
 	ScanSearch,
 	ShieldCheck,
 	Terminal,
@@ -50,15 +51,15 @@ function isCheckedState(state: string): boolean {
 	return state === "checked" || state === "accepted";
 }
 
-function stepEdgeState(from: StructuredPlanStep, to: StructuredPlanStep, planProposed: boolean): string {
+function stepEdgeState(from: StructuredPlanStep, to: StructuredPlanStep, planProposed: boolean, paused: boolean): string {
 	if (planProposed) return "plan";
 	if (from.state === "failed") return "fail";
-	if (to.state === "running" || to.state === "ran") return "live";
+	if (to.state === "running" || to.state === "ran") return paused ? "wait" : "live";
 	if (isCheckedState(from.state) && to.state !== "pending") return "done";
 	return "wait";
 }
 
-function StepStateGlyph({ state, planProposed }: { state: StructuredPlanStep["state"]; planProposed?: boolean }) {
+function StepStateGlyph({ state, planProposed, paused }: { state: StructuredPlanStep["state"]; planProposed?: boolean; paused?: boolean }) {
 	if (planProposed) {
 		return <span className="plans-pending-ring" data-size="sm" aria-hidden="true" />;
 	}
@@ -69,7 +70,11 @@ function StepStateGlyph({ state, planProposed }: { state: StructuredPlanStep["st
 		case "ran":
 			return <Check className="size-icon-sm shrink-0 text-[var(--bhq-accent,#5f9dff)]" aria-hidden="true" />;
 		case "running":
-			return <PlanSpinner size={14} />;
+			return paused ? (
+				<Pause className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
+			) : (
+				<PlanSpinner size={14} />
+			);
 		case "failed":
 			return <CircleX className="size-icon-sm shrink-0 text-[var(--bhq-hot,#ef6461)]" aria-hidden="true" />;
 		case "blocked":
@@ -110,6 +115,7 @@ export function RunGraphCanvas({
 	onSelectStep,
 	focusStepId,
 	compact = false,
+	paused = false,
 }: {
 	plan: StructuredPlan;
 	faces?: readonly PlanMemberFace[];
@@ -117,6 +123,7 @@ export function RunGraphCanvas({
 	onSelectStep?: (stepId: string) => void;
 	focusStepId?: string | null;
 	compact?: boolean;
+	paused?: boolean;
 }) {
 	const { t } = useTranslation();
 	const planProposed = plan.state === "proposed";
@@ -281,7 +288,7 @@ export function RunGraphCanvas({
 						const fromStep = stepById.get(edge.from);
 						const toStep = stepById.get(edge.to);
 						const edgeState =
-							fromStep && toStep ? stepEdgeState(fromStep, toStep, planProposed) : "wait";
+							fromStep && toStep ? stepEdgeState(fromStep, toStep, planProposed, paused) : "wait";
 						return (
 							<path
 								key={edge.key}
@@ -338,7 +345,7 @@ export function RunGraphCanvas({
 							) : null}
 
 							<div className="flex items-center gap-1.5 min-w-0">
-								<StepStateGlyph state={step.state} planProposed={planProposed} />
+								<StepStateGlyph state={step.state} planProposed={planProposed} paused={paused} />
 								<span className="font-mono text-caption text-muted-foreground shrink-0">
 									{step.position + 1}
 								</span>

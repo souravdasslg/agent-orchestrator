@@ -6,6 +6,7 @@ import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
 import { appI18n } from "../../i18n/instance";
 import { PlansFake } from "../../lib/plans/plans-fake";
+import { buildStructuredCsvExportPlan } from "../../lib/plans/structured-plan-fixtures";
 import { PlanInspectorTab } from "./PlanInspectorTab";
 
 describe("PlanInspectorTab", () => {
@@ -27,5 +28,24 @@ describe("PlanInspectorTab", () => {
 
 		fireEvent.click(screen.getByTestId("plan-inspector-open-plans"));
 		expect(onOpenInPlans).toHaveBeenCalledWith("session.ao-demo-1");
+	});
+
+	it("stops spinners in the chain and the run graph while the job is paused", async () => {
+		const chain = await new PlansFake().get("session.ao-demo-1");
+		const graph = buildStructuredCsvExportPlan("running");
+		const moving = '.session-spinner, .rg-edge[data-state="live"]';
+
+		for (const plan of [chain, graph]) {
+			const view = (pausedAt?: string) => (
+				<I18nextProvider i18n={appI18n}>
+					<PlanInspectorTab plan={plan} pausedAt={pausedAt} />
+				</I18nextProvider>
+			);
+			const { container, rerender, unmount } = render(view());
+			expect(container.querySelector(moving)).not.toBeNull();
+			rerender(view("2026-12-08T10:00:00Z"));
+			expect(container.querySelector(moving)).toBeNull();
+			unmount();
+		}
 	});
 });

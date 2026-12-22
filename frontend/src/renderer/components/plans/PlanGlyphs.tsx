@@ -4,7 +4,7 @@
 import type { TFunction } from "i18next";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Bot, Check, FileText, Pencil, Terminal, Users } from "../app-icons";
+import { Bot, Check, FileText, Pause, Pencil, Terminal, Users } from "../app-icons";
 import { SESSION_MARKER_ICONS, SessionActivityGlyph } from "../SessionMarkerGlyph";
 import { useClockNowMs } from "../../lib/format-time";
 import { formatPlanDurationMs } from "../../lib/plans/plans-duration";
@@ -132,12 +132,15 @@ export function PlanStepMark({
 	status,
 	size = "md",
 	next = false,
+	paused = false,
 }: {
 	status: PlanStepStatus;
 	size?: "sm" | "md";
 	next?: boolean;
+	paused?: boolean;
 }) {
 	if (status === "completed") return <PlanDoneCircle size={size} />;
+	if (status === "in_progress" && paused) return <Pause aria-hidden="true" className="size-icon-sm shrink-0 text-muted-foreground" />;
 	if (status === "in_progress") return <PlanSpinner size={size === "sm" ? 14 : 18} />;
 	if (next) return <span className="plans-next-ring" aria-hidden="true" />;
 	return <span className="plans-pending-ring" data-size={size === "sm" ? "sm" : undefined} aria-hidden="true" />;

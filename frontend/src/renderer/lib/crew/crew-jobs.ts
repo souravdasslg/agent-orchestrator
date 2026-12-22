@@ -10,6 +10,18 @@ export function isOpenJob(job: Pick<CrewJob, "phase">): boolean {
 	return job.phase === "planning" || job.phase === "awaiting_approval" || job.phase === "running";
 }
 
+export type CrewRunState = "active" | "stillRunning" | "paused" | "closed";
+
+export function crewRunState(job: Pick<CrewJob, "phase" | "pausedAt">, working: boolean): CrewRunState {
+	if (!isOpenJob(job)) return "closed";
+	if (!job.pausedAt) return "active";
+	return working ? "stillRunning" : "paused";
+}
+
+export function isSeatWorking(seat: CrewSeat, live: WorkspaceSession | undefined): boolean {
+	return live ? live.activity?.state === "active" : seat.state === "working";
+}
+
 export function seatLastActivityAt(seat: CrewSeat, live: WorkspaceSession | undefined): string | undefined {
 	return seat.lastActivityAt ?? live?.activity?.lastActivityAt;
 }

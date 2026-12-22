@@ -2,11 +2,11 @@
 // spinner while working, the amber question mark while it waits on the user,
 // the red alert on failure, a check when done, a hollow ring when idle.
 import { useTranslation } from "react-i18next";
-import { Check } from "@/components/app-icons";
+import { Check, Pause } from "@/components/app-icons";
 import type { CrewSeatState } from "../../types/crew";
 import { SessionActivityGlyph, SessionMarkerIcon } from "../SessionMarkerGlyph";
 
-export function CrewStateGlyph({ state }: { state: CrewSeatState }) {
+export function CrewStateGlyph({ state }: { state: CrewSeatState | "paused" }) {
 	const { t } = useTranslation();
 	const label = t(`crew.state.${state}`);
 	return (
@@ -15,6 +15,7 @@ export function CrewStateGlyph({ state }: { state: CrewSeatState }) {
 			{state === "waiting" ? <SessionMarkerIcon marker="input" aria-hidden="true" /> : null}
 			{state === "failed" ? <SessionMarkerIcon marker="attention" aria-hidden="true" /> : null}
 			{state === "done" ? <Check aria-hidden="true" className="size-icon-xs text-muted-foreground" /> : null}
+			{state === "paused" ? <Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" /> : null}
 			{state === "idle" ? <SessionActivityGlyph state="read" aria-hidden="true" /> : null}
 		</span>
 	);
