@@ -4,6 +4,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"regexp"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -76,7 +79,7 @@ func (s *Store) MutateSpecs(ctx context.Context, projectID domain.ProjectID, now
 				return errors.Errorf("save %s v%d: %w", v.FeatureID, v.Version, err)
 			}
 		}
-		if len(changes.Versions) > 0 {
+		if len(changes.Versions) > 0 || changes.HighestFeature > ids.HighestFeatureNum {
 			if err := raiseSpecIDs(ctx, q, ids, changes.HighestFeature, changes.HighestReqs, now); err != nil {
 				return err
 			}
@@ -108,6 +111,33 @@ func listCurrentSpecs(ctx context.Context, q *gen.Queries, projectID domain.Proj
 	out := make([]SpecVersion, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, specVersionFromGen(r))
+	}
+	return out, nil
+}
+
+var (
+	specTitle   = regexp.MustCompile(`(?m)^title:[ \t]*(.+?)[ \t]*$`)
+	specRetired = regexp.MustCompile(`(?m)^status:[ \t]*retired[ \t]*$`)
+)
+
+// ListSpecTitles names a project's features like "F-1 Login", by number and without the retired ones.
+func (s *Store) ListSpecTitles(ctx context.Context, projectID domain.ProjectID) ([]string, error) {
+	specs, err := s.ListCurrentSpecs(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(specs, func(i, j int) bool {
+		a, b := specs[i].FeatureID, specs[j].FeatureID
+		return len(a) < len(b) || len(a) == len(b) && a < b
+	})
+	out := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		front, _, _ := strings.Cut(strings.TrimPrefix(spec.Content, "---"), "\n---")
+		title := specTitle.FindStringSubmatch(front)
+		if title == nil || specRetired.MatchString(front) {
+			continue
+		}
+		out = append(out, spec.FeatureID+" "+strings.Trim(title[1], `"'`))
 	}
 	return out, nil
 }

@@ -132,6 +132,7 @@ type SpawnConfig struct {
 	CrewJobID    string
 	JoinSession  domain.SessionID
 	ReadOnly     bool
+	SpecRunID    string // Fork addition (Specs): the run this session writes specs for.
 	// FastMode and AutoCompactWindow are a Chat session's starting Fast mode
 	// and auto-compaction ("200k", "500k", "1m" or "off"), saved with its new
 	// conversation. They are chat settings, not launch options: a spawn that

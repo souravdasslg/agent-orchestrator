@@ -9,12 +9,12 @@ import (
 
 func TestPlanningPromptByKindAndMode(t *testing.T) {
 	chatWorker := planningPromptFor(domain.KindWorker, true)
-	if !strings.Contains(chatWorker, "plan_propose") || !strings.Contains(chatWorker, "ExitPlanMode") || !strings.Contains(chatWorker, "spec_propose") {
+	if !strings.Contains(chatWorker, "plan_propose") || !strings.Contains(chatWorker, "ExitPlanMode") {
 		t.Fatalf("chat worker prompt missing MCP instructions: %s", chatWorker)
 	}
 
 	termWorker := planningPromptFor(domain.KindWorker, false)
-	if !strings.Contains(termWorker, "ao plan propose") || !strings.Contains(termWorker, "ao spec propose") || !strings.Contains(termWorker, "ao plan run") {
+	if !strings.Contains(termWorker, "ao plan propose") || !strings.Contains(termWorker, "ao plan run") {
 		t.Fatalf("terminal worker prompt missing CLI instructions: %s", termWorker)
 	}
 

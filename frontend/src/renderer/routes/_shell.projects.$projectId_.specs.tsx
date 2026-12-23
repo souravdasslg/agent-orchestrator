@@ -6,23 +6,29 @@ import { shellEnabled } from "../lib/shell/shell-flag";
 
 interface SpecsSearchParams {
 	view?: "files" | "graph";
+	feature?: string;
+	rule?: string;
 }
 
 export const Route = createFileRoute("/_shell/projects/$projectId_/specs")({
 	validateSearch: (search: Record<string, unknown>): SpecsSearchParams => ({
 		view: search.view === "graph" ? "graph" : search.view === "files" ? "files" : undefined,
+		feature: typeof search.feature === "string" ? search.feature : undefined,
+		rule: typeof search.rule === "string" ? search.rule : undefined,
 	}),
 	component: SpecsRoute,
 });
 
 function SpecsRoute() {
 	const { projectId } = Route.useParams();
-	const { view } = Route.useSearch();
+	const { view, feature, rule } = Route.useSearch();
 	const navigate = useNavigate();
 	const page = (
 		<SpecsPage
 			projectId={projectId}
 			initialView={view ?? "files"}
+			linked={feature ? { featureId: feature, ruleId: rule } : undefined}
+			onOpenSession={(sessionId) => void navigate({ to: "/projects/$projectId/sessions/$sessionId", params: { projectId, sessionId } })}
 			onOpenPlan={(planId) => void navigate({ to: "/plans", search: { plan: planId } })}
 		/>
 	);

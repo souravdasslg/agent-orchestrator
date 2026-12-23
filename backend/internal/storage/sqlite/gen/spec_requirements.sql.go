@@ -24,6 +24,17 @@ func (q *Queries) DeleteSpecFeatureRecheck(ctx context.Context, arg DeleteSpecFe
 	return err
 }
 
+const getSpecCodeCheck = `-- name: GetSpecCodeCheck :one
+SELECT commit_sha FROM spec_code_checks WHERE project_id = ?
+`
+
+func (q *Queries) GetSpecCodeCheck(ctx context.Context, projectID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getSpecCodeCheck, projectID)
+	var commit_sha string
+	err := row.Scan(&commit_sha)
+	return commit_sha, err
+}
+
 const listSpecFeatureRechecks = `-- name: ListSpecFeatureRechecks :many
 SELECT project_id, feature_id, recheck_reason, updated_at FROM spec_requirement_state
 WHERE project_id = ? AND requirement_id = ''
@@ -103,6 +114,22 @@ func (q *Queries) ListSpecRequirementStatesByProject(ctx context.Context, projec
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSpecCodeCheck = `-- name: SetSpecCodeCheck :exec
+INSERT INTO spec_code_checks (project_id, commit_sha, updated_at) VALUES (?, ?, ?)
+ON CONFLICT(project_id) DO UPDATE SET commit_sha = excluded.commit_sha, updated_at = excluded.updated_at
+`
+
+type SetSpecCodeCheckParams struct {
+	ProjectID string
+	CommitSha string
+	UpdatedAt string
+}
+
+func (q *Queries) SetSpecCodeCheck(ctx context.Context, arg SetSpecCodeCheckParams) error {
+	_, err := q.db.ExecContext(ctx, setSpecCodeCheck, arg.ProjectID, arg.CommitSha, arg.UpdatedAt)
+	return err
 }
 
 const upsertSpecRequirementState = `-- name: UpsertSpecRequirementState :exec

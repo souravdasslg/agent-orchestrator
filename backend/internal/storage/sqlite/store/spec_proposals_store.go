@@ -55,6 +55,19 @@ func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 	})
 }
 
+// ReplaceSpecProposal saves a proposal in place of the ones its author still had open for the same feature.
+func (s *Store) ReplaceSpecProposal(ctx context.Context, p SpecProposal) error {
+	s.writeMu.Lock()
+	err := s.qw.SupersedeEarlierSpecProposals(ctx, gen.SupersedeEarlierSpecProposalsParams{
+		UpdatedAt: formatCrewTime(p.CreatedAt), ProjectID: string(p.ProjectID), FeatureID: p.FeatureID, ProposedBy: p.ProposedBy, PlanID: p.PlanID,
+	})
+	s.writeMu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.InsertSpecProposal(ctx, p)
+}
+
 // GetSpecProposal implements the GetSpecProposal operation.
 func (s *Store) GetSpecProposal(ctx context.Context, id string) (SpecProposal, bool, error) {
 	row, err := s.qr.GetSpecProposal(ctx, id)

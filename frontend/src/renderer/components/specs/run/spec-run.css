@@ -1,0 +1,389 @@
+/* Fork addition (Specs): the page around the live picture of a spec run. */
+
+.spr-root {
+	--sp-fg: var(--bhq-fg, var(--foreground));
+	--sp-fg2: var(--bhq-fg2, var(--foreground));
+	--sp-muted: var(--bhq-muted, var(--muted-foreground));
+	--sp-accent: var(--bhq-accent, #5f9dff);
+	--sp-accent-text: var(--bhq-accent-text, var(--sp-accent));
+	--sp-deep: var(--bhq-accent-deep, #2f6fd0);
+	--sp-ok: var(--bhq-ok, #3fc08c);
+	--sp-warn: var(--bhq-warn, #e0a030);
+	--sp-warn-text: var(--bhq-warn-text, var(--sp-warn));
+	--sp-panel: var(--bhq-panel-solid, var(--card));
+	--sp-edge: var(--bhq-edge, var(--border));
+	--sp-mono: var(--font-family-mono, ui-monospace, Menlo, monospace);
+
+	container: spec-run / inline-size;
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--sp-fg);
+}
+
+.spr-scene {
+	position: absolute;
+	inset: 0;
+}
+
+.spr-scene canvas {
+	display: block;
+}
+
+.spr-head {
+	position: absolute;
+	top: 22px;
+	left: 28px;
+	max-width: min(460px, calc(100% - 56px));
+	padding-bottom: 14px;
+	pointer-events: none;
+}
+
+.spr-head h2 {
+	font-size: 18px;
+	font-weight: 500;
+}
+
+.spr-head p {
+	margin-top: 4px;
+	color: var(--sp-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.spr-head .spr-error {
+	color: var(--bhq-hot-text, #ef6461);
+}
+
+.spr-notes {
+	display: grid;
+	gap: 6px;
+	margin-top: 12px;
+	pointer-events: auto;
+}
+
+.spr-notes li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 8px 10px 8px 12px;
+	background: color-mix(in srgb, var(--sp-panel) 88%, transparent);
+	border: 1px solid var(--sp-edge);
+	color: var(--sp-fg2);
+	font-variant-numeric: tabular-nums;
+	animation: spr-in var(--duration-slow) var(--ease-out) both;
+}
+
+.spr-notes [data-kind="you"] {
+	border-color: var(--sp-warn);
+	color: var(--sp-fg);
+}
+
+.spr-notes [data-kind="limit"],
+.spr-notes [data-kind="offline"] {
+	color: var(--sp-warn-text);
+}
+
+.spr-point {
+	position: absolute;
+	z-index: 2;
+	max-width: 340px;
+	padding: 6px 10px;
+	transform: translate(-50%, calc(-100% - 22px));
+	background: var(--sp-panel);
+	border: 1px solid var(--sp-edge);
+	pointer-events: none;
+	overflow-wrap: anywhere;
+}
+
+.spr-point code,
+.spr-from code {
+	font: 500 11px/1.5 var(--sp-mono);
+	color: var(--sp-fg);
+}
+
+.spr-point p {
+	margin-top: 2px;
+	font-size: 12px;
+	color: var(--sp-muted);
+}
+
+.spr-readers {
+	display: grid;
+	gap: 8px;
+	margin-top: 22px;
+	color: var(--sp-fg2);
+	overflow-wrap: anywhere;
+}
+
+.spr-side {
+	position: absolute;
+	top: 22px;
+	right: 24px;
+	bottom: 24px;
+	width: 348px;
+	display: flex;
+	flex-direction: column;
+}
+
+.spr-side-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	padding: 2px 0 12px 26px;
+}
+
+.spr-side-head h3 {
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.spr-side-head span,
+.spr-rules {
+	font: 500 11px/1.4 var(--sp-mono);
+	color: var(--sp-muted);
+}
+
+.spr-list {
+	min-height: 0;
+	overflow: auto;
+	scrollbar-width: none;
+}
+
+.spr-list li {
+	position: relative;
+	padding: 8px 0 8px 26px;
+	animation: spr-in var(--duration-slow) var(--ease-out) both;
+}
+
+.spr-mark {
+	position: absolute;
+	left: 0;
+	top: 9px;
+	width: 16px;
+	height: 16px;
+}
+
+.spr-take {
+	position: absolute;
+	left: 0;
+	top: 9px;
+	z-index: 1;
+}
+
+li:has(.spr-take) .spr-mark {
+	visibility: hidden;
+}
+
+.spr-mark svg {
+	width: 100%;
+	height: 100%;
+	fill: none;
+	stroke-width: 1.5;
+	overflow: visible;
+}
+
+.spr-mark circle {
+	stroke: var(--sp-muted);
+}
+
+.spr-mark path {
+	stroke: var(--sp-ok);
+	stroke-linecap: square;
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+}
+
+button.spr-row {
+	width: 100%;
+	text-align: left;
+}
+
+button.spr-row:hover .spr-name {
+	color: var(--sp-accent-text);
+}
+
+button.spr-row:focus-visible {
+	outline: 2px solid var(--sp-accent);
+	outline-offset: 3px;
+}
+
+.spr-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--sp-muted);
+}
+
+.spr-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.spr-rules {
+	flex: none;
+	animation: spr-in var(--duration-slow) var(--ease-out) both;
+}
+
+li[data-state="writing"] .spr-row {
+	color: var(--sp-fg);
+}
+
+li[data-state="writing"] .spr-name {
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 1.2;
+}
+
+li[data-state="writing"] .spr-mark circle {
+	stroke: var(--sp-accent);
+	fill: color-mix(in srgb, var(--sp-accent) 30%, transparent);
+}
+
+li[data-state="written"] .spr-row {
+	color: var(--sp-fg);
+}
+
+li[data-left="true"] .spr-row {
+	color: var(--sp-muted);
+}
+
+li[data-state="failed"] .spr-mark circle {
+	stroke: var(--sp-muted);
+}
+
+li[data-state="failed"] .spr-mark path {
+	stroke: var(--sp-muted);
+	stroke-dashoffset: 0;
+}
+
+li[data-state="written"] .spr-mark circle {
+	stroke: none;
+}
+
+li[data-state="written"] .spr-mark path {
+	stroke-dashoffset: 0;
+	animation: spr-tick 0.45s var(--ease-out);
+}
+
+.spr-text {
+	margin-top: 6px;
+	color: var(--sp-fg2);
+}
+
+.spr-text p {
+	min-height: 1.4em;
+	margin-bottom: 5px;
+}
+
+.spr-text p[data-rule="true"] {
+	position: relative;
+	padding-left: 14px;
+}
+
+.spr-text p[data-rule="true"]::before {
+	content: "";
+	position: absolute;
+	left: 2px;
+	top: 0.55em;
+	width: 4px;
+	height: 4px;
+	background: var(--sp-muted);
+}
+
+.spr-from {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 12px;
+	margin: 8px 0 6px;
+}
+
+.spr-from h4 {
+	flex-basis: 100%;
+	font-size: 12px;
+	font-weight: 400;
+	color: var(--sp-muted);
+}
+
+.spr-from code {
+	color: var(--sp-accent-text);
+}
+
+.spr-text i {
+	display: inline-block;
+	width: 7px;
+	height: 14px;
+	margin-left: 2px;
+	vertical-align: -2px;
+	background: var(--sp-accent);
+}
+
+.spr-foot {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+	pointer-events: auto;
+}
+
+.spr-list [data-paused="true"] .spr-text i,
+.spr-root:not([data-phase="running"]) .spr-text i {
+	display: none;
+}
+
+.spr-root:not([data-phase="running"]) li[data-state="writing"] .spr-mark circle {
+	stroke: var(--sp-muted);
+	fill: none;
+}
+
+.spr-idle {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	text-align: center;
+}
+
+@container spec-run (max-width: 860px) {
+	.spr-side {
+		top: auto;
+		left: 24px;
+		bottom: 20px;
+		width: auto;
+		height: 46%;
+	}
+}
+
+@keyframes spr-in {
+	from {
+		opacity: 0;
+		transform: translateX(-10px);
+	}
+}
+
+@keyframes spr-tick {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	/* Without the network there is nothing between the head and the list. */
+	@container spec-run (max-width: 860px) {
+		.spr-side {
+			top: 240px;
+			height: auto;
+		}
+	}
+
+	.spr-list li,
+	.spr-notes li,
+	.spr-rules,
+	li[data-state="written"] .spr-mark path {
+		animation: none;
+	}
+}

@@ -43,6 +43,8 @@ export interface SseStreamOptions<Target extends string> {
 	eventType: string;
 	onEvent: (event: Event) => void;
 	onReady: () => void;
+	/** The connection broke; it is being opened again. */
+	onLost?: () => void;
 	transport?: SseStreamTransport;
 }
 
@@ -126,6 +128,7 @@ export class SseStream<Target extends string> {
 			next.addEventListener(this.options.eventType, this.onEvent);
 			next.onerror = () => {
 				if (this.source !== next) return;
+				this.options.onLost?.();
 				if (next.readyState !== undefined && next.readyState !== EVENTSOURCE_CLOSED) return;
 				this.closeSourceOnly();
 				this.failures += 1;

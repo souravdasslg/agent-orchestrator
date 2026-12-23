@@ -219,7 +219,7 @@ func (s *Service) DismissRecheck(ctx context.Context, projectID string, input Di
 	return nil
 }
 
-// clearRequirementRechecks marks rechecks on fid as checked; an empty rid means every requirement.
+// clearRequirementRechecks ends the rechecks on fid; an empty rid means every requirement. Only a proven one is checked again.
 func (s *Service) clearRequirementRechecks(ctx context.Context, pid domain.ProjectID, fid, rid string) error {
 	states, err := s.store.ListSpecRequirementStatesByProject(ctx, pid)
 	if err != nil {
@@ -230,7 +230,10 @@ func (s *Service) clearRequirementRechecks(ctx context.Context, pid domain.Proje
 		if st.FeatureID != fid || (rid != "" && st.RequirementID != rid) || st.State != "recheck" {
 			continue
 		}
-		st.State = "checked"
+		st.State = "unchecked"
+		if st.ProofStepID != "" || st.ProofPlanID != "" {
+			st.State = "checked"
+		}
 		st.RecheckReason = ""
 		st.UpdatedAt = s.now().UTC()
 		errs = append(errs, s.store.UpsertSpecRequirementState(ctx, st))

@@ -1,6 +1,7 @@
 // Fork addition (Specs): spec prose with references shown as named links.
 import { Fragment, useMemo } from "react";
 import { tokenizeSpecText, type SpecFeatureView } from "../../lib/specs/spec-view";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
 import { Pressable } from "../ui/pressable";
 
 export type OpenSpec = (featureId: string, ruleId?: string) => void;
@@ -21,9 +22,9 @@ export function SpecText({
 		<>
 			{tokens.map((token, i) =>
 				token.kind === "link" ? (
-					<Pressable key={i} className="sp-link" onClick={() => onOpen(token.featureId, token.ruleId)}>
+					<SpecLink key={i} target={token.featureId === view.id ? undefined : views.get(token.featureId)} onClick={() => onOpen(token.featureId, token.ruleId)}>
 						{token.label}
-					</Pressable>
+					</SpecLink>
 				) : token.kind === "code" ? (
 					<code key={i} className="sp-code">
 						{token.text}
@@ -33,5 +34,24 @@ export function SpecText({
 				),
 			)}
 		</>
+	);
+}
+
+/** A link to another feature says what that feature does before you go there. */
+function SpecLink({ target, onClick, children }: { target?: SpecFeatureView; onClick: () => void; children: string }) {
+	const link = (
+		<Pressable className="sp-link" onClick={onClick}>
+			{children}
+		</Pressable>
+	);
+	if (!target?.summary) return link;
+	return (
+		<HoverCard openDelay={350}>
+			<HoverCardTrigger asChild>{link}</HoverCardTrigger>
+			<HoverCardContent className="grid w-72 gap-1 p-3 text-control">
+				<span className="font-medium text-foreground">{target.title}</span>
+				<span className="text-muted-foreground">{target.summary}</span>
+			</HoverCardContent>
+		</HoverCard>
 	);
 }

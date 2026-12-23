@@ -116,8 +116,9 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	require.False(t, midProp.Stale)
 	require.NotEmpty(t, midProp.Patch)
 
-	// Create a second proposal on F-3 BEFORE accepting the first so it becomes stale.
-	staleProp, err := specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
+	// Another agent proposes a change to F-3 BEFORE the first is accepted, so its proposal becomes stale.
+	rival := seedSpecSession(t, st, "sess-rival", "proj-spec", domain.SessionMetadata{}, now)
+	staleProp, err := specSvc.ProposeSpec(ctx, rival.ID, specs.ProposeSpecInput{
 		FeatureID: "F-3",
 		Content:   strings.Replace(f3Updated, "Export button", "Download button", 1),
 		Summary:   "conflicting edit",

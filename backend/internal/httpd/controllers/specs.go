@@ -39,8 +39,8 @@ type SpecsService interface {
 	ExportMarkdown(ctx context.Context, projectID string) (specs.SpecExportResult, error)
 	MoveCrewFeatures(ctx context.Context, projectID, secret string) (specs.MoveCrewFeaturesResult, error)
 	ImportSpecs(ctx context.Context, projectID string, input specs.ImportSpecsInput) (specs.ImportSpecsResult, error)
-	ListSessionSpecs(ctx context.Context, sessionID domain.SessionID) ([]specs.SpecOutline, error)
-	GetSessionSpec(ctx context.Context, sessionID domain.SessionID, featureID string) (specs.SpecText, error)
+	ListSessionSpecs(ctx context.Context, sessionID domain.SessionID, find specs.FindInput) ([]specs.SpecOutline, error)
+	GetSessionSpec(ctx context.Context, sessionID domain.SessionID, featureID string, in specs.ReadInput) (specs.SpecText, error)
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
 }
 
@@ -93,6 +93,18 @@ type SpecHistoryResponse struct {
 type SessionSpecPathParam struct {
 	SessionID string `path:"sessionId"`
 	FeatureID string `path:"featureId"`
+}
+
+// SessionSpecsQuery says what to look for. Without anything it lists every feature.
+type SessionSpecsQuery struct {
+	Query string `query:"query" description:"Words to look for in the rules"`
+	Files string `query:"files" description:"Files or folders, separated by commas or lines, whose rules to find"`
+}
+
+// SessionSpecQuery says how much of a spec to read. Without anything it is the short version.
+type SessionSpecQuery struct {
+	Rules string `query:"rules" description:"Rule ids, separated by commas or lines, whose exact text to read"`
+	Full  bool   `query:"full" description:"Read the whole Markdown text"`
 }
 
 // SessionSpecsResponse defines the SessionSpecsResponse type.
@@ -468,12 +480,23 @@ func (c *SpecsController) importSpecs(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, http.StatusOK, res)
 }
 
+// listQuery reads a query value that holds several entries, separated by commas.
+func listQuery(r *http.Request, name string) []string {
+	var out []string
+	for _, item := range strings.FieldsFunc(r.URL.Query().Get(name), func(c rune) bool { return c == ',' || c == '\n' }) {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
 func (c *SpecsController) sessionSpecs(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/sessions/{sessionId}/specs")
 		return
 	}
-	list, err := c.Svc.ListSessionSpecs(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")))
+	list, err := c.Svc.ListSessionSpecs(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), specs.FindInput{Words: r.URL.Query().Get("query"), Files: listQuery(r, "files")})
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -486,7 +509,9 @@ func (c *SpecsController) sessionSpec(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/sessions/{sessionId}/specs/{featureId}")
 		return
 	}
-	res, err := c.Svc.GetSessionSpec(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), chi.URLParam(r, "featureId"))
+	res, err := c.Svc.GetSessionSpec(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), chi.URLParam(r, "featureId"), specs.ReadInput{
+		Rules: listQuery(r, "rules"), Full: r.URL.Query().Get("full") == "true",
+	})
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return

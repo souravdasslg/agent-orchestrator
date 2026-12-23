@@ -47,13 +47,26 @@ func init() {
 		"SpecsSpecText":                        "SpecText",
 		"ControllersSessionSpecsResponse":      "SessionSpecsResponse",
 		"StoreSpecRequirementState":            "SpecRequirementState",
+		"SpecsRuleInput":                       "SpecRuleInput",
+		"SpecrunView":                          "SpecRun",
+		"SpecrunFeature":                       "SpecRunFeature",
+		"SpecrunAgent":                         "SpecRunAgent",
+		"SpecrunOffer":                         "SpecRunOffer",
+		"SpecrunStartInput":                    "StartSpecRunRequest",
+		"SpecrunOutlineFeature":                "SpecRunOutlineFeature",
+		"SpecrunWriteInput":                    "SpecRunWriteRequest",
+		"SpecrunAnswer":                        "SpecRunAnswer",
+		"ControllersCurrentSpecRunResponse":    "CurrentSpecRunResponse",
+		"ControllersSpecRunResponse":           "SpecRunResponse",
+		"ControllersKeepSpecRunRequest":        "KeepSpecRunRequest",
+		"ControllersSpecRunOutlineRequest":     "SpecRunOutlineRequest",
 	} {
 		schemaNames[k] = v
 	}
 }
 
 func specsOperations() []operation {
-	return []operation{
+	return append(specRunOperations(), []operation{
 		{
 			method:  http.MethodPost,
 			path:    "/api/v1/specs/parse",
@@ -322,8 +335,8 @@ func specsOperations() []operation {
 			path:       "/api/v1/sessions/{sessionId}/specs",
 			id:         "listSessionSpecs",
 			tag:        "sessions",
-			summary:    "List the feature specs of a session's project without their full text",
-			pathParams: []any{controllers.SessionIDParam{}},
+			summary:    "List the feature specs of a session's project, or find the rules about words or files",
+			pathParams: []any{controllers.SessionIDParam{}, controllers.SessionSpecsQuery{}},
 			resps: []respUnit{
 				{http.StatusOK, controllers.SessionSpecsResponse{}},
 				{http.StatusNotFound, envelope.APIError{}},
@@ -336,12 +349,12 @@ func specsOperations() []operation {
 			id:         "getSessionSpec",
 			tag:        "sessions",
 			summary:    "Read the current text of one feature spec in a session's project",
-			pathParams: []any{controllers.SessionSpecPathParam{}},
+			pathParams: []any{controllers.SessionSpecPathParam{}, controllers.SessionSpecQuery{}},
 			resps: []respUnit{
 				{http.StatusOK, specs.SpecText{}},
 				{http.StatusNotFound, envelope.APIError{}},
 				{http.StatusInternalServerError, envelope.APIError{}},
 			},
 		},
-	}
+	}...)
 }

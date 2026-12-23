@@ -1315,6 +1315,12 @@ type ShellTerminal struct {
 	AgentConversationID       string
 }
 
+type SpecCodeCheck struct {
+	ProjectID string
+	CommitSha string
+	UpdatedAt string
+}
+
 type SpecID struct {
 	ProjectID               string
 	HighestFeatureNum       int64
@@ -1353,6 +1359,50 @@ type SpecRequirementState struct {
 	ProofCommit   string
 	RecheckReason string
 	UpdatedAt     string
+}
+
+type SpecRun struct {
+	ID             string
+	ProjectID      string
+	Kind           string
+	State          string
+	Harness        string
+	MaxAgents      int64
+	FilesFound     int64
+	BaseFeatureNum int64
+	Error          string
+	CreatedAt      string
+	UpdatedAt      string
+}
+
+type SpecRunAgent struct {
+	SessionID string
+	RunID     string
+	Name      string
+	Position  int64
+	State     string
+}
+
+type SpecRunEvent struct {
+	RunID     string
+	Seq       int64
+	EventJson string
+}
+
+type SpecRunFeature struct {
+	RunID     string
+	FeatureID string
+	Position  int64
+	Title     string
+	Area      string
+	RelPath   string
+	HintsJson string
+	State     string
+	SessionID string
+	Losses    int64
+	Rules     int64
+	Content   string
+	BaseHash  string
 }
 
 type SpecVersion struct {

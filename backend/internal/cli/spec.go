@@ -36,16 +36,17 @@ func newSpecCommand(ctx *commandContext) *cobra.Command {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(newSpecListCommand(ctx), newSpecShowCommand(ctx), newSpecProposeCommand(ctx), newSpecImportCommand(ctx))
+	cmd.AddCommand(newSpecListCommand(ctx), newSpecShowCommand(ctx), newSpecProposeCommand(ctx), newSpecImportCommand(ctx), newSpecGenerateCommand(ctx))
 	return cmd
 }
 
 func newSpecListCommand(ctx *commandContext) *cobra.Command {
-	var sessionID string
+	var sessionID, words string
+	var files []string
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List the feature specs of this session's project",
+		Short: "List the feature specs of this session's project, or find the rules about words or files",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			sid, err := resolvePlanSessionID(sessionID)
@@ -55,11 +56,25 @@ func newSpecListCommand(ctx *commandContext) *cobra.Command {
 			var resp struct {
 				Specs []specs.SpecOutline `json:"specs"`
 			}
-			if err := ctx.getJSON(cmd.Context(), "sessions/"+url.PathEscape(sid)+"/specs", &resp); err != nil {
+			query := url.Values{}
+			if words != "" {
+				query.Set("query", words)
+			}
+			if len(files) > 0 {
+				query.Set("files", strings.Join(files, ","))
+			}
+			path := "sessions/" + url.PathEscape(sid) + "/specs"
+			if len(query) > 0 {
+				path += "?" + query.Encode()
+			}
+			if err := ctx.getJSON(cmd.Context(), path, &resp); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), resp)
+			}
+			if words != "" || len(files) > 0 {
+				return printFoundRules(cmd.OutOrStdout(), resp.Specs)
 			}
 			out := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 			for _, spec := range resp.Specs {
@@ -72,15 +87,75 @@ func newSpecListCommand(ctx *commandContext) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&sessionID, "session", "", "Session id (defaults to AO_SESSION_ID)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	cmd.Flags().StringVarP(&words, "query", "q", "", "Words to look for in the rules")
+	cmd.Flags().StringSliceVar(&files, "file", nil, "File or folder whose rules to find (repeatable)")
+	return cmd
+}
+
+func printFoundRules(out io.Writer, found []specs.SpecOutline) error {
+	if len(found) == 0 {
+		_, err := fmt.Fprintln(out, "no rules found")
+		return err
+	}
+	for _, spec := range found {
+		if _, err := fmt.Fprintf(out, "%s %s\n", spec.FeatureID, spec.Title); err != nil {
+			return err
+		}
+		for _, rule := range spec.Matches {
+			if _, err := fmt.Fprintf(out, "  %s %s\n", rule.ID, rule.Text); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func newSpecGenerateCommand(ctx *commandContext) *cobra.Command {
+	var project string
+	var agents int
+	var readable bool
+	cmd := &cobra.Command{
+		Use:   "generate",
+		Short: "Let agents write specs from the project's code; you decide in the app what is saved",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, err := ctx.crewProjectID(cmd.Context(), project)
+			if err != nil {
+				return err
+			}
+			if agents < 0 || agents > 3 {
+				return usageError{errors.New("--agents must be 1, 2 or 3")}
+			}
+			body := map[string]any{"agents": agents}
+			if readable {
+				body["kind"] = "readable"
+			}
+			var resp struct {
+				Run struct {
+					ID         string `json:"id"`
+					FilesFound int    `json:"filesFound"`
+				} `json:"run"`
+			}
+			if err := ctx.postJSON(cmd.Context(), "projects/"+url.PathEscape(projectID)+"/specs/runs", body, &resp); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "started %s; watch it in the Specs tab of %s\n", resp.Run.ID, projectID)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().IntVar(&agents, "agents", 0, "Most agents at once, 1 to 3 (default fits the project)")
+	cmd.Flags().BoolVar(&readable, "readable", false, "Add a short version to specs that lack one, instead of writing new ones")
 	return cmd
 }
 
 func newSpecShowCommand(ctx *commandContext) *cobra.Command {
 	var sessionID string
-	var jsonOutput bool
+	var rules []string
+	var full, jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "show <F-n>",
-		Short: "Print the current Markdown text of one feature spec",
+		Short: "Print the short version of a feature spec, some of its exact rules, or all of it",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			sid, err := resolvePlanSessionID(sessionID)
@@ -89,6 +164,11 @@ func newSpecShowCommand(ctx *commandContext) *cobra.Command {
 			}
 			var spec specs.SpecText
 			path := "sessions/" + url.PathEscape(sid) + "/specs/" + url.PathEscape(strings.TrimSpace(args[0]))
+			if full {
+				path += "?full=true"
+			} else if len(rules) > 0 {
+				path += "?rules=" + url.QueryEscape(strings.Join(rules, ","))
+			}
 			if err := ctx.getJSON(cmd.Context(), path, &spec); err != nil {
 				return err
 			}
@@ -101,6 +181,8 @@ func newSpecShowCommand(ctx *commandContext) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&sessionID, "session", "", "Session id (defaults to AO_SESSION_ID)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	cmd.Flags().StringSliceVar(&rules, "rules", nil, "Rules whose exact text to print, like R-3,R-7")
+	cmd.Flags().BoolVar(&full, "full", false, "Print the whole Markdown text")
 	return cmd
 }
 

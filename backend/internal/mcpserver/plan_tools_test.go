@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 )
 
@@ -27,6 +28,27 @@ func TestPlanToolsAreUngatedOwnSessionTools(t *testing.T) {
 		if !seen {
 			t.Errorf("missing tool %s in catalog", name)
 		}
+	}
+}
+
+func TestSpecToolsReachTheFeatureTheyName(t *testing.T) {
+	daemon := startFakeDaemon(t, map[string]func() (int, string){
+		"GET /api/v1/sessions/ao-1/specs":     func() (int, string) { return http.StatusOK, `{"specs":[]}` },
+		"GET /api/v1/sessions/ao-1/specs/F-4": func() (int, string) { return http.StatusOK, `{"featureId":"F-4","version":1,"content":"x"}` },
+	})
+	for tool, args := range map[string]map[string]any{
+		"spec_list": {"files": []any{"lib/a b.dart", "lib/[id].ts"}},
+		"spec_show": {"featureId": "F-4", "rules": []any{"R-1", "R-2"}},
+	} {
+		if text, isErr := callTool(t, tool, args); isErr {
+			t.Errorf("%s failed: %s", tool, text)
+		}
+	}
+	if q := daemon.last(t, http.MethodGet, "/api/v1/sessions/ao-1/specs").query; q != (url.Values{"files": {"lib/a b.dart\nlib/[id].ts"}}).Encode() {
+		t.Errorf("query = %q", q)
+	}
+	if q := daemon.last(t, http.MethodGet, "/api/v1/sessions/ao-1/specs/F-4").query; q != (url.Values{"rules": {"R-1\nR-2"}}).Encode() {
+		t.Errorf("query = %q", q)
 	}
 }
 

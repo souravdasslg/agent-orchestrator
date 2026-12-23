@@ -151,6 +151,7 @@ type Service struct {
 	mu             sync.Mutex
 	subscribers    map[string]map[chan SpecEvent]struct{}
 	notifyProposer ProposerNotifier
+	codeChecks     *codeChecks
 }
 
 // ServiceOption defines the ServiceOption type.
@@ -230,6 +231,9 @@ func (s *Service) Subscribe(projectID string) (<-chan SpecEvent, func()) {
 	return ch, unsub
 }
 
+// Changed tells everyone who follows a project's specs to look again.
+func (s *Service) Changed(projectID string) { s.publish(projectID) }
+
 func (s *Service) publish(projectID string) {
 	s.mu.Lock()
 	subs := make([]chan SpecEvent, 0, len(s.subscribers[projectID]))
@@ -280,6 +284,7 @@ func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, erro
 	if err != nil {
 		return SpecTree{}, err
 	}
+	s.checkCodeSoon(ctx, projectID)
 	pid := domain.ProjectID(projectID)
 	specs, err := s.currentSpecs(ctx, pid)
 	if err != nil {

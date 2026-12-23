@@ -86,6 +86,7 @@ type APIDeps struct {
 	Plans           controllers.PlansService           // Fork addition (Plans).
 	StructuredPlans controllers.StructuredPlansService // Fork addition (Plans).
 	Specs           controllers.SpecsService           // Fork addition (Specs).
+	SpecRuns        controllers.SpecRunsService        // Fork addition (Specs).
 	Codemap         controllers.CodemapService         // Fork addition (Map).
 	// Conversations is nil until a Chat driver is wired; the controller then
 	// answers 501 rather than panicking, matching the other optional surfaces.
@@ -230,6 +231,7 @@ type API struct {
 	plans           *controllers.PlansController           // Fork addition (Plans).
 	structuredPlans *controllers.StructuredPlansController // Fork addition (Plans).
 	specs           *controllers.SpecsController           // Fork addition (Specs).
+	specRuns        *controllers.SpecRunsController        // Fork addition (Specs).
 	codemap         *controllers.CodemapController         // Fork addition (Map).
 	conversations   *controllers.ConversationsController
 	settings        *controllers.SettingsController
@@ -322,6 +324,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		plans:           &controllers.PlansController{Svc: deps.Plans},                     // Fork addition (Plans).
 		structuredPlans: &controllers.StructuredPlansController{Svc: deps.StructuredPlans}, // Fork addition (Plans).
 		specs:           &controllers.SpecsController{Svc: deps.Specs},                     // Fork addition (Specs).
+		specRuns:        &controllers.SpecRunsController{Svc: deps.SpecRuns},               // Fork addition (Specs).
 		codemap:         &controllers.CodemapController{Svc: deps.Codemap},                 // Fork addition (Map).
 		conversations:   &controllers.ConversationsController{Svc: deps.Conversations, Renders: attachmentstore.New(cfg.DataDir), Search: deps.ConversationSearch, UserMessages: userMessageRecorder(deps.Sessions), Models: deps.Agents},
 		settings:        &controllers.SettingsController{Svc: deps.Settings},
@@ -547,6 +550,7 @@ func (a *API) Register(root chi.Router) {
 			a.plans.Register(r)           // Fork addition (Plans).
 			a.structuredPlans.Register(r) // Fork addition (Plans).
 			a.specs.Register(r)           // Fork addition (Specs).
+			a.specRuns.Register(r)        // Fork addition (Specs).
 			a.codemap.Register(r)         // Fork addition (Map).
 			a.conversations.Register(r)
 			a.settings.Register(r)
@@ -574,9 +578,10 @@ func (a *API) Register(root chi.Router) {
 		})
 		// Long-lived streams intentionally bypass the REST timeout middleware.
 		a.notifications.RegisterStream(r)
-		a.plans.RegisterStream(r)   // Fork addition (Plans).
-		a.specs.RegisterStream(r)   // Fork addition (Specs).
-		a.codemap.RegisterStream(r) // Fork addition (Map).
+		a.plans.RegisterStream(r)    // Fork addition (Plans).
+		a.specs.RegisterStream(r)    // Fork addition (Specs).
+		a.specRuns.RegisterStream(r) // Fork addition (Specs).
+		a.codemap.RegisterStream(r)  // Fork addition (Map).
 		a.approvals.RegisterStream(r)
 		a.codexAccounts.RegisterStreams(r)
 		a.sessions.RegisterStreams(r)

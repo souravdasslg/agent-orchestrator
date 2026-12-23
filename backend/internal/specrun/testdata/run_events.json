@@ -1,0 +1,135 @@
+[
+	{
+		"at": 1000,
+		"filesFound": 10,
+		"type": "started"
+	},
+	{
+		"agentId": "writer",
+		"at": 2000,
+		"name": "Claude 1",
+		"type": "agentJoined"
+	},
+	{
+		"agentId": "writer",
+		"at": 3000,
+		"lines": [],
+		"path": "lib/a.dart",
+		"type": "fileRead"
+	},
+	{
+		"agentId": "writer",
+		"at": 4000,
+		"lines": [
+			"class lib/a.dart {}"
+		],
+		"path": "lib/a.dart",
+		"type": "fileRead"
+	},
+	{
+		"agentId": "writer",
+		"at": 5000,
+		"path": ".env",
+		"type": "fileSkipped"
+	},
+	{
+		"at": 6000,
+		"featureId": "F-1",
+		"title": "Feature 1",
+		"type": "featureFound"
+	},
+	{
+		"at": 7000,
+		"featureId": "F-2",
+		"title": "Feature 2",
+		"type": "featureFound"
+	},
+	{
+		"agentId": "writer",
+		"at": 8000,
+		"featureId": "F-1",
+		"sources": [
+			"lib/a.dart"
+		],
+		"type": "writingStarted"
+	},
+	{
+		"at": 9000,
+		"featureId": "F-1",
+		"text": "Does F-1.\nOne of F-1.\nTwo of F-1.",
+		"type": "textWritten"
+	},
+	{
+		"at": 10000,
+		"featureId": "F-1",
+		"rules": 2,
+		"type": "featureWritten"
+	},
+	{
+		"agentId": "writer",
+		"at": 11000,
+		"reason": "limit",
+		"type": "agentWaiting"
+	},
+	{
+		"agentId": "writer",
+		"at": 12000,
+		"type": "agentResumed"
+	},
+	{
+		"at": 13000,
+		"type": "stopped"
+	},
+	{
+		"at": 14000,
+		"type": "resumed"
+	},
+	{
+		"agentId": "writer",
+		"at": 15000,
+		"lines": [],
+		"path": "lib/b.dart",
+		"type": "fileRead"
+	},
+	{
+		"agentId": "writer",
+		"at": 16000,
+		"lines": [
+			"class lib/b.dart {}"
+		],
+		"path": "lib/b.dart",
+		"type": "fileRead"
+	},
+	{
+		"agentId": "writer",
+		"at": 17000,
+		"featureId": "F-2",
+		"sources": [
+			"lib/b.dart",
+			"lib/a.dart"
+		],
+		"type": "writingStarted"
+	},
+	{
+		"at": 18000,
+		"featureId": "F-2",
+		"text": "Does F-2.\nOne of F-2.\nTwo of F-2.",
+		"type": "textWritten"
+	},
+	{
+		"at": 19000,
+		"featureId": "F-2",
+		"rules": 2,
+		"type": "featureWritten"
+	},
+	{
+		"at": 20000,
+		"costUsd": 0.02,
+		"tokens": 1200,
+		"type": "usage"
+	},
+	{
+		"at": 21000,
+		"type": "finished"
+	}
+]

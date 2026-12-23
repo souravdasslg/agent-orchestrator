@@ -12802,6 +12802,358 @@ paths:
       summary: Dismiss a recheck flag on a feature or requirement (desktop app only)
       tags:
       - projects
+  /api/v1/projects/{id}/specs/runs:
+    post:
+      operationId: startSpecRun
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSpecRunRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Let agents write the project's specs from its code; nothing is saved
+        until the user keeps it
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/{runId}/continue:
+    post:
+      operationId: continueSpecRun
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: runId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Write what a stopped or failed run left open (user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/{runId}/discard:
+    post:
+      operationId: discardSpecRun
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: runId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Drop everything a run wrote (user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/{runId}/events:
+    get:
+      operationId: streamSpecRunEvents
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: runId
+        required: true
+        schema:
+          type: string
+      - description: Number of the last event already seen; 0 or omitted sends the
+          whole log first
+        in: query
+        name: after
+        schema:
+          description: Number of the last event already seen; 0 or omitted sends the
+            whole log first
+          format: int64
+          type: integer
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Replay the log of a run, then stream what its agents read and write
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/{runId}/keep:
+    post:
+      operationId: keepSpecRun
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: runId
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeepSpecRunRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Save the chosen features of a run, all or none (user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/{runId}/stop:
+    post:
+      operationId: stopSpecRun
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: runId
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: End a run early; what is written can still be kept (user only)
+      tags:
+      - projects
+  /api/v1/projects/{id}/specs/runs/current:
+    get:
+      operationId: getCurrentSpecRun
+      parameters:
+      - description: Project identifier (registry key).
+        in: path
+        name: id
+        required: true
+        schema:
+          description: Project identifier (registry key).
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentSpecRunResponse'
+          description: OK
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Get the run that was neither kept nor discarded, or what a new one
+        would look like
+      tags:
+      - projects
   /api/v1/projects/{id}/specs/version:
     get:
       operationId: getProjectSpecVersion
@@ -23820,6 +24172,20 @@ paths:
         schema:
           description: Session identifier, e.g. project-1.
           type: string
+      - description: Words to look for in the rules
+        in: query
+        name: query
+        schema:
+          description: Words to look for in the rules
+          type: string
+      - description: Files or folders, separated by commas or lines, whose rules to
+          find
+        in: query
+        name: files
+        schema:
+          description: Files or folders, separated by commas or lines, whose rules
+            to find
+          type: string
       responses:
         "200":
           content:
@@ -23839,7 +24205,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/APIError'
           description: Internal Server Error
-      summary: List the feature specs of a session's project without their full text
+      summary: List the feature specs of a session's project, or find the rules about
+        words or files
       tags:
       - sessions
   /api/v1/sessions/{sessionId}/specs/{featureId}:
@@ -23856,6 +24223,19 @@ paths:
         required: true
         schema:
           type: string
+      - description: Rule ids, separated by commas or lines, whose exact text to read
+        in: query
+        name: rules
+        schema:
+          description: Rule ids, separated by commas or lines, whose exact text to
+            read
+          type: string
+      - description: Read the whole Markdown text
+        in: query
+        name: full
+        schema:
+          description: Read the whole Markdown text
+          type: boolean
       responses:
         "200":
           content:
@@ -23876,6 +24256,57 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Internal Server Error
       summary: Read the current text of one feature spec in a session's project
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/specs/generate:
+    post:
+      operationId: generateSessionSpecs
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartSpecRunRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Let agents write the specs of a session's project from its code; nothing
+        is saved until the user keeps it
       tags:
       - sessions
   /api/v1/sessions/{sessionId}/specs/propose:
@@ -23921,6 +24352,120 @@ paths:
                 $ref: '#/components/schemas/APIError'
           description: Internal Server Error
       summary: Propose a new feature spec or edit an existing one from an agent session
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/specs/run/outline:
+    post:
+      operationId: outlineSpecRun
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecRunOutlineRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunAnswer'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Hand in the features an agent found and get the first one to write
+      tags:
+      - sessions
+  /api/v1/sessions/{sessionId}/specs/run/write:
+    post:
+      operationId: writeSpecRunFeature
+      parameters:
+      - description: Session identifier, e.g. project-1.
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          description: Session identifier, e.g. project-1.
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SpecRunWriteRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecRunAnswer'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Conflict
+        "500":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Internal Server Error
+      summary: Hand in the exact rules of a feature and get the next one
       tags:
       - sessions
   /api/v1/sessions/{sessionId}/stop-turn:
@@ -36337,6 +36882,13 @@ components:
       - area
       - title
       type: object
+    CurrentSpecRunResponse:
+      properties:
+        offer:
+          $ref: '#/components/schemas/SpecRunOffer'
+        run:
+          $ref: '#/components/schemas/SpecRun'
+      type: object
     DegradedProject:
       properties:
         id:
@@ -37610,6 +38162,15 @@ components:
           type: string
       required:
       - path
+      type: object
+    KeepSpecRunRequest:
+      properties:
+        featureIds:
+          items:
+            type: string
+          type: array
+      required:
+      - featureIds
       type: object
     KillReviewResponse:
       properties:
@@ -43802,6 +44363,10 @@ components:
           type: string
         featureId:
           type: string
+        matches:
+          items:
+            $ref: '#/components/schemas/SpecsShortRule'
+          type: array
         rules:
           type: integer
         status:
@@ -43956,6 +44521,181 @@ components:
       - requirementId
       - state
       - updatedAt
+      type: object
+    SpecRuleInput:
+      properties:
+        exceptions:
+          items:
+            type: string
+          type: array
+        files:
+          items:
+            type: string
+          type: array
+        gap:
+          type: string
+        text:
+          type: string
+      required:
+      - text
+      type: object
+    SpecRun:
+      properties:
+        agents:
+          items:
+            $ref: '#/components/schemas/SpecRunAgent'
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        error:
+          type: string
+        features:
+          items:
+            $ref: '#/components/schemas/SpecRunFeature'
+          type: array
+        filesFound:
+          type: integer
+        harness:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+          - write
+          - readable
+          type: string
+        projectId:
+          type: string
+        state:
+          enum:
+          - running
+          - finished
+          - stopped
+          - failed
+          - kept
+          - discarded
+          type: string
+      required:
+      - id
+      - projectId
+      - kind
+      - state
+      - harness
+      - filesFound
+      - createdAt
+      - features
+      - agents
+      type: object
+    SpecRunAgent:
+      properties:
+        name:
+          type: string
+        sessionId:
+          type: string
+        state:
+          enum:
+          - working
+          - done
+          - lost
+          type: string
+      required:
+      - sessionId
+      - name
+      - state
+      type: object
+    SpecRunAnswer:
+      properties:
+        done:
+          type: boolean
+        next:
+          type: string
+      required:
+      - done
+      - next
+      type: object
+    SpecRunFeature:
+      properties:
+        area:
+          type: string
+        featureId:
+          type: string
+        rules:
+          type: integer
+        state:
+          enum:
+          - found
+          - taken
+          - written
+          - failed
+          type: string
+        title:
+          type: string
+      required:
+      - featureId
+      - title
+      - area
+      - state
+      - rules
+      type: object
+    SpecRunOffer:
+      properties:
+        agents:
+          type: integer
+        codeFiles:
+          type: integer
+        harness:
+          type: string
+        problem:
+          type: string
+      required:
+      - codeFiles
+      - agents
+      type: object
+    SpecRunOutlineFeature:
+      properties:
+        area:
+          type: string
+        files:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      required:
+      - title
+      - area
+      type: object
+    SpecRunOutlineRequest:
+      properties:
+        features:
+          items:
+            $ref: '#/components/schemas/SpecRunOutlineFeature'
+          type: array
+      required:
+      - features
+      type: object
+    SpecRunResponse:
+      properties:
+        run:
+          $ref: '#/components/schemas/SpecRun'
+      required:
+      - run
+      type: object
+    SpecRunWriteRequest:
+      properties:
+        featureId:
+          type: string
+        notInFeature:
+          type: string
+        rules:
+          items:
+            $ref: '#/components/schemas/SpecRuleInput'
+          type: array
+        why:
+          type: string
+      required:
+      - featureId
       type: object
     SpecSection:
       properties:
@@ -44118,6 +44858,16 @@ components:
       - hash
       - version
       - doc
+      type: object
+    SpecsShortRule:
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+      required:
+      - id
+      - text
       type: object
     StageSessionAttachmentsRequest:
       properties:
@@ -44339,6 +45089,30 @@ components:
       - ok
       - sessionId
       - transition
+      type: object
+    StartSpecRunRequest:
+      properties:
+        agents:
+          description: Most agents to use at once; 0 lets the project's size decide
+          maximum: 3
+          minimum: 0
+          type: integer
+        featureIds:
+          description: 'For readable: the features to do; empty does every one without
+            a short version'
+          items:
+            type: string
+          type: array
+        harness:
+          description: claude-code or codex; empty uses the project's agent
+          type: string
+        kind:
+          description: write describes features that have no spec yet; readable adds
+            a short version to specs that lack one
+          enum:
+          - write
+          - readable
+          type: string
       type: object
     SteerConversationRequest:
       properties:

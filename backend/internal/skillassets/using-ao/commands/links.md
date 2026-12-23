@@ -12,6 +12,7 @@ ao://automations                                the Automations page
 ao://projects/{project-id}                      a project's board
 ao://projects/{project-id}/settings             a project's settings
 ao://projects/{project-id}/settings/{section}   one page of a project's settings
+ao://projects/{project-id}/specs/{feature}      one feature spec, like F-3; add #r-2 for a rule
 ```
 
 Settings sections: `general`, `agents`, `connectors`, `teams`, `notifications`,

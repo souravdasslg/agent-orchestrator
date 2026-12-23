@@ -216,6 +216,31 @@ func (q *Queries) ListSpecProposalsByProject(ctx context.Context, arg ListSpecPr
 	return items, nil
 }
 
+const supersedeEarlierSpecProposals = `-- name: SupersedeEarlierSpecProposals :exec
+UPDATE spec_proposals
+SET state = 'superseded', updated_at = ?
+WHERE project_id = ? AND feature_id = ? AND proposed_by = ? AND COALESCE(plan_id, '') = CAST(?5 AS TEXT) AND state = 'pending'
+`
+
+type SupersedeEarlierSpecProposalsParams struct {
+	UpdatedAt  string
+	ProjectID  string
+	FeatureID  string
+	ProposedBy string
+	PlanID     string
+}
+
+func (q *Queries) SupersedeEarlierSpecProposals(ctx context.Context, arg SupersedeEarlierSpecProposalsParams) error {
+	_, err := q.db.ExecContext(ctx, supersedeEarlierSpecProposals,
+		arg.UpdatedAt,
+		arg.ProjectID,
+		arg.FeatureID,
+		arg.ProposedBy,
+		arg.PlanID,
+	)
+	return err
+}
+
 const supersedePendingPlanProposals = `-- name: SupersedePendingPlanProposals :exec
 UPDATE spec_proposals
 SET state = 'superseded', updated_at = ?

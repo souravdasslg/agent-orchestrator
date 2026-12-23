@@ -7742,8 +7742,11 @@ func (m *Manager) buildSystemPrompt(ctx context.Context, kind domain.SessionKind
 	if crew := m.crewPrompt(ctx, projectID, sessionID); crew != "" { // Fork addition (Crew).
 		cfg.AdditionalSections = append(cfg.AdditionalSections, crew)
 	}
-	if planPrompt := planningPromptFor(kind, chat); planPrompt != "" { // Fork addition (Plans).
+	if planPrompt := planningPromptFor(kind, chat); planPrompt != "" && !m.isSpecWriter(ctx, sessionID) { // Fork addition (Plans).
 		cfg.AdditionalSections = append(cfg.AdditionalSections, planPrompt)
+		if specs := m.specsPrompt(ctx, projectID, chat); specs != "" { // Fork addition (Specs).
+			cfg.AdditionalSections = append(cfg.AdditionalSections, specs)
+		}
 	}
 	cfg.TimeZone = userTimeZone(ctx, m.dataDir)
 	return buildSystemPromptText(cfg), nil

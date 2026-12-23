@@ -144,7 +144,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	if err := s.store.InsertSpecProposal(ctx, prop); err != nil {
+	if err := s.store.ReplaceSpecProposal(ctx, prop); err != nil {
 		return SpecProposalView{}, err
 	}
 	s.publish(string(sess.ProjectID))

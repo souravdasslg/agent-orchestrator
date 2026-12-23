@@ -9,6 +9,7 @@ import {
 } from "../../hooks/useSessionWorkspaceFiles";
 import { workspaceQueryKeyForHost } from "../../hooks/useWorkspaceQuery";
 import { sessionLink } from "../../lib/session-links";
+import { useSpecMentions } from "../../lib/specs/spec-mentions"; // Fork addition (Specs)
 import { getSessionStatusView } from "../../lib/session-presentation";
 import {
 	isOrchestratorSession,
@@ -100,8 +101,9 @@ export function useComposerReferences(session: WorkspaceSession, hostId: string 
 		select,
 	});
 
+	const specs = useSpecMentions(session.workspaceId, enabled && asked && !hostId); // Fork addition (Specs)
 	return useMemo(
-		() => (enabled ? { onQuery, changedPaths, sessions: project.sessions, pullRequests: project.pullRequests, provider: session.provider } : undefined),
-		[changedPaths, enabled, onQuery, project, session.provider],
+		() => (enabled ? { onQuery, changedPaths, sessions: project.sessions, pullRequests: project.pullRequests, provider: session.provider, specs } : undefined),
+		[changedPaths, enabled, onQuery, project, session.provider, specs],
 	);
 }

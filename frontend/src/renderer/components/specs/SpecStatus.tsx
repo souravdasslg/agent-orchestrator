@@ -36,12 +36,14 @@ export function RecheckDot() {
 	return <span className="sp-dot" data-status="recheck" role="img" aria-label={label} title={label} />;
 }
 
-export function RecheckBanner({ reason, dismissing, onDismiss }: { reason: string; dismissing: boolean; onDismiss: () => void }) {
+const NAMED_CHANGES = 3;
+
+export function RecheckBanner({ changed, dismissing, onDismiss }: { changed: readonly string[]; dismissing: boolean; onDismiss: () => void }) {
 	const { t } = useTranslation();
 	return (
 		<div className="sp-recheck" data-testid="spec-recheck-card">
 			<AlertTriangle className="size-icon-sm" aria-hidden="true" />
-			<span>{t("specs.recheck.banner", { reason })}</span>
+			<span>{t("specs.recheck.banner", { what: changed.slice(0, NAMED_CHANGES).join(", ") + (changed.length > NAMED_CHANGES ? ` +${changed.length - NAMED_CHANGES}` : "") })}</span>
 			<Button type="button" variant="secondary" size="sm" disabled={dismissing} data-testid="spec-dismiss-recheck" onClick={onDismiss}>
 				{t("specs.recheck.dismiss")}
 			</Button>

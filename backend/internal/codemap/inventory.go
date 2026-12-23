@@ -225,6 +225,18 @@ func parseGoModPath(path string) string {
 	return ""
 }
 
+// CountCodeFiles counts the files of a folder that hold code, without reading them.
+func CountCodeFiles(ctx context.Context, root string) (int, error) {
+	files, err := listRepoFiles(ctx, root)
+	n := 0
+	for _, rel := range files {
+		if _, _, ok := classifyFileLanguage(rel); ok && !ShouldSkipRelPath(rel) {
+			n++
+		}
+	}
+	return n, err
+}
+
 func listRepoFiles(ctx context.Context, absRoot string) ([]string, error) {
 	cmd := process.CommandContext(ctx, "git", "ls-files", "--cached", "--others", "--exclude-standard")
 	cmd.Dir = absRoot

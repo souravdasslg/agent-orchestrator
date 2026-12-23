@@ -348,6 +348,8 @@ var shippedMigrations = map[int64]string{
 	20261222091852052: "20261222091852052_crew_member_effort_and_observed_model.sql", // Fork addition (Crew).
 	20261222152359160: "20261222152359160_crew_paused_sessions.sql",                  // Fork addition (Crew).
 	20261222203739484: "20261222203739484_spec_versions.sql",                         // Fork addition (Specs).
+	20261223101242000: "20261223101242000_spec_runs.sql",                             // Fork addition (Specs).
+	20261223111306601: "20261223111306601_spec_code_checks.sql",                      // Fork addition (Specs).
 }
 
 // burnedVersion reports version numbers that must never be (re)used: they

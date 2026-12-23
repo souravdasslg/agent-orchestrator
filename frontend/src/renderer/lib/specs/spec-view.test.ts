@@ -1,7 +1,9 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { viewOf } from "./spec-random.testkit";
-import { deriveRuleTitle, linksForFeature, searchSpecs, splitRuleText, tokenizeSpecText, type SpecFeatureView } from "./spec-view";
+import { firstSentence, linksForFeature, readingTime, searchSpecs, shortLabel, splitRuleText, tokenizeSpecText, type SpecFeatureView } from "./spec-view";
 
 function view(id: string, title: string, body: string): SpecFeatureView {
 	return viewOf(`---\nid: ${id}\ntitle: ${title}\nstatus: building\nowner: pm\n---\n${body}`);
@@ -11,6 +13,7 @@ describe("splitRuleText", () => {
 	it("separates the text, the gap, the test note and the files", () => {
 		expect(splitRuleText("Lists bottles. Known gap, PRIVACY: names leak. Code-only: needs a device. `lib/a.dart`, `test/a_test.dart`")).toEqual({
 			body: "Lists bottles.",
+			exceptions: [],
 			gap: "names leak.",
 			gapKind: "PRIVACY",
 			testNote: "needs a device.",
@@ -18,6 +21,19 @@ describe("splitRuleText", () => {
 				{ path: "lib/a.dart", test: false },
 				{ path: "test/a_test.dart", test: true },
 			],
+		});
+	});
+
+	it("lists the exceptions under a rule", () => {
+		const parts = splitRuleText("Moves the end too.\n- When cancelled: sends nothing\n- Not on Sundays\nKnown gap: no undo\n`lib/a.dart`");
+		expect(parts).toMatchObject({
+			body: "Moves the end too.",
+			exceptions: [
+				{ when: "When cancelled", then: "sends nothing" },
+				{ when: "", then: "Not on Sundays" },
+			],
+			gap: "no undo",
+			files: [{ path: "lib/a.dart" }],
 		});
 	});
 
@@ -32,15 +48,35 @@ describe("splitRuleText", () => {
 	});
 });
 
-describe("deriveRuleTitle", () => {
-	it("falls back to the id when a rule holds only files", () => {
-		expect(deriveRuleTitle(splitRuleText("`a/b.ts`"), "R-3")).toBe("R-3");
+describe("the short version", () => {
+	const file = path.resolve(import.meta.dirname, "../../../../../backend/internal/specs/testdata/short.json");
+	const samples = JSON.parse(readFileSync(file, "utf8")) as Array<{
+		name: string;
+		content: string;
+		summary: string;
+		parts: Array<{ heading: string; rules: Array<{ id: string; text: string }> }>;
+	}>;
+
+	it.each(samples)("reads the same as in the daemon: $name", ({ content, summary, parts }) => {
+		const v = viewOf(content);
+		const plain = (text: string) => text.replace(/\.$/, "");
+		expect(v.summary).toBe(summary);
+		expect(v.parts.map((p) => ({ heading: [p.name, p.caption].filter(Boolean).join(": "), rules: p.rules.map((r) => ({ id: r.id, text: plain(r.title) })) }))).toEqual(
+			parts.map((p) => ({ heading: p.heading, rules: p.rules.map((r) => ({ id: r.id, text: plain(r.text).replace(/^./, (c) => c.toUpperCase()) })) })),
+		);
 	});
 
-	it("shortens one endless word", () => {
-		const title = deriveRuleTitle(splitRuleText("x".repeat(400)), "R-1");
-		expect(title.endsWith("…")).toBe(true);
-		expect(title.length).toBeLessThanOrEqual(65);
+	it("shortens only the names of links", () => {
+		const sentence = "Reminders are sent every two hours while the window is open, on the phone and on the watch";
+		expect(firstSentence(`${sentence}. More.`)).toBe(sentence);
+		expect(shortLabel(sentence)).toBe("Reminders are sent every two hours while the window is open, on…");
+	});
+
+	it("takes longer to read with more detail", () => {
+		const v = viewOf(samples[0]!.content);
+		const [short, normal, full] = (["short", "normal", "full"] as const).map((d) => readingTime(v, d));
+		expect(short).toBeLessThan(normal!);
+		expect(normal).toBeLessThan(full!);
 	});
 });
 

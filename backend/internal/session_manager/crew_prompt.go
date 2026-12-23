@@ -52,6 +52,10 @@ func applyCrewReadOnlyEnv(env map[string]string, readOnly bool) {
 }
 
 func (m *Manager) crewResumeReadOnly(ctx context.Context, rec domain.SessionRecord, env map[string]string) bool {
+	if m.isSpecWriter(ctx, rec.ID) {
+		applySpecWriterEnv(env, true)
+		return true
+	}
 	readOnly := m.isCrewReaderSession(ctx, rec)
 	applyCrewReadOnlyEnv(env, readOnly)
 	return readOnly
@@ -335,6 +339,7 @@ func crewJobPromptText(crew []domain.CrewMember, memberID string, job domain.Cre
 		b.WriteString("\n1. Read the user's request and the PM's brief in the room.")
 		b.WriteString("\n2. When the brief and steps are ready, run `ao crew plan --summary \"<one-line summary>\" --step \"<step 1>\" --step \"<step 2>\" --seat <memberId> --standby <memberId>` (add `--split <memberId>:<suffix>` only when two tasks touch disjoint files and truly benefit from running side-by-side).")
 		b.WriteString("\n3. Wait for the user's explicit Approve click. If the user posts feedback (\"Change plan\"), revise and run `ao crew plan` again.")
+		b.WriteString("\n   Once it is approved, keep the plan true, because it is what the user follows: mark a step with `ao crew task --id <id> --state in_progress` when work on it starts and `--state done` when it is finished (ids: `ao crew status`). Do this for steps your teammates finish too, and before you close the job no finished step may still be open.")
 		fmt.Fprintf(&b, "\n4. Only you open the job's single PR, from `%s`. Before opening it: confirm QA's tests pass, confirm the PM's done-when checks are met, and if the plan used parallel splits, run `ao crew merge-splits` first.", job.Branch)
 		b.WriteString("\n5. Open the PR with `ao crew pr --title \"<title>\" --body \"<summary + PM What changed + D-n/F-n refs>\"`, then close the job with `ao crew done --note \"<summary>\"`.")
 	}

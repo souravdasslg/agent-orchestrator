@@ -203,6 +203,9 @@ func claudeReadOnlySession(cfg acpdriver.LaunchConfig) acpdriver.ReadOnlySession
 	if cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
 		return crewReadOnlySession()
 	}
+	if isSpecWriter(cfg) { // Fork addition (Specs)
+		return specWriterSession()
+	}
 	return acpdriver.ReadOnlySession{
 		Mode:             "default",
 		PermissionPolicy: reviewerPermissionPolicy(strings.TrimSpace(cfg.Env["AO_REVIEW_WORKER_SESSION_ID"])),
@@ -557,6 +560,8 @@ func claudeSessionMeta(cfg acpdriver.LaunchConfig) map[string]any {
 		options["disallowedTools"] = []string{"mcp__*"}
 	} else if cfg.ReadOnly && cfg.Env["AO_CREW_READONLY"] == "1" { // Fork addition (Crew)
 		applyCrewReadOnlyOptions(options)
+	} else if isSpecWriter(cfg) { // Fork addition (Specs)
+		applySpecWriterOptions(options)
 	} else if cfg.ReadOnly {
 		// The adapter passes these to Claude Code as --allowedTools and
 		// --disallowedTools; deny rules hold in every permission mode.

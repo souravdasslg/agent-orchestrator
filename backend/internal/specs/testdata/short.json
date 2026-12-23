@@ -1,0 +1,80 @@
+[
+	{
+		"name": "outline with steps, a plain heading and a rule it forgot",
+		"content": "---\nid: F-4\ntitle: Moving a booking\nstatus: shipped\n---\n\n## Summary\n\nPeople can move a booking until it starts.\n\n## Outline\n\n- Before it opens: only the start can move\n  - R-2 Moving the start moves the end too.\n- Limits\n  - R-1 A booking stays inside opening hours.\n  - R-9 No such rule.\n\n## Requirements\n\n- R-1 The start and end stay inside opening hours. `lib/hours.dart`\n- R-2 Moving the start by n minutes moves the end by n minutes.\n  - When the end was set by hand: it stays.\n  Known gap: the undo button is missing.\n  `lib/move.dart`, `test/move_test.dart`\n- R-3 Cancelled bookings (F-7 R-2) cannot be moved, e.g. from an old link. They show a note.\n",
+		"summary": "People can move a booking until it starts.",
+		"parts": [
+			{
+				"heading": "Before it opens: only the start can move",
+				"rules": [
+					{
+						"id": "R-2",
+						"text": "Moving the start moves the end too."
+					}
+				]
+			},
+			{
+				"heading": "Limits",
+				"rules": [
+					{
+						"id": "R-1",
+						"text": "A booking stays inside opening hours."
+					}
+				]
+			},
+			{
+				"heading": "",
+				"rules": [
+					{
+						"id": "R-3",
+						"text": "Cancelled bookings cannot be moved, e.g. from an old link"
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "no short layer: whole first sentences, never cut in the middle",
+		"content": "---\nid: F-5\ntitle: Reminders\nstatus: shipped\n---\n\n## Why\n\nPeople forget to drink. A reminder helps.\n\n## Requirements\n\n- R-1 Reminders are sent every two hours while the window is open, on the phone and on the watch, unless the person has paused them for today or has already reached the goal; the pause ends at midnight. Known gap: none on tablets.\n- R-2 `quietHours` are respected. `lib/quiet.dart`\n",
+		"summary": "People forget to drink",
+		"parts": [
+			{
+				"heading": "",
+				"rules": [
+					{
+						"id": "R-1",
+						"text": "Reminders are sent every two hours while the window is open, on the phone and on the watch, unless the person has paused them for today or has already reached the goal"
+					},
+					{
+						"id": "R-2",
+						"text": "quietHours are respected"
+					}
+				]
+			}
+		]
+	},
+	{
+		"name": "sentences do not end inside brackets or quotes, and citations are left out",
+		"content": "---\nid: F-6\ntitle: Photos\nstatus: shipped\n---\n\n## Why\n\nPeople see who they are, and how the app treats them (FEATURES.md: \"Profile. Settings\"). More.\n\n## Requirements\n\n- R-1 A failed upload shows \"Something went wrong. Try again.\" and keeps the old photo. Then it waits.\n- R-2 In Units: people choose kilograms or pounds for their weight and centimetres or feet for their height, and every screen that shows either of them follows that choice from then on without a restart of the app.\n- R-3 Saving sends the profile (PUT api/v2/users) at once.\n",
+		"summary": "People see who they are, and how the app treats them",
+		"parts": [
+			{
+				"heading": "",
+				"rules": [
+					{
+						"id": "R-1",
+						"text": "A failed upload shows \"Something went wrong. Try again.\" and keeps the old photo"
+					},
+					{
+						"id": "R-2",
+						"text": "In Units: people choose kilograms or pounds for their weight and centimetres or feet for their height, and every screen that shows either of them follows that choice from then on without a restart of the app"
+					},
+					{
+						"id": "R-3",
+						"text": "Saving sends the profile at once"
+					}
+				]
+			}
+		]
+	}
+]

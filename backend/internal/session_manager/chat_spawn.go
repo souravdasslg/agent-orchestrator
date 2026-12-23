@@ -282,6 +282,7 @@ func (m *Manager) launchChatController(ctx context.Context, in chatSpawn) (domai
 		completionErr       error
 	)
 	applyCrewReadOnlyEnv(env, in.cfg.ReadOnly && in.cfg.CrewMemberID != "") // Fork addition (Crew)
+	applySpecWriterEnv(env, in.cfg.SpecRunID != "")                         // Fork addition (Specs)
 	_, err = m.chat.StartChat(ctx, ChatStart{
 		SessionID:               id,
 		ProviderConversationID:  providerConversationID,
@@ -425,7 +426,7 @@ func (m *Manager) aoMCPServers(ctx context.Context, harness domain.AgentHarness,
 	// bot's session, which has no project, so session_spawn starts the bot's
 	// worker as `ao spawn` does.
 	serverEnv := make(map[string]string, 5)
-	for _, key := range []string{EnvSessionID, EnvRunFile, EnvDataDir, sessionenv.EnvBotID} {
+	for _, key := range []string{EnvSessionID, EnvRunFile, EnvDataDir, sessionenv.EnvBotID, envSpecWriter} {
 		if value := env[key]; value != "" {
 			serverEnv[key] = value
 		}

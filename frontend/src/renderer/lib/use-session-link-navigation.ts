@@ -212,6 +212,8 @@ function useAppLinkNavigation(remoteHostId: string | undefined): (target: AppLin
 		} else if (plan.open === "projectSettings") {
 			openProjectSettings(plan.projectId, { ...(plan.section ? { section: plan.section } : {}), ...(remoteHostId ? { hostId: remoteHostId } : {}) });
 			reveal();
+		} else if (plan.open === "specs") { // Fork addition (Specs)
+			void navigate({ to: "/projects/$projectId/specs", params: { projectId: plan.projectId }, search: { feature: plan.feature, rule: plan.rule } });
 		} else {
 			const to = plan.open === "project" ? projectNavigateTarget(plan.projectId, remoteHostId) : { to: plan.open };
 			// A page can hold the navigation for a confirmation (an attachment still

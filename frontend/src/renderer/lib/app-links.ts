@@ -9,6 +9,7 @@ import { findSettingsTarget, SETTINGS_FOCUS_HIGHLIGHT_MS } from "./settings-focu
 //   ao://automations                                the Automations page
 //   ao://projects/{project-id}                      a project's board
 //   ao://projects/{project-id}/settings[/{section}] a project's settings
+//   ao://projects/{project-id}/specs[/{feature}]    a project's specs, or one of them; `#r-3` opens a rule (Fork addition)
 //
 // Any of them may end in `#{anchor}`: a section of the page (its heading or a
 // setting's label, lowercase with hyphens, or an element id), scrolled to and
@@ -21,7 +22,8 @@ export type AppLinkTarget =
 	| { kind: "artifacts"; anchor?: string }
 	| { kind: "automations"; anchor?: string }
 	| { kind: "project"; projectId: string; anchor?: string }
-	| { kind: "projectSettings"; projectId: string; section?: string; anchor?: string };
+	| { kind: "projectSettings"; projectId: string; section?: string; anchor?: string }
+	| { kind: "specs"; projectId: string; feature?: string; rule?: string }; // Fork addition (Specs)
 
 const PREFIX = "ao://";
 
@@ -98,6 +100,7 @@ export function parseAppLink(value: string): AppLinkTarget | undefined {
 	if ((head === "artifacts" || head === "automations") && id === undefined) return withAnchor({ kind: head as "artifacts" | "automations" });
 	if (head !== "projects" || !id || rest.length > 0) return undefined;
 	if (sub === undefined) return withAnchor({ kind: "project" as const, projectId: id });
+	if (sub === "specs") return { kind: "specs", projectId: id, ...(section ? { feature: section.toUpperCase() } : {}), ...(anchor ? { rule: anchor.toUpperCase() } : {}) }; // Fork addition (Specs)
 	if (sub !== "settings") return undefined;
 	return withAnchor({ kind: "projectSettings" as const, projectId: id, ...(section ? { section } : {}) });
 }
@@ -111,6 +114,7 @@ export type AppLinkPlan =
 	| { open: "settings"; section?: GlobalSettingsSection; anchor?: string; notice?: string }
 	| { open: "projectSettings"; projectId: string; section?: ProjectSettingsSection; anchor?: string; notice?: string }
 	| { open: "project"; projectId: string; anchor?: string }
+	| { open: "specs"; projectId: string; feature?: string; rule?: string } // Fork addition (Specs)
 	| { open: "/artifacts" | "/automations"; anchor?: string }
 	| { open: "/"; notice: string };
 
@@ -121,7 +125,7 @@ export type AppLinkPlan =
  * could not be listed: the link is then trusted. `remote` is a remote host's project.
  */
 export function planAppLink(target: AppLinkTarget, findProject?: (projectId: string) => AppLinkProject | undefined, remote = false): AppLinkPlan {
-	const anchor = target.anchor ? { anchor: target.anchor } : {};
+	const anchor = "anchor" in target && target.anchor ? { anchor: target.anchor } : {};
 	switch (target.kind) {
 		case "settings": {
 			if (!target.section) return { open: "settings", ...anchor };
@@ -133,10 +137,12 @@ export function planAppLink(target: AppLinkTarget, findProject?: (projectId: str
 		case "artifacts":
 		case "automations":
 			return { open: `/${target.kind}`, ...anchor };
+		case "specs": // Fork addition (Specs)
 		case "project":
 		case "projectSettings": {
 			const project = findProject?.(target.projectId);
 			if (findProject && !project) return { open: "/", notice: `Project ${quoted(target.projectId)} no longer exists, so Home opened instead.` };
+			if (target.kind === "specs") return { open: "specs", projectId: target.projectId, feature: target.feature, rule: target.rule }; // Fork addition (Specs)
 			if (target.kind === "project") return { open: "project", projectId: target.projectId, ...anchor };
 			if (!target.section) return { open: "projectSettings", projectId: target.projectId, ...anchor };
 			const known = projectSettingsSection(target.section);

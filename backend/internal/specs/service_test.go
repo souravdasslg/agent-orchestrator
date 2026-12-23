@@ -212,12 +212,12 @@ func TestSessionReadsSpecsOfItsProject(t *testing.T) {
 	createSpec(t, svc, specs.CreateSpecInput{Area: "devices", Raw: text})
 	sess := seedSpecSession(t, st, "sess-read", "proj-spec", domain.SessionMetadata{}, time.Now().UTC())
 
-	list, err := svc.ListSessionSpecs(ctx, sess.ID)
+	list, err := svc.ListSessionSpecs(ctx, sess.ID, specs.FindInput{})
 	require.NoError(t, err)
 	require.Equal(t, []specs.SpecOutline{{FeatureID: "F-1", Title: "Bottle", Area: "devices", Status: specs.StatusShipped, Summary: "Pairs the bottle.", Rules: 1}}, list)
-	spec, err := svc.GetSessionSpec(ctx, sess.ID, "F-1")
+	spec, err := svc.GetSessionSpec(ctx, sess.ID, "F-1", specs.ReadInput{Full: true})
 	require.NoError(t, err)
 	require.Equal(t, text, spec.Content)
-	_, err = svc.GetSessionSpec(ctx, sess.ID, "F-9")
+	_, err = svc.GetSessionSpec(ctx, sess.ID, "F-9", specs.ReadInput{})
 	requireCode(t, err, "SPEC_NOT_FOUND")
 }

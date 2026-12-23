@@ -87,8 +87,9 @@ export class SpecsFake {
 	private highestFeature = 16;
 	private listeners = new Set<() => void>();
 
-	constructor() {
-		this.reset();
+	constructor(empty = false) {
+		if (empty) this.highestFeature = 0;
+		else this.reset();
 	}
 
 	reset(): void {
@@ -422,6 +423,7 @@ export class SpecsFake {
 			if (st && st.state === "recheck") st.state = "checked";
 		} else {
 			this.rechecks.delete(featureId);
+			for (const [key, st] of this.reqStates) if (key.startsWith(`${featureId} `) && st.state === "recheck") st.state = "checked";
 		}
 		this.notify();
 	}
@@ -445,8 +447,12 @@ export class SpecsFake {
 	}
 }
 
-let sharedSpecsFake: SpecsFake | null = null;
-export function getSharedSpecsFake(): SpecsFake {
-	if (!sharedSpecsFake) sharedSpecsFake = new SpecsFake();
-	return sharedSpecsFake;
+const shared = new Map<string, SpecsFake>();
+
+/** The docs-site project of the sample data has code but no specs, for the page that writes them. */
+export function getSharedSpecsFake(projectId: string): SpecsFake {
+	const key = projectId === "docs-site" ? projectId : "";
+	let fake = shared.get(key);
+	if (!fake) shared.set(key, (fake = new SpecsFake(key !== "")));
+	return fake;
 }

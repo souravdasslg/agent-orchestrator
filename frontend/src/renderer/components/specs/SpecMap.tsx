@@ -98,7 +98,7 @@ export function SpecMap({
 													<b>
 														<SpecStatusDot status={view.status} />
 														<span className="sp-card-title">{view.title}</span>
-														{view.needsRecheck ? <RecheckDot /> : null}
+														{view.recheck.length > 0 ? <RecheckDot /> : null}
 													</b>
 													<span className="sp-card-facts">
 														<span>{t("specs.count.rules", { count: view.rules.length })}</span>
@@ -153,8 +153,8 @@ export function SpecMap({
 						<Button type="button" variant="primary" className="sp-map-open" data-testid="spec-graph-open-feature" onClick={() => onOpen(picked.id)}>
 							<span className="truncate">{t("specs.map.open", { title: picked.title })}</span>
 						</Button>
-						{picked.entry.recheckReason ? (
-							<RecheckBanner reason={picked.entry.recheckReason} dismissing={dismissing} onDismiss={() => onDismissRecheck(picked.id)} />
+						{picked.recheck.length > 0 ? (
+							<RecheckBanner changed={picked.recheck} dismissing={dismissing} onDismiss={() => onDismissRecheck(picked.id)} />
 						) : null}
 						<h4>{t("specs.map.connected", { count: links.length })}</h4>
 						{links.map((link, i) => {
@@ -169,13 +169,13 @@ export function SpecMap({
 										{title} {rules.length > 0 ? <span className="sp-mono">{rules.length}</span> : null}
 									</summary>
 									{rules.slice(0, LINK_RULES).map(({ featureId, rule }) => (
-										<Pressable key={`${featureId} ${rule.id}`} className="sp-tr sp-link-rule" onClick={() => onOpen(featureId, rule.id)}>
+										<Pressable key={`${featureId} ${rule.id}`} className="sp-link-rule" onClick={() => onOpen(featureId, rule.id)}>
 											{rule.title}
 										</Pressable>
 									))}
 									{rules.length > LINK_RULES ? <p className="sp-more">{t("specs.tree.moreHits", { count: rules.length - LINK_RULES })}</p> : null}
 									{link.declared ? (
-										<Pressable className="sp-tr sp-link-rule" onClick={() => onOpen(link.featureId)}>
+										<Pressable className="sp-link-rule" onClick={() => onOpen(link.featureId)}>
 											{t("specs.map.open", { title })}
 										</Pressable>
 									) : null}

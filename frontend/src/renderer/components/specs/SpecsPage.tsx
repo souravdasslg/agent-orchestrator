@@ -1,65 +1,77 @@
-// Fork addition (Specs): project Specs tab: readable features, a map of all of them, change review, new feature and export.
+// Fork addition (Specs): the project's Specs tab: all features, one feature to read, the map, change review, and agents writing specs.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCrewRecords } from "../../hooks/useCrew";
 import { apiErrorMessage } from "../../lib/api-client";
+import { aoBridge } from "../../lib/bridge";
+import { readSpecDepth, saveSpecDepth } from "../../lib/specs/spec-depth";
 import {
 	featureView,
 	matchesFilter,
 	NO_SELECTION,
 	projectTracksTests,
+	searchSpecs,
 	SPEC_FILTERS,
 	visibleRules,
-	type SpecFeatureView,
+	type SpecDepth,
 	type SpecFilter,
 	type SpecSelection,
 } from "../../lib/specs/spec-view";
+import { useSpecRun } from "../../lib/specs/use-spec-run";
 import { invalidateSpecs, useSpecFiles, useSpecProposals, useSpecsClient, useSpecsTree } from "../../lib/specs/specs-client";
-import { AlertTriangle } from "../app-icons";
-import { BridgePanel } from "../fork/BridgePanel";
+import { AlertTriangle, MoreHorizontal, X } from "../app-icons";
 import { MarkdownEditor } from "../MarkdownEditor";
 import { Button } from "../ui/button";
-import { Tabs, TabsList, TabsTrigger } from "../ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { SpecRun } from "./run/SpecRun";
 import { SpecChangeReview } from "./SpecChangeReview";
 import { SpecFeature } from "./SpecFeature";
 import { SpecMap } from "./SpecMap";
+import { SpecNav, SpecSearch, type SpecPlace } from "./SpecNav";
 import { SpecNewDialog, type NewSpecInput } from "./SpecNewDialog";
-import { SpecHistory, SpecRelated } from "./SpecRelated";
-import { SpecTree, type SpecRecordGroup } from "./SpecTree";
+import { SpecOverview, type SpecRecordGroup } from "./SpecOverview";
+import { SpecsStart } from "./SpecsStart";
+import { useSpecRunWords } from "./spec-run-words";
 import "./specs.css";
-
-type SpecsTab = "files" | "graph";
 
 const FILTER_LABELS = { gaps: "specs.filter.gaps", noTest: "specs.rule.noTest", recheck: "specs.filter.recheck" } as const;
 const FILTERS = Object.keys(SPEC_FILTERS) as SpecFilter[];
+const now = () => Date.now();
 
 interface SpecsPageProps {
 	projectId: string;
 	onOpenPlan?: (planId: string) => void;
+	onOpenSession?: (sessionId: string) => void;
+	/** The feature, and maybe the rule, a link names. */
+	linked?: { featureId: string; ruleId?: string };
 }
 
-export function SpecsPage({ initialView = "files", ...props }: SpecsPageProps & { initialView?: SpecsTab }) {
-	const [tab, setTab] = useState<SpecsTab>(initialView);
-	return <ProjectSpecs key={props.projectId} {...props} tab={tab} onTab={setTab} />;
+export function SpecsPage({ initialView = "files", ...props }: SpecsPageProps & { initialView?: "files" | "graph" }) {
+	return <ProjectSpecs key={props.projectId} {...props} initialPlace={initialView === "graph" ? "map" : "all"} />;
 }
 
-function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { tab: SpecsTab; onTab: (tab: SpecsTab) => void }) {
+function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPlace }: SpecsPageProps & { initialPlace: SpecPlace }) {
 	const { t } = useTranslation();
 	const client = useSpecsClient();
 	const queryClient = useQueryClient();
 
-	const treeQuery = useSpecsTree(projectId, true);
+	const run = useSpecRun(projectId);
+	// A run has its own stream. Two at once could take the last connection the browser allows.
+	const treeQuery = useSpecsTree(projectId, true, run.info === null);
 	const proposals = useSpecProposals(projectId, "pending").data ?? [];
 	const decisions = useCrewRecords(projectId, { kind: "decision" }).data;
 	const changes = useCrewRecords(projectId, { kind: "change" }).data;
 	const crewFeatures = useCrewRecords(projectId, { kind: "feature" }).data;
 
+	const [place, setPlace] = useState<SpecPlace>(initialPlace);
 	const [featureId, setFeatureId] = useState<string | null>(null);
+	const [query, setQuery] = useState("");
+	const [depth, setDepth] = useState<SpecDepth>(readSpecDepth);
 	const [selection, setSelection] = useState<SpecSelection>(NO_SELECTION);
+	const [openRules, setOpenRules] = useState<ReadonlySet<string>>(new Set());
 	const [mapPick, setMapPick] = useState<string | null | undefined>(undefined);
 	const [filter, setFilter] = useState<SpecFilter | null>(null);
-	const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set());
 	const [scrollTo, setScrollTo] = useState<{ featureId: string; ruleId: string } | null>(null);
 	const [draft, setDraft] = useState<{ path: string; hash: string; content: string } | null>(null);
 	const [showHistory, setShowHistory] = useState(false);
@@ -75,47 +87,67 @@ function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { 
 	);
 	const list = useMemo(() => [...views.values()], [views]);
 	const tracksTests = useMemo(() => projectTracksTests(list), [list]);
-	const current = (featureId ? views.get(featureId) : undefined) ?? list[0] ?? null;
+	const searched = useDeferredValue(query.trim());
+	const hits = useMemo(() => (searched ? searchSpecs(list, searched) : null), [list, searched]);
+	const found = useMemo(() => (hits ? new Set(hits.keys()) : null), [hits]);
+
+	const current = place === "feature" && featureId ? (views.get(featureId) ?? null) : null;
 	const currentFile = current ? files[entries.indexOf(current.entry)] : undefined;
 	const edit = draft && draft.path === current?.path ? draft : null;
 	const reading = current ? visibleRules(current, selection, filter) : null;
+	const words = useSpecRunWords(run.info?.kind, (run.state?.features.length ?? 0) > 0);
 
-	const openRow = (id: string) => setOpenRows((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+	const changeDepth = (next: SpecDepth) => {
+		setDepth(next);
+		saveSpecDepth(next);
+	};
 
-	// A feature that opens on its own, or that was just created, needs its area open once it is known.
-	const area = (featureId ? views.get(featureId) : list[0])?.area;
-	useEffect(() => {
-		if (area) setOpenRows((prev) => new Set(prev).add(area));
-	}, [featureId, area]);
-
-	const reveal = (view: SpecFeatureView, ruleId: string | null) => {
-		openRow(view.area);
-		const part = view.parts.find((p) => p.rules.some((r) => r.id === ruleId));
-		if (part) openRow(part.id);
+	const go = (next: SpecPlace) => {
+		setPlace(next);
+		setProposalId(null);
+		setQuery("");
+		setShowHistory(false);
 	};
 
 	const openSpec = (id: string, ruleId?: string) => {
 		const view = views.get(id);
 		if (!view) return;
-		const moved = id !== current?.id;
 		const rule = ruleId ? view.rules.find((r) => r.id === ruleId) : undefined;
-		onTab("files");
-		setProposalId(null);
+		if (id !== current?.id) {
+			setDraft(null);
+			setOpenRules(new Set());
+			setScrollTo(null);
+		}
+		go("feature");
 		setFeatureId(id);
-		setShowHistory(false);
-		if (moved) setDraft(null);
 		if (rule && !matchesFilter(view, rule, filter)) setFilter(null);
 		setSelection({ ...NO_SELECTION, ruleId: rule?.id ?? null });
-		reveal(view, rule?.id ?? null);
-		if (rule) setScrollTo({ featureId: id, ruleId: rule.id });
-		else if (moved) setScrollTo(null);
+		if (!rule) return;
+		if (depth === "short") changeDepth("normal");
+		setOpenRules((prev) => new Set(prev).add(rule.id));
+		setScrollTo({ featureId: id, ruleId: rule.id });
 	};
 
-	const select = (next: SpecSelection) => {
-		setSelection(next);
-		if (next.focus?.kind === "part") openRow(next.focus.id);
-		if (current && next.ruleId) reveal(current, next.ruleId);
+	const linkedTo = linked && views.has(linked.featureId) ? `${linked.featureId} ${linked.ruleId ?? ""}` : null;
+	const openLinked = useEffectEvent(() => linked && openSpec(linked.featureId, linked.ruleId));
+	useEffect(() => {
+		if (linkedTo) openLinked();
+	}, [linkedTo]);
+
+	const toggleRule = (ruleId: string) => {
+		setOpenRules((prev) => {
+			const next = new Set(prev);
+			if (!next.delete(ruleId)) next.add(ruleId);
+			return next;
+		});
+		setSelection((prev) => ({ ...prev, ruleId }));
 	};
+
+	// A run ends on the page with everything it wrote.
+	const running = run.info !== null;
+	useEffect(() => {
+		if (running) setPlace("all");
+	}, [running]);
 
 	const proposal = proposals.find((p) => p.id === proposalId) ?? null;
 
@@ -149,7 +181,7 @@ function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { 
 			}),
 		onSuccess: (res) => {
 			setNewOpen(false);
-			onTab("files");
+			go("feature");
 			setFeatureId(res.featureId);
 			setSelection(NO_SELECTION);
 			done();
@@ -209,67 +241,80 @@ function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { 
 		],
 		[t, decisions, changes],
 	);
-	const empty = entries.length === 0 && !treeQuery.isLoading;
+	const toReview =
+		proposals.length > 0 ? (
+			<Button type="button" variant="secondary" data-testid="specs-open-proposal" onClick={() => setProposalId(proposals[0]!.id)}>
+				<AlertTriangle className="sp-warn size-icon-sm" aria-hidden="true" />
+				{t("specs.proposal.pendingCount", { count: proposals.length })}
+			</Button>
+		) : null;
+	const newDialog = <SpecNewDialog open={newOpen} busy={create.isPending} onOpenChange={setNewOpen} onCreate={(input) => create.mutate(input)} />;
+	const empty = entries.length === 0 && !treeQuery.isLoading && !treeQuery.error;
 	const importable = treeQuery.data?.importableFiles ?? 0;
+	const problem = error ?? treeQuery.error?.message ?? (run.error ? apiErrorMessage(run.error) : null);
+	const alert = problem ? (
+		<div role="alert" className="sp-error">
+			{problem}
+		</div>
+	) : null;
+
+	if (!proposal && (run.state !== null || (empty && !run.loading))) {
+		return (
+			<div className="sp-root" data-testid="specs-page">
+				{toReview ? <div className="sp-notice">{toReview}</div> : null}
+				{alert}
+				<SpecRun
+					run={run.state}
+					words={words}
+					now={now}
+					idle={
+						<SpecsStart
+							offer={run.offer}
+							importable={importable}
+							busy={run.busy || importSpecs.isPending || moveCrewFeatures.isPending}
+							canMove={Boolean(crewFeatures?.length && client.moveCrewFeatures)}
+							onWrite={(agents) => run.start({ kind: "write", agents })}
+							onImport={() => importSpecs.mutate()}
+							onMove={() => moveCrewFeatures.mutate()}
+							onNew={() => setNewOpen(true)}
+						/>
+					}
+					onStop={run.stop}
+					onAgain={() => (run.state?.features.length ? run.goOn() : run.restart({ kind: run.info?.kind ?? "write" }))}
+					onAnswer={onOpenSession}
+					choice={{ onKeep: run.keep, onDiscard: run.discard, busy: run.busy }}
+				/>
+				{newDialog}
+			</div>
+		);
+	}
+
+	const canRun = Boolean(run.offer && !run.offer.problem && !run.busy);
+	const hard = list.filter((v) => !v.hasOutline && v.rules.length > 2).length;
+	const search = <SpecSearch query={query} onQuery={setQuery} />;
+	const filters = FILTERS.filter((id) => SPEC_FILTERS[id].available(list)).map((id) => (
+		<Button
+			key={id}
+			type="button"
+			variant="secondary"
+			aria-pressed={filter === id}
+			data-testid={`specs-filter-${id}`}
+			onClick={() => setFilter(filter === id ? null : id)}
+		>
+			{t(FILTER_LABELS[id])}
+		</Button>
+	));
+	const moreButton = (testId: string) => (
+		<DropdownMenuTrigger asChild>
+			<Button type="button" variant="secondary" size="icon" aria-label={t("specs.action.more")} data-testid={testId}>
+				<MoreHorizontal className="size-icon-md" aria-hidden="true" />
+			</Button>
+		</DropdownMenuTrigger>
+	);
 
 	return (
 		<div className="sp-root" data-testid="specs-page">
-			<div className="sp-bar">
-				<Tabs
-					value={tab}
-					onValueChange={(value) => {
-						onTab(value as SpecsTab);
-						setProposalId(null);
-					}}
-				>
-					<TabsList variant="segmented" aria-label={t("specs.viewSwitcherAria")}>
-						<TabsTrigger value="files" data-testid="specs-view-files" onClick={() => setProposalId(null)}>
-							{t("specs.view.features")}
-						</TabsTrigger>
-						<TabsTrigger value="graph" data-testid="specs-view-graph" onClick={() => setProposalId(null)}>
-							{t("specs.view.map")}
-						</TabsTrigger>
-					</TabsList>
-				</Tabs>
-				<span className="sp-mono" data-testid="specs-summary-counts">
-					{t("specs.count.features", { count: list.length })} · {t("specs.count.rules", { count: list.reduce((n, v) => n + v.rules.length, 0) })}
-				</span>
-				<span className="sp-bar-end">
-					{tab === "files" && !proposal
-						? FILTERS.filter((id) => SPEC_FILTERS[id].available(list)).map((id) => (
-								<Button
-									key={id}
-									type="button"
-									variant="secondary"
-									aria-pressed={filter === id}
-									data-testid={`specs-filter-${id}`}
-									onClick={() => setFilter(filter === id ? null : id)}
-								>
-									{t(FILTER_LABELS[id])}
-								</Button>
-							))
-						: null}
-					{proposals.length > 0 ? (
-						<Button type="button" variant="secondary" data-testid="specs-open-proposal" onClick={() => setProposalId(proposals[0]!.id)}>
-							<AlertTriangle className="sp-warn size-icon-sm" aria-hidden="true" />
-							{t("specs.proposal.pendingCount", { count: proposals.length })}
-						</Button>
-					) : null}
-					<Button type="button" variant="secondary" data-testid="specs-export" onClick={() => void exportMarkdown()}>
-						{t("specs.action.export")}
-					</Button>
-					<Button type="button" variant="primary" data-testid="specs-new-feature" onClick={() => setNewOpen(true)}>
-						{t("specs.action.newFeature")}
-					</Button>
-				</span>
-			</div>
-
-			{error || treeQuery.error ? (
-				<div role="alert" className="sp-error">
-					{error ?? treeQuery.error?.message}
-				</div>
-			) : null}
-
+			{alert}
 			{proposal ? (
 				<SpecChangeReview
 					projectId={projectId}
@@ -281,78 +326,56 @@ function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { 
 					onReply={(message) => reply.mutateAsync({ id: proposal.id, message })}
 					onClose={() => setProposalId(null)}
 				/>
-			) : empty ? (
-				treeQuery.error ? null : (
-					<BridgePanel className="p-8" data-testid="specs-empty-state">
-						<div className="flex flex-col items-start gap-3">
-							<h2 className="text-subtitle font-medium text-foreground">{t("specs.empty.title")}</h2>
-							<p className="text-control text-muted-foreground">
-								{importable > 0 ? t("specs.empty.importable", { count: importable }) : t("specs.empty.body")}
-							</p>
-							<div className="flex flex-wrap items-center gap-2">
-								{importable > 0 ? (
-									<Button
-										type="button"
-										variant="primary"
-										disabled={importSpecs.isPending}
-										data-testid="specs-import"
-										onClick={() => importSpecs.mutate()}
-									>
-										{t("specs.action.import")}
-									</Button>
-								) : null}
-								<Button type="button" variant="secondary" onClick={() => setNewOpen(true)}>
-									{t("specs.action.newFeature")}
-								</Button>
-								{importable === 0 && crewFeatures?.length && client.moveCrewFeatures ? (
-									<Button
-										type="button"
-										variant="secondary"
-										disabled={moveCrewFeatures.isPending}
-										data-testid="specs-move-crew-features"
-										onClick={() => moveCrewFeatures.mutate()}
-									>
-										{t("specs.action.moveCrewFeatures")}
-									</Button>
-								) : null}
-							</div>
-						</div>
-					</BridgePanel>
-				)
-			) : tab === "graph" ? (
-				<SpecMap
-					views={views}
-					pickedId={mapPick === undefined ? (current?.id ?? null) : mapPick}
-					tracksTests={tracksTests}
-					dismissing={dismiss.isPending}
-					onPick={setMapPick}
-					onOpen={openSpec}
-					onDismissRecheck={(id) => dismiss.mutate({ id })}
-				/>
 			) : (
-				<div className="sp-feature-grid">
-					<SpecTree
+				<div className="sp-body">
+					<SpecNav
 						views={list}
-						current={current}
-						ruleId={selection.ruleId}
-						filter={filter}
-						openRows={openRows}
-						onOpenRows={setOpenRows}
+						shown={found}
+						place={place}
+						currentId={current?.id ?? null}
+						query={query}
+						onQuery={setQuery}
+						onPlace={go}
 						onOpen={openSpec}
-						recordGroups={recordGroups}
 					/>
-					{current && reading ? (
+					{place === "map" && !hits ? (
+						<SpecMap
+							views={views}
+							pickedId={mapPick === undefined ? (featureId ?? list[0]?.id ?? null) : mapPick}
+							tracksTests={tracksTests}
+							dismissing={dismiss.isPending}
+							onPick={setMapPick}
+							onOpen={openSpec}
+							onDismissRecheck={(id) => dismiss.mutate({ id })}
+						/>
+					) : current && reading && !hits ? (
 						<SpecFeature
+							projectId={projectId}
 							view={current}
 							views={views}
+							depth={depth}
 							selection={selection}
 							reading={reading}
+							openRules={openRules}
 							scrollTo={scrollTo}
 							tracksTests={tracksTests}
 							dismissing={dismiss.isPending}
-							onSelect={select}
+							historyOpen={showHistory}
+							onDepth={changeDepth}
+							onSelect={setSelection}
+							onToggleRule={toggleRule}
 							onOpen={openSpec}
-							onDismissRecheck={(ruleId) => dismiss.mutate({ id: current.id, ruleId })}
+							onOpenPlan={onOpenPlan}
+							onSimplify={canRun ? () => run.start({ kind: "readable", featureIds: [current.id] }) : undefined}
+							onStillRight={(ruleId) => dismiss.mutate({ id: current.id, ruleId })}
+							filterNote={
+								filter ? (
+									<Button type="button" variant="secondary" size="sm" data-testid="specs-filter-off" onClick={() => setFilter(null)}>
+										{t(FILTER_LABELS[filter])}
+										<X className="size-icon-xs" aria-hidden="true" />
+									</Button>
+								) : null
+							}
 							editor={
 								edit ? (
 									<MarkdownEditor value={edit.content} onChange={(content) => setDraft((d) => (d ? { ...d, content } : d))} filePath={current.path} />
@@ -364,60 +387,78 @@ function ProjectSpecs({ projectId, onOpenPlan, tab, onTab }: SpecsPageProps & { 
 										<Button type="button" variant="secondary" onClick={() => setDraft(null)}>
 											{t("common.cancel")}
 										</Button>
-										<Button
-											type="button"
-											variant="primary"
-											disabled={save.isPending}
-											data-testid="specs-save"
-											onClick={() => save.mutate(edit)}
-										>
+										<Button type="button" variant="primary" disabled={save.isPending} data-testid="specs-save" onClick={() => save.mutate(edit)}>
 											{t("specs.action.save")}
 										</Button>
 									</>
+								) : showHistory ? (
+									<Button type="button" variant="secondary" data-testid="specs-history-close" onClick={() => setShowHistory(false)}>
+										{t("specs.proposal.back")}
+									</Button>
 								) : (
 									<>
-										<Button
-											type="button"
-											variant="secondary"
-											aria-pressed={showHistory}
-											data-testid="specs-toggle-history"
-											onClick={() => setShowHistory((v) => !v)}
-										>
-											{t("specs.action.history")}
-										</Button>
-										<Button
-											type="button"
-											variant="secondary"
-											disabled={!currentFile}
-											data-testid="specs-edit-btn"
-											onClick={() => currentFile && setDraft({ path: currentFile.path, hash: currentFile.hash, content: currentFile.raw })}
-										>
-											{t("specs.action.edit")}
-										</Button>
+										{toReview}
+										<DropdownMenu>
+											{moreButton("specs-feature-menu")}
+											<DropdownMenuContent align="end">
+												<DropdownMenuItem
+													disabled={!currentFile}
+													data-testid="specs-edit-btn"
+													onSelect={() => currentFile && setDraft({ path: currentFile.path, hash: currentFile.hash, content: currentFile.raw })}
+												>
+													{t("specs.action.edit")}
+												</DropdownMenuItem>
+												<DropdownMenuItem data-testid="specs-toggle-history" onSelect={() => setShowHistory(true)}>
+													{t("specs.action.history")}
+												</DropdownMenuItem>
+												<DropdownMenuItem onSelect={() => void aoBridge.clipboard.writeText(current.id)}>
+													{t("specs.rule.copy", { reference: current.id })}
+												</DropdownMenuItem>
+											</DropdownMenuContent>
+										</DropdownMenu>
 									</>
 								)
 							}
-							side={
-								showHistory ? (
-									<SpecHistory projectId={projectId} view={current} />
-								) : (
-									<SpecRelated
-										projectId={projectId}
-										view={current}
-										views={views}
-										rule={current.rules.find((r) => r.id === selection.ruleId) ?? null}
-										shown={reading.rules}
-										onOpen={openSpec}
-										onOpenPlan={onOpenPlan}
-									/>
-								)
+						/>
+					) : (
+						<SpecOverview
+							views={list}
+							hits={hits}
+							filter={filter}
+							search={search}
+							recordGroups={recordGroups}
+							onOpen={openSpec}
+							tools={
+								<>
+									{filters}
+									<span className="sp-spring" />
+									{toReview}
+									<Button type="button" variant="primary" data-testid="specs-new-feature" onClick={() => setNewOpen(true)}>
+										{t("specs.action.newFeature")}
+									</Button>
+									<DropdownMenu>
+										{moreButton("specs-menu")}
+										<DropdownMenuContent align="end">
+											<DropdownMenuItem disabled={!canRun} data-testid="specs-write-missing" onSelect={() => run.start({ kind: "write" })}>
+												{t("specs.action.writeMissing")}
+											</DropdownMenuItem>
+											{hard > 0 ? (
+												<DropdownMenuItem disabled={!canRun} data-testid="specs-simplify-all" onSelect={() => run.start({ kind: "readable" })}>
+													{t("specs.simplify.all", { count: hard })}
+												</DropdownMenuItem>
+											) : null}
+											<DropdownMenuItem data-testid="specs-export" onSelect={() => void exportMarkdown()}>
+												{t("specs.action.export")}
+											</DropdownMenuItem>
+										</DropdownMenuContent>
+									</DropdownMenu>
+								</>
 							}
 						/>
-					) : null}
+					)}
 				</div>
 			)}
-
-			<SpecNewDialog open={newOpen} busy={create.isPending} onOpenChange={setNewOpen} onCreate={(input) => create.mutate(input)} />
+			{newDialog}
 		</div>
 	);
 }

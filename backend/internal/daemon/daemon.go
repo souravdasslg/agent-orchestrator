@@ -111,6 +111,7 @@ import (
 	usagesvc "github.com/aoagents/agent-orchestrator/backend/internal/service/usage"
 	sessionmanager "github.com/aoagents/agent-orchestrator/backend/internal/session_manager"
 	"github.com/aoagents/agent-orchestrator/backend/internal/skillassets"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specrun"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
 	"github.com/aoagents/agent-orchestrator/backend/internal/terminal"
@@ -536,14 +537,16 @@ func Run(buildVersion string) (retErr error) {
 	planRecorder := planviz.NewRecorder(store, nil)
 	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster), planviz.WithApprovalSecret(crewApprovalSecret))
 	defer planSvc.Close()
-	specSvc := specs.NewService(store, specs.WithApprovalSecret(crewApprovalSecret))
+	specSvc := specs.NewService(store, specs.WithApprovalSecret(crewApprovalSecret), specs.WithCodeChecks())
 	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
 	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
+	planSvc.SetRuleTexts(specSvc.RuleTexts)
+	specWriters := newSpecWriters(store, specSvc, log) // Fork addition (Specs).
 	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{
 		PRChanged:           reviewRefresher.RequestSessionRefresh,
 		PRCreated:           createdPRs.ClaimCreatedPRs,
-		Store:               planviz.WrapChatStore(store, planRecorder, log),
+		Store:               specrun.WrapChatStore(planviz.WrapChatStore(store, planRecorder, log), specWriters.runs), // Fork addition (Plans/Specs).
 		Sessions:            store,
 		Renders:             attachmentstore.New(cfg.DataDir),
 		DataDir:             cfg.DataDir,
@@ -1506,7 +1509,8 @@ func Run(buildVersion string) (retErr error) {
 	sessMgr.SetDevicesOffered(deviceSvc.Offered)
 	codemapSvc := codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc) // Fork addition (Map).
 	defer func() { _ = codemapSvc.Close() }()
-	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc, store) // Fork addition (Plans/Specs).
+	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc, store)                                                           // Fork addition (Plans/Specs).
+	specWriters.start(ctx, sessionSvc, chatSvc, agentSvc, freshUsageSummary{usagesvc.NewSummaryReader(store), usagePipeline}) // Fork addition (Specs).
 	srv, err := httpd.NewWithDeps(cfg, log, termMgr, httpd.APIDeps{
 		SessionForks:       sessionForkSvc,
 		Awake:              awakeSvc,
@@ -1552,6 +1556,7 @@ func Run(buildVersion string) (retErr error) {
 		Plans:              planSvc,                                                                                                                       // Fork addition (Plans).
 		StructuredPlans:    planSvc,                                                                                                                       // Fork addition (Plans).
 		Specs:              specSvc,                                                                                                                       // Fork addition (Specs).
+		SpecRuns:           specWriters.runs,                                                                                                              // Fork addition (Specs).
 		Codemap:            codemapSvc,                                                                                                                    // Fork addition (Map).
 		AgentAuth:          agentAuthSvc,
 		AgentMCP: agentmcp.New(agentmcp.Deps{

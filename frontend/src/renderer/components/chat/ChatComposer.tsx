@@ -112,6 +112,7 @@ import { useTranslation } from "react-i18next";
 import { MAX_MENTIONS, isPathQuery, uniqueMentions, type ComposerMention } from "../../lib/cloud-mentions";
 import type { CloudCpMentionPerson, CloudCpMentionTeam } from "../../lib/cloud-cp/types";
 import { mentionSuggestions } from "./mentionSuggestions";
+import { withSpecLevel, withSpecMatches } from "../../lib/specs/spec-mentions"; // Fork addition (Specs)
 import { readDraftMentions, writeDraftMentions } from "../../lib/chat-draft-mentions";
 import {
 	attachmentPayload,
@@ -1168,7 +1169,7 @@ export const ChatComposer = memo(function ChatComposer({
 		// A bare `@` is the tree; typing more searches files, sessions and the rest at once.
 		if (currentTrigger.query === "") {
 			const crewRows = levelFor(currentTrigger).length === 0 ? (mentionSource?.customSuggestions?.("") ?? []) : []; // Fork addition (Crew)
-			return [...crewRows, ...mentionTree(
+			return withSpecLevel(() => [...crewRows, ...mentionTree( // Fork addition (Specs)
 				{
 					filePaths,
 					sessions: references?.sessions ?? [],
@@ -1194,7 +1195,7 @@ export const ChatComposer = memo(function ChatComposer({
 					sessionCount: (count) => t("composerMenu.sessionCount", { count }),
 					artifactCount: (count) => t("composerMenu.artifactCount", { count }),
 				},
-			)];
+			)], references?.specs, levelFor(currentTrigger), t("shell.project.tabSpecs"), (count) => t("specs.count.features", { count }));
 		}
 		// A menu keeps the changed files it opened with: a list that arrives while
 		// it is open must not reorder the rows under the highlight.
@@ -1208,7 +1209,7 @@ export const ChatComposer = memo(function ChatComposer({
 		// artifact named with its extension: everything else hides.
 		if (isPathQuery(currentTrigger.query)) return [...files, ...artifacts];
 		if (!mentionsOffered) {
-			return [
+			return withSpecMatches([ // Fork addition (Specs)
 				...(references
 					? withReferences(files, references, currentTrigger.query, {
 						files: t("mention.section.files"),
@@ -1217,9 +1218,9 @@ export const ChatComposer = memo(function ChatComposer({
 					})
 					: files),
 				...artifacts,
-			];
+			], references?.specs, currentTrigger.query, t("shell.project.tabSpecs"));
 		}
-		return [
+		return withSpecMatches([ // Fork addition (Specs)
 			...(mentionSource?.customSuggestions
 				? mentionSource.customSuggestions(currentTrigger.query)
 				: mentionSuggestions(mentionCandidates, currentTrigger.query, mentionSelf, {
@@ -1230,7 +1231,7 @@ export const ChatComposer = memo(function ChatComposer({
 			})),
 			...files.map((file) => ({ ...file, section: t("mention.section.files") })),
 			...artifacts,
-		].slice(0, MAX_SUGGESTIONS);
+		].slice(0, MAX_SUGGESTIONS), references?.specs, currentTrigger.query, t("shell.project.tabSpecs"));
 	}, [slashCommands, ownCommandNames, features, levelFor, artifactCandidates, filePaths, rankedFilePaths, filePathsTruncated, offersModelCommand, modelMenuUsable, mentionsOffered, mentionCandidates, mentionSelf, mentionSource, mentionWorkspaceName, references, changedPaths, t]);
 
 	const suggestions: Suggestion[] = useMemo(

@@ -3,6 +3,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -112,4 +113,20 @@ func (s *Store) ListSpecFeatureRechecks(ctx context.Context, projectID domain.Pr
 		})
 	}
 	return out, nil
+}
+
+// GetSpecCodeCheck returns the commit up to which changed files were compared with a project's rules, or "".
+func (s *Store) GetSpecCodeCheck(ctx context.Context, projectID domain.ProjectID) (string, error) {
+	commit, err := s.qr.GetSpecCodeCheck(ctx, string(projectID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return commit, err
+}
+
+// SetSpecCodeCheck remembers the commit up to which changed files were compared with a project's rules.
+func (s *Store) SetSpecCodeCheck(ctx context.Context, projectID domain.ProjectID, commit string, at time.Time) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.qw.SetSpecCodeCheck(ctx, gen.SetSpecCodeCheckParams{ProjectID: string(projectID), CommitSha: commit, UpdatedAt: formatCrewTime(at)})
 }

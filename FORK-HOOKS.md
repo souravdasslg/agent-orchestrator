@@ -18,7 +18,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/go.mod` | Add gotreesitter dependency for code map | +33/-34 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
-| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +12/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +17/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session.go` | Prefer compiled AOT `claude-agent-acp --ao-fork-session` binary for Claude session forking | +9/-1 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session_test.go` | Test AOT `claude-agent-acp` fork dispatch and legacy Node fallback | +73/-0 |
 | `backend/internal/adapters/chatdriver/persistenthost/host.go` | Upstream fix #10881: stop chat hosts that lost their daemon | +43/-4 |
@@ -34,15 +34,15 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +23/-2 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +28/-2 |
 | `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +4/-0 |
-| `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +122/-99 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17350/-9502 |
+| `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +127/-99 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +18482/-9816 |
 | `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
 | `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client, plus provider-reported model and effort | +36/-30 |
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO and provider-reported model fields to the conversation snapshot | +8/-0 |
 | `backend/internal/httpd/controllers/sessions.go` | Forward `JoinSession` in session spawn controller | +1/-1 |
-| `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +6/-0 |
+| `backend/internal/ports/session.go` | Crew metadata fields on `SpawnConfig` | +7/-0 |
 | `backend/internal/service/chat/controller.go` | Hold a crew member's messages during a pause or without the crew pen, keep those messages on Stop, and record the model each turn runs with | +91/-9 |
 | `backend/internal/service/chat/excerpt_selection.go` | Upstream fix #9812: support HTML `<br>` line breaks in chat excerpts | +8/-4 |
 | `backend/internal/service/chat/excerpt_selection_test.go` | Upstream fix #9812: test HTML `<br>` line breaks in chat excerpts | +2/-0 |
@@ -61,19 +61,21 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/service/session/move.go` | Refuse moving shared crew checkout sessions | +3/-0 |
 | `backend/internal/service/usage/collector.go` | Skip git stats when multiple crew sessions share a workspace | +1/-1 |
 | `backend/internal/session_manager/chat_cold_switch.go` | Preserve crew read-only posture across cold provider switches | +2/-0 |
-| `backend/internal/session_manager/chat_spawn.go` | Apply crew read-only env on chat spawn | +4/-0 |
+| `backend/internal/session_manager/chat_spawn.go` | Apply crew read-only env on chat spawn | +6/-1 |
 | `backend/internal/session_manager/chat_spawn_async.go` | Skip setup steps on shared crew join and restore crew seat metadata on spawn retry | +2/-1 |
 | `backend/internal/session_manager/chat_spawn_test.go` | Upstream fix #11384: test spawn fallback termination deadline | +62/-22 |
-| `backend/internal/session_manager/manager.go` | Validate shared checkout join, crew lifecycle hooks, and upstream fixes #11384/#11936 | +62/-3 |
+| `backend/internal/session_manager/manager.go` | Validate shared checkout join, crew lifecycle hooks, and upstream fixes #11384/#11936 | +65/-3 |
 | `backend/internal/session_manager/provision_test.go` | Upstream fix #11936: test unattended spawn default effort fallback | +84/-0 |
 | `backend/internal/session_manager/task_naming.go` | Skip task branch naming when joining a shared crew checkout | +1/-1 |
+| `backend/internal/skillassets/using-ao/SKILL.md` | Add the `ao spec` row | +1/-0 |
+| `backend/internal/skillassets/using-ao/commands/links.md` | Add the feature spec link | +1/-0 |
 | `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
 | `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns, plus crew-pause queue retention on restart | +94/-42 |
-| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +276/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +14/-0 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +326/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +16/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus keep the queue of a paused or pen-waiting crew member on restart and let it sleep | +39/-5 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups, plus clear the reported model on a provider switch | +21/-24 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +42/-0 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +43/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
@@ -111,7 +113,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary entitlements and architecture alongside legacy Node runtime | +30/-16 |
 | `frontend/scripts/verify-mac-artifact.test.mjs` | Cover compiled AOT `claude-agent-acp` entitlement checks in macOS artifact verifier tests | +56/-0 |
 | `frontend/scripts/verify-release-telemetry.mjs` | Check Electron Forge 8 `.vite/build/main.cjs` bundle path | +1/-1 |
-| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +17748/-10084 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +13993/-5407 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
 | `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +84/-22 |
@@ -155,21 +157,22 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
-| `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle and custom crew `@` mention rows | +19/-10 |
+| `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle, custom crew `@` mention rows, and feature specs in the `@` menu | +24/-14 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +14/-2 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook, export `providerLive`, and collapse crew messages that never ran | +33/-11 |
 | `frontend/src/renderer/components/chat/ChatWorkspaceWorkerUpdates.test.tsx` | Test crew messages in a member's chat | +56/-0 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
-| `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar in `@` suggest menu | +5/-2 |
+| `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar and the specs icon in `@` suggest menu | +8/-3 |
 | `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
 | `frontend/src/renderer/components/chat/QueuedMessageDock.test.tsx` | Test a queued crew message's text | +20/-0 |
 | `frontend/src/renderer/components/chat/QueuedMessageDock.tsx` | Show a queued crew message as its sender wrote it | +2/-1 |
 | `frontend/src/renderer/components/chat/SessionChatSurface.test.tsx` | Test the crew dock and room routing | +44/-0 |
 | `frontend/src/renderer/components/chat/SessionChatSurface.tsx` | Consume `CrewLiveContext` for the crew dock, `@` mentions, and crew room routing of sends and steers | +18/-6 |
 | `frontend/src/renderer/components/chat/WorkerUpdates.tsx` | Render relayed crew room, handoff and notice messages via `CrewRelayMessages` | +5/-0 |
-| `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type | +2/-0 |
+| `frontend/src/renderer/components/chat/composerSuggest.ts` | Add `crewLook` field to suggest row type and feature specs to the `@` sources | +5/-1 |
+| `frontend/src/renderer/components/chat/useComposerReferences.ts` | Offer the project's feature specs in the `@` menu | +4/-2 |
 | `frontend/src/renderer/components/cloud-workspace/CloudDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/components/diffs/AoDiffFile.tsx` | Pass options object to `parsePatchFiles` for `@pierre/diffs` 1.7 | +1/-1 |
 | `frontend/src/renderer/components/diffs/WorkspaceReviewPane.test.tsx` | Upstream perf #11052: test bounded parsed review history | +27/-2 |
@@ -212,6 +215,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/i18n/key-maps.ts` | Merge fork shortcut i18n label keys into `shortcutLabelKeys` | +2/-0 |
 | `frontend/src/renderer/i18n/messages.ts` | Merge fork English overlay into `enMessages` | +4/-1 |
 | `frontend/src/renderer/i18n/renderer-coverage.test.ts` | Allowlist fork brand label in JSX coverage test | +4/-4 |
+| `frontend/src/renderer/lib/app-links.ts` | Parse `ao://projects/{id}/specs/{feature}` links | +8/-2 |
 | `frontend/src/renderer/lib/apply-initial-theme.ts` | Set `data-bhq` theme scope and apply window material at startup when fork shell is enabled | +8/-1 |
 | `frontend/src/renderer/lib/bridge.ts` | Add `theme.setWindowMaterial` fallback on renderer bridge | +1/-0 |
 | `frontend/src/renderer/lib/cloud-session.ts` | Treat Cloud sign-in as unconfigured when fork shell hides cloud | +12/-3 |
@@ -226,6 +230,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
+| `frontend/src/renderer/lib/use-session-link-navigation.ts` | Open feature spec links | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
 | `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +299/-105 |
 | `frontend/src/renderer/routes/_shell.artifacts.tsx` | Delegate Artifacts route to Bridge `ShellArtifactsPage` when shell is enabled | +7/-1 |

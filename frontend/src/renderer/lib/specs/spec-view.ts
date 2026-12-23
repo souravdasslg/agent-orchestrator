@@ -9,6 +9,8 @@ interface SpecRuleFile {
 
 export interface SpecRuleParts {
 	body: string;
+	/** Cases in which the rule is different. */
+	exceptions: Array<{ when: string; then: string }>;
 	gap: string;
 	gapKind: string;
 	testNote: string;
@@ -17,9 +19,11 @@ export interface SpecRuleParts {
 
 export interface SpecRuleView extends SpecRuleParts {
 	id: string;
+	/** The rule in one plain sentence, never cut off. */
 	title: string;
 	refs: string[];
-	recheck: boolean;
+	/** What changed since this rule was right, or nothing. */
+	recheck: string;
 	tested: boolean;
 	proof: string;
 }
@@ -28,6 +32,8 @@ export interface SpecPart {
 	id: string;
 	/** Null for the rules the outline does not place. */
 	name: string | null;
+	/** What stands after the colon of a heading. A part with one is a step on the line at the top. */
+	caption: string;
 	rules: SpecRuleView[];
 }
 
@@ -51,7 +57,8 @@ export interface SpecFeatureView {
 	rules: SpecRuleView[];
 	gapCount: number;
 	testedCount: number;
-	needsRecheck: boolean;
+	/** Everything that changed since this feature was right. */
+	recheck: string[];
 	parts: SpecPart[];
 	hasOutline: boolean;
 	flow: SpecFlow | null;
@@ -66,7 +73,10 @@ const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|e2e|spec)\/|_test\.|\.(?:test|spe
 const CODE_ONLY = /(?:^|\s)Code-only(?:[:.,;]([\s\S]*))?$/;
 const KNOWN_GAP = /(?:^|\s)Known gaps?(?:\s*\(([^)]*)\)\s*:|,\s*([^:.]{1,40}):|:|(?=\s(?:in|on)\s))\s*/;
 const REFERENCE = /`([^`]+)`|(?<![\w-])(F-\d+)(?: (R-\d+))?(?![\w-])|(?<![\w-])(R-\d+)(?![\w-])/g;
-const TITLE_LIMIT = 64;
+const LONG_SENTENCE = 180;
+const LEAST_LEFT = 40;
+const LABEL_LIMIT = 64;
+const WORDS_PER_MINUTE = 230;
 
 export const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -101,23 +111,54 @@ export function splitRuleText(raw: string): SpecRuleParts {
 			body = body.slice(0, known.index).trim();
 		}
 	}
-	return { body, gap, gapKind, testNote, files: tail.files };
+	const lines = body.split("\n");
+	const cases = lines.filter((line, i) => i > 0 && /^\s*-\s/.test(line));
+	const exceptions = cases.map((line) => {
+		const text = line.replace(/^\s*-\s+/, "").trim();
+		const colon = text.indexOf(": ");
+		return colon > 0 ? { when: text.slice(0, colon), then: text.slice(colon + 2) } : { when: "", then: text };
+	});
+	return { body: lines.filter((line) => !cases.includes(line)).join("\n").trim(), exceptions, gap, gapKind, testNote, files: tail.files };
 }
 
-export function deriveRuleTitle(parts: SpecRuleParts, id: string): string {
-	const source = (parts.body || parts.gap || parts.testNote)
-		.replace(/\s*\((?:[FRD]-\d+[^)]*)\)/g, "")
-		.replace(/`/g, "")
-		.replace(/\s+/g, " ")
-		.trim();
-	let title = (source.split(/(?<=[a-z0-9")])[.;:] /)[0] ?? "").replace(/[\s.]+$/, "");
-	const chars = [...title];
-	if (chars.length > TITLE_LIMIT) {
-		const cut = chars.slice(0, TITLE_LIMIT).join("");
-		const space = cut.lastIndexOf(" ");
-		title = `${(space > TITLE_LIMIT / 3 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
+const ABBREVIATION = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|approx|no|incl)\.$/i;
+const CITATION =
+	/\s*\((?:[FRD]-\d+[^()]*|[^()]*\b[\w/-]+\.(?:md|dart|go|py|rb|rs|kt|swift|java|[jt]sx?|json|ya?ml)\b[^()]*|(?:GET|POST|PUT|PATCH|DELETE) [^()]*)\)/g;
+
+/** Where a text could end: after a mark that is not inside brackets or quotes. */
+function breaks(text: string, marks: string): number[] {
+	const out: number[] = [];
+	let brackets = 0;
+	let quoted = false;
+	for (let i = 0; i < text.length; i += 1) {
+		const c = text[i]!;
+		if (c === "(") brackets += 1;
+		else if (c === ")") brackets = Math.max(0, brackets - 1);
+		else if (c === '"') quoted = !quoted;
+		else if (c === "“") quoted = true;
+		else if (c === "”") quoted = false;
+		if (i > 0 && !brackets && !quoted && marks.includes(c) && text[i + 1] === " " && !ABBREVIATION.test(text.slice(0, i + 1))) out.push(i + 1);
 	}
-	return upperFirst(title) || id;
+	return out;
+}
+
+/** The first whole sentence of a text. Go's specs.FirstSentence cuts the same way. */
+export function firstSentence(source: string): string {
+	const text = source.split("\n- ")[0]!.replace(/\s+/g, " ").trim().replace(CITATION, "").replaceAll("`", "");
+	let end = breaks(text, ".!?")[0] ?? text.length;
+	if (end > LONG_SENTENCE) {
+		for (const cut of breaks(text.slice(0, end), ";:")) if (cut >= LEAST_LEFT && cut <= LONG_SENTENCE) end = cut;
+	}
+	return text.slice(0, end).replace(/[\s.;:]+$/, "");
+}
+
+/** A short name for a rule inside running text. */
+export function shortLabel(title: string): string {
+	const chars = [...title];
+	if (chars.length <= LABEL_LIMIT) return title;
+	const cut = chars.slice(0, LABEL_LIMIT).join("");
+	const space = cut.lastIndexOf(" ");
+	return `${(space > LABEL_LIMIT / 3 ? cut.slice(0, space) : cut).replace(/[\s,;:]+$/, "")}…`;
 }
 
 interface SpecOutlinePart {
@@ -191,9 +232,9 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 		return {
 			...parts,
 			id: req.id,
-			title: titles.get(req.id) || deriveRuleTitle(parts, req.id),
+			title: upperFirst((titles.get(req.id) || firstSentence(parts.body || parts.gap || parts.testNote)).replace(/\.$/, "")) || req.id,
 			refs: [...new Set(refs)],
-			recheck: check?.state === "recheck",
+			recheck: check?.state === "recheck" ? changedThing(check.recheckReason, req.id) : "",
 			tested: checked || parts.files.some((f) => f.test),
 			proof: checked ? [check.proofStepId, check.proofCommit].filter(Boolean).join(" · ") : "",
 		};
@@ -211,12 +252,20 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 			return [rule];
 		});
 		if (own.length === 0) continue;
-		if (part.name) parts.push({ id: `${entry.featureId}/${part.name}`, name: part.name, rules: own });
+		const colon = part.name.includes(" › ") ? -1 : part.name.indexOf(": ");
+		if (part.name) {
+			parts.push({
+				id: `${entry.featureId}/${part.name}`,
+				name: colon > 0 ? part.name.slice(0, colon) : part.name,
+				caption: colon > 0 ? part.name.slice(colon + 2) : "",
+				rules: own,
+			});
+		}
 		else loose.push(...own);
 	}
 	const hasOutline = parts.length > 0;
 	const left = [...loose, ...rules.filter((r) => !placed.has(r.id))];
-	if (left.length > 0) parts.push({ id: `${entry.featureId}/`, name: null, rules: left });
+	if (left.length > 0) parts.push({ id: `${entry.featureId}/`, name: null, caption: "", rules: left });
 
 	const flow = flowBody ? parseSpecFlow(flowBody) : null;
 	return {
@@ -233,7 +282,7 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 		rules,
 		gapCount: rules.filter((r) => r.gap).length,
 		testedCount: rules.filter((r) => r.tested).length,
-		needsRecheck: Boolean(entry.recheckReason) || Boolean(entry.requirementStates?.some((s) => s.state === "recheck")),
+		recheck: [...new Set([changedThing(entry.recheckReason, ""), ...rules.map((r) => r.recheck)].filter(Boolean))],
 		parts,
 		hasOutline,
 		flow,
@@ -242,8 +291,26 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 	};
 }
 
-function firstSentence(text: string): string {
-	return text.replace(/\s+/g, " ").trim().split(/(?<=[.!?]) /)[0] ?? "";
+/** The daemon says "src/wall.ts changed", or what happened to the rule itself. */
+function changedThing(reason: string | undefined, ruleId: string): string {
+	if (!reason && !ruleId) return "";
+	return /^(.+) changed$/.exec(reason ?? "")?.[1]?.replace(/^requirement text$/, ruleId) ?? (ruleId || (reason ?? ""));
+}
+
+export const SPEC_DEPTHS = ["short", "normal", "full"] as const;
+export type SpecDepth = (typeof SPEC_DEPTHS)[number];
+
+const wordsIn = (...texts: readonly string[]) => texts.join(" ").split(/\s+/).filter(Boolean).length;
+
+/** How long a feature takes to read, in seconds. */
+export function readingTime(view: SpecFeatureView, depth: SpecDepth): number {
+	let words = wordsIn(view.summary, ...view.parts.map((p) => `${p.name ?? ""} ${p.caption}`));
+	if (depth !== "short") words += wordsIn(...view.rules.map((r) => r.title));
+	if (depth === "full") {
+		words += wordsIn(...view.rules.flatMap((r) => [r.body, r.gap, ...r.exceptions.map((e) => `${e.when} ${e.then}`)]));
+		words += wordsIn(view.why, view.scope, view.notInFeature, ...view.folds.map((f) => f.body));
+	}
+	return Math.round((60 * words) / WORDS_PER_MINUTE);
 }
 
 /** Test coverage only means something once a project's rules name their files or have been checked by a plan. */
@@ -261,8 +328,8 @@ export const SPEC_FILTERS = {
 		matches: (_view: SpecFeatureView, rule: SpecRuleView) => !rule.tested,
 	},
 	recheck: {
-		available: (views: readonly SpecFeatureView[]) => views.some((v) => v.needsRecheck),
-		matches: (view: SpecFeatureView, rule: SpecRuleView) => rule.recheck || Boolean(view.entry.recheckReason),
+		available: (views: readonly SpecFeatureView[]) => views.some((v) => v.recheck.length > 0),
+		matches: (view: SpecFeatureView, rule: SpecRuleView) => Boolean(rule.recheck || view.entry.recheckReason),
 	},
 };
 
@@ -290,7 +357,7 @@ export function visibleRules(view: SpecFeatureView, { focus }: SpecSelection, fi
 	if (focus?.kind === "part") focused = view.parts.find((p) => p.id === focus.id);
 	else if (focus) {
 		const step = view.flow?.lanes.flatMap((l) => l.nodes).find((n) => n.id === focus.id);
-		if (step) focused = { id: step.id, name: step.label, rules: view.rules.filter((r) => step.rules.includes(r.id)) };
+		if (step) focused = { id: step.id, name: step.label, caption: "", rules: view.rules.filter((r) => step.rules.includes(r.id)) };
 	}
 	const groups = (focused ? [focused] : view.parts)
 		.map((g) => ({ ...g, rules: g.rules.filter((r) => matchesFilter(view, r, filter)) }))
@@ -341,7 +408,7 @@ export function tokenizeSpecText(text: string, home: SpecFeatureView, views: Rea
 				kind: "link",
 				featureId: target.id,
 				ruleId: rule.id,
-				label: target.id === home.id ? rule.title : `${target.title} › ${rule.title}`,
+				label: target.id === home.id ? shortLabel(rule.title) : `${target.title} › ${shortLabel(rule.title)}`,
 			});
 		}
 	}
@@ -389,8 +456,8 @@ export function searchSpecs(views: readonly SpecFeatureView[], query: string): M
 	const hits = new Map<string, SpecRuleView[]>();
 	if (!q) return hits;
 	for (const view of views) {
-		const rules = view.rules.filter((r) => r.id.toLowerCase() === q || `${r.title} ${r.body} ${r.gapKind} ${r.gap}`.toLowerCase().includes(q));
-		if (rules.length > 0 || view.title.toLowerCase().includes(q) || view.area.toLowerCase().includes(q) || view.id.toLowerCase() === q) {
+		const rules = view.rules.filter((r) => r.id.toLowerCase() === q || `${r.title} ${r.body} ${r.gapKind} ${r.gap} ${r.exceptions.map((e) => `${e.when} ${e.then}`).join(" ")}`.toLowerCase().includes(q));
+		if (rules.length > 0 || view.title.toLowerCase().includes(q) || view.summary.toLowerCase().includes(q) || view.area.toLowerCase().includes(q) || view.id.toLowerCase() === q) {
 			hits.set(view.id, rules);
 		}
 	}

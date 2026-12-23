@@ -15,6 +15,7 @@ import type { ComposerMention } from "../../lib/cloud-mentions";
 import type { ArtifactKind } from "../../types/workspace";
 import type { ChatSkill } from "../../types/conversation";
 import type { ComposerFeature, ComposerFeatureId } from "./composerFeatures";
+import type { SpecMention } from "../../lib/specs/spec-mentions"; // Fork addition (Specs)
 
 /** What kind of thing the caret is currently completing. */
 export type TriggerKind = "skill" | "file";
@@ -169,7 +170,7 @@ export type MenuLevel = readonly string[];
 
 export type SuggestionIcon =
 	| { kind: "feature"; id: ComposerFeatureId }
-	| { kind: "group"; group: "skills" | "plugin" | "files" | "sessions" | "pullRequests" | "artifacts" | "people" }
+	| { kind: "group"; group: "skills" | "plugin" | "files" | "sessions" | "pullRequests" | "artifacts" | "people" | "specs" }
 	| { kind: "skill" }
 	| { kind: "compact" }
 	| { kind: "agent"; provider: string }
@@ -205,6 +206,7 @@ export interface ComposerReferenceSource {
 	pullRequests: readonly ComposerPullRequestCandidate[];
 	/** This session's own agent, for the `/model` row's logo. */
 	provider?: string;
+	specs?: readonly SpecMention[]; // Fork addition (Specs)
 }
 
 /**

@@ -6,6 +6,7 @@ import { apiErrorException } from "../api-error-exception";
 import { desktopApprovalHeaders as desktopSpecHeaders } from "../desktop-approval";
 import { usesPreviewWorkspaceData } from "../preview-mode";
 import { SseStream, sseUrl } from "../sse-stream";
+import { daemonSpecRuns, type SpecRunsClient } from "./spec-run-client";
 import type {
 	CreateSpecRequest,
 	SpecDiffResult,
@@ -39,6 +40,7 @@ export interface SpecsClient {
 	moveCrewFeatures?(projectId: string): Promise<{ movedCount: number; alreadyMoved?: boolean; paths: string[] }>;
 	importSpecs(projectId: string): Promise<{ importedCount: number }>;
 	subscribe(projectId: string, onChange: () => void): () => void;
+	runs: SpecRunsClient;
 }
 
 export const SPECS_QUERY_ROOT = ["specs"] as const;
@@ -219,15 +221,11 @@ export const daemonSpecsClient: SpecsClient = {
 		return data;
 	},
 	subscribe: subscribeSpecEvents,
+	runs: daemonSpecRuns,
 };
 
-let previewFakePromise: Promise<import("./specs-fake").SpecsFake> | null = null;
-function loadSpecsFake() {
-	if (!previewFakePromise) {
-		previewFakePromise = import("./specs-fake").then((m) => m.getSharedSpecsFake());
-	}
-	return previewFakePromise;
-}
+const loadSpecsFake = (projectId: string) => import("./specs-fake").then((m) => m.getSharedSpecsFake(projectId));
+const loadRunsFake = (projectId: string) => import("./spec-run-fake").then((m) => m.getSharedSpecRunsFake(projectId));
 
 export const previewSpecsClient: SpecsClient = {
 	async parseMarkdown(content) {
@@ -235,31 +233,50 @@ export const previewSpecsClient: SpecsClient = {
 		const res = parseSpecMarkdown(content);
 		return res.ok ? { doc: res.doc } : { parseError: res.error };
 	},
-	getTree: async (projectId) => (await loadSpecsFake()).getTree(projectId),
-	getFile: async (projectId, path) => (await loadSpecsFake()).getFile(projectId, path),
-	getHistory: async (projectId, path) => (await loadSpecsFake()).getHistory(projectId, path),
-	getVersion: async (projectId, path, version) => (await loadSpecsFake()).getVersion(projectId, path, version),
-	getDiff: async (projectId, path, from, to) => (await loadSpecsFake()).getDiff(projectId, path, from, to),
-	createFeature: async (projectId, input) => (await loadSpecsFake()).createFeature(projectId, input),
-	updateFeature: async (projectId, input) => (await loadSpecsFake()).updateFeature(projectId, input),
-	listProposals: async (projectId, state) => (await loadSpecsFake()).listProposals(projectId, state),
-	acceptProposal: async (projectId, proposalId) => (await loadSpecsFake()).acceptProposal(projectId, proposalId),
-	rejectProposal: async (projectId, proposalId, note) => (await loadSpecsFake()).rejectProposal(projectId, proposalId, note),
-	replyProposal: async (projectId, proposalId) => (await loadSpecsFake()).replyProposal(projectId, proposalId),
-	dismissRecheck: async (projectId, featureId, reqId) => (await loadSpecsFake()).dismissRecheck(projectId, featureId, reqId),
-	exportMarkdown: async (projectId) => (await loadSpecsFake()).exportMarkdown(projectId),
+	getTree: async (projectId) => (await loadSpecsFake(projectId)).getTree(projectId),
+	getFile: async (projectId, path) => (await loadSpecsFake(projectId)).getFile(projectId, path),
+	getHistory: async (projectId, path) => (await loadSpecsFake(projectId)).getHistory(projectId, path),
+	getVersion: async (projectId, path, version) => (await loadSpecsFake(projectId)).getVersion(projectId, path, version),
+	getDiff: async (projectId, path, from, to) => (await loadSpecsFake(projectId)).getDiff(projectId, path, from, to),
+	createFeature: async (projectId, input) => (await loadSpecsFake(projectId)).createFeature(projectId, input),
+	updateFeature: async (projectId, input) => (await loadSpecsFake(projectId)).updateFeature(projectId, input),
+	listProposals: async (projectId, state) => (await loadSpecsFake(projectId)).listProposals(projectId, state),
+	acceptProposal: async (projectId, proposalId) => (await loadSpecsFake(projectId)).acceptProposal(projectId, proposalId),
+	rejectProposal: async (projectId, proposalId, note) => (await loadSpecsFake(projectId)).rejectProposal(projectId, proposalId, note),
+	replyProposal: async (projectId, proposalId) => (await loadSpecsFake(projectId)).replyProposal(projectId, proposalId),
+	dismissRecheck: async (projectId, featureId, reqId) => (await loadSpecsFake(projectId)).dismissRecheck(projectId, featureId, reqId),
+	exportMarkdown: async (projectId) => (await loadSpecsFake(projectId)).exportMarkdown(projectId),
 	moveCrewFeatures: async () => ({ movedCount: 0, alreadyMoved: true, paths: [] }),
-	importSpecs: async () => (await loadSpecsFake()).importSpecs(),
+	importSpecs: async (projectId) => (await loadSpecsFake(projectId)).importSpecs(),
 	subscribe(projectId, onChange) {
 		let unsub: (() => void) | undefined;
 		let disposed = false;
-		void loadSpecsFake().then((fake) => {
+		void loadSpecsFake(projectId).then((fake) => {
 			if (!disposed) unsub = fake.subscribe(projectId, onChange);
 		});
 		return () => {
 			disposed = true;
 			unsub?.();
 		};
+	},
+	runs: {
+		current: async (projectId) => (await loadRunsFake(projectId)).current(),
+		start: async (projectId, input) => (await loadRunsFake(projectId)).start(projectId, input),
+		stop: async (projectId) => (await loadRunsFake(projectId)).stop(),
+		goOn: async (projectId) => (await loadRunsFake(projectId)).goOn(),
+		keep: async (projectId, runId, featureIds) => (await loadRunsFake(projectId)).keep(projectId, runId, featureIds),
+		discard: async (projectId) => (await loadRunsFake(projectId)).discard(),
+		follow(projectId, runId, onMessage) {
+			let unsub: (() => void) | undefined;
+			let disposed = false;
+			void loadRunsFake(projectId).then((fake) => {
+				if (!disposed) unsub = fake.follow(projectId, runId, onMessage);
+			});
+			return () => {
+				disposed = true;
+				unsub?.();
+			};
+		},
 	},
 };
 
@@ -288,9 +305,9 @@ export function useSpecsLiveSubscription(projectId: string, enabled = true): voi
 	}, [client, enabled, projectId, queryClient]);
 }
 
-export function useSpecsTree(projectId: string, enabled = true) {
+export function useSpecsTree(projectId: string, enabled = true, live = enabled) {
 	const client = useSpecsClient();
-	useSpecsLiveSubscription(projectId, enabled);
+	useSpecsLiveSubscription(projectId, live);
 	return useQuery({
 		queryKey: [...SPECS_QUERY_ROOT, projectId, "tree"],
 		queryFn: ({ signal }) => client.getTree(projectId, signal),

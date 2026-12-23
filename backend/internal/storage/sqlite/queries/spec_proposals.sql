@@ -30,3 +30,8 @@ WHERE id = sqlc.arg(id) AND state = 'pending';
 UPDATE spec_proposals
 SET state = 'superseded', updated_at = ?
 WHERE plan_id = ? AND state = 'pending';
+
+-- name: SupersedeEarlierSpecProposals :exec
+UPDATE spec_proposals
+SET state = 'superseded', updated_at = ?
+WHERE project_id = ? AND feature_id = ? AND proposed_by = ? AND COALESCE(plan_id, '') = CAST(sqlc.arg(plan_id) AS TEXT) AND state = 'pending';

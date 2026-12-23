@@ -1,4 +1,4 @@
-// Fork addition (Specs): the feature's journey as lanes of clickable steps, or tiles of its parts when it has no journey.
+// Fork addition (Specs): the feature's journey as lanes of clickable steps.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { flowLaneGeometry, type SpecFlow, type SpecFlowLane, type SpecFlowNode } from "../../lib/specs/spec-flow";
@@ -101,30 +101,6 @@ function Lane({
 					);
 				})}
 			</div>
-		</div>
-	);
-}
-
-export function SpecPartTiles({ view, partId, onPart }: { view: SpecFeatureView; partId: string | null; onPart: (id: string) => void }) {
-	const { t } = useTranslation();
-	return (
-		<div className="sp-tiles" data-testid="spec-part-tiles">
-			{view.parts.map((p) => {
-				const gaps = p.rules.filter((r) => r.gap).length;
-				return (
-					<Pressable key={p.id} className="sp-tile" data-on={partId === p.id} aria-pressed={partId === p.id} onClick={() => onPart(p.id)}>
-						<b>{p.name ?? t("specs.tree.otherRules")}</b>
-						<span className="sp-tag">
-							{t("specs.count.rules", { count: p.rules.length })}
-							{gaps > 0 ? (
-								<>
-									<GapMark label={t("specs.flow.hasGap")} /> {gaps}
-								</>
-							) : null}
-						</span>
-					</Pressable>
-				);
-			})}
 		</div>
 	);
 }

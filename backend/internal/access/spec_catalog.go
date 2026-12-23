@@ -16,5 +16,10 @@ func init() {
 		onSession("specs.session.list", LevelRead, http.MethodGet, "/specs"),
 		onSession("specs.session.show", LevelRead, http.MethodGet, "/specs/{featureId}"),
 		onSession("specs.propose", LevelOperate, http.MethodPost, "/specs/propose"),
+		onProject("specs.runs.current", LevelRead, http.MethodGet, "/specs/runs/current"),
+		onProject("specs.runs.start", LevelOperate, http.MethodPost, "/specs/runs"),
+		onSession("specs.generate", LevelOperate, http.MethodPost, "/specs/generate"),
+		onSession("specs.run.outline", LevelOperate, http.MethodPost, "/specs/run/outline"),
+		onSession("specs.run.write", LevelOperate, http.MethodPost, "/specs/run/write"),
 	)
 }
