@@ -444,8 +444,7 @@ test.describe("Session family", () => {
 		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText("ao-demo");
 		await expect(page.getByTestId("session-header-title")).toHaveText("Fix login redirect");
-		await expect(page.getByTestId("session-header-model")).toHaveText("opus-5.5");
-		await expect(page.getByTestId("session-header-branch")).toHaveText("fix/login-redirect");
+		await expect(page.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code · opus-5.5");
 		await expect(page.getByTestId("session-header-status")).toContainText("Working");
 		await expect(page.getByRole("button", { name: "Review changes" })).toBeVisible({ timeout: 15_000 });
 

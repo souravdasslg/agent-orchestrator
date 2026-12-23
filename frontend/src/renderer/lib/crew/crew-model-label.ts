@@ -4,9 +4,8 @@ import { agentModelDisplayLabel } from "../agent-model-choices";
 import { agentLabel } from "../agent-options";
 import { claudeModelName } from "../cloud-model-catalog";
 import { formatEffortLabel } from "../effort-label";
-import { membersById } from "./crew-jobs";
 import type { ConversationSnapshot } from "../../types/conversation";
-import type { CrewJob, CrewMember, CrewSeat } from "../../types/crew";
+import type { CrewMember, CrewSeat } from "../../types/crew";
 
 export type ObservedModelSnapshot = Partial<Pick<ConversationSnapshot, "settings" | "modelReroute" | "observedModel" | "observedEffort" | "observedModelAt">>;
 
@@ -33,8 +32,6 @@ export function resolveSessionObservedModel(page: ObservedModelSnapshot | undefi
 export interface CrewSeatModelDisplay {
 	harness?: string;
 	label: string;
-	/** The label without its "(configured)" marks, to tell two seats' models apart. */
-	base: string;
 	source: "observed" | "configured" | "unreported";
 }
 
@@ -62,7 +59,6 @@ export function formatCrewSeatModel(
 	const words = (parts: Array<string | undefined>) => parts.filter(Boolean).join(" · ");
 	const agent = harness ? agentLabel(harness) : undefined;
 	const configured = (label: string) => t("crew.model.configured", { label });
-	const base = words([agent, describeModel(harness, model, effort, t)]);
 
 	if (seenModel || seenEffort) {
 		const modelLabel = describeModel(harness, model, undefined, t);
@@ -72,11 +68,11 @@ export function formatCrewSeatModel(
 			modelLabel && !seenModel ? configured(modelLabel) : modelLabel,
 			effortLabel && !seenEffort ? configured(effortLabel) : effortLabel,
 		]);
-		return { harness, label, base, source: "observed" };
+		return { harness, label, source: "observed" };
 	}
-	if (model || effort) return { harness, label: configured(base), base, source: "configured" };
+	if (model || effort) return { harness, label: configured(words([agent, describeModel(harness, model, effort, t)])), source: "configured" };
 	const label = words([agent, t("crew.model.notReported")]);
-	return { harness, label, base: label, source: "unreported" };
+	return { harness, label, source: "unreported" };
 }
 
 /** Formats one member's saved Crew Settings choice (never what is running). */
@@ -86,29 +82,4 @@ export function formatCrewMemberConfig(member: Pick<CrewMember, "harness" | "mod
 		[harness && agentLabel(harness), describeModel(harness, member.model?.trim(), member.effort?.trim(), t)].filter(Boolean).join(" · ") ||
 		t("crew.manage.projectDefault")
 	);
-}
-
-/** Summarizes active seats' models for the crew session header. */
-export function summarizeCrewJobModels(
-	job: Pick<CrewJob, "seats">,
-	members: readonly CrewMember[],
-	t: TFunction,
-): { harness?: string; label: string; title: string } {
-	const byId = membersById(members);
-	const active = job.seats.filter((seat) => !seat.standby);
-	const seats = (active.length > 0 ? active : job.seats).map((seat) => {
-		const member = byId.get(seat.memberId);
-		return { name: member?.name ?? seat.memberId, ...formatCrewSeatModel(seat, member, t) };
-	});
-	const primary = seats.find((item) => item.source === "observed") ?? seats[0];
-	if (!primary) {
-		const label = t("crew.model.notReported");
-		return { label, title: label };
-	}
-	const others = new Set(seats.map((item) => item.base)).size - 1;
-	return {
-		harness: primary.harness,
-		label: others > 0 ? t("crew.model.summaryMore", { primary: primary.label, count: others }) : primary.label,
-		title: seats.map((item) => `${item.name}: ${item.label}`).join("\n"),
-	};
 }

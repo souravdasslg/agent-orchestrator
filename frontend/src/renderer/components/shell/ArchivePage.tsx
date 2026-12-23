@@ -18,7 +18,6 @@ import { useTranslation } from "react-i18next";
 import {
 	Archive,
 	Check,
-	ChevronRight,
 	ChevronsUpDown,
 	FolderGit2,
 	GitBranch,
@@ -78,8 +77,8 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { ShellHeader } from "./ShellHeader";
 import "./archive-page.css";
-import "./session-header.css";
 
 const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
 const ESC_KEY_LABEL = "esc";
@@ -465,7 +464,6 @@ export function ArchivePage({ projectId }: { projectId?: string }) {
 
 	const readoutParts = [
 		t("shell.project.readoutSessions", { count: filteredSessions.length }),
-		scopeLabel,
 		...(!isAllScope || query.trim().length > 0
 			? [t("shell.archive.inAll", { count: archive.totalCount })]
 			: []),
@@ -490,30 +488,13 @@ export function ArchivePage({ projectId }: { projectId?: string }) {
 			data-archive-project={projectId ?? ""}
 		>
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("shell.archive.title")}
+				parent={{ label: breadcrumbParentLabel, onSelect: handleBreadcrumbBack, testId: "archive-crumb-parent" }}
+				meta={<p data-bhq-readout="" data-testid="archive-readout">{readoutParts.join(" · ")}</p>}
+			/>
 			<div className="bhq-arch-scroll">
 				<div className="bhq-arch-col">
-					<nav aria-label={t("common.breadcrumb")} className="bhq-crumb" data-testid="archive-crumb">
-						<button
-							type="button"
-							className="bhq-crumb-parent"
-							data-testid="archive-crumb-parent"
-							onClick={handleBreadcrumbBack}
-						>
-							{breadcrumbParentLabel}
-						</button>
-						<ChevronRight className="bhq-crumb-sep size-icon-xs" aria-hidden="true" />
-						<span className="bhq-crumb-current" aria-current="page">
-							{t("shell.archive.title")}
-						</span>
-					</nav>
-
-					<header className="bhq-arch-hd">
-						<h1 className="bhq-arch-title">{t("shell.archive.title")}</h1>
-						<p className="bhq-arch-rd" data-testid="archive-readout">
-							{readoutParts.join(" · ")}
-						</p>
-					</header>
-
 					<div className="bhq-arch-toolbar">
 						<div className="bhq-arch-search">
 							<Search className="bhq-arch-search-icon size-icon-sm" aria-hidden="true" />

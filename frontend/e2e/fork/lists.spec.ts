@@ -390,7 +390,7 @@ test.describe("Lists screens (Plans, Pull requests, Automations, Artifacts, Usag
 		await page.goto("/#/projects/ao-demo");
 		await expect(page.getByTestId("shell-project-header")).toBeVisible({ timeout: 15_000 });
 
-		// 1. Plans: grouped list, Bridge vocabulary, project filter, Esc -> Board.
+		// 1. Plans: groups, Bridge vocabulary, project filter, one plan in full, Esc -> overview -> Board.
 		await page.getByTestId("shell-menu-plans").click();
 		await expect(page).toHaveURL(/#\/plans$/);
 		await expect(page.getByTestId("plans-page")).toBeVisible({ timeout: 10_000 });
@@ -401,6 +401,8 @@ test.describe("Lists screens (Plans, Pull requests, Automations, Artifacts, Usag
 		await page.getByTestId("plan-row-crew.export-csv").click();
 		await expect(page.getByTestId("plan-handoff-label")).toContainText("Captain handed over to Builder");
 		await expect(page.getByTestId("plans-open-room")).toHaveText("Open crew session");
+		await page.keyboard.press("Escape");
+		await expect(page.getByTestId("plans-board")).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
 

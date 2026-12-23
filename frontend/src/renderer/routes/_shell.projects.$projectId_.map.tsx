@@ -40,7 +40,7 @@ function MapRoute() {
 	if (!embeddedInShell) return shell;
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-			<ProjectHeader projectId={projectId} activeTab="map" compact />
+			<ProjectHeader projectId={projectId} activeTab="map" />
 			{shell}
 		</div>
 	);

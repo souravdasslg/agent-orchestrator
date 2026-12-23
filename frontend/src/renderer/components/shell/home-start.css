@@ -26,21 +26,7 @@
 	width: 760px;
 	max-width: calc(100% - 16px);
 	margin: 0 auto;
-	padding: 44px 0 64px;
-}
-
-.bhq-home-hd h1 {
-	margin: 0;
-	font-size: var(--font-size-heading);
-	font-weight: 300;
-	line-height: 1.05;
-	letter-spacing: 0.2px;
-	color: var(--bhq-fg, var(--foreground));
-}
-
-.bhq-home-hd [data-bhq-readout] {
-	margin: 12px 0 0;
-	font-variant-numeric: tabular-nums;
+	padding: 0 0 64px;
 }
 
 .bhq-home-section-label {

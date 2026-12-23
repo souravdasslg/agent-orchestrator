@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +7,8 @@ import { conversationQueryKey } from "../../hooks/useConversation";
 import { editorHandoffQueryKey } from "../../hooks/useEditorHandoff";
 import { appI18n } from "../../i18n";
 import { useUiStore } from "../../stores/ui-store";
-import type { CrewJob, CrewMember } from "../../types/crew";
+import { appShortcutBus } from "../../test/app-shortcut-bus";
+import type { CrewJob } from "../../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../../types/workspace";
 import { TooltipProvider } from "../ui/tooltip";
 import {
@@ -63,7 +64,7 @@ vi.mock("../../lib/bridge", () => ({
 		clipboard: { writeText: async () => undefined },
 		app: {
 			openExternal: async () => undefined,
-			onShortcut: () => () => undefined,
+			onShortcut: (listener: Parameters<typeof appShortcutBus.subscribe>[0]) => appShortcutBus.subscribe(listener),
 			setMenuAvailability: () => undefined,
 			onMenuAction: () => () => undefined,
 		},
@@ -335,7 +336,7 @@ describe("deriveCrewHeaderStatus of a job that was paused", () => {
 		const show = (seatsWorking: boolean) => {
 			cleanup();
 			renderWithClient(
-				<CrewSessionHeader job={job} projectName="ao-demo" members={[]} inspectorOpen onToggleInspector={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} seatsWorking={seatsWorking} />,
+				<CrewSessionHeader job={job} projectName="ao-demo" inspectorOpen onToggleInspector={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} seatsWorking={seatsWorking} />,
 			);
 			return [screen.queryByTestId("crew-header-pause"), screen.queryByTestId("crew-header-resume")].map(Boolean);
 		};
@@ -345,7 +346,7 @@ describe("deriveCrewHeaderStatus of a job that was paused", () => {
 });
 
 describe("SessionHeader", () => {
-	it("renders breadcrumb, title, meta row (with cached model when present), PR link, live mode toggle, editor button, session menu, and Details toggle", async () => {
+	it("shows project, title, status, PR link, agent with cached model, mode toggle, Open in, session menu, and Details toggle", async () => {
 		const user = userEvent.setup({ pointerEventsCheck: 0 });
 		const onSwitch = vi.fn();
 		const onToggleInspector = vi.fn();
@@ -369,9 +370,7 @@ describe("SessionHeader", () => {
 
 		expect(screen.getByTestId("session-crumb-parent")).toHaveTextContent("ao-demo");
 		expect(screen.getByTestId("session-header-title")).toHaveTextContent("Fix login redirect");
-		expect(screen.getByTestId("session-header-agent")).toHaveTextContent("Claude Code");
-		expect(screen.getByTestId("session-header-model")).toHaveTextContent("opus-5.5");
-		expect(screen.getByTestId("session-header-branch")).toHaveTextContent("fix/login-redirect");
+		expect(screen.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code · opus-5.5");
 		expect(screen.getByTestId("session-header-pr")).toHaveTextContent("#142");
 		expect(screen.getByTestId("session-header-status")).toHaveTextContent("Working");
 
@@ -383,13 +382,14 @@ describe("SessionHeader", () => {
 		fireEvent.click(screen.getByTestId("session-mode-terminal"));
 		expect(onSwitch).toHaveBeenCalledOnce();
 
-		const openEditorBtn = await screen.findByTestId("session-header-open-editor");
-		expect(openEditorBtn).toHaveTextContent("Open in Cursor");
-		await user.click(openEditorBtn);
-		expect(mockOpenEditor).toHaveBeenCalledWith({ sessionId: "sess-1" });
+		// The editor button is gone, but its shortcut still opens the preferred editor.
+		await waitFor(() => {
+			appShortcutBus.emit({ id: "open-in-editor" });
+			expect(mockOpenEditor).toHaveBeenCalledWith({ sessionId: "sess-1" });
+		});
 
 		const detailsBtn = screen.getByTestId("session-header-details-toggle");
-		expect(detailsBtn).toHaveTextContent("Details");
+		expect(detailsBtn).toHaveAccessibleName("Details");
 		expect(detailsBtn).toHaveAttribute("aria-pressed", "true");
 		await user.click(detailsBtn);
 		expect(onToggleInspector).toHaveBeenCalledOnce();
@@ -408,15 +408,15 @@ describe("SessionHeader", () => {
 		});
 		const header = <SessionHeader session={makeSession()} workspace={sampleWorkspace} uiSessionId="sess-1" />;
 		renderWithClient(header, client);
-		expect(screen.getByTestId("session-header-model").textContent).toBe("claude-opus-5-5");
+		expect(screen.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code · claude-opus-5-5");
 		cleanup();
 		mockSeatOf.mockReturnValue({});
 		renderWithClient(header, client);
 		expect(mockSeatOf).toHaveBeenCalledWith("sess-1");
-		expect(screen.getByTestId("session-header-model").textContent).toBe("Opus 5.6 · Extra high");
+		expect(screen.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code · Opus 5.6 · Extra high");
 	});
 
-	it("omits model segment when conversation cache carries no model", () => {
+	it("names only the agent when conversation cache carries no model", () => {
 		renderWithClient(
 			<SessionHeader
 				session={makeSession({ mode: "tui" })}
@@ -426,7 +426,7 @@ describe("SessionHeader", () => {
 			/>,
 			makeClient(),
 		);
-		expect(screen.queryByTestId("session-header-model")).toBeNull();
+		expect(screen.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code");
 		expect(screen.getByTestId("session-mode-terminal")).toHaveAttribute("aria-pressed", "true");
 		expect(screen.getByTestId("session-mode-chat")).toBeDisabled();
 	});
@@ -512,11 +512,6 @@ describe("CrewSessionHeader", () => {
 		createdAt: "2026-12-10T09:50:00Z",
 		updatedAt: "2026-12-10T10:00:00Z",
 	};
-	const members: CrewMember[] = [
-		{ id: "captain", name: "Captain", role: "captain", look: "captain", description: "Plans", instructions: "", callWhen: [], access: "reads" },
-		{ id: "builder", name: "Builder", role: "member", look: "builder", description: "Builds", instructions: "", callWhen: [], access: "writes" },
-	];
-
 	it("renders crew header without Chat | Terminal toggle and opens Crew session menu", async () => {
 		const user = userEvent.setup({ pointerEventsCheck: 0 });
 		const onToggleInspector = vi.fn();
@@ -525,7 +520,6 @@ describe("CrewSessionHeader", () => {
 			<CrewSessionHeader
 				job={job}
 				projectName="ao-demo"
-				members={members}
 				ownerSession={makeSession({ id: "sess-1", branch: "crew/dark-mode" })}
 				inspectorOpen
 				onToggleInspector={onToggleInspector}
@@ -534,8 +528,6 @@ describe("CrewSessionHeader", () => {
 
 		expect(screen.getByTestId("session-crumb-parent")).toHaveTextContent("ao-demo");
 		expect(screen.getByTestId("session-header-title")).toHaveTextContent("Dark mode for the editor");
-		expect(screen.getByTestId("session-header-agent")).toHaveTextContent("Crew · 2");
-		expect(screen.getByTestId("session-header-branch")).toHaveTextContent("crew/dark-mode");
 		expect(screen.getByTestId("session-header-status")).toHaveTextContent("Plan needs your yes");
 		expect(screen.queryByTestId("session-mode-toggle")).toBeNull();
 
@@ -550,18 +542,5 @@ describe("CrewSessionHeader", () => {
 			to: "/projects/$projectId/crew/manage",
 			params: { projectId: "ao-demo" },
 		});
-	});
-
-	it("shows job.branch even when ownerSession has not attached yet", () => {
-		renderWithClient(
-			<CrewSessionHeader
-				job={job}
-				projectName="ao-demo"
-				members={members}
-				inspectorOpen
-				onToggleInspector={vi.fn()}
-			/>,
-		);
-		expect(screen.getByTestId("session-header-branch")).toHaveTextContent("crew/dark-mode");
 	});
 });

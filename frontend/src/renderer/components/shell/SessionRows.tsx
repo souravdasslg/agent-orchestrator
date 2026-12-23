@@ -194,7 +194,8 @@ export function SessionRowItem({
 	const rowButton = (
 		<div
 			className={cn(
-				"group/sess relative mx-2 flex h-[28px] w-[calc(100%-16px)] items-center rounded-md",
+				"group/sess relative mr-2 flex h-[28px] items-center rounded-md",
+				standalone && "ml-2",
 				active && "bg-[var(--color-interactive-active)]",
 			)}
 			data-session-row={session.id}
@@ -219,7 +220,7 @@ export function SessionRowItem({
 				className={cn(
 					NAV_ROW_HIGHLIGHT_HOST_CLASS,
 					"relative flex h-full min-w-0 flex-1 items-center rounded-md pr-2 text-left text-control font-[450] leading-none transition-none select-none",
-					standalone ? "gap-[11px] pl-[11px]" : "gap-2 pl-[34px]",
+					standalone ? "gap-[11px] pl-[11px]" : "gap-2 pl-[6px]",
 					active ? "text-foreground" : isUrgent ? "text-[var(--shell-row-text)]" : "text-muted-foreground",
 				)}
 			>

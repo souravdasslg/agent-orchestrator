@@ -60,7 +60,7 @@ test.describe("Map and Studio project tabs (shell enabled)", () => {
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
 
 		// Compact header, sidebar, and strip remain visible; duplicate pill & Exit are hidden.
-		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
 		await expect(page.getByTestId("project-tab-map")).toHaveAttribute("aria-selected", "true");
 		await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
 		await expect(page.getByTestId("shell-strip")).toBeVisible();
@@ -251,7 +251,7 @@ test.describe("Map and Studio project tabs (shell enabled)", () => {
 
 		const studio = page.getByTestId("studio");
 		await expect(studio).toBeVisible();
-		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
 		await expect(page.getByTestId("project-tab-studio")).toHaveAttribute("aria-selected", "true");
 		await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
 		await expect(page.getByTestId("shell-strip")).toBeVisible();

@@ -39,6 +39,38 @@ export function isQuickSessionWorkspace(
 	return workspaceId === STANDALONE_WORKSPACE_ID || isScratchpadWorkspace(workspace);
 }
 
+interface SessionParentInput {
+	projectId?: string;
+	projectName?: string;
+	workspace?: WorkspaceSummary;
+	hostId?: string;
+}
+
+/** What a session sits under, its project or Quick sessions, and the way back there. */
+export function useSessionParent({ projectId, projectName, workspace, hostId }: SessionParentInput): {
+	label: string;
+	quickSession: boolean;
+	onSelect: () => void;
+} {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const quickSession = isQuickSessionWorkspace(projectId, workspace);
+	return {
+		label: quickSession
+			? t("shell.session.quickSessions")
+			: (projectName ?? workspace?.name ?? projectId ?? t("shell.session.quickSessions")),
+		quickSession,
+		onSelect: () => {
+			if (quickSession || !projectId) {
+				void navigate({ to: "/" });
+				return;
+			}
+			writeLastProjectTab(projectId, "board");
+			void navigate(projectNavigateTarget(projectId, hostId));
+		},
+	};
+}
+
 export function SessionCrumb({
 	session,
 	workspace,
@@ -51,48 +83,34 @@ export function SessionCrumb({
 	onParentClick,
 }: SessionCrumbProps) {
 	const { t } = useTranslation();
-	const navigate = useNavigate();
 	const insideHeader = useContext(SessionHeaderPresenceContext);
+	const projectId = projectIdProp ?? session?.workspaceId ?? workspace?.id;
+	const parent = useSessionParent({
+		projectId,
+		projectName: projectNameProp ?? workspace?.name ?? session?.workspaceName,
+		workspace,
+		hostId: hostIdProp ?? session?.hostId ?? workspace?.hostId,
+	});
 
 	if (skipWhenInsideHeader && insideHeader) return null;
 
-	const projectId = projectIdProp ?? session?.workspaceId ?? workspace?.id;
-	const hostId = hostIdProp ?? session?.hostId ?? workspace?.hostId;
 	const title = sessionTitleProp ?? session?.title ?? session?.id;
 	if (!title && !projectId) return null;
-
-	const quickSession = isQuickSessionWorkspace(projectId, workspace);
-	const parentLabel = quickSession
-		? t("shell.session.quickSessions")
-		: (projectNameProp ?? workspace?.name ?? session?.workspaceName ?? projectId ?? t("shell.session.quickSessions"));
-
-	const handleParentClick = () => {
-		if (onParentClick) {
-			onParentClick();
-			return;
-		}
-		if (quickSession || !projectId) {
-			void navigate({ to: "/" });
-			return;
-		}
-		writeLastProjectTab(projectId, "board");
-		void navigate(projectNavigateTarget(projectId, hostId));
-	};
 
 	return (
 		<nav
 			aria-label={t("common.breadcrumb")}
 			className={cn("bhq-crumb [-webkit-app-region:no-drag]", className)}
 			data-testid="session-crumb"
-			data-quick-session={quickSession ? "true" : "false"}
+			data-quick-session={parent.quickSession ? "true" : "false"}
 		>
 			<button
 				type="button"
 				className="bhq-crumb-parent"
 				data-testid="session-crumb-parent"
-				onClick={handleParentClick}
+				onClick={onParentClick ?? parent.onSelect}
 			>
-				{parentLabel}
+				{parent.label}
 			</button>
 			<ChevronRight className="bhq-crumb-sep size-icon-xs" aria-hidden="true" />
 			<span className="bhq-crumb-current" aria-current="page" data-testid="session-crumb-current">

@@ -1,6 +1,6 @@
-// Fork addition (Shell). Unified header for standard sessions and crew sessions:
-// breadcrumb, title, meta row (agent, model, branch, PR, status + age), live
-// Chat | Terminal switch, Open in editor, unified session menu, Details toggle.
+// Fork addition (Shell). The shared header for standard and crew sessions:
+// project, title and status on the left; who is working, the Chat | Terminal
+// switch or Resume/Pause, the session menu and the Details toggle on the right.
 
 import { hashKey, type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -12,8 +12,6 @@ import {
 	Check,
 	CircleX,
 	Ellipsis,
-	ExternalLink,
-	GitBranch,
 	GitPullRequest,
 	LoaderCircle,
 	MessageSquare,
@@ -32,7 +30,7 @@ import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEdit
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
 import { crewRunState, crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
-import { describeModel, resolveSessionObservedModel, summarizeCrewJobModels, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
+import { describeModel, resolveSessionObservedModel, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
@@ -44,7 +42,7 @@ import { dismissRunningTurn, usePageEscape } from "../../lib/shell/page-escape";
 import { projectTabRoute, writeLastProjectTab, type ProjectTabId } from "../../lib/shell/project-tabs";
 import { isArchivedSession } from "../../lib/standalone-archive";
 import { inspectorIsOpen, useUiStore } from "../../stores/ui-store";
-import type { CrewJob, CrewMember } from "../../types/crew";
+import type { CrewJob } from "../../types/crew";
 import {
 	canArchiveWorkerSession,
 	CLOUD_PROJECT_KIND,
@@ -58,8 +56,6 @@ import {
 } from "../../types/workspace";
 import { AgentAvatar } from "../AgentAvatar";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { CrewFaceStack } from "../crew/CrewFace";
-import { CrewModelLabel } from "../crew/CrewModelLabel";
 import { useCrewSessionInfo } from "../crew/CrewSessionTab";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -75,7 +71,8 @@ import {
 	useConfirmedSessionArchive,
 } from "./menus";
 import { SessionArchivedBanner } from "./SessionArchivedBanner";
-import { SessionCrumb } from "./SessionCrumb";
+import { useSessionParent } from "./SessionCrumb";
+import { ShellHeader } from "./ShellHeader";
 import "./session-family.css";
 import "./session-header.css";
 
@@ -260,28 +257,17 @@ export function useSessionModelName(sessionId: string | undefined, hostId?: stri
 	return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-function SessionBranchChip({ branch }: { branch: string }) {
-	return (
-		<>
-			<span className="bhq-sh-dot" aria-hidden="true" />
-			<span className="bhq-chip" data-testid="session-header-branch" title={branch}>
-				<GitBranch className="size-icon-xs shrink-0" aria-hidden="true" />
-				<span className="truncate">{branch}</span>
-			</span>
-		</>
-	);
-}
-
 function SessionStatusBadge({ status, age }: { status: SessionHeaderStatusView; age?: string }) {
 	return (
 		<span className="bhq-sh-status" data-tone={status.tone} data-testid="session-header-status">
 			<StatusGlyph glyph={status.glyph} />
-			<span>{age ? `${status.label} · ${age}` : status.label}</span>
+			<span className="bhq-hdr-label">{age ? `${status.label} · ${age}` : status.label}</span>
 		</span>
 	);
 }
 
-function SessionOpenEditorButton({
+/** Keeps the open-in-editor shortcut and app menu commands working; the session menu that lists the editors is unmounted while closed. */
+function SessionOpenEditorCommands({
 	sessionId,
 	projectId,
 	sessionCreatedAt,
@@ -335,30 +321,7 @@ function SessionOpenEditorButton({
 		if (fileManager) launch(fileManager.id);
 	});
 
-	const label = preferred
-		? t("shell.session.openInTarget", { name: preferred.name })
-		: t("shell.session.openInEditor");
-
-	return (
-		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button
-					type="button"
-					size="sm"
-					variant="secondary"
-					data-testid="session-header-open-editor"
-					disabled={mainDisabled}
-					onClick={launchMain}
-				>
-					<ExternalLink className="size-icon-xs" aria-hidden="true" />
-					<span>{label}</span>
-				</Button>
-			</TooltipTrigger>
-			<TooltipContent side="bottom" shortcut="open-in-editor">
-				{label}
-			</TooltipContent>
-		</Tooltip>
-	);
+	return null;
 }
 
 function SessionDetailsToggleButton({
@@ -380,17 +343,17 @@ function SessionDetailsToggleButton({
 			<TooltipTrigger asChild>
 				<Button
 					type="button"
-					size="sm"
+					size="icon-sm"
 					variant="secondary"
-					className="bhq-details-btn"
+					data-slot="button"
 					data-testid="session-header-details-toggle"
 					data-telemetry-id="topbar.inspector"
 					data-active={isOpen ? "true" : "false"}
+					aria-label={t("shell.session.details")}
 					aria-pressed={isOpen}
 					onClick={onToggle}
 				>
 					<PanelRight className="size-icon-sm" aria-hidden="true" />
-					<span>{t("shell.session.details")}</span>
 				</Button>
 			</TooltipTrigger>
 			<TooltipContent side="bottom" shortcut="toggle-inspector">
@@ -487,6 +450,13 @@ export function SessionHeader({
 	);
 	const canOpenLead = isProjectSession && !isOrchestrator && !workspace?.shared && Boolean(activeLead);
 
+	const parent = useSessionParent({
+		projectId: session?.workspaceId,
+		projectName: workspace?.name ?? session?.workspaceName,
+		workspace,
+		hostId: hostId ?? session?.hostId ?? workspace?.hostId,
+	});
+
 	useSessionProjectTabMenu(isProjectSession ? session?.workspaceId : undefined, canCrewTabs, hostId);
 
 	useSessionShortcut(
@@ -512,8 +482,8 @@ export function SessionHeader({
 
 	const title = session.title || (isOrchestrator ? t("shell.session.lead") : session.id);
 	const pr = primaryPR(session);
-	const branch = session.branch && !session.branchNaming ? session.branch : undefined;
 	const age = status?.showAge ? formatTimeTerse(sessionTimestamp(session), nowMs) : "";
+	const agentText = [agentLabel(session.provider), model].filter(Boolean).join(" · ");
 	const activeMode: "chat" | "tui" = interfaceSwitch?.renderedMode ?? (session.mode === "chat" ? "chat" : "tui");
 	const canSwitch = Boolean(interfaceSwitch?.switchAction && !interfaceSwitch.switchAction.disabled && !interfaceSwitch.switchPending);
 	const switchDisabledReason = interfaceSwitch?.switchAction?.reason ?? t("shell.session.switchUnavailable");
@@ -538,45 +508,40 @@ export function SessionHeader({
 				onClick={() => handleModeClick(mode)}
 			>
 				{icon}
-				<span>{label}</span>
+				<span className="bhq-hdr-label">{label}</span>
 			</button>
 		);
-		if (!disabled) return button;
 		return (
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<span className="inline-flex">{button}</span>
 				</TooltipTrigger>
-				<TooltipContent side="bottom">{switchDisabledReason}</TooltipContent>
+				<TooltipContent side="bottom">{disabled ? switchDisabledReason : label}</TooltipContent>
 			</Tooltip>
 		);
 	};
 
 	return (
 		<>
-			<header
-				className="bhq-sh"
+			{showLocalEditor ? (
+				<SessionOpenEditorCommands
+					key={`open-workspace-${session.id}`}
+					sessionId={session.id}
+					projectId={session.workspaceId}
+					sessionCreatedAt={session.createdAt}
+					sessionTerminated={session.isTerminated}
+				/>
+			) : null}
+			<ShellHeader
 				data-testid="shell-session-header"
 				data-session-id={session.id}
 				data-session-mode={activeMode}
-			>
-				<div className="bhq-sh-main">
-					<SessionCrumb session={session} workspace={workspace} sessionTitle={title} hostId={hostId} />
-					<h1 className="bhq-sh-title" data-testid="session-header-title">
-						{title}
-					</h1>
-					<div className="bhq-sh-meta" data-testid="session-header-meta">
-						<span className="bhq-sh-agent" data-testid="session-header-agent">
-							<AgentAvatar provider={session.provider} className="size-icon-sm" decorative />
-							<span>{agentLabel(session.provider)}</span>
-						</span>
-						{model ? (
-							<>
-								<span className="bhq-sh-dot" aria-hidden="true" />
-								<span data-testid="session-header-model">{model}</span>
-							</>
-						) : null}
-						{branch ? <SessionBranchChip branch={branch} /> : null}
+				title={title}
+				titleTestId="session-header-title"
+				parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+				meta={
+					<>
+						{status ? <SessionStatusBadge status={status} age={age} /> : null}
 						{pr ? (
 							<button
 								type="button"
@@ -589,76 +554,74 @@ export function SessionHeader({
 								<span>#{pr.number}</span>
 							</button>
 						) : null}
-						{status ? <SessionStatusBadge status={status} age={age} /> : null}
-					</div>
-				</div>
-
-				<div className="bhq-sh-actions">
-					{interfaceSwitch?.switchPending && interfaceSwitch.switchControl ? (
-						<div className="inline-flex shrink-0 items-center" data-testid="session-mode-pending">
-							{interfaceSwitch.switchControl}
-						</div>
-					) : (
-						<div
-							role="group"
-							aria-label={t("shell.session.modeToggleAria")}
-							className="bhq-segg"
-							data-testid="session-mode-toggle"
-						>
-							{renderModeButton(
-								"chat",
-								t("shell.session.modeChat"),
-								<MessageSquare className="size-icon-xs" aria-hidden="true" />,
-								"session-mode-chat",
-							)}
-							{renderModeButton(
-								"tui",
-								t("shell.session.modeTerminal"),
-								<Terminal className="size-icon-xs" aria-hidden="true" />,
-								"session-mode-terminal",
-							)}
-						</div>
-					)}
-
-					{showLocalEditor ? (
-						<SessionOpenEditorButton
-							key={`open-workspace-${session.id}`}
-							sessionId={session.id}
-							projectId={session.workspaceId}
-							sessionCreatedAt={session.createdAt}
-							sessionTerminated={session.isTerminated}
-						/>
-					) : null}
-
-					<DropdownMenu>
-						<DropdownMenuTrigger asChild>
-							<Button
-								type="button"
-								size="icon-sm"
-								variant="secondary"
-								data-testid="session-header-menu-trigger"
-								aria-label={t("shell.menu.session.moreActions")}
+					</>
+				}
+				actions={
+					<>
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<span className="bhq-sh-agent" role="img" aria-label={agentText} data-testid="session-header-agent">
+									<AgentAvatar provider={session.provider} className="size-icon-md" decorative />
+								</span>
+							</TooltipTrigger>
+							<TooltipContent side="bottom">{agentText}</TooltipContent>
+						</Tooltip>
+						{interfaceSwitch?.switchPending && interfaceSwitch.switchControl ? (
+							<div className="inline-flex shrink-0 items-center" data-testid="session-mode-pending">
+								{interfaceSwitch.switchControl}
+							</div>
+						) : (
+							<div
+								role="group"
+								aria-label={t("shell.session.modeToggleAria")}
+								className="bhq-segg"
+								data-testid="session-mode-toggle"
 							>
-								<Ellipsis className="size-icon-sm" aria-hidden="true" />
-							</Button>
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" side="bottom" className={SHELL_MENU_WIDTH_CLASS}>
-							<ShellDropdownMenuScope>
-								<ForkSessionMenuItems
-									session={session}
-									isCurrentSession
-									onRename={() => setRenameOpen(true)}
-									onArchive={() => archive.requestArchive(session)}
-								/>
-							</ShellDropdownMenuScope>
-						</DropdownMenuContent>
-					</DropdownMenu>
+								{renderModeButton(
+									"chat",
+									t("shell.session.modeChat"),
+									<MessageSquare className="size-icon-xs" aria-hidden="true" />,
+									"session-mode-chat",
+								)}
+								{renderModeButton(
+									"tui",
+									t("shell.session.modeTerminal"),
+									<Terminal className="size-icon-xs" aria-hidden="true" />,
+									"session-mode-terminal",
+								)}
+							</div>
+						)}
 
-					{hasInspector && onToggleInspector ? (
-						<SessionDetailsToggleButton uiSessionId={uiSessionId} onToggle={onToggleInspector} />
-					) : null}
-				</div>
-			</header>
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									type="button"
+									size="icon-sm"
+									variant="secondary"
+									data-testid="session-header-menu-trigger"
+									aria-label={t("shell.menu.session.moreActions")}
+								>
+									<Ellipsis className="size-icon-sm" aria-hidden="true" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" side="bottom" className={SHELL_MENU_WIDTH_CLASS}>
+								<ShellDropdownMenuScope>
+									<ForkSessionMenuItems
+										session={session}
+										isCurrentSession
+										onRename={() => setRenameOpen(true)}
+										onArchive={() => archive.requestArchive(session)}
+									/>
+								</ShellDropdownMenuScope>
+							</DropdownMenuContent>
+						</DropdownMenu>
+
+						{hasInspector && onToggleInspector ? (
+							<SessionDetailsToggleButton uiSessionId={uiSessionId} onToggle={onToggleInspector} />
+						) : null}
+					</>
+				}
+			/>
 
 			<SessionArchivedBanner session={session} workspace={workspace} hostId={hostId} />
 
@@ -675,7 +638,10 @@ export function SessionHeader({
 export interface CrewSessionHeaderProps {
 	job: CrewJob;
 	projectName: string;
-	members: readonly CrewMember[];
+	/** The crew's faces, to see who is doing what and switch between them. */
+	faces?: ReactNode;
+	/** Set while one member's messages are open on their own; the title then leads back to the crew. */
+	onBackToCrew?: () => void;
 	ownerSession?: WorkspaceSession;
 	inspectorOpen: boolean;
 	onToggleInspector: () => void;
@@ -689,7 +655,8 @@ export interface CrewSessionHeaderProps {
 export function CrewSessionHeader({
 	job,
 	projectName,
-	members,
+	faces,
+	onBackToCrew,
 	ownerSession,
 	inspectorOpen,
 	onToggleInspector,
@@ -715,12 +682,10 @@ export function CrewSessionHeader({
 	}, [job.title, renameOpen]);
 
 	const status = useMemo(() => deriveCrewHeaderStatus(job, t, seatsWorking), [job, seatsWorking, t]);
-	const modelSummary = useMemo(() => summarizeCrewJobModels(job, members, t), [job, members, t]);
+	const parent = useSessionParent({ projectId: job.projectId, projectName });
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
 	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !seatsWorking);
 	const showPause = seatsWorking || !showResume;
-	const activeCount = job.seats.length;
-	const branch = (ownerSession?.branch && !ownerSession.branchNaming ? ownerSession.branch : undefined) || (job.branch || undefined);
 
 	useSessionProjectTabMenu(job.projectId, crewEnabled());
 	useSessionMenuAvailable("toggle-inspector", true);
@@ -739,97 +704,85 @@ export function CrewSessionHeader({
 
 	return (
 		<>
-			<header
-				className="bhq-sh"
+			{ownerSession ? (
+				<SessionOpenEditorCommands
+					key={`open-workspace-${ownerSession.id}`}
+					sessionId={ownerSession.id}
+					projectId={ownerSession.workspaceId}
+					sessionCreatedAt={ownerSession.createdAt}
+					sessionTerminated={ownerSession.isTerminated}
+				/>
+			) : null}
+			<ShellHeader
 				data-testid="shell-session-header"
 				data-session-kind="crew"
 				data-crew-job={job.id}
-			>
-				<div className="bhq-sh-main">
-					<SessionCrumb projectId={job.projectId} projectName={projectName} sessionTitle={job.title} />
-					<h1 className="bhq-sh-title" data-testid="session-header-title">
-						{job.title}
-					</h1>
-					<div className="bhq-sh-meta" data-testid="session-header-meta">
-						<span className="bhq-sh-agent" data-testid="session-header-agent">
-							<CrewFaceStack members={members} max={4} />
-							<span>{t("shell.session.crewCount", { count: activeCount })}</span>
-						</span>
-						<span className="bhq-sh-dot" aria-hidden="true" />
-						<span className="bhq-sh-agent min-w-0" data-testid="crew-header-model" title={modelSummary.title}>
-							<CrewModelLabel harness={modelSummary.harness} label={modelSummary.label} />
-						</span>
-						{branch ? <SessionBranchChip branch={branch} /> : null}
-						<SessionStatusBadge status={status} />
-					</div>
-				</div>
-
-				<div className="bhq-sh-actions">
-					{showResume && onResume ? (
-						<Button
-							type="button"
-							size="sm"
-							variant="primary"
-							data-testid="crew-header-resume"
-							disabled={resumePending}
-							onClick={onResume}
-						>
-							<Play className="size-icon-xs" aria-hidden="true" />
-							<span>{t("crew.room.resume")}</span>
-						</Button>
-					) : null}
-					{showPause && onPause ? (
-						<Button
-							type="button"
-							size="sm"
-							variant="secondary"
-							data-testid="crew-header-pause"
-							disabled={pausePending}
-							onClick={onPause}
-						>
-							<Pause className="size-icon-xs" aria-hidden="true" />
-							<span>{t("crew.room.pause")}</span>
-						</Button>
-					) : null}
-
-					{ownerSession ? (
-						<SessionOpenEditorButton
-							key={`open-workspace-${ownerSession.id}`}
-							sessionId={ownerSession.id}
-							projectId={ownerSession.workspaceId}
-							sessionCreatedAt={ownerSession.createdAt}
-							sessionTerminated={ownerSession.isTerminated}
-						/>
-					) : null}
-
-					<DropdownMenu>
-						<DropdownMenuTrigger asChild>
+				title={job.title}
+				titleTestId="session-header-title"
+				onTitleClick={onBackToCrew}
+				titleClickLabel={t("crew.session.backToCrewSession")}
+				parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+				meta={<SessionStatusBadge status={status} />}
+				actions={
+					<>
+						{faces}
+						{showResume && onResume ? (
 							<Button
 								type="button"
-								size="icon-sm"
-								variant="secondary"
-								data-testid="session-header-menu-trigger"
-								aria-label={t("crew.sidebar.jobActions", { title: job.title })}
+								size="sm"
+								variant="primary"
+								data-testid="crew-header-resume"
+								disabled={resumePending}
+								onClick={onResume}
 							>
-								<Ellipsis className="size-icon-sm" aria-hidden="true" />
+								<Play className="size-icon-xs" aria-hidden="true" />
+								<span className="bhq-hdr-label">{t("crew.room.resume")}</span>
 							</Button>
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" side="bottom" className={SHELL_MENU_WIDTH_CLASS}>
-							<ShellDropdownMenuScope>
-								<CrewSessionMenuItems
-									isCurrentCrewSession
-									isFinished={isFinished}
-									onOpenCrewTab={openCrewTab}
-									onRename={() => setRenameOpen(true)}
-									onArchive={isFinished ? () => archiveJob.mutate({ jobId: job.id, archived: true }) : undefined}
-								/>
-							</ShellDropdownMenuScope>
-						</DropdownMenuContent>
-					</DropdownMenu>
+						) : null}
+						{showPause && onPause ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="secondary"
+								data-testid="crew-header-pause"
+								disabled={pausePending}
+								onClick={onPause}
+							>
+								<Pause className="size-icon-xs" aria-hidden="true" />
+								<span className="bhq-hdr-label">{t("crew.room.pause")}</span>
+							</Button>
+						) : null}
 
-					<SessionDetailsToggleButton isOpenOverride={inspectorOpen} onToggle={onToggleInspector} />
-				</div>
-			</header>
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									type="button"
+									size="icon-sm"
+									variant="secondary"
+									data-testid="session-header-menu-trigger"
+									aria-label={t("crew.sidebar.jobActions", { title: job.title })}
+								>
+									<Ellipsis className="size-icon-sm" aria-hidden="true" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" side="bottom" className={SHELL_MENU_WIDTH_CLASS}>
+								<ShellDropdownMenuScope>
+									<CrewSessionMenuItems
+										isCurrentCrewSession
+										isFinished={isFinished}
+										ownerSession={ownerSession}
+										onOpenCrewTab={openCrewTab}
+										onRename={() => setRenameOpen(true)}
+										onArchive={isFinished ? () => archiveJob.mutate({ jobId: job.id, archived: true }) : undefined}
+									/>
+								</ShellDropdownMenuScope>
+							</DropdownMenuContent>
+						</DropdownMenu>
+
+						<SessionDetailsToggleButton isOpenOverride={inspectorOpen} onToggle={onToggleInspector} />
+					</>
+				}
+			/>
 
 			<ConfirmDialog
 				open={renameOpen}

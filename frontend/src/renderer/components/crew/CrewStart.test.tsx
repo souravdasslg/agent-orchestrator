@@ -273,7 +273,7 @@ describe("the start screen's Crew strip and @crew", () => {
 			</QueryClientProvider>,
 		);
 		expect(screen.getByTestId("session-crumb-parent").textContent).toBe("Notes");
-		expect(screen.getByTestId("session-crumb-current").textContent).toBe("New session");
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("New session");
 		fireEvent.click(screen.getByTestId("session-crumb-parent"));
 		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/projects/$projectId", params: { projectId: PROJECT } });
 
@@ -289,7 +289,7 @@ describe("the start screen's Crew strip and @crew", () => {
 			</QueryClientProvider>,
 		);
 		expect(screen.getByTestId("session-crumb-parent").textContent).toBe("Quick sessions");
-		expect(screen.getByTestId("session-crumb-current").textContent).toBe("New quick session");
+		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("New quick session");
 		fireEvent.click(screen.getByTestId("session-crumb-parent"));
 		expect(hoisted.navigate).toHaveBeenCalledWith({ to: "/" });
 	});

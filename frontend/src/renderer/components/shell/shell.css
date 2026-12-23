@@ -68,3 +68,60 @@ html[data-ao-platform="darwin"]
 	[data-slot="sidebar-header"] {
 	min-height: var(--size-toolbar);
 }
+
+/* Sidebar tree: project, its sessions, their agents. Every child draws its own
+ * piece of the line down from its parent's arrow, so the line stays right when
+ * the child is itself open. The last child ends it in a rounded elbow. */
+.bhq-tree {
+	--tree-x: 20px;
+	--tree-mid: 14px;
+	--tree-line: color-mix(in srgb, var(--bhq-muted, var(--muted-foreground)) 32%, transparent);
+}
+
+.bhq-tree--members {
+	--tree-x: 13px;
+	--tree-mid: 13px;
+}
+
+.bhq-tree-item {
+	position: relative;
+	padding-left: calc(var(--tree-x) + 10px);
+}
+
+.bhq-tree-item::before,
+.bhq-tree-item::after {
+	content: "";
+	position: absolute;
+	left: var(--tree-x);
+	pointer-events: none;
+}
+
+.bhq-tree-item::before {
+	top: 0;
+	bottom: 0;
+	width: 1px;
+	background: var(--tree-line);
+}
+
+.bhq-tree-item::after {
+	top: var(--tree-mid);
+	width: 8px;
+	height: 1px;
+	margin-left: 1px;
+	background: var(--tree-line);
+}
+
+.bhq-tree-item:last-child::before {
+	display: none;
+}
+
+.bhq-tree-item:last-child::after {
+	top: 0;
+	width: 9px;
+	height: calc(var(--tree-mid) + 1px);
+	margin-left: 0;
+	border: solid var(--tree-line);
+	border-width: 0 0 1px 1px;
+	border-bottom-left-radius: 5px;
+	background: none;
+}

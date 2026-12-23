@@ -307,7 +307,6 @@ test.describe("Home and First run", () => {
 
 		// Greeting and readout reflect running, needs you, and projects.
 		await expect(page.getByTestId("shell-home-greeting")).toContainText(/Good (morning|afternoon|evening)/);
-		await expect(page.getByTestId("shell-home-readout")).toContainText(/2 running · 5 need you · 2 projects/);
 
 		// Needs you shows vocabulary reasons and exactly one primary filled action button.
 		const needsSection = page.getByTestId("shell-home-needs-you");
@@ -341,7 +340,6 @@ test.describe("Home and First run", () => {
 		expect(patchedPayloads[0]?.url).toContain("/api/v1/sessions/s-ci-off/auto-inject-ci");
 		expect(patchedPayloads[0]?.body).toEqual({ autoInjectCI: true });
 		await expect(needsSection).not.toContainText("Cache user avatars");
-		await expect(page.getByTestId("shell-home-readout")).toContainText(/2 running · 4 need you · 2 projects/);
 		await expect(page.getByTestId("shell-menu-needs")).toContainText("4");
 		await expect(page.getByTestId("shell-strip-needs-you")).toContainText("4");
 

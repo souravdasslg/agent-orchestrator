@@ -243,7 +243,6 @@ test.describe("Project Board tab and empty project board", () => {
 		await expect(page.getByTestId("shell-menu-needs")).toContainText("5");
 		await expect(page.getByTestId("shell-strip-needs-you")).toContainText("5");
 		await expect(page.getByTestId("shell-project-counts-ao-demo")).toContainText("5");
-		await expect(page.getByTestId("project-header-readout")).toContainText("5 need you");
 
 		for (const title of [
 			"Dark mode for the editor",
@@ -323,7 +322,7 @@ test.describe("Project Board tab and empty project board", () => {
 		await footerButton.click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("ao-demo");
 	});
 
 	test("renders four empty lanes on an empty project and starts a New session", async ({ page }) => {

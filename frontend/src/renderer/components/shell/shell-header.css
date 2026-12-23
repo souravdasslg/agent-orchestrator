@@ -1,0 +1,196 @@
+/* Fork addition (Shell). The shared 48px screen header. Its width, not the
+ * window's, decides what folds: text marked .bhq-hdr-label turns icon-only but
+ * keeps its accessible name. */
+
+.bhq-hdr {
+	container: shell-header / inline-size;
+	position: relative;
+	z-index: 2;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	height: 49px;
+	padding: 0 20px 0 28px;
+	border-bottom: 1px solid var(--bhq-line, var(--border));
+	background: var(--bhq-bg-main, var(--background));
+}
+
+.bhq-hdr-lead {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.bhq-hdr-title,
+.bhq-hdr-parent button {
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	font-size: var(--font-size-heading, 22px);
+	font-weight: 300;
+	line-height: 1.3;
+	letter-spacing: 0.2px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bhq-hdr-title {
+	min-width: 0;
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-hdr-title button {
+	display: block;
+	max-width: 100%;
+	overflow: hidden;
+	font: inherit;
+	letter-spacing: inherit;
+	text-overflow: ellipsis;
+}
+
+.bhq-hdr-title button:hover {
+	color: var(--bhq-accent-text, var(--foreground));
+}
+
+.bhq-hdr-parent {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	max-width: 260px;
+	margin-right: -4px;
+	color: var(--bhq-muted, var(--muted-foreground));
+}
+
+.bhq-hdr-parent button {
+	min-width: 0;
+	color: inherit;
+}
+
+.bhq-hdr-parent button:hover {
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-hdr-parent svg {
+	flex: none;
+	color: var(--bhq-faint, var(--color-text-passive));
+}
+
+.bhq-hdr :is(.bhq-hdr-title, .bhq-hdr-parent) button:focus-visible {
+	outline: 2px solid var(--bhq-accent, var(--ring));
+	outline-offset: -2px;
+}
+
+.bhq-hdr [data-bhq-readout] {
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bhq-hdr-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+/* ── Tabs ── */
+
+.bhq-ptabs {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+}
+
+.bhq-ptab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	height: 48px;
+	padding: 0 14px;
+	border: 0;
+	background: transparent;
+	color: var(--bhq-muted, var(--muted-foreground));
+	font-size: var(--font-size-base, 13px);
+	font-weight: 500;
+	white-space: nowrap;
+	transition: color 120ms ease;
+}
+
+.bhq-ptab:hover,
+.bhq-ptab[aria-selected="true"] {
+	color: var(--bhq-fg, var(--foreground));
+}
+
+.bhq-ptab:focus-visible {
+	outline: 2px solid var(--bhq-accent, var(--ring));
+	outline-offset: -2px;
+}
+
+.bhq-ptab[aria-selected="true"] .bhq-ptab-icon {
+	color: var(--bhq-accent-text, var(--foreground));
+}
+
+.bhq-ptab[aria-selected="true"]::after {
+	content: "";
+	position: absolute;
+	right: 10px;
+	bottom: -1px;
+	left: 10px;
+	height: 2px;
+	background: var(--bhq-accent, var(--foreground));
+	box-shadow: 0 0 8px color-mix(in srgb, var(--bhq-accent, var(--foreground)) 65%, transparent);
+}
+
+/* ── Narrow headers ── */
+
+@container shell-header (max-width: 1000px) {
+	.bhq-ptab[aria-selected="false"] .bhq-hdr-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
+
+@container shell-header (max-width: 860px) {
+	.bhq-hdr-lead {
+		gap: 8px;
+	}
+
+	.bhq-hdr-parent {
+		display: none;
+	}
+
+	.bhq-hdr-actions .bhq-hdr-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
+
+@container shell-header (max-width: 640px) {
+	.bhq-ptab {
+		padding: 0 8px;
+	}
+
+	.bhq-hdr-lead .bhq-hdr-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}

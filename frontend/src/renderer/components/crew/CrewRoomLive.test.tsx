@@ -119,7 +119,7 @@ describe("a crew session around a member's live chat", () => {
 		await setup({ seats: SEATS.map((seat) => ({ ...seat, state: seat.memberId === "qa" ? "working" : seat.state })), pen: "qa" });
 		expect(screen.getByTestId("crew-editing-bar").textContent).toContain("QA's turn to edit");
 		expect(document.querySelector('[data-crew-seat="qa"] [data-crew-state="working"]')).toBeNull();
-		expect(screen.getByTestId("crew-switch-qa").textContent).not.toContain("Editing");
+		expect(screen.getByTestId("crew-switch-qa")).not.toHaveAccessibleName(/Editing/);
 	});
 
 	it("words a session's status in the app's language", async () => {

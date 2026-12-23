@@ -28,6 +28,7 @@ import { BridgePanel } from "../fork/BridgePanel";
 import { prStateIcon } from "../PRPills";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { ShellHeader } from "./ShellHeader";
 import "./lists.css";
 
 type PullRequestFilter = PRState | "all";
@@ -174,15 +175,12 @@ export function ShellPullRequestsPage() {
 	return (
 		<div className="bhq-list-page" data-testid="pull-requests-view">
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("pullRequests.title")}
+				meta={<p data-bhq-readout="" data-testid="prs-readout">{readoutParts.join(" · ")}</p>}
+			/>
 			<main className="bhq-list-scroll">
 				<div className="bhq-list-col bhq-list-col--prs">
-					<header className="bhq-list-hd">
-						<h1>{t("pullRequests.title")}</h1>
-						<p data-bhq-readout="" data-testid="prs-readout">
-							{readoutParts.join(" · ")}
-						</p>
-					</header>
-
 					<div className="bhq-list-toolbar">
 						<div
 							aria-label={t("pullRequests.tabs")}

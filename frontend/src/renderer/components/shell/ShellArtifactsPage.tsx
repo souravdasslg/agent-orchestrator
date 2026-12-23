@@ -54,6 +54,7 @@ import {
 } from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { ShellHeader } from "./ShellHeader";
 import "./lists.css";
 
 const ALL_VALUE = "__all__";
@@ -374,15 +375,12 @@ export function ShellArtifactsPage() {
 	return (
 		<div className="bhq-list-page" data-testid="artifacts-view">
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("artifacts.title")}
+				meta={<p data-bhq-readout="" data-testid="artifacts-readout">{readout}</p>}
+			/>
 			<main className="bhq-list-scroll">
 				<div className="bhq-list-col bhq-list-col--artifacts">
-					<header className="bhq-list-hd">
-						<h1>{t("artifacts.title")}</h1>
-						<p data-bhq-readout="" data-testid="artifacts-readout">
-							{readout}
-						</p>
-					</header>
-
 					<div className="bhq-list-toolbar">
 						<div className="bhq-list-search">
 							<Search aria-hidden="true" className="bhq-list-search-icon size-icon-sm" />

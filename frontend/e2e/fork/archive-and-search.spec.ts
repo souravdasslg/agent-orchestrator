@@ -376,7 +376,7 @@ test.describe("Archive and Search results screens", () => {
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toBeVisible();
 		await expect(page.getByTestId("archive-crumb-parent")).toHaveText("ao-demo");
-		await expect(page.getByTestId("archive-readout")).toContainText("2 sessions · ao-demo · 4 in all");
+		await expect(page.getByTestId("archive-readout")).toContainText("2 sessions · 4 in all");
 		await expect(page.getByTestId("archive-card-ao-demo-arch-1")).toBeVisible();
 		await expect(page.getByTestId("archive-card-ao-demo-arch-2")).toBeVisible();
 		await expect(page.getByTestId("archive-card-quick-arch-1")).toHaveCount(0);
@@ -397,7 +397,7 @@ test.describe("Archive and Search results screens", () => {
 		await expect(scopeMenu).toBeVisible();
 		await scopeMenu.locator('[data-archive-scope="all"]').click();
 		await expect(page).toHaveURL(/#\/archive$/);
-		await expect(page.getByTestId("archive-readout")).toContainText("4 sessions · All projects");
+		await expect(page.getByTestId("archive-readout")).toContainText("4 sessions");
 		await expect(page.getByTestId("archive-card-ao-demo-arch-1")).toBeVisible();
 		await expect(page.getByTestId("archive-card-billing-csv-1")).toBeVisible();
 		await expect(page.getByTestId("archive-card-quick-arch-1")).toBeVisible();

@@ -152,37 +152,16 @@ afterEach(() => {
 });
 
 describe("ProjectHeader", () => {
-	it("renders full header with readout counts from unified Needs you and all five tabs", () => {
+	it("shows the project name, every tab and both actions in the shared header", () => {
 		renderHeader({ activeTab: "board" });
 
-		const header = screen.getByTestId("shell-project-header");
-		expect(header).toHaveAttribute("data-project-header-compact", "false");
 		expect(screen.getByRole("heading", { level: 1, name: "ao-demo" })).toBeVisible();
-		expect(screen.getByTestId("project-header-readout")).toHaveTextContent("5 sessions · 1 running · 3 need you");
 
 		const tabs = screen.getAllByRole("tab").map((el) => el.textContent);
 		expect(tabs).toEqual(["Board", "Map", "Studio", "Crew", "Specs", "Settings"]);
 		expect(screen.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
 		expect(screen.getByTestId("project-header-lead-button")).toHaveTextContent("Open lead chat");
 		expect(screen.getByTestId("project-header-new-session")).toHaveTextContent("New session");
-	});
-
-	it("renders compact single-row variant on Map and Studio and when compact is passed", () => {
-		const { rerender } = renderHeader({ activeTab: "map" });
-		expect(screen.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
-		expect(screen.queryByTestId("project-header-readout")).toBeNull();
-		expect(screen.getByRole("tab", { name: "Map" })).toHaveAttribute("aria-selected", "true");
-
-		const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-		rerender(
-			<QueryClientProvider client={qc}>
-				<TooltipProvider>
-					<ProjectHeader projectId="ao-demo" activeTab="crew" compact />
-				</TooltipProvider>
-			</QueryClientProvider>,
-		);
-		expect(screen.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
-		expect(screen.queryByTestId("project-header-readout")).toBeNull();
 	});
 
 	it("hides Map, Studio, and Crew when crew is disabled or unavailable for the project", () => {

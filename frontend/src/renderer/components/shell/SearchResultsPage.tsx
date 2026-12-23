@@ -80,6 +80,7 @@ import { AgentAvatar } from "../AgentAvatar";
 import { BridgeHorizon } from "../fork/BridgeHorizon";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Button } from "../ui/button";
+import { ShellHeader } from "./ShellHeader";
 import "./search-results-page.css";
 
 const EMPTY_WORKSPACES: WorkspaceSummary[] = [];
@@ -602,9 +603,9 @@ export function SearchResultsPage({ query: routeQuery = "" }: { query?: string }
 			data-search-query={trimmedInput}
 		>
 			<BridgeHorizon />
+			<ShellHeader title={t("shell.search.title")} />
 			<div className="bhq-srch-scroll">
 				<div className="bhq-srch-col">
-					<h1 className="sr-only">{t("shell.search.title")}</h1>
 					<div className="bhq-srch-from" aria-hidden="true">
 						<Search className="bhq-srch-from-icon size-icon-xs" aria-hidden="true" />
 						<span>{t("shell.command.title")}</span>

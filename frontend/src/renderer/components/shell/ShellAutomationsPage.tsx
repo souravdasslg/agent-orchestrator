@@ -61,6 +61,7 @@ import {
 import { Input } from "../ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { ShellHeader } from "./ShellHeader";
 import "./lists.css";
 
 type StatusFilter = "all" | "enabled" | "paused";
@@ -254,16 +255,13 @@ export function ShellAutomationsPage() {
 	return (
 		<div className="bhq-list-page" data-testid="automations-view">
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("automations.title")}
+				meta={<p data-bhq-readout="" data-testid="automations-readout">{readout}</p>}
+			/>
 			<main className="@container/automations bhq-list-body">
 				<div className={cn("bhq-list-scroll", selected && "@max-3xl/automations:hidden")}>
 					<div className="bhq-list-col bhq-list-col--automations">
-						<header className="bhq-list-hd">
-							<h1>{t("automations.title")}</h1>
-							<p data-bhq-readout="" data-testid="automations-readout">
-								{readout}
-							</p>
-						</header>
-
 						<div className="bhq-list-toolbar">
 							<div className="bhq-list-search">
 								<Search aria-hidden="true" className="bhq-list-search-icon size-icon-sm" />

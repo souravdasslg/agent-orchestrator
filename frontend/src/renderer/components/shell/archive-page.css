@@ -24,31 +24,7 @@
 	width: 1000px;
 	max-width: calc(100% - 64px);
 	margin: 0 auto;
-	padding: 44px 0 48px;
-}
-
-.bhq-arch-hd {
-	margin-top: 22px;
-}
-
-.bhq-arch-title {
-	margin: 0;
-	font-size: var(--font-size-heading, 22px);
-	font-weight: 300;
-	line-height: 1.05;
-	letter-spacing: 0.2px;
-	color: var(--bhq-fg, var(--foreground));
-}
-
-.bhq-arch-rd {
-	margin: 12px 0 0;
-	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
-	font-size: var(--font-size-sm, 12px);
-	font-weight: 500;
-	line-height: 1;
-	letter-spacing: 0.3px;
-	font-variant-numeric: tabular-nums;
-	color: var(--bhq-accent-text, var(--color-brand-logo-text, var(--foreground)));
+	padding: 20px 0 48px;
 }
 
 /* ── Toolbar ── */
@@ -58,7 +34,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	margin-top: 26px;
 }
 
 .bhq-arch-search {

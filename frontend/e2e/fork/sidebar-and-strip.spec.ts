@@ -198,7 +198,7 @@ test("sidebar row order, Needs you grouping and glyphs, chevron vs project open,
 
 	// Under ao-demo: crew plan awaiting approval first, then question, CI failed, review, then running, then Show N more.
 	const childIds = await page
-		.locator('[data-project-children="ao-demo"] > [data-crew-job-group], [data-project-children="ao-demo"] > [data-session-row]')
+		.locator('[data-project-children="ao-demo"] > * > :is([data-crew-job-group], [data-session-row])')
 		.evaluateAll((els) =>
 			els.map((el) => el.getAttribute("data-crew-job-group") ?? el.getAttribute("data-session-row")),
 		);

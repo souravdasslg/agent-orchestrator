@@ -22,7 +22,7 @@ function StudioUnavailableView({ projectId }: { projectId: string }) {
 			className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground"
 			data-testid="studio-unavailable"
 		>
-			<ProjectHeader projectId={projectId} activeTab="studio" compact />
+			<ProjectHeader projectId={projectId} activeTab="studio" />
 			<p className="grid min-h-0 flex-1 place-items-center p-6 text-center text-sm text-muted-foreground" role="status">
 				{t("studio.unavailable")}
 			</p>
@@ -58,7 +58,7 @@ function StudioRoute() {
 	if (!embeddedInShell) return studio;
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-			<ProjectHeader projectId={projectId} activeTab="studio" compact />
+			<ProjectHeader projectId={projectId} activeTab="studio" />
 			{studio}
 		</div>
 	);

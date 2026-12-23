@@ -62,6 +62,7 @@ import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { UsagePricesDialog } from "../usage/UsagePrices";
+import { ShellHeader } from "./ShellHeader";
 import "./lists.css";
 
 type BreakdownTab = "project" | "model" | "session" | "day";
@@ -300,15 +301,12 @@ export function ShellUsagePage() {
 	return (
 		<div className="bhq-list-page" data-testid="usage-view">
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("usage.title")}
+				meta={<p data-bhq-readout="" data-testid="usage-readout">{readout}</p>}
+			/>
 			<main className="bhq-list-scroll">
 				<div className="bhq-list-col bhq-list-col--usage">
-					<header className="bhq-list-hd">
-						<h1>{t("usage.title")}</h1>
-						<p data-bhq-readout="" data-testid="usage-readout">
-							{readout}
-						</p>
-					</header>
-
 					<div className="bhq-list-toolbar">
 						<Button
 							aria-label={t("usage.period.previous")}

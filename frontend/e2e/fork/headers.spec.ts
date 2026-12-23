@@ -182,7 +182,7 @@ async function setupHeadersFixture(page: Page, options: { withOrchestrator?: boo
 }
 
 test.describe("project header and session header", () => {
-	test("project header shows unified Needs you readout, switches tabs via shortcuts, remembers last tab, and opens project menu", async ({
+	test("project header switches tabs via shortcuts, remembers last tab, and opens project menu", async ({
 		page,
 	}) => {
 		await setupHeadersFixture(page, { withOrchestrator: true });
@@ -190,9 +190,8 @@ test.describe("project header and session header", () => {
 
 		const header = page.getByTestId("shell-project-header");
 		await expect(header).toBeVisible({ timeout: 15_000 });
-		await expect(header).toHaveAttribute("data-project-header-compact", "false");
-		// 4 worker sessions, 1 running, 3 need you (ask + ci-off + crew fake awaiting_approval plan; ci-on excluded).
-		await expect(page.getByTestId("project-header-readout")).toHaveText("4 sessions · 1 running · 3 need you");
+		const titleBox = await header.getByRole("heading").boundingBox();
+		const tabsBox = await page.getByTestId("project-header-tabs").boundingBox();
 
 		// Unified project menu from header trigger.
 		await page.getByTestId("project-header-menu-trigger").click();
@@ -217,11 +216,13 @@ test.describe("project header and session header", () => {
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("menu")).toHaveCount(0);
 
-		// Keyboard shortcut switches directly to Map (compact variant) and persists last tab.
+		// Keyboard shortcut switches to Map, moves nothing in the header, and persists last tab.
 		const tabChord = process.platform === "darwin" ? "Meta+Alt+Digit2" : "Alt+Digit2";
 		await page.keyboard.press(tabChord);
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
-		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-tab", "map");
+		expect(await header.getByRole("heading").boundingBox()).toEqual(titleBox);
+		expect(await page.getByTestId("project-header-tabs").boundingBox()).toEqual(tabsBox);
 		const storedAfterMap = await page.evaluate(() => JSON.parse(localStorage.getItem("ao.project.last-tab") ?? "{}"));
 		expect(storedAfterMap["ao-demo"]).toBe("map");
 
@@ -264,7 +265,7 @@ test.describe("project header and session header", () => {
 		expect(spawnCalls).toBe(0);
 	});
 
-	test("session header shows meta row, status pill, live mode toggle, session menu, and Details toggle with shortcut", async ({
+	test("session header shows title, status, agent, PR, live mode toggle, session menu, and Details toggle with shortcut", async ({
 		page,
 	}) => {
 		await setupHeadersFixture(page, { withOrchestrator: true });
@@ -293,26 +294,24 @@ test.describe("project header and session header", () => {
 		const header = page.getByTestId("shell-session-header");
 		await expect(header).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText("ao-demo");
-		await expect(page.getByTestId("session-crumb-current")).toHaveText("Fix login redirect");
 		await expect(page.getByTestId("session-header-title")).toHaveText("Fix login redirect");
-		await expect(page.getByTestId("session-header-agent")).toContainText("Claude Code");
-		await expect(page.getByTestId("session-header-model")).toHaveText("opus-5.5");
-		await expect(page.getByTestId("session-header-branch")).toHaveText("fix/login-redirect");
+		await expect(page.getByTestId("session-header-agent")).toHaveAccessibleName("Claude Code · opus-5.5");
 		await expect(page.getByTestId("session-header-pr")).toHaveText("#142");
 		await expect(page.getByTestId("session-header-status")).toContainText("Working");
-		await expect(page.getByTestId("session-header-open-editor")).toHaveText("Open in Cursor");
 
-		// Session menu shows Open disabled with current-session reason.
+		// Session menu opens the checkout in an editor, and shows Open disabled with current-session reason.
 		await page.getByTestId("session-header-menu-trigger").click();
 		const openItem = page.getByRole("menuitem", { name: "Open", exact: true });
 		await expect(openItem).toHaveAttribute("data-disabled");
 		await expect(openItem).toHaveAttribute("title", "You’re on this session");
+		await page.getByRole("menuitem", { name: "Open in" }).hover();
+		await expect(page.getByRole("menuitem", { name: "Cursor" })).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("menu")).toHaveCount(0);
 
 		// Details toggle button and Cmd/Ctrl+Shift+B toggle the Details panel.
 		const detailsBtn = page.getByTestId("session-header-details-toggle");
-		await expect(detailsBtn).toHaveText("Details");
+		await expect(detailsBtn).toHaveAccessibleName("Details");
 		const initialPressed = await detailsBtn.getAttribute("aria-pressed");
 		const toggledPressed = initialPressed === "true" ? "false" : "true";
 		await detailsBtn.click();

@@ -1,11 +1,5 @@
 /* Fork addition (Shell). Bridge styles for the Project Board tab and its empty state. */
 
-[data-shell-board="true"] .bhq-phd-toolbar {
-	padding: 14px 32px 0;
-	border-bottom: 0;
-	background: transparent;
-}
-
 .bhq-board-toolbar {
 	position: relative;
 	z-index: 1;
@@ -47,7 +41,7 @@
 html[data-bhq] [data-shell-board="true"] [data-testid="board-horizontal-scroll"] {
 	position: relative;
 	z-index: 1;
-	padding: 14px 32px 0;
+	padding: 14px 28px 0;
 }
 
 html[data-bhq] [data-shell-board="true"] [data-testid="board-horizontal-scroll"] > div {
@@ -140,7 +134,7 @@ html[data-bhq] [data-shell-board="true"] [data-column="needs_review"] [data-crew
 	align-items: center;
 	gap: 8px;
 	height: 44px;
-	padding: 0 32px;
+	padding: 0 28px;
 	border-top: 1px solid var(--bhq-line, var(--border));
 }
 
@@ -169,7 +163,7 @@ html[data-bhq] [data-shell-board="true"] [data-column="needs_review"] [data-crew
 	display: grid;
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 14px;
-	padding: 22px 32px 32px;
+	padding: 22px 28px 32px;
 }
 
 .bhq-board-empty-lane {

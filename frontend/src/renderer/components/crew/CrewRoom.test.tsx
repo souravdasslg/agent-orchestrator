@@ -225,9 +225,8 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		const approveSpy = vi.spyOn(fake, "approvePlan");
 		renderRoom(fake);
 
-		// Unified CrewSessionHeader shows branch chip even without ownerSession, and Plan needs your yes.
+		// The header says once that the plan needs your yes.
 		const header = await screen.findByTestId("shell-session-header");
-		expect(within(header).getByTestId("session-header-branch").textContent).toBe("crew/dark-mode");
 		expect(within(header).getByTestId("session-header-status").textContent).toContain("Plan needs your yes");
 		expect(within(header).queryByTestId("session-mode-toggle")).toBeNull();
 
@@ -312,9 +311,10 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		const postSpy = vi.spyOn(fake, "post");
 		renderRoom(fake, "builder");
 
-		const memberBar = await screen.findByTestId("crew-member-chat-bar");
-		expect(memberBar.dataset.crewSelectedMember).toBe("builder");
-		expect(memberBar.textContent).toContain("Builder");
+		const face = await screen.findByTestId("crew-switch-builder");
+		expect(face).toHaveAttribute("aria-pressed", "true");
+		expect(face.textContent).toBe("Builder");
+		expect(screen.getByTestId("crew-switch-captain").textContent).toBe("");
 		expect(screen.getByTestId("crew-composer-chip").dataset.crewTarget).toBe("builder");
 
 		// Sending in member chat automatically tags and mentions Builder.
@@ -330,30 +330,28 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 			),
 		);
 
-		// Back to crew session clears the member selection.
+		// The notice and the session title both clear the member selection.
 		const [job] = await fake.listJobs(PROJECT);
+		const toCrew = { to: "/projects/$projectId/crew", params: { projectId: PROJECT }, search: { job: job.id } };
 		fireEvent.click(screen.getByTestId("crew-member-back-to-room"));
-		expect(hoisted.mockNavigate).toHaveBeenCalledWith({
-			to: "/projects/$projectId/crew",
-			params: { projectId: PROJECT },
-			search: { job: job.id },
-		});
+		expect(hoisted.mockNavigate).toHaveBeenLastCalledWith(toCrew);
+		hoisted.mockNavigate.mockClear();
+		fireEvent.click(within(screen.getByTestId("session-header-title")).getByRole("button"));
+		expect(hoisted.mockNavigate).toHaveBeenLastCalledWith(toCrew);
 	});
 
-	it("calls a standby member off standby from their member chat bar via useCallCrewMember", async () => {
+	it("calls a standby member in from the notice above the message box", async () => {
 		const fake = engine("running");
 		const callSpy = vi.spyOn(fake, "callMember");
 		renderRoom(fake, "reviewer");
 
-		const memberBar = await screen.findByTestId("crew-member-chat-bar");
-		expect(memberBar.textContent).toContain("Reviewer");
-		expect(memberBar.textContent).toContain("Called last");
-		const callBtn = within(memberBar).getByTestId("crew-member-call");
+		expect(await screen.findByTestId("crew-switch-reviewer")).toHaveAccessibleName(/^Reviewer, Called last/);
+		const callBtn = await screen.findByTestId("crew-member-call");
 		expect(callBtn.textContent).toBe("Call Reviewer");
 
 		fireEvent.click(callBtn);
 		await waitFor(() => expect(callSpy).toHaveBeenCalledWith(expect.any(String), "reviewer", undefined));
-		await waitFor(() => expect(within(memberBar).queryByTestId("crew-member-call")).toBeNull());
+		await waitFor(() => expect(screen.queryByTestId("crew-member-call")).toBeNull());
 	});
 
 	it("does not offer to call a standby member while the crew is paused", async () => {
@@ -364,7 +362,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 				<CrewRoom job={{ ...job, pausedAt: "2026-12-08T10:00:00Z" }} projectName="Notes" selectedMemberId="reviewer" />
 			</CrewClientContext.Provider>,
 		);
-		expect((await screen.findByTestId("crew-member-chat-bar")).textContent).toContain("Called last");
+		expect(await screen.findByTestId("crew-member-back-to-room")).toBeTruthy();
 		expect(screen.queryByTestId("crew-member-call")).toBeNull();
 	});
 
@@ -572,13 +570,12 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 
 	it("switches members without a separate Room and Live view", async () => {
 		renderRoom(engine("running"), "reviewer");
-		const memberBar = await screen.findByTestId("crew-member-chat-bar");
-		expect(within(memberBar).queryByTestId("crew-member-view-room")).toBeNull();
-		expect(within(memberBar).queryByTestId("crew-member-view-session")).toBeNull();
-		expect(within(memberBar).getByTestId("crew-member-switcher")).toBeTruthy();
-		expect(within(memberBar).getByTestId("crew-switch-reviewer").getAttribute("aria-pressed")).toBe("true");
-		expect(within(memberBar).getByTestId("crew-switch-builder").textContent).toContain("Editing");
-		expect(within(memberBar).getByTestId("crew-member-call")).toBeTruthy();
+		const faces = await screen.findByTestId("crew-member-switcher");
+		expect(screen.queryByTestId("crew-member-view-room")).toBeNull();
+		expect(screen.queryByTestId("crew-member-view-session")).toBeNull();
+		expect(within(faces).getByTestId("crew-switch-reviewer")).toHaveAttribute("aria-pressed", "true");
+		expect(within(faces).getByTestId("crew-switch-builder")).toHaveAccessibleName(/Editing/);
+		expect(within(faces).getByTestId("crew-switch-builder")).toHaveAttribute("data-face-mark", "working");
 	});
 
 	it("offers Hand over only for a running job, and never to a member on a split branch", async () => {
@@ -712,11 +709,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 			</CrewClientContext.Provider>,
 		);
 
-		const headerModel = await screen.findByTestId("crew-header-model");
-		expect(headerModel.textContent).toContain("Claude");
-		expect(headerModel.textContent).not.toBe("Default");
-
-		const captainModel = screen.getByTestId("crew-seat-model-captain");
+		const captainModel = await screen.findByTestId("crew-seat-model-captain");
 		expect(captainModel.textContent).toContain("Claude");
 		expect(captainModel.textContent).toContain("Extra high");
 		expect(captainModel.textContent).not.toContain("configured");
@@ -729,9 +722,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(reviewerModel.textContent).toContain("Not reported yet");
 		expect(reviewerModel.textContent).not.toContain("Default");
 
-		const barModel = screen.getByTestId("crew-member-model");
-		expect(barModel.textContent).toContain("Claude");
-		expect(barModel.textContent).toContain("Extra high");
+		expect(screen.getByTestId("crew-switch-captain")).toHaveAccessibleName(/Claude.*Extra high/);
 	});
 
 	it("mounts the focused live seat through SessionView by default, and provides Team chat in the side panel", async () => {
@@ -832,10 +823,9 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 		expect(screen.queryByTestId("crew-member-view-room")).toBeNull();
 		expect(screen.queryByTestId("crew-member-view-session")).toBeNull();
 
-		const memberBar = await screen.findByTestId("crew-member-chat-bar");
-		expect(memberBar.dataset.crewSelectedMember).toBe("builder");
-		expect(within(memberBar).getByTestId("crew-member-model").textContent).toContain("Codex");
-		expect(within(memberBar).getByTestId("crew-switch-builder").getAttribute("aria-pressed")).toBe("true");
+		const builderFace = await screen.findByTestId("crew-switch-builder");
+		expect(builderFace).toHaveAttribute("aria-pressed", "true");
+		expect(builderFace).toHaveAccessibleName(/Codex/);
 
 		expect(screen.getAllByTestId("crew-panel")).toHaveLength(1);
 
@@ -849,7 +839,7 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 			expect(postSpy).toHaveBeenCalledWith(liveJob.id, "@Captain check the diff", ["captain"], expect.any(String)),
 		);
 
-		fireEvent.click(within(memberBar).getByTestId("crew-switch-captain"));
+		fireEvent.click(screen.getByTestId("crew-switch-captain"));
 		expect(hoisted.mockNavigate).toHaveBeenCalledWith(
 			expect.objectContaining({ search: { job: liveJob.id, member: "captain" } }),
 		);

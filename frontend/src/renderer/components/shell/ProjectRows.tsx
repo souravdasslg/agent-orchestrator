@@ -521,38 +521,42 @@ function ProjectRowItem({
 			</div>
 
 			{expanded ? (
-				<div ref={projectSessionsRef} className="mb-1 mt-px" data-project-children={workspace.id}>
+				<div ref={projectSessionsRef} className="bhq-tree mb-1 mt-px" data-project-children={workspace.id}>
 					{listedEntries.map((entry) =>
 						entry.kind === "crew_job" ? (
-							<CrewJobRow
-								key={`crew-job:${entry.job.id}`}
-								job={entry.job}
-								needsYouReason={entry.needsYouReason}
-								members={crewMembers}
-								sessionsById={sessionsById}
-								activeSessionId={activeSessionId}
-								isFirstOpenJob={ordered.firstOpenJobId === entry.job.id}
-							/>
+							<div key={`crew-job:${entry.job.id}`} className="bhq-tree-item">
+								<CrewJobRow
+									job={entry.job}
+									needsYouReason={entry.needsYouReason}
+									members={crewMembers}
+									sessionsById={sessionsById}
+									activeSessionId={activeSessionId}
+									isFirstOpenJob={ordered.firstOpenJobId === entry.job.id}
+								/>
+							</div>
 						) : (
-							<SessionRowItem
-								key={entry.session.id}
-								session={entry.session}
-								needsYouReason={entry.needsYouReason}
-								active={activeSessionId === entry.session.id}
-								onSelect={() => onOpenSession(entry.session.id)}
-								onPinToggle={onPinSession}
-								onArchive={onArchiveSession}
-							/>
+							<div key={entry.session.id} className="bhq-tree-item">
+								<SessionRowItem
+									session={entry.session}
+									needsYouReason={entry.needsYouReason}
+									active={activeSessionId === entry.session.id}
+									onSelect={() => onOpenSession(entry.session.id)}
+									onPinToggle={onPinSession}
+									onArchive={onArchiveSession}
+								/>
+							</div>
 						),
 					)}
 					{hiddenEntries > 0 ? (
-						<button
-							type="button"
-							onClick={() => setShowAllSessions(true)}
-							className="mx-2 flex h-[28px] w-[calc(100%-16px)] items-center pl-[50px] text-left text-control font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
-						>
-							{t("shell.showMoreCount", { count: hiddenEntries, defaultValue: "Show {{count}} more" })}
-						</button>
+						<div className="bhq-tree-item">
+							<button
+								type="button"
+								onClick={() => setShowAllSessions(true)}
+								className="mr-2 flex h-[28px] items-center pl-[28px] text-left text-control font-[450] text-[var(--shell-faint)] hover:text-muted-foreground"
+							>
+								{t("shell.showMoreCount", { count: hiddenEntries, defaultValue: "Show {{count}} more" })}
+							</button>
+						</div>
 					) : null}
 				</div>
 			) : null}

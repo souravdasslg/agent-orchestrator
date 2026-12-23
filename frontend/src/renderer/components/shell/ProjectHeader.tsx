@@ -1,6 +1,5 @@
-// Fork addition (Shell). Unified project header with Board, Map, Studio, Crew,
-// and Settings tabs, readout counts from the unified Needs you selector,
-// non-spawning Open lead chat action, project menu, and keyboard tab switching.
+// Fork addition (Shell). The shared header with a project's tabs, non-spawning
+// Open lead chat action, project menu, and keyboard tab switching.
 
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -36,6 +35,7 @@ import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { ProjectMenuItems, SHELL_MENU_WIDTH_CLASS, ShellDropdownMenuScope, shellMenuIcon, type ProjectMenuProps } from "./menus";
+import { ShellHeader } from "./ShellHeader";
 import { ShellRemoveProjectDialog } from "./ShellRemoveProjectDialog";
 import "./project-header.css";
 
@@ -63,8 +63,6 @@ export interface ProjectHeaderProps {
 	projectId: string;
 	hostId?: string;
 	activeTab: ProjectTabId;
-	/** Compact single-row variant (defaults true on Map and Studio). */
-	compact?: boolean;
 	/** Renders the header New session button as secondary when another surface owns the view's primary CTA (for example, the empty board card). */
 	quietPrimaryAction?: boolean;
 	/** Optional toolbar row rendered directly below the header (for example, Board filter). */
@@ -75,7 +73,6 @@ export function ProjectHeader({
 	projectId,
 	hostId,
 	activeTab,
-	compact = activeTab === "map" || activeTab === "studio" || activeTab === "specs",
 	quietPrimaryAction = false,
 	toolbarSlot,
 }: ProjectHeaderProps) {
@@ -110,11 +107,8 @@ export function ProjectHeader({
 		[studioAvailable, workspace],
 	);
 
-	const crewJobs = useCrewJobs(projectId, canCrew && !compact).data ?? [];
-	const counts = useMemo(
-		() => (compact ? null : projectHeaderCounts(workspace, crewJobs)),
-		[compact, crewJobs, workspace],
-	);
+	const crewJobs = useCrewJobs(projectId, canCrew).data ?? [];
+	const counts = useMemo(() => projectHeaderCounts(workspace, crewJobs), [crewJobs, workspace]);
 	const orchestrator = useMemo(
 		() => (workspace ? newestActiveOrchestrator(workspace.sessions) : undefined),
 		[workspace],
@@ -188,8 +182,8 @@ export function ProjectHeader({
 		() => ({
 			header: {
 				name: projectName,
-				runningCount: counts?.running,
-				needsYouCount: counts?.needsYou,
+				runningCount: counts.running,
+				needsYouCount: counts.needsYou,
 			},
 			pinned,
 			archivedCount,
@@ -211,8 +205,8 @@ export function ProjectHeader({
 			archivedCount,
 			canCrew,
 			copyToClipboard,
-			counts?.needsYou,
-			counts?.running,
+			counts.needsYou,
+			counts.running,
 			guest,
 			handleLeadAction,
 			handleNewSession,
@@ -227,10 +221,6 @@ export function ProjectHeader({
 			workspace,
 		],
 	);
-
-	const readoutText = counts
-		? `${t("shell.project.readoutSessions", { count: counts.sessions })} · ${t("shell.project.readoutRunning", { count: counts.running })} · ${t("shell.project.readoutNeedsYou", { count: counts.needsYou })}`
-		: null;
 
 	const tabStrip = (
 		<div role="tablist" aria-label={t("shell.project.tabsAria")} className="bhq-ptabs" data-testid="project-header-tabs">
@@ -250,7 +240,7 @@ export function ProjectHeader({
 								onClick={() => selectTab(tab)}
 							>
 								{shellMenuIcon(TAB_ICON_NAME[tab], TAB_ICON_CLASS)}
-								<span>{t(TAB_LABEL_KEY[tab])}</span>
+								<span className="bhq-hdr-label">{t(TAB_LABEL_KEY[tab])}</span>
 							</button>
 						</TooltipTrigger>
 						<TooltipContent side="bottom" shortcut={shortcutId}>
@@ -263,7 +253,7 @@ export function ProjectHeader({
 	);
 
 	const actions = (
-		<div className="bhq-phd-actions" data-testid="project-header-actions">
+		<>
 			{!guest ? (
 				<>
 					<Tooltip>
@@ -272,12 +262,13 @@ export function ProjectHeader({
 								type="button"
 								size="sm"
 								variant="secondary"
+								data-slot="button"
 								data-testid="project-header-lead-button"
 								disabled={projectActions.isSpawning || projectActions.isProjectRestarting || projectActions.isProvisioning}
 								onClick={handleLeadAction}
 							>
 								<span className="bhq-phd-lamp" data-state={orchestrator ? "live" : "off"} aria-hidden="true" />
-								<span>
+								<span className="bhq-hdr-label">
 									{projectActions.isSpawning
 										? t("shell.project.startingLead")
 										: orchestrator
@@ -297,13 +288,14 @@ export function ProjectHeader({
 								type="button"
 								size="sm"
 								variant={quietPrimaryAction ? "secondary" : "primary"}
+								data-slot="button"
 								data-testid="project-header-new-session"
 								data-ao-target="new-chat"
 								disabled={projectActions.isProjectRestarting || projectActions.isProvisioning}
 								onClick={handleNewSession}
 							>
 								<Plus className="size-icon-sm" aria-hidden="true" />
-								<span>{t("shell.project.newSession")}</span>
+								<span className="bhq-hdr-label">{t("shell.project.newSession")}</span>
 							</Button>
 						</TooltipTrigger>
 						<TooltipContent side="bottom" shortcut="new-session">
@@ -331,41 +323,19 @@ export function ProjectHeader({
 					</ShellDropdownMenuScope>
 				</DropdownMenuContent>
 			</DropdownMenu>
-		</div>
+		</>
 	);
 
 	return (
 		<>
-			<header
-				className="bhq-phd"
+			<ShellHeader
 				data-testid="shell-project-header"
 				data-project-id={projectId}
 				data-project-tab={activeTab}
-				data-project-header-compact={compact ? "true" : "false"}
-			>
-				{compact ? (
-					<div className="bhq-phd-top">
-						<div className="bhq-phd-name-row">
-							<h1 className="bhq-phd-title">{projectName}</h1>
-							{tabStrip}
-						</div>
-						{actions}
-					</div>
-				) : (
-					<>
-						<div className="bhq-phd-top">
-							<div className="bhq-phd-heading">
-								<h1 className="bhq-phd-title">{projectName}</h1>
-								<p className="bhq-phd-readout" data-testid="project-header-readout">
-									{readoutText}
-								</p>
-							</div>
-							{actions}
-						</div>
-						{tabStrip}
-					</>
-				)}
-			</header>
+				title={projectName}
+				tabs={tabStrip}
+				actions={actions}
+			/>
 
 			{toolbarSlot ? (
 				<div className="bhq-phd-toolbar" data-testid="project-header-toolbar">

@@ -6,7 +6,7 @@ import { MAX_SESSION_DISPLAY_NAME_LEN } from "../../../hooks/useSessionRename";
 import { clearTerminateSessionState, useTerminateSession } from "../../../hooks/useTerminateSession";
 import { commitSessionRename } from "../../../lib/commit-session-rename";
 import { formatTimeTerse } from "../../../lib/format-time";
-import { buildSessionMenuModel } from "../../../lib/shell/menus";
+import { buildSessionMenuModel, OPEN_IN_ID } from "../../../lib/shell/menus";
 import { sessionTimestamp } from "../../../lib/shell/needs-you";
 import { useUiStore } from "../../../stores/ui-store";
 import { primaryPR, type WorkspaceSession } from "../../../types/workspace";
@@ -31,6 +31,21 @@ function findEntry(entries: readonly MenuEntry[], id: string): MenuEntry | undef
 	return entries.find((entry) => entry.id === id);
 }
 
+/** The editors and apps a session's checkout opens in, from upstream's own menu entries. */
+export function openInMenu(entries: readonly MenuEntry[]): {
+	available: boolean;
+	pending: boolean;
+	overrides: Record<string, SubmenuOverride | undefined>;
+} {
+	const entry = findEntry(entries, "open-in");
+	const submenu = entry?.kind === "submenu" && entry.items.length > 0 ? entry : undefined;
+	return {
+		available: Boolean(submenu),
+		pending: Boolean(findEntry(entries, "open-in-pending")),
+		overrides: submenu ? { [OPEN_IN_ID]: { icon: submenu.icon, items: submenu.items, onOpenChange: submenu.onOpenChange } } : {},
+	};
+}
+
 export function useForkSessionMenuEntries(
 	session: WorkspaceSession | undefined,
 	{ isCurrentSession = false, onOpen, onRename, onArchive }: ForkSessionMenuOptions = {},
@@ -42,8 +57,7 @@ export function useForkSessionMenuEntries(
 	const renameEntry = findEntry(upstream, "session-rename");
 	const pinEntry = findEntry(upstream, "session-pin");
 	const forkEntry = findEntry(upstream, "session-fork");
-	const openInEntry = findEntry(upstream, "open-in");
-	const openInPendingEntry = findEntry(upstream, "open-in-pending");
+	const openIn = openInMenu(upstream);
 	const openPrEntry = findEntry(upstream, "session-open-pr");
 	const copyBranchEntry = findEntry(upstream, "session-copy-branch");
 	const copyLinkEntry = findEntry(upstream, "session-copy-link");
@@ -55,8 +69,6 @@ export function useForkSessionMenuEntries(
 	const canPin = pinEntry?.kind === "item" && !pinEntry.disabled && Boolean(pinEntry.onSelect);
 	const canFork = forkEntry?.kind === "item" && !forkEntry.disabled && Boolean(forkEntry.onSelect);
 	const forkDisabledReason = forkEntry?.kind === "item" && forkEntry.disabled ? forkEntry.title : undefined;
-	const hasOpenIn = openInEntry?.kind === "submenu" && openInEntry.items.length > 0;
-	const openInPending = Boolean(openInPendingEntry);
 	const hasPullRequest = openPrEntry?.kind === "item" && !openPrEntry.disabled && Boolean(openPrEntry.onSelect);
 	const hasBranch = copyBranchEntry?.kind === "item" && !copyBranchEntry.disabled && Boolean(copyBranchEntry.onSelect);
 	const hasLink = copyLinkEntry?.kind === "item" && !copyLinkEntry.disabled && Boolean(copyLinkEntry.onSelect);
@@ -71,8 +83,8 @@ export function useForkSessionMenuEntries(
 		canPin,
 		canFork,
 		forkDisabledReason,
-		hasOpenIn,
-		openInPending,
+		hasOpenIn: openIn.available,
+		openInPending: openIn.pending,
 		hasPullRequest,
 		hasBranch,
 		hasLink,
@@ -89,17 +101,7 @@ export function useForkSessionMenuEntries(
 		onArchive: archiveEntry?.kind === "item" ? archiveEntry.onSelect : undefined,
 	});
 
-	const submenuOverrides: Record<string, SubmenuOverride | undefined> = hasOpenIn
-		? {
-				"session-open-in": {
-					icon: openInEntry.icon,
-					items: openInEntry.items,
-					onOpenChange: openInEntry.onOpenChange,
-				},
-			}
-		: {};
-
-	return toMenuEntries(model, t, submenuOverrides);
+	return toMenuEntries(model, t, openIn.overrides);
 }
 
 export function ForkSessionMenuItems({

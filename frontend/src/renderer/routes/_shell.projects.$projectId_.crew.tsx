@@ -6,13 +6,13 @@ import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { CrewRoom } from "../components/crew/CrewRoom";
 import { PageTopbar } from "../components/PageTopbar";
-import { SessionCrumb } from "../components/shell/SessionCrumb";
+import { useSessionParent } from "../components/shell/SessionCrumb";
+import { ShellHeader } from "../components/shell/ShellHeader";
 import { useCrewJobs, useCrewJobsAvailable } from "../hooks/useCrew";
 import { useWorkspaceQuery } from "../hooks/useWorkspaceQuery";
 import { jobToOpen } from "../lib/crew/crew-jobs";
 import { dismissRunningTurn, usePageEscape } from "../lib/shell/page-escape";
 import { shellEnabled } from "../lib/shell/shell-flag";
-import "../components/crew/crew-session.css";
 
 type CrewSearch = { job?: string; member?: string };
 
@@ -53,12 +53,14 @@ function CrewRoutePlaceholder({
 	message: string;
 }) {
 	const { t } = useTranslation();
+	const parent = useSessionParent({ projectId, projectName });
 	return (
 		<div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-testid={testId}>
 			{shellOn ? (
-				<div className="bhq-new-session-bar">
-					<SessionCrumb projectId={projectId} projectName={projectName} sessionTitle={t("crew.session.title")} />
-				</div>
+				<ShellHeader
+					title={t("crew.session.title")}
+					parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+				/>
 			) : (
 				<PageTopbar />
 			)}

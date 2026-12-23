@@ -186,7 +186,6 @@ describe("SessionsBoard (shell enabled)", () => {
 		expect(within(yourTurn).getByText("Cache user avatars")).toBeInTheDocument();
 		expect(within(yourTurn).getByText("Tidy the settings page")).toBeInTheDocument();
 		expect(within(yourTurn).getAllByTestId("board-session-card")).toHaveLength(3);
-		expect(screen.getByTestId("project-header-readout")).toHaveTextContent("3 need you");
 
 		expect(within(working).getByText("Fix login redirect")).toBeInTheDocument();
 		expect(within(checking).getByText("Add rate limit headers")).toBeInTheDocument();

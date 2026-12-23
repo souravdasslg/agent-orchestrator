@@ -170,7 +170,7 @@ describe("HomeStart", () => {
 		vi.useRealTimers();
 	});
 
-	it("renders greeting, readout, unified Needs you order with one primary action, Running with plan steps only when present, and four Start tiles without GitHub links", async () => {
+	it("renders greeting, unified Needs you order with one primary action, Running with plan steps only when present, and four Start tiles without GitHub links", async () => {
 		mockCrewMembersByProject = {
 			"ao-demo": [
 				{
@@ -293,11 +293,7 @@ describe("HomeStart", () => {
 		renderHome();
 
 		expect(screen.getByTestId("shell-home-greeting").textContent).toBe("Good evening");
-		await waitFor(() => {
-			expect(screen.getByTestId("shell-home-readout").textContent).toBe("2 running · 5 need you · 2 projects");
-		});
-
-		const needsSection = screen.getByTestId("shell-home-needs-you");
+		const needsSection = await screen.findByTestId("shell-home-needs-you");
 		const needRows = needsSection.querySelectorAll("[data-needs-you-row]");
 		expect(Array.from(needRows).map((row) => row.getAttribute("data-needs-you-row"))).toEqual([
 			"crew-plan:job-plan",
@@ -671,7 +667,6 @@ describe("HomeStart", () => {
 		];
 
 		renderHome();
-		expect(screen.getByTestId("shell-home-readout").textContent).toBe("0 running · 0 need you · 1 project");
 		expect(screen.queryByTestId("shell-home-needs-you")).toBeNull();
 		expect(screen.queryByTestId("shell-home-running")).toBeNull();
 		expect(screen.getByTestId("shell-home-start")).toBeTruthy();

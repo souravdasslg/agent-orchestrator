@@ -228,7 +228,7 @@ describe("ArchivePage", () => {
 		renderArchivePage("ao-demo");
 
 		expect(screen.getByTestId("archive-crumb-parent")).toHaveTextContent("ao-demo");
-		expect(screen.getByTestId("archive-readout")).toHaveTextContent("3 sessions · ao-demo · 5 in all");
+		expect(screen.getByTestId("archive-readout")).toHaveTextContent("3 sessions · 5 in all");
 		expect(screen.getByTestId("archive-card-arch-today")).toBeInTheDocument();
 		expect(screen.getByTestId("archive-card-arch-week")).toBeInTheDocument();
 		expect(screen.getByTestId("archive-card-arch-older")).toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("ArchivePage", () => {
 		const user = userEvent.setup();
 		renderArchivePage(undefined);
 
-		expect(screen.getByTestId("archive-readout")).toHaveTextContent("5 sessions · All projects");
+		expect(screen.getByTestId("archive-readout")).toHaveTextContent("5 sessions");
 		expect(screen.getByTestId("archive-card-arch-today")).toBeInTheDocument();
 		expect(screen.getByTestId("archive-card-docs-arch-1")).toBeInTheDocument();
 		expect(screen.getByTestId("archive-card-quick-arch-1")).toBeInTheDocument();

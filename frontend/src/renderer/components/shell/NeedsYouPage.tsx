@@ -91,6 +91,7 @@ import {
 	ShellDropdownMenuScope,
 	useConfirmedSessionArchive,
 } from "./menus";
+import { ShellHeader } from "./ShellHeader";
 import { useShortcutLabel } from "./ShellStrip";
 import "./needs-you-page.css";
 
@@ -916,44 +917,45 @@ export function NeedsYouPage() {
 	return (
 		<div className="bhq-ny-page" data-testid="shell-needs-you" data-needs-you-count={count}>
 			<BridgeHorizon />
+			<ShellHeader
+				title={t("shell.needsYou.title")}
+				meta={
+					<p className="bhq-ny-rd" data-bhq-readout="" data-testid="needs-you-readout">
+						<span>
+							{isLoading
+								? t("shell.needsYou.loading")
+								: count === 0
+									? t("shell.needsYou.allClear")
+									: t("shell.needsYou.count", { count })}
+						</span>
+						<span aria-hidden="true">·</span>
+						<kbd className="bhq-ny-k">{shortcutLabel}</kbd>
+					</p>
+				}
+				actions={
+					<div className="bhq-ny-hints" aria-hidden="true">
+						{count > 0 ? (
+							<>
+								<span className="bhq-ny-hint">
+									<kbd className="bhq-ny-k">↑</kbd>
+									<kbd className="bhq-ny-k">↓</kbd>
+									<span>{t("shell.needsYou.hintMove")}</span>
+								</span>
+								<span className="bhq-ny-hint">
+									<kbd className="bhq-ny-k">↵</kbd>
+									<span>{t("shell.needsYou.hintOpenSession")}</span>
+								</span>
+							</>
+						) : null}
+						<span className="bhq-ny-hint">
+							<kbd className="bhq-ny-k">{"esc"}</kbd>
+							<span>{t("shell.needsYou.hintBack")}</span>
+						</span>
+					</div>
+				}
+			/>
 			<div className="bhq-ny-scroll">
 				<div className="bhq-ny-col">
-					<header className="bhq-ny-hd">
-						<div>
-							<h1 className="bhq-ny-title">{t("shell.needsYou.title")}</h1>
-							<p className="bhq-ny-rd" data-bhq-readout="" data-testid="needs-you-readout">
-								<span>
-									{isLoading
-										? t("shell.needsYou.loading")
-										: count === 0
-											? t("shell.needsYou.allClear")
-											: t("shell.needsYou.count", { count })}
-								</span>
-								<span aria-hidden="true">·</span>
-								<kbd className="bhq-ny-k">{shortcutLabel}</kbd>
-							</p>
-						</div>
-
-						<div className="bhq-ny-hints" aria-hidden="true">
-							{count > 0 ? (
-								<>
-									<span className="bhq-ny-hint">
-										<kbd className="bhq-ny-k">↑</kbd>
-										<kbd className="bhq-ny-k">↓</kbd>
-										<span>{t("shell.needsYou.hintMove")}</span>
-									</span>
-									<span className="bhq-ny-hint">
-										<kbd className="bhq-ny-k">↵</kbd>
-										<span>{t("shell.needsYou.hintOpenSession")}</span>
-									</span>
-								</>
-							) : null}
-							<span className="bhq-ny-hint">
-								<kbd className="bhq-ny-k">{"esc"}</kbd>
-								<span>{t("shell.needsYou.hintBack")}</span>
-							</span>
-						</div>
-					</header>
 
 					{isLoading ? (
 						<BridgePanel tone="default" faceClassName="bhq-ny-empty-in" data-testid="needs-you-loading">

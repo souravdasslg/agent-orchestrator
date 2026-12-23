@@ -29,7 +29,7 @@ function SpecsRoute() {
 	if (!shellEnabled()) return page;
 	return (
 		<div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-			<ProjectHeader projectId={projectId} activeTab="specs" compact />
+			<ProjectHeader projectId={projectId} activeTab="specs" />
 			{page}
 		</div>
 	);

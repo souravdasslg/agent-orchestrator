@@ -1,12 +1,12 @@
-// Fork addition (Crew). Top breadcrumb bar and Escape-to-Home fallback for
+// Fork addition (Crew). The shared header and Escape-to-Home fallback for
 // the New session / New quick session screen when the shell is enabled.
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useRemoteWorkspaces, useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { isOverlayLayerOpen } from "../../lib/shell/page-escape";
-import { isQuickSessionWorkspace, SessionCrumb } from "../shell/SessionCrumb";
-import "./crew-session.css";
+import { useSessionParent } from "../shell/SessionCrumb";
+import { ShellHeader } from "../shell/ShellHeader";
 
 export function NewSessionHeader({
 	projectId,
@@ -25,6 +25,7 @@ export function NewSessionHeader({
 	const remoteWorkspaces = useRemoteWorkspaces({ enabled: !report && Boolean(hostId) }).data ?? [];
 	const workspaces = hostId ? remoteWorkspaces.filter((workspace) => workspace.hostId === hostId) : localWorkspaces;
 	const workspace = workspaces.find((item) => item.id === projectId);
+	const parent = useSessionParent({ projectId, workspace, hostId });
 
 	// NewChatPage already walks history back when history exists; when /new is
 	// entered with no prior history, fall back to Home per the Esc rule.
@@ -75,18 +76,11 @@ export function NewSessionHeader({
 
 	if (report) return null;
 
-	const quickSession = isQuickSessionWorkspace(projectId, workspace);
-	const title = quickSession ? t("crew.start.newQuickSessionTitle") : t("crew.start.newSessionTitle");
-
 	return (
-		<div className="bhq-new-session-bar" data-testid="new-session-header">
-			<SessionCrumb
-				projectId={projectId}
-				workspace={workspace}
-				projectName={workspace?.name}
-				sessionTitle={title}
-				hostId={hostId}
-			/>
-		</div>
+		<ShellHeader
+			data-testid="new-session-header"
+			title={parent.quickSession ? t("crew.start.newQuickSessionTitle") : t("crew.start.newSessionTitle")}
+			parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+		/>
 	);
 }

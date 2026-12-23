@@ -1505,15 +1505,7 @@ html[data-bhq][data-theme="light"] [data-bhq-material-pane] i {
 
 /* ── Bridge page display titles & screen polish ── */
 
-html[data-bhq] :is(
-	[data-testid="shell-home-greeting"],
-	.bhq-home-fr-title,
-	.bhq-settings-hd h1,
-	.bhq-list-hd h1,
-	.plans-main-title,
-	.bhq-ny-title,
-	.bhq-arch-title
-) {
+html[data-bhq] :is(.bhq-home-fr-title, .bhq-settings-hd h1) {
 	font-size: 36px;
 	font-weight: 300;
 	line-height: 1.05;
@@ -1540,5 +1532,11 @@ html[data-bhq] .settings-row-bar.bhq-settings-rw {
 	align-items: center;
 }
 
-
-
+/* A session's chat column draws its frame below its own tab bar. Where the shared
+ * header stands in for that bar, the frame's top edge would cross the chat. */
+html[data-bhq] .center-panel-shell--floating-topbar :is(
+	[data-testid="crew-room"] > .session-split > [data-panel]:first-child,
+	.session-split > [data-panel]:first-child:has(> * > [data-testid="session-topbar-host"].hidden)
+)::after {
+	border-top-color: transparent;
+}

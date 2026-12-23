@@ -35,7 +35,7 @@
 	width: var(--bhq-list-width, 900px);
 	max-width: calc(100% - 64px);
 	margin: 0 auto;
-	padding: 44px 0 64px;
+	padding: 20px 0 64px;
 }
 
 .bhq-list-col--prs {
@@ -54,26 +54,11 @@
 	--bhq-list-width: 900px;
 }
 
-.bhq-list-hd h1 {
-	margin: 0;
-	font-size: var(--font-size-heading, 22px);
-	font-weight: 300;
-	line-height: 1.05;
-	letter-spacing: 0.2px;
-	color: var(--bhq-fg, var(--foreground));
-}
-
-.bhq-list-hd [data-bhq-readout] {
-	margin: 12px 0 0;
-	font-variant-numeric: tabular-nums;
-}
-
 .bhq-list-toolbar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	margin-top: 26px;
 }
 
 .bhq-list-toolbar-spacer {

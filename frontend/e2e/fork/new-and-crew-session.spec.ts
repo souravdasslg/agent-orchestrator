@@ -58,7 +58,7 @@ test.describe("new session and crew session under shell", () => {
 		// Breadcrumb, readout, visible Who works switch, and Crew strip.
 		await expect(page.getByTestId("new-session-header")).toBeVisible();
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText(PROJECT_NAME);
-		await expect(page.getByTestId("session-crumb-current")).toHaveText("New session");
+		await expect(page.getByTestId("new-session-header").getByRole("heading")).toHaveText("New session");
 		await expect(page.getByTestId("crew-start-chip")).toHaveCount(0);
 		await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-send-to", "crew");
 		await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-available", "true");
@@ -87,7 +87,7 @@ test.describe("new session and crew session under shell", () => {
 		await page.getByTestId("crew-who-works-agent").click();
 		await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-send-to", "agent");
 		await expect(page.getByTestId("crew-start-strip")).toHaveCount(0);
-		await expect(page.getByRole("heading", { name: "New session" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 2, name: "New session" })).toBeVisible();
 		await page.getByTestId("crew-who-works-crew").click();
 		await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-send-to", "crew");
 		await expect(page.getByTestId("crew-start-strip")).toBeVisible();
@@ -111,7 +111,7 @@ test.describe("new session and crew session under shell", () => {
 		await page.goto("/#/new");
 		await expect(page.getByTestId("new-session-header")).toBeVisible();
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText("Quick sessions");
-		await expect(page.getByTestId("session-crumb-current")).toHaveText("New quick session");
+		await expect(page.getByTestId("new-session-header").getByRole("heading")).toHaveText("New quick session");
 		await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-available", "false");
 		await expect(page.getByTestId("crew-who-works-agent")).toBeVisible();
 		await expect(page.getByTestId("crew-who-works-crew")).toHaveCount(0);
@@ -138,7 +138,6 @@ test.describe("new session and crew session under shell", () => {
 		// Unified CrewSessionHeader: breadcrumb, branch chip, Plan needs your yes, no Chat | Terminal toggle.
 		const header = page.getByTestId("shell-session-header");
 		await expect(header.getByTestId("session-crumb-parent")).toHaveText(PROJECT_NAME);
-		await expect(header.getByTestId("session-header-branch")).toHaveText("crew/dark-mode");
 		await expect(header.getByTestId("session-header-status")).toContainText("Plan needs your yes");
 		await expect(header.getByTestId("session-mode-toggle")).toHaveCount(0);
 
@@ -199,11 +198,11 @@ test.describe("new session and crew session under shell", () => {
 		// Clicking a member row opens their scoped chat inside the crew session; Back returns to full session.
 		await panel.locator('[data-crew-seat="builder"]').click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=.*&member=builder/);
-		await expect(room.getByTestId("crew-member-chat-bar")).toContainText("Builder");
+		await expect(room.getByTestId("crew-switch-builder")).toHaveAttribute("aria-pressed", "true");
 		await expect(room.getByTestId("crew-composer-chip")).toHaveAttribute("data-crew-target", "builder");
 		await room.getByTestId("crew-member-back-to-room").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=[^&]+$/);
-		await expect(room.getByTestId("crew-member-chat-bar")).toHaveCount(0);
+		await expect(room.getByTestId("crew-member-notice")).toHaveCount(0);
 
 		// Clicking standby Reviewer exposes Call Reviewer and moves Reviewer off standby.
 		await panel.locator('[data-crew-seat="reviewer"]').click();

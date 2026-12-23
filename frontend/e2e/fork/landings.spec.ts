@@ -21,17 +21,17 @@ test.describe("fork shell route landings", () => {
 		await page.goto("/#/archive");
 		await expect(page).toHaveURL(/#\/archive$/);
 		await expect(page.getByTestId("shell-archive")).toBeVisible();
-		await expect(page.getByTestId("archive-readout")).toContainText("All projects");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("All projects");
 
 		await page.goto("/#/archive?project=ao-demo");
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("ao-demo");
 
 		await page.goto("/#/sessions");
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "__standalone__");
-		await expect(page.getByTestId("archive-readout")).toContainText("Quick sessions");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("Quick sessions");
 
 		await page.goto("/#/search?q=login");
 		await expect(page).toHaveURL(/#\/search\?q=login$/);
@@ -174,7 +174,7 @@ test.describe("fork shell route landings", () => {
 		await page.locator('[data-project-row="ao-demo"] [data-project-open="ao-demo"]').click({ button: "right" });
 		await page.getByRole("menuitem", { name: /^Archive/ }).click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
-		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("ao-demo");
 
 		// Session row -> Session page (session row lights, project row does not).
 		await page.locator('[data-session-row="ao-demo-work"] button').first().click();
@@ -196,7 +196,7 @@ test.describe("fork shell route landings", () => {
 		// Quick sessions Archive -> Archive filtered to Quick sessions.
 		await page.getByTestId("shell-quick-archive").click();
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
-		await expect(page.getByTestId("archive-readout")).toContainText("Quick sessions");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("Quick sessions");
 
 		// Strip Needs you count -> Needs you page.
 		await page.getByTestId("shell-strip-needs-you").click();
@@ -315,7 +315,7 @@ test.describe("fork shell route landings", () => {
 		await page.getByRole("button", { name: "Archive, 1" }).click();
 		await expect(page).toHaveURL(/#\/archive\?project=ao-demo$/);
 		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "ao-demo");
-		await expect(page.getByTestId("archive-readout")).toContainText("ao-demo");
+		await expect(page.getByTestId("archive-scope-trigger")).toContainText("ao-demo");
 	});
 
 	test("lands from Command bar onto sessions, projects, Search results, Archive, and Details Checks to Pull request", async ({
@@ -495,11 +495,11 @@ test.describe("fork shell route landings", () => {
 
 		await page.getByTestId("project-tab-map").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
-		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
 
 		await page.getByTestId("project-tab-studio").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
-		await expect(page.getByTestId("shell-project-header")).toHaveAttribute("data-project-header-compact", "true");
+		await expect(page.getByTestId("shell-project-header")).toBeVisible();
 
 		await page.getByTestId("project-tab-crew").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\/manage$/);
@@ -512,7 +512,7 @@ test.describe("fork shell route landings", () => {
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-1");
 		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText("ao-demo");
-		await expect(page.getByTestId("session-crumb-current")).toHaveText("Fix login redirect");
+		await expect(page.getByTestId("session-header-title")).toHaveText("Fix login redirect");
 
 		await page.getByTestId("session-crumb-parent").click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo$/);
@@ -580,7 +580,7 @@ test.describe("fork shell route landings", () => {
 		await page.goto("/#/sessions/quick-1");
 		await expect(page.getByTestId("shell-session-header")).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId("session-crumb-parent")).toHaveText("Quick sessions");
-		await expect(page.getByTestId("session-crumb-current")).toHaveText("Draft release notes");
+		await expect(page.getByTestId("session-header-title")).toHaveText("Draft release notes");
 
 		await page.getByTestId("session-crumb-parent").click();
 		await expect(page).toHaveURL(/#\/$/);
@@ -737,7 +737,7 @@ test.describe("fork shell route landings", () => {
 		// Details Crew member row -> Crew session with that member selected.
 		await page.getByTestId("crew-panel").locator('[data-crew-seat="captain"]').click();
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/crew\?job=.*&member=captain/);
-		await expect(page.getByTestId("crew-member-chat-bar")).toBeVisible();
+		await expect(page.getByTestId("crew-switch-captain")).toHaveAttribute("aria-pressed", "true");
 
 		// Crew session Details link -> project Crew tab.
 		await page.getByTestId("crew-panel-open-crew-tab").click();
@@ -1577,6 +1577,14 @@ test.describe("fork shell route landings", () => {
 
 		await page.keyboard.press("Escape");
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/map$/);
+
+		// Specs is remembered too: the project row reopens it from Home.
+		await page.getByTestId("project-tab-specs").click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/specs$/);
+		await page.getByTestId("shell-menu-home").click();
+		await expect(page).toHaveURL(/#\/$/);
+		await page.locator('[data-project-open="ao-demo"]').click();
+		await expect(page).toHaveURL(/#\/projects\/ao-demo\/specs$/);
 	});
 
 	test("keeps upstream redirects, project settings modal shim, and upstream headers when shell is off", async ({ page }) => {

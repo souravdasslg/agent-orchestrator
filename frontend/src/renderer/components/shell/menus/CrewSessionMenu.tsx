@@ -1,8 +1,10 @@
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { buildCrewSessionMenuModel, type CrewSessionMenuModelOptions } from "../../../lib/shell/menus";
+import type { WorkspaceSession } from "../../../types/workspace";
 import { MenuEntries, type MenuEntry } from "../../menu-model";
+import { useSessionMenuEntries } from "../../SessionContextMenuItems";
 import { ShellIcons } from "../shell-icons";
+import { openInMenu } from "./SessionMenu";
 import { ShellMenuHeader, ShellMenuScope, toMenuEntries } from "./ShellMenuEntries";
 
 export interface CrewSessionMenuHeaderInfo {
@@ -12,27 +14,21 @@ export interface CrewSessionMenuHeaderInfo {
 	needsYou?: boolean;
 }
 
-export type CrewSessionMenuProps = CrewSessionMenuModelOptions & {
+export type CrewSessionMenuProps = Omit<CrewSessionMenuModelOptions, "openIn"> & {
 	header?: CrewSessionMenuHeaderInfo;
+	/** The session holding the crew's checkout; adds "Open in" to the menu. */
+	ownerSession?: WorkspaceSession;
 };
 
 export function useCrewSessionMenuEntries(options: CrewSessionMenuProps): MenuEntry[] {
 	const { t } = useTranslation();
-	const { isCurrentCrewSession, isFinished, onOpenSession, onOpenCrewTab, onRename, onArchive } = options;
-	return useMemo(
-		() =>
-			toMenuEntries(
-				buildCrewSessionMenuModel({
-					isCurrentCrewSession,
-					isFinished,
-					onOpenSession,
-					onOpenCrewTab,
-					onRename,
-					onArchive,
-				}),
-				t,
-			),
-		[isCurrentCrewSession, isFinished, onArchive, onOpenCrewTab, onOpenSession, onRename, t],
+	const { isCurrentCrewSession, isFinished, ownerSession, onOpenSession, onOpenCrewTab, onRename, onArchive } = options;
+	const ownerEntries = useSessionMenuEntries(ownerSession);
+	const openIn = ownerSession ? openInMenu(ownerEntries) : undefined;
+	return toMenuEntries(
+		buildCrewSessionMenuModel({ isCurrentCrewSession, isFinished, openIn, onOpenSession, onOpenCrewTab, onRename, onArchive }),
+		t,
+		openIn?.overrides,
 	);
 }
 

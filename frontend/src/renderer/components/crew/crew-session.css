@@ -2,15 +2,6 @@
  * session (plan approval dock, member chat bar, working indicator, Details Crew
  * panel). Scoped under html[data-bhq] with safe fallbacks. */
 
-.bhq-new-session-bar {
-	position: relative;
-	z-index: 2;
-	flex: none;
-	display: flex;
-	align-items: center;
-	padding: 20px 28px 0;
-}
-
 .bhq-new-session-project-label {
 	margin-right: 4px;
 }
@@ -252,17 +243,60 @@ html[data-bhq] .bhq-crew-tile-add-ring {
 	color: var(--bhq-muted, var(--muted-foreground));
 }
 
-/* ── Crew session member chat bar & live working status ── */
+/* ── Crew faces in the session header ── */
 
-.bhq-crew-member-bar {
-	flex: none;
+.bhq-faces {
 	display: flex;
+	flex: none;
 	align-items: center;
-	gap: 10px;
-	min-height: 44px;
-	padding: 8px 20px 8px 28px;
-	border-bottom: 1px solid var(--bhq-line, var(--border));
-	background: color-mix(in srgb, var(--bhq-accent, var(--primary)) 6%, var(--bhq-bg-main, var(--background)));
+	gap: 2px;
+	margin-right: 8px;
+}
+
+html[data-bhq] .bhq-faces [data-slot="button"][data-size="icon-sm"] {
+	--bhq-cut: 0px;
+}
+
+.bhq-face-mark {
+	position: absolute;
+	right: -4px;
+	bottom: -4px;
+	display: grid;
+	place-items: center;
+	width: 12px;
+	height: 12px;
+	border: 2px solid var(--bhq-bg-main, var(--background));
+	border-radius: 9999px;
+	font-family: var(--font-family-base, system-ui, sans-serif);
+	font-size: 8px;
+	font-weight: 800;
+	line-height: 1;
+}
+
+.bhq-face-mark[data-mark="working"] {
+	width: 10px;
+	height: 10px;
+	background: var(--bhq-accent, var(--color-status-working));
+}
+
+.bhq-face-mark[data-mark="input"] {
+	background: var(--bhq-warn, var(--color-status-in-review));
+	color: var(--bhq-warn-fg, #1a1004);
+}
+
+.bhq-face-mark[data-mark="failed"] {
+	background: var(--bhq-hot, var(--destructive));
+	color: var(--bhq-bg-main, var(--background));
+}
+
+@container shell-header (max-width: 640px) {
+	.bhq-face-name {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
 }
 
 /* ── Crew Details panel ── */

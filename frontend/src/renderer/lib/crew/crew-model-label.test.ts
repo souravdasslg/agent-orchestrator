@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import daemonRule from "../../../../../backend/internal/domain/testdata/crew_observed_model.json";
 import { appI18n } from "../../i18n";
-import type { CrewMember } from "../../types/crew";
-import { formatCrewMemberConfig, formatCrewSeatModel, resolveSessionObservedModel, summarizeCrewJobModels } from "./crew-model-label";
+import { formatCrewMemberConfig, formatCrewSeatModel, resolveSessionObservedModel } from "./crew-model-label";
 
 const t = appI18n.t.bind(appI18n);
 
@@ -50,15 +49,5 @@ describe("crew model labels", () => {
 	it("does not give a seat the model of an agent it no longer runs", () => {
 		const member = { harness: "claude-code", model: "claude-opus-5-6", effort: "high" } as const;
 		expect(formatCrewSeatModel({ harness: "codex" }, member, t)).toMatchObject({ label: "Codex · Not reported yet", source: "unreported" });
-	});
-
-	it("counts models in the header, not the ways they are labelled", () => {
-		const members = [{ id: "a", name: "A" }, { id: "b", name: "B" }] as CrewMember[];
-		const seats = [
-			{ memberId: "a", state: "idle" as const, harness: "codex", configuredModel: "gpt-6.3", configuredEffort: "high" },
-			{ memberId: "b", state: "idle" as const, harness: "codex", observedModel: "gpt-6.3", observedEffort: "high" },
-		];
-		expect(summarizeCrewJobModels({ seats }, members, t).label).toBe("Codex · gpt-6.3 · High");
-		expect(summarizeCrewJobModels({ seats: [seats[0]!, { ...seats[1]!, observedModel: "gpt-7" }] }, members, t).label).toBe("Codex · gpt-7 · High +1");
 	});
 });

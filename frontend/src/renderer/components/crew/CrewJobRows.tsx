@@ -1,7 +1,7 @@
-// Fork addition (Crew). Expandable crew job rows for the sidebar: each job sits
-// as its own row with chevron, two overlapping 16px faces, title (with shimmer
-// while automatic naming runs), and live status glyph or age; expanding opens a
-// tree of its members with faces and live session-backed states.
+// Fork addition (Crew). Expandable crew job rows for the sidebar: a session row
+// whose status slot is an arrow, with its title (shimmering while automatic
+// naming runs) and live status glyph or age. Open, its members hang off it as a
+// tree; closed, two of their faces stand in for them.
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,6 +25,7 @@ import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighligh
 import { ShellIcons } from "../shell/shell-icons";
 import { CrewFace } from "./CrewFace";
 import { CrewJobContextMenu, CrewJobHoverMenu, CrewJobRenameInput } from "./CrewJobMenu";
+import "../shell/shell.css";
 import "./crew.css";
 
 const FALLBACK_LOOK = "violet.conductor";
@@ -239,7 +240,7 @@ export function CrewJobRow({
 	const rowInner = (
 		<div
 			className={cn(
-				"group/crewjob relative mx-2 flex h-[30px] w-[calc(100%-16px)] items-center rounded-md",
+				"group/crewjob relative mr-2 flex h-[28px] items-center rounded-md",
 				isRoomActive && "bg-[var(--color-interactive-active)]",
 			)}
 			data-crew-job-row={job.id}
@@ -255,7 +256,7 @@ export function CrewJobRow({
 				aria-expanded={expanded}
 				data-crew-job-chevron={job.id}
 				onClick={toggleExpanded}
-				className="relative z-[2] ml-[6px] grid size-[12px] shrink-0 place-items-center text-[var(--shell-faint)] hover:text-foreground"
+				className="relative z-[2] ml-[6px] grid size-[14px] shrink-0 place-items-center text-[var(--shell-faint)] hover:text-foreground"
 			>
 				<ChevronRight
 					strokeWidth={2.6}
@@ -265,14 +266,7 @@ export function CrewJobRow({
 			</button>
 
 			{renaming ? (
-				<div className="relative z-[2] ml-[6px] flex min-w-0 flex-1 items-center gap-[6px] pr-2">
-					<span className={cn("crew-job-faces", !open && "opacity-55")} aria-hidden="true">
-						{faceMembers.map(({ key, member }) => (
-							<span key={key}>
-								<CrewFace member={member} size="xs" />
-							</span>
-						))}
-					</span>
+				<div className="relative z-[2] ml-2 flex min-w-0 flex-1 items-center pr-2">
 					<CrewJobRenameInput
 						title={job.title}
 						draft={renameDraft}
@@ -289,22 +283,23 @@ export function CrewJobRow({
 					onClick={openRoom}
 					className={cn(
 						NAV_ROW_HIGHLIGHT_HOST_CLASS,
-						"relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-md pl-[6px] pr-2 text-left text-control font-medium leading-none transition-none select-none",
-						open ? "text-foreground" : "text-muted-foreground",
+						"relative z-[1] flex h-full min-w-0 flex-1 items-center gap-[6px] rounded-md pl-2 pr-2 text-left text-control font-[450] leading-none transition-none select-none",
+						isRoomActive ? "text-foreground" : open ? "text-[var(--shell-row-text,var(--foreground))]" : "text-muted-foreground",
 					)}
 				>
-					<span className={cn("crew-job-faces", !open && "opacity-55")} aria-hidden="true">
-						{faceMembers.map(({ key, member }) => (
-							<span key={key}>
-								<CrewFace member={member} size="xs" />
-							</span>
-						))}
-					</span>
-
 					<span className="flex min-w-0 flex-1 items-center">
-						<span className={cn("min-w-0 truncate", isNaming && "font-[450] text-muted-foreground")}>{job.title}</span>
+						<span className={cn("min-w-0 truncate", isNaming && "text-muted-foreground")}>{job.title}</span>
 						{isNaming ? <span className="crew-naming-shimmer shrink-0" data-crew-naming-shimmer="" aria-hidden="true" /> : null}
 					</span>
+					{expanded ? null : (
+						<span className="crew-job-faces group-hover/crewjob:invisible group-focus-within/crewjob:invisible" aria-hidden="true">
+							{faceMembers.map(({ key, member }) => (
+								<span key={key}>
+									<CrewFace member={member} size="xs" />
+								</span>
+							))}
+						</span>
+					)}
 
 					<span
 						className="shell-tabular flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)] group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0"
@@ -340,11 +335,7 @@ export function CrewJobRow({
 			</CrewJobContextMenu>
 
 			{expanded && job.seats.length > 0 ? (
-				<div className="relative" data-crew-job-members={job.id}>
-					<span
-						aria-hidden="true"
-						className="pointer-events-none absolute bottom-[6px] left-[19px] top-0 w-px bg-[var(--crew-tree-line)]"
-					/>
+				<div className="bhq-tree bhq-tree--members" data-crew-job-members={job.id}>
 					{job.seats.map((seat) => {
 						const member = memberForSeat(seat, byId);
 						const hasSession = Boolean(seat.sessionId && !seat.standby);
@@ -364,66 +355,67 @@ export function CrewJobRow({
 						};
 
 						return (
-							<div
-								key={seat.memberId}
-								className={cn(
-									"relative mx-2 flex h-[26px] w-[calc(100%-16px)] items-center rounded-md",
-									memberActive && "bg-[var(--color-interactive-active)]",
-								)}
-								data-crew-member-row={`${job.id}:${seat.memberId}`}
-								data-crew-member-state={visualState}
-								data-active={memberActive ? "true" : undefined}
-							>
-								<button
-									type="button"
-									aria-current={memberActive ? "page" : undefined}
-									onClick={handleMemberClick}
+							<div key={seat.memberId} className="bhq-tree-item">
+								<div
 									className={cn(
-										NAV_ROW_HIGHLIGHT_HOST_CLASS,
-										"relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-[33px] pr-2 text-left text-control font-[450] leading-none transition-none select-none",
-										memberActive
-											? "text-foreground"
-											: dimmed
-												? "text-muted-foreground"
-												: "text-[var(--shell-row-text,var(--foreground))]",
+										"relative mr-2 flex h-[26px] items-center rounded-md",
+										memberActive && "bg-[var(--color-interactive-active)]",
 									)}
+									data-crew-member-row={`${job.id}:${seat.memberId}`}
+									data-crew-member-state={visualState}
+									data-active={memberActive ? "true" : undefined}
 								>
-									{!memberActive ? <NavRowHighlight /> : null}
-									<span className={cn("relative z-[1] inline-flex shrink-0", visualState === "standby" && "opacity-65")}>
-										<CrewFace member={member} size="xs" />
-									</span>
-									<span className="relative z-[1] min-w-0 flex-1 truncate">{member.name}</span>
-									<span
-										className="relative z-[1] flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)]"
-										data-crew-member-status={visualState}
+									<button
+										type="button"
+										aria-current={memberActive ? "page" : undefined}
+										onClick={handleMemberClick}
+										className={cn(
+											NAV_ROW_HIGHLIGHT_HOST_CLASS,
+											"relative flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pl-[6px] pr-2 text-left text-control font-[450] leading-none transition-none select-none",
+											memberActive
+												? "text-foreground"
+												: dimmed
+													? "text-muted-foreground"
+													: "text-[var(--shell-row-text,var(--foreground))]",
+										)}
 									>
-										{visualState === "editing" ? (
-											<>
-												<ShellIcons.Pencil size={12} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
+										{!memberActive ? <NavRowHighlight /> : null}
+										<span className={cn("relative z-[1] inline-flex shrink-0", visualState === "standby" && "opacity-65")}>
+											<CrewFace member={member} size="xs" />
+										</span>
+										<span className="relative z-[1] min-w-0 flex-1 truncate">{member.name}</span>
+										<span
+											className="relative z-[1] flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)]"
+											data-crew-member-status={visualState}
+										>
+											{visualState === "editing" ? (
+												<>
+													<ShellIcons.Pencil size={12} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
+													<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+												</>
+											) : visualState === "input" ? (
+												<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+											) : visualState === "working" ? (
 												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
-											</>
-										) : visualState === "input" ? (
-											<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
-										) : visualState === "working" ? (
-											<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
-										) : visualState === "next" ? (
-											<span>{t("crew.sidebar.next", "Next")}</span>
-										) : visualState === "done" ? (
-											<ShellIcons.Check size={12} aria-hidden="true" className="text-muted-foreground" data-crew-done-icon="" />
-										) : visualState === "standby" ? (
-											<span>{t("crew.sidebar.calledLast", "Called last")}</span>
-										) : visualState === "failed" ? (
-											<span className="text-control font-bold leading-none text-destructive" data-crew-failed-icon="">!</span>
-										) : visualState === "paused" ? (
-											<Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-paused-icon="" />
-										) : holdsPenIdle || seatAge ? (
-											<>
-												{holdsPenIdle ? <Pencil aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-pen-idle="" /> : null}
-												{seatAge ? <span data-crew-member-age="">{seatAge}</span> : null}
-											</>
-										) : null}
-									</span>
-								</button>
+											) : visualState === "next" ? (
+												<span>{t("crew.sidebar.next", "Next")}</span>
+											) : visualState === "done" ? (
+												<ShellIcons.Check size={12} aria-hidden="true" className="text-muted-foreground" data-crew-done-icon="" />
+											) : visualState === "standby" ? (
+												<span>{t("crew.sidebar.calledLast", "Called last")}</span>
+											) : visualState === "failed" ? (
+												<span className="text-control font-bold leading-none text-destructive" data-crew-failed-icon="">!</span>
+											) : visualState === "paused" ? (
+												<Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-paused-icon="" />
+											) : holdsPenIdle || seatAge ? (
+												<>
+													{holdsPenIdle ? <Pencil aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-pen-idle="" /> : null}
+													{seatAge ? <span data-crew-member-age="">{seatAge}</span> : null}
+												</>
+											) : null}
+										</span>
+									</button>
+								</div>
 							</div>
 						);
 					})}
@@ -448,7 +440,7 @@ export function CrewJobRows({
 }) {
 	if (jobs.length === 0) return null;
 	return (
-		<>
+		<div className="ml-2">
 			{jobs.map((job) => (
 				<CrewJobRow
 					key={job.id}
@@ -459,6 +451,6 @@ export function CrewJobRows({
 					isFirstOpenJob={firstOpenJobId === job.id}
 				/>
 			))}
-		</>
+		</div>
 	);
 }

@@ -24,28 +24,10 @@
 	width: 820px;
 	max-width: calc(100% - 64px);
 	margin: 0 auto;
-	padding: 44px 0 48px;
-}
-
-.bhq-ny-hd {
-	display: flex;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: 16px;
-	margin-bottom: 28px;
-}
-
-.bhq-ny-title {
-	margin: 0;
-	font-size: var(--font-size-heading, 22px);
-	font-weight: 300;
-	line-height: 1.05;
-	letter-spacing: 0.2px;
-	color: var(--bhq-fg, var(--foreground));
+	padding: 20px 0 48px;
 }
 
 .bhq-ny-rd {
-	margin: 12px 0 0;
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -64,7 +46,6 @@
 	align-items: center;
 	justify-content: flex-end;
 	gap: 14px;
-	margin-bottom: 2px;
 	font-family: var(--font-family-mono, "SF Mono", ui-monospace, Menlo, monospace);
 	font-size: var(--font-size-caption, 11px);
 	font-weight: 500;

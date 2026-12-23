@@ -48,6 +48,7 @@ import {
 	runningPlanProgress,
 } from "./home-helpers";
 import { ShellIcons } from "./shell-icons";
+import { ShellHeader } from "./ShellHeader";
 import "./home-start.css";
 
 const HOME_CLOCK_INTERVAL_MS = 30_000;
@@ -390,165 +391,161 @@ function HomeStartContent() {
 		</div>
 	);
 
-	const readoutText = `${t("shell.project.readoutRunning", { count: runningItems.length })} · ${t("shell.project.readoutNeedsYou", { count: needsYouItems.length })} · ${t("shell.home.readoutProjects", { count: regularProjects.length })}`;
-
 	return (
-		<div ref={fadeRef} data-testid="shell-home" className="edge-fade [--edge-fade-end-size:0px] bhq-home-viewport">
-			{isFirstRun ? (
-				<div className="bhq-home-fr" data-testid="shell-home-first-run">
-					<div className="bhq-home-mono-big" aria-hidden="true">
-						<span className="bhq-home-mono-ring" />
-						<span className="bhq-home-mono-arc" />
-						<BrandTile size={56} className="bhq-home-mono-tile" />
+		<>
+			{isFirstRun ? null : (
+				<ShellHeader title={t(homeGreetingKey(new Date(now)))} titleTestId="shell-home-greeting" />
+			)}
+			<div ref={fadeRef} data-testid="shell-home" className="edge-fade [--edge-fade-end-size:0px] bhq-home-viewport">
+				{isFirstRun ? (
+					<div className="bhq-home-fr" data-testid="shell-home-first-run">
+						<div className="bhq-home-mono-big" aria-hidden="true">
+							<span className="bhq-home-mono-ring" />
+							<span className="bhq-home-mono-arc" />
+							<BrandTile size={56} className="bhq-home-mono-tile" />
+						</div>
+						<h1 className="bhq-home-fr-title">{t("home.getStarted")}</h1>
+						<p className="bhq-home-fr-subtitle">{t("shell.home.firstRunSubtitle")}</p>
+						<div className="bhq-home-fr-tiles">{startTiles(true)}</div>
+						<div className="bhq-home-fr-hint">
+							<ShellIcons.HardDriveDownload className="size-icon-xs" />
+							<span>{t("createProject.dropToAdd")}</span>
+						</div>
 					</div>
-					<h1 className="bhq-home-fr-title">{t("home.getStarted")}</h1>
-					<p className="bhq-home-fr-subtitle">{t("shell.home.firstRunSubtitle")}</p>
-					<div className="bhq-home-fr-tiles">{startTiles(true)}</div>
-					<div className="bhq-home-fr-hint">
-						<ShellIcons.HardDriveDownload className="size-icon-xs" />
-						<span>{t("createProject.dropToAdd")}</span>
-					</div>
-				</div>
-			) : (
-				<div className="bhq-home-scroll">
-					<header className="bhq-home-hd">
-						<h1 data-testid="shell-home-greeting">{t(homeGreetingKey(new Date(now)))}</h1>
-						<p data-bhq-readout="" data-testid="shell-home-readout">
-							{readoutText}
-						</p>
-					</header>
-
-					{needsYouItems.length > 0 ? (
-						<section id="home-needs-you" aria-labelledby="home-needs-you-heading" data-testid="shell-home-needs-you">
-							<h2 id="home-needs-you-heading" data-bhq-section-label="" className="bhq-home-section-label">
-								<span>{t("shell.home.needsYou")}</span>
-								<span className="bhq-home-section-count">{needsYouItems.length}</span>
-							</h2>
-							<BridgePanel faceClassName="bhq-home-list">
-								{needsYouItems.map((item, idx) => {
-									const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
-									const actionLabel = t(needsYouActionLabelKey(item));
-									const isFixing =
-										item.reasonKey === "ciFailing" && item.sessionId
-											? enableAutoInject.isPending(item.sessionId, item.hostId)
-											: false;
-									return (
-										<div key={item.id} className="bhq-home-nr" data-needs-you-row={item.id}>
-											<button
-												type="button"
-												className="bhq-home-nr-main"
-												onClick={() => openNeedsYouItem(item)}
-											>
-												<span className="bhq-home-glyph">
-													<NeedsYouGlyph item={item} faceMembers={faceMembers} />
-												</span>
-												<span className="bhq-home-tx">
-													<span className="bhq-home-t block truncate">{item.title}</span>
-													<span className="bhq-home-sub block truncate">
-														{`${item.projectName} · ${t(needsYouReasonLabelKey(item.reasonKey))}`}
+				) : (
+					<div className="bhq-home-scroll">
+						{needsYouItems.length > 0 ? (
+							<section id="home-needs-you" aria-labelledby="home-needs-you-heading" data-testid="shell-home-needs-you">
+								<h2 id="home-needs-you-heading" data-bhq-section-label="" className="bhq-home-section-label">
+									<span>{t("shell.home.needsYou")}</span>
+									<span className="bhq-home-section-count">{needsYouItems.length}</span>
+								</h2>
+								<BridgePanel faceClassName="bhq-home-list">
+									{needsYouItems.map((item, idx) => {
+										const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
+										const actionLabel = t(needsYouActionLabelKey(item));
+										const isFixing =
+											item.reasonKey === "ciFailing" && item.sessionId
+												? enableAutoInject.isPending(item.sessionId, item.hostId)
+												: false;
+										return (
+											<div key={item.id} className="bhq-home-nr" data-needs-you-row={item.id}>
+												<button
+													type="button"
+													className="bhq-home-nr-main"
+													onClick={() => openNeedsYouItem(item)}
+												>
+													<span className="bhq-home-glyph">
+														<NeedsYouGlyph item={item} faceMembers={faceMembers} />
 													</span>
+													<span className="bhq-home-tx">
+														<span className="bhq-home-t block truncate">{item.title}</span>
+														<span className="bhq-home-sub block truncate">
+															{`${item.projectName} · ${t(needsYouReasonLabelKey(item.reasonKey))}`}
+														</span>
+													</span>
+												</button>
+												<Button
+													type="button"
+													variant={idx === 0 ? "primary" : "secondary"}
+													size="default"
+													disabled={isFixing}
+													data-needs-you-action={item.reasonKey}
+													onClick={() => handleNeedsYouAction(item)}
+												>
+													{actionLabel}
+												</Button>
+											</div>
+										);
+									})}
+								</BridgePanel>
+							</section>
+						) : null}
+
+						{runningItems.length > 0 ? (
+							<section aria-labelledby="home-running-heading" data-testid="shell-home-running">
+								<h2 id="home-running-heading" data-bhq-section-label="" className="bhq-home-section-label">
+									<span>{t("shell.home.running")}</span>
+									<span className="bhq-home-section-count">{runningItems.length}</span>
+								</h2>
+								<BridgePanel faceClassName="bhq-home-list">
+									{runningItems.map((item) => {
+										const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
+										const source = item.penMemberName
+											? t("shell.home.projectMemberEditing", {
+													project: item.projectName,
+													member: item.penMemberName,
+												})
+											: item.projectName;
+										const progress = runningPlanProgress(activePlansByRunningId.get(item.id));
+										return (
+											<button
+												key={item.id}
+												type="button"
+												className="bhq-home-rr"
+												data-running-row={item.id}
+												onClick={() => openRunningItem(item)}
+											>
+												<span className="bhq-home-spin" aria-hidden="true" />
+												{item.kind === "crew_job" && faceMembers.length > 0 ? (
+													<HomeCrewFaces members={faceMembers} size="xs" max={3} />
+												) : item.provider ? (
+													<AgentAvatar
+														provider={item.provider}
+														decorative
+														className="size-icon-md shrink-0 rounded-xs"
+													/>
+												) : null}
+												<span className="bhq-home-rr-head">
+													<span className="bhq-home-t bhq-home-rr-title">{item.title}</span>
+													<span className="bhq-home-sub bhq-home-rr-sub truncate">{source}</span>
+												</span>
+												{progress ? (
+													<>
+														<span className="bhq-home-steps" aria-hidden="true">
+															{progress.segments.map((segment, index) => (
+																<i key={index} data-step={segment} />
+															))}
+														</span>
+														<span className="bhq-home-age" data-testid="shell-home-running-steps">
+															{t("shell.home.stepProgress", {
+																current: progress.current,
+																total: progress.total,
+															})}
+														</span>
+													</>
+												) : null}
+												<span className="bhq-home-age">
+													{item.timestamp ? formatTimeTerse(item.timestamp, now) : ""}
 												</span>
 											</button>
-											<Button
-												type="button"
-												variant={idx === 0 ? "primary" : "secondary"}
-												size="default"
-												disabled={isFixing}
-												data-needs-you-action={item.reasonKey}
-												onClick={() => handleNeedsYouAction(item)}
-											>
-												{actionLabel}
-											</Button>
-										</div>
-									);
-								})}
-							</BridgePanel>
-						</section>
-					) : null}
+										);
+									})}
+								</BridgePanel>
+							</section>
+						) : null}
 
-					{runningItems.length > 0 ? (
-						<section aria-labelledby="home-running-heading" data-testid="shell-home-running">
-							<h2 id="home-running-heading" data-bhq-section-label="" className="bhq-home-section-label">
-								<span>{t("shell.home.running")}</span>
-								<span className="bhq-home-section-count">{runningItems.length}</span>
+						<section aria-labelledby="home-start-heading" data-testid="shell-home-start">
+							<h2 id="home-start-heading" data-bhq-section-label="" className="bhq-home-section-label">
+								<span>{t("shell.home.startSomething")}</span>
 							</h2>
-							<BridgePanel faceClassName="bhq-home-list">
-								{runningItems.map((item) => {
-									const faceMembers = resolveCrewMembers(crewMembersByProject, item.projectId, item.memberIds);
-									const source = item.penMemberName
-										? t("shell.home.projectMemberEditing", {
-												project: item.projectName,
-												member: item.penMemberName,
-											})
-										: item.projectName;
-									const progress = runningPlanProgress(activePlansByRunningId.get(item.id));
-									return (
-										<button
-											key={item.id}
-											type="button"
-											className="bhq-home-rr"
-											data-running-row={item.id}
-											onClick={() => openRunningItem(item)}
-										>
-											<span className="bhq-home-spin" aria-hidden="true" />
-											{item.kind === "crew_job" && faceMembers.length > 0 ? (
-												<HomeCrewFaces members={faceMembers} size="xs" max={3} />
-											) : item.provider ? (
-												<AgentAvatar
-													provider={item.provider}
-													decorative
-													className="size-icon-md shrink-0 rounded-xs"
-												/>
-											) : null}
-											<span className="bhq-home-rr-head">
-												<span className="bhq-home-t bhq-home-rr-title">{item.title}</span>
-												<span className="bhq-home-sub bhq-home-rr-sub truncate">{source}</span>
-											</span>
-											{progress ? (
-												<>
-													<span className="bhq-home-steps" aria-hidden="true">
-														{progress.segments.map((segment, index) => (
-															<i key={index} data-step={segment} />
-														))}
-													</span>
-													<span className="bhq-home-age" data-testid="shell-home-running-steps">
-														{t("shell.home.stepProgress", {
-															current: progress.current,
-															total: progress.total,
-														})}
-													</span>
-												</>
-											) : null}
-											<span className="bhq-home-age">
-												{item.timestamp ? formatTimeTerse(item.timestamp, now) : ""}
-											</span>
-										</button>
-									);
-								})}
-							</BridgePanel>
+							{startTiles(false)}
 						</section>
-					) : null}
+					</div>
+				)}
 
-					<section aria-labelledby="home-start-heading" data-testid="shell-home-start">
-						<h2 id="home-start-heading" data-bhq-section-label="" className="bhq-home-section-label">
-							<span>{t("shell.home.startSomething")}</span>
-						</h2>
-						{startTiles(false)}
-					</section>
-				</div>
-			)}
-
-			<CreateProjectFlow
-				existingProjectNames={existingProjectNames}
-				existingProjectPaths={existingProjectPaths}
-				mode="choose"
-				onCloneProject={cloneProject}
-				onCreateProject={createProject}
-				onCreateStandaloneAgent={() => requestNewTask(STANDALONE_WORKSPACE_ID)}
-				onInitializeProject={initializeProjectRepository}
-				onOpenExistingProject={openExistingProject}
-				sourceSignal={sourceSignal}
-			/>
-		</div>
+				<CreateProjectFlow
+					existingProjectNames={existingProjectNames}
+					existingProjectPaths={existingProjectPaths}
+					mode="choose"
+					onCloneProject={cloneProject}
+					onCreateProject={createProject}
+					onCreateStandaloneAgent={() => requestNewTask(STANDALONE_WORKSPACE_ID)}
+					onInitializeProject={initializeProjectRepository}
+					onOpenExistingProject={openExistingProject}
+					sourceSignal={sourceSignal}
+				/>
+			</div>
+		</>
 	);
 }

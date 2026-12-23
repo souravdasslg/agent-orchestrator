@@ -13,7 +13,6 @@
 	--crew-ink: oklch(0.24 0.02 280);
 	--crew-glass: oklch(0.86 0.07 220);
 	--crew-spark: oklch(0.9 0.14 95);
-	--crew-tree-line: rgba(255, 255, 255, 0.08);
 	--crew-shimmer-a: #262625;
 	--crew-shimmer-b: #3a3937;
 	--crew-crumb-bg: #1f1f1e;
@@ -26,7 +25,6 @@
 }
 
 :root[data-theme="light"] {
-	--crew-tree-line: rgba(0, 0, 0, 0.1);
 	--crew-shimmer-a: rgba(0, 0, 0, 0.08);
 	--crew-shimmer-b: rgba(0, 0, 0, 0.16);
 	--crew-crumb-bg: rgba(0, 0, 0, 0.06);
