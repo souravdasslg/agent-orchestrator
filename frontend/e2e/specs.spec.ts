@@ -1,8 +1,23 @@
 // Fork addition (Specs): E2E verification for the Specs tab (Files view, Edit/Save, Graph view, Recheck, Proposal review).
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { SpecsFake } from "../src/renderer/lib/specs/specs-fake";
 import { installFakeAgent } from "./support/fake-bridge";
+
+async function openFeature(page: Page, area: string, id: string) {
+	const folder = page.getByTestId(`specs-tree-area-${area}`);
+	if ((await folder.getAttribute("aria-expanded")) !== "true") await folder.click();
+	await page.getByTestId(`specs-tree-item-${id}`).click();
+}
+
+async function openSpecs(page: Page) {
+	await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", expandProject: true, workers: [] });
+	await page.addInitScript(() => {
+		for (const flag of ["ao.shell", "ao.crew", "ao.plans"]) localStorage.setItem(flag, "1");
+	});
+	await page.route("**/api/v1/projects/ao-demo/crew/records**", (route) => route.fulfill({ json: { records: [] } }));
+	await page.goto("/#/projects/ao-demo/specs");
+	await expect(page.getByTestId("specs-page")).toBeVisible();
+}
 
 const CAPTURE_DIR_ENV = process.env.AO_SPECS_CAPTURE_DIR;
 
@@ -12,87 +27,16 @@ test.describe("Project Specs tab", () => {
 	}, testInfo) => {
 		const CAPTURE_DIR = CAPTURE_DIR_ENV ?? testInfo.outputDir;
 		mkdirSync(CAPTURE_DIR, { recursive: true });
-		const specsFake = new SpecsFake();
+		// The renderer-only dev server answers from the built-in sample specs, so nothing is mocked here.
+		await openSpecs(page);
 
-		await installFakeAgent(page, {
-			projectId: "ao-demo",
-			projectName: "ao-demo",
-			expandProject: true,
-			workers: [],
-		});
-
-		await page.addInitScript(() => {
-			localStorage.setItem("ao.shell", "1");
-			localStorage.setItem("ao.crew", "1");
-			localStorage.setItem("ao.plans", "1");
-		});
-
-		await page.route("**/api/v1/projects/ao-demo/specs**", async (route) => {
-			const req = route.request();
-			const url = new URL(req.url());
-			const path = url.pathname;
-			if (path.endsWith("/events")) {
-				await route.abort();
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs" && req.method() === "GET") {
-				await route.fulfill({ json: await specsFake.getTree("ao-demo") });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs" && req.method() === "POST") {
-				await route.fulfill({ json: await specsFake.createFeature("ao-demo", req.postDataJSON()) });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs/file" && req.method() === "GET") {
-				await route.fulfill({ json: await specsFake.getFile("ao-demo", url.searchParams.get("path") ?? "") });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs/file" && req.method() === "PUT") {
-				await route.fulfill({ json: await specsFake.updateFeature("ao-demo", req.postDataJSON()) });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs/history") {
-				const relPath = url.searchParams.get("path") ?? "";
-				await route.fulfill({ json: { path: relPath, versions: await specsFake.getHistory("ao-demo", relPath) } });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs/proposals" && req.method() === "GET") {
-				const state = url.searchParams.get("state") ?? undefined;
-				await route.fulfill({ json: { proposals: await specsFake.listProposals("ao-demo", state) } });
-				return;
-			}
-			if (path.endsWith("/accept") && req.method() === "POST") {
-				const parts = path.split("/");
-				const proposalId = parts[parts.length - 2] ?? "";
-				await route.fulfill({ json: { proposal: await specsFake.acceptProposal("ao-demo", proposalId) } });
-				return;
-			}
-			if (path.endsWith("/recheck/dismiss") && req.method() === "POST") {
-				const body = req.postDataJSON() as { featureId: string; requirementId?: string };
-				await specsFake.dismissRecheck("ao-demo", body.featureId, body.requirementId);
-				await route.fulfill({ json: { ok: true } });
-				return;
-			}
-			if (path === "/api/v1/projects/ao-demo/specs/export") {
-				await route.fulfill({ json: await specsFake.exportMarkdown("ao-demo") });
-				return;
-			}
-			await route.fulfill({ status: 404, json: { error: "not_found" } });
-		});
-
-		await page.route("**/api/v1/projects/ao-demo/crew/records**", async (route) => {
-			await route.fulfill({ json: { records: [] } });
-		});
-
-		// 1. Open Specs tab and select F-12 in Files view.
-		await page.goto("/#/projects/ao-demo/specs");
-		await expect(page.getByTestId("specs-page")).toBeVisible();
-		await page.getByTestId("specs-tree-item-F-12").click();
+		// 1. Select F-12 in Files view.
+		await openFeature(page, "reports", "F-12");
 		await expect(page.getByTestId("specs-req-R-1")).toBeVisible();
 		await expect(page.getByTestId("specs-req-R-2")).toBeVisible();
 		await page.screenshot({ path: `${CAPTURE_DIR}/specs-files.png` });
 
-		// 2. Open proposal review, verify diff, and accept & commit.
+		// 2. Open proposal review, verify diff, and accept.
 		await page.getByTestId("specs-open-proposal").click();
 		await expect(page.getByTestId("spec-change-review")).toBeVisible();
 		await expect(page.getByTestId("spec-diff-viewer")).toBeVisible();
@@ -105,7 +49,7 @@ test.describe("Project Specs tab", () => {
 		// 3. Edit and save F-12.
 		await page.getByTestId("specs-edit-btn").click();
 		await expect(page.getByTestId("specs-editor-wrap")).toBeVisible();
-		await page.getByTestId("specs-save-commit").click();
+		await page.getByTestId("specs-save").click();
 		await expect(page.getByTestId("specs-editor-wrap")).toBeHidden();
 
 		// 4. Switch to Graph view, pick F-9 (recheck), capture, and dismiss recheck.
@@ -117,5 +61,49 @@ test.describe("Project Specs tab", () => {
 
 		await page.getByTestId("spec-dismiss-recheck").click();
 		await expect(page.getByTestId("spec-recheck-card")).toBeHidden();
+	});
+
+	test("stays in shape with endless names, a long flow and narrow windows", async ({ page }) => {
+		await openSpecs(page);
+		await openFeature(page, "reports", "F-12");
+
+		const word = "Donaudampfschifffahrtsgesellschaftskapitaenskajuete".repeat(3);
+		const steps = Array.from({ length: 20 }, (_, i) => `n${i}["${i % 3 ? `Step ${i}` : word} (R-1)"] --> n${i + 1}`).join("\n");
+		await page.getByTestId("specs-edit-btn").click();
+		const spec = `---\nid: F-12\ntitle: ${word}\nstatus: building\nowner: pm\n---\n## Why\n${word}\n\n## Requirements\n- R-1 ${word} \`src/${word}/${word}.ts\`\n- R-2 Text. Known gap: ${word} <img src=x onerror=alert(1)>\n\n## Outline\n- ${word}\n  - R-1 ${word}\n\n## Flow\nflowchart LR\n${steps}\nn2 -.-> p1["${word}"]\nn2 -.-> p2["Second"]\nn2 -.-> p3["Third"]\nn9 --> n3\n`;
+		await page.getByTestId("specs-editor-wrap").locator(".cm-content").fill(spec, { timeout: 5_000 });
+		await page.getByTestId("specs-save").click();
+		await expect(page.getByTestId("spec-step-n20")).toBeAttached();
+		await page.getByTestId("specs-req-R-2").getByRole("button").first().click();
+
+		for (const width of [1720, 1280, 1000, 760]) {
+			await page.setViewportSize({ width, height: 800 });
+			const broken = () =>
+				page.getByTestId("specs-page").evaluate((root) => {
+					const found: string[] = [];
+					if (root.scrollWidth > root.clientWidth + 1) found.push("the page scrolls sideways");
+					for (const el of root.querySelectorAll<HTMLElement>("button, h2, h3, p, summary, [data-bhq-panel-face]")) {
+						const style = getComputedStyle(el);
+						if (el.clientWidth === 0 || style.display === "inline" || style.textOverflow === "ellipsis") continue;
+						if (el.scrollWidth > el.clientWidth + 1) found.push(`text spills out of ${el.className}`);
+					}
+					const boxes = [...root.querySelectorAll('[data-testid^="spec-step-"]')].map((el) => el.getBoundingClientRect());
+					boxes.forEach((a, i) => {
+						for (const b of boxes.slice(i + 1)) {
+							if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) found.push("steps overlap");
+						}
+					});
+					const side = root.querySelector('[data-testid="specs-tree"]')!.getBoundingClientRect();
+					const doc = root.querySelector('[data-testid="specs-doc-pane"]')!.getBoundingClientRect();
+					if (side.height < 120) found.push("the tree collapsed");
+					if (side.right > doc.left + 1 && side.bottom > doc.top + 1) found.push("the tree covers the page");
+					return found;
+				});
+			await expect.poll(broken, { message: `at ${width}px` }).toEqual([]);
+			await page.getByTestId("specs-search").fill("F-7");
+			await page.getByTestId("specs-tree-item-F-7").click({ trial: true });
+			await page.getByTestId("specs-search").fill("");
+		}
+		expect(await page.getByTestId("specs-page").locator('img[src="x"]').count()).toBe(0);
 	});
 });

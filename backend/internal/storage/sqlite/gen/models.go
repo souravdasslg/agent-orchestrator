@@ -1355,6 +1355,18 @@ type SpecRequirementState struct {
 	UpdatedAt     string
 }
 
+type SpecVersion struct {
+	ProjectID string
+	FeatureID string
+	Version   int64
+	RelPath   string
+	Content   string
+	Hash      string
+	Summary   string
+	Author    string
+	CreatedAt string
+}
+
 type TelemetryEvent struct {
 	ID          string
 	OccurredAt  time.Time

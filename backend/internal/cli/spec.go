@@ -1,6 +1,6 @@
 package cli
 
-// Fork addition (Specs): CLI commands for proposing feature spec changes.
+// Fork addition (Specs): CLI commands for reading, proposing and importing feature specs.
 
 import (
 	"errors"
@@ -8,9 +8,13 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 )
 
 type cliSpecProposalDTO struct {
@@ -26,13 +30,111 @@ type cliSpecProposalDTO struct {
 func newSpecCommand(ctx *commandContext) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "spec",
-		Short: "Propose feature spec additions or changes",
+		Short: "Read feature specs and propose changes to them",
 		Args:  usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(newSpecProposeCommand(ctx))
+	cmd.AddCommand(newSpecListCommand(ctx), newSpecShowCommand(ctx), newSpecProposeCommand(ctx), newSpecImportCommand(ctx))
+	return cmd
+}
+
+func newSpecListCommand(ctx *commandContext) *cobra.Command {
+	var sessionID string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List the feature specs of this session's project",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			sid, err := resolvePlanSessionID(sessionID)
+			if err != nil {
+				return err
+			}
+			var resp struct {
+				Specs []specs.SpecOutline `json:"specs"`
+			}
+			if err := ctx.getJSON(cmd.Context(), "sessions/"+url.PathEscape(sid)+"/specs", &resp); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), resp)
+			}
+			out := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+			for _, spec := range resp.Specs {
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%d rules\n", spec.FeatureID, spec.Title, spec.Area, spec.Status, spec.Rules); err != nil {
+					return err
+				}
+			}
+			return out.Flush()
+		},
+	}
+	cmd.Flags().StringVar(&sessionID, "session", "", "Session id (defaults to AO_SESSION_ID)")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newSpecShowCommand(ctx *commandContext) *cobra.Command {
+	var sessionID string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "show <F-n>",
+		Short: "Print the current Markdown text of one feature spec",
+		Args:  usageArgs(cobra.ExactArgs(1)),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			sid, err := resolvePlanSessionID(sessionID)
+			if err != nil {
+				return err
+			}
+			var spec specs.SpecText
+			path := "sessions/" + url.PathEscape(sid) + "/specs/" + url.PathEscape(strings.TrimSpace(args[0]))
+			if err := ctx.getJSON(cmd.Context(), path, &spec); err != nil {
+				return err
+			}
+			if jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), spec)
+			}
+			_, err = io.WriteString(cmd.OutOrStdout(), spec.Content)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&sessionID, "session", "", "Session id (defaults to AO_SESSION_ID)")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print JSON")
+	return cmd
+}
+
+func newSpecImportCommand(ctx *commandContext) *cobra.Command {
+	var project string
+	var from string
+	cmd := &cobra.Command{
+		Use:   "import",
+		Short: "Import spec files into a project that has no specs yet",
+		Args:  usageArgs(cobra.NoArgs),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			projectID, err := ctx.crewProjectID(cmd.Context(), project)
+			if err != nil {
+				return err
+			}
+			input := specs.ImportSpecsInput{}
+			if from != "" {
+				if input.Files, err = specs.ReadSpecFiles(from); err != nil {
+					return err
+				}
+				if len(input.Files) == 0 {
+					return usageError{fmt.Errorf("no spec files found under %s", filepath.Join(from, "specs", "features"))}
+				}
+			}
+			var resp specs.ImportSpecsResult
+			if err := ctx.postJSON(cmd.Context(), "projects/"+url.PathEscape(projectID)+"/specs/import", input, &resp); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "imported %d specs into %s\n", resp.ImportedCount, resp.ProjectID)
+			return err
+		},
+	}
+	cmd.Flags().StringVarP(&project, "project", "p", "", "Project id")
+	cmd.Flags().StringVar(&from, "from", "", "Folder that holds specs/features/<area>/<name>.md (defaults to the project folder)")
 	return cmd
 }
 
@@ -104,9 +206,9 @@ func newSpecProposeCommand(ctx *commandContext) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&featureID, "feature", "", "Feature id (e.g. F-12) or 'new'")
 	cmd.Flags().StringVar(&filePath, "file", "", "Markdown file path, or '-' to read stdin")
-	cmd.Flags().StringVar(&area, "area", "", "Area folder under specs/features/ (for new features)")
-	cmd.Flags().StringVar(&slug, "slug", "", "File slug without .md")
-	cmd.Flags().StringVar(&summary, "summary", "", "Short commit summary")
+	cmd.Flags().StringVar(&area, "area", "", "Area the feature belongs to (for new features)")
+	cmd.Flags().StringVar(&slug, "slug", "", "Short name for the path (defaults from the title)")
+	cmd.Flags().StringVar(&summary, "summary", "", "What changed, in a few words")
 	cmd.Flags().StringVar(&reason, "reason", "", "Reason for proposing the change")
 	cmd.Flags().StringVar(&planID, "plan", "", "Optional plan id")
 	cmd.Flags().StringVar(&sessionID, "session", "", "Session id (defaults to AO_SESSION_ID)")

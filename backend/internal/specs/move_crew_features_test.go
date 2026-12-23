@@ -8,14 +8,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
-	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 )
 
 func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, repoDir := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 
 	crew := crewsvc.New(st, nil, crewsvc.WithFeaturesMovedToSpecs(specSvc.HasMovedCrewFeatures))
 
@@ -51,18 +50,11 @@ func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, "SPEC_USER_ONLY", apiErr.Code)
 
-	// Move both records to specs/ in ONE commit preserving F-1 and F-2.
-	res, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", "spec-secret-123")
+	// Moving keeps F-1 and F-2.
+	res, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", secret)
 	require.NoError(t, err)
 	require.Equal(t, 2, res.MovedCount)
-	require.NotEmpty(t, res.CommitSHA)
-	require.Len(t, res.Paths, 2)
-
-	logOut, err := gitexec.Run(ctx, repoDir, "log", "-1", "--name-only", "--format=%s")
-	require.NoError(t, err)
-	require.Contains(t, logOut, "spec: move 2 feature records to specs/")
-	require.Contains(t, logOut, "specs/features/general/csv-export.md")
-	require.Contains(t, logOut, "specs/features/general/report-emails.md")
+	require.Equal(t, []string{"specs/features/general/csv-export.md", "specs/features/general/report-emails.md"}, res.Paths)
 
 	file1, err := specSvc.GetFile(ctx, "proj-spec", "specs/features/general/csv-export.md")
 	require.NoError(t, err)
@@ -72,7 +64,7 @@ func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {
 	require.Equal(t, "Export any report as CSV", file1.Doc.Requirements[0].Text)
 
 	// Re-running move is a clean no-op reporting alreadyMoved.
-	res2, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", "spec-secret-123")
+	res2, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", secret)
 	require.NoError(t, err)
 	require.Equal(t, 0, res2.MovedCount)
 	require.True(t, res2.AlreadyMoved)
@@ -98,7 +90,7 @@ func TestMoveCrewFeaturesToSpecsAndReadOnlyGuard(t *testing.T) {
 
 func TestMoveCrewFeaturesDisambiguatesCollisionsAndBlankTitle(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, _ := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 	now := time.Now().UTC()
 
 	for i, title := range []string{"Same title", "Same title", "   "} {
@@ -114,7 +106,7 @@ func TestMoveCrewFeaturesDisambiguatesCollisionsAndBlankTitle(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	res, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", "spec-secret-123")
+	res, err := specSvc.MoveCrewFeatures(ctx, "proj-spec", secret)
 	require.NoError(t, err)
 	require.Equal(t, 3, res.MovedCount)
 	require.Len(t, res.Paths, 3)

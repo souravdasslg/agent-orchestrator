@@ -11,231 +11,213 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
-	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite"
 )
 
-func initSpecRepo(t *testing.T) (*sqlite.Store, *specs.Service, string) {
-	t.Helper()
-	ctx := context.Background()
-	repoDir := t.TempDir()
-	_, err := gitexec.Run(ctx, repoDir, "init", "-b", "main")
-	require.NoError(t, err)
-	_, err = gitexec.Run(ctx, repoDir, "config", "user.name", "Spec Tester")
-	require.NoError(t, err)
-	_, err = gitexec.Run(ctx, repoDir, "config", "user.email", "spec@example.com")
-	require.NoError(t, err)
-	_, err = gitexec.Run(ctx, repoDir, "config", "commit.gpgsign", "false")
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "README.md"), []byte("# demo\n"), 0o644))
-	_, err = gitexec.CommitPaths(ctx, repoDir, "init", []string{"README.md"})
-	require.NoError(t, err)
+const secret = "spec-secret-123"
 
+// newSpecProject returns a project whose folder must still be empty when the test ends.
+func newSpecProject(t *testing.T) (*sqlite.Store, *specs.Service, string) {
+	t.Helper()
 	st, err := sqlite.Open(t.TempDir())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = st.Close() })
-
-	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{
-		ID:           "proj-spec",
-		Path:         repoDir,
-		RegisteredAt: time.Now().UTC().Truncate(time.Second),
-	}))
-
-	svc := specs.NewService(st, specs.WithApprovalSecret("spec-secret-123"), specs.WithDebounce(40*time.Millisecond))
-	t.Cleanup(svc.Close)
-	return st, svc, repoDir
+	dir := t.TempDir()
+	t.Cleanup(func() {
+		if t.Failed() {
+			return
+		}
+		entries, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Empty(t, entries, "a spec change wrote into the project folder")
+	})
+	addProject(t, st, "proj-spec", dir)
+	return st, specs.NewService(st, specs.WithApprovalSecret(secret)), dir
 }
 
-func TestSpecServiceCreateEditHistoryDiffDirtyStaleAndDelete(t *testing.T) {
-	ctx := context.Background()
-	_, svc, repoDir := initSpecRepo(t)
+func addProject(t *testing.T, st *sqlite.Store, id, dir string) {
+	t.Helper()
+	require.NoError(t, st.UpsertProject(context.Background(), domain.ProjectRecord{
+		ID:           id,
+		Path:         dir,
+		RegisteredAt: time.Now().UTC().Truncate(time.Second),
+	}))
+}
 
-	// App-only secret refusal.
-	_, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
-		Area:  "reports",
-		Title: "CSV export",
-	}, "wrong-secret")
-	require.Error(t, err)
+func createSpec(t *testing.T, svc *specs.Service, input specs.CreateSpecInput) specs.SpecWriteResult {
+	t.Helper()
+	res, err := svc.CreateFeature(context.Background(), "proj-spec", input, secret)
+	require.NoError(t, err)
+	return res
+}
+
+func requireCode(t *testing.T, err error, code string) {
+	t.Helper()
 	var apiErr *apierr.Error
 	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_USER_ONLY", apiErr.Code)
+	require.Equal(t, code, apiErr.Code)
+}
 
-	// Create F-1 cleanly and commit to main.
-	created, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
-		Area:   "reports",
-		Title:  "CSV export",
-		Status: specs.StatusPlanned,
-		Owner:  "pm",
-		Why:    "Users need CSV export.",
-		Requirements: []specs.Requirement{
-			{ID: "R-1", Text: "Any report exports as CSV"},
-		},
-	}, "spec-secret-123")
-	require.NoError(t, err)
+func TestSpecVersionsFromCreateToRevert(t *testing.T) {
+	ctx := context.Background()
+	_, svc, _ := newSpecProject(t)
+	events, stop := svc.Subscribe("proj-spec")
+	defer stop()
+
+	_, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{Title: "CSV export"}, "wrong-secret")
+	requireCode(t, err, "SPEC_USER_ONLY")
+
+	created := createSpec(t, svc, specs.CreateSpecInput{
+		Area:         "reports",
+		Title:        "CSV export",
+		Status:       specs.StatusPlanned,
+		Requirements: []specs.Requirement{{ID: "R-1", Text: "Any report exports as CSV"}},
+	})
 	require.Equal(t, "F-1", created.FeatureID)
 	require.Equal(t, "specs/features/reports/csv-export.md", created.Path)
-	require.NotEmpty(t, created.CommitSHA)
+	require.Equal(t, 1, created.Version)
+	require.Equal(t, "proj-spec", (<-events).ProjectID)
 
-	// Verify commit message carries no trailers or member names.
-	hist, err := svc.GetHistory(ctx, "proj-spec", created.Path)
+	file, err := svc.GetFile(ctx, "proj-spec", created.Path)
 	require.NoError(t, err)
-	require.Len(t, hist, 1)
-	require.Equal(t, 1, hist[0].Version)
-	require.True(t, strings.HasPrefix(hist[0].Subject, "spec: F-1 v1,"))
+	require.Equal(t, created.Hash, file.Hash)
+	building := strings.Replace(file.Raw, "planned", "building", 1)
 
-	// Edit with stale hash is refused with SPEC_STALE.
-	fileDetail, err := svc.GetFile(ctx, "proj-spec", created.Path)
+	save := func(content, expectedHash string) (specs.SpecWriteResult, error) {
+		return svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{Path: created.Path, Content: content, ExpectedHash: expectedHash, Summary: "status"}, secret)
+	}
+	_, err = save(building, "deadbeef")
+	requireCode(t, err, "SPEC_STALE")
+	_, err = save(strings.Replace(file.Raw, "id: F-1", "id: F-99", 1), file.Hash)
+	requireCode(t, err, "SPEC_ID_IMMUTABLE")
+	same, err := save(file.Raw, file.Hash)
 	require.NoError(t, err)
-	require.False(t, fileDetail.Dirty)
-	require.Equal(t, "F-1", fileDetail.Doc.ID)
+	require.Equal(t, 1, same.Version)
 
-	_, err = svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
-		Path:         created.Path,
-		Content:      strings.Replace(fileDetail.Raw, "planned", "building", 1),
-		ExpectedHash: "deadbeef",
-	}, "spec-secret-123")
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_STALE", apiErr.Code)
-
-	// Valid edit commits v2 and produces a real git diff.
-	updatedContent := strings.Replace(fileDetail.Raw, "planned", "building", 1)
-	updated, err := svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
-		Path:         created.Path,
-		Content:      updatedContent,
-		ExpectedHash: fileDetail.Hash,
-		Summary:      "move to building",
-	}, "spec-secret-123")
+	second, err := save(building, file.Hash)
 	require.NoError(t, err)
-	require.NotEqual(t, created.CommitSHA, updated.CommitSHA)
-
-	hist, err = svc.GetHistory(ctx, "proj-spec", created.Path)
+	reverted, err := save(file.Raw, second.Hash)
 	require.NoError(t, err)
-	require.Len(t, hist, 2)
-	require.Equal(t, 2, hist[0].Version)
+	require.Equal(t, 3, reverted.Version)
+	require.Equal(t, created.Hash, reverted.Hash)
 
-	diff, err := svc.GetDiff(ctx, "proj-spec", created.Path, created.CommitSHA, updated.CommitSHA)
+	history, err := svc.GetHistory(ctx, "proj-spec", created.Path)
+	require.NoError(t, err)
+	require.Len(t, history, 3)
+	require.Equal(t, []int{3, 2, 1}, []int{history[0].Version, history[1].Version, history[2].Version})
+	require.Equal(t, "status", history[0].Summary)
+
+	old, err := svc.GetVersion(ctx, "proj-spec", created.Path, 2)
+	require.NoError(t, err)
+	require.Equal(t, building, old.Raw)
+	_, err = svc.GetVersion(ctx, "proj-spec", created.Path, 9)
+	requireCode(t, err, "SPEC_VERSION_NOT_FOUND")
+
+	diff, err := svc.GetDiff(ctx, "proj-spec", created.Path, 1, 2)
 	require.NoError(t, err)
 	require.Contains(t, diff.Patch, "-status: planned")
 	require.Contains(t, diff.Patch, "+status: building")
 
-	ver1, err := svc.GetVersion(ctx, "proj-spec", created.Path, created.CommitSHA)
-	require.NoError(t, err)
-	require.Equal(t, specs.StatusPlanned, ver1.Doc.Status)
-
-	// Uncommitted external edit marks dirty and refuses app edits with SPEC_FILE_DIRTY.
-	absPath := filepath.Join(repoDir, filepath.FromSlash(created.Path))
-	require.NoError(t, os.WriteFile(absPath, []byte(strings.Replace(updatedContent, "building", "shipped", 1)), 0o644))
-
-	_, err = svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
-		Path:         created.Path,
-		Content:      updatedContent,
-		ExpectedHash: updated.Hash,
-	}, "spec-secret-123")
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_FILE_DIRTY", apiErr.Code)
-
 	tree, err := svc.GetTree(ctx, "proj-spec")
 	require.NoError(t, err)
-	require.Equal(t, 1, tree.DirtyCount)
 	require.Len(t, tree.Features, 1)
-	require.True(t, tree.Features[0].Dirty)
-	require.Equal(t, specs.StatusShipped, tree.Features[0].Status)
+	require.Equal(t, 3, tree.Features[0].Version)
+	require.Equal(t, created.Hash, tree.Features[0].FileHash)
+}
 
-	// Deleting the file removes it from the index, while F-1 stays burned so next feature is F-2.
-	require.NoError(t, os.Remove(absPath))
-	_, err = gitexec.Run(ctx, repoDir, "add", "-A", "--", created.Path)
-	require.NoError(t, err)
-	_, err = gitexec.Run(ctx, repoDir, "commit", "--no-verify", "-m", "remove F-1")
-	require.NoError(t, err)
+func TestSpecIDsAndPathsAreNotReused(t *testing.T) {
+	ctx := context.Background()
+	_, svc, _ := newSpecProject(t)
+	createSpec(t, svc, specs.CreateSpecInput{FeatureID: "F-3", Area: "reports", Title: "Reports"})
+	require.Equal(t, "F-4", createSpec(t, svc, specs.CreateSpecInput{Area: "reports", Title: "Emails"}).FeatureID)
 
-	tree, err = svc.GetTree(ctx, "proj-spec")
+	for code, input := range map[string]specs.CreateSpecInput{
+		"SPEC_ID_EXISTS":  {FeatureID: "F-3", Title: "Again"},
+		"SPEC_ID_REUSED":  {FeatureID: "F-2", Title: "Old id"},
+		"SPEC_PATH_TAKEN": {Area: "reports", Title: "Reports"},
+	} {
+		_, err := svc.CreateFeature(ctx, "proj-spec", input, secret)
+		requireCode(t, err, code)
+	}
+	tree, err := svc.GetTree(ctx, "proj-spec")
+	require.NoError(t, err)
+	require.Len(t, tree.Features, 2)
+	require.Equal(t, 4, tree.HighestFeatureID)
+}
+
+func TestImportKeepsTextAndIDsAndRunsOnce(t *testing.T) {
+	ctx := context.Background()
+	st, svc, _ := newSpecProject(t)
+	dir := t.TempDir()
+	addProject(t, st, "proj-files", dir)
+	files := map[string]string{
+		"specs/features/devices/bottle.md": "---\r\nid: F-7\ntitle: Bottle\nstatus: shipped\nneeds: [F-2]\n---\n\n## Requirements\n\n- R-4 Pairs   once\n\n\n## Flow\n\nx",
+		"specs/features/core/account.md":   "---\nid: F-2\ntitle: Account\nstatus: building\n---\n",
+	}
+	write := func(name, content string) {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(content), 0o644))
+	}
+	for name, content := range files {
+		write(name, content)
+	}
+	write("specs/README.md", "not a spec")
+	outside := filepath.Join(t.TempDir(), "secret.md")
+	require.NoError(t, os.WriteFile(outside, []byte("---\nid: F-5\ntitle: Outside\nstatus: idea\n---\n"), 0o644))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "specs/features/core/link.md")))
+
+	tree, err := svc.GetTree(ctx, "proj-files")
+	require.NoError(t, err)
+	require.Equal(t, 2, tree.ImportableFiles)
+
+	require.False(t, svc.HasMovedCrewFeatures(ctx, "proj-files"))
+	write("specs/features/core/broken.md", "no frontmatter")
+	_, err = svc.ImportSpecs(ctx, "proj-files", specs.ImportSpecsInput{})
+	requireCode(t, err, "SPEC_IMPORT_INVALID")
+	require.ErrorContains(t, err, "core/broken.md")
+	tree, err = svc.GetTree(ctx, "proj-files")
 	require.NoError(t, err)
 	require.Empty(t, tree.Features)
-	require.Equal(t, 1, tree.HighestFeatureID)
+	require.NoError(t, os.Remove(filepath.Join(dir, "specs/features/core/broken.md")))
 
-	second, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
-		Area:  "reports",
-		Title: "PDF export",
-	}, "spec-secret-123")
+	res, err := svc.ImportSpecs(ctx, "proj-files", specs.ImportSpecsInput{})
 	require.NoError(t, err)
-	require.Equal(t, "F-2", second.FeatureID)
-}
-
-func TestSpecWatcherStartsWithoutSpecsDirAndPicksUpExternalEdit(t *testing.T) {
-	ctx := context.Background()
-	_, svc, repoDir := initSpecRepo(t)
-
-	// specs/ does not exist yet when subscriber starts the watcher.
-	ch, unsub := svc.Subscribe("proj-spec")
-	defer unsub()
-
-	// Give watcher goroutine a moment to attach to repoDir.
-	time.Sleep(150 * time.Millisecond)
-
-	specRel := "specs/features/accounts/sign-in.md"
-	specAbs := filepath.Join(repoDir, filepath.FromSlash(specRel))
-	require.NoError(t, os.MkdirAll(filepath.Dir(specAbs), 0o755))
-	require.NoError(t, os.WriteFile(specAbs, []byte("---\nid: F-7\ntitle: Sign in\nstatus: shipped\n---\n\n## Why\n\nAuth.\n"), 0o644))
-
-	select {
-	case ev := <-ch:
-		require.Equal(t, "changed", ev.Kind)
-		require.Equal(t, "proj-spec", ev.ProjectID)
-	case <-time.After(4 * time.Second):
-		t.Fatal("timed out waiting for spec watcher SSE changed event")
+	require.Equal(t, 2, res.ImportedCount)
+	for name, content := range files {
+		got, err := svc.GetFile(ctx, "proj-files", name)
+		require.NoError(t, err)
+		require.Equal(t, content, got.Raw)
+	}
+	tree, err = svc.GetTree(ctx, "proj-files")
+	require.NoError(t, err)
+	require.Equal(t, 7, tree.HighestFeatureID)
+	require.Zero(t, tree.ImportableFiles)
+	for _, f := range tree.Features {
+		require.Empty(t, f.RecheckReason)
 	}
 
-	tree, err := svc.GetTree(ctx, "proj-spec")
-	require.NoError(t, err)
-	require.Len(t, tree.Features, 1)
-	require.Equal(t, "F-7", tree.Features[0].FeatureID)
+	_, err = svc.ImportSpecs(ctx, "proj-files", specs.ImportSpecsInput{})
+	requireCode(t, err, "SPEC_IMPORT_NOT_EMPTY")
+	_, err = svc.ImportSpecs(ctx, "proj-spec", specs.ImportSpecsInput{})
+	requireCode(t, err, "SPEC_IMPORT_EMPTY")
 }
 
-func TestSpecUpdateImmutableIDNoopAndSymlinkConfinement(t *testing.T) {
+func TestSessionReadsSpecsOfItsProject(t *testing.T) {
 	ctx := context.Background()
-	_, svc, repoDir := initSpecRepo(t)
+	st, svc, _ := newSpecProject(t)
+	text := "---\nid: F-1\ntitle: Bottle\nstatus: shipped\n---\n\n## Summary\n\nPairs the bottle.\n\n## Requirements\n\n- R-1 Pairs once\n"
+	createSpec(t, svc, specs.CreateSpecInput{Area: "devices", Raw: text})
+	sess := seedSpecSession(t, st, "sess-read", "proj-spec", domain.SessionMetadata{}, time.Now().UTC())
 
-	created, err := svc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
-		Area:      "reports",
-		Slug:      "csv",
-		FeatureID: "F-1",
-		Title:     "CSV",
-		Status:    specs.StatusIdea,
-		Why:       "Export.",
-	}, "spec-secret-123")
+	list, err := svc.ListSessionSpecs(ctx, sess.ID)
 	require.NoError(t, err)
-
-	file, err := svc.GetFile(ctx, "proj-spec", created.Path)
+	require.Equal(t, []specs.SpecOutline{{FeatureID: "F-1", Title: "Bottle", Area: "devices", Status: specs.StatusShipped, Summary: "Pairs the bottle.", Rules: 1}}, list)
+	spec, err := svc.GetSessionSpec(ctx, sess.ID, "F-1")
 	require.NoError(t, err)
-
-	// Changing frontmatter id in UpdateFeature must fail with SPEC_ID_IMMUTABLE.
-	_, err = svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
-		Path:         created.Path,
-		Content:      strings.Replace(file.Raw, "id: F-1", "id: F-99", 1),
-		ExpectedHash: file.Hash,
-	}, "spec-secret-123")
-	var apiErr *apierr.Error
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_ID_IMMUTABLE", apiErr.Code)
-
-	// No-op UpdateFeature short-circuits cleanly without creating a new commit.
-	noopRes, err := svc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{
-		Path:         created.Path,
-		Content:      file.Raw,
-		ExpectedHash: file.Hash,
-	}, "spec-secret-123")
-	require.NoError(t, err)
-	require.Equal(t, created.CommitSHA, noopRes.CommitSHA)
-
-	// Symlinked area directory pointing inside repoDir must be rejected.
-	escapeDir := filepath.Join(repoDir, "escape-target")
-	require.NoError(t, os.MkdirAll(escapeDir, 0o755))
-	require.NoError(t, os.WriteFile(filepath.Join(escapeDir, "evil.md"), []byte("---\nid: F-5\ntitle: Evil\nstatus: idea\n---\n"), 0o644))
-	require.NoError(t, os.Symlink(escapeDir, filepath.Join(repoDir, "specs", "features", "linked")))
-
-	_, err = svc.GetFile(ctx, "proj-spec", "specs/features/linked/evil.md")
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, string(specs.ErrPathInvalid), apiErr.Code)
+	require.Equal(t, text, spec.Content)
+	_, err = svc.GetSessionSpec(ctx, sess.ID, "F-9")
+	requireCode(t, err, "SPEC_NOT_FOUND")
 }

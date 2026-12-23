@@ -1,5 +1,5 @@
 // Fork addition (Specs): daemon HTTP + SSE client, preview fake adapter, and React query hooks.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, useContext, useEffect } from "react";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
@@ -14,6 +14,7 @@ import type {
 	SpecParseResponse,
 	SpecProposal,
 	SpecTree,
+	SpecTreeEntry,
 	SpecVersionContent,
 	SpecVersionEntry,
 	SpecWriteResult,
@@ -25,8 +26,8 @@ export interface SpecsClient {
 	getTree(projectId: string, signal?: AbortSignal): Promise<SpecTree>;
 	getFile(projectId: string, path: string, signal?: AbortSignal): Promise<SpecFileDetail>;
 	getHistory(projectId: string, path: string, signal?: AbortSignal): Promise<SpecVersionEntry[]>;
-	getVersion(projectId: string, path: string, sha: string, signal?: AbortSignal): Promise<SpecVersionContent>;
-	getDiff(projectId: string, path: string, from: string, to: string, signal?: AbortSignal): Promise<SpecDiffResult>;
+	getVersion(projectId: string, path: string, version: number, signal?: AbortSignal): Promise<SpecVersionContent>;
+	getDiff(projectId: string, path: string, from: number, to: number, signal?: AbortSignal): Promise<SpecDiffResult>;
 	createFeature(projectId: string, input: CreateSpecRequest): Promise<SpecWriteResult>;
 	updateFeature(projectId: string, input: UpdateSpecRequest): Promise<SpecWriteResult>;
 	listProposals(projectId: string, state?: string, signal?: AbortSignal): Promise<SpecProposal[]>;
@@ -35,7 +36,8 @@ export interface SpecsClient {
 	replyProposal(projectId: string, proposalId: string, message: string): Promise<SpecProposal>;
 	dismissRecheck(projectId: string, featureId: string, requirementId?: string): Promise<void>;
 	exportMarkdown(projectId: string): Promise<SpecExportResponse>;
-	moveCrewFeatures?(projectId: string): Promise<{ movedCount: number; alreadyMoved?: boolean; commitSha?: string; paths: string[] }>;
+	moveCrewFeatures?(projectId: string): Promise<{ movedCount: number; alreadyMoved?: boolean; paths: string[] }>;
+	importSpecs(projectId: string): Promise<{ importedCount: number }>;
 	subscribe(projectId: string, onChange: () => void): () => void;
 }
 
@@ -110,9 +112,9 @@ export const daemonSpecsClient: SpecsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data.versions ?? [];
 	},
-	async getVersion(projectId, path, sha, signal) {
+	async getVersion(projectId, path, version, signal) {
 		const { data, error } = await apiClient.GET("/api/v1/projects/{id}/specs/version", {
-			params: { path: { id: projectId }, query: { path, sha } },
+			params: { path: { id: projectId }, query: { path, version } },
 			signal,
 		});
 		if (error || !data) throw apiErrorException(error);
@@ -208,6 +210,14 @@ export const daemonSpecsClient: SpecsClient = {
 		if (error || !data) throw apiErrorException(error);
 		return data;
 	},
+	async importSpecs(projectId) {
+		const { data, error } = await apiClient.POST("/api/v1/projects/{id}/specs/import", {
+			params: { path: { id: projectId } },
+			body: {},
+		});
+		if (error || !data) throw apiErrorException(error);
+		return data;
+	},
 	subscribe: subscribeSpecEvents,
 };
 
@@ -228,7 +238,7 @@ export const previewSpecsClient: SpecsClient = {
 	getTree: async (projectId) => (await loadSpecsFake()).getTree(projectId),
 	getFile: async (projectId, path) => (await loadSpecsFake()).getFile(projectId, path),
 	getHistory: async (projectId, path) => (await loadSpecsFake()).getHistory(projectId, path),
-	getVersion: async (projectId, path, sha) => (await loadSpecsFake()).getVersion(projectId, path, sha),
+	getVersion: async (projectId, path, version) => (await loadSpecsFake()).getVersion(projectId, path, version),
 	getDiff: async (projectId, path, from, to) => (await loadSpecsFake()).getDiff(projectId, path, from, to),
 	createFeature: async (projectId, input) => (await loadSpecsFake()).createFeature(projectId, input),
 	updateFeature: async (projectId, input) => (await loadSpecsFake()).updateFeature(projectId, input),
@@ -239,6 +249,7 @@ export const previewSpecsClient: SpecsClient = {
 	dismissRecheck: async (projectId, featureId, reqId) => (await loadSpecsFake()).dismissRecheck(projectId, featureId, reqId),
 	exportMarkdown: async (projectId) => (await loadSpecsFake()).exportMarkdown(projectId),
 	moveCrewFeatures: async () => ({ movedCount: 0, alreadyMoved: true, paths: [] }),
+	importSpecs: async () => (await loadSpecsFake()).importSpecs(),
 	subscribe(projectId, onChange) {
 		let unsub: (() => void) | undefined;
 		let disposed = false;
@@ -260,14 +271,20 @@ export function useSpecsClient(): SpecsClient {
 	return useContext(SpecsClientContext) ?? appSpecsClient;
 }
 
+/** Leaves loaded files alone, apart from the one at `path`: useSpecFiles refetches those whose hash in the tree changed. */
+export function invalidateSpecs(queryClient: QueryClient, projectId: string, path?: string): void {
+	void queryClient.invalidateQueries({
+		queryKey: [...SPECS_QUERY_ROOT, projectId],
+		predicate: ({ queryKey, state }) => queryKey[2] !== "file" || state.data === undefined || queryKey[3] === path,
+	});
+}
+
 export function useSpecsLiveSubscription(projectId: string, enabled = true): void {
 	const client = useSpecsClient();
 	const queryClient = useQueryClient();
 	useEffect(() => {
 		if (!enabled || !projectId) return;
-		return client.subscribe(projectId, () => {
-			void queryClient.invalidateQueries({ queryKey: [...SPECS_QUERY_ROOT, projectId] });
-		});
+		return client.subscribe(projectId, () => invalidateSpecs(queryClient, projectId));
 	}, [client, enabled, projectId, queryClient]);
 }
 
@@ -282,14 +299,28 @@ export function useSpecsTree(projectId: string, enabled = true) {
 	});
 }
 
-export function useSpecFile(projectId: string, relPath: string | null) {
-	const client = useSpecsClient();
-	return useQuery({
-		queryKey: [...SPECS_QUERY_ROOT, projectId, "file", relPath ?? ""],
-		queryFn: ({ signal }) => client.getFile(projectId, relPath!, signal),
-		enabled: Boolean(projectId && relPath),
-		staleTime: 10_000,
+function specFileQuery(client: SpecsClient, projectId: string, relPath: string) {
+	return queryOptions({
+		queryKey: [...SPECS_QUERY_ROOT, projectId, "file", relPath],
+		queryFn: ({ signal }) => client.getFile(projectId, relPath, signal),
+		staleTime: Number.POSITIVE_INFINITY,
 	});
+}
+
+const fileData = (results: Array<UseQueryResult<SpecFileDetail>>) => results.map((r) => r.data);
+
+/** Every feature's file, in the order of `entries`. */
+export function useSpecFiles(projectId: string, entries: readonly SpecTreeEntry[]) {
+	const client = useSpecsClient();
+	const queryClient = useQueryClient();
+	useEffect(() => {
+		for (const entry of entries) {
+			const { queryKey } = specFileQuery(client, projectId, entry.path);
+			const loaded = queryClient.getQueryData(queryKey);
+			if (loaded && loaded.hash !== entry.fileHash) void queryClient.invalidateQueries({ queryKey, exact: true });
+		}
+	}, [client, entries, projectId, queryClient]);
+	return useQueries({ queries: entries.map((entry) => specFileQuery(client, projectId, entry.path)), combine: fileData });
 }
 
 export function useSpecHistory(projectId: string, relPath: string | null, enabled = true) {

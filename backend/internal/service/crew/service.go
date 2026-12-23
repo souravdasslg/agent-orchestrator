@@ -154,7 +154,7 @@ func WithStructuredPlanApprover(fn func(ctx context.Context, jobID, secret strin
 	return func(s *Service) { s.structuredApprover = fn }
 }
 
-// WithFeaturesMovedToSpecs reports whether a project's F-n feature ledger has moved to specs/.
+// WithFeaturesMovedToSpecs reports whether a project's F-n feature ledger has moved to feature specs.
 func WithFeaturesMovedToSpecs(fn func(ctx context.Context, projectID domain.ProjectID) bool) Option {
 	return func(s *Service) { s.featuresMovedToSpecs = fn }
 }

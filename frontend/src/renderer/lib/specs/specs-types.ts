@@ -15,4 +15,3 @@ export type CreateSpecRequest = components["schemas"]["CreateSpecRequest"];
 export type UpdateSpecRequest = components["schemas"]["UpdateSpecRequest"];
 export type SpecDoc = components["schemas"]["SpecDoc"];
 export type SpecParseResponse = components["schemas"]["SpecParseResponse"];
-export type SpecStatus = "idea" | "planned" | "building" | "shipped" | "changed" | "retired";

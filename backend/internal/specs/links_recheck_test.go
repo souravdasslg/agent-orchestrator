@@ -9,14 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
-	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 )
 
-func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testing.T) {
+func TestSpecRequirementPropagationShippedRecheckDismissAndExport(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, repoDir := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 
 	// Create F-7 (Sign in) and F-9 (Sessions, needs F-7 + unknown link F-999).
 	f7, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
@@ -29,7 +28,7 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 		Requirements: []specs.Requirement{
 			{ID: "R-1", Text: "Users can sign in with email and password"},
 		},
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	_, err = specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
@@ -40,24 +39,15 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 		Status:    specs.StatusPlanned,
 		Needs:     []string{"F-7", "F-999"},
 		Why:       "Session tokens.",
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
-
-	// Worktree for plan branch adding F-12.
-	wtDir := t.TempDir()
-	_, err = gitexec.Run(ctx, repoDir, "worktree", "add", "-b", "feat/csv", wtDir, "main")
-	require.NoError(t, err)
-	t.Cleanup(func() { _, _ = gitexec.Run(ctx, repoDir, "worktree", "remove", "--force", wtDir) })
 
 	now := time.Now().UTC().Truncate(time.Second)
-	sess := seedSpecSession(t, st, "sess-s4", "proj-spec", domain.SessionMetadata{Branch: "feat/csv", WorkspacePath: wtDir}, now)
+	sess := seedSpecSession(t, st, "sess-s4", "proj-spec", domain.SessionMetadata{Branch: "feat/csv"}, now)
 
-	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("spec-secret-123"))
+	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret(secret))
 	t.Cleanup(planSvc.Close)
-	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, func(ctx context.Context, plan domain.StructuredPlan) error {
-		_, err := specSvc.AcceptPlanProposals(ctx, plan)
-		return err
-	})
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
 	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
 
 	f12Draft := "---\nid: F-12\ntitle: CSV export\nstatus: planned\n---\n\n## Why\n\nCSV.\n\n## Requirements\n\n- R-1 Export CSV\n"
@@ -85,12 +75,12 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	})
 	require.NoError(t, err)
 
-	// Approve -> commits F-12 with status: building on plan branch.
-	_, err = planSvc.ApproveStructuredPlan(ctx, plan.ID, "spec-secret-123")
+	// Approve -> F-12 is saved as building.
+	_, err = planSvc.ApproveStructuredPlan(ctx, plan.ID, secret)
 	require.NoError(t, err)
 
 	// Tick step-a -> F-7 R-1 turns checked (only step-a delivers it), while F-12 R-1 waits for step-b!
-	_, err = planSvc.DecideStructuredCheck(ctx, plan.ID, "chk-a", planviz.StructuredCheckDecisionInput{Decision: "tick"}, "spec-secret-123")
+	_, err = planSvc.DecideStructuredCheck(ctx, plan.ID, "chk-a", planviz.StructuredCheckDecisionInput{Decision: "tick"}, secret)
 	require.NoError(t, err)
 
 	states, err := st.ListSpecRequirementStatesByProject(ctx, "proj-spec")
@@ -102,8 +92,8 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	require.Equal(t, "checked", stateMap["F-7 R-1"])
 	require.NotEqual(t, "checked", stateMap["F-12 R-1"])
 
-	// Tick step-b -> F-12 R-1 turns checked AND plan finishes -> commits status: shipped on feat/csv!
-	_, err = planSvc.DecideStructuredCheck(ctx, plan.ID, "chk-b", planviz.StructuredCheckDecisionInput{Decision: "tick"}, "spec-secret-123")
+	// Tick step-b -> F-12 R-1 turns checked AND the plan finishes -> F-12 is saved as shipped.
+	_, err = planSvc.DecideStructuredCheck(ctx, plan.ID, "chk-b", planviz.StructuredCheckDecisionInput{Decision: "tick"}, secret)
 	require.NoError(t, err)
 
 	states, err = st.ListSpecRequirementStatesByProject(ctx, "proj-spec")
@@ -114,11 +104,10 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	}
 	require.Equal(t, "checked", stateMap["F-12 R-1"])
 
-	rawShipped, err := gitexec.ShowFile(ctx, wtDir, "HEAD", "specs/features/reports/csv-export.md")
+	shipped, err := specSvc.GetFile(ctx, "proj-spec", "specs/features/reports/csv-export.md")
 	require.NoError(t, err)
-	parsedShipped, err := specs.Parse(rawShipped)
-	require.NoError(t, err)
-	require.Equal(t, specs.StatusShipped, parsedShipped.Status)
+	require.Equal(t, strings.Replace(f12Draft, "planned", "shipped", 1), shipped.Raw)
+	require.Equal(t, 2, shipped.Version)
 
 	// Editing F-7's R-1 text marks F-7 R-1 as recheck AND flags dependent F-9 as recheck!
 	file7, err := specSvc.GetFile(ctx, "proj-spec", f7.Path)
@@ -128,7 +117,7 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 		Content:      strings.Replace(file7.Raw, "email and password", "passkey or email", 1),
 		ExpectedHash: file7.Hash,
 		Summary:      "add passkey login",
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	tree, err := specSvc.GetTree(ctx, "proj-spec")
@@ -142,8 +131,8 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 	require.Equal(t, []string{"F-999"}, byID["F-9"].UnknownLinks)
 
 	// Dismiss recheck clears it.
-	require.NoError(t, specSvc.DismissRecheck(ctx, "proj-spec", specs.DismissRecheckInput{FeatureID: "F-9"}, "spec-secret-123"))
-	require.NoError(t, specSvc.DismissRecheck(ctx, "proj-spec", specs.DismissRecheckInput{FeatureID: "F-7", RequirementID: "R-1"}, "spec-secret-123"))
+	require.NoError(t, specSvc.DismissRecheck(ctx, "proj-spec", specs.DismissRecheckInput{FeatureID: "F-9"}, secret))
+	require.NoError(t, specSvc.DismissRecheck(ctx, "proj-spec", specs.DismissRecheckInput{FeatureID: "F-7", RequirementID: "R-1"}, secret))
 
 	treeAfter, err := specSvc.GetTree(ctx, "proj-spec")
 	require.NoError(t, err)
@@ -165,7 +154,7 @@ func TestSpecRequirementPropagationShippedCommitRecheckDismissAndExport(t *testi
 
 func TestRecheckPreservedAgainstOlderPlanUpdateAndRemovedReqDetected(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, _ := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 
 	f7, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
 		Area:      "accounts",
@@ -178,7 +167,7 @@ func TestRecheckPreservedAgainstOlderPlanUpdateAndRemovedReqDetected(t *testing.
 			{ID: "R-1", Text: "Email login"},
 			{ID: "R-2", Text: "Password reset"},
 		},
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	_, err = specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
@@ -189,7 +178,7 @@ func TestRecheckPreservedAgainstOlderPlanUpdateAndRemovedReqDetected(t *testing.
 		Status:    specs.StatusPlanned,
 		Needs:     []string{"F-7"},
 		Why:       "Tokens.",
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	t1 := time.Now().UTC().Add(-2 * time.Minute)
@@ -228,7 +217,7 @@ func TestRecheckPreservedAgainstOlderPlanUpdateAndRemovedReqDetected(t *testing.
 		Path:         f7.Path,
 		Content:      updatedRaw,
 		ExpectedHash: file7.Hash,
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	// Re-running OnPlanUpdated with the older checkedAt (t1) must NOT overwrite the newer recheck state!

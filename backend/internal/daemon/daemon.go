@@ -537,11 +537,7 @@ func Run(buildVersion string) (retErr error) {
 	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster), planviz.WithApprovalSecret(crewApprovalSecret))
 	defer planSvc.Close()
 	specSvc := specs.NewService(store, specs.WithApprovalSecret(crewApprovalSecret))
-	defer specSvc.Close()
-	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, func(ctx context.Context, plan domain.StructuredPlan) error {
-		_, err := specSvc.AcceptPlanProposals(ctx, plan)
-		return err
-	})
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
 	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
 	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{

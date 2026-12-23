@@ -58,7 +58,7 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 	const specsClient = useSpecsClient();
 	const specsTree = useSpecsTree(projectId, true);
 	const queryClient = useQueryClient();
-	const featuresMovedToSpecs = (specsTree.data?.features.length ?? 0) > 0;
+	const featuresMovedToSpecs = (specsTree.data?.highestFeatureId ?? 0) > 0;
 	const moveFeaturesMutation = useMutation({
 		mutationFn: async () => {
 			if (!specsClient.moveCrewFeatures) return null;

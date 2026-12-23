@@ -19,8 +19,7 @@ interface FakeStoredSpec {
 	path: string;
 	raw: string;
 	hash: string;
-	dirty: boolean;
-	history: Array<{ sha: string; shortSha: string; subject: string; author: string; timestamp: string; raw: string }>;
+	history: Array<{ summary: string; author?: string; createdAt: string; raw: string }>;
 }
 
 function fakeHash(text: string): string {
@@ -46,8 +45,8 @@ function seedSpec(
 		why: string;
 		requirements?: Array<{ id: string; text: string }>;
 		not_in_feature?: string;
-		sha: string;
-		subject: string;
+		sections?: Array<{ heading: string; body: string }>;
+		summary: string;
 		author?: string;
 		timestamp?: string;
 	},
@@ -63,20 +62,17 @@ function seedSpec(
 		why: opts.why,
 		requirements: opts.requirements ?? [],
 		not_in_feature: opts.not_in_feature ?? "",
-		extra_sections: [],
+		extra_sections: opts.sections ?? [],
 	});
 	return {
 		path: `specs/features/${area}/${slug}.md`,
 		raw,
 		hash: fakeHash(raw),
-		dirty: false,
 		history: [
 			{
-				sha: `${opts.sha}000000000000000000000000000000000`,
-				shortSha: opts.sha,
-				subject: opts.subject,
-				author: opts.author ?? "you",
-				timestamp: opts.timestamp ?? "2026-12-18T14:30:00Z",
+				summary: opts.summary,
+				author: opts.author,
+				createdAt: opts.timestamp ?? "2026-12-18T14:30:00Z",
 				raw,
 			},
 		],
@@ -109,8 +105,7 @@ export class SpecsFake {
 					{ id: "R-1", text: "Render report tables with sortable columns" },
 					{ id: "R-4", text: "Every report's toolbar has an Export button" },
 				],
-				sha: "4c1e9a2",
-				subject: "spec: F-3 v6, core reports table",
+				summary: "core reports table",
 			}),
 			seedSpec("F-12", "CSV export", "building", "reports", "csv-export", {
 				part_of: "F-3",
@@ -120,53 +115,61 @@ export class SpecsFake {
 					{ id: "R-1", text: "Any report exports as CSV with the columns in docs/csv-columns.md" },
 					{ id: "R-2", text: "A 50k-row report exports in under 2 seconds" },
 					{ id: "R-3", text: "An empty report exports the header row only" },
+					{
+						id: "R-4",
+						text: "The toolbar button from F-3 R-4 starts the export and shows progress. Known gap: the button stays active while a file is being made, so a second click makes a second file. Code-only. `src/reports/toolbar.tsx`",
+					},
+					{ id: "R-5", text: "A failed export says why and offers to try again. `src/export/csv.ts`, `src/export/csv.test.ts`" },
 				],
 				not_in_feature: "Excel files (see D-4). Scheduled exports belong to F-13.",
-				sha: "4c1e9a2",
-				subject: "spec: F-12 v4, add R-3 empty report",
+				sections: [
+					{ heading: "Summary", body: "Turns any report into a CSV file that opens in every spreadsheet app." },
+					{
+						heading: "Outline",
+						body: "- Making the file\n  - R-4 Export from the toolbar\n  - R-1 Same columns as the report\n  - R-3 Empty reports still export\n- Speed\n  - R-2 Big reports are quick\n- When it fails\n  - R-5 Say why and offer a retry",
+					},
+					{
+						heading: "Flow",
+						body: '```mermaid\nflowchart LR\n  open["Open a report"] --> export["Press Export (R-4)"] --> build["Make the file (R-1, R-2)"] --> save["Save it"]\n  build -.-> empty["Nothing in it (R-3)"]\n  build -.-> failed["Could not export (R-5)"]\n```',
+					},
+				],
+				summary: "add R-3 empty report",
 			}),
 			seedSpec("F-14", "Stream big reports", "building", "reports", "stream-big-reports", {
 				part_of: "F-3",
 				why: "Reports over 10k rows must stream in chunks without buffering the entire dataset.",
 				requirements: [{ id: "R-1", text: "Chunked streaming keeps memory below 200 MB" }],
-				sha: "77b2c13",
-				subject: "spec: F-14 v1, split streaming from CSV export",
+				summary: "split streaming from CSV export",
 			}),
 			seedSpec("F-13", "Report emails", "planned", "reports", "report-emails", {
 				part_of: "F-3",
 				needs: ["F-12"],
 				why: "Weekly scheduled report deliveries by email.",
-				sha: "a51d0e7",
-				subject: "spec: F-13 v1, scheduled report emails",
+				summary: "scheduled report emails",
 			}),
 			seedSpec("F-7", "Sign in", "shipped", "accounts", "sign-in", {
 				why: "Sign in to access project workspaces.",
 				requirements: [{ id: "R-1", text: "Users authenticate with passkeys or email" }],
-				sha: "9e1a0b3",
-				subject: "spec: F-7 v3, add passkey sign in",
+				summary: "add passkey sign in",
 			}),
 			seedSpec("F-9", "Sessions, not cookies", "planned", "accounts", "sessions-not-cookies", {
 				needs: ["F-7"],
 				replaces: ["F-8"],
 				why: "Short-lived session tokens avoid cookie rotation issues.",
-				sha: "3b7c8d1",
-				subject: "spec: F-9 v2, session token expiry",
+				summary: "session token expiry",
 			}),
 			seedSpec("F-8", "Cookie auth", "retired", "accounts", "cookie-auth", {
 				why: "Legacy cookie authentication replaced by F-9.",
-				sha: "10ab4c2",
-				subject: "spec: F-8 v3, retire cookie auth",
+				summary: "retire cookie auth",
 			}),
 			seedSpec("F-15", "Dark mode", "building", "look", "dark-mode", {
 				needs: ["F-16"],
 				why: "Dark Bridge appearance across all screens.",
-				sha: "6f2e1d9",
-				subject: "spec: F-15 v2, dark mode tokens",
+				summary: "dark mode tokens",
 			}),
 			seedSpec("F-16", "Theme tokens", "shipped", "look", "theme-tokens", {
 				why: "Shared semantic color and typography tokens.",
-				sha: "2d9c5e0",
-				subject: "spec: F-16 v1, semantic tokens",
+				summary: "semantic tokens",
 			}),
 		];
 
@@ -216,14 +219,12 @@ export class SpecsFake {
 
 	async getTree(projectId: string): Promise<SpecTree> {
 		const features: SpecTreeEntry[] = [];
-		let dirtyCount = 0;
 		for (const stored of this.files.values()) {
 			const parsed = parseSpecMarkdown(stored.raw);
 			if (!parsed.ok) continue;
 			const parts = stored.path.split("/");
 			const area = parts[2] ?? "general";
 			const slug = (parts[3] ?? "").replace(/\.md$/, "");
-			if (stored.dirty) dirtyCount += 1;
 			const reqStates = parsed.doc.requirements
 				.map((r) => {
 					const st = this.reqStates.get(`${parsed.doc.id} ${r.id}`);
@@ -259,17 +260,13 @@ export class SpecsFake {
 						? [{ planId: "crew.csv-export-running", title: "Add CSV export", relation: "adds", state: "running", done: 2, total: 6 }]
 						: undefined,
 				fileHash: stored.hash,
-				lastCommit: stored.history[0]?.shortSha,
-				lastCommitAt: stored.history[0]?.timestamp,
-				dirty: stored.dirty,
+				version: stored.history.length,
+				updatedAt: stored.history[0]!.createdAt,
 			});
 		}
 		features.sort((a, b) => a.path.localeCompare(b.path));
 		return {
 			projectId,
-			branch: "main",
-			headShortSha: "4c1e9a2",
-			dirtyCount,
 			highestFeatureId: this.highestFeature,
 			features,
 		};
@@ -282,7 +279,7 @@ export class SpecsFake {
 		return {
 			path: stored.path,
 			hash: stored.hash,
-			dirty: stored.dirty,
+			version: stored.history.length,
 			raw: stored.raw,
 			doc: parsed.ok ? parsed.doc : undefined,
 			parseError: parsed.ok ? undefined : parsed.error,
@@ -295,23 +292,20 @@ export class SpecsFake {
 		const total = stored.history.length;
 		return stored.history.map((h, i) => ({
 			version: total - i,
-			sha: h.sha,
-			shortSha: h.shortSha,
-			subject: h.subject,
+			summary: h.summary,
 			author: h.author,
-			timestamp: h.timestamp,
+			createdAt: h.createdAt,
 		}));
 	}
 
-	async getVersion(_projectId: string, relPath: string, sha: string): Promise<SpecVersionContent> {
+	async getVersion(_projectId: string, relPath: string, version: number): Promise<SpecVersionContent> {
 		const stored = this.files.get(relPath);
-		const ver = stored?.history.find((h) => h.sha === sha || h.shortSha === sha);
-		const raw = ver?.raw ?? stored?.raw ?? "";
+		const raw = stored?.history.at(-version)?.raw ?? stored?.raw ?? "";
 		const parsed = parseSpecMarkdown(raw);
-		return { path: relPath, sha, raw, doc: parsed.ok ? parsed.doc : undefined };
+		return { path: relPath, version, raw, doc: parsed.ok ? parsed.doc : undefined };
 	}
 
-	async getDiff(_projectId: string, relPath: string, from: string, to: string): Promise<SpecDiffResult> {
+	async getDiff(_projectId: string, relPath: string, from: number, to: number): Promise<SpecDiffResult> {
 		return { path: relPath, from, to, patch: "" };
 	}
 
@@ -339,16 +333,14 @@ export class SpecsFake {
 		const parsed = parseSpecMarkdown(raw);
 		if (!parsed.ok) throw new AoError("SPEC_INVALID", parsed.error.message);
 		const hash = fakeHash(raw);
-		const sha = hash.slice(0, 7);
 		this.files.set(relPath, {
 			path: relPath,
 			raw,
 			hash,
-			dirty: false,
-			history: [{ sha, shortSha: sha, subject: `spec: ${id} v1, ${input.title}`, author: "you", timestamp: new Date().toISOString(), raw }],
+			history: [{ summary: input.summary || "Created", createdAt: new Date().toISOString(), raw }],
 		});
 		this.notify();
-		return { path: relPath, featureId: id, hash, commitSha: sha, doc: parsed.doc };
+		return { path: relPath, featureId: id, hash, version: 1, doc: parsed.doc };
 	}
 
 	async updateFeature(_projectId: string, input: UpdateSpecRequest): Promise<SpecWriteResult> {
@@ -358,15 +350,11 @@ export class SpecsFake {
 		const parsed = parseSpecMarkdown(input.content);
 		if (!parsed.ok) throw new AoError("SPEC_INVALID", parsed.error.message);
 		const hash = fakeHash(input.content);
-		const sha = hash.slice(0, 7);
 		stored.raw = input.content;
 		stored.hash = hash;
 		stored.history.unshift({
-			sha,
-			shortSha: sha,
-			subject: `spec: ${parsed.doc.id} v${stored.history.length + 1}, ${input.summary || "update"}`,
-			author: "you",
-			timestamp: new Date().toISOString(),
+			summary: input.summary || "Edited",
+			createdAt: new Date().toISOString(),
 			raw: input.content,
 		});
 		// Mark dependent features recheck if requirements changed.
@@ -379,7 +367,7 @@ export class SpecsFake {
 			}
 		}
 		this.notify();
-		return { path: stored.path, featureId: parsed.doc.id, hash, commitSha: sha, doc: parsed.doc };
+		return { path: stored.path, featureId: parsed.doc.id, hash, version: stored.history.length, doc: parsed.doc };
 	}
 
 	async listProposals(_projectId: string, state?: string): Promise<SpecProposal[]> {
@@ -400,14 +388,13 @@ export class SpecsFake {
 		if (prop.kind === "edit" && prop.baseHash && cur && cur.hash !== prop.baseHash) {
 			throw new AoError("SPEC_PROPOSAL_STALE", "SPEC_PROPOSAL_STALE: spec changed since proposal");
 		}
-		const written = await this.updateFeature(projectId, {
+		await this.updateFeature(projectId, {
 			path: prop.relPath,
 			content: prop.newText,
 			expectedHash: cur?.hash ?? "",
 			summary: prop.summary,
 		});
 		prop.state = "accepted";
-		prop.commitSha = written.commitSha;
 		prop.decidedAt = new Date().toISOString();
 		this.notify();
 		return { ...prop };
@@ -437,6 +424,11 @@ export class SpecsFake {
 			this.rechecks.delete(featureId);
 		}
 		this.notify();
+	}
+
+	async importSpecs(): Promise<{ importedCount: number }> {
+		this.reset();
+		return { importedCount: this.files.size };
 	}
 
 	async exportMarkdown(projectId: string): Promise<SpecExportResponse> {

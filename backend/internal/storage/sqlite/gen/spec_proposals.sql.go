@@ -10,6 +10,32 @@ import (
 	"database/sql"
 )
 
+const decidePendingSpecProposal = `-- name: DecidePendingSpecProposal :execrows
+UPDATE spec_proposals
+SET state = ?1, decision_note = ?2, updated_at = ?3, decided_at = ?3
+WHERE id = ?4 AND state = 'pending'
+`
+
+type DecidePendingSpecProposalParams struct {
+	State        string
+	DecisionNote string
+	DecidedAt    string
+	ID           string
+}
+
+func (q *Queries) DecidePendingSpecProposal(ctx context.Context, arg DecidePendingSpecProposalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, decidePendingSpecProposal,
+		arg.State,
+		arg.DecisionNote,
+		arg.DecidedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getSpecProposal = `-- name: GetSpecProposal :one
 SELECT id, project_id, feature_id, rel_path, kind, base_hash, new_text, summary, reason, proposed_by, plan_id, state, decision_note, commit_sha, created_at, updated_at, decided_at FROM spec_proposals WHERE id = ? LIMIT 1
 `
@@ -44,8 +70,8 @@ const insertSpecProposal = `-- name: InsertSpecProposal :exec
 INSERT INTO spec_proposals (
     id, project_id, feature_id, rel_path, kind, base_hash, new_text,
     summary, reason, proposed_by, plan_id, state, decision_note,
-    commit_sha, created_at, updated_at, decided_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    created_at, updated_at, decided_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertSpecProposalParams struct {
@@ -62,7 +88,6 @@ type InsertSpecProposalParams struct {
 	PlanID       sql.NullString
 	State        string
 	DecisionNote string
-	CommitSha    string
 	CreatedAt    string
 	UpdatedAt    string
 	DecidedAt    string
@@ -84,7 +109,6 @@ func (q *Queries) InsertSpecProposal(ctx context.Context, arg InsertSpecProposal
 		arg.PlanID,
 		arg.State,
 		arg.DecisionNote,
-		arg.CommitSha,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.DecidedAt,
@@ -205,32 +229,5 @@ type SupersedePendingPlanProposalsParams struct {
 
 func (q *Queries) SupersedePendingPlanProposals(ctx context.Context, arg SupersedePendingPlanProposalsParams) error {
 	_, err := q.db.ExecContext(ctx, supersedePendingPlanProposals, arg.UpdatedAt, arg.PlanID)
-	return err
-}
-
-const updateSpecProposalState = `-- name: UpdateSpecProposalState :exec
-UPDATE spec_proposals
-SET state = ?, decision_note = ?, commit_sha = ?, updated_at = ?, decided_at = ?
-WHERE id = ?
-`
-
-type UpdateSpecProposalStateParams struct {
-	State        string
-	DecisionNote string
-	CommitSha    string
-	UpdatedAt    string
-	DecidedAt    string
-	ID           string
-}
-
-func (q *Queries) UpdateSpecProposalState(ctx context.Context, arg UpdateSpecProposalStateParams) error {
-	_, err := q.db.ExecContext(ctx, updateSpecProposalState,
-		arg.State,
-		arg.DecisionNote,
-		arg.CommitSha,
-		arg.UpdatedAt,
-		arg.DecidedAt,
-		arg.ID,
-	)
 	return err
 }

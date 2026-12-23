@@ -1,10 +1,9 @@
-// Fork addition (Specs): one-time move of crew F-n feature records into specs/features/.
+// Fork addition (Specs): one-time move of crew F-n feature records into feature specs.
 package specs
 
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -16,27 +15,25 @@ import (
 type MoveCrewFeaturesResult struct {
 	ProjectID    string   `json:"projectId"`
 	MovedCount   int      `json:"movedCount"`
-	CommitSHA    string   `json:"commitSha,omitempty"`
 	Paths        []string `json:"paths"`
 	AlreadyMoved bool     `json:"alreadyMoved,omitempty"`
 }
 
-// HasMovedCrewFeatures implements the HasMovedCrewFeatures operation.
+// HasMovedCrewFeatures reports whether a project ever had feature specs, imported here or not.
 func (s *Service) HasMovedCrewFeatures(ctx context.Context, projectID domain.ProjectID) bool {
 	if s.store == nil {
 		return false
 	}
-	entries, err := s.listIndex(ctx, projectID)
-	return err == nil && len(entries) > 0
+	ids, err := s.store.GetSpecIDs(ctx, projectID)
+	return err == nil && ids.HighestFeatureNum > 0
 }
 
 // MoveCrewFeatures implements the MoveCrewFeatures operation.
 func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string) (MoveCrewFeaturesResult, error) {
 	if !s.VerifyApprovalSecret(secret) {
-		return MoveCrewFeaturesResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can move crew feature records to specs/", nil)
+		return MoveCrewFeaturesResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can move crew feature records to specs", nil)
 	}
-	root, err := s.resolveProjectRoot(ctx, projectID)
-	if err != nil {
+	if _, err := s.requireProject(ctx, projectID); err != nil {
 		return MoveCrewFeaturesResult{}, err
 	}
 	pid := domain.ProjectID(projectID)
@@ -54,111 +51,80 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 		}, nil
 	}
 
-	unlock := s.lockWorktree(root)
-	defer unlock()
-
-	existingEntries, _ := s.ReindexProject(ctx, projectID)
-	existingByID := make(map[string]bool, len(existingEntries))
-	for _, e := range existingEntries {
-		existingByID[e.FeatureID] = true
-	}
-
-	files := make(map[string]string)
-	paths := make([]string, 0, len(records))
-	usedPaths := make(map[string]bool)
-
 	slices.SortFunc(records, func(a, b domain.CrewRecord) int {
 		return a.Number - b.Number
 	})
-
-	pathAvailable := func(candidate string) bool {
-		if usedPaths[candidate] {
-			return false
+	paths := []string{}
+	err = s.write(ctx, projectID, func(w *specWrite) error {
+		if len(w.specs) == 0 && w.ids.HighestFeatureNum > 0 {
+			return apierr.New(apierr.KindConflict, "SPEC_NOT_IMPORTED", "This project already has specs that are not imported yet; import them from the Specs tab first", nil)
 		}
-		absCandidate, err := resolveContainedPath(root, candidate)
-		if err != nil {
-			return false
-		}
-		_, statErr := os.Stat(absCandidate)
-		return os.IsNotExist(statErr)
-	}
-
-	for _, rec := range records {
-		fid := FormatFeatureID(rec.Number)
-		if existingByID[fid] {
-			continue
-		}
-		title := strings.TrimSpace(rec.Title)
-		if title == "" {
-			title = fid
-		}
-		slug := Slugify(title)
-		relPath := FeatureFilePath("general", slug)
-		if !pathAvailable(relPath) {
-			baseCandidate := fmt.Sprintf("%s-%d", slug, rec.Number)
-			relPath = FeatureFilePath("general", baseCandidate)
-			for suffix := 2; !pathAvailable(relPath); suffix++ {
-				relPath = FeatureFilePath("general", fmt.Sprintf("%s-%d", baseCandidate, suffix))
-			}
-		}
-		usedPaths[relPath] = true
-
-		status := Status(rec.Status)
-		if !ValidStatus(string(status)) {
-			status = StatusIdea
-		}
-		reqs := make([]Requirement, 0, len(rec.DoneWhen))
-		reqNum := 0
-		for _, line := range rec.DoneWhen {
-			trimmed := strings.TrimSpace(line)
-			if trimmed == "" {
+		for _, rec := range records {
+			fid := FormatFeatureID(rec.Number)
+			if w.find(fid) >= 0 {
 				continue
 			}
-			reqNum++
-			reqs = append(reqs, Requirement{
-				ID:   FormatRequirementID(reqNum),
-				Text: trimmed,
-			})
+			doc := crewFeatureDoc(fid, rec)
+			relPath := freeCrewPath(w.specs, Slugify(doc.Title), rec.Number)
+			content := Format(doc)
+			doc, err := Parse(content)
+			if err != nil {
+				return parseErrToAPI(err)
+			}
+			if _, err := w.insert(relPath, content, "", domain.CrewPMID, doc); err != nil {
+				return err
+			}
+			paths = append(paths, relPath)
 		}
-
-		doc := &SpecDoc{
-			ID:           fid,
-			Title:        title,
-			Status:       status,
-			Owner:        domain.CrewPMID,
-			Why:          strings.TrimSpace(rec.Body),
-			Requirements: reqs,
-		}
-		rendered := Format(doc)
-		if _, parseErr := Parse(rendered); parseErr != nil {
-			return MoveCrewFeaturesResult{}, parseErrToAPI(parseErr)
-		}
-		files[relPath] = rendered
-		paths = append(paths, relPath)
-	}
-
-	if len(files) == 0 {
-		return MoveCrewFeaturesResult{
-			ProjectID:    projectID,
-			MovedCount:   0,
-			Paths:        []string{},
-			AlreadyMoved: true,
-		}, nil
-	}
-
-	commitMsg := fmt.Sprintf("spec: move %d feature records to specs/", len(files))
-	sha, err := CommitSpecFilesInDir(ctx, root, files, commitMsg)
+		return nil
+	})
 	if err != nil {
 		return MoveCrewFeaturesResult{}, err
 	}
-
-	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID)
-
 	return MoveCrewFeaturesResult{
-		ProjectID:  projectID,
-		MovedCount: len(files),
-		CommitSHA:  sha,
-		Paths:      paths,
+		ProjectID:    projectID,
+		MovedCount:   len(paths),
+		Paths:        paths,
+		AlreadyMoved: len(paths) == 0,
 	}, nil
+}
+
+func freeCrewPath(specs []currentSpec, slug string, number int) string {
+	for suffix := 0; ; suffix++ {
+		candidate := slug
+		if suffix > 0 {
+			candidate = fmt.Sprintf("%s-%d", slug, number)
+		}
+		if suffix > 1 {
+			candidate = fmt.Sprintf("%s-%d", candidate, suffix)
+		}
+		if relPath, err := requireFreePath(FeatureFilePath("general", candidate), specs); err == nil {
+			return relPath
+		}
+	}
+}
+
+func crewFeatureDoc(featureID string, rec domain.CrewRecord) *SpecDoc {
+	title := strings.TrimSpace(rec.Title)
+	if title == "" {
+		title = featureID
+	}
+	status := Status(rec.Status)
+	if !ValidStatus(rec.Status) {
+		status = StatusIdea
+	}
+	reqs := make([]Requirement, 0, len(rec.DoneWhen))
+	for _, line := range rec.DoneWhen {
+		if text := strings.TrimSpace(line); text != "" {
+			reqs = append(reqs, Requirement{ID: FormatRequirementID(len(reqs) + 1), Text: text})
+		}
+	}
+	return &SpecDoc{
+		ID:           featureID,
+		Title:        title,
+		Status:       status,
+		Owner:        domain.CrewPMID,
+		Why:          strings.TrimSpace(rec.Body),
+		Requirements: reqs,
+	}
 }

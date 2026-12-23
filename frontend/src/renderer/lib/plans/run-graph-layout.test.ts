@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { computeDagLayout, computeRunGraphLayout } from "./run-graph-layout";
+import { computeRunGraphLayout } from "./run-graph-layout";
 
 describe("run-graph dagre layout", () => {
 	it("places dependent steps left-to-right and parallel siblings in the same column", () => {
@@ -53,9 +53,9 @@ describe("run-graph dagre layout", () => {
 	});
 
 	it("handles empty inputs and ignores unknown edge endpoints cleanly", () => {
-		expect(computeDagLayout([], [])).toEqual({ width: 48, height: 72, nodes: [], edges: [] });
+		expect(computeRunGraphLayout([])).toEqual({ width: 48, height: 72, nodes: [], edges: [] });
 
-		const single = computeDagLayout([{ id: "only" }], [{ from: "missing", to: "only" }, { from: "only", to: "only" }]);
+		const single = computeRunGraphLayout([{ id: "only", needs: ["missing", "only"] }]);
 		expect(single.nodes).toHaveLength(1);
 		expect(single.edges).toHaveLength(0);
 	});

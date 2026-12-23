@@ -36,11 +36,15 @@ type SpecFeatureRecheck struct {
 func (s *Store) UpsertSpecRequirementState(ctx context.Context, row SpecRequirementState) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	return upsertSpecRequirementState(ctx, s.qw, row)
+}
+
+func upsertSpecRequirementState(ctx context.Context, q *gen.Queries, row SpecRequirementState) error {
 	ts := row.UpdatedAt.UTC()
 	if ts.IsZero() {
 		ts = time.Now().UTC()
 	}
-	return s.qw.UpsertSpecRequirementState(ctx, gen.UpsertSpecRequirementStateParams{
+	return q.UpsertSpecRequirementState(ctx, gen.UpsertSpecRequirementStateParams{
 		ProjectID:     string(row.ProjectID),
 		FeatureID:     row.FeatureID,
 		RequirementID: row.RequirementID,
@@ -56,7 +60,11 @@ func (s *Store) UpsertSpecRequirementState(ctx context.Context, row SpecRequirem
 
 // ListSpecRequirementStatesByProject implements the ListSpecRequirementStatesByProject operation.
 func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectID domain.ProjectID) ([]SpecRequirementState, error) {
-	rows, err := s.qr.ListSpecRequirementStatesByProject(ctx, string(projectID))
+	return listSpecRequirementStates(ctx, s.qr, projectID)
+}
+
+func listSpecRequirementStates(ctx context.Context, q *gen.Queries, projectID domain.ProjectID) ([]SpecRequirementState, error) {
+	rows, err := q.ListSpecRequirementStatesByProject(ctx, string(projectID))
 	if err != nil {
 		return nil, errors.Errorf("list spec requirement states for %s: %w", projectID, err)
 	}
@@ -76,23 +84,6 @@ func (s *Store) ListSpecRequirementStatesByProject(ctx context.Context, projectI
 		})
 	}
 	return out, nil
-}
-
-// UpsertSpecFeatureRecheck stores a feature-level recheck flag in spec_requirement_state with an empty requirement_id.
-func (s *Store) UpsertSpecFeatureRecheck(ctx context.Context, projectID domain.ProjectID, featureID, reason string, now time.Time) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
-	return s.qw.UpsertSpecRequirementState(ctx, gen.UpsertSpecRequirementStateParams{
-		ProjectID:     string(projectID),
-		FeatureID:     featureID,
-		RequirementID: "",
-		State:         "recheck",
-		RecheckReason: reason,
-		UpdatedAt:     formatCrewTime(now.UTC()),
-	})
 }
 
 // DeleteSpecFeatureRecheck implements the DeleteSpecFeatureRecheck operation.

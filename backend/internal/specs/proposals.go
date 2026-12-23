@@ -1,13 +1,15 @@
-// Fork addition (Specs): agent spec proposals, stale checks, diffs, and plan-branch commits.
+// Fork addition (Specs): agent spec proposals, stale checks and diffs.
 package specs
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -39,7 +41,6 @@ type SpecProposalView struct {
 	store.SpecProposal
 	Stale       bool   `json:"stale"`
 	CurrentHash string `json:"currentHash,omitempty"`
-	TargetDir   string `json:"targetDir,omitempty"`
 	Patch       string `json:"patch,omitempty"`
 }
 
@@ -61,25 +62,11 @@ func randomProposalID() string {
 
 // ProposeSpec implements the ProposeSpec operation.
 func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, input ProposeSpecInput) (SpecProposalView, error) {
-	if s.store == nil {
-		return SpecProposalView{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Spec store is unavailable", nil)
-	}
-	sess, found, err := s.store.GetSession(ctx, sessionID)
+	sess, err := s.requireSession(ctx, sessionID)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	if !found {
-		return SpecProposalView{}, apierr.NotFound("SESSION_NOT_FOUND", fmt.Sprintf("Unknown session %q", sessionID))
-	}
-
-	root, err := s.resolveProjectRoot(ctx, string(sess.ProjectID))
-	if err != nil {
-		return SpecProposalView{}, err
-	}
-	_, _ = s.ReindexProject(ctx, string(sess.ProjectID))
-
 	planID := strings.TrimSpace(input.PlanID)
-	targetDir := root
 	if planID != "" {
 		plan, ok, err := s.store.GetStructuredPlan(ctx, planID)
 		if err != nil {
@@ -91,15 +78,9 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		if plan.ProjectID != sess.ProjectID {
 			return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_PLAN_PROJECT_MISMATCH", "Plan does not belong to this session's project", nil)
 		}
-		if dir, dirErr := s.resolvePlanWorktreeDir(ctx, plan); dirErr == nil && dir != "" {
-			targetDir = dir
-		}
 	}
 
-	rawContent := input.Content
-	if !strings.HasSuffix(rawContent, "\n") {
-		rawContent += "\n"
-	}
+	rawContent := withFinalNewline(input.Content)
 	doc, parseErr := Parse(rawContent)
 	if parseErr != nil {
 		return SpecProposalView{}, parseErrToAPI(parseErr)
@@ -116,44 +97,28 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		return SpecProposalView{}, apierr.Invalid("SPEC_ID_MISMATCH", fmt.Sprintf("proposal featureId %q does not match frontmatter id %q", fid, doc.ID), nil)
 	}
 
-	existingEntry, exists, err := s.getIndexByFeature(ctx, sess.ProjectID, fid)
+	specs, err := s.currentSpecs(ctx, sess.ProjectID)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	if exists {
+	if existing, ok := findSpec(specs, fid); ok {
 		kind = "edit"
-		relPath = existingEntry.RelPath
-		baseHash = existingEntry.FileHash
+		relPath = existing.RelPath
+		baseHash = existing.Hash
 	} else {
 		kind = "new"
 		ids, err := s.store.GetSpecIDs(ctx, sess.ProjectID)
 		if err != nil {
 			return SpecProposalView{}, err
 		}
-		if err := requireUnusedFeatureID(fid, ids.HighestFeatureNum); err != nil {
+		if err := requireUnusedFeatureID(fid, specs, ids.HighestFeatureNum); err != nil {
 			return SpecProposalView{}, err
 		}
 		if relPath == "" {
 			relPath = defaultFeaturePath(input.Area, input.Slug, doc.Title)
 		}
-		if _, _, pathErr := ValidateFeaturePath(relPath); pathErr != nil {
-			return SpecProposalView{}, apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)
-		}
-		absPath, err := resolveContainedPath(targetDir, relPath)
-		if err != nil {
+		if relPath, err = requireFreePath(relPath, specs); err != nil {
 			return SpecProposalView{}, err
-		}
-		if err := requireSpecFileAbsent(absPath, relPath); err != nil {
-			return SpecProposalView{}, err
-		}
-		if targetDir != root {
-			rootAbsPath, err := resolveContainedPath(root, relPath)
-			if err != nil {
-				return SpecProposalView{}, err
-			}
-			if err := requireSpecFileAbsent(rootAbsPath, relPath); err != nil {
-				return SpecProposalView{}, err
-			}
 		}
 	}
 
@@ -183,7 +148,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		return SpecProposalView{}, err
 	}
 	s.publish(string(sess.ProjectID))
-	return s.hydrateProposalView(ctx, root, prop), nil
+	return proposalView(ctx, specs, prop), nil
 }
 
 // SyncPlanProposals implements the SyncPlanProposals operation.
@@ -191,7 +156,7 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 	if s.store == nil {
 		return nil
 	}
-	root, err := s.resolveProjectRoot(ctx, string(plan.ProjectID))
+	specs, err := s.currentSpecs(ctx, plan.ProjectID)
 	if err != nil {
 		return err
 	}
@@ -207,27 +172,18 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 		if err != nil {
 			continue
 		}
-		kind := "edit"
-		if feat.Relation == domain.PlanFeatureAdds {
-			kind = "new"
-		}
+		kind := "new"
 		relPath := strings.TrimSpace(feat.Path)
 		baseHash := ""
-		if existing, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
+		if existing, ok := findSpec(specs, feat.FeatureID); ok {
 			relPath = existing.RelPath
-			baseHash = existing.FileHash
+			baseHash = existing.Hash
+			if feat.Relation != domain.PlanFeatureAdds {
+				kind = "edit"
+			}
 		}
 		if relPath == "" {
 			relPath = defaultFeaturePath(feat.Area, feat.Slug, doc.Title)
-		}
-		if baseHash == "" && kind == "edit" {
-			if raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(relPath))); err == nil {
-				baseHash = sha256Hex(raw)
-			}
-		}
-		content := feat.Draft
-		if !strings.HasSuffix(content, "\n") {
-			content += "\n"
 		}
 		prop := store.SpecProposal{
 			ID:         randomProposalID(),
@@ -236,7 +192,7 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 			RelPath:    relPath,
 			Kind:       kind,
 			BaseHash:   baseHash,
-			NewText:    content,
+			NewText:    withFinalNewline(feat.Draft),
 			Summary:    plan.Title,
 			Reason:     plan.Why,
 			ProposedBy: plan.ProposedBy,
@@ -255,132 +211,38 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 
 // ListProposals implements the ListProposals operation.
 func (s *Service) ListProposals(ctx context.Context, projectID, stateFilter string) ([]SpecProposalView, error) {
-	root, err := s.resolveProjectRoot(ctx, projectID)
-	if err != nil {
+	if _, err := s.requireProject(ctx, projectID); err != nil {
 		return nil, err
 	}
 	rows, err := s.store.ListSpecProposalsByProject(ctx, domain.ProjectID(projectID), strings.TrimSpace(stateFilter))
 	if err != nil {
 		return nil, err
 	}
+	specs, err := s.currentSpecs(ctx, domain.ProjectID(projectID))
+	if err != nil {
+		return nil, err
+	}
 	out := make([]SpecProposalView, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, s.hydrateProposalView(ctx, root, r))
+		out = append(out, proposalView(ctx, specs, r))
 	}
 	return out, nil
 }
 
-// AcceptPlanProposals implements the AcceptPlanProposals operation.
-func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.StructuredPlan) (string, error) {
+// AcceptPlanProposals saves every spec change an approved plan proposed, all or none.
+func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.StructuredPlan) error {
 	if s.store == nil {
-		return "", nil
+		return nil
 	}
 	props, err := s.store.ListSpecProposalsByPlan(ctx, plan.ID)
 	if err != nil {
-		return "", err
+		return err
 	}
-	pending := make([]store.SpecProposal, 0, len(props))
-	for _, p := range props {
-		if p.State == "pending" {
-			pending = append(pending, p)
-		}
-	}
+	pending := slices.DeleteFunc(props, func(p store.SpecProposal) bool { return p.State != "pending" })
 	if len(pending) == 0 {
-		return "", nil
-	}
-
-	targetDir, err := s.resolvePlanWorktreeDir(ctx, plan)
-	if err != nil {
-		return "", err
-	}
-
-	unlock := s.lockWorktree(targetDir)
-	defer unlock()
-
-	ids, err := s.store.GetSpecIDs(ctx, plan.ProjectID)
-	if err != nil {
-		return "", err
-	}
-
-	files := make(map[string]string, len(pending))
-	seenPaths := make(map[string]string, len(pending))
-	parts := make([]string, 0, len(pending))
-	for _, p := range pending {
-		if prevFID, dup := seenPaths[p.RelPath]; dup {
-			return "", apierr.New(apierr.KindConflict, "SPEC_PATH_CONFLICT", fmt.Sprintf("Multiple proposals target %q (%s, %s)", p.RelPath, prevFID, p.FeatureID), nil)
-		}
-		seenPaths[p.RelPath] = p.FeatureID
-
-		absPath, err := resolveContainedPath(targetDir, p.RelPath)
-		if err != nil {
-			return "", err
-		}
-		if err := s.checkProposalApplies(ctx, p, absPath, ids.HighestFeatureNum, staleProposalText{
-			deletedNotice: fmt.Sprintf("Spec proposal %s for %s is stale because the file was deleted; please rebase it.", p.ID, p.FeatureID),
-			deletedError:  fmt.Sprintf("Spec %s was deleted since proposal %s was created", p.FeatureID, p.ID),
-			changedNotice: fmt.Sprintf("Spec proposal %s for %s is stale because the file changed; please rebase it.", p.ID, p.FeatureID),
-			changedError:  fmt.Sprintf("Spec %s changed since proposal %s was created", p.FeatureID, p.ID),
-		}); err != nil {
-			return "", err
-		}
-		text := p.NewText
-		if p.Kind == "new" {
-			if doc, err := Parse(text); err == nil {
-				doc.Status = StatusBuilding
-				text = Format(doc)
-			}
-		}
-		files[p.RelPath] = text
-		commits, _ := gitexec.LogFile(ctx, targetDir, p.RelPath, 200)
-		parts = append(parts, fmt.Sprintf("%s v%d", p.FeatureID, len(commits)+1))
-	}
-
-	commitMsg := fmt.Sprintf("spec: %s — %s", strings.Join(parts, ", "), plan.Title)
-	sha, err := CommitSpecFilesInDir(ctx, targetDir, files, commitMsg)
-	if err != nil {
-		return "", err
-	}
-
-	now := s.now().UTC()
-	for _, p := range pending {
-		if err := s.store.UpdateSpecProposalState(ctx, p.ID, "accepted", "approved with plan", sha, now); err != nil {
-			return sha, err
-		}
-	}
-	_, _ = s.ReindexProject(ctx, string(plan.ProjectID))
-	s.publish(string(plan.ProjectID))
-	return sha, nil
-}
-
-type staleProposalText struct {
-	deletedNotice string
-	deletedError  string
-	changedNotice string
-	changedError  string
-}
-
-func (s *Service) checkProposalApplies(ctx context.Context, prop store.SpecProposal, absPath string, highestFeature int, text staleProposalText) error {
-	if prop.Kind == "new" {
-		if err := requireUnusedFeatureID(prop.FeatureID, highestFeature); err != nil {
-			return err
-		}
-		return requireSpecFileAbsent(absPath, prop.RelPath)
-	}
-	if prop.Kind != "edit" || prop.BaseHash == "" {
 		return nil
 	}
-	cur, readErr := os.ReadFile(absPath)
-	if readErr != nil && !os.IsNotExist(readErr) {
-		return readErr
-	}
-	notice, message := text.changedNotice, text.changedError
-	if readErr != nil {
-		notice, message = text.deletedNotice, text.deletedError
-	} else if sha256Hex(cur) == prop.BaseHash {
-		return nil
-	}
-	s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, notice)
-	return apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_STALE", message, nil)
+	return s.acceptProposals(ctx, string(plan.ProjectID), pending)
 }
 
 // AcceptProposal implements the AcceptProposal operation.
@@ -388,75 +250,86 @@ func (s *Service) AcceptProposal(ctx context.Context, projectID, proposalID, sec
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can accept a spec proposal", nil)
 	}
+	prop, err := s.pendingProposal(ctx, projectID, proposalID)
+	if err != nil {
+		return SpecProposalView{}, err
+	}
+	if err := s.acceptProposals(ctx, projectID, []store.SpecProposal{prop}); err != nil {
+		return SpecProposalView{}, err
+	}
+	return s.proposalAfterDecision(ctx, projectID, proposalID)
+}
+
+func (s *Service) acceptProposals(ctx context.Context, projectID string, props []store.SpecProposal) error {
+	var stale *store.SpecProposal
+	err := s.write(ctx, projectID, func(w *specWrite) error {
+		for _, p := range props {
+			w.changes.AcceptedProposals = append(w.changes.AcceptedProposals, p.ID)
+			if p.Kind == "new" {
+				if _, err := w.add(p.RelPath, acceptedText(p), p.Summary, p.ProposedBy); err != nil {
+					return err
+				}
+				continue
+			}
+			if current, ok := findSpec(w.specs, p.FeatureID); !ok || current.Hash != p.BaseHash {
+				stale = &p
+				return apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_STALE", fmt.Sprintf("Spec %s changed since proposal %s was created", p.FeatureID, p.ID), nil)
+			}
+			if _, err := w.edit(p.FeatureID, p.NewText, p.Summary, p.ProposedBy); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if stale != nil {
+		s.emitProposerNotice(ctx, stale.ProjectID, stale.ProposedBy, stale.PlanID, fmt.Sprintf("Spec proposal %s for %s is out of date because the spec changed. Read the current text and propose again.", stale.ID, stale.FeatureID))
+	}
+	return notPendingToAPI(err)
+}
+
+func notPendingToAPI(err error) error {
+	if errors.Is(err, store.ErrSpecProposalNotPending) {
+		return apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", "This proposal was already decided", nil)
+	}
+	return err
+}
+
+// acceptedText is the text saved for a proposal: a feature that a plan adds starts as building.
+func acceptedText(p store.SpecProposal) string {
+	if p.PlanID == "" {
+		return p.NewText
+	}
+	doc, err := Parse(p.NewText)
+	if err != nil {
+		return p.NewText
+	}
+	return withStatus(p.NewText, doc, StatusBuilding)
+}
+
+func (s *Service) pendingProposal(ctx context.Context, projectID, proposalID string) (store.SpecProposal, error) {
 	prop, ok, err := s.store.GetSpecProposal(ctx, proposalID)
 	if err != nil {
-		return SpecProposalView{}, err
+		return store.SpecProposal{}, err
 	}
 	if !ok || string(prop.ProjectID) != projectID {
-		return SpecProposalView{}, apierr.NotFound("SPEC_PROPOSAL_NOT_FOUND", fmt.Sprintf("Unknown spec proposal %q", proposalID))
+		return store.SpecProposal{}, apierr.NotFound("SPEC_PROPOSAL_NOT_FOUND", fmt.Sprintf("Unknown spec proposal %q", proposalID))
 	}
 	if prop.State != "pending" {
-		return SpecProposalView{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", prop.ID, prop.State), nil)
+		return store.SpecProposal{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", prop.ID, prop.State), nil)
 	}
+	return prop, nil
+}
 
-	targetDir, err := s.resolveProposalTargetDir(ctx, prop)
+func (s *Service) proposalAfterDecision(ctx context.Context, projectID, proposalID string) (SpecProposalView, error) {
+	prop, _, err := s.store.GetSpecProposal(ctx, proposalID)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	absPath, err := resolveContainedPath(targetDir, prop.RelPath)
+	specs, err := s.currentSpecs(ctx, domain.ProjectID(projectID))
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	unlock := s.lockWorktree(targetDir)
-	defer unlock()
-
-	// Re-read proposal under lock to prevent concurrent double-accept.
-	prop, ok, err = s.store.GetSpecProposal(ctx, proposalID)
-	if err != nil {
-		return SpecProposalView{}, err
-	}
-	if !ok || prop.State != "pending" {
-		return SpecProposalView{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", proposalID, prop.State), nil)
-	}
-	highestFeature := 0
-	if prop.Kind == "new" {
-		ids, err := s.store.GetSpecIDs(ctx, prop.ProjectID)
-		if err != nil {
-			return SpecProposalView{}, err
-		}
-		highestFeature = ids.HighestFeatureNum
-	}
-	if err := s.checkProposalApplies(ctx, prop, absPath, highestFeature, staleProposalText{
-		deletedNotice: fmt.Sprintf("Spec proposal %s for %s is stale because the file was deleted; please rebase against the latest spec.", prop.ID, prop.FeatureID),
-		deletedError:  "Spec file was deleted since proposal was created; rebase required",
-		changedNotice: fmt.Sprintf("Spec proposal %s for %s is stale; please rebase against the latest spec.", prop.ID, prop.FeatureID),
-		changedError:  "Spec file changed since proposal was created; rebase required",
-	}); err != nil {
-		return SpecProposalView{}, err
-	}
-
-	commits, _ := gitexec.LogFile(ctx, targetDir, prop.RelPath, 200)
-	nextVer := len(commits) + 1
-	summary := prop.Summary
-	if summary == "" {
-		summary = "update " + prop.FeatureID
-	}
-	commitMsg := fmt.Sprintf("spec: %s v%d, %s", prop.FeatureID, nextVer, summary)
-	sha, err := CommitSpecFilesInDir(ctx, targetDir, map[string]string{prop.RelPath: prop.NewText}, commitMsg)
-	if err != nil {
-		return SpecProposalView{}, err
-	}
-
-	now := s.now().UTC()
-	if err := s.store.UpdateSpecProposalState(ctx, prop.ID, "accepted", "", sha, now); err != nil {
-		return SpecProposalView{}, err
-	}
-	_, _ = s.ReindexProject(ctx, projectID)
-	s.publish(projectID)
-
-	updated, _, _ := s.store.GetSpecProposal(ctx, prop.ID)
-	root, _ := s.resolveProjectRoot(ctx, projectID)
-	return s.hydrateProposalView(ctx, root, updated), nil
+	return proposalView(ctx, specs, prop), nil
 }
 
 // RejectProposal implements the RejectProposal operation.
@@ -464,19 +337,12 @@ func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, not
 	if !s.VerifyApprovalSecret(secret) {
 		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can reject a spec proposal", nil)
 	}
-	prop, ok, err := s.store.GetSpecProposal(ctx, proposalID)
+	prop, err := s.pendingProposal(ctx, projectID, proposalID)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	if !ok || string(prop.ProjectID) != projectID {
-		return SpecProposalView{}, apierr.NotFound("SPEC_PROPOSAL_NOT_FOUND", fmt.Sprintf("Unknown spec proposal %q", proposalID))
-	}
-	if prop.State != "pending" {
-		return SpecProposalView{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", prop.ID, prop.State), nil)
-	}
-	now := s.now().UTC()
-	if err := s.store.UpdateSpecProposalState(ctx, prop.ID, "rejected", strings.TrimSpace(note), "", now); err != nil {
-		return SpecProposalView{}, err
+	if err := s.store.RejectSpecProposal(ctx, prop.ID, strings.TrimSpace(note), s.now().UTC()); err != nil {
+		return SpecProposalView{}, notPendingToAPI(err)
 	}
 	msg := fmt.Sprintf("Spec proposal %s for %s was rejected.", prop.ID, prop.FeatureID)
 	if strings.TrimSpace(note) != "" {
@@ -485,9 +351,7 @@ func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, not
 	s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, msg)
 	s.publish(projectID)
 
-	updated, _, _ := s.store.GetSpecProposal(ctx, prop.ID)
-	root, _ := s.resolveProjectRoot(ctx, projectID)
-	return s.hydrateProposalView(ctx, root, updated), nil
+	return s.proposalAfterDecision(ctx, projectID, proposalID)
 }
 
 // ReplyProposal implements the ReplyProposal operation.
@@ -508,8 +372,7 @@ func (s *Service) ReplyProposal(ctx context.Context, projectID, proposalID, mess
 	if !s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, fmt.Sprintf("Reply on spec proposal %s (%s): %s", prop.ID, prop.FeatureID, strings.TrimSpace(message))) {
 		return SpecProposalView{}, apierr.Unavailable("SPEC_NOTIFIER_UNAVAILABLE", "Spec proposer notifier is not configured")
 	}
-	root, _ := s.resolveProjectRoot(ctx, projectID)
-	return s.hydrateProposalView(ctx, root, prop), nil
+	return s.proposalAfterDecision(ctx, projectID, proposalID)
 }
 
 // emitProposerNotice reports whether a notifier is configured.
@@ -524,70 +387,27 @@ func (s *Service) emitProposerNotice(ctx context.Context, projectID domain.Proje
 	return true
 }
 
-func (s *Service) resolveProposalTargetDir(ctx context.Context, prop store.SpecProposal) (string, error) {
-	if prop.PlanID != "" {
-		if plan, ok, err := s.store.GetStructuredPlan(ctx, prop.PlanID); err == nil && ok {
-			if plan.ProjectID != prop.ProjectID {
-				return "", apierr.New(apierr.KindForbidden, "SPEC_PLAN_PROJECT_MISMATCH", "Plan does not belong to this proposal's project", nil)
-			}
-			if dir, err := s.resolvePlanWorktreeDir(ctx, plan); err == nil && dir != "" {
-				return dir, nil
-			}
-		}
+// proposalView adds what the user needs to decide: the difference to the current spec, and whether it still applies.
+func proposalView(ctx context.Context, specs []currentSpec, prop store.SpecProposal) SpecProposalView {
+	current, exists := findSpec(specs, prop.FeatureID)
+	view := SpecProposalView{SpecProposal: prop, CurrentHash: current.Hash}
+	if prop.State == "pending" {
+		view.Stale = exists == (prop.Kind == "new") || (exists && current.Hash != prop.BaseHash)
 	}
-	return s.resolveProjectRoot(ctx, string(prop.ProjectID))
-}
-
-func (s *Service) resolvePlanWorktreeDir(ctx context.Context, plan domain.StructuredPlan) (string, error) {
-	if plan.SessionID != "" {
-		if sess, ok, err := s.store.GetSession(ctx, plan.SessionID); err == nil && ok {
-			if p := strings.TrimSpace(sess.Metadata.WorkspacePath); p != "" {
-				return p, nil
-			}
-		}
-	}
-	if plan.CrewJobID != "" {
-		if job, ok, err := s.store.GetCrewJob(ctx, plan.CrewJobID); err == nil && ok {
-			for _, seat := range job.Seats {
-				if seat.SessionID == "" {
-					continue
-				}
-				if sess, ok, err := s.store.GetSession(ctx, seat.SessionID); err == nil && ok {
-					if p := strings.TrimSpace(sess.Metadata.WorkspacePath); p != "" {
-						return p, nil
-					}
-				}
-			}
-		}
-	}
-	return s.resolveProjectRoot(ctx, string(plan.ProjectID))
-}
-
-func (s *Service) hydrateProposalView(ctx context.Context, root string, prop store.SpecProposal) SpecProposalView {
-	targetDir, err := s.resolveProposalTargetDir(ctx, prop)
-	if err != nil || targetDir == "" {
-		targetDir = root
-	}
-	view := SpecProposalView{
-		SpecProposal: prop,
-		TargetDir:    targetDir,
-	}
-	if absPath, err := resolveContainedPath(targetDir, prop.RelPath); err == nil {
-		curBytes, readErr := os.ReadFile(absPath)
-		if readErr == nil {
-			view.CurrentHash = sha256Hex(curBytes)
-			if prop.Kind == "edit" && prop.BaseHash != "" && view.CurrentHash != prop.BaseHash {
-				view.Stale = true
-			}
-		} else if os.IsNotExist(readErr) && prop.Kind == "edit" && prop.BaseHash != "" {
-			view.Stale = true
-		}
-		view.Patch = buildUnifiedPatch(ctx, targetDir, prop.RelPath, string(curBytes), prop.NewText)
-	}
+	view.Patch = buildUnifiedPatch(ctx, prop.RelPath, current.Content, prop.NewText)
 	return view
 }
 
-func buildUnifiedPatch(ctx context.Context, workDir, relPath, oldText, newText string) string {
+func findSpec(specs []currentSpec, featureID string) (currentSpec, bool) {
+	for _, spec := range specs {
+		if spec.FeatureID == featureID {
+			return spec, true
+		}
+	}
+	return currentSpec{}, false
+}
+
+func buildUnifiedPatch(ctx context.Context, relPath, oldText, newText string) string {
 	tmpDir, err := os.MkdirTemp("", "ao-spec-diff-*")
 	if err != nil {
 		return ""
@@ -602,7 +422,7 @@ func buildUnifiedPatch(ctx context.Context, workDir, relPath, oldText, newText s
 	if err := os.WriteFile(newFile, []byte(newText), 0o600); err != nil {
 		return ""
 	}
-	out, err := gitexec.DiffNoIndex(ctx, workDir, oldFile, newFile)
+	out, err := gitexec.DiffNoIndex(ctx, tmpDir, oldFile, newFile)
 	if err != nil {
 		return simpleUnifiedDiff(relPath, oldText, newText)
 	}

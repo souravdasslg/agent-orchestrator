@@ -1,8 +1,11 @@
-// Fork addition (Specs): proposal review view (diff, stale check, Reject / Reply / Accept and commit).
+// Fork addition (Specs): proposal review view (diff, stale check, Reject / Reply / Accept).
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, Check, FileText, History, MessageSquare } from "../app-icons";
-import type { SpecProposal, SpecVersionEntry } from "../../lib/specs/specs-types";
+import { formatTimeCompact } from "../../lib/format-time";
+import { AlertTriangle, Check, History, MessageSquare } from "../app-icons";
+import { SPECS_QUERY_ROOT, useSpecHistory, useSpecsClient } from "../../lib/specs/specs-client";
+import type { SpecProposal } from "../../lib/specs/specs-types";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -10,16 +13,18 @@ import { Input } from "../ui/input";
 import { SpecDiffViewer } from "./SpecDiffViewer";
 
 export function SpecChangeReview({
+	projectId,
 	proposal,
-	history,
+	featureTitle,
 	busy,
 	onAccept,
 	onReject,
 	onReply,
 	onClose,
 }: {
+	projectId: string;
 	proposal: SpecProposal;
-	history: readonly SpecVersionEntry[];
+	featureTitle?: string;
 	busy: boolean;
 	onAccept: () => void;
 	onReject: (note: string) => void;
@@ -27,21 +32,30 @@ export function SpecChangeReview({
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
+	const client = useSpecsClient();
+	const history = useSpecHistory(projectId, proposal.relPath).data ?? [];
+	const proposed = useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, "parse-proposal", proposal.id, proposal.newText],
+		queryFn: ({ signal }) => client.parseMarkdown!(proposal.newText, signal),
+		enabled: !featureTitle && Boolean(client.parseMarkdown),
+		staleTime: Number.POSITIVE_INFINITY,
+	});
+	const title = featureTitle ?? proposed.data?.doc?.title ?? proposal.featureId;
 	const [replyOpen, setReplyOpen] = useState(false);
 	const [replyText, setReplyText] = useState("");
 
 	return (
-		<div className="flex flex-1 min-h-0 gap-3" data-testid="spec-change-review">
-			<BridgePanel tone="default" className="flex-1 overflow-y-auto">
+		<div className="sp-review" data-testid="spec-change-review">
+			<BridgePanel className="sp-panel" faceClassName="sp-scroll">
 				<div className="flex flex-col gap-4 p-5">
 					<div className="flex items-center gap-2 flex-wrap">
 						<h3 className="text-subtitle font-medium text-foreground">
-							{t("specs.proposal.title", { who: proposal.proposedBy || "Agent", id: proposal.featureId })}
+							{t("specs.proposal.title", { who: proposal.proposedBy || "Agent", title })}
 						</h3>
 						<Badge variant="outline">{t("specs.proposal.waitingBadge")}</Badge>
 						<span className="flex-1" />
 						<Button type="button" variant="quiet" size="sm" onClick={onClose}>
-							{t("specs.proposal.backToFile")}
+							{t("specs.proposal.back")}
 						</Button>
 					</div>
 
@@ -58,11 +72,6 @@ export function SpecChangeReview({
 							<span>{t("specs.proposal.staleWarning")}</span>
 						</div>
 					) : null}
-
-					<div className="flex items-center gap-2 rounded-sm bg-muted px-3 py-2 font-mono text-caption text-muted-foreground">
-						<FileText className="size-icon-xs" aria-hidden="true" />
-						<span>{proposal.relPath}</span>
-					</div>
 
 					<SpecDiffViewer patch={proposal.patch ?? ""} path={proposal.relPath} />
 
@@ -126,26 +135,26 @@ export function SpecChangeReview({
 							onClick={onAccept}
 						>
 							<Check className="size-icon-sm" aria-hidden="true" />
-							<span>{t("specs.proposal.acceptAndCommit")}</span>
+							<span>{t("specs.proposal.accept")}</span>
 						</Button>
 					</div>
 				</div>
 			</BridgePanel>
 
-			<BridgePanel tone="default" className="w-[280px] shrink-0 overflow-y-auto">
+			<BridgePanel className="sp-panel" faceClassName="sp-scroll">
 				<div className="flex flex-col gap-3 p-4">
 					<div className="flex items-center gap-1.5 font-mono text-caption text-muted-foreground">
 						<History className="size-icon-xs" aria-hidden="true" />
-						<span>{t("specs.history.title", { id: proposal.featureId })}</span>
+						<span>{t("specs.history.title", { title })}</span>
 					</div>
 					{history.map((ver) => (
-						<div key={ver.sha} className="flex flex-col gap-0.5 border-t border-border pt-2 text-xs">
+						<div key={ver.version} className="flex flex-col gap-0.5 border-t border-border pt-2 text-xs">
 							<div className="flex items-center gap-2">
-								<span className="font-mono text-caption font-semibold text-foreground">v{ver.version}</span>
-								<span className="truncate text-foreground">{ver.subject}</span>
+								<span className="shrink-0 font-mono text-caption font-semibold text-foreground">v{ver.version}</span>
+								<span className="min-w-0 truncate text-foreground" title={ver.summary}>{ver.summary}</span>
 							</div>
 							<span className="font-mono text-caption text-muted-foreground">
-								{ver.author} · {ver.shortSha}
+								{ver.author || t("specs.history.you")} · {formatTimeCompact(ver.createdAt, { longUnits: true })}
 							</span>
 						</div>
 					))}

@@ -20,51 +20,13 @@ type SpecIDState struct {
 	UpdatedAt           time.Time
 }
 
-// UpdateSpecIDs merges observed feature/requirement high-water marks monotonically.
-func (s *Store) UpdateSpecIDs(ctx context.Context, projectID domain.ProjectID, highestFeature int, highestReqs map[string]int, now time.Time) error {
-	if now.IsZero() {
-		now = time.Now().UTC()
-	} else {
-		now = now.UTC()
-	}
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	return s.inTx(ctx, "update spec ids "+string(projectID), func(q *gen.Queries) error {
-		mergedReqs := make(map[string]int, len(highestReqs))
-		existing, err := q.GetSpecIDs(ctx, string(projectID))
-		if err == nil {
-			if int(existing.HighestFeatureNum) > highestFeature {
-				highestFeature = int(existing.HighestFeatureNum)
-			}
-			if existing.HighestReqByFeatureJson != "" && existing.HighestReqByFeatureJson != "{}" {
-				if err := json.Unmarshal([]byte(existing.HighestReqByFeatureJson), &mergedReqs); err != nil {
-					return errors.Errorf("decode spec ids for %s: %w", projectID, err)
-				}
-			}
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		for fid, n := range highestReqs {
-			if n > mergedReqs[fid] {
-				mergedReqs[fid] = n
-			}
-		}
-		reqMapJSON, err := json.Marshal(mergedReqs)
-		if err != nil {
-			return err
-		}
-		return q.UpsertSpecIDs(ctx, gen.UpsertSpecIDsParams{
-			ProjectID:               string(projectID),
-			HighestFeatureNum:       int64(highestFeature),
-			HighestReqByFeatureJson: string(reqMapJSON),
-			UpdatedAt:               formatCrewTime(now),
-		})
-	})
-}
-
 // GetSpecIDs implements the GetSpecIDs operation.
 func (s *Store) GetSpecIDs(ctx context.Context, projectID domain.ProjectID) (SpecIDState, error) {
-	row, err := s.qr.GetSpecIDs(ctx, string(projectID))
+	return getSpecIDs(ctx, s.qr, projectID)
+}
+
+func getSpecIDs(ctx context.Context, q *gen.Queries, projectID domain.ProjectID) (SpecIDState, error) {
+	row, err := q.GetSpecIDs(ctx, string(projectID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return SpecIDState{
 			ProjectID:           projectID,
@@ -86,4 +48,21 @@ func (s *Store) GetSpecIDs(ctx context.Context, projectID domain.ProjectID) (Spe
 		HighestReqByFeature: reqMap,
 		UpdatedAt:           parseCrewTime(row.UpdatedAt),
 	}, nil
+}
+
+// raiseSpecIDs moves the high-water marks up to the given ones; it never lowers them.
+func raiseSpecIDs(ctx context.Context, q *gen.Queries, ids SpecIDState, highestFeature int, highestReqs map[string]int, now time.Time) error {
+	for fid, n := range highestReqs {
+		ids.HighestReqByFeature[fid] = max(ids.HighestReqByFeature[fid], n)
+	}
+	reqMapJSON, err := json.Marshal(ids.HighestReqByFeature)
+	if err != nil {
+		return err
+	}
+	return q.UpsertSpecIDs(ctx, gen.UpsertSpecIDsParams{
+		ProjectID:               string(ids.ProjectID),
+		HighestFeatureNum:       int64(max(ids.HighestFeatureNum, highestFeature)),
+		HighestReqByFeatureJson: string(reqMapJSON),
+		UpdatedAt:               formatCrewTime(now),
+	})
 }

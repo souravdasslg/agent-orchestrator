@@ -4,8 +4,8 @@
 INSERT INTO spec_proposals (
     id, project_id, feature_id, rel_path, kind, base_hash, new_text,
     summary, reason, proposed_by, plan_id, state, decision_note,
-    commit_sha, created_at, updated_at, decided_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    created_at, updated_at, decided_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSpecProposal :one
 SELECT * FROM spec_proposals WHERE id = ? LIMIT 1;
@@ -21,10 +21,10 @@ SELECT * FROM spec_proposals
 WHERE plan_id = ?
 ORDER BY created_at ASC;
 
--- name: UpdateSpecProposalState :exec
+-- name: DecidePendingSpecProposal :execrows
 UPDATE spec_proposals
-SET state = ?, decision_note = ?, commit_sha = ?, updated_at = ?, decided_at = ?
-WHERE id = ?;
+SET state = sqlc.arg(state), decision_note = sqlc.arg(decision_note), updated_at = sqlc.arg(decided_at), decided_at = sqlc.arg(decided_at)
+WHERE id = sqlc.arg(id) AND state = 'pending';
 
 -- name: SupersedePendingPlanProposals :exec
 UPDATE spec_proposals

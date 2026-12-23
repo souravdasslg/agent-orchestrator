@@ -4047,10 +4047,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List indexed project feature specs and repo sync status */
+        /** List the feature specs of a project */
         get: operations["getProjectSpecsTree"];
         put?: never;
-        /** Create a new feature spec file and commit it (desktop app only) */
+        /** Create a feature spec (desktop app only) */
         post: operations["createProjectSpec"];
         delete?: never;
         options?: never;
@@ -4065,7 +4065,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read unified git diff between two versions of a spec file */
+        /** Compare two versions of a spec */
         get: operations["getProjectSpecDiff"];
         put?: never;
         post?: never;
@@ -4082,7 +4082,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Stream live spec index change notifications */
+        /** Stream a notification whenever a spec changes */
         get: operations["streamProjectSpecEvents"];
         put?: never;
         post?: never;
@@ -4116,9 +4116,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read one spec file with parsed metadata and raw Markdown */
+        /** Read the current text of one spec with its parsed parts */
         get: operations["getProjectSpecFile"];
-        /** Edit a spec file and commit it on the project branch (desktop app only) */
+        /** Save a new version of a spec (desktop app only) */
         put: operations["updateProjectSpecFile"];
         post?: never;
         delete?: never;
@@ -4134,10 +4134,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List git commit versions touching a spec file */
+        /** List the saved versions of a spec, newest first */
         get: operations["getProjectSpecHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/specs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import spec files into a project without specs, from the request or the project folder (user only) */
+        post: operations["importProjectSpecs"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4153,7 +4170,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move existing crew F-n feature records to specs/features/ in one commit (desktop app only) */
+        /** Move existing crew F-n feature records to feature specs (desktop app only) */
         post: operations["moveCrewFeaturesToSpecs"];
         delete?: never;
         options?: never;
@@ -4187,7 +4204,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept and commit a pending spec proposal (desktop app only) */
+        /** Accept a pending spec proposal as a new version (desktop app only) */
         post: operations["acceptProjectSpecProposal"];
         delete?: never;
         options?: never;
@@ -4253,7 +4270,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a spec file as it existed at a given commit SHA */
+        /** Read one saved version of a spec */
         get: operations["getProjectSpecVersion"];
         put?: never;
         post?: never;
@@ -7470,6 +7487,40 @@ export interface paths {
         put?: never;
         /** Send a message to a running session's agent */
         post: operations["sendSessionMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the feature specs of a session's project without their full text */
+        get: operations["listSessionSpecs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{sessionId}/specs/{featureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current text of one feature spec in a session's project */
+        get: operations["getSessionSpec"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12541,6 +12592,17 @@ export interface components {
         ImportRunResponse: {
             report: components["schemas"]["ImportReport"];
         };
+        ImportSpecFile: {
+            content: string;
+            path: string;
+        };
+        ImportSpecsRequest: {
+            files?: components["schemas"]["ImportSpecFile"][];
+        };
+        ImportSpecsResponse: {
+            importedCount: number;
+            projectId: string;
+        };
         ImportStatusResponse: {
             available: boolean;
             legacyRoot: string;
@@ -12995,7 +13057,6 @@ export interface components {
         };
         MoveCrewFeaturesResponse: {
             alreadyMoved?: boolean;
-            commitSha?: string;
             movedCount: number;
             paths: string[];
             projectId: string;
@@ -14507,6 +14568,9 @@ export interface components {
             snippet: string;
             title?: string;
         };
+        SessionSpecsResponse: {
+            specs: components["schemas"]["SpecOutline"][];
+        };
         SessionStaleBinary: {
             /** Format: date-time */
             since: string;
@@ -15013,10 +15077,10 @@ export interface components {
             systemPromptBytes: number;
         };
         SpecDiffResult: {
-            from: string;
+            from: number;
             patch: string;
             path: string;
-            to: string;
+            to: number;
         };
         SpecDoc: {
             extra_sections: components["schemas"]["SpecSection"][];
@@ -15038,13 +15102,12 @@ export interface components {
             projectId: string;
         };
         SpecFileDetail: {
-            dirty: boolean;
             doc?: components["schemas"]["SpecDoc"];
             hash: string;
             parseError?: components["schemas"]["SpecParseError"];
             path: string;
-            pendingIn?: components["schemas"]["PendingPlanSpecVersion"][];
             raw: string;
+            version: number;
         };
         SpecHistoryResponse: {
             path: string;
@@ -15057,6 +15120,14 @@ export interface components {
             state: string;
             title: string;
             total: number;
+        };
+        SpecOutline: {
+            area: string;
+            featureId: string;
+            rules: number;
+            status: string;
+            summary?: string;
+            title: string;
         };
         SpecParseError: {
             code: string;
@@ -15072,7 +15143,6 @@ export interface components {
         };
         SpecProposal: {
             baseHash?: string;
-            commitSha?: string;
             /** Format: date-time */
             createdAt: string;
             currentHash?: string;
@@ -15092,7 +15162,6 @@ export interface components {
             stale: boolean;
             state: string;
             summary?: string;
-            targetDir?: string;
             /** Format: date-time */
             updatedAt: string;
         };
@@ -15125,22 +15194,21 @@ export interface components {
             body: string;
             heading: string;
         };
+        SpecText: {
+            content: string;
+            featureId: string;
+            version: number;
+        };
         SpecTree: {
-            branch?: string;
-            dirtyCount: number;
             features: components["schemas"]["SpecTreeEntry"][];
-            headShortSha?: string;
             highestFeatureId: number;
+            importableFiles?: number;
             projectId: string;
         };
         SpecTreeEntry: {
             area: string;
-            dirty: boolean;
             featureId: string;
             fileHash: string;
-            lastCommit?: string;
-            /** Format: date-time */
-            lastCommitAt?: null | string;
             linkedPlans?: components["schemas"]["SpecLinkedPlanSummary"][];
             needs: string[];
             owner?: string;
@@ -15155,28 +15223,29 @@ export interface components {
             status: string;
             title: string;
             unknownLinks?: string[];
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
         };
         SpecVersionContent: {
             doc?: components["schemas"]["SpecDoc"];
             path: string;
             raw: string;
-            sha: string;
+            version: number;
         };
         SpecVersionEntry: {
-            author: string;
-            sha: string;
-            shortSha: string;
-            subject: string;
+            author?: string;
             /** Format: date-time */
-            timestamp: string;
+            createdAt: string;
+            summary: string;
             version: number;
         };
         SpecWriteResult: {
-            commitSha: string;
             doc: null | components["schemas"]["SpecDoc"];
             featureId: string;
             hash: string;
             path: string;
+            version: number;
         };
         StageSessionAttachmentsRequest: {
             attachments: components["schemas"]["AttachmentInput"][];
@@ -31856,12 +31925,12 @@ export interface operations {
     getProjectSpecDiff: {
         parameters: {
             query?: {
-                /** @description Repository-relative spec path */
+                /** @description Spec path */
                 path?: string;
-                /** @description Base commit SHA (empty diffs against empty tree) */
-                from?: string;
-                /** @description Target commit SHA (defaults to HEAD) */
-                to?: string;
+                /** @description Older version number (0 or omitted compares with an empty text) */
+                from?: number;
+                /** @description Newer version number (0 or omitted uses the current version) */
+                to?: number;
             };
             header?: never;
             path: {
@@ -31986,7 +32055,7 @@ export interface operations {
     getProjectSpecFile: {
         parameters: {
             query?: {
-                /** @description Repository-relative spec path (specs/features/<area>/<slug>.md) */
+                /** @description Spec path (specs/features/<area>/<slug>.md) */
                 path?: string;
             };
             header?: never;
@@ -32111,7 +32180,7 @@ export interface operations {
     getProjectSpecHistory: {
         parameters: {
             query?: {
-                /** @description Repository-relative spec path (specs/features/<area>/<slug>.md) */
+                /** @description Spec path (specs/features/<area>/<slug>.md) */
                 path?: string;
             };
             header?: never;
@@ -32143,6 +32212,78 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    importProjectSpecs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project identifier (registry key). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportSpecsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSpecsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -32508,10 +32649,10 @@ export interface operations {
     getProjectSpecVersion: {
         parameters: {
             query?: {
-                /** @description Repository-relative spec path */
+                /** @description Spec path */
                 path?: string;
-                /** @description Git commit SHA */
-                sha?: string;
+                /** @description Version number (0 or omitted reads the current version) */
+                version?: number;
             };
             header?: never;
             path: {
@@ -45601,6 +45742,88 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    listSessionSpecs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session identifier, e.g. project-1. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionSpecsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["APIError"];
+                };
+            };
+        };
+    };
+    getSessionSpec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sessionId: string;
+                featureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpecText"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

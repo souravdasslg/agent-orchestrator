@@ -1,4 +1,4 @@
-// Fork addition (Specs): HTTP controller for project spec tree, file, history, version, diff, writes, and SSE.
+// Fork addition (Specs): HTTP controller for project spec tree, file, history, version, diff, writes, import, and SSE.
 package controllers
 
 import (
@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,8 +26,8 @@ type SpecsService interface {
 	GetTree(ctx context.Context, projectID string) (specs.SpecTree, error)
 	GetFile(ctx context.Context, projectID, relPath string) (specs.SpecFileDetail, error)
 	GetHistory(ctx context.Context, projectID, relPath string) ([]specs.SpecVersionEntry, error)
-	GetVersion(ctx context.Context, projectID, relPath, sha string) (specs.SpecVersionContent, error)
-	GetDiff(ctx context.Context, projectID, relPath, fromSHA, toSHA string) (specs.SpecDiffResult, error)
+	GetVersion(ctx context.Context, projectID, relPath string, version int) (specs.SpecVersionContent, error)
+	GetDiff(ctx context.Context, projectID, relPath string, from, to int) (specs.SpecDiffResult, error)
 	CreateFeature(ctx context.Context, projectID string, input specs.CreateSpecInput, secret string) (specs.SpecWriteResult, error)
 	UpdateFeature(ctx context.Context, projectID string, input specs.UpdateSpecInput, secret string) (specs.SpecWriteResult, error)
 	ProposeSpec(ctx context.Context, sessionID domain.SessionID, input specs.ProposeSpecInput) (specs.SpecProposalView, error)
@@ -37,6 +38,9 @@ type SpecsService interface {
 	DismissRecheck(ctx context.Context, projectID string, input specs.DismissRecheckInput, secret string) error
 	ExportMarkdown(ctx context.Context, projectID string) (specs.SpecExportResult, error)
 	MoveCrewFeatures(ctx context.Context, projectID, secret string) (specs.MoveCrewFeaturesResult, error)
+	ImportSpecs(ctx context.Context, projectID string, input specs.ImportSpecsInput) (specs.ImportSpecsResult, error)
+	ListSessionSpecs(ctx context.Context, sessionID domain.SessionID) ([]specs.SpecOutline, error)
+	GetSessionSpec(ctx context.Context, sessionID domain.SessionID, featureID string) (specs.SpecText, error)
 	Subscribe(projectID string) (<-chan specs.SpecEvent, func())
 }
 
@@ -63,26 +67,37 @@ type ListSpecProposalsResponse struct {
 
 // SpecPathQuery defines the SpecPathQuery type.
 type SpecPathQuery struct {
-	Path string `query:"path" description:"Repository-relative spec path (specs/features/<area>/<slug>.md)"`
+	Path string `query:"path" description:"Spec path (specs/features/<area>/<slug>.md)"`
 }
 
 // SpecVersionQuery defines the SpecVersionQuery type.
 type SpecVersionQuery struct {
-	Path string `query:"path" description:"Repository-relative spec path"`
-	SHA  string `query:"sha" description:"Git commit SHA"`
+	Path    string `query:"path" description:"Spec path"`
+	Version int    `query:"version" description:"Version number (0 or omitted reads the current version)"`
 }
 
 // SpecDiffQuery defines the SpecDiffQuery type.
 type SpecDiffQuery struct {
-	Path string `query:"path" description:"Repository-relative spec path"`
-	From string `query:"from" description:"Base commit SHA (empty diffs against empty tree)"`
-	To   string `query:"to" description:"Target commit SHA (defaults to HEAD)"`
+	Path string `query:"path" description:"Spec path"`
+	From int    `query:"from" description:"Older version number (0 or omitted compares with an empty text)"`
+	To   int    `query:"to" description:"Newer version number (0 or omitted uses the current version)"`
 }
 
 // SpecHistoryResponse defines the SpecHistoryResponse type.
 type SpecHistoryResponse struct {
 	Path     string                   `json:"path"`
 	Versions []specs.SpecVersionEntry `json:"versions"`
+}
+
+// SessionSpecPathParam defines the SessionSpecPathParam type.
+type SessionSpecPathParam struct {
+	SessionID string `path:"sessionId"`
+	FeatureID string `path:"featureId"`
+}
+
+// SessionSpecsResponse defines the SessionSpecsResponse type.
+type SessionSpecsResponse struct {
+	Specs []specs.SpecOutline `json:"specs"`
 }
 
 // SpecParseRequest defines the request body for stateless spec Markdown parsing.
@@ -106,6 +121,8 @@ func (c *SpecsController) Register(r chi.Router) {
 	const base = "/projects/{id}/specs"
 	r.Post("/specs/parse", c.parseSpec)
 	r.Post("/sessions/{sessionId}/specs/propose", c.propose)
+	r.Get("/sessions/{sessionId}/specs", c.sessionSpecs)
+	r.Get("/sessions/{sessionId}/specs/{featureId}", c.sessionSpec)
 	r.Get(base, c.tree)
 	r.Post(base, c.create)
 	r.Get(base+"/file", c.file)
@@ -116,6 +133,7 @@ func (c *SpecsController) Register(r chi.Router) {
 	r.Get(base+"/export", c.exportSpecs)
 	r.Post(base+"/recheck/dismiss", c.dismissRecheck)
 	r.Post(base+"/move-crew-features", c.moveCrewFeatures)
+	r.Post(base+"/import", c.importSpecs)
 	r.Get(base+"/proposals", c.listProposals)
 	r.Post(base+"/proposals/{proposalId}/accept", c.acceptProposal)
 	r.Post(base+"/proposals/{proposalId}/reject", c.rejectProposal)
@@ -201,8 +219,11 @@ func (c *SpecsController) version(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/version")
 		return
 	}
-	q := r.URL.Query()
-	res, err := c.Svc.GetVersion(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(q.Get("path")), strings.TrimSpace(q.Get("sha")))
+	version, ok := versionQuery(w, r, "version")
+	if !ok {
+		return
+	}
+	res, err := c.Svc.GetVersion(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(r.URL.Query().Get("path")), version)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -210,13 +231,33 @@ func (c *SpecsController) version(w http.ResponseWriter, r *http.Request) {
 	envelope.WriteJSON(w, http.StatusOK, res)
 }
 
+func versionQuery(w http.ResponseWriter, r *http.Request, name string) (int, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get(name))
+	if raw == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "SPEC_VERSION_INVALID", name+" must be a version number", nil)
+		return 0, false
+	}
+	return n, true
+}
+
 func (c *SpecsController) diff(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/diff")
 		return
 	}
-	q := r.URL.Query()
-	res, err := c.Svc.GetDiff(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(q.Get("path")), strings.TrimSpace(q.Get("from")), strings.TrimSpace(q.Get("to")))
+	from, ok := versionQuery(w, r, "from")
+	if !ok {
+		return
+	}
+	to, ok := versionQuery(w, r, "to")
+	if !ok {
+		return
+	}
+	res, err := c.Svc.GetDiff(r.Context(), chi.URLParam(r, "id"), strings.TrimSpace(r.URL.Query().Get("path")), from, to)
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -399,6 +440,53 @@ func (c *SpecsController) moveCrewFeatures(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	res, err := c.Svc.MoveCrewFeatures(r.Context(), chi.URLParam(r, "id"), secret)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+// importSpecs needs no approval secret, so the CLI can run it: it only fills a project without specs.
+func (c *SpecsController) importSpecs(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/projects/{id}/specs/import")
+		return
+	}
+	if _, ok := requireDesktopSpecUser(w, r); !ok {
+		return
+	}
+	var req specs.ImportSpecsInput
+	if !decodeStructuredJSON(w, r, &req, true) {
+		return
+	}
+	res, err := c.Svc.ImportSpecs(r.Context(), chi.URLParam(r, "id"), req)
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *SpecsController) sessionSpecs(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/sessions/{sessionId}/specs")
+		return
+	}
+	list, err := c.Svc.ListSessionSpecs(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, SessionSpecsResponse{Specs: list})
+}
+
+func (c *SpecsController) sessionSpec(w http.ResponseWriter, r *http.Request) {
+	if c.Svc == nil {
+		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/sessions/{sessionId}/specs/{featureId}")
+		return
+	}
+	res, err := c.Svc.GetSessionSpec(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), chi.URLParam(r, "featureId"))
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return

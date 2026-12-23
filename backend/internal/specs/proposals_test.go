@@ -2,8 +2,6 @@ package specs_test
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
-	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
 	"github.com/aoagents/agent-orchestrator/backend/internal/planviz"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
@@ -36,9 +33,9 @@ func seedSpecSession(t *testing.T, st *store.Store, id domain.SessionID, project
 
 func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, repoDir := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 
-	// Seed existing F-3 on main.
+	// Seed existing F-3.
 	_, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
 		Area:      "reports",
 		Slug:      "reports",
@@ -49,19 +46,11 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 		Requirements: []specs.Requirement{
 			{ID: "R-1", Text: "Render table rows"},
 		},
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
-
-	// Create a worktree on a plan branch so plan commits land on the plan's branch, not main.
-	wtDir := t.TempDir()
-	_, err = gitexec.Run(ctx, repoDir, "worktree", "add", "-b", "crew/export-csv", wtDir, "main")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, _ = gitexec.Run(ctx, repoDir, "worktree", "remove", "--force", wtDir)
-	})
 
 	now := time.Now().UTC().Truncate(time.Second)
-	sess := seedSpecSession(t, st, "sess-cap", "proj-spec", domain.SessionMetadata{Branch: "crew/export-csv", WorkspacePath: wtDir}, now)
+	sess := seedSpecSession(t, st, "sess-cap", "proj-spec", domain.SessionMetadata{Branch: "crew/export-csv"}, now)
 
 	notices := []string{}
 	specSvc.SetProposerNotifier(func(_ context.Context, _ domain.ProjectID, _, _, message string) {
@@ -69,12 +58,9 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	})
 
 	rec := planviz.NewRecorder(st, nil)
-	planSvc := planviz.NewService(st, rec, planviz.WithApprovalSecret("spec-secret-123"))
+	planSvc := planviz.NewService(st, rec, planviz.WithApprovalSecret(secret))
 	t.Cleanup(planSvc.Close)
-	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, func(ctx context.Context, plan domain.StructuredPlan) error {
-		_, err := specSvc.AcceptPlanProposals(ctx, plan)
-		return err
-	})
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
 
 	f12Draft := "---\nid: F-12\ntitle: CSV export\nstatus: planned\npart_of: F-3\n---\n\n## Why\n\nExport CSV.\n\n## Requirements\n\n- R-1 Any report exports as CSV\n- R-2 A 50k-row report exports in under 2 seconds\n"
 	f3Updated := "---\nid: F-3\ntitle: Reports\nstatus: shipped\n---\n\n## Why\n\nCore reports view.\n\n## Requirements\n\n- R-1 Render table rows\n- R-2 Every report toolbar has an Export button\n"
@@ -100,32 +86,25 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Approving the plan commits BOTH F-12 (status: building) and F-3 in ONE commit on crew/export-csv!
-	beforeMainSHA, err := gitexec.HeadShortSHA(ctx, repoDir)
+	pendingForPlan, err := specSvc.ListProposals(ctx, "proj-spec", "pending")
 	require.NoError(t, err)
+	require.Len(t, pendingForPlan, 2)
 
-	_, err = planSvc.ApproveStructuredPlan(ctx, plan.ID, "spec-secret-123")
+	// Approving the plan saves both features at once, with the new one as building.
+	_, err = planSvc.ApproveStructuredPlan(ctx, plan.ID, secret)
 	require.NoError(t, err)
+	f12, err := specSvc.GetFile(ctx, "proj-spec", "specs/features/reports/csv-export.md")
+	require.NoError(t, err)
+	require.Equal(t, strings.Replace(f12Draft, "planned", "building", 1), f12.Raw)
+	f3, err := specSvc.GetFile(ctx, "proj-spec", "specs/features/reports/reports.md")
+	require.NoError(t, err)
+	require.Equal(t, f3Updated, f3.Raw)
+	require.Equal(t, 2, f3.Version)
+	accepted12, err := specSvc.ListProposals(ctx, "proj-spec", "accepted")
+	require.NoError(t, err)
+	require.Len(t, accepted12, 2)
 
-	// main did NOT move.
-	afterMainSHA, err := gitexec.HeadShortSHA(ctx, repoDir)
-	require.NoError(t, err)
-	require.Equal(t, beforeMainSHA, afterMainSHA)
-
-	// crew/export-csv has ONE commit touching both files, and F-12 is set to building.
-	logOut, err := gitexec.Run(ctx, wtDir, "log", "-1", "--name-only", "--format=%s")
-	require.NoError(t, err)
-	require.Contains(t, logOut, "spec: F-12 v1, F-3 v2 — Add CSV export")
-	require.Contains(t, logOut, "specs/features/reports/csv-export.md")
-	require.Contains(t, logOut, "specs/features/reports/reports.md")
-
-	f12OnBranch, err := gitexec.ShowFile(ctx, wtDir, "HEAD", "specs/features/reports/csv-export.md")
-	require.NoError(t, err)
-	parsedF12, err := specs.Parse(f12OnBranch)
-	require.NoError(t, err)
-	require.Equal(t, specs.StatusBuilding, parsedF12.Status)
-
-	// Mid-run standalone proposal on F-3 on main (edit), accepted cleanly.
+	// Mid-run standalone proposal on F-3, accepted cleanly.
 	midProp, err := specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
 		FeatureID: "F-3",
 		Content:   strings.Replace(f3Updated, "Export button", "CSV Export button", 1),
@@ -145,10 +124,12 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	accepted, err := specSvc.AcceptProposal(ctx, "proj-spec", midProp.ID, "spec-secret-123")
+	accepted, err := specSvc.AcceptProposal(ctx, "proj-spec", midProp.ID, secret)
 	require.NoError(t, err)
 	require.Equal(t, "accepted", accepted.State)
-	require.NotEmpty(t, accepted.CommitSHA)
+	f3, err = specSvc.GetFile(ctx, "proj-spec", "specs/features/reports/reports.md")
+	require.NoError(t, err)
+	require.Equal(t, midProp.NewText, f3.Raw)
 
 	// Now staleProp is stale and AcceptProposal must refuse with SPEC_PROPOSAL_STALE and notify proposer.
 	listed, err := specSvc.ListProposals(ctx, "proj-spec", "pending")
@@ -156,24 +137,24 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	require.Len(t, listed, 1)
 	require.True(t, listed[0].Stale)
 
-	_, err = specSvc.AcceptProposal(ctx, "proj-spec", staleProp.ID, "spec-secret-123")
+	_, err = specSvc.AcceptProposal(ctx, "proj-spec", staleProp.ID, secret)
 	var apiErr *apierr.Error
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, "SPEC_PROPOSAL_STALE", apiErr.Code)
 	require.NotEmpty(t, notices)
 
 	// Reply and Reject both notify proposer.
-	_, err = specSvc.ReplyProposal(ctx, "proj-spec", staleProp.ID, "please rebase on v2", "spec-secret-123")
+	_, err = specSvc.ReplyProposal(ctx, "proj-spec", staleProp.ID, "please rebase on v2", secret)
 	require.NoError(t, err)
-	rejected, err := specSvc.RejectProposal(ctx, "proj-spec", staleProp.ID, "superseded by midProp", "spec-secret-123")
+	rejected, err := specSvc.RejectProposal(ctx, "proj-spec", staleProp.ID, "superseded by midProp", secret)
 	require.NoError(t, err)
 	require.Equal(t, "rejected", rejected.State)
 	require.GreaterOrEqual(t, len(notices), 3)
 }
 
-func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
+func TestSpecProposalsSecurityGuards(t *testing.T) {
 	ctx := context.Background()
-	st, specSvc, repoDir := initSpecRepo(t)
+	st, specSvc, _ := newSpecProject(t)
 
 	// Seed F-3 in proj-spec.
 	created, err := specSvc.CreateFeature(ctx, "proj-spec", specs.CreateSpecInput{
@@ -183,7 +164,7 @@ func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
 		Title:     "Reports",
 		Status:    specs.StatusShipped,
 		Why:       "Core reports.",
-	}, "spec-secret-123")
+	}, secret)
 	require.NoError(t, err)
 
 	// Seed a second project with its own plan to test cross-project planId refusal.
@@ -191,7 +172,7 @@ func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	require.NoError(t, st.UpsertProject(ctx, domain.ProjectRecord{ID: "proj-other", Path: otherDir, RegisteredAt: now}))
 	otherSess := seedSpecSession(t, st, "sess-other", "proj-other", domain.SessionMetadata{}, now)
-	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret("spec-secret-123"))
+	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret(secret))
 	t.Cleanup(planSvc.Close)
 	otherPlan, err := planSvc.ProposeStructuredPlan(ctx, otherSess.ID, planviz.ProposeStructuredPlanInput{
 		Title: "Other project plan",
@@ -226,14 +207,14 @@ func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, "SPEC_ID_REUSED", apiErr.Code)
 
-	// kind=new targeting an existing relPath on disk must be rejected.
+	// kind=new targeting an path of another feature must be rejected.
 	_, err = specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
 		FeatureID: "F-4",
 		Path:      created.Path,
 		Content:   "---\nid: F-4\ntitle: Clobber reports\nstatus: planned\n---\n\n## Why\n\nClobber.\n",
 	})
 	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_FILE_EXISTS", apiErr.Code)
+	require.Equal(t, "SPEC_PATH_TAKEN", apiErr.Code)
 
 	// ReplyProposal without configured notifier returns 503 Unavailable.
 	editProp, err := specSvc.ProposeSpec(ctx, sess.ID, specs.ProposeSpecInput{
@@ -244,13 +225,61 @@ func TestSpecProposalsSecurityGuardsAndDeletedEditTarget(t *testing.T) {
 	require.Contains(t, editProp.Patch, "--- a/"+created.Path)
 	require.Contains(t, editProp.Patch, "+++ b/"+created.Path)
 
-	_, err = specSvc.ReplyProposal(ctx, "proj-spec", editProp.ID, "hello", "spec-secret-123")
+	_, err = specSvc.ReplyProposal(ctx, "proj-spec", editProp.ID, "hello", secret)
 	require.ErrorAs(t, err, &apiErr)
 	require.Equal(t, apierr.KindUnavailable, apiErr.Kind)
+}
 
-	// Deleting edit target on disk makes AcceptProposal fail with SPEC_PROPOSAL_STALE.
-	require.NoError(t, os.Remove(filepath.Join(repoDir, filepath.FromSlash(created.Path))))
-	_, err = specSvc.AcceptProposal(ctx, "proj-spec", editProp.ID, "spec-secret-123")
-	require.ErrorAs(t, err, &apiErr)
-	require.Equal(t, "SPEC_PROPOSAL_STALE", apiErr.Code)
+func TestFailedPlanApprovalSavesNothing(t *testing.T) {
+	ctx := context.Background()
+	st, specSvc, _ := newSpecProject(t)
+	reports := createSpec(t, specSvc, specs.CreateSpecInput{FeatureID: "F-1", Area: "reports", Title: "Reports"})
+	sess := seedSpecSession(t, st, "sess-plan", "proj-spec", domain.SessionMetadata{}, time.Now().UTC())
+	planSvc := planviz.NewService(st, planviz.NewRecorder(st, nil), planviz.WithApprovalSecret(secret))
+	t.Cleanup(planSvc.Close)
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
+	text := func(id, title string) string {
+		return "---\nid: " + id + "\ntitle: " + title + "\nstatus: planned\n---\n"
+	}
+	plan, err := planSvc.ProposeStructuredPlan(ctx, sess.ID, planviz.ProposeStructuredPlanInput{
+		Title: "Add emails",
+		Features: []planviz.ProposeStructuredPlanFeatureInput{
+			{FeatureID: "F-2", Relation: "adds", Area: "reports", Slug: "emails", Draft: text("F-2", "Emails")},
+			{FeatureID: "F-1", Relation: "changes", Draft: text("F-1", "Reports by email")},
+		},
+		Steps: []planviz.ProposeStructuredPlanStepInput{
+			{ID: "s1", Title: "Do", Checks: []planviz.ProposeStructuredPlanCheckInput{{ID: "c1", Text: "ok", Kind: "manual"}}},
+		},
+	})
+	require.NoError(t, err)
+	_, err = specSvc.UpdateFeature(ctx, "proj-spec", specs.UpdateSpecInput{Path: reports.Path, Content: text("F-1", "Edited meanwhile")}, secret)
+	require.NoError(t, err)
+
+	_, err = planSvc.ApproveStructuredPlan(ctx, plan.ID, secret)
+	requireCode(t, err, "SPEC_PROPOSAL_STALE")
+
+	tree, err := specSvc.GetTree(ctx, "proj-spec")
+	require.NoError(t, err)
+	require.Len(t, tree.Features, 1)
+	require.Equal(t, 1, tree.HighestFeatureID)
+	pending, err := specSvc.ListProposals(ctx, "proj-spec", "pending")
+	require.NoError(t, err)
+	require.Len(t, pending, 2)
+}
+
+func TestProposalForAnImportedFeatureCannotBeAccepted(t *testing.T) {
+	ctx := context.Background()
+	st, specSvc, _ := newSpecProject(t)
+	created := createSpec(t, specSvc, specs.CreateSpecInput{FeatureID: "F-1", Area: "reports", Title: "Reports"})
+	now := time.Now().UTC()
+	require.NoError(t, st.InsertSpecProposal(ctx, store.SpecProposal{
+		ID: "sprop-old", ProjectID: "proj-spec", FeatureID: "F-1", RelPath: created.Path, Kind: "new", State: "pending",
+		NewText: "---\nid: F-1\ntitle: Clobber\nstatus: planned\n---\n", CreatedAt: now, UpdatedAt: now,
+	}))
+	listed, err := specSvc.ListProposals(ctx, "proj-spec", "pending")
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	require.True(t, listed[0].Stale)
+	_, err = specSvc.AcceptProposal(ctx, "proj-spec", "sprop-old", secret)
+	requireCode(t, err, "SPEC_ID_EXISTS")
 }

@@ -173,7 +173,7 @@ func newCrewFeatureCommand(ctx *commandContext) *cobra.Command {
 				err = ctx.postJSON(cmd.Context(), path, body, &rec)
 			}
 			if err != nil {
-				// Once a project has moved features to specs/, route `ao crew feature` through spec_propose.
+				// Once a project has moved its features to specs, route `ao crew feature` through spec_propose.
 				var apiErr apiResponseError
 				if errors.As(err, &apiErr) && apiErr.ErrorBody.Code == "CREW_FEATURES_MOVED_TO_SPECS" {
 					sid := strings.TrimSpace(os.Getenv("AO_SESSION_ID"))

@@ -1,11 +1,11 @@
-// Fork addition (Specs): requirement verification propagation, shipped commits, recheck invalidation, and export.
+// Fork addition (Specs): which requirements a plan has proven, rechecks, and export.
 package specs
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -38,88 +38,6 @@ type SpecExportResult struct {
 	Markdown  string `json:"markdown"`
 }
 
-// HandleIndexDiff inspects requirement changes between two index snapshots and
-// flags edited checked requirements and dependent features for recheck.
-func (s *Service) HandleIndexDiff(ctx context.Context, projectID domain.ProjectID, prev, next []SpecIndexEntry) {
-	if s.store == nil || len(prev) == 0 {
-		return
-	}
-	prevByFeature := make(map[string]SpecIndexEntry, len(prev))
-	for _, e := range prev {
-		prevByFeature[e.FeatureID] = e
-	}
-	nextByFeature := make(map[string]SpecIndexEntry, len(next))
-	for _, e := range next {
-		nextByFeature[e.FeatureID] = e
-	}
-
-	reqStateByKey := s.requirementStatesByKey(ctx, projectID)
-
-	now := s.now().UTC()
-	flagRecheck := func(fid, rid, reason string) {
-		if st, ok := reqStateByKey[fid+" "+rid]; ok && st.State == "checked" {
-			st.State = "recheck"
-			st.RecheckReason = reason
-			st.UpdatedAt = now
-			_ = s.store.UpsertSpecRequirementState(ctx, st)
-		}
-	}
-	changedFeatures := map[string]string{}
-
-	for fid, after := range nextByFeature {
-		before, existed := prevByFeature[fid]
-		if !existed {
-			continue
-		}
-		prevReqText := make(map[string]string, len(before.Requirements))
-		for _, r := range before.Requirements {
-			prevReqText[r.ID] = strings.TrimSpace(r.Text)
-		}
-		nextReqIDs := make(map[string]struct{}, len(after.Requirements))
-		featureReqsChanged := false
-		for _, r := range after.Requirements {
-			trimmed := strings.TrimSpace(r.Text)
-			nextReqIDs[r.ID] = struct{}{}
-			oldText, had := prevReqText[r.ID]
-			if had && oldText != trimmed {
-				featureReqsChanged = true
-				flagRecheck(fid, r.ID, "requirement text changed")
-			} else if !had {
-				featureReqsChanged = true
-			}
-		}
-		for _, r := range before.Requirements {
-			if _, stillExists := nextReqIDs[r.ID]; !stillExists {
-				featureReqsChanged = true
-				flagRecheck(fid, r.ID, "requirement removed")
-			}
-		}
-		if featureReqsChanged {
-			changedFeatures[fid] = fmt.Sprintf("%s changed", fid)
-		}
-	}
-
-	for fid := range prevByFeature {
-		if _, stillExists := nextByFeature[fid]; !stillExists {
-			changedFeatures[fid] = fmt.Sprintf("%s removed", fid)
-		}
-	}
-
-	if len(changedFeatures) == 0 {
-		return
-	}
-
-	// Any feature that `needs` a changed or removed feature is flagged for recheck.
-	for _, entry := range next {
-		for _, dep := range entry.Needs {
-			if reason, changed := changedFeatures[dep]; changed {
-				_ = s.store.UpsertSpecFeatureRecheck(ctx, projectID, entry.FeatureID, reason, now)
-				break
-			}
-		}
-	}
-}
-
 func (s *Service) requirementStatesByKey(ctx context.Context, projectID domain.ProjectID) map[string]store.SpecRequirementState {
 	states, _ := s.store.ListSpecRequirementStatesByProject(ctx, projectID)
 	byKey := make(map[string]store.SpecRequirementState, len(states))
@@ -130,8 +48,8 @@ func (s *Service) requirementStatesByKey(ctx context.Context, projectID domain.P
 }
 
 // OnPlanUpdated propagates checked requirements from a structured plan to
-// spec_requirement_state, and commits `status: shipped` on the plan's branch
-// once every step in the plan has closed.
+// spec_requirement_state, and marks the features it added as shipped once every
+// step in the plan has closed.
 func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan) {
 	if s.store == nil {
 		return
@@ -161,7 +79,7 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 	}
 
 	var existingByKey map[string]store.SpecRequirementState
-	worktreeDir, _ := s.resolvePlanWorktreeDir(ctx, plan)
+	worktreeDir := s.planWorktreeDir(ctx, plan)
 	headCommit := ""
 	if worktreeDir != "" {
 		headCommit, _ = gitexec.HeadShortSHA(ctx, worktreeDir)
@@ -226,56 +144,54 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 		})
 	}
 
-	// When the last step closes, commit `status: shipped` on the plan's branch.
-	if plan.State == domain.StructuredPlanFinished && worktreeDir != "" {
-		shippedIDs := func() []string {
-			unlock := s.lockWorktree(worktreeDir)
-			defer unlock()
-			filesToShip := map[string]string{}
-			ids := []string{}
-			for _, feat := range plan.Features {
-				if feat.Relation != domain.PlanFeatureAdds {
-					continue
-				}
-				relPath := feat.Path
-				if relPath == "" {
-					if idx, ok, err := s.getIndexByFeature(ctx, plan.ProjectID, feat.FeatureID); err == nil && ok {
-						relPath = idx.RelPath
-					}
-				}
-				if relPath == "" {
-					continue
-				}
-				absPath, err := resolveContainedPath(worktreeDir, relPath)
-				if err != nil {
-					continue
-				}
-				raw, err := os.ReadFile(absPath)
-				if err != nil {
-					continue
-				}
-				doc, err := Parse(string(raw))
-				if err != nil || doc.Status == StatusShipped {
-					continue
-				}
-				doc.Status = StatusShipped
-				filesToShip[relPath] = Format(doc)
-				ids = append(ids, feat.FeatureID)
-			}
-			if len(filesToShip) > 0 {
-				msg := fmt.Sprintf("spec: %s shipped — %s", strings.Join(ids, ", "), plan.Title)
-				if _, err := CommitSpecFilesInDir(ctx, worktreeDir, filesToShip, msg); err == nil {
-					return ids
-				}
-			}
-			return nil
-		}()
-		if len(shippedIDs) > 0 {
-			s.emitProposerNotice(ctx, plan.ProjectID, plan.ProposedBy, plan.ID, fmt.Sprintf("Committed status: shipped for %s on the plan branch; push if a PR is already open.", strings.Join(shippedIDs, ", ")))
+	if plan.State == domain.StructuredPlanFinished {
+		if err := s.shipFeatures(ctx, plan); err != nil {
+			slog.WarnContext(ctx, "could not mark the features of a finished plan as shipped", "plan", plan.ID, "error", err)
 		}
 	}
 
 	s.publish(string(plan.ProjectID))
+}
+
+func (s *Service) shipFeatures(ctx context.Context, plan domain.StructuredPlan) error {
+	return s.write(ctx, string(plan.ProjectID), func(w *specWrite) error {
+		for _, feat := range plan.Features {
+			spec, ok := findSpec(w.specs, feat.FeatureID)
+			if feat.Relation != domain.PlanFeatureAdds || !ok || spec.doc.Status == StatusShipped {
+				continue
+			}
+			if _, err := w.edit(feat.FeatureID, withStatus(spec.Content, spec.doc, StatusShipped), "shipped with "+plan.Title, plan.ProposedBy); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *Service) planWorktreeDir(ctx context.Context, plan domain.StructuredPlan) string {
+	sessions := []domain.SessionID{plan.SessionID}
+	if plan.CrewJobID != "" {
+		if job, ok, err := s.store.GetCrewJob(ctx, plan.CrewJobID); err == nil && ok {
+			for _, seat := range job.Seats {
+				sessions = append(sessions, seat.SessionID)
+			}
+		}
+	}
+	for _, id := range sessions {
+		if id == "" {
+			continue
+		}
+		if sess, ok, err := s.store.GetSession(ctx, id); err == nil && ok {
+			if dir := strings.TrimSpace(sess.Metadata.WorkspacePath); dir != "" {
+				return dir
+			}
+		}
+	}
+	proj, err := s.requireProject(ctx, string(plan.ProjectID))
+	if err != nil {
+		return ""
+	}
+	return proj.Path
 }
 
 // DismissRecheck implements the DismissRecheck operation.
@@ -330,13 +246,10 @@ func (s *Service) ExportMarkdown(ctx context.Context, projectID string) (SpecExp
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Project Specs (%s)\n\n", projectID)
-	if tree.Branch != "" {
-		fmt.Fprintf(&b, "Branch: `%s` (%s)\n\n", tree.Branch, tree.HeadShortSHA)
-	}
 	b.WriteString("## Features\n\n")
 	for _, f := range tree.Features {
 		fmt.Fprintf(&b, "### %s: %s (`%s`)\n\n", f.FeatureID, f.Title, f.Status)
-		fmt.Fprintf(&b, "- File: `%s`\n", f.Path)
+		fmt.Fprintf(&b, "- Version: %d\n", f.Version)
 		if f.PartOf != "" {
 			fmt.Fprintf(&b, "- Part of: %s\n", f.PartOf)
 		}

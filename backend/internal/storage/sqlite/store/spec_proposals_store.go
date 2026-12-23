@@ -26,7 +26,6 @@ type SpecProposal struct {
 	PlanID       string           `json:"planId,omitempty"`
 	State        string           `json:"state"`
 	DecisionNote string           `json:"decisionNote,omitempty"`
-	CommitSHA    string           `json:"commitSha,omitempty"`
 	CreatedAt    time.Time        `json:"createdAt"`
 	UpdatedAt    time.Time        `json:"updatedAt"`
 	DecidedAt    *time.Time       `json:"decidedAt,omitempty"`
@@ -50,7 +49,6 @@ func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 		PlanID:       nullableString(p.PlanID),
 		State:        p.State,
 		DecisionNote: p.DecisionNote,
-		CommitSha:    p.CommitSHA,
 		CreatedAt:    formatCrewTime(p.CreatedAt),
 		UpdatedAt:    formatCrewTime(p.UpdatedAt),
 		DecidedAt:    formatOptionalCrewTime(p.DecidedAt),
@@ -98,23 +96,30 @@ func (s *Store) ListSpecProposalsByPlan(ctx context.Context, planID string) ([]S
 	return out, nil
 }
 
-// UpdateSpecProposalState implements the UpdateSpecProposalState operation.
-func (s *Store) UpdateSpecProposalState(ctx context.Context, id, state, decisionNote, commitSHA string, now time.Time) error {
+// ErrSpecProposalNotPending reports a decision on a proposal that is already decided or superseded.
+var ErrSpecProposalNotPending = errors.New("spec proposal is not pending")
+
+// RejectSpecProposal rejects a proposal that is still pending.
+func (s *Store) RejectSpecProposal(ctx context.Context, id, note string, now time.Time) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	ts := formatCrewTime(now)
-	decidedAt := ""
-	if state == "accepted" || state == "rejected" {
-		decidedAt = ts
-	}
-	return s.qw.UpdateSpecProposalState(ctx, gen.UpdateSpecProposalStateParams{
+	return decideSpecProposal(ctx, s.qw, id, "rejected", note, now)
+}
+
+func decideSpecProposal(ctx context.Context, q *gen.Queries, id, state, note string, now time.Time) error {
+	changed, err := q.DecidePendingSpecProposal(ctx, gen.DecidePendingSpecProposalParams{
 		State:        state,
-		DecisionNote: decisionNote,
-		CommitSha:    commitSHA,
-		UpdatedAt:    ts,
-		DecidedAt:    decidedAt,
+		DecisionNote: note,
+		DecidedAt:    formatCrewTime(now),
 		ID:           id,
 	})
+	if err != nil {
+		return errors.Errorf("decide spec proposal %s: %w", id, err)
+	}
+	if changed == 0 {
+		return ErrSpecProposalNotPending
+	}
+	return nil
 }
 
 // SupersedePendingPlanProposals implements the SupersedePendingPlanProposals operation.
@@ -142,7 +147,6 @@ func specProposalFromGen(row gen.SpecProposal) SpecProposal {
 		PlanID:       row.PlanID.String,
 		State:        row.State,
 		DecisionNote: row.DecisionNote,
-		CommitSHA:    row.CommitSha,
 		CreatedAt:    parseCrewTime(row.CreatedAt),
 		UpdatedAt:    parseCrewTime(row.UpdatedAt),
 		DecidedAt:    parseOptionalCrewTime(row.DecidedAt),
