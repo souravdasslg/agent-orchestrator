@@ -34,10 +34,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +27/-2 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +23/-2 |
 | `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +4/-0 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +122/-99 |
-| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17269/-9593 |
+| `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +17350/-9502 |
 | `backend/internal/httpd/apispec/specgen/build.go` | Append crew, planviz and codemap operations to spec generator | +5/-0 |
 | `backend/internal/httpd/controllers/conversations.go` | Upstream perf #11040: skip payload conversion for rows already seen by client, plus provider-reported model and effort | +36/-30 |
 | `backend/internal/httpd/controllers/dto.go` | Add `JoinSession` field to spawn DTO and provider-reported model fields to the conversation snapshot | +8/-0 |
@@ -69,11 +69,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/session_manager/task_naming.go` | Skip task branch naming when joining a shared crew checkout | +1/-1 |
 | `backend/internal/storage/sqlite/db.go` | Upstream perf #10827: keep two ao.db reader connections instead of eight | +3/-2 |
 | `backend/internal/storage/sqlite/gen/conversations.sql.go` | Upstream perf #11044: sqlc queries scoping metadata to returned turns, plus crew-pause queue retention on restart | +94/-42 |
-| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +264/-0 |
-| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +13/-0 |
+| `backend/internal/storage/sqlite/gen/models.go` | Generated sqlc models for fork tables | +276/-0 |
+| `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +14/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus keep the queue of a paused or pen-waiting crew member on restart and let it sleep | +39/-5 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups, plus clear the reported model on a provider switch | +21/-24 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +39/-0 |
+| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +42/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
@@ -111,7 +111,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary entitlements and architecture alongside legacy Node runtime | +30/-16 |
 | `frontend/scripts/verify-mac-artifact.test.mjs` | Cover compiled AOT `claude-agent-acp` entitlement checks in macOS artifact verifier tests | +56/-0 |
 | `frontend/scripts/verify-release-telemetry.mjs` | Check Electron Forge 8 `.vite/build/main.cjs` bundle path | +1/-1 |
-| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +12538/-5097 |
+| `frontend/src/api/schema.ts` | Generated OpenAPI TypeScript schema with fork endpoints | +17748/-10084 |
 | `frontend/src/docs/package-lock.json` | Replaced npm lockfile with `frontend/src/docs/bun.lock` | +0/-10182 |
 | `frontend/src/docs/package.json` | Migrate docs scripts from npm/node to Bun | +27/-27 |
 | `frontend/src/main.ts` | Register Studio, Plans, Map windows, crew approval, window material translucency, dev icon, and fork desktop menu command availability/dispatch | +84/-22 |
