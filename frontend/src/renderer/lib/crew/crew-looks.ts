@@ -1,24 +1,19 @@
-// Fork addition (Crew). What a crew member's character wears: its hat's shapes
-// and its skin tone, shared by the crew's faces (CrewFace) and the studio floor's
-// people (floor-draw). Colours are roles here; each drawing paints them (the
-// faces from crew.css's tokens, the floor with the boards' own tones).
-import { isBotColor, type BotCharacter } from "../bot-palette";
+// Fork addition (Crew). How a crew member looks: a colour, a hat and a skin
+// tone, read from the look token the daemon stores. The crew's faces (CrewFace)
+// and the Studio's 3D people draw from the same look.
+import { BOT_COLORS, isBotColor, parseBotLook, type BotCharacter } from "../bot-palette";
 
-export type Hat = "cap" | "beret" | "goggles" | "hood" | "wizard";
+export const CREW_HATS = ["cap", "bun", "goggles", "wizard", "hood", "beret"] as const;
+export type Hat = (typeof CREW_HATS)[number];
 
-/** A hat part's paint: the member's shaded colour, or the faces' ink, spark or glass. */
-export type HatPaint = "shade" | "ink" | "spark" | "glass";
-
-/** Extra paint roles used only on the PM face's glasses and pencil in CrewFace. */
-export type CrewExtraPaint = HatPaint | "frame" | "pencil" | "eraser";
+/** A hat part's paint: the member's shaded colour, or one of crew.css's fixed tones. */
+export type HatPaint = "shade" | "ink" | "spark" | "glass" | "frame" | "pencil" | "eraser";
 
 /** One shape of a hat on the 32-unit face, its attributes in the order drawn. */
-export interface HatPart<Paint extends string = HatPaint> {
+export interface HatPart {
 	tag: "path" | "rect" | "circle" | "ellipse";
 	attrs: ReadonlyArray<readonly [name: string, value: string]>;
-	paint: Paint;
-	/** A shaded shape the floor draws without its light outline. */
-	bare?: true;
+	paint: HatPaint;
 }
 
 export const HATS: Readonly<Record<Hat, readonly HatPart[]>> = {
@@ -28,7 +23,7 @@ export const HATS: Readonly<Record<Hat, readonly HatPart[]>> = {
 	],
 	beret: [
 		{ tag: "ellipse", attrs: [["cx", "15"], ["cy", "10"], ["rx", "8.5"], ["ry", "3.6"], ["transform", "rotate(-10 15 10)"]], paint: "shade" },
-		{ tag: "circle", attrs: [["cx", "13"], ["cy", "6.4"], ["r", "1.2"]], paint: "shade", bare: true },
+		{ tag: "circle", attrs: [["cx", "13"], ["cy", "6.4"], ["r", "1.2"]], paint: "shade" },
 	],
 	goggles: [
 		{ tag: "rect", attrs: [["x", "8"], ["y", "10.4"], ["width", "16"], ["height", "2.2"], ["rx", "1.1"]], paint: "ink" },
@@ -41,45 +36,71 @@ export const HATS: Readonly<Record<Hat, readonly HatPart[]>> = {
 		{ tag: "rect", attrs: [["x", "7.5"], ["y", "9.8"], ["width", "17"], ["height", "2.4"], ["rx", "1.2"]], paint: "ink" },
 		{ tag: "circle", attrs: [["cx", "18.2"], ["cy", "5.6"], ["r", "1.1"]], paint: "spark" },
 	],
+	// Hair in a bun, round glasses and a pencil behind the ear.
+	bun: [
+		{ tag: "path", attrs: [["d", "M8.5 15q-0.4-7.8 7.5-8q7.9.2 7.5 8q-2.6-4.6-7.5-4.6q-4.9 0-7.5 4.6z"]], paint: "shade" },
+		{ tag: "circle", attrs: [["cx", "16"], ["cy", "6.2"], ["r", "2.7"]], paint: "shade" },
+		{ tag: "circle", attrs: [["cx", "13.3"], ["cy", "16.4"], ["r", "2.4"]], paint: "frame" },
+		{ tag: "circle", attrs: [["cx", "18.7"], ["cy", "16.4"], ["r", "2.4"]], paint: "frame" },
+		{ tag: "path", attrs: [["d", "M15.7 16.2h0.6"]], paint: "frame" },
+		{ tag: "rect", attrs: [["x", "23.2"], ["y", "7.4"], ["width", "1.7"], ["height", "8"], ["rx", "0.5"], ["transform", "rotate(28 24 12)"]], paint: "pencil" },
+		{ tag: "rect", attrs: [["x", "23.2"], ["y", "7.4"], ["width", "1.7"], ["height", "1.6"], ["rx", "0.5"], ["transform", "rotate(28 24 12)"]], paint: "eraser" },
+	],
 };
 
-/** The PM's hair, round glasses and pencil behind the ear on the 32-unit face. */
-export const PM_PARTS: readonly HatPart<CrewExtraPaint>[] = [
-	{ tag: "path", attrs: [["d", "M8.5 15q-0.4-7.8 7.5-8q7.9.2 7.5 8q-2.6-4.6-7.5-4.6q-4.9 0-7.5 4.6z"]], paint: "shade" },
-	{ tag: "circle", attrs: [["cx", "16"], ["cy", "6.2"], ["r", "2.7"]], paint: "shade", bare: true },
-	{ tag: "circle", attrs: [["cx", "13.3"], ["cy", "16.4"], ["r", "2.4"]], paint: "frame" },
-	{ tag: "circle", attrs: [["cx", "18.7"], ["cy", "16.4"], ["r", "2.4"]], paint: "frame" },
-	{ tag: "path", attrs: [["d", "M15.7 16.2h0.6"]], paint: "frame" },
-	{ tag: "rect", attrs: [["x", "23.2"], ["y", "7.4"], ["width", "1.7"], ["height", "8"], ["rx", "0.5"], ["transform", "rotate(28 24 12)"]], paint: "pencil" },
-	{ tag: "rect", attrs: [["x", "23.2"], ["y", "7.4"], ["width", "1.7"], ["height", "1.6"], ["rx", "0.5"], ["transform", "rotate(28 24 12)"]], paint: "eraser" },
-];
-
+export const CREW_SKINS = [1, 2, 3, 4] as const;
 /** A skin tone, lightest first. */
-export type SkinTone = 1 | 2 | 3;
+export type SkinTone = (typeof CREW_SKINS)[number];
+
+/** The PM's gold, which is not in the account palette. */
+export const CREW_COLORS = [...BOT_COLORS, "gold"] as const;
+export type CrewColor = (typeof CREW_COLORS)[number];
 
 export interface CrewLook {
+	/** As stored: a colour this app does not know is kept. */
+	color: string;
+	character: BotCharacter;
 	hat: Hat;
 	skin: SkinTone;
 }
 
-/** The Captain's look, worn by any character outside the crew's five hatted roles. */
-const CAPTAIN_LOOK: CrewLook = { hat: "cap", skin: 2 };
+type CharacterLook = Pick<CrewLook, "hat" | "skin">;
 
-/** Each hatted character's hat and skin tone. */
-const LOOK_FOR_CHARACTER: Partial<Record<BotCharacter, CrewLook>> = {
+const CAPTAIN_LOOK: CharacterLook = { hat: "cap", skin: 2 };
+
+/** What each character wears until the user picks something else; the rest wear the Captain's. */
+const LOOK_FOR_CHARACTER: Partial<Record<BotCharacter, CharacterLook>> = {
 	conductor: CAPTAIN_LOOK,
 	arranger: { hat: "beret", skin: 1 },
-	drummer: { hat: "goggles", skin: 3 },
+	drummer: { hat: "goggles", skin: 4 },
 	listener: { hat: "hood", skin: 1 },
 	tuner: { hat: "wizard", skin: 2 },
+	pianist: { hat: "bun", skin: 3 },
 };
 
 /** Whether a look colour is valid for a crew member: any account palette colour or the PM's gold. */
-export function isCrewColor(value: string): boolean {
+export function isCrewColor(value: string): value is CrewColor {
 	return isBotColor(value) || value === "gold";
 }
 
-/** What a character wears; a character outside the crew's five hatted roles wears the Captain's. */
-export function crewLook(character: BotCharacter): CrewLook {
-	return LOOK_FOR_CHARACTER[character] ?? CAPTAIN_LOOK;
+/**
+ * Reads "colour.character", with ".hat.skin" after it once the user has picked
+ * them ("teal.listener.beret.2"). The daemon keeps the token as it is.
+ */
+export function parseCrewLook(token: string): CrewLook {
+	const [color = "", character = "", hat, skin] = token.split(".");
+	const base = parseBotLook(`${color}.${character}`);
+	const worn = LOOK_FOR_CHARACTER[base.character] ?? CAPTAIN_LOOK;
+	return {
+		color,
+		character: base.character,
+		hat: CREW_HATS.find((each) => each === hat) ?? worn.hat,
+		skin: CREW_SKINS.find((tone) => String(tone) === skin) ?? worn.skin,
+	};
+}
+
+export function crewLookToken({ color, character, hat, skin }: CrewLook): string {
+	const worn = LOOK_FOR_CHARACTER[character] ?? CAPTAIN_LOOK;
+	const plain = `${color}.${character}`;
+	return worn.hat === hat && worn.skin === skin ? plain : `${plain}.${hat}.${skin}`;
 }

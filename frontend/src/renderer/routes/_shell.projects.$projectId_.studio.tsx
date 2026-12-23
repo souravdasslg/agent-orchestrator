@@ -52,6 +52,7 @@ function StudioRoute() {
 			onOpenSession={(sessionId, tab) => showSession(navigate, projectId, sessionId, tab)}
 			onStartJob={() => startCrewJob(projectId)}
 			onSwitchProject={(id) => showStudio(navigate, id)}
+			onOpenPlan={(plan) => void navigate({ to: "/plans", search: { plan } })}
 		/>
 	);
 	if (!embeddedInShell) return studio;

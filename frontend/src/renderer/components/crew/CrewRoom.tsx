@@ -1,5 +1,4 @@
 // Fork addition (Crew). A crew session: one member's live chat at a time, the crew's dock and the Details panel.
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type CSSProperties, type ReactNode, useCallback, useMemo, useRef, useState } from "react";
@@ -30,9 +29,7 @@ import {
 } from "@/components/app-icons";
 import { useSessionMenuAvailable } from "../../hooks/useAppMenuCommand";
 import { useSessionShortcut } from "../../hooks/useAppShortcut";
-import { resumeAgentOnOpen } from "../../hooks/useCanResumeAgent";
 import {
-	crewQueryRoot,
 	useApproveCrewPlan,
 	useCallCrewMember,
 	useCrewHandoff,
@@ -41,22 +38,21 @@ import {
 	usePauseCrewJob,
 	usePostToCrewRoom,
 	useResumeCrewJob,
+	useResumeCrewSeats,
 } from "../../hooks/useCrew";
-import { usePlan } from "../../hooks/usePlans";
+import { useCrewJobPlan } from "../../hooks/usePlans";
 import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeometry";
-import { useWorkspaceQuery, workspaceQueryKey } from "../../hooks/useWorkspaceQuery";
+import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { apiErrorMessage } from "../../lib/api-client";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
-import { captainOf, crewJobPlanDetail, crewSeatActivity, isOpenJob, membersById, membersOnJob, seatLastActivityAt } from "../../lib/crew/crew-jobs";
+import { captainOf, crewSeatActivity, isOpenJob, membersById, membersOnJob } from "../../lib/crew/crew-jobs";
 import { addressedTo } from "../../lib/crew/crew-match";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
+import { crewRunFacts } from "../../lib/crew/crew-next-step";
 import { crewPostError } from "../../lib/crew/crew-room-route";
 import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact, useClockNowMs } from "../../lib/format-time";
-import { plansEnabled } from "../../lib/plans/plans-flag";
-import { planIdFor } from "../../lib/plans/plans-keys";
-import { isCrewSeatWaitingForInput } from "../../lib/shell/needs-you";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
 import { sessionsByIdFrom } from "../../lib/shell/sessions-by-id";
 import { shellEnabled } from "../../lib/shell/shell-flag";
@@ -65,7 +61,6 @@ import { sidebarOccupiesLayout, useUiStore } from "../../stores/ui-store";
 import type { CrewJob } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
 import { SessionPaneTab, SessionTabSlot } from "../CenterPane";
-import type { ComposerMentionSource } from "../chat/ChatComposer";
 import { BrowserIcon } from "../icons";
 import { SessionTabsTopbar } from "../PageTopbar";
 import { PlanInspectorTab } from "../plans/PlanInspectorTab";
@@ -82,10 +77,10 @@ import { CrewDockContext, CrewDraftMove, CrewLiveContext, type CrewLiveContextVa
 import { CrewModelLabel } from "./CrewModelLabel";
 import { CrewPanel, type CrewPanelTab, formatCrewSeatSubline, normalizeCrewDoing } from "./CrewPanel";
 import { CrewPlanDock, useCrewPlanChange } from "./CrewPlanDock";
-import { crewStartMentionSuggestions } from "./CrewStartStrip";
 import { CrewRoomChat } from "./CrewRoomChat";
 import { CrewTeamChatPanel } from "./CrewTeamChatPanel";
 import { crewRoomChatId, crewRoomId } from "./crew-room-snapshot";
+import { useCrewMentionSource } from "./useCrewMentionSource";
 import type { CrewTeamChatView } from "./useCrewTeamChat";
 import "./crew-session.css";
 
@@ -139,7 +134,6 @@ export function CrewRoom(props: CrewRoomProps) {
 function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
-	const queryClient = useQueryClient();
 	const members = useCrewMembers(job.projectId);
 	const room = useCrewRoom(job.id);
 	const approve = useApproveCrewPlan();
@@ -157,8 +151,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const handoff = useCrewHandoff();
 	const pauseJob = usePauseCrewJob();
 	const resumeJob = useResumeCrewJob();
-	const [resumingSessionIds, setResumingSessionIds] = useState<ReadonlySet<string>>(() => new Set());
-	const [resumeError, setResumeError] = useState<string | undefined>(undefined);
+	const { resumeSeats, resumingSessionIds, resumeError, clearResumeError } = useResumeCrewSeats();
 	const splitRef = useRef<HTMLDivElement>(null);
 	const [view, setView] = useState<InspectorView>("crew");
 	const [tabMenuOpen, setTabMenuOpen] = useState(false);
@@ -204,7 +197,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	// Any new action takes away what an earlier one left on screen.
 	const clearErrors = () => {
 		for (const mutation of [post, approve, callMember, handoff, pauseJob, resumeJob]) if (mutation.isError) mutation.reset();
-		setResumeError(undefined);
+		clearResumeError();
 	};
 	const act = (action: () => void) => () => {
 		clearErrors();
@@ -218,14 +211,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const browserUnseen = useUiStore((state) => Boolean(focusedSessionId && state.inspectorSessions[focusedSessionId]?.browserUnseen));
 
 	const isOpen = isOpenJob(job);
-	const planQuery = usePlan(planIdFor("crew", job.id), {
-		enabled: shellOn && plansEnabled(),
-		source: "ao",
-	});
-	const resolvedPlan = useMemo(
-		() => planQuery.data ?? (shellOn && job.plan ? crewJobPlanDetail(job, crew, projectName) : undefined),
-		[crew, job, planQuery.data, projectName, shellOn],
-	);
+	const resolvedPlan = useCrewJobPlan(job, crew, projectName, shellOn);
 	const planView = useMemo(
 		() =>
 			resolvedPlan ? (
@@ -252,59 +238,10 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 		[crew, postToRoom, selectedMember, t],
 	);
 
-	const seatedIds = job.seats.filter((seat) => !seat.standby).map((seat) => seat.memberId).join("\n");
-	const seatedMemberIds = useMemo(() => new Set(seatedIds.split("\n").filter(Boolean)), [seatedIds]);
+	const mentionSource = useCrewMentionSource(job, crew, projectName);
 
-	const mentionSource = useMemo<ComposerMentionSource>(() => ({
-		onQuery: () => undefined,
-		candidates: { people: crew.map((member) => ({ userId: member.id, name: member.name, present: true, inSession: true })), teams: [] },
-		workspaceName: projectName,
-		customSuggestions: (query: string) =>
-			crewStartMentionSuggestions(crew, seatedMemberIds, query, {
-				section: t("crew.panel.title"),
-				alreadyIn: t("crew.start.alreadyIn"),
-			}),
-	}), [crew, projectName, seatedMemberIds, t]);
-
-	const resumeSeats = useCallback(
-		async (sessionIds: readonly string[]) => {
-			const targets = [...new Set(sessionIds.filter(Boolean))];
-			if (targets.length === 0) return;
-			setResumeError(undefined);
-			setResumingSessionIds((prev) => {
-				const next = new Set(prev);
-				for (const id of targets) next.add(id);
-				return next;
-			});
-			try {
-				const results = await Promise.allSettled(targets.map((sessionId) => resumeAgentOnOpen(sessionId)));
-				await Promise.all([
-					queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "jobs"] }),
-					queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "status"] }),
-					queryClient.invalidateQueries({ queryKey: workspaceQueryKey }),
-				]);
-				const failed = results.find((result) => result.status === "rejected");
-				if (failed) setResumeError(apiErrorMessage(failed.reason));
-			} finally {
-				setResumingSessionIds((prev) => {
-					const next = new Set(prev);
-					for (const id of targets) next.delete(id);
-					return next;
-				});
-			}
-		},
-		[queryClient],
-	);
-
-	const resumableSeatSessions = useMemo(
-		() =>
-			isOpen
-				? job.seats
-						.filter((seat) => !seat.standby && seat.state === "failed" && Boolean(seat.sessionId))
-						.map((seat) => seat.sessionId as string)
-				: [],
-		[isOpen, job.seats],
-	);
+	const facts = useMemo(() => crewRunFacts(job, activity), [activity, job]);
+	const { budget, stoppedSessionIds, waitingForPen } = facts;
 
 	const tabs = useMemo<InspectorTab[]>(() => [
 		{ id: "crew", icon: <Users aria-hidden="true" />, label: t("crew.panel.title") },
@@ -415,51 +352,21 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const actionFailure = pauseJob.error ?? resumeJob.error ?? handoff.error ?? callMember.error;
 	const roomErrorBanner = postError ?? resumeError ?? (actionFailure ? apiErrorMessage(actionFailure) : undefined);
 
-	const workingSeats = useMemo(() => {
-		if (job.phase !== "planning" && job.phase !== "running") return [];
-		return activity.flatMap(({ seat, live, working, editing, run }) => {
-			const member = crewById.get(seat.memberId);
-			if (seat.standby || !working || !member) return [];
-			const doing = normalizeCrewDoing(seat.doing, t, shellOn) || statusLabel(live, t);
-			return [{ member, doing, editing, stillRunning: run === "stillRunning" }];
-		});
-	}, [activity, crewById, job.phase, shellOn, t]);
+	const workingSeats = useMemo(
+		() =>
+			facts.working.flatMap(({ seat, live, editing, run }) => {
+				const member = crewById.get(seat.memberId);
+				if (!member) return [];
+				const doing = normalizeCrewDoing(seat.doing, t, shellOn) || statusLabel(live, t);
+				return [{ member, doing, editing, stillRunning: run === "stillRunning" }];
+			}),
+		[crewById, facts, shellOn, t],
+	);
 
 	// Also counts a member the roster does not name, while it loads or after it failed.
-	const seatsWorking = (job.phase === "planning" || job.phase === "running") && activity.some(({ seat, working }) => working && !seat.standby);
+	const seatsWorking = facts.working.length > 0;
 
-	const latestSeatActivityAt = useMemo(() => {
-		let newestMs = 0;
-		let newestRaw: string | undefined;
-		for (const { seat, live } of activity) {
-			if (seat.standby) continue;
-			const raw = seatLastActivityAt(seat, live);
-			if (!raw) continue;
-			const ms = Date.parse(raw);
-			if (Number.isFinite(ms) && ms > newestMs) {
-				newestMs = ms;
-				newestRaw = raw;
-			}
-		}
-		return newestRaw;
-	}, [activity]);
-
-	const agentMsgBudget = job.agentMsgBudget ?? 0;
-	const isBudgetPaused = Boolean(
-		isOpen &&
-			((agentMsgBudget > 0 && (job.agentMsgCount ?? 0) >= agentMsgBudget) ||
-				(job.budgetBlocked && job.budgetBlocked.length > 0)),
-	);
-	const blockedNames = useMemo(
-		() => (job.budgetBlocked ?? []).map((id) => crewById.get(id)?.name ?? id),
-		[crewById, job.budgetBlocked],
-	);
-
-	const waitingForPen = [
-		...(job.penQueue ?? []).map((item) => item.memberId),
-		...job.seats.filter((seat) => seat.waiting?.kind === "pen" && !job.penQueue?.some((item) => item.memberId === seat.memberId)).map((seat) => seat.memberId),
-	];
-	const penQueueBanner = isOpen && waitingForPen.length > 0 ? (
+	const penQueueBanner = waitingForPen.length > 0 ? (
 		<CrewRoomBanner testId="crew-pen-queue-banner">
 			{t("crew.room.penQueued", {
 				count: waitingForPen.length,
@@ -476,43 +383,41 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 		disabled: resumeJob.isPending,
 		onAction: resume,
 	});
-	const budget = { used: job.agentMsgCount ?? 0, limit: agentMsgBudget };
-	const budgetBanner = isBudgetPaused ? (
+	const budgetBanner = budget ? (
 		<CrewRoomBanner testId="crew-budget-banner" action={resumeAction("crew-budget-resume", t("crew.room.addBudgetAndResume"), true)}>
-			{blockedNames.length > 0
-				? t("crew.room.budgetPausedMembers", { ...budget, members: blockedNames.join(", ") })
-				: t("crew.room.budgetPaused", budget)}
+			{budget.blocked.length > 0
+				? t("crew.room.budgetPausedMembers", { used: budget.used, limit: budget.limit, members: budget.blocked.map((id) => crewById.get(id)?.name ?? id).join(", ") })
+				: t("crew.room.budgetPaused", { used: budget.used, limit: budget.limit })}
 		</CrewRoomBanner>
 	) : null;
 
-	const pausedBanner = isOpen && job.pausedAt && !isBudgetPaused ? (
+	const pausedBanner = facts.paused && !budget ? (
 		<CrewRoomBanner testId="crew-paused-banner" action={resumeAction("crew-paused-resume", t("crew.room.resume"), true)}>
 			{t("crew.room.pausedNotice")}
 		</CrewRoomBanner>
 	) : null;
 
-	const stoppedBanner = !job.pausedAt && resumableSeatSessions.length > 0 ? (
+	const stoppedBanner = !facts.paused && stoppedSessionIds.length > 0 ? (
 		<CrewRoomBanner
 			testId="crew-resume-banner"
 			action={{
 				testId: "crew-resume-all",
 				label: t("crew.room.resumeCrew"),
 				icon: RotateCw,
-				disabled: resumableSeatSessions.some((id) => resumingSessionIds.has(id)),
-				onAction: act(() => void resumeSeats(resumableSeatSessions)),
+				disabled: stoppedSessionIds.some((id) => resumingSessionIds.has(id)),
+				onAction: act(() => void resumeSeats(stoppedSessionIds)),
 			}}
 		>
-			{t("crew.room.stoppedSeats", { count: resumableSeatSessions.length })}
+			{t("crew.room.stoppedSeats", { count: stoppedSessionIds.length })}
 		</CrewRoomBanner>
 	) : null;
 
 	const penHolder = job.pen ? (crewById.get(job.pen)?.name ?? job.pen) : undefined;
 	const idleNotice = penHolder ? t("crew.room.idleWithPen", { pen: penHolder }) : t("crew.room.idleGeneric");
-	const needsAnswer = job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat));
-	const idleContinueBanner = job.phase === "running" && !job.pausedAt && !isBudgetPaused && !needsAnswer && resumableSeatSessions.length === 0 && !seatsWorking ? (
+	const idleContinueBanner = facts.idle ? (
 		<CrewRoomBanner testId="crew-idle-banner" announce={idleNotice} action={resumeAction("crew-idle-continue", t("crew.room.continueCrew"), false)}>
-			{penHolder && latestSeatActivityAt
-				? t("crew.room.idleWithPenAndAge", { pen: penHolder, age: formatTimeCompact(latestSeatActivityAt, { now }) })
+			{penHolder && facts.lastActivityAt
+				? t("crew.room.idleWithPenAndAge", { pen: penHolder, age: formatTimeCompact(facts.lastActivityAt, { now }) })
 				: idleNotice}
 		</CrewRoomBanner>
 	) : null;

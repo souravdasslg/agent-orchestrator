@@ -2,11 +2,14 @@
 // module-level ref-counted SSE subscription (250ms coalescing, cancelRefetch: false,
 // AbortSignal forwarding, and fallback polling only while the stream is down & visible).
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { crewJobPlanDetail } from "../lib/crew/crew-jobs";
 import { type PlansClient, usePlansClient } from "../lib/plans/plans-client";
-import { planDetailKey, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
+import { plansEnabled } from "../lib/plans/plans-flag";
+import { planDetailKey, planIdFor, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
 import type { PlanDetail, PlanSourceScope, PlanSummary } from "../lib/plans/plans-types";
+import type { CrewJob, CrewMember } from "../types/crew";
 
 export { planDetailKey, PLANS_QUERY_ROOT, plansListKey } from "../lib/plans/plans-keys";
 
@@ -208,4 +211,13 @@ export function usePlan(
 		refetchInterval: () => pollWhenStreamDown(client),
 		staleTime: 10_000,
 	});
+}
+
+/** A crew job's plan: the Plans record, or one built from the job until that exists. */
+export function useCrewJobPlan(job: CrewJob, crew: readonly CrewMember[], projectName: string, enabled = true): PlanDetail | undefined {
+	const recorded = usePlan(planIdFor("crew", job.id), { enabled: enabled && plansEnabled(), source: "ao" }).data;
+	return useMemo(
+		() => recorded ?? (enabled && job.plan ? crewJobPlanDetail(job, crew, projectName) : undefined),
+		[crew, enabled, job, projectName, recorded],
+	);
 }

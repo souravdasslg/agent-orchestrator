@@ -22,7 +22,7 @@ import {
 	writeChatComposerText,
 } from "../../lib/chat-drafts";
 import { SEND_REJECTION_CODES } from "../../lib/composer-send-failure";
-import { mentionsIn } from "../../lib/crew/crew-match";
+import { addressedTo, mentionsIn } from "../../lib/crew/crew-match";
 import { crewPostError } from "../../lib/crew/crew-room-route";
 import type { CrewMember } from "../../types/crew";
 
@@ -42,10 +42,11 @@ function readTeamChat(scope: string): ChatSessionDraft {
 	return parkChatComposerDelivery(scope, left.clientMessageId).draft;
 }
 
-export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], view: RefObject<CrewTeamChatView>, onSent?: () => void) {
+/** With `to`, everything written goes to that member, in a draft of its own. */
+export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], view: RefObject<CrewTeamChatView>, onSent?: () => void, to?: CrewMember) {
 	const { t } = useTranslation();
 	const translateDraft = useChatDraftTranslation();
-	const scope = `crew-team-chat:${jobId}`;
+	const scope = to ? `crew-team-chat:${jobId}:${to.id}` : `crew-team-chat:${jobId}`;
 	const { mutateAsync: post } = usePostToCrewRoom(jobId);
 	const [stored, setStored] = useState(() => readTeamChat(scope));
 	const [error, showError] = useState(view.current.error);
@@ -109,7 +110,7 @@ export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], v
 		const requestText = composerText.trim();
 		if (!requestText) return;
 		const prepared = prepareChatComposerDelivery(scope, {
-			kind: "send", optimistic: true, composerText, attachments: [], requestText, clientMessageId: crypto.randomUUID(),
+			kind: "send", optimistic: true, composerText, attachments: [], requestText: to ? addressedTo(to, requestText, members) : requestText, clientMessageId: crypto.randomUUID(),
 		});
 		if (!prepared.ok) return setError(translateDraft("chat.draft.prepareFailed"));
 		setFirstTry(prepared.mutation.clientMessageId);

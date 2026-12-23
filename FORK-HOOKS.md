@@ -94,7 +94,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and upstream fix #12140 autorelease pool drain | +87/-85 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
-| `frontend/package.json` | Add three/react-three-fiber dependencies and migrate scripts from npm/tsgo to Bun 1.5 | +108/-105 |
+| `frontend/package.json` | Add the three dependency and migrate scripts from npm/tsgo to Bun 1.5 | +107/-105 |
 | `frontend/release-workflows.test.ts` | Expect `bun run make` in desktop artifact workflow test after Bun migration | +1/-1 |
 | `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +25/-17 |
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +37/-21 |

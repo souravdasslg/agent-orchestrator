@@ -173,7 +173,7 @@ const LANDMARK_SELECTORS: ReadonlyArray<readonly [string, string]> = [
 	["composer", '[data-chat-composer-box], [data-testid="chat-composer"]'],
 	["dialog", '[data-slot="command-dialog-content"], [data-slot="dialog-content"], [role="dialog"]'],
 	["sessionBody", '[data-testid="crew-room"], [data-session-view], [role="log"]'],
-	["studioStage", '[data-testid="studio-floor-stage"]'],
+	["studioStage", '[data-testid="studio-room"]'],
 	["mapCanvas", '[data-testid="map-overview-canvas"], [data-testid="map-screen"]'],
 	["plansPage", '[data-testid="plans-page"]'],
 ];
@@ -760,7 +760,7 @@ const SHOTS: readonly CaptureShot[] = [
 		material: "solid",
 		profile: "standard",
 		prepare: async (page) => {
-			await expect(page.getByTestId("studio-floor-stage").locator("canvas")).toHaveCount(1, { timeout: 15_000 });
+			await expect(page.getByTestId("studio-room-view").locator("canvas")).toHaveCount(1, { timeout: 15_000 });
 		},
 	},
 

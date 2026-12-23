@@ -11,7 +11,9 @@ import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
 export type { CrewRooms };
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
 import { PLANS_QUERY_ROOT } from "../lib/plans/plans-keys";
-import { workspaceQueryOptions } from "./useWorkspaceQuery";
+import { apiErrorMessage } from "../lib/api-client";
+import { resumeAgentOnOpen } from "./useCanResumeAgent";
+import { workspaceQueryKey, workspaceQueryOptions } from "./useWorkspaceQuery";
 
 export const crewQueryRoot = ["crew"] as const;
 
@@ -261,6 +263,33 @@ export function useResumeCrewJob() {
 		if (!jobs.resumeJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not resume jobs");
 		return jobs.resumeJob(jobId);
 	}, ["jobs", "room", "status"]);
+}
+
+/** Restarts members whose agent stopped, each apart, so one failure leaves the others running. */
+export function useResumeCrewSeats() {
+	const queryClient = useQueryClient();
+	const [resumingSessionIds, setResuming] = useState<ReadonlySet<string>>(() => new Set());
+	const [resumeError, setResumeError] = useState<string>();
+	const resumeSeats = useCallback(async (sessionIds: readonly string[]) => {
+		const targets = [...new Set(sessionIds.filter(Boolean))];
+		if (targets.length === 0) return;
+		setResumeError(undefined);
+		setResuming((current) => new Set([...current, ...targets]));
+		try {
+			const results = await Promise.allSettled(targets.map((sessionId) => resumeAgentOnOpen(sessionId)));
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "jobs"] }),
+				queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "status"] }),
+				queryClient.invalidateQueries({ queryKey: workspaceQueryKey }),
+			]);
+			const failed = results.find((result) => result.status === "rejected");
+			if (failed) setResumeError(apiErrorMessage(failed.reason));
+		} finally {
+			setResuming((current) => new Set([...current].filter((id) => !targets.includes(id))));
+		}
+	}, [queryClient]);
+	const clearResumeError = useCallback(() => setResumeError(undefined), []);
+	return { resumeSeats, resumingSessionIds, resumeError, clearResumeError };
 }
 
 export function useCallCrewMember() {

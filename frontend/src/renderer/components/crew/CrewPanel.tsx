@@ -5,11 +5,12 @@ import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, GitBranch, MessageSquare, Pause, Pencil, Users } from "@/components/app-icons";
 import { formatTimeCompact, useClockNowMs } from "../../lib/format-time";
-import { type CrewRunState, crewRunState, type CrewSeatActivity, crewSeatActivity, membersById, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
+import { type CrewRunState, crewRunState, crewSeatActivity, membersById, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
+import { type CrewMark, crewSeatMark } from "../../lib/crew/crew-next-step";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
-import type { CrewJob, CrewMember, CrewSeat, CrewSeatState, CrewTaskState } from "../../types/crew";
+import type { CrewJob, CrewMember, CrewSeat, CrewTaskState } from "../../types/crew";
 import type { WorkspaceSession } from "../../types/workspace";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -25,17 +26,11 @@ const TASK_GROUPS = [
 	["done", "crew.panel.tasksDone"],
 ] as const;
 
-function taskGlyph(job: Pick<CrewJob, "phase" | "pausedAt">, state: CrewTaskState): CrewSeatState | "paused" {
+function taskGlyph(job: Pick<CrewJob, "phase" | "pausedAt">, state: CrewTaskState): CrewMark {
 	if (state === "done") return "done";
 	if (state === "pending") return "idle";
 	const run = crewRunState(job, false);
 	return run === "active" ? "working" : run === "closed" ? "idle" : "paused";
-}
-
-function seatGlyph({ seat, run, working }: CrewSeatActivity): CrewSeatState | "paused" {
-	if (working && run !== "closed") return "working";
-	const state = seat.state === "working" ? "idle" : seat.state;
-	return run === "paused" && state === "idle" ? "paused" : state;
 }
 
 export interface CrewEditingSummary {
@@ -272,7 +267,7 @@ export function CrewPanel({
 												) : null}
 												<SeatModel seat={seat} member={member} />
 											</div>
-											<CrewStateGlyph state={seatGlyph(activity)} />
+											<CrewStateGlyph state={crewSeatMark(activity)} />
 										</div>
 										<ChevronRight className="size-icon-sm shrink-0 text-passive" aria-hidden="true" />
 									</button>
@@ -481,7 +476,7 @@ export function CrewPanel({
 									) : null}
 									<SeatModel seat={seat} member={member} />
 								</div>
-								<CrewStateGlyph state={seatGlyph(activity)} />
+								<CrewStateGlyph state={crewSeatMark(activity)} />
 							</li>
 						);
 					})}

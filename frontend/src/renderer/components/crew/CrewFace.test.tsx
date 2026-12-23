@@ -4,7 +4,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BOT_CHARACTERS, BOT_COLORS, botLookToken, isBotCharacter } from "../../lib/bot-palette";
 import { DEFAULT_CREW } from "../../lib/crew/crew-fixtures";
-import { isCrewColor } from "../../lib/crew/crew-looks";
+import { CREW_COLORS, CREW_HATS, CREW_SKINS, crewLookToken, isCrewColor, parseCrewLook } from "../../lib/crew/crew-looks";
 import { CrewFace, CrewFaceStack, type CrewFaceSize } from "./CrewFace";
 
 const SIZES: Record<CrewFaceSize, string> = { xs: "size-4", sm: "size-5", md: "size-7" };
@@ -33,6 +33,16 @@ describe("crew faces", () => {
 			const [color, character] = member.look.split(".");
 			expect(isCrewColor(color ?? ""), member.look).toBe(true);
 			expect(isBotCharacter(character ?? ""), member.look).toBe(true);
+		}
+	});
+
+	it("keeps a picked hat and skin in the look the daemon stores, and leaves older looks as they are", () => {
+		for (const { look } of DEFAULT_CREW) expect(crewLookToken(parseCrewLook(look))).toBe(look);
+		for (const character of BOT_CHARACTERS) for (const color of CREW_COLORS) for (const hat of CREW_HATS) for (const skin of CREW_SKINS) {
+			const token = crewLookToken({ color, character, hat, skin });
+			expect(parseCrewLook(token)).toEqual({ color, character, hat, skin });
+			// domain.MaxBotColorLength and botTokenPattern.
+			expect(token).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/);
 		}
 	});
 

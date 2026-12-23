@@ -76,7 +76,7 @@ const TeamMessage = memo(function TeamMessage({ message, byId, onSelectMember }:
 
 const PAGE_SIZE = 60;
 
-export function CrewTeamChatPanel({ jobId, messages, members, onSelectMember, onSent, view, closed = false }: {
+export function CrewTeamChatPanel({ jobId, messages, members, onSelectMember, onSent, view, closed = false, to }: {
 	jobId: string;
 	messages: readonly CrewRoomMessage[];
 	members: readonly CrewMember[];
@@ -85,9 +85,11 @@ export function CrewTeamChatPanel({ jobId, messages, members, onSelectMember, on
 	/** Where the last panel was left, so another tab or a redrawn Details column does not lose it. */
 	view: RefObject<CrewTeamChatView>;
 	closed?: boolean;
+	/** Writes to this member alone, such as one with no chat of their own yet. */
+	to?: CrewMember;
 }) {
 	const { t } = useTranslation();
-	const chat = useCrewTeamChat(jobId, members, view, onSent);
+	const chat = useCrewTeamChat(jobId, members, view, onSent, to);
 	const byId = membersById(members);
 	const [shown, setShown] = useState(PAGE_SIZE);
 	const [counted, setCounted] = useState(messages.length);
@@ -132,14 +134,14 @@ export function CrewTeamChatPanel({ jobId, messages, members, onSelectMember, on
 				data-testid="crew-team-chat-list"
 				role="log"
 				aria-live="polite"
-				aria-label={t("crew.teamChat.tab")}
+				aria-label={to?.name ?? t("crew.teamChat.tab")}
 				tabIndex={0}
 				onScroll={({ currentTarget: list }) => {
 					const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight <= END_SLACK_PX;
 					view.current.scrollTop = atEnd ? undefined : list.scrollTop;
 				}}
 			>
-				{messages.length === 0 ? <p className="py-6 text-center text-xs text-muted-foreground">{t("crew.teamChat.empty")}</p> : null}
+				{messages.length === 0 ? <p className="py-6 text-center text-xs text-muted-foreground">{to ? t("crew.session.memberNoMessages", { name: to.name }) : t("crew.teamChat.empty")}</p> : null}
 				{recent.length < messages.length ? (
 					<Button
 						type="button"
@@ -187,8 +189,8 @@ export function CrewTeamChatPanel({ jobId, messages, members, onSelectMember, on
 							}
 						}}
 						disabled={closed}
-						placeholder={closed ? t("crew.teamChat.closed") : t("crew.room.placeholder")}
-						aria-label={t("crew.teamChat.inputAria")}
+						placeholder={closed ? t("crew.teamChat.closed") : to ? t("crew.session.messageMemberPlaceholder", { name: to.name }) : t("crew.room.placeholder")}
+						aria-label={to ? t("crew.session.messageMemberPlaceholder", { name: to.name }) : t("crew.teamChat.inputAria")}
 						rows={2}
 						size="compact"
 						className="flex-1"

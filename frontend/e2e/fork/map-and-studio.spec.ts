@@ -255,10 +255,9 @@ test.describe("Map and Studio project tabs (shell enabled)", () => {
 		await expect(page.getByTestId("project-tab-studio")).toHaveAttribute("aria-selected", "true");
 		await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
 		await expect(page.getByTestId("shell-strip")).toBeVisible();
-		await expect(page.getByTestId("studio-rail")).toHaveCount(0);
 		await expect(studio.getByRole("button", { name: /Exit studio/ })).toHaveCount(0);
 		await expect(page.getByTestId("studio-crew-session-switcher")).toContainText("Dark mode for the editor");
-		await expect(page.getByTestId("studio-floor-label")).toHaveText("ao-demo · Dark mode for the editor");
+		await expect(page.getByTestId("studio-status")).toContainText("The plan is ready.");
 
 		// Unified Needs you count: 1 awaiting crew plan + 1 question + 1 CI auto-fix off = 3 (changes requested & approved PR excluded).
 		await expect(page.getByTestId("studio-needs-you-pill")).toContainText("Needs you 3");
@@ -272,16 +271,12 @@ test.describe("Map and Studio project tabs (shell enabled)", () => {
 		expect(studioCalls.some((c) => c.fn === "popOut" && c.arg === projectId)).toBe(true);
 		await expect(page).toHaveURL(/#\/projects\/ao-demo\/studio$/);
 
-		// Switch crew to running, click Builder tag -> Hand over + QA next + Crew session tab visible.
+		// Once the crew works, the member who is editing can hand over to the next one.
 		await fakeCrew(page, (engine) => engine.setScenario("running"));
-		const stage = studio.getByTestId("studio-floor-stage");
-		await expect(stage.locator('[data-floor-tag="builder"]')).toBeVisible({ timeout: 10_000 });
-		await stage.locator('[data-floor-tag="builder"]').click();
+		await expect(page.getByTestId("studio-status")).toContainText("Builder is editing · QA next");
+		await studio.locator('[data-studio-member="builder"]').click();
 		const panel = studio.getByTestId("studio-member-panel");
-		await expect(panel).toBeVisible();
-		await expect(panel.locator('[data-studio-cmd="pass-pen"]')).toContainText("Hand over");
-		await expect(panel.getByTestId("studio-next-writer")).toContainText("QA next");
-		await expect(panel.getByTestId("studio-member-tab-room")).toContainText("Crew session");
+		await expect(panel.getByRole("button", { name: "Hand over to QA" })).toBeVisible();
 
 		// Escape closes member selection panel first, then next Escape navigates back to Board.
 		await page.keyboard.press("Escape");
@@ -343,7 +338,6 @@ test.describe("Map and Studio shell-off parity", () => {
 		const studio = page.getByRole("dialog", { name: "Studio" });
 		await expect(studio).toBeVisible();
 		await expect(page.getByTestId("shell-project-header")).toHaveCount(0);
-		await expect(studio.getByTestId("studio-rail")).toBeVisible();
 		await expect(studio.getByRole("button", { name: "Open the room" })).toBeVisible();
 		await expect(studio.getByRole("button", { name: /Exit studio/ })).toBeVisible();
 
