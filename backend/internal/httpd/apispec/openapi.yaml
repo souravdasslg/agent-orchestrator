@@ -36769,6 +36769,16 @@ components:
       - turnId
       - deliveredWithTurnId
       type: object
+    DomainPlanRuleText:
+      properties:
+        ref:
+          type: string
+        text:
+          type: string
+      required:
+      - ref
+      - text
+      type: object
     DomainReviewerConfig:
       properties:
         agentConfig:
@@ -39091,8 +39101,22 @@ components:
           type: string
         jobId:
           type: string
+        lastActiveAt:
+          description: When an agent last worked on this plan. For a plan that is
+            not running, when it stopped.
+          format: date-time
+          type:
+          - "null"
+          - string
         latestReview:
           $ref: '#/components/schemas/PlanReviewRecord'
+        member:
+          $ref: '#/components/schemas/PlanMemberFace'
+          description: The crew member whose own plan this is. Set together with jobId
+            on a member's session.
+        next:
+          description: The first step that has not started.
+          type: string
         older:
           type: boolean
         pen:
@@ -39429,6 +39453,20 @@ components:
         id:
           type: string
         jobId:
+          type: string
+        lastActiveAt:
+          description: When an agent last worked on this plan. For a plan that is
+            not running, when it stopped.
+          format: date-time
+          type:
+          - "null"
+          - string
+        member:
+          $ref: '#/components/schemas/PlanMemberFace'
+          description: The crew member whose own plan this is. Set together with jobId
+            on a member's session.
+        next:
+          description: The first step that has not started.
           type: string
         older:
           type: boolean
@@ -44507,6 +44545,12 @@ components:
           type: string
         revision:
           type: integer
+        rules:
+          description: 'Only when a step was just started: the exact text of the rules
+            it delivers'
+          items:
+            $ref: '#/components/schemas/DomainPlanRuleText'
+          type: array
         sessionId:
           type: string
         state:

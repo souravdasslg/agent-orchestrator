@@ -314,3 +314,14 @@ export async function setupPlansE2E(page: Page, opts?: { projectId?: string; pla
 		},
 	};
 }
+
+/** Opens one plan in full from the Plans page, from whatever view the page is in. */
+export async function openPlan(page: Page, planId: string): Promise<void> {
+	const back = page.getByTestId("plans-back");
+	if (await back.isVisible()) await back.click();
+	await page.getByTestId("plans-board").waitFor();
+	const row = page.getByTestId(`plan-row-${planId}`);
+	const finished = page.getByTestId("plans-show-finished");
+	if (!(await row.isVisible()) && (await finished.isVisible())) await finished.click();
+	await row.click();
+}

@@ -29,6 +29,10 @@ type cliStructuredPlanDTO struct {
 		Title    string `json:"title"`
 		State    string `json:"state"`
 		Revision int    `json:"revision"`
+		Rules    []struct {
+			Ref  string `json:"ref"`
+			Text string `json:"text"`
+		} `json:"rules"`
 	} `json:"plan"`
 }
 
@@ -155,8 +159,15 @@ func newPlanStepCommand(ctx *commandContext) *cobra.Command {
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), resp)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "step %s %s (%s)\n", stepID, action, resp.Plan.State)
-			return err
+			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "step %s %s (%s)\n", stepID, action, resp.Plan.State); err != nil {
+				return err
+			}
+			for _, rule := range resp.Plan.Rules {
+				if _, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: %s\n", rule.Ref, rule.Text); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&note, "note", "", "Optional note for the step")

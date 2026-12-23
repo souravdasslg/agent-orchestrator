@@ -12391,6 +12391,10 @@ export interface components {
             steerActivityId?: string;
             turnId: string;
         };
+        DomainPlanRuleText: {
+            ref: string;
+            text: string;
+        };
         DomainReviewerConfig: {
             agentConfig?: components["schemas"]["AgentConfig"];
             harness: string;
@@ -13272,7 +13276,16 @@ export interface components {
             hasFailedGate?: boolean;
             id: string;
             jobId?: string;
+            /**
+             * Format: date-time
+             * @description When an agent last worked on this plan. For a plan that is not running, when it stopped.
+             */
+            lastActiveAt?: null | string;
             latestReview?: components["schemas"]["PlanReviewRecord"];
+            /** @description The crew member whose own plan this is. Set together with jobId on a member's session. */
+            member?: components["schemas"]["PlanMemberFace"];
+            /** @description The first step that has not started. */
+            next?: string;
             older?: boolean;
             pen?: components["schemas"]["PlanPenHolder"];
             pendingChange?: boolean;
@@ -13403,6 +13416,15 @@ export interface components {
             hasFailedGate?: boolean;
             id: string;
             jobId?: string;
+            /**
+             * Format: date-time
+             * @description When an agent last worked on this plan. For a plan that is not running, when it stopped.
+             */
+            lastActiveAt?: null | string;
+            /** @description The crew member whose own plan this is. Set together with jobId on a member's session. */
+            member?: components["schemas"]["PlanMemberFace"];
+            /** @description The first step that has not started. */
+            next?: string;
             older?: boolean;
             pen?: components["schemas"]["PlanPenHolder"];
             pendingChange?: boolean;
@@ -15418,6 +15440,8 @@ export interface components {
             projectId: string;
             proposedBy?: string;
             revision: number;
+            /** @description Only when a step was just started: the exact text of the rules it delivers */
+            rules?: components["schemas"]["DomainPlanRuleText"][];
             sessionId?: string;
             state: string;
             steps: components["schemas"]["StructuredPlanStep"][];

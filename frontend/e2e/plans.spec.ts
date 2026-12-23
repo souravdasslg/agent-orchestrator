@@ -4,7 +4,7 @@
 
 import { expect, test } from "@playwright/test";
 import { openInspector } from "./support/open-inspector";
-import { setupPlansE2E } from "./support/plans";
+import { openPlan, setupPlansE2E } from "./support/plans";
 
 test.describe("Plans visualizer", () => {
 	test("opens Plans from the menu, views all four sources, live-steps, approves crew, toggles older, pops out, and presses Esc", async ({
@@ -20,44 +20,46 @@ test.describe("Plans visualizer", () => {
 		await plansNav.click();
 
 		await expect(page.getByTestId("plans-page")).toBeVisible();
-		await expect(page.getByTestId("plan-row-session.ao-demo-1")).toBeVisible();
-		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "in_progress");
+		const work = page.getByTestId("plan-work-session.ao-demo-1");
+		await expect(work.getByTestId("plan-now")).toContainText("Switch the editor colours with the theme");
+		await expect(work).toContainText("Write the PR summary");
 
-		// Live SSE step transition: step 4 moves to completed and step 5 lights up.
+		// Live SSE step transition: step 4 lands under Done and step 5 becomes the current one.
 		await harness.stepPlan("session.ao-demo-1");
-		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "completed");
-		await expect(page.getByTestId("plan-step-5")).toHaveAttribute("data-status", "in_progress");
+		await expect(work.getByTestId("plan-now")).toContainText("Update the snapshot tests");
+		await expect(work.locator('.pb-done li[data-fresh="true"]')).toContainText("Switch the editor colours with the theme");
 
-		// Pick crew job plan: handoff label, pen holder, Reviewer note, room note.
-		await page.getByTestId("plan-row-crew.export-csv").click();
-		await expect(page.getByTestId("plan-handoff-label")).toContainText("Captain handed the pen to Builder");
-		await expect(page.getByTestId("plan-step-2")).toContainText("Builder holds the pen");
-		await expect(page.getByTestId("plan-step-4")).toContainText("Reviewer is called at the end");
-		await expect(page.getByTestId("plan-detail")).toContainText("From the room");
+		// Crew job in full: handover label, who is editing, Reviewer note, crew session note.
+		await openPlan(page, "crew.export-csv");
+		await expect(page.getByTestId("plan-handoff-label")).toContainText("Captain handed over to Builder");
+		await expect(page.getByTestId("plan-step-2")).toContainText("Builder is editing");
+		await expect(page.getByTestId("plan-step-4")).toContainText("Reviewer is called last");
+		await expect(page.getByTestId("plan-detail")).toContainText("From the crew session");
 
-		// Pick Claude Code plan file: stage lanes with next highlight.
-		await page.getByTestId("plan-row-cplan.release-checklist").click();
+		// Claude Code plan file: stage lanes with next highlight.
+		await openPlan(page, "cplan.release-checklist");
 		await expect(page.getByTestId("plan-lanes")).toBeVisible();
 		await expect(page.getByTestId("plan-lane-item-3")).toHaveAttribute("data-next", "true");
 
-		// Pick Claude Code task list: DAG flowchart with parallel + join annotations.
-		await page.getByTestId("plan-row-ctasks.workspace-build").click();
+		// Claude Code task list: DAG flowchart with parallel + join annotations.
+		await openPlan(page, "ctasks.workspace-build");
 		await expect(page.getByTestId("plan-flow")).toBeVisible();
 		await expect(page.getByTestId("plan-flow-parallel-label")).toContainText("Runs side by side");
 		await expect(page.getByTestId("plan-flow-join-label")).toContainText("#3");
 
-		// Pick plan changed mid-run: New tag + struck-through dropped step.
-		await page.getByTestId("plan-row-session.docs-site-1").click();
+		// Plan changed mid-run: New tag + struck-through dropped step.
+		await openPlan(page, "session.docs-site-1");
 		await expect(page.getByTestId("plan-state-changed")).toContainText("The agent changed its plan");
 		await expect(page.getByTestId("plan-step-3")).toContainText("New");
 		await expect(page.getByTestId("plan-step-4")).toHaveAttribute("data-status", "dropped");
 
-		// Pick waiting crew plan and click Approve plan inline.
-		await page.getByTestId("plan-row-crew.job-1").click();
-		await expect(page.getByTestId("plan-state-waiting")).toBeVisible();
-		await page.getByTestId("plans-approve-plan").click();
-		await expect(page.getByTestId("plan-state-waiting")).toHaveCount(0);
-		await expect(page.getByTestId("plan-step-1")).toHaveAttribute("data-status", "in_progress");
+		// Approve a waiting crew plan right on the overview, where its steps can be read.
+		await page.getByTestId("plans-back").click();
+		const waiting = page.getByTestId("plans-group-waiting");
+		await expect(waiting).toContainText("Read the Figma frame and post the dark palette");
+		await waiting.getByTestId("plans-approve-plan").click();
+		await expect(waiting).toHaveCount(0);
+		await expect(page.getByTestId("plan-work-crew.job-1").getByTestId("plan-now")).toBeVisible();
 
 		// Show older reveals >24h Claude Code plan.
 		await expect(page.getByTestId("plan-row-cplan.older-migration")).toHaveCount(0);

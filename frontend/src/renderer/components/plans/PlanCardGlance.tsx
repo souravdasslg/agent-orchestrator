@@ -64,7 +64,7 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 
 	return (
 		<div
-			className="rounded-lg px-1 py-2.5"
+			className="plans-scope rounded-lg px-1 py-2.5"
 			style={{
 				width: 300,
 				background: "var(--plans-surface-popover)",
@@ -98,19 +98,19 @@ export function PlanCardGlance({ plan }: { plan: PlanSummary }) {
 			? t("plans.card.allDone", { total: plan.total })
 			: plan.source === "crew" && plan.pen && plan.current
 				? t("plans.card.crewCurrent", { owner: plan.pen.name, step: plan.current })
-				: plan.current || t("plans.meta.doneOfTotal", { done: plan.done, total: plan.total });
+				: plan.current || plan.next || t("plans.meta.doneOfTotal", { done: plan.done, total: plan.total });
 
 	return (
 		<HoverCard open={open} onOpenChange={setOpen}>
 			<HoverCardTrigger asChild>
 				<div
-					className="border-t border-border/50 px-3 pb-2.5 pt-2"
+					className="plans-scope border-t border-border/50 px-3 pb-2.5 pt-2"
 					data-testid={`plan-card-glance-${plan.id}`}
 					onPointerEnter={() => setArmed(true)}
 					onFocus={() => setArmed(true)}
 					onClick={(e) => e.stopPropagation()}
 				>
-					<PlanMiniBar states={plan.stepStates} className="!mt-0" />
+					<PlanMiniBar states={plan.stepStates} className="!mt-0" live={plan.state === "running"} />
 					<div
 						className="mt-[7px] flex items-center gap-1.5 text-xs font-[450]"
 						style={{ color: "var(--plans-text-body)" }}

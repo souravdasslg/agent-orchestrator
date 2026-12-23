@@ -1,6 +1,7 @@
 package planviz
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -123,5 +124,41 @@ func TestBuildCrewPlanSampleJobShape(t *testing.T) {
 	}
 	if detail.RoomNote == nil || detail.RoomNote.Author.ID != "builder" {
 		t.Fatalf("roomNote = %+v, want builder's note", detail.RoomNote)
+	}
+}
+
+func TestBuildCrewPlanDropsStepsOfAnEarlierVersion(t *testing.T) {
+	at := time.Date(2026, 12, 21, 7, 50, 0, 0, time.UTC)
+	kept := "Batch C (Builder): smart-bottle, ai-coach, coach-dashboard, profile-and-settings, platform (rules grouped by concern)"
+	job := domain.CrewJob{
+		ID: "job-spec", ProjectID: "ao-demo", Title: "Write the specs", Phase: domain.CrewJobPhaseRunning,
+		Plan: &domain.CrewPlan{Steps: []string{"Pilot: Builder reads lib/hydration in full", kept}},
+		Tasks: []domain.CrewTask{
+			{ID: "new-1", Position: 0, Title: "Pilot: Builder reads lib/hydration in full", State: domain.CrewTaskDone},
+			{ID: "new-2", Position: 1, Title: kept, State: domain.CrewTaskInProgress},
+			{ID: "old-2", Position: 2, Title: "Batch C (Builder): smart-bottle, ai-coach, coach-dashboard, profile-and-settings, platform", State: domain.CrewTaskInProgress},
+			{ID: "old-1", Position: 4, Title: "Pilot: Builder reads lib/hydration in full and proposes it; format and cited paths checked by hand", State: domain.CrewTaskDone},
+			{ID: "added", Position: 3, Title: "Check the links in every written file", State: domain.CrewTaskPending},
+		},
+		UpdatedAt: at.Add(time.Hour),
+	}
+	recorded := []Revision{{Revision: 1, RecordedAt: at, Steps: []StepSnapshot{
+		{ID: "gone", Text: "Something from the first plan", Status: StepPending},
+		{ID: "new-1", Text: "Pilot: Builder reads lib/hydration in full", Status: StepInProgress},
+		{ID: "old-2", Text: "Batch C (Builder): smart-bottle", Status: StepPending},
+	}}}
+
+	detail := BuildCrewPlan(job, "ao-demo", nil, nil, recorded)
+	var left []string
+	for _, st := range detail.Steps {
+		if !st.Dropped {
+			left = append(left, st.TaskID)
+		}
+	}
+	if got, want := strings.Join(left, ","), "new-1,new-2,added"; got != want {
+		t.Fatalf("steps = %s, want %s", got, want)
+	}
+	if detail.Done != 1 || detail.Total != 3 {
+		t.Fatalf("progress = %d/%d, want 1/3", detail.Done, detail.Total)
 	}
 }

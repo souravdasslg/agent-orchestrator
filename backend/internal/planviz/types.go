@@ -149,14 +149,17 @@ type PlanSummary struct {
 	ProjectName   string       `json:"projectName,omitempty"`
 	SessionID     string       `json:"sessionId,omitempty"`
 	JobID         string       `json:"jobId,omitempty"`
+	Member        *MemberFace  `json:"member,omitempty" description:"The crew member whose own plan this is. Set together with jobId on a member's session."`
 	Harness       string       `json:"harness,omitempty"`
 	FilePath      string       `json:"filePath,omitempty"`
 	State         PlanState    `json:"state" enum:"waiting,running,finished,idle"`
 	Current       string       `json:"current,omitempty"`
+	Next          string       `json:"next,omitempty" description:"The first step that has not started."`
 	Done          int          `json:"done"`
 	Total         int          `json:"total"`
 	StartedAt     *time.Time   `json:"startedAt,omitempty"`
 	UpdatedAt     *time.Time   `json:"updatedAt,omitempty"`
+	LastActiveAt  *time.Time   `json:"lastActiveAt,omitempty" description:"When an agent last worked on this plan. For a plan that is not running, when it stopped."`
 	Faces         []MemberFace `json:"faces,omitempty"`
 	Pen           *PenHolder   `json:"pen,omitempty"`
 	StepStates    []StepStatus `json:"stepStates,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -87,6 +88,20 @@ func (s *Service) BuildPlanReviewPrompt(approved, current domain.StructuredPlan,
 		for _, ck := range st.Checks {
 			fmt.Fprintf(&planBuf, "   - check %s (%s): %s\n", ck.ID, ck.Kind, ck.Text)
 		}
+	}
+	var refs []string
+	for _, st := range approved.Steps {
+		for _, ref := range st.Requirements {
+			if !slices.Contains(refs, ref) {
+				refs = append(refs, ref)
+			}
+		}
+	}
+	for i, rule := range s.rulesOf(context.Background(), approved.ProjectID, refs) {
+		if i == 0 {
+			planBuf.WriteString("Rules the steps deliver:\n")
+		}
+		fmt.Fprintf(&planBuf, "- %s: %s\n", rule.Ref, strings.ReplaceAll(rule.Text, "\n", " "))
 	}
 	b.WriteString("## Approved Plan\n<untrusted_plan>\n")
 	b.WriteString(escapeUntrustedTag(planBuf.String(), "untrusted_plan"))

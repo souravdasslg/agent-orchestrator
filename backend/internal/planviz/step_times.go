@@ -94,6 +94,7 @@ type stepTally struct {
 	Done          int
 	Total         int
 	Current       string
+	Next          string
 	HasInProgress bool
 	StepStates    []StepStatus
 }
@@ -110,6 +111,10 @@ func tallySteps(steps []TimedStep) stepTally {
 		switch st.Status {
 		case StepCompleted:
 			t.Done++
+		case StepPending:
+			if t.Next == "" {
+				t.Next = strings.TrimSpace(st.Text)
+			}
 		case StepInProgress:
 			t.HasInProgress = true
 			if t.Current == "" {
@@ -135,6 +140,10 @@ func tallySnapshots(steps []StepSnapshot) stepTally {
 		switch st.Status {
 		case StepCompleted:
 			t.Done++
+		case StepPending:
+			if t.Next == "" {
+				t.Next = strings.TrimSpace(st.Text)
+			}
 		case StepInProgress:
 			t.HasInProgress = true
 			if t.Current == "" {

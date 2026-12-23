@@ -232,6 +232,42 @@ func (q *Queries) ListLatestPlanvizSessionRevisionsByProject(ctx context.Context
 	return items, nil
 }
 
+const listLatestTurnEnds = `-- name: ListLatestTurnEnds :many
+SELECT CAST(COALESCE(c.current_session_id, c.session_id) AS TEXT) AS session_id, CAST(MAX(t.completed_at) AS TEXT) AS ended_at
+FROM conversation_turns t
+JOIN conversations c ON c.id = t.conversation_id
+WHERE t.completed_at IS NOT NULL AND COALESCE(c.current_session_id, c.session_id) IS NOT NULL
+GROUP BY COALESCE(c.current_session_id, c.session_id)
+`
+
+type ListLatestTurnEndsRow struct {
+	SessionID string
+	EndedAt   string
+}
+
+func (q *Queries) ListLatestTurnEnds(ctx context.Context) ([]ListLatestTurnEndsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestTurnEnds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLatestTurnEndsRow{}
+	for rows.Next() {
+		var i ListLatestTurnEndsRow
+		if err := rows.Scan(&i.SessionID, &i.EndedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlanvizCrewRevisions = `-- name: ListPlanvizCrewRevisions :many
 SELECT crew_job_id, revision, plan_json, recorded_at
 FROM planviz_crew_revisions

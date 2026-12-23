@@ -32,7 +32,7 @@ func init() {
 		ownSession(catalogTool{
 			name:  "plan_step",
 			title: "Update a plan step",
-			desc:  "Marks a structured plan step as started or ran.",
+			desc:  "Marks a structured plan step as started or ran. Starting one returns the exact text of the rules it delivers.",
 			act:   true,
 			props: map[string]any{
 				"stepId": stringProp("Step id from the plan."),
@@ -76,6 +76,7 @@ func init() {
 			"title":    textOut,
 			"state":    textOut,
 			"revision": intOut,
+			"rules":    listOf(object(map[string]any{"ref": textOut, "text": textOut})),
 		}),
 	})
 	checkOut := object(map[string]any{

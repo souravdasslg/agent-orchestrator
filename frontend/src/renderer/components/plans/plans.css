@@ -3,7 +3,8 @@
  * under .plans-root.
  */
 
-.plans-root {
+.plans-root,
+.plans-scope {
 	--plans-bg: var(--background);
 	--plans-surface: var(--card);
 	--plans-surface-note: color-mix(in oklch, var(--foreground) 3%, var(--background));
@@ -91,119 +92,7 @@
 	overflow: hidden;
 }
 
-/* Left list */
-.plans-list {
-	width: 292px;
-	flex: none;
-	border-right: 1px solid var(--plans-border);
-	padding: 6px 0 12px;
-	overflow-y: auto;
-}
-
-.plans-group-head {
-	padding: 14px 18px 6px;
-	font-size: 12px;
-	font-weight: 500;
-	color: var(--plans-text-muted);
-	display: flex;
-	justify-content: space-between;
-}
-
-.plans-group-count {
-	font-style: normal;
-	color: var(--plans-text-faint);
-	font-variant-numeric: tabular-nums;
-}
-
-.plans-item {
-	margin: 0 8px;
-	padding: 9px 10px;
-	width: calc(100% - 16px);
-	border-radius: 8px;
-	display: flex;
-	gap: 10px;
-	text-align: left;
-	background: transparent;
-	border: 0;
-	color: inherit;
-	cursor: pointer;
-}
-
-.plans-item:hover {
-	background: var(--plans-surface-hover);
-}
-
-.plans-item[data-selected="true"] {
-	background: var(--plans-surface-selected);
-}
-
-.plans-item-glyph {
-	width: 18px;
-	display: grid;
-	place-items: start center;
-	padding-top: 1px;
-	flex: none;
-}
-
-.plans-item-tx {
-	flex: 1;
-	min-width: 0;
-}
-
-.plans-item-title {
-	display: block;
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--plans-text);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.plans-item-meta {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	margin-top: 5px;
-	font-size: 11.5px;
-	font-weight: 450;
-	color: var(--plans-text-muted);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.plans-item-ct {
-	font-size: 11.5px;
-	color: var(--plans-text-faint);
-	font-variant-numeric: tabular-nums;
-	padding-top: 1px;
-	flex: none;
-}
-
-.plans-show-older {
-	margin: 8px 8px 0;
-	padding: 0 10px 0 36px;
-	height: 28px;
-	width: calc(100% - 16px);
-	border-radius: 7px;
-	display: flex;
-	align-items: center;
-	font-size: 12.5px;
-	font-weight: 450;
-	color: var(--plans-text-faint);
-	background: transparent;
-	border: 0;
-	cursor: pointer;
-	text-align: left;
-}
-
-.plans-show-older:hover {
-	background: var(--plans-surface-hover);
-	color: var(--plans-text-muted);
-}
-
-/* Mini progress bar (used in list, lanes, finished banner, and board cards) */
+/* Mini progress bar (used in lanes, finished banner, and board cards) */
 .plans-mini {
 	display: flex;
 	gap: 2px;
@@ -222,7 +111,28 @@
 }
 
 .plans-mini-seg[data-status="in_progress"] {
+	background: var(--plans-working-strip-bg);
+}
+
+.plans-mini[data-live="true"] .plans-mini-seg[data-status="in_progress"] {
 	background: var(--plans-working);
+	animation: plans-mini-blink 1.3s ease-in-out infinite;
+}
+
+@keyframes plans-mini-blink {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.3;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.plans-mini[data-live="true"] .plans-mini-seg[data-status="in_progress"] {
+		animation: none;
+	}
 }
 
 /* Center pane */
@@ -236,16 +146,6 @@
 
 .plans-canvas-hd {
 	padding: 20px 28px 0;
-}
-
-.plans-canvas-t1 {
-	font-size: 17px;
-	font-weight: 600;
-	letter-spacing: -0.2px;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	color: var(--plans-text);
 }
 
 .plans-canvas-t2 {
@@ -413,7 +313,7 @@
 }
 
 .plans-node-sub {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: 5px;
 	margin-top: 3px;
@@ -823,31 +723,12 @@
 	outline-offset: 2px;
 }
 
-/* Main header bar (Plans title, readout, project filter, Pop out) */
-.plans-main-header {
-	position: relative;
-	z-index: 1;
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	height: 64px;
-	padding: 0 20px 0 28px;
-	border-bottom: 1px solid var(--plans-border);
-}
-
-.plans-main-title {
-	margin: 0;
-	font-size: var(--font-size-heading, 22px);
-	font-weight: 300;
-	line-height: 1;
-	letter-spacing: 0.2px;
-	color: var(--plans-text);
-}
-
 /* Bridge surface styling under html[data-bhq] */
 html[data-bhq] .plans-root {
 	position: relative;
+}
+
+html[data-bhq] :is(.plans-root, .plans-scope) {
 	--plans-bg: var(--bhq-bg-main);
 	--plans-surface: var(--bhq-field);
 	--plans-surface-note: var(--bhq-field);
@@ -893,72 +774,13 @@ html[data-bhq] .plans-body {
 	z-index: 1;
 }
 
-html[data-bhq] .plans-list {
-	width: 296px;
-	padding: 6px 10px 12px;
-	background: color-mix(in srgb, var(--bhq-side) 55%, transparent);
-}
-
-html[data-bhq] .plans-group-head {
-	padding: 14px 10px 6px;
-	font-family: var(--font-family-mono);
-	font-size: var(--font-size-caption);
-	font-weight: 500;
-	color: var(--bhq-faint);
-}
-
-html[data-bhq] .plans-item {
-	margin: 0;
-	width: 100%;
-	padding: 9px 10px 10px;
-	border-radius: 0;
-	cursor: default;
-}
-
-html[data-bhq] .plans-item[data-selected="true"] {
-	--bhq-cut: var(--bhq-cut-control);
-	clip-path: polygon(
-		var(--bhq-cut) 0,
-		100% 0,
-		100% calc(100% - var(--bhq-cut)),
-		calc(100% - var(--bhq-cut)) 100%,
-		0 100%,
-		0 var(--bhq-cut)
-	);
-	background: linear-gradient(
-		90deg,
-		color-mix(in srgb, var(--bhq-accent) 14%, transparent),
-		color-mix(in srgb, var(--bhq-accent) 3%, transparent)
-	);
-	box-shadow: inset 2px 0 0 var(--bhq-accent);
-}
-
-html[data-bhq] .plans-item[data-state="waiting"] .plans-item-meta {
-	color: var(--bhq-warn-text);
-}
-
-html[data-bhq] .plans-item[data-state="finished"] .plans-item-title {
-	color: var(--bhq-muted);
-}
-
-html[data-bhq] .plans-item-ct {
-	font-family: var(--font-family-mono);
-	font-size: var(--font-size-caption);
-}
-
 html[data-bhq] .plans-mini-seg {
 	height: 2px;
 	border-radius: 0;
 }
 
-html[data-bhq] .plans-mini-seg[data-status="in_progress"] {
+html[data-bhq] .plans-mini[data-live="true"] .plans-mini-seg[data-status="in_progress"] {
 	box-shadow: 0 0 6px var(--bhq-accent);
-}
-
-html[data-bhq] .plans-canvas-t1 {
-	font-size: var(--font-size-heading);
-	font-weight: 300;
-	letter-spacing: 0.2px;
 }
 
 html[data-bhq] .plans-canvas-t2 {
@@ -1058,10 +880,5 @@ html[data-bhq] .plans-note {
 		0 100%,
 		0 var(--bhq-cut)
 	);
-}
-
-html[data-bhq] .plans-show-older {
-	cursor: default;
-	border-radius: 0;
 }
 

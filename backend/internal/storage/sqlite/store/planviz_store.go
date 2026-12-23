@@ -324,6 +324,27 @@ func (s *Store) ListPlanvizOpenTurnConversations(ctx context.Context) ([]Planviz
 	return out, nil
 }
 
+// ListLatestTurnEnds returns when each session last finished a turn. Unlike the session's activity time, a daemon restart does not move it.
+func (s *Store) ListLatestTurnEnds(ctx context.Context) (map[domain.SessionID]time.Time, error) {
+	rows, err := s.conversationReader(ctx).ListLatestTurnEnds(ctx)
+	if err != nil {
+		return nil, errors.Errorf("list latest turn ends: %w", err)
+	}
+	out := make(map[domain.SessionID]time.Time, len(rows))
+	for _, r := range rows {
+		at := parseCrewTime(r.EndedAt)
+		if at.IsZero() {
+			at, _ = time.Parse(turnTimeLayout, r.EndedAt)
+		}
+		if !at.IsZero() {
+			out[domain.SessionID(r.SessionID)] = at.UTC()
+		}
+	}
+	return out, nil
+}
+
+const turnTimeLayout = "2006-01-02 15:04:05.999999999 -0700 MST"
+
 // ListPlanvizCrewRevisions returns all stored revisions for a crew job in revision order.
 func (s *Store) ListPlanvizCrewRevisions(ctx context.Context, crewJobID string) ([]PlanvizRevisionRow, error) {
 	rows, err := s.conversationReader(ctx).ListPlanvizCrewRevisions(ctx, crewJobID)

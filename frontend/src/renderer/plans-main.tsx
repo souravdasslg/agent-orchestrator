@@ -13,6 +13,7 @@ import { TooltipProvider } from "./components/ui/tooltip";
 import { appI18n } from "./i18n";
 import { bootstrapPopOutWindow } from "./lib/popout-window";
 import { plansBridge, usePlansWindow } from "./lib/plans/plans-window";
+import { useNeedsYou } from "./lib/shell/use-needs-you";
 import { planIdFromHash } from "../shared/plans-window";
 
 bootstrapPopOutWindow();
@@ -29,12 +30,14 @@ const readPlanId = () => planIdFromHash(window.location.hash);
 function PlansPopOutWindow() {
 	const initialPlanId = useSyncExternalStore(subscribeHash, readPlanId);
 	const winState = usePlansWindow();
+	const { items: needsYou } = useNeedsYou();
 	const bridge = plansBridge();
 
 	return (
 		<div className="h-screen w-screen overflow-hidden">
 			<PlansPage
 				initialPlanId={initialPlanId}
+				needsYou={needsYou}
 				mode="popout"
 				keepOnTop={winState.keepOnTop}
 				onToggleKeepOnTop={() => {

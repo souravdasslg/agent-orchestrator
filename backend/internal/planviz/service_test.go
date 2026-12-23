@@ -482,3 +482,117 @@ func TestServiceListDoesNotCallSnapshotReader(t *testing.T) {
 		t.Fatalf("Get called LoadConversationSnapshot %d times, want 1", counter.calls)
 	}
 }
+
+func TestServiceShowsEachPieceOfWorkOnceAndOnlyWorkingAgentsAsRunning(t *testing.T) {
+	ctx := context.Background()
+	st := sqlitetest.MustOpen(t)
+	now := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	root := t.TempDir()
+	if err := st.UpsertProject(ctx, domain.ProjectRecord{ID: "ao-demo", Path: filepath.Join(t.TempDir(), "ao-demo"), RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	session := func(name, native string, state domain.ActivityState, last time.Time) domain.SessionRecord {
+		t.Helper()
+		sess, err := st.CreateSession(ctx, domain.SessionRecord{
+			ProjectID: "ao-demo", Kind: domain.KindWorker, Harness: domain.HarnessClaudeCode, Mode: domain.SessionModeChat, DisplayName: name,
+			Activity: domain.Activity{State: state, LastActivityAt: last}, CreatedAt: last, UpdatedAt: last,
+			Metadata: domain.SessionMetadata{ControllerGeneration: "gen-" + name, ProviderConversationID: native},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sess
+	}
+	yesterday := now.Add(-30 * time.Hour)
+	builder := session("Builder", "native-builder", domain.ActivityIdle, now.Add(-time.Hour))
+	captain := session("Captain", "native-captain", domain.ActivityIdle, yesterday)
+	solo := session("Fix search", "native-solo", domain.ActivityActive, now)
+
+	job := domain.CrewJob{
+		ID: "job-1", ProjectID: "ao-demo", Title: "Write the specs", Phase: domain.CrewJobPhaseRunning, Branch: "crew/specs",
+		Seats: []domain.CrewJobSeat{
+			{JobID: "job-1", MemberID: "captain", SessionID: captain.ID, CreatedAt: yesterday},
+			{JobID: "job-1", MemberID: "builder", Position: 1, SessionID: builder.ID, CreatedAt: yesterday},
+		},
+		Tasks:     []domain.CrewTask{{ID: "t1", JobID: "job-1", Title: "Write them", State: domain.CrewTaskInProgress, UpdatedAt: yesterday}},
+		CreatedAt: yesterday, UpdatedAt: yesterday,
+	}
+	if err := st.CreateCrewJob(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+
+	task := func(list, id, status string, at time.Time) {
+		t.Helper()
+		writeFileWithTime(t, filepath.Join(root, "tasks", list, id+".json"), `{"id":"`+id+`","subject":"Step `+id+`","status":"`+status+`"}`, at)
+	}
+	rec := NewRecorder(st, nil).WithClock(func() time.Time { return yesterday })
+	hook := WrapChatStore(st, rec, nil)
+	if _, err := st.CreateConversation(ctx, "conv-b", domain.ConversationScopeSession, "ao-demo", builder.ID, yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AppendUserMessage(ctx, "conv-b", builder.ID, "gen-Builder", domain.ConversationMessage{
+		ID: "m-b", Origin: domain.MessageOriginHuman, Text: "go", ClientMessageID: "c-b",
+	}, "t-b", yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.BindTurnToProvider(ctx, "t-b", "pt-b", yesterday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hook.SetTurnPlan(ctx, "conv-b", "pt-b", domain.ConversationPlan{SpansTurns: true, Steps: []domain.ConversationPlanStep{
+		{Text: "Step 3", Status: domain.PlanStepInProgress},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SettleTurn(ctx, "conv-b", "pt-b", domain.TurnStateCompleted, "", yesterday); err != nil {
+		t.Fatal(err)
+	}
+	task("native-builder", "1", "completed", yesterday)
+	task("native-builder", "2", "completed", yesterday)
+	task("native-builder", "3", "pending", yesterday)
+	task("native-solo", "1", "in_progress", now.Add(-time.Hour))
+	task("outside-stale", "1", "in_progress", now.Add(-time.Hour))
+	task("outside-live", "1", "in_progress", now.Add(-time.Minute))
+
+	clock := func() time.Time { return now }
+	svc := NewService(st, rec, WithServiceClock(clock), WithClaudeWatcher(NewClaudeWatcher(root, true, nil, WithClaudeClock(clock))))
+	defer svc.Close()
+	plans, err := svc.List(ctx, "", false, SourceScopeAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]PlanSummary, len(plans))
+	for _, p := range plans {
+		got[p.ID] = p
+	}
+	want := map[string]PlanState{
+		SessionPlanID(builder.ID): StateIdle,
+		SessionPlanID(solo.ID):    StateRunning,
+		CrewPlanID("job-1"):       StateIdle,
+		"ctasks.outside-stale":    StateIdle,
+		"ctasks.outside-live":     StateRunning,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("plans = %+v, want %d rows", plans, len(want))
+	}
+	for id, state := range want {
+		if got[id].State != state {
+			t.Errorf("%s = %q, want %q", id, got[id].State, state)
+		}
+	}
+	row := got[SessionPlanID(builder.ID)]
+	if row.Done != 2 || row.Total != 3 || row.JobID != "job-1" || row.Member == nil || row.Member.ID != "builder" || row.Next != "Step 3" {
+		t.Fatalf("builder row = %+v, want 2/3 of its own list inside job-1", row)
+	}
+	// A restart touches every session; the end of its last turn still says when it stopped.
+	if row.LastActiveAt == nil || !row.LastActiveAt.Equal(yesterday) {
+		t.Fatalf("builder stopped at %v, want %v", row.LastActiveAt, yesterday)
+	}
+
+	detail, ok, err := svc.Get(ctx, "ctasks.native-builder")
+	if err != nil || !ok || detail.ID != SessionPlanID(builder.ID) || len(detail.Steps) != 3 {
+		t.Fatalf("old task list link = %+v (%v, %v), want the builder's plan with 3 steps", detail.PlanSummary, ok, err)
+	}
+	if detail.Steps[2].StartedAt == nil {
+		t.Fatal("the recorded start time of step 3 is lost")
+	}
+}

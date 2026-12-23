@@ -13,15 +13,10 @@ import { useResizable } from "../../hooks/useResizable";
 import { useUpdateStatus } from "../../hooks/useUpdateStatus";
 import { isBotSession } from "../../lib/bots";
 import { aoBridge } from "../../lib/bridge";
-import { crewAvailable } from "../../lib/crew/crew-scope";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { plansEnabled } from "../../lib/plans/plans-flag";
-import {
-	projectTabFromPathname,
-	readLastProjectTab,
-	resolveProjectTab,
-	writeLastProjectTab,
-} from "../../lib/shell/project-tab-prefs";
+import { projectTabFromPathname, writeLastProjectTab } from "../../lib/shell/project-tab-prefs";
+import { availableProjectTabs, lastProjectTabTarget } from "../../lib/shell/project-tabs";
 import { pullRequestsWaitingOnYouCount } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
 import { cn } from "../../lib/utils";
@@ -68,7 +63,7 @@ import "./shell.css";
 export function useSidebarRunningPlansCount(enabled: boolean): number {
 	const plansQuery = usePlans(undefined, { enabled, source: "ao" });
 	return useMemo(
-		() => (plansQuery.data ?? []).filter((p) => !p.older && p.state === "running").length,
+		() => (plansQuery.data ?? []).filter((p) => !p.older && !p.member && p.state === "running").length,
 		[plansQuery.data],
 	);
 }
@@ -266,25 +261,7 @@ export function ShellSidebar({
 
 	const handleOpenProject = useCallback(
 		(ws: WorkspaceSummary) => {
-			const preferred = resolveProjectTab(readLastProjectTab(ws.id), { canCrew: crewAvailable(ws) });
-			const params = { projectId: ws.id };
-			switch (preferred) {
-				case "board":
-					void navigate({ to: "/projects/$projectId", params });
-					return;
-				case "map":
-					void navigate({ to: "/projects/$projectId/map", params });
-					return;
-				case "studio":
-					void navigate({ to: "/projects/$projectId/studio", params });
-					return;
-				case "crew":
-					void navigate({ to: "/projects/$projectId/crew/manage", params });
-					return;
-				case "settings":
-					void navigate({ to: "/projects/$projectId/settings", params });
-					return;
-			}
+			void navigate(lastProjectTabTarget(ws.id, availableProjectTabs(ws)));
 		},
 		[navigate],
 	);

@@ -36,13 +36,6 @@ function readTabMap(storage: StorageLike | undefined): Record<string, ProjectTab
 	}
 }
 
-export function readLastProjectTab(
-	projectId: string,
-	storage: StorageLike | undefined = defaultStorage(),
-): ProjectTabId {
-	return readTabMap(storage)[projectId] ?? "board";
-}
-
 export function writeLastProjectTab(
 	projectId: string,
 	tab: ProjectTabId,
@@ -56,13 +49,6 @@ export function writeLastProjectTab(
 	} catch {
 		// Ignore quota or privacy-mode storage errors.
 	}
-}
-
-export function resolveProjectTab(tab: ProjectTabId, options: { canCrew: boolean }): ProjectTabId {
-	if (!options.canCrew && (tab === "map" || tab === "studio" || tab === "crew")) {
-		return "board";
-	}
-	return tab;
 }
 
 export function projectTabFromPathname(pathname: string): { projectId: string; tab: ProjectTabId } | null {

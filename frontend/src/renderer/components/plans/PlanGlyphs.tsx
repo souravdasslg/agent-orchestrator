@@ -4,11 +4,11 @@
 import type { TFunction } from "i18next";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Bot, Check, FileText, Pause, Pencil, Terminal, Users } from "../app-icons";
-import { SESSION_MARKER_ICONS, SessionActivityGlyph } from "../SessionMarkerGlyph";
+import { Bot, Check, Pause, Pencil, Terminal, Users } from "../app-icons";
+import { SessionActivityGlyph } from "../SessionMarkerGlyph";
 import { useClockNowMs } from "../../lib/format-time";
 import { formatPlanDurationMs } from "../../lib/plans/plans-duration";
-import type { PlanSource, PlanState, PlanStepStatus, PlanSummary, PlanTimedStep } from "../../lib/plans/plans-types";
+import type { PlanSource, PlanStepStatus, PlanSummary, PlanTimedStep } from "../../lib/plans/plans-types";
 import { CrewFace } from "../crew/CrewFace";
 import { cn } from "../../lib/utils";
 
@@ -156,27 +156,10 @@ export function PlanFace({ look, size = "sm", className }: { look?: string; size
 	);
 }
 
-export function PlanStateGlyph({ source, state, total }: { source: PlanSource; state: PlanState; total?: number }) {
-	if (state === "waiting" || (state === "idle" && source === "session" && (total ?? 0) > 0)) {
-		const { Icon: InputIcon, tone } = SESSION_MARKER_ICONS.input;
-		return <InputIcon aria-hidden="true" className={`size-3.5 shrink-0 ${tone}`} />;
-	}
-	if (state === "finished") {
-		return <Check aria-hidden="true" size={14} strokeWidth={2.4} style={{ color: "var(--plans-text-muted)" }} />;
-	}
-	if (source === "claude_plan") {
-		return <Terminal aria-hidden="true" size={14} strokeWidth={2.4} style={{ color: "var(--plans-working)" }} />;
-	}
-	if (state === "running") {
-		return <PlanSpinner size={14} />;
-	}
-	return <span className="plans-pending-ring" data-size="sm" aria-hidden="true" />;
-}
-
-export function PlanMiniBar({ states, className }: { states?: PlanStepStatus[]; className?: string }) {
+export function PlanMiniBar({ states, className, live = false }: { states?: PlanStepStatus[]; className?: string; live?: boolean }) {
 	if (!states || states.length === 0) return null;
 	return (
-		<div className={className ? `plans-mini ${className}` : "plans-mini"} aria-hidden="true">
+		<div className={className ? `plans-mini ${className}` : "plans-mini"} data-live={live} aria-hidden="true">
 			{states.map((st, idx) => (
 				<i key={idx} className="plans-mini-seg" data-status={st} />
 			))}
@@ -252,16 +235,6 @@ export function PlanFaces({ faces, size = 14, max = 4 }: { faces?: PlanSummary["
 			))}
 		</span>
 	);
-}
-
-export function PlanMetaIcon({ source }: { source: PlanSource }) {
-	if (source === "claude_plan") {
-		return <FileText aria-hidden="true" size={12} strokeWidth={2.4} style={{ color: "var(--plans-text-faint)" }} />;
-	}
-	if (source === "claude_tasks") {
-		return <Terminal aria-hidden="true" size={12} strokeWidth={2.4} style={{ color: "var(--plans-text-faint)" }} />;
-	}
-	return <Bot aria-hidden="true" size={12} strokeWidth={2.4} style={{ color: "var(--plans-text-faint)" }} />;
 }
 
 export function PlanPenIcon({ size = 12 }: { size?: number }) {

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { PlanDetail } from "../src/renderer/lib/plans/plans-types";
 import { openInspector } from "./support/open-inspector";
-import { setupPlansE2E } from "./support/plans";
+import { openPlan, setupPlansE2E } from "./support/plans";
 
 const enabled = process.env.AO_SOAK === "1";
 const minutes = Number(process.env.AO_SOAK_MINUTES ?? 30);
@@ -265,11 +265,10 @@ test.describe("Plans soak", () => {
 			// Every 10 pushes (~3s): switch selected plan, check lag, sample heap, or toggle views.
 			if (pushes % 10 === 0) {
 				const target = plans[Math.floor(rand() * plans.length)];
-				const row = page.getByTestId(`plan-row-${target.id}`);
-				if (await row.isVisible().catch(() => false)) {
-					await row.click();
-					switches++;
-				}
+				const back = page.getByTestId("plans-back");
+				if (await back.isVisible().catch(() => false)) await back.click();
+				else if (await page.getByTestId(`plan-row-${target.id}`).isVisible().catch(() => false)) await openPlan(page, target.id);
+				switches++;
 			}
 
 			if (pushes % 25 === 0) {
@@ -282,6 +281,8 @@ test.describe("Plans soak", () => {
 				harness.setDetail(probe);
 				const tPush = Date.now();
 				await harness.pushChange(probe.id);
+				const back = page.getByTestId("plans-back");
+				if (await back.isVisible().catch(() => false)) await back.click();
 				const row = page.getByTestId(`plan-row-${probe.id}`);
 				await expect(row).toBeVisible({ timeout: 2_000 });
 				await expect(row).toContainText(marker, { timeout: 2_000 });

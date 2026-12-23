@@ -205,6 +205,8 @@ test.describe("Plans v2 & Specs soak", () => {
 				// 3. Periodically switch selected plan & check Needs you count parity.
 				if (specEdits % 5 === 0) {
 					const pick = plans[Math.floor(rand() * plans.length)]!;
+					const back = page.getByTestId("plans-back");
+					if (await back.isVisible().catch(() => false)) await back.click();
 					const row = page.getByTestId(`plan-row-${pick.id}`);
 					if (await row.isVisible().catch(() => false)) {
 						await row.click({ timeout: 2000 }).catch(() => {});

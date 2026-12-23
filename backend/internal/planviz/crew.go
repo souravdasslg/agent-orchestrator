@@ -36,8 +36,12 @@ func CrewStepSnapshots(job domain.CrewJob, members []domain.CrewMember) []StepSn
 			}
 			return strings.Compare(a.ID, b.ID)
 		})
+		superseded := supersededTasks(job)
 		out := make([]StepSnapshot, 0, len(tasks))
 		for _, t := range tasks {
+			if superseded[t.ID] {
+				continue
+			}
 			snap := StepSnapshot{
 				ID:     t.ID,
 				Text:   t.Title,
@@ -118,6 +122,15 @@ func BuildCrewPlan(
 			explanation = job.Plan.Summary
 		}
 		revs = singleRevision(ts, explanation, currentSnaps)
+	}
+
+	// Tasks can change without a recorded revision, so the job itself has the last word.
+	if n := len(revs); n > 0 && len(currentSnaps) > 0 && stepsDigest(revs[n-1].Steps) != stepsDigest(currentSnaps) {
+		at := job.UpdatedAt
+		if at.Before(revs[n-1].RecordedAt) {
+			at = revs[n-1].RecordedAt
+		}
+		revs = append(slices.Clone(revs), Revision{Revision: revs[n-1].Revision + 1, RecordedAt: at, Steps: currentSnaps})
 	}
 
 	timed := StepTimes(revs)
@@ -253,6 +266,7 @@ func BuildCrewPlan(
 			JobID:       job.ID,
 			State:       state,
 			Current:     currentText,
+			Next:        tally.Next,
 			Done:        done,
 			Total:       total,
 			StartedAt:   startedAt,

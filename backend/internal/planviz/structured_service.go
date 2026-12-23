@@ -463,7 +463,24 @@ func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.Ses
 	for _, failedCheck := range newlyFailed {
 		s.notifyGateFailure(ctx, updated, updatedStep, failedCheck)
 	}
+	if action == "start" {
+		updated.Rules = s.rulesOf(ctx, updated.ProjectID, updatedStep.Requirements)
+	}
 	return updated, nil
+}
+
+func (s *Service) rulesOf(ctx context.Context, projectID domain.ProjectID, refs []string) []domain.PlanRuleText {
+	if s.ruleTexts == nil || len(refs) == 0 {
+		return nil
+	}
+	texts := s.ruleTexts(ctx, projectID, refs)
+	var out []domain.PlanRuleText
+	for _, ref := range refs {
+		if text, ok := texts[ref]; ok {
+			out = append(out, domain.PlanRuleText{Ref: ref, Text: text})
+		}
+	}
+	return out
 }
 
 func findStepIndex(steps []domain.StructuredPlanStep, stepID string) int {

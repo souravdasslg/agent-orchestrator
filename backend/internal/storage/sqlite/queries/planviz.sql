@@ -149,3 +149,10 @@ WHERE COALESCE(c.current_session_id, c.session_id) = ?
   AND a.kind = 'approval'
 ORDER BY a.sequence DESC
 LIMIT 20;
+
+-- name: ListLatestTurnEnds :many
+SELECT CAST(COALESCE(c.current_session_id, c.session_id) AS TEXT) AS session_id, CAST(MAX(t.completed_at) AS TEXT) AS ended_at
+FROM conversation_turns t
+JOIN conversations c ON c.id = t.conversation_id
+WHERE t.completed_at IS NOT NULL AND COALESCE(c.current_session_id, c.session_id) IS NOT NULL
+GROUP BY COALESCE(c.current_session_id, c.session_id);

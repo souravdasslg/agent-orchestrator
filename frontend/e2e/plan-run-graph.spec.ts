@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { buildStructuredCsvExportPlan } from "../src/renderer/lib/plans/structured-plan-fixtures";
-import { setupPlansE2E } from "./support/plans";
+import { openPlan, setupPlansE2E } from "./support/plans";
 
 const CAPTURE_DIR = "/Volumes/Felix/Work/ao-crew-wip-2026-12-08/plans-specs/captures";
 
@@ -26,7 +26,7 @@ test.describe("Structured plan run graph lifecycle", () => {
 		await page.goto("/#/plans");
 		await expect(page.getByTestId("plans-page")).toBeVisible();
 		await harness.syncCustomPlans();
-		await page.getByTestId(`plan-row-${waiting.id}`).click();
+		await openPlan(page, waiting.id);
 		await expect(page.getByTestId("run-graph-waiting-banner")).toBeVisible();
 		await expect(page.getByTestId("run-graph-features-bar")).toBeVisible();
 		await expect(page.getByTestId("run-graph-draft-spec-panel")).toBeVisible();
@@ -37,7 +37,7 @@ test.describe("Structured plan run graph lifecycle", () => {
 		await expect(page.getByTestId("run-graph-waiting-banner")).toBeHidden();
 
 		// 2. Select running plan: verify step 4 shows Ran and Checked separately.
-		await page.getByTestId(`plan-row-${running.id}`).click();
+		await openPlan(page, running.id);
 		await expect(page.getByTestId("run-graph-node-step-4")).toBeVisible();
 		await page.getByTestId("run-graph-node-step-4").click();
 		await expect(page.getByTestId("run-graph-step-detail")).toBeVisible();
@@ -63,13 +63,13 @@ test.describe("Structured plan run graph lifecycle", () => {
 		await expect(page.getByTestId("run-graph-failed-banner")).toBeHidden();
 
 		// Open second failed plan to verify Accept anyway.
-		await page.getByTestId(`plan-row-${failed2.id}`).click();
+		await openPlan(page, failed2.id);
 		await expect(page.getByTestId("run-graph-failed-banner")).toBeVisible();
 		await page.getByTestId("run-graph-accept-anyway").click();
 		await expect(page.getByTestId("run-graph-failed-banner")).toBeHidden();
 
 		// 5. Open finished plan: verify finished banner and Read the review panel.
-		await page.getByTestId(`plan-row-${finished.id}`).click();
+		await openPlan(page, finished.id);
 		await expect(page.getByTestId("run-graph-finished-banner")).toBeVisible();
 		await page.getByTestId("run-graph-read-review").click();
 		await expect(page.getByTestId("run-graph-review-panel")).toBeVisible();

@@ -69,7 +69,7 @@ export const PlanChain = memo(function PlanChain({
 								<span>{step.text}</span>
 								{step.isNew ? <span className="plans-tag-new">{t("plans.step.newTag")}</span> : null}
 								{step.penHolder && step.owner ? (
-									<span className="plans-node-sub block">
+									<span className="plans-node-sub">
 										<PlanPenIcon size={12} />
 										<span>
 											{step.nextOwner

@@ -40,6 +40,7 @@ type Service struct {
 	onPlanProposed  func(ctx context.Context, plan domain.StructuredPlan) error
 	onPlanApproved  func(ctx context.Context, plan domain.StructuredPlan) error
 	onPlanUpdated   func(ctx context.Context, plan domain.StructuredPlan)
+	ruleTexts       func(ctx context.Context, projectID domain.ProjectID, refs []string) map[string]string
 	onGateNotice    GateOwnerNotifier
 	reviewLauncher  PlanReviewLauncher
 	crewStop        func()
@@ -48,6 +49,11 @@ type Service struct {
 	crewState       map[string]string
 	planReconcileMu sync.Mutex
 	planLocks       map[string]*sync.Mutex
+	ownTasksMu      sync.Mutex
+	ownTaskLists    map[string]ownTaskList
+	liveMu          sync.Mutex
+	listedSessions  map[string]string
+	sessionActivity map[string]string
 }
 
 // ServiceOption configures optional Service settings (primarily for tests).
@@ -102,6 +108,11 @@ func (s *Service) SetPlanSpecHooks(
 	s.onPlanApproved = onApproved
 }
 
+// SetRuleTexts lets started steps and reviews carry the exact rules they are about.
+func (s *Service) SetRuleTexts(fn func(ctx context.Context, projectID domain.ProjectID, refs []string) map[string]string) {
+	s.ruleTexts = fn
+}
+
 // SetOnPlanUpdated attaches a post-update callback (used by specs to propagate checked requirements and shipped status).
 func (s *Service) SetOnPlanUpdated(fn func(ctx context.Context, plan domain.StructuredPlan)) {
 	s.onPlanUpdated = fn
@@ -117,6 +128,10 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 		now:       func() time.Time { return time.Now().UTC() },
 		crewState: make(map[string]string),
 		planLocks: make(map[string]*sync.Mutex),
+
+		ownTaskLists:    make(map[string]ownTaskList),
+		listedSessions:  make(map[string]string),
+		sessionActivity: make(map[string]string),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -163,6 +178,10 @@ func (s *Service) startCrewSubscriber() {
 	var stopOnce sync.Once
 
 	unsub := s.crewFeed.Subscribe(func(ev cdc.Event) {
+		if ev.Type == cdc.EventSessionUpdated {
+			s.watchSessionActivity(ev)
+			return
+		}
 		if ev.Type != cdc.EventCrewUpdated {
 			return
 		}
@@ -300,6 +319,7 @@ func (s *Service) Subscribe(includeExternal bool) (<-chan Event, func()) {
 func (s *Service) List(ctx context.Context, projectID string, includeOlder bool, source string) ([]PlanSummary, error) {
 	projectID = strings.TrimSpace(projectID)
 	var out []PlanSummary
+	ownLists := make(map[string]bool)
 
 	if s.store != nil {
 		projects, err := s.store.ListProjects(ctx)
@@ -365,43 +385,79 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			openConvTurns[ot.ConversationID][ot.ProviderTurnID] = true
 		}
 
-		for _, sess := range sessions {
-			if sess.IsTerminated {
-				continue
-			}
-			rev, hasRev := revBySession[string(sess.ID)]
-			approval, hasApproval := approvalBySession[string(sess.ID)]
-			if !hasRev && !hasApproval {
-				continue
-			}
-			summary, ok := s.buildSessionPlanSummary(sess, projectNames[string(sess.ProjectID)], rev, hasRev, approval, hasApproval, openConvTurns)
-			if !ok {
-				continue
-			}
-			if summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
-				continue
-			}
-			out = append(out, summary)
-		}
-
-		// 2. Crew job plans: build summaries from job tasks without loading room messages.
+		jobsByProject := make(map[string][]domain.CrewJob)
+		membersByProject := make(map[string][]domain.CrewMember)
+		seats := make(map[domain.SessionID]crewSeatOf)
 		for _, p := range projects {
 			if projectID != "" && p.ID != projectID {
 				continue
 			}
-			pid := domain.ProjectID(p.ID)
-			jobs, err := s.store.ListCrewJobs(ctx, pid)
+			jobs, err := s.store.ListCrewJobs(ctx, domain.ProjectID(p.ID))
 			if err != nil {
 				return nil, err
 			}
 			if len(jobs) == 0 {
 				continue
 			}
-			members, err := s.loadCrewMembers(ctx, pid)
+			members, err := s.loadCrewMembers(ctx, domain.ProjectID(p.ID))
 			if err != nil {
 				return nil, err
 			}
-			for _, job := range jobs {
+			jobsByProject[p.ID], membersByProject[p.ID] = jobs, members
+			seatsBySession(jobs, members, seats)
+		}
+		sessionsByID := make(map[domain.SessionID]domain.SessionRecord, len(sessions))
+		ends := s.turnEnds(ctx)
+		listed := make(map[string]string)
+
+		for _, sess := range sessions {
+			sessionsByID[sess.ID] = sess
+			for _, id := range nativeSessionIDs(sess) {
+				ownLists["ctasks."+sanitizePlanSegment(id)] = true
+			}
+			if sess.IsTerminated {
+				continue
+			}
+			seat, seated := seats[sess.ID]
+			if seated && !domain.IsOpenCrewJob(seat.job.Phase) {
+				continue
+			}
+			rev, hasRev := revBySession[string(sess.ID)]
+			approval, hasApproval := approvalBySession[string(sess.ID)]
+			tasks, hasTasks := s.ownTasks(sess)
+			if !hasRev && !hasApproval && (!hasTasks || s.now().Sub(*tasks.UpdatedAt) > ClaudeActiveWindow) {
+				continue
+			}
+			var own *PlanSummary
+			if hasTasks {
+				own = &tasks.PlanSummary
+			}
+			summary, ok := s.buildSessionPlanSummary(sess, projectNames[string(sess.ProjectID)], rev, hasRev, approval, hasApproval, openConvTurns, own)
+			if !ok {
+				continue
+			}
+			summary.LastActiveAt = ends.lastActive(sess)
+			listed[string(sess.ID)] = ""
+			if seated {
+				summary.JobID = seat.job.ID
+				summary.Member = &seat.member
+				listed[string(sess.ID)] = seat.job.ID
+			}
+			if !seated && summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
+				continue
+			}
+			out = append(out, summary)
+		}
+
+		jobsByID := make(map[string]domain.CrewJob)
+		// 2. Crew job plans: build summaries from job tasks without loading room messages.
+		for _, p := range projects {
+			if projectID != "" && p.ID != projectID {
+				continue
+			}
+			members := membersByProject[p.ID]
+			for _, job := range jobsByProject[p.ID] {
+				jobsByID[job.ID] = job
 				if job.Phase == domain.CrewJobPhaseCancelled {
 					continue
 				}
@@ -409,12 +465,15 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 					continue
 				}
 				detail := BuildCrewPlan(job, projectNames[p.ID], members, nil, nil)
+				s.settleCrewState(&detail.PlanSummary, job, sessionsByID, ends)
 				if detail.State == StateFinished && !s.isFinishedToday(detail.UpdatedAt) {
 					continue
 				}
 				out = append(out, detail.PlanSummary)
 			}
 		}
+
+		s.rememberListed(listed)
 
 		// 2b. Merge structured plans (replacing matching unstructured rows or adding new ones).
 		structuredPlans, err := s.store.ListStructuredPlans(ctx, domain.ProjectID(projectID))
@@ -432,6 +491,11 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 					continue
 				}
 				summary := s.buildStructuredPlanSummary(sp, projectNames[string(sp.ProjectID)])
+				if job, ok := jobsByID[sp.CrewJobID]; ok {
+					s.settleCrewState(&summary, job, sessionsByID, ends)
+				} else if sess, ok := sessionsByID[sp.SessionID]; ok {
+					s.settleSessionState(&summary, sess, ends)
+				}
 				if summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
 					continue
 				}
@@ -452,8 +516,13 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 	}
 
 	// 3. Claude Code plans (included only when unfiltered by project and not AO-only).
+	// A task list that belongs to one of our sessions is already in that session's row.
 	if projectID == "" && strings.TrimSpace(source) != SourceScopeAO && s.claude != nil {
-		out = append(out, s.claude.List(includeOlder)...)
+		for _, plan := range s.claude.List(includeOlder) {
+			if !ownLists[plan.ID] {
+				out = append(out, plan)
+			}
+		}
 	}
 
 	slices.SortStableFunc(out, comparePlanSummaries)
@@ -467,7 +536,9 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 			return PlanDetail{}, false, err
 		} else if found {
 			sp = s.reconcilePlanModeApproval(ctx, sp)
-			return s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID)), true, nil
+			detail := s.buildStructuredPlanDetail(ctx, sp, s.lookupProjectName(ctx, sp.ProjectID))
+			s.settleDetailState(ctx, &detail.PlanSummary, sp.CrewJobID, sp.SessionID)
+			return detail, true, nil
 		}
 	}
 
@@ -501,11 +572,15 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		if err != nil {
 			return PlanDetail{}, false, err
 		}
+		s.settleDetailState(ctx, &detail.PlanSummary, job.ID, "")
 		return detail, true, nil
 
 	case strings.HasPrefix(planID, "cplan."), strings.HasPrefix(planID, "ctasks."):
 		if s.claude == nil {
 			return PlanDetail{}, false, nil
+		}
+		if sess, ok := s.sessionOfTaskList(ctx, planID); ok {
+			return s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID), true)
 		}
 		d, ok := s.claude.Get(planID)
 		return d, ok, nil
@@ -567,7 +642,8 @@ func (s *Service) buildSessionPlan(
 		break
 	}
 
-	if latestTurn == nil && !waitingApproval {
+	tasks, hasTasks := s.ownTasks(sess)
+	if latestTurn == nil && !waitingApproval && !hasTasks {
 		if includeEmpty {
 			return emptySessionPlan(sess, projectName), true, nil
 		}
@@ -596,29 +672,17 @@ func (s *Service) buildSessionPlan(
 		timed = StepTimes(revs)
 	}
 
-	tally := tallySteps(timed.Steps)
-	done, total, currentText, hasInProgress, stepStates := tally.Done, tally.Total, tally.Current, tally.HasInProgress, tally.StepStates
-
-	agentWorking := sess.Activity.State == domain.ActivityActive
-	turnOpen := latestTurn != nil && (latestTurn.State == domain.TurnStateRunning || latestTurn.State == domain.TurnStateQueued)
-
-	state := StateIdle
-	switch {
-	case waitingApproval:
-		state = StateWaiting
-	case total > 0 && done == total:
-		state = StateFinished
-	case latestTurn != nil && !latestTurn.Plan.SpansTurns && !turnOpen:
-		state = StateFinished
-	case latestTurn != nil && latestTurn.Plan.SpansTurns:
-		if agentWorking || turnOpen {
-			state = StateRunning
-		} else {
-			state = StateIdle
-		}
-	case hasInProgress || turnOpen || total > 0:
-		state = StateRunning
+	if hasTasks {
+		timed.Steps = overlaySteps(timed.Steps, tasks.Steps)
 	}
+	tally := tallySteps(timed.Steps)
+	done, total, currentText, stepStates := tally.Done, tally.Total, tally.Current, tally.StepStates
+
+	turnOpen := latestTurn != nil && (latestTurn.State == domain.TurnStateRunning || latestTurn.State == domain.TurnStateQueued)
+	state := sessionPlanState(sess, sessionPlanFacts{
+		waiting: waitingApproval, done: done, total: total,
+		hasPlan: latestTurn != nil && !hasTasks, spansTurns: latestTurn != nil && latestTurn.Plan.SpansTurns, turnOpen: turnOpen,
+	})
 
 	startedAt := timed.StartedAt
 	updatedAt := timed.UpdatedAt
@@ -643,24 +707,28 @@ func (s *Service) buildSessionPlan(
 
 	return PlanDetail{
 		PlanSummary: PlanSummary{
-			ID:          SessionPlanID(sess.ID),
-			Source:      SourceSession,
-			Title:       title,
-			ProjectID:   string(sess.ProjectID),
-			ProjectName: projectName,
-			SessionID:   string(sess.ID),
-			Harness:     string(sess.Harness),
-			State:       state,
-			Current:     currentText,
-			Done:        done,
-			Total:       total,
-			StartedAt:   startedAt,
-			UpdatedAt:   updatedAt,
-			StepStates:  stepStates,
+			ID:           SessionPlanID(sess.ID),
+			Source:       SourceSession,
+			Title:        title,
+			ProjectID:    string(sess.ProjectID),
+			ProjectName:  projectName,
+			SessionID:    string(sess.ID),
+			Harness:      string(sess.Harness),
+			State:        state,
+			Current:      currentText,
+			Next:         tally.Next,
+			Done:         done,
+			Total:        total,
+			StartedAt:    startedAt,
+			UpdatedAt:    updatedAt,
+			LastActiveAt: s.turnEnds(ctx).lastActive(sess),
+			StepStates:   stepStates,
 		},
 		Explanation:  explanation,
 		ProposalText: proposalText,
 		Steps:        timed.Steps,
+		Edges:        tasks.Edges,
+		GraphNote:    tasks.GraphNote,
 		Revision:     timed.Revision,
 		Revisions:    timed.Revisions,
 	}, true, nil
@@ -726,17 +794,21 @@ func (s *Service) buildSessionPlanSummary(
 	approval store.PlanvizPendingApprovalRow,
 	hasApproval bool,
 	openConvTurns map[string]map[string]bool,
+	own *PlanSummary,
 ) (PlanSummary, bool) {
 	var payload storedPlanPayload
 	if hasRev {
 		_ = json.Unmarshal([]byte(rev.PlanJSON), &payload)
 	}
-	if len(payload.Steps) == 0 && !hasApproval {
+	if len(payload.Steps) == 0 && !hasApproval && own == nil {
 		return PlanSummary{}, false
 	}
 
 	tally := tallySnapshots(payload.Steps)
-	done, total, currentText, hasInProgress, stepStates := tally.Done, tally.Total, tally.Current, tally.HasInProgress, tally.StepStates
+	done, total, currentText, nextText, stepStates := tally.Done, tally.Total, tally.Current, tally.Next, tally.StepStates
+	if own != nil {
+		done, total, currentText, nextText, stepStates = own.Done, own.Total, own.Current, own.Next, own.StepStates
+	}
 
 	spansTurns := hasRev && rev.ProviderTurnID == SpanningTurnKey
 	convOpen := openConvTurns[rev.ConversationID]
@@ -746,25 +818,10 @@ func (s *Service) buildSessionPlanSummary(
 	} else if hasRev {
 		turnOpen = convOpen[rev.ProviderTurnID]
 	}
-	agentWorking := sess.Activity.State == domain.ActivityActive
-
-	state := StateIdle
-	switch {
-	case hasApproval:
-		state = StateWaiting
-	case total > 0 && done == total:
-		state = StateFinished
-	case hasRev && !spansTurns && !turnOpen:
-		state = StateFinished
-	case spansTurns:
-		if agentWorking || turnOpen {
-			state = StateRunning
-		} else {
-			state = StateIdle
-		}
-	case hasInProgress || turnOpen || total > 0:
-		state = StateRunning
-	}
+	state := sessionPlanState(sess, sessionPlanFacts{
+		waiting: hasApproval, done: done, total: total,
+		hasPlan: hasRev && own == nil, spansTurns: spansTurns, turnOpen: turnOpen,
+	})
 
 	var startedAt, updatedAt *time.Time
 	if hasRev {
@@ -786,6 +843,9 @@ func (s *Service) buildSessionPlanSummary(
 			updatedAt = &ts
 		}
 	}
+	if updatedAt == nil && own != nil {
+		updatedAt = own.UpdatedAt
+	}
 	if updatedAt == nil && !sess.UpdatedAt.IsZero() {
 		ts := sess.UpdatedAt
 		updatedAt = &ts
@@ -801,6 +861,7 @@ func (s *Service) buildSessionPlanSummary(
 		Harness:     string(sess.Harness),
 		State:       state,
 		Current:     currentText,
+		Next:        nextText,
 		Done:        done,
 		Total:       total,
 		StartedAt:   startedAt,

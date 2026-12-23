@@ -1,15 +1,14 @@
 // @vitest-environment node
 // Fork addition (Shell): unit tests for per-project last-tab persistence,
-// pathname tab detection, and crew-availability fallback.
+// and pathname tab detection.
 
 import { describe, expect, it } from "vitest";
 import {
 	PROJECT_LAST_TAB_KEY,
 	projectTabFromPathname,
-	readLastProjectTab,
-	resolveProjectTab,
 	writeLastProjectTab,
 } from "./project-tab-prefs";
+import { readLastProjectTab } from "./project-tabs";
 
 function createMemoryStorage() {
 	const store = new Map<string, string>();
@@ -56,13 +55,5 @@ describe("project-tab-prefs", () => {
 		expect(projectTabFromPathname("/projects/ao-demo/crew")).toBeNull();
 		expect(projectTabFromPathname("/projects/ao-demo/sessions/s1")).toBeNull();
 		expect(projectTabFromPathname("/needs-you")).toBeNull();
-	});
-
-	it("falls back to board for crew-gated tabs when crew is unavailable", () => {
-		expect(resolveProjectTab("map", { canCrew: false })).toBe("board");
-		expect(resolveProjectTab("studio", { canCrew: false })).toBe("board");
-		expect(resolveProjectTab("crew", { canCrew: false })).toBe("board");
-		expect(resolveProjectTab("settings", { canCrew: false })).toBe("settings");
-		expect(resolveProjectTab("studio", { canCrew: true })).toBe("studio");
 	});
 });

@@ -197,8 +197,15 @@ type StructuredPlan struct {
 	UpdatedAt             time.Time               `json:"updatedAt"`
 	Features              []StructuredPlanFeature `json:"features"`
 	Steps                 []StructuredPlanStep    `json:"steps"`
+	Rules                 []PlanRuleText          `json:"rules,omitempty" description:"Only when a step was just started: the exact text of the rules it delivers"`
 	ProposedAt            *time.Time              `json:"-"`
 	ConsumedApprovalIDs   []string                `json:"-"`
+}
+
+// PlanRuleText is the exact text of a rule a plan step delivers.
+type PlanRuleText struct {
+	Ref  string `json:"ref"`
+	Text string `json:"text"`
 }
 
 // IsActive reports whether the plan is approved or running.

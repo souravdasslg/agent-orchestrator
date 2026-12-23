@@ -589,7 +589,7 @@ func buildClaudeTaskPlan(
 	switch {
 	case tally.Done == tally.Total && tally.Total > 0:
 		state = StateFinished
-	case tally.HasInProgress || !older:
+	case now.Sub(newestMod) <= ClaudeWorkingWindow:
 		state = StateRunning
 	}
 
@@ -611,6 +611,7 @@ func buildClaudeTaskPlan(
 			ProjectName: projectName,
 			State:       state,
 			Current:     tally.Current,
+			Next:        tally.Next,
 			Done:        tally.Done,
 			Total:       tally.Total,
 			UpdatedAt:   updatedAt,
@@ -871,7 +872,7 @@ func scanClaudeRootWithActiveDirs(root string, now time.Time, tracker map[string
 				switch {
 				case parsed.Total > 0 && parsed.Done == parsed.Total:
 					state = StateFinished
-				case parsed.Total > 0 && !older:
+				case parsed.Total > 0 && now.Sub(modTime) <= ClaudeWorkingWindow:
 					state = StateRunning
 				}
 				out[planID] = PlanDetail{
