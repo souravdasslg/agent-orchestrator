@@ -6,7 +6,8 @@ import type { ReactNode, Ref } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSeatSession } from "../../hooks/useCrew";
-import { membersById } from "../../lib/crew/crew-jobs";
+import { crewSeatActivityOf, membersById } from "../../lib/crew/crew-jobs";
+import { type CrewMemberState, crewMemberState } from "../../lib/crew/crew-next-step";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -16,11 +17,9 @@ import { NotificationCenter } from "../NotificationCenter";
 import { dragStyle, noDragStyle } from "../PageTopbar";
 import { ShellIcons } from "../shell/shell-icons";
 import { CrewFace } from "./CrewFace";
-import { CrewRowMark, deriveMemberSidebarState } from "./CrewJobRows";
+import { CrewRowMark } from "./CrewJobRows";
 import { useCrewSessionInfo } from "./CrewSessionTab";
 import "./crew.css";
-
-type MemberHeaderState = ReturnType<typeof deriveMemberSidebarState>;
 
 export interface CrewMemberHeaderOptions {
 	actions?: ReactNode;
@@ -44,7 +43,7 @@ export function CrewMemberHeader({
 	job: CrewJob;
 	member: CrewMember;
 	members: readonly CrewMember[];
-	state: MemberHeaderState;
+	state: CrewMemberState;
 } & CrewMemberHeaderOptions) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -145,7 +144,7 @@ function useCrewMemberHeaderLive(
 	const info = useCrewSessionInfo(session?.id);
 	const liveSession = useSeatSession(info?.seat, info?.projectId);
 	if (!info) return null;
-	const state = deriveMemberSidebarState(info.job, info.seat, liveSession ?? session);
+	const state = crewMemberState(crewSeatActivityOf(info.job, info.seat, liveSession ?? session));
 	return (
 		<CrewMemberHeader
 			job={info.job}

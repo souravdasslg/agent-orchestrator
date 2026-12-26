@@ -1,5 +1,6 @@
 // Fork addition (Crew). What a crew job needs from the user right now, for every screen that shows one.
 import type { CrewJob, CrewSeatState } from "../../types/crew";
+import { getSessionRowIndicator } from "../session-presentation";
 import { isCrewSeatWaitingForInput } from "../shell/needs-you";
 import { type CrewSeatActivity, isOpenJob, seatLastActivityAt } from "./crew-jobs";
 
@@ -69,6 +70,24 @@ export function crewSeatMark({ seat, working, run }: CrewSeatActivity): CrewMark
 	const resting = seat.state === "working" || seat.waiting?.kind === "start";
 	const state = resting ? "idle" : seat.state;
 	return run === "paused" && state === "idle" ? "paused" : state;
+}
+
+export type CrewMemberState = "editing" | "input" | "working" | "next" | "done" | "standby" | "failed" | "paused" | "idle";
+
+/**
+ * A member's state in the sidebar tree, above their own chat and on the crew session's faces.
+ * Unlike crewSeatMark it asks the live session, where there is one, who waits for the user and who stopped.
+ */
+export function crewMemberState({ seat, live, working, run, editing }: CrewSeatActivity): CrewMemberState {
+	const open = run !== "closed";
+	if (open && (live ? getSessionRowIndicator(live) === "input" : seat.waiting?.kind === "input")) return "input";
+	if (editing) return "editing";
+	if (open && working) return "working";
+	if (seat.standby) return "standby";
+	if (open && seat.waiting?.kind === "pen") return "next";
+	if (seat.state === "done") return "done";
+	if (live ? live.status === "exited" || live.isTerminated === true : seat.state === "failed") return "failed";
+	return run === "paused" ? "paused" : "idle";
 }
 
 export type CrewNextStep = "approve" | "answer" | "budget" | "resume" | "restart" | "continue" | "planning" | "working" | "closed";

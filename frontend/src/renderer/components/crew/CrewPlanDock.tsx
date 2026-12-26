@@ -2,10 +2,9 @@
 // above the composer where an agent's question sits today (the shell copies
 // ElicitationDock's). Only this click approves; a post never does. "Change
 // plan" opens a field here that sends the change to the Captain.
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Lock, MessageSquare } from "@/components/app-icons";
-import { useDraftMessageId } from "../../hooks/useCrew";
 import { membersById, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import type { CrewJob, CrewMember } from "../../types/crew";
@@ -17,13 +16,75 @@ import { Textarea } from "../ui/textarea";
 import { CrewFace } from "./CrewFace";
 import "./crew-session.css";
 
-/** A plan change being written, held by the crew session so that opening another member keeps it. */
+/**
+ * A plan change being written, held by the crew session so that opening another member keeps it.
+ * Its text and the id it is sent under stay out of React state, so a key redraws only the form.
+ */
 export function useCrewPlanChange() {
 	const [changing, setChanging] = useState(false);
-	const [draft, setDraft] = useState("");
 	const [submittingChange, setSubmittingChange] = useState(false);
-	const clientMessageId = useDraftMessageId(draft);
-	return { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId };
+	const kept = useRef({ text: "", clientMessageId: "" });
+	return {
+		changing,
+		setChanging,
+		submittingChange,
+		setSubmittingChange,
+		readDraft: () => kept.current,
+		writeDraft: (text: string) => {
+			kept.current = { text, clientMessageId: crypto.randomUUID() };
+		},
+	};
+}
+
+function PlanChangeForm({ captainName, change, onChange }: {
+	captainName: string;
+	change: ReturnType<typeof useCrewPlanChange>;
+	onChange: (text: string, clientMessageId: string) => Promise<unknown> | void;
+}) {
+	const { t } = useTranslation();
+	const { setChanging, submittingChange, setSubmittingChange, readDraft, writeDraft } = change;
+	const [draft, setDraft] = useState(() => readDraft().text);
+	const submitChange = async (event: FormEvent) => {
+		event.preventDefault();
+		const text = draft.trim();
+		if (!text || submittingChange) return;
+		setSubmittingChange(true);
+		try {
+			await onChange(text, readDraft().clientMessageId);
+			writeDraft("");
+			setChanging(false);
+		} catch {
+			// Parent surfaces postError via the error prop.
+		}
+		setSubmittingChange(false);
+	};
+	return (
+		<form className="flex items-end gap-2 px-5 pb-4" onSubmit={(event) => void submitChange(event)}>
+			<Textarea
+				aria-label={t("crew.plan.changeAria", { name: captainName })}
+				autoFocus
+				className="flex-1"
+				size="compact"
+				disabled={submittingChange}
+				onChange={(event) => {
+					writeDraft(event.target.value);
+					setDraft(event.target.value);
+				}}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+						event.preventDefault();
+						event.currentTarget.form?.requestSubmit();
+					}
+				}}
+				placeholder={t("crew.plan.changePlaceholder", { name: captainName })}
+				rows={1}
+				value={draft}
+			/>
+			<Button type="submit" variant="secondary" size="sm" disabled={submittingChange || !draft.trim()}>
+				{t("crew.plan.send")}
+			</Button>
+		</form>
+	);
 }
 
 export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, onApprove, onChange }: {
@@ -40,50 +101,11 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 }) {
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
-	const { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId } = change;
+	const { changing, setChanging } = change;
 	const steps = job?.plan?.steps ?? [];
 	const byId = members && membersById(members);
 	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
-	const submitChange = async (event: FormEvent) => {
-		event.preventDefault();
-		const text = draft.trim();
-		if (!text || submittingChange) return;
-		setSubmittingChange(true);
-		try {
-			await onChange(text, clientMessageId);
-			setDraft("");
-			setChanging(false);
-		} catch {
-			// Parent surfaces postError via the error prop.
-		} finally {
-			setSubmittingChange(false);
-		}
-	};
-
-	const changeForm = changing ? (
-		<form className="flex items-end gap-2 px-5 pb-4" onSubmit={(event) => void submitChange(event)}>
-			<Textarea
-				aria-label={t("crew.plan.changeAria", { name: captainName })}
-				autoFocus
-				className="flex-1"
-				size="compact"
-				disabled={submittingChange}
-				onChange={(event) => setDraft(event.target.value)}
-				onKeyDown={(event) => {
-					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-						event.preventDefault();
-						event.currentTarget.form?.requestSubmit();
-					}
-				}}
-				placeholder={t("crew.plan.changePlaceholder", { name: captainName })}
-				rows={1}
-				value={draft}
-			/>
-			<Button type="submit" variant="secondary" size="sm" disabled={submittingChange || !draft.trim()}>
-				{t("crew.plan.send")}
-			</Button>
-		</form>
-	) : null;
+	const changeForm = changing ? <PlanChangeForm captainName={captainName} change={change} onChange={onChange} /> : null;
 
 	if (shellOn) {
 		return (

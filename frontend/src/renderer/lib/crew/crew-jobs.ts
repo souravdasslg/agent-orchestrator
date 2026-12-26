@@ -19,10 +19,6 @@ export function crewRunState(job: Pick<CrewJob, "phase" | "pausedAt">, working: 
 	return working ? "stillRunning" : "paused";
 }
 
-export function isSeatWorking(seat: Pick<CrewSeat, "state">, live: WorkspaceSession | undefined): boolean {
-	return live ? isSessionRowWorking(live) : seat.state === "working";
-}
-
 export interface CrewSeatActivity {
 	seat: CrewSeat;
 	live?: WorkspaceSession;
@@ -36,12 +32,17 @@ export function crewSeatActivity(
 	job: Pick<CrewJob, "phase" | "pausedAt" | "pen" | "seats">,
 	sessionsById?: ReadonlyMap<string, WorkspaceSession>,
 ): CrewSeatActivity[] {
-	return job.seats.map((seat) => {
-		const live = seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined;
-		const working = isSeatWorking(seat, live);
-		const run = crewRunState(job, working);
-		return { seat, live, working, run, editing: run === "active" && working && job.pen === seat.memberId };
-	});
+	return job.seats.map((seat) => crewSeatActivityOf(job, seat, seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined));
+}
+
+export function crewSeatActivityOf(
+	job: Pick<CrewJob, "phase" | "pausedAt" | "pen">,
+	seat: CrewSeat,
+	live: WorkspaceSession | undefined,
+): CrewSeatActivity {
+	const working = live ? isSessionRowWorking(live) : seat.state === "working";
+	const run = crewRunState(job, working);
+	return { seat, live, working, run, editing: run === "active" && working && job.pen === seat.memberId };
 }
 
 const rosterMaps = new WeakMap<object, ReadonlyMap<string, unknown>>();
