@@ -293,8 +293,8 @@ func (c *SpecRunsController) events(w http.ResponseWriter, r *http.Request) {
 			if !catchUp(false) {
 				return
 			}
-		case event := <-watcher.Live:
-			if !send([]json.RawMessage{event}) {
+		case live := <-watcher.Live:
+			if !send([]json.RawMessage{live.Event}) {
 				return
 			}
 		case <-heartbeat.C:

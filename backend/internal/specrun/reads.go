@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/sessionartifacts"
 )
 
 const (
@@ -23,6 +24,7 @@ var (
 	numberedLine = regexp.MustCompile(`^\s*\d+(?:\t|→)`)
 	leadingNoise = regexp.MustCompile(`^\s*(?:$|//|/\*|\*|#|--|<!--|import\b|from\b|package\b|using\b|use\b|export \* from|["'(){}]|["']use )`)
 	secretFile   = regexp.MustCompile(`(?i)^(?:\.env(?:\..+)?|.*\.(?:pem|key|p12|pfx|jks|keystore|mobileprovision)|id_(?:rsa|dsa|ecdsa|ed25519)|\.netrc|\.npmrc|\.pypirc|.*(?:secret|credential|password)s?\.[a-z]+|service-?account.*\.json)$`)
+	commandBreak = regexp.MustCompile(`&&|\|\||[;|\n]`)
 	shellReader  = map[string]bool{"cat": true, "sed": true, "nl": true, "head": true, "tail": true, "bat": true, "less": true}
 )
 
@@ -74,9 +76,8 @@ func readsOf(a domain.ConversationActivity, root string) []fileRead {
 		} else if len(detail.Locations) > 0 {
 			paths = append(paths, detail.Locations[0].Path)
 		}
-		for _, part := range detail.Content {
-			text = part.Content.Text
-			break
+		if len(detail.Content) > 0 {
+			text = detail.Content[0].Content.Text
 		}
 	case a.Kind == domain.ActivityKindCommand:
 		paths = filesInCommand(detail.Command, detail.Cwd, root)
@@ -109,45 +110,37 @@ func inside(root, cwd, p string) (string, bool) {
 	if p == "" {
 		return "", false
 	}
-	if !filepath.IsAbs(p) {
-		if cwd == "" {
-			cwd = root
-		}
+	if cwd != "" && !filepath.IsAbs(p) {
 		p = filepath.Join(cwd, p)
 	}
-	for _, base := range []string{root, resolved(root)} {
-		if rel, err := filepath.Rel(base, p); err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return filepath.ToSlash(rel), true
-		}
-	}
-	return "", false
+	rel, ok := sessionartifacts.RelPath(root, p)
+	return rel, ok && rel != "."
 }
 
-func resolved(root string) string {
-	if target, err := filepath.EvalSymlinks(root); err == nil {
-		return target
+// fileInside is inside for a path that has to be a regular file.
+func fileInside(root, cwd, p string) (string, bool) {
+	rel, ok := inside(root, cwd, p)
+	if !ok {
+		return "", false
 	}
-	return root
+	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+	return rel, err == nil && info.Mode().IsRegular()
 }
 
 // filesInCommand finds the files a shell command prints, for agents that read with cat and sed.
 func filesInCommand(command, cwd, root string) []string {
 	var out []string
-	for _, step := range regexp.MustCompile(`&&|\|\||[;|\n]`).Split(command, -1) {
+	for _, step := range commandBreak.Split(command, -1) {
 		words := strings.Fields(step)
 		if len(words) < 2 || !shellReader[path.Base(words[0])] {
 			continue
 		}
 		for _, word := range words[1:] {
 			word = strings.Trim(word, `"'`)
-			if word == "" || strings.HasPrefix(word, "-") {
+			if word == "" || strings.HasPrefix(word, "-") || slices.Contains(out, word) {
 				continue
 			}
-			rel, ok := inside(root, cwd, word)
-			if !ok || slices.Contains(out, word) {
-				continue
-			}
-			if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil && info.Mode().IsRegular() {
+			if _, ok := fileInside(root, cwd, word); ok {
 				out = append(out, word)
 			}
 		}
@@ -172,24 +165,22 @@ func excerptOfFile(full string) []string {
 func excerpt(text string) []string {
 	text = strings.TrimSuffix(strings.TrimRight(text, "\n"), "```")
 	lines := strings.Split(strings.TrimPrefix(text, "```\n"), "\n")
-	for i, line := range lines {
-		line = numberedLine.ReplaceAllString(line, "")
-		line = strings.TrimRight(strings.ReplaceAll(line, "\t", "  "), " \r")
-		if runes := []rune(line); len(runes) > excerptWidth {
-			line = string(runes[:excerptWidth])
-		}
-		lines[i] = line
+	start := max(0, slices.IndexFunc(lines, func(line string) bool { return !leadingNoise.MatchString(cleanLine(line)) }))
+	var out []string
+	for _, line := range lines[start:min(len(lines), start+excerptLines)] {
+		out = append(out, cleanLine(line))
 	}
-	start := 0
-	for start < len(lines) && leadingNoise.MatchString(lines[start]) {
-		start++
-	}
-	if start >= len(lines) {
-		start = 0
-	}
-	out := lines[start:min(len(lines), start+excerptLines)]
 	for len(out) > 0 && out[len(out)-1] == "" {
 		out = out[:len(out)-1]
 	}
-	return slices.Clone(out)
+	return out
+}
+
+func cleanLine(line string) string {
+	line = numberedLine.ReplaceAllString(line, "")
+	line = strings.TrimRight(strings.ReplaceAll(line, "\t", "  "), " \r")
+	if runes := []rune(line); len(runes) > excerptWidth {
+		line = string(runes[:excerptWidth])
+	}
+	return line
 }

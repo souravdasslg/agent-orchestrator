@@ -324,6 +324,34 @@ func (q *Queries) ListSpecRunFeatures(ctx context.Context, runID string) ([]Spec
 	return items, nil
 }
 
+const listSpecRunFilesRead = `-- name: ListSpecRunFilesRead :many
+SELECT DISTINCT CAST(json_extract(event_json, '$.path') AS TEXT) FROM spec_run_events
+WHERE run_id = ? AND json_extract(event_json, '$.type') = 'fileRead'
+`
+
+func (q *Queries) ListSpecRunFilesRead(ctx context.Context, runID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSpecRunFilesRead, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var column_1 string
+		if err := rows.Scan(&column_1); err != nil {
+			return nil, err
+		}
+		items = append(items, column_1)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSpecRunMessages = `-- name: ListSpecRunMessages :many
 SELECT text FROM conversation_messages
 WHERE conversation_id = ? AND role = 'assistant'
@@ -344,6 +372,47 @@ func (q *Queries) ListSpecRunMessages(ctx context.Context, conversationID string
 			return nil, err
 		}
 		items = append(items, text)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSpecRunProgress = `-- name: ListSpecRunProgress :many
+SELECT feature_id, title, area, state, rules FROM spec_run_features WHERE run_id = ? ORDER BY position
+`
+
+type ListSpecRunProgressRow struct {
+	FeatureID string
+	Title     string
+	Area      string
+	State     string
+	Rules     int64
+}
+
+func (q *Queries) ListSpecRunProgress(ctx context.Context, runID string) ([]ListSpecRunProgressRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSpecRunProgress, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSpecRunProgressRow{}
+	for rows.Next() {
+		var i ListSpecRunProgressRow
+		if err := rows.Scan(
+			&i.FeatureID,
+			&i.Title,
+			&i.Area,
+			&i.State,
+			&i.Rules,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

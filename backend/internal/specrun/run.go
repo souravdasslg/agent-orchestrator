@@ -53,14 +53,17 @@ const (
 	mostSources = 8
 )
 
+// textWritten is the one event that is joined with the one before it.
+const textWritten = "textWritten"
+
 type fields = map[string]any
 
 type feature struct {
 	store.SpecRunFeature
 	// text is what the app has been shown of it.
 	text string
-	// mismatches counts writes whose rules did not fit the message.
-	mismatches int
+	// refused says that the agent was asked once to write its message again.
+	refused bool
 }
 
 type agent struct {
@@ -76,16 +79,12 @@ type agent struct {
 	waiting      string
 	retryAt      time.Time
 	nudges       int
-	progress     int
-	progressAt   int
-	signAt       time.Time
-	eventAt      time.Time
-	// opened and finished are the reads the app has heard of.
-	opened, finished map[string]bool
-}
-
-func newAgent(rec store.SpecRunAgent) *agent {
-	return &agent{SpecRunAgent: rec, opened: map[string]bool{}, finished: map[string]bool{}}
+	// progressed says that it did something since its last turn ended.
+	progressed bool
+	signAt     time.Time
+	eventAt    time.Time
+	// heard are the reads the app has heard of, as they started and as they ended.
+	heard map[string]bool
 }
 
 // run is one running run. Only its own goroutine touches it; everyone else goes through do.
@@ -103,9 +102,8 @@ type run struct {
 	shared bool
 
 	seq     int64
-	pending []store.SpecRunEvent
+	pending []entry
 	changed map[string]bool
-	textDue bool
 	tokens  int64
 	cost    float64
 	usageAt time.Time
@@ -114,6 +112,14 @@ type run struct {
 	inbox chan func()
 	done  chan struct{}
 	queue queue
+}
+
+// entry is an event of the log that is not saved yet.
+type entry struct {
+	seq    int64
+	at     int64
+	kind   string
+	fields fields
 }
 
 // queue holds what agents did until the run gets to it, in order and without a limit.
@@ -153,8 +159,7 @@ func (r *run) loop(ctx context.Context) {
 	defer close(r.done)
 	tick := time.NewTicker(r.svc.checkEvery)
 	defer tick.Stop()
-	text := time.NewTimer(time.Hour)
-	defer text.Stop()
+	var textDue <-chan time.Time
 	for !r.over {
 		select {
 		case <-ctx.Done():
@@ -168,15 +173,14 @@ func (r *run) loop(ctx context.Context) {
 			fn()
 		case <-tick.C:
 			r.check(ctx)
-		case <-text.C:
-			r.textDue = false
+		case <-textDue:
+			textDue = nil
 			r.flush(ctx)
 			continue
 		}
 		if r.onlyText() {
-			if !r.textDue {
-				r.textDue = true
-				text.Reset(textEvery)
+			if textDue == nil {
+				textDue = time.After(textEvery)
 			}
 			continue
 		}
@@ -211,26 +215,27 @@ func (r *run) do(ctx context.Context, fn func()) bool {
 func (r *run) now() int64 { return r.svc.now().UnixMilli() }
 
 func (r *run) emit(kind string, f fields) {
-	at := r.now()
 	if a := r.agentOf(f); a != nil {
 		a.eventAt = r.svc.now()
 	}
-	if kind == "textWritten" && len(r.pending) > 0 {
-		var last struct {
-			Type      string `json:"type"`
-			FeatureID string `json:"featureId"`
-			Text      string `json:"text"`
-			At        int64  `json:"at"`
-		}
-		if end := &r.pending[len(r.pending)-1]; json.Unmarshal(end.Event, &last) == nil && last.Type == kind && last.FeatureID == f["featureId"] {
+	if kind == textWritten && len(r.pending) > 0 {
+		if last := &r.pending[len(r.pending)-1]; last.kind == kind && last.fields["featureId"] == f["featureId"] {
+			text, _ := last.fields["text"].(string)
 			more, _ := f["text"].(string)
-			f["text"] = last.Text + more
-			end.Event = eventJSON(at, kind, f)
+			last.at, last.fields["text"] = r.now(), text+more
 			return
 		}
 	}
 	r.seq++
-	r.pending = append(r.pending, store.SpecRunEvent{Seq: r.seq, Event: eventJSON(at, kind, f)})
+	r.pending = append(r.pending, entry{r.seq, r.now(), kind, f})
+}
+
+func (r *run) unsaved() []store.SpecRunEvent {
+	out := make([]store.SpecRunEvent, 0, len(r.pending))
+	for _, e := range r.pending {
+		out = append(out, store.SpecRunEvent{Seq: e.seq, Event: eventJSON(e.at, e.kind, e.fields)})
+	}
+	return out
 }
 
 func eventJSON(at int64, kind string, f fields) json.RawMessage {
@@ -258,9 +263,7 @@ func (r *run) agentOf(f fields) *agent {
 }
 
 func (r *run) onlyText() bool {
-	return len(r.pending) > 0 && len(r.changed) == 0 && !slices.ContainsFunc(r.pending, func(e store.SpecRunEvent) bool {
-		return !strings.Contains(string(e.Event), `"type":"textWritten"`)
-	})
+	return len(r.pending) > 0 && len(r.changed) == 0 && !slices.ContainsFunc(r.pending, func(e entry) bool { return e.kind != textWritten })
 }
 
 // flush saves what happened since the last time and tells the app. What cannot be saved is kept for the next try.
@@ -274,12 +277,12 @@ func (r *run) flush(ctx context.Context) {
 			features = append(features, f.SpecRunFeature)
 		}
 	}
-	if err := r.svc.store.SaveSpecRunProgress(ctx, r.rec.ID, features, r.pending); err != nil {
+	if err := r.svc.store.SaveSpecRunProgress(ctx, r.rec.ID, features, r.unsaved()); err != nil {
 		r.log.WarnContext(ctx, "could not save the progress of a spec run", "run", r.rec.ID, "error", err)
 		return
 	}
 	r.pending, r.changed = nil, map[string]bool{}
-	r.svc.wake(r.rec.ID)
+	r.svc.wakes.Publish(r.rec.ID)
 }
 
 func (r *run) agent(id domain.SessionID) *agent {
@@ -372,23 +375,27 @@ func (r *run) assign(ctx context.Context, a *agent) string {
 		return ""
 	}
 	r.setAgent(ctx, a, agentWorking)
-	r.set(f, featureTaken, a.SessionID)
-	a.area, a.read, a.nudges = f.Area, nil, 0
-	return r.instructions(a, f)
+	r.give(a, f)
+	return r.instructions(f)
 }
 
-func (r *run) instructions(a *agent, f *feature) string {
+func (r *run) give(a *agent, f *feature) {
+	r.set(f, featureTaken, a.SessionID)
+	a.area, a.read, a.nudges = f.Area, nil, 0
 	if r.rec.Kind == KindReadable {
-		if a != nil {
-			r.sawRead(a, fileRead{path: f.RelPath, lines: excerpt(textToRead(f.Content))})
-		}
+		r.sawRead(a, fileRead{path: f.RelPath, lines: excerpt(textToRead(f.Content))})
+	}
+}
+
+func (r *run) instructions(f *feature) string {
+	if r.rec.Kind == KindReadable {
 		return readableAssignment(f)
 	}
 	return writeAssignment(f)
 }
 
 func (r *run) sawRead(a *agent, read fileRead) {
-	a.progress++
+	a.progressed = true
 	if read.failed {
 		r.emit("fileSkipped", fields{"agentId": string(a.SessionID), "path": read.path})
 		return
@@ -440,9 +447,9 @@ func (r *run) startWriting(a *agent, f *feature) {
 }
 
 func (r *run) write(a *agent, f *feature, piece string) {
-	a.progress++
+	a.progressed = true
 	f.text += piece
-	r.emit("textWritten", fields{"featureId": f.FeatureID, "text": piece})
+	r.emit(textWritten, fields{"featureId": f.FeatureID, "text": piece})
 }
 
 // check looks at every agent, at the bill, and at whether the run is over.
@@ -507,7 +514,7 @@ func (r *run) checkAgent(ctx context.Context, a *agent) {
 		}
 		if now.Sub(a.eventAt) >= aliveEvery && now.Sub(a.signAt) < aliveFor {
 			a.eventAt = now
-			r.svc.tell(r.rec.ID, eventJSON(r.now(), "agentResumed", fields{"agentId": id}))
+			r.svc.lives.Publish(LiveEvent{RunID: r.rec.ID, Event: eventJSON(r.now(), "agentResumed", fields{"agentId": id})})
 		}
 	}
 }
@@ -529,17 +536,15 @@ func (r *run) turnEnded(ctx context.Context, a *agent, turn store.SpecRunTurn) {
 		return
 	}
 	if r.job(a) == nil && r.outlined {
-		if text := r.assign(ctx, a); text != "" {
-			r.send(ctx, a, text)
-		}
+		r.sendNext(ctx, a)
 		return
 	}
 	stoppedByUser := turn.State == domain.TurnStateInterrupted && !a.booted
 	a.booted = false
-	if a.progress > a.progressAt {
+	if a.progressed {
 		a.nudges = 0
 	}
-	a.progressAt = a.progress
+	a.progressed = false
 	if stoppedByUser || a.nudges >= maxNudges || turn.Failure != "" {
 		r.lose(ctx, a, turn.Error)
 		return
@@ -551,13 +556,18 @@ func (r *run) turnEnded(ctx context.Context, a *agent, turn store.SpecRunTurn) {
 // nudge tells an agent that stopped before it was done to go on.
 func (r *run) nudge(ctx context.Context, a *agent) {
 	if f := r.job(a); f != nil {
-		r.send(ctx, a, "You stopped before "+f.FeatureID+" was written. Go on with it.\n\n"+r.instructions(nil, f))
+		r.send(ctx, a, "You stopped before "+f.FeatureID+" was written. Go on with it.\n\n"+r.instructions(f))
 		return
 	}
 	if !r.outlined {
 		r.send(ctx, a, "You stopped before the features were listed. Go on, and call `spec_outline` with all of them.")
 		return
 	}
+	r.sendNext(ctx, a)
+}
+
+// sendNext gives an agent its next feature, if there is one.
+func (r *run) sendNext(ctx context.Context, a *agent) {
 	if text := r.assign(ctx, a); text != "" {
 		r.send(ctx, a, text)
 	}
@@ -597,11 +607,8 @@ func (r *run) lose(ctx context.Context, a *agent, reason string) {
 		r.rec.Error = reason
 	}
 	for _, other := range r.alive() {
-		if r.job(other) != nil || !r.outlined || other.State != agentDone {
-			continue
-		}
-		if text := r.assign(ctx, other); text != "" {
-			r.send(ctx, other, text)
+		if r.job(other) == nil && r.outlined && other.State == agentDone {
+			r.sendNext(ctx, other)
 		}
 	}
 	r.settle(ctx)
@@ -691,7 +698,7 @@ func (r *run) staff(ctx context.Context) {
 
 // spawn starts one agent. With a feature waiting it is given that one, otherwise it lists the features.
 func (r *run) spawn(ctx context.Context, join domain.SessionID) {
-	in := WriterStart{RunID: r.rec.ID, ProjectID: r.rec.ProjectID, Harness: r.rec.Harness, Kind: r.rec.Kind, Join: join}
+	in := WriterStart{RunID: r.rec.ID, ProjectID: r.rec.ProjectID, Harness: r.rec.Harness, Join: join}
 	r.starts++
 	position := len(r.agents) + r.spawning
 	var f *feature
@@ -700,10 +707,11 @@ func (r *run) spawn(ctx context.Context, join domain.SessionID) {
 			return
 		}
 		r.set(f, featureTaken, domain.SessionID(fmt.Sprintf("starting-%d", position)))
-		in.Prompt = joinPrompt(r.instructions(nil, f))
+		intro := joinPrompt
 		if r.rec.Kind == KindReadable {
-			in.Prompt = readablePrompt(r.instructions(nil, f))
+			intro = readablePrompt
 		}
+		in.Prompt = intro(r.instructions(f))
 	} else {
 		in.Prompt = outlinePrompt(r.svc.existing(ctx, r.rec.ProjectID))
 	}
@@ -732,15 +740,14 @@ func (r *run) joined(ctx context.Context, id domain.SessionID, in WriterStart, p
 		r.settle(ctx)
 		return
 	}
-	a := newAgent(store.SpecRunAgent{SessionID: id, RunID: r.rec.ID, Name: in.Name, Position: position, State: agentWorking})
+	a := &agent{
+		SpecRunAgent: store.SpecRunAgent{SessionID: id, RunID: r.rec.ID, Name: in.Name, Position: position, State: agentWorking},
+		heard:        map[string]bool{},
+	}
 	r.agents = append(r.agents, a)
 	r.emit("agentJoined", fields{"agentId": string(id), "name": in.Name})
 	if f != nil {
-		r.set(f, featureTaken, id)
-		a.area = f.Area
-		if r.rec.Kind == KindReadable {
-			r.sawRead(a, fileRead{path: f.RelPath, lines: excerpt(textToRead(f.Content))})
-		}
+		r.give(a, f)
 	}
 	r.checkAgent(ctx, a)
 }
@@ -784,7 +791,7 @@ func (r *run) outline(ctx context.Context, a *agent, list []OutlineFeature) (Ans
 		}
 		for i, got := range reserved {
 			f := &feature{SpecRunFeature: store.SpecRunFeature{
-				RunID: r.rec.ID, FeatureID: got.FeatureID, Position: len(r.features), Title: fresh[i].Title,
+				FeatureID: got.FeatureID, Position: len(r.features), Title: fresh[i].Title,
 				Area: got.Area, RelPath: got.RelPath, Hints: hints[i], State: featureFound,
 			}}
 			r.features = append(r.features, f)
@@ -793,9 +800,9 @@ func (r *run) outline(ctx context.Context, a *agent, list []OutlineFeature) (Ans
 		}
 	}
 	r.outlined = true
-	a.progress++
+	a.progressed = true
 	if job := r.job(a); job != nil {
-		return Answer{Next: r.instructions(nil, job)}, nil
+		return Answer{Next: r.instructions(job)}, nil
 	}
 	answer := r.answer(ctx, a)
 	r.staff(ctx)
@@ -812,10 +819,10 @@ func (r *run) answer(ctx context.Context, a *agent) Answer {
 
 func (r *run) written(ctx context.Context, a *agent, in WriteInput, short specs.ShortVersion, found bool) (Answer, error) {
 	f := r.job(a)
-	if f == nil || f.FeatureID != strings.TrimSpace(in.FeatureID) {
-		if f == nil {
-			return r.answer(ctx, a), nil
-		}
+	if f == nil {
+		return r.answer(ctx, a), nil
+	}
+	if f.FeatureID != strings.TrimSpace(in.FeatureID) {
 		return Answer{}, apierr.Invalid("SPEC_RUN_WRONG_FEATURE", fmt.Sprintf("Your feature is %s, not %s", f.FeatureID, in.FeatureID), nil)
 	}
 	content, short, err := r.compose(f, a, in, short, found)
@@ -830,7 +837,7 @@ func (r *run) written(ctx context.Context, a *agent, in WriteInput, short specs.
 	f.Content, f.Rules = content, ruleCount(short)
 	r.set(f, featureWritten, a.SessionID)
 	r.emit("featureWritten", fields{"featureId": f.FeatureID, "rules": f.Rules})
-	a.progress++
+	a.progressed = true
 	answer := r.answer(ctx, a)
 	r.settle(ctx)
 	return answer, nil
@@ -863,18 +870,15 @@ func (r *run) compose(f *feature, a *agent, in WriteInput, short specs.ShortVers
 	if len(rules) == 0 {
 		return invalid("%s needs at least one rule", f.FeatureID)
 	}
-	if found && ruleCount(short) != len(rules) {
-		f.mismatches++
-		if f.mismatches == 1 {
+	fits := found && ruleCount(short) == len(rules)
+	if !fits && !f.refused {
+		f.refused = true
+		if found {
 			return invalid("Your message for %s has %d rules, but you sent %d. Send one exact rule for each line of the message, in the same order.", f.FeatureID, ruleCount(short), len(rules))
 		}
-		found = false
-	}
-	if !found && f.mismatches == 0 {
-		f.mismatches++
 		return invalid("There is no message for %s yet. Write it first, starting with a line that says only %s, then send the rules again.", f.FeatureID, f.FeatureID)
 	}
-	if !found {
+	if !fits {
 		short = specs.ShortVersion{Summary: short.Summary, Parts: []specs.ShortPart{{}}}
 		for _, rule := range rules {
 			short.Parts[0].Rules = append(short.Parts[0].Rules, specs.ShortRule{Text: specs.FirstSentence(rule.Text)})
