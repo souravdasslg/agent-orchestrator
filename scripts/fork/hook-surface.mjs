@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitIn, matchesUpstreamBlob, resolveRepoRoot, resolveUpstreamBase } from "./git-base.mjs";
+import { filesMatchingUpstream, gitIn, resolveRepoRoot, resolveUpstreamBase } from "./git-base.mjs";
 
 export const GENERATED_FILES = new Set([
 	"backend/internal/httpd/apispec/openapi.yaml",
@@ -130,7 +130,8 @@ export function runHookSurface(options = {}) {
 	const rawRows = parseNumstat(numstat);
 	// Files whose working-tree blob equals upstream/main are cherry-picked upstream
 	// hotfixes rather than fork hooks.
-	const rows = rawRows.filter((row) => !matchesUpstreamBlob(root, row.file, options.upstreamRef ?? "upstream/main"));
+	const matching = filesMatchingUpstream(root, rawRows.map((row) => row.file), options.upstreamRef);
+	const rows = rawRows.filter((row) => !matching.has(row.file));
 	const registryPath = resolve(root, "FORK-HOOKS.md");
 	const registryText = readFileSync(registryPath, "utf8");
 	const registeredEntries = parseRegistryEntries(registryText);

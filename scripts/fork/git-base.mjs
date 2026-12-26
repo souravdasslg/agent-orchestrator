@@ -29,11 +29,12 @@ export function resolveUpstreamBase(root, explicitBase) {
 	return gitIn(root, ["merge-base", "HEAD", "upstream/main"]);
 }
 
-export function matchesUpstreamBlob(root, relPath, upstreamRef = "upstream/main") {
-	const fullPath = resolve(root, relPath);
-	if (!existsSync(fullPath) || !hasRef(root, upstreamRef)) return false;
-	const upstreamBlob = gitIn(root, ["rev-parse", "--verify", "--quiet", `${upstreamRef}:${relPath}`], { allowFail: true });
-	if (!upstreamBlob) return false;
-	const workingBlob = gitIn(root, ["hash-object", fullPath], { allowFail: true });
-	return workingBlob !== null && workingBlob === upstreamBlob;
+export function filesMatchingUpstream(root, files, upstreamRef = "upstream/main") {
+	const present = files.filter((file) => existsSync(resolve(root, file)));
+	if (present.length === 0 || !hasRef(root, upstreamRef)) return new Set();
+	const numstat = gitIn(root, ["-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", upstreamRef]);
+	const modeOnly = "0\t0\t";
+	const changed = numstat.split(/\r?\n/).filter((line) => line && !line.startsWith(modeOnly));
+	const changedFiles = new Set(changed.map((line) => line.split("\t").slice(2).join("\t")));
+	return new Set(present.filter((file) => !changedFiles.has(file)));
 }
