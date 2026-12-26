@@ -43,8 +43,8 @@ function buildSoakStructuredPlans(count: number): PlanDetail[] {
 		const variant = i % 3 === 0 ? "failed" : i % 3 === 1 ? "running" : "waiting";
 		const p = buildStructuredCsvExportPlan(variant, {
 			id: `crew.soak-${i}`,
-			title: `Soak plan ${i}`,
 		});
+		p.title = `Soak plan ${i}`;
 		if (p.structuredPlan) {
 			p.structuredPlan.id = p.id;
 			p.structuredPlan.title = p.title;
@@ -80,7 +80,6 @@ function initTempSpecsRepo(): { dir: string; files: string[] } {
 			],
 			not_in_feature: "",
 			extra_sections: [],
-			extra_frontmatter: {},
 		});
 		writeFileSync(path.join(dir, rel), raw, "utf8");
 		files.push(rel);
@@ -125,7 +124,6 @@ test.describe("Plans v2 & Specs soak", () => {
 
 			const startMs = Date.now();
 			const endMs = startMs + minutes * 60_000;
-			const warmupEndMs = startMs + warmupMin * 60_000;
 
 			const heapSamples: Array<{ atS: number; mb: number }> = [];
 			let maxSpecIndexLagMs = 0;
