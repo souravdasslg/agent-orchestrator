@@ -26,11 +26,13 @@ type CrewEventFrame = {
 };
 
 const CREW_INVALIDATE_WINDOW_MS = 150;
+/** A read still under way this long after an event is taken for hung: requests to the daemon have no deadline. */
+const CREW_READ_WAIT_MS = 10_000;
 
 type CrewBatchState = {
 	lastFlushAt: number;
 	timer: ReturnType<typeof setTimeout> | undefined;
-	pending: Map<string, readonly unknown[]>;
+	pending: Map<string, { queryKey: readonly unknown[]; since: number }>;
 };
 
 const batchByClient = new WeakMap<QueryClient, CrewBatchState>();
@@ -47,10 +49,11 @@ function getBatchState(queryClient: QueryClient): CrewBatchState {
 function flushBatch(queryClient: QueryClient, state: CrewBatchState): void {
 	state.timer = undefined;
 	state.lastFlushAt = Date.now();
-	for (const [id, queryKey] of [...state.pending]) {
+	for (const [id, { queryKey, since }] of [...state.pending]) {
 		// The read under way may be older than the event, and dropping it for a new one each time would starve a slow read.
 		// One that failed and waits to try again is replaced at once.
-		if (queryClient.isFetching({ queryKey, predicate: (query) => query.state.fetchFailureCount === 0 }) > 0) continue;
+		const reading = queryClient.isFetching({ queryKey, predicate: (query) => query.state.fetchFailureCount === 0 }) > 0;
+		if (reading && Date.now() - since < CREW_READ_WAIT_MS) continue;
 		state.pending.delete(id);
 		void queryClient.invalidateQueries({ queryKey });
 	}
@@ -61,7 +64,8 @@ function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<r
 	if (keys.length === 0) return;
 	const state = getBatchState(queryClient);
 	for (const key of keys) {
-		state.pending.set(JSON.stringify(key), key);
+		const id = JSON.stringify(key);
+		if (!state.pending.has(id)) state.pending.set(id, { queryKey: key, since: Date.now() });
 	}
 	if (state.timer !== undefined) return;
 	const elapsed = Date.now() - state.lastFlushAt;

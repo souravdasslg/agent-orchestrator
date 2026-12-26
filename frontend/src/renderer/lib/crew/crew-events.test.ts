@@ -144,6 +144,27 @@ describe("crew-events", () => {
 		}
 	});
 
+	it("gives up on a read that never answers and reads again", async () => {
+		vi.useFakeTimers();
+		try {
+			const client = new QueryClient();
+			const read = vi.fn().mockResolvedValueOnce("old").mockReturnValueOnce(new Promise(() => {})).mockResolvedValue("new");
+			const observer = new QueryObserver(client, { queryKey: ["crew", "jobs", "mer"], queryFn: read });
+			const unsubscribe = observer.subscribe(() => {});
+			await vi.advanceTimersByTimeAsync(10);
+			void observer.refetch();
+			handleCrewEvent(client, sseFrame("mer", { kind: "task", jobId: "job-1" }));
+			await vi.advanceTimersByTimeAsync(5_000);
+			expect(read).toHaveBeenCalledTimes(2);
+			await vi.advanceTimersByTimeAsync(6_000);
+			expect(observer.getCurrentResult().data).toBe("new");
+			unsubscribe();
+			client.clear();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("falls back to invalidating all crew caches on malformed payload or reconnect", () => {
 		const { client, invalidateQueries } = mockQueryClient();
 		handleCrewEvent(client, { data: "{not json" } as unknown as Event);
