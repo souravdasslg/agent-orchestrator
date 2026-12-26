@@ -3,8 +3,8 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ListChecks, MessageSquare, Pause, Play, Plus, RotateCw } from "@/components/app-icons";
-import { captainOf, membersById } from "../../lib/crew/crew-jobs";
-import { type CrewNextStep, crewNextStep, type CrewRunFacts } from "../../lib/crew/crew-next-step";
+import { captainOf, membersById, tasksDone } from "../../lib/crew/crew-jobs";
+import type { CrewNextStep, CrewRunFacts } from "../../lib/crew/crew-next-step";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { deriveCrewEditingSummary, normalizeCrewDoing } from "../crew/CrewPanel";
 import { Button } from "../ui/button";
@@ -24,11 +24,12 @@ interface Status {
 	tone: Tone;
 	lead: string;
 	rest?: string;
+	/** Starting a crew session, unless given. */
 	action?: { label: string; icon: typeof Play; onAction: () => void; quiet?: boolean };
 }
 
 function stepsDone(job: CrewJob, t: TFunction): string | undefined {
-	return job.tasks.length > 0 ? t("studio.job.stepsSummary", { done: job.tasks.filter((task) => task.state === "done").length, total: job.tasks.length }) : undefined;
+	return job.tasks.length > 0 ? t("studio.job.stepsSummary", { done: tasksDone(job), total: job.tasks.length }) : undefined;
 }
 
 function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members: readonly CrewMember[], shellOn: boolean, actions: StudioStatusActions, t: TFunction): Status {
@@ -61,7 +62,7 @@ function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members
 				action: { label: t("crew.room.resumeCrew"), icon: RotateCw, onAction: () => actions.onRestart(facts.stoppedSessionIds) },
 			};
 		case "continue": {
-			const left = job.tasks.filter((task) => task.state !== "done").length;
+			const left = job.tasks.length - tasksDone(job);
 			return {
 				tone: "attention",
 				lead: t("studio.status.stopped"),
@@ -80,14 +81,14 @@ function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members
 				tone: "quiet",
 				lead: job.phase === "cancelled" ? t("studio.status.cancelled") : t("studio.status.finished"),
 				rest: stepsDone(job, t),
-				action: { label: shellOn ? t("studio.startCrewSession") : t("studio.startJob"), icon: Plus, onAction: actions.onStart, quiet: shellOn },
 			};
 	}
 }
 
-export function StudioStatusLine({ job, facts, members, shellOn, busy, actions }: {
+export function StudioStatusLine({ job, facts, step, members, shellOn, busy, actions }: {
 	job: CrewJob | undefined;
 	facts: CrewRunFacts | undefined;
+	step: CrewNextStep | undefined;
 	members: readonly CrewMember[];
 	shellOn: boolean;
 	/** An action is on its way: its button waits. */
@@ -95,10 +96,10 @@ export function StudioStatusLine({ job, facts, members, shellOn, busy, actions }
 	actions: StudioStatusActions;
 }) {
 	const { t } = useTranslation();
-	const step = job && facts ? crewNextStep(job, facts) : undefined;
-	const { tone, lead, rest, action }: Status = job && facts && step
+	const start = { label: shellOn ? t("studio.startCrewSession") : t("studio.startJob"), icon: Plus, onAction: actions.onStart, quiet: shellOn };
+	const { tone, lead, rest, action = start }: Status = job && facts && step
 		? statusOf(step, job, facts, members, shellOn, actions, t)
-		: { tone: "quiet", lead: t("studio.noCrewSession"), action: { label: shellOn ? t("studio.startCrewSession") : t("studio.startJob"), icon: Plus, onAction: actions.onStart, quiet: shellOn } };
+		: { tone: "quiet", lead: t("studio.noCrewSession") };
 	return (
 		<div className="studio-status flex min-w-0 items-center gap-2 text-control" data-testid="studio-status" data-step={step ?? "none"}>
 			<span className="studio-status-light" data-tone={tone} aria-hidden="true" />
@@ -106,12 +107,10 @@ export function StudioStatusLine({ job, facts, members, shellOn, busy, actions }
 				<strong className="max-w-full shrink-0 truncate font-semibold text-foreground">{lead}</strong>
 				{rest ? <span className="studio-status-rest min-w-0 truncate text-muted-foreground" title={rest}>{rest}</span> : null}
 			</p>
-			{action ? (
-				<Button type="button" size="sm" className="shrink-0" variant={action.quiet ? "secondary" : "primary"} disabled={busy} data-testid="studio-status-action" onClick={action.onAction}>
-					<action.icon className="size-icon-sm" aria-hidden="true" />
-					<span>{action.label}</span>
-				</Button>
-			) : null}
+			<Button type="button" size="sm" className="shrink-0" variant={action.quiet ? "secondary" : "primary"} disabled={busy} data-testid="studio-status-action" onClick={action.onAction}>
+				<action.icon className="size-icon-sm" aria-hidden="true" />
+				<span>{action.label}</span>
+			</Button>
 		</div>
 	);
 }

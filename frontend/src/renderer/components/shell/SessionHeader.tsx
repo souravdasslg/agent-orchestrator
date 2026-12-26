@@ -29,7 +29,7 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
-import { crewRunState, crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
+import { crewRunState, crewSeatActivity, isOpenJob, tasksDone } from "../../lib/crew/crew-jobs";
 import { describeModel, resolveSessionObservedModel, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
@@ -155,7 +155,7 @@ export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, anyWorking = 
 	if (job.phase === "planning" || job.phase === "running") {
 		const anyFailed = job.seats.some((seat) => !seat.standby && seat.state === "failed");
 		const showProgress = job.phase === "running" && job.tasks.length > 0;
-		const done = job.tasks.filter((task) => task.state === "done").length;
+		const done = tasksDone(job);
 		const total = job.tasks.length;
 		if (!anyWorking && anyFailed) {
 			return {

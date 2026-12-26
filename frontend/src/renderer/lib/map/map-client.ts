@@ -13,7 +13,6 @@ const SSE_RECONNECT_BASE_MS = 1_000;
 const SSE_RECONNECT_MAX_MS = 30_000;
 
 export type CodemapOverviewGroup = components["schemas"]["CodemapOverviewGroup"];
-export type CodemapPackageSummary = components["schemas"]["CodemapPackageSummary"];
 export type CodemapOverview = components["schemas"]["CodemapOverviewResponse"];
 export type CodemapGroupPackages = components["schemas"]["CodemapGroupPackagesResponse"];
 export type CodemapNodeFocus = components["schemas"]["CodemapNodeFocusResponse"];

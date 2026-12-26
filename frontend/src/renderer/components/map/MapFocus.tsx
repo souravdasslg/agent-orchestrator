@@ -135,7 +135,7 @@ export function MapFocus({
 				</div>
 
 				{/* SVG curves */}
-				<svg className="map-lines" width={1080} height={contentHeight} viewBox={`0 0 1080 ${contentHeight}`} aria-hidden="true">
+				<svg className="map-lines" aria-hidden="true">
 					{callers.map((c, idx) => {
 						const y = callerStartY + idx * 110 + 31;
 						return (

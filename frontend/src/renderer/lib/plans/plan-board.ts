@@ -1,4 +1,5 @@
 // Fork addition (Plans): turns the flat plan list into pieces of work, each shown once and with the agents that are on it.
+import { readCrewPref, writeCrewPref } from "../crew/crew-prefs";
 import type { NeedsYouItem } from "../shell/needs-you";
 import type { PlanDetail, PlanStepStatus, PlanSummary, PlanTimedStep } from "./plans-types";
 
@@ -15,10 +16,10 @@ export interface PlanBoardGroups {
 	needs: PlanWork[];
 	working: PlanWork[];
 	stopped: PlanWork[];
-	finished: PlanWork[];
+	finished: PlanSummary[];
 	/** Plan files that hold text but no steps. */
 	files: PlanSummary[];
-	older: PlanWork[];
+	older: PlanSummary[];
 }
 
 const ASKS: Partial<Record<NeedsYouItem["group"], PlanAsk>> = { crew_plan: "approve", plan_gate: "check", input: "answer" };
@@ -51,12 +52,18 @@ export function groupPlans(plans: readonly PlanSummary[], needsYou: readonly Nee
 			if (!plan.older) groups.files.push(plan);
 			continue;
 		}
+		if (plan.older) {
+			groups.older.push(plan);
+			continue;
+		}
+		if (plan.state === "finished") {
+			groups.finished.push(plan);
+			continue;
+		}
 		const members = plan.source === "crew" && plan.jobId ? orderMembers(plan, membersByJob.get(plan.jobId) ?? []) : [];
-		const work: PlanWork = { plan, members, ask: plan.state === "finished" ? undefined : askFor(plan, needsYou) };
-		if (plan.older) groups.older.push(work);
-		else if (work.ask) groups.needs.push(work);
+		const work: PlanWork = { plan, members, ask: askFor(plan, needsYou) };
+		if (work.ask) groups.needs.push(work);
 		else if (plan.state === "running") groups.working.push(work);
-		else if (plan.state === "finished") groups.finished.push(work);
 		else groups.stopped.push(work);
 	}
 	groups.stopped.sort((a, b) => lastTouched(b.plan) - lastTouched(a.plan));
@@ -120,7 +127,7 @@ const FOLDED_KEY = "ao.plans.folded";
 
 export function readFoldedPlans(): ReadonlySet<string> {
 	try {
-		const saved: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+		const saved: unknown = JSON.parse(readCrewPref(FOLDED_KEY) ?? "[]");
 		return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
 	} catch {
 		return new Set();
@@ -128,9 +135,5 @@ export function readFoldedPlans(): ReadonlySet<string> {
 }
 
 export function saveFoldedPlans(ids: ReadonlySet<string>): void {
-	try {
-		localStorage.setItem(FOLDED_KEY, JSON.stringify([...ids].slice(-100)));
-	} catch {
-		return;
-	}
+	writeCrewPref(FOLDED_KEY, JSON.stringify([...ids].slice(-100)));
 }

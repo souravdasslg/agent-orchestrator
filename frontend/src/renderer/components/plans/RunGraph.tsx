@@ -16,7 +16,6 @@ import {
 	Layers,
 	Maximize2,
 	MessageSquare,
-	Pause,
 	ScanSearch,
 	ShieldCheck,
 	Terminal,
@@ -44,7 +43,7 @@ import { useSpecsClient } from "../../lib/specs/specs-client";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { PlanFace, PlanSpinner, useVisibleNowMs } from "./PlanGlyphs";
+import { PlanFace, PlanSpinner, PlanStepMark, usePlanNowMs } from "./PlanGlyphs";
 import "./run-graph.css";
 
 function isCheckedState(state: string): boolean {
@@ -70,11 +69,7 @@ function StepStateGlyph({ state, planProposed, paused }: { state: StructuredPlan
 		case "ran":
 			return <Check className="size-icon-sm shrink-0 text-[var(--bhq-accent,#5f9dff)]" aria-hidden="true" />;
 		case "running":
-			return paused ? (
-				<Pause className="size-icon-sm shrink-0 text-muted-foreground" aria-hidden="true" />
-			) : (
-				<PlanSpinner size={14} />
-			);
+			return <PlanStepMark status="in_progress" size="sm" paused={paused} />;
 		case "failed":
 			return <CircleX className="size-icon-sm shrink-0 text-[var(--bhq-hot,#ef6461)]" aria-hidden="true" />;
 		case "blocked":
@@ -115,7 +110,6 @@ export function RunGraphCanvas({
 	onSelectStep,
 	focusStepId,
 	compact = false,
-	paused = false,
 	stoppedAt,
 }: {
 	plan: StructuredPlan;
@@ -124,14 +118,13 @@ export function RunGraphCanvas({
 	onSelectStep?: (stepId: string) => void;
 	focusStepId?: string | null;
 	compact?: boolean;
-	paused?: boolean;
 	stoppedAt?: string;
 }) {
 	const { t } = useTranslation();
 	const planProposed = plan.state === "proposed";
 	const hasRunning = plan.steps.some((s) => s.state === "running" || s.state === "ran");
-	const tickNowMs = useVisibleNowMs(hasRunning && !compact && !stoppedAt);
-	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
+	const paused = Boolean(stoppedAt);
+	const nowMs = usePlanNowMs(hasRunning && !compact, stoppedAt);
 
 	const layout = useMemo(() => computeRunGraphLayout(plan.steps, { compact }), [plan.steps, compact]);
 	const stepById = useMemo(() => new Map(plan.steps.map((s) => [s.id, s])), [plan.steps]);
@@ -545,7 +538,10 @@ export function RunGraphView({
 	const [showReviewPanel, setShowReviewPanel] = useState(false);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const defaultStepIdRef = useRef(defaultStepId);
-	defaultStepIdRef.current = defaultStepId;
+
+	useEffect(() => {
+		defaultStepIdRef.current = defaultStepId;
+	}, [defaultStepId]);
 
 	useEffect(() => {
 		setSelectedStepId(defaultStepIdRef.current);
@@ -870,7 +866,6 @@ export function RunGraphView({
 				faces={detail.faces}
 				selectedStepId={selectedStepId}
 				focusStepId={initialStepId}
-				paused={Boolean(stoppedAt)}
 				stoppedAt={stoppedAt}
 				onSelectStep={(stepId) => {
 					setShowReviewPanel(false);

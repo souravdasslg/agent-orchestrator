@@ -2,10 +2,12 @@
 // above the composer where an agent's question sits today (the shell copies
 // ElicitationDock's). Only this click approves; a post never does. "Change
 // plan" opens a field here that sends the change to the Captain.
+import type { TFunction } from "i18next";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Lock, MessageSquare } from "@/components/app-icons";
 import { useDraftMessageId } from "../../hooks/useCrew";
+import { apiErrorCode, apiErrorMessage } from "../../lib/api-client";
 import { membersById, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import type { CrewJob, CrewMember } from "../../types/crew";
@@ -24,6 +26,13 @@ export function useCrewPlanChange() {
 	const [submittingChange, setSubmittingChange] = useState(false);
 	const clientMessageId = useDraftMessageId(draft);
 	return { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId };
+}
+
+/** What the dock says when the daemon refused the user's yes. */
+export function crewApproveErrorText(error: unknown, shellOn: boolean, t: TFunction): string | undefined {
+	if (!error) return undefined;
+	if (apiErrorCode(error) === "CREW_APPROVAL_USER_ONLY") return t(shellOn ? "crew.session.restartBackgroundService" : "crew.plan.restartDaemon");
+	return t("crew.plan.approveError", { message: apiErrorMessage(error) });
 }
 
 export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, onApprove, onChange }: {

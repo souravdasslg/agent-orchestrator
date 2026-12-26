@@ -5,7 +5,7 @@
 import type { CrewJob, CrewMember, CrewTask } from "../../types/crew";
 import { captainOf, type CrewSeatActivity, isOpenJob, resolveStepOwnerId } from "../crew/crew-jobs";
 import { type CrewMark, crewRunFacts, crewSeatMark } from "../crew/crew-next-step";
-import { desksFor, isSeated, LOUNGE, MEETING_SEATS, PRESENTER, type RoomSpot, SOFA_SEATS, YOUR_DESK } from "./room-plan";
+import { desksFor, isSeated, LOUNGE, MEETING_SEATS, PRESENTER, type RoomDesk, type RoomSpot, SOFA_SEATS, YOUR_DESK } from "./room-plan";
 
 export type RoomPose = "type" | "read" | "sit" | "rest" | "stand" | "ask" | "present";
 
@@ -27,11 +27,16 @@ export interface RoomTask {
 	ownerId?: string;
 }
 
+/** A desk in the room and the member it belongs to. */
+export interface OwnedDesk {
+	desk: RoomDesk;
+	ownerId?: string;
+}
+
 export interface RoomModel {
 	/** The whole crew, in roster order. */
 	people: RoomPerson[];
-	/** Whose desk each one is, by its index in desksFor(). */
-	deskOwners: Array<string | undefined>;
+	desks: OwnedDesk[];
 	tasks: RoomTask[];
 }
 
@@ -52,17 +57,16 @@ function deskPose(mark: CrewMark, member: CrewMember, stopped: boolean): RoomPos
 }
 
 /** Gives every member a desk of their own while there are enough, so nobody moves when someone else is called in. */
-function assignDesks(crew: readonly CrewMember[], captainId: string | undefined, onSession: ReadonlySet<string>): Array<string | undefined> {
+function assignDesks(crew: readonly CrewMember[], captainId: string | undefined, onSession: ReadonlySet<string>): OwnedDesk[] {
 	const desks = desksFor(crew.length);
 	const others = crew.filter((member) => member.id !== captainId).map((member) => member.id);
 	const owners: Array<string | undefined> = [captainId, ...others.slice(0, desks.length - 1)];
-	while (owners.length < desks.length) owners.push(undefined);
 	for (const guest of others.slice(desks.length - 1).filter((id) => onSession.has(id))) {
 		const free = owners.findIndex((owner, index) => index > 0 && !(owner && onSession.has(owner)));
 		if (free < 0) break;
 		owners[free] = guest;
 	}
-	return owners;
+	return desks.map((desk, index) => ({ desk, ownerId: owners[index] }));
 }
 
 export function buildRoom(job: CrewJob | undefined, crew: readonly CrewMember[], activity: readonly CrewSeatActivity[], elsewhere: ReadonlyMap<string, string> = new Map()): RoomModel {
@@ -71,14 +75,12 @@ export function buildRoom(job: CrewJob | undefined, crew: readonly CrewMember[],
 	const asking = new Set(facts?.asking);
 	const seatOf = new Map(activity.map((item) => [item.seat.memberId, item]));
 	const onSession = new Set(activity.filter(({ seat }) => !seat.standby).map(({ seat }) => seat.memberId));
-	const deskOwners = assignDesks(crew, captainId, onSession);
-	const desks = desksFor(crew.length);
+	const desks = assignDesks(crew, captainId, onSession);
 	const planning = job?.phase === "planning" || job?.phase === "awaiting_approval";
 	const stopped = Boolean(facts && job && isOpenJob(job) && facts.working.length === 0);
 
-	const free = { you: [...YOUR_DESK], meeting: [...MEETING_SEATS], sofa: [...SOFA_SEATS], lounge: [...LOUNGE] };
 	const taken = new Set<string>();
-	const take = (from: RoomSpot[]) => {
+	const take = (from: readonly RoomSpot[]) => {
 		const spot = from.find((each) => !taken.has(each.id));
 		if (spot) taken.add(spot.id);
 		return spot;
@@ -92,21 +94,21 @@ export function buildRoom(job: CrewJob | undefined, crew: readonly CrewMember[],
 		const needsUser = asking.has(member.id) || (job?.phase === "awaiting_approval" && member.id === captainId);
 		const mark = needsUser ? "waiting" : crewSeatMark(seat);
 		if (asking.has(member.id)) {
-			const spot = take(free.you);
+			const spot = take(YOUR_DESK);
 			if (spot) return { ...base, mark, spot, pose: "ask" };
 		}
 		if (planning && member.id === captainId) return { ...base, mark, spot: PRESENTER, pose: "present" };
-		const meeting = planning ? take(free.meeting) : undefined;
+		const meeting = planning ? take(MEETING_SEATS) : undefined;
 		if (meeting) return { ...base, mark, spot: meeting, pose: "sit" };
-		const desk = deskOwners.indexOf(member.id);
-		if (desk >= 0) return { ...base, mark, spot: desks[desk]?.spot, pose: deskPose(mark, member, stopped) };
-		return { ...base, mark, spot: take(free.sofa), pose: mark === "working" ? "type" : "sit" };
+		const own = desks.find(({ ownerId }) => ownerId === member.id);
+		if (own) return { ...base, mark, spot: own.desk.spot, pose: deskPose(mark, member, stopped) };
+		return { ...base, mark, spot: take(SOFA_SEATS), pose: mark === "working" ? "type" : "sit" };
 	});
 	// The lounge fills last, so a member on the session is never left without a place by one who is not.
 	for (const person of people) {
 		if (person.mark !== "off") continue;
-		person.spot = take(free.lounge);
+		person.spot = take(LOUNGE);
 		if (person.spot && !isSeated(person.spot)) person.pose = "stand";
 	}
-	return { people, deskOwners, tasks: roomTasks(job, crew) };
+	return { people, desks, tasks: roomTasks(job, crew) };
 }

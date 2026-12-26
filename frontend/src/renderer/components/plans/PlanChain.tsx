@@ -12,9 +12,9 @@ export interface PlanChainProps {
 	handoffs?: PlanHandoff[];
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
-	nowMs?: number;
+	/** When the plan's clocks stopped, if they did. */
+	stoppedAt?: string;
 	compact?: boolean;
-	paused?: boolean;
 }
 
 export const PlanChain = memo(function PlanChain({
@@ -22,11 +22,11 @@ export const PlanChain = memo(function PlanChain({
 	handoffs,
 	selectedIndex,
 	onSelectStep,
-	nowMs,
+	stoppedAt,
 	compact = false,
-	paused = false,
 }: PlanChainProps) {
 	const { t } = useTranslation();
+	const nowMs = stoppedAt ? Date.parse(stoppedAt) : undefined;
 
 	const handoffAfter = useMemo(() => {
 		const map = new Map<number, PlanHandoff>();
@@ -62,7 +62,7 @@ export const PlanChain = memo(function PlanChain({
 						>
 							{!compact ? <span className="plans-node-no">{step.index}</span> : null}
 							<span className="plans-node-mk">
-								<PlanStepMark status={step.status} paused={paused} />
+								<PlanStepMark status={step.status} paused={Boolean(stoppedAt)} />
 							</span>
 							{step.owner ? <PlanFace look={step.owner.look} size="sm" /> : null}
 							<span className={step.dropped ? "plans-node-tx plans-node-dropped" : "plans-node-tx"}>
