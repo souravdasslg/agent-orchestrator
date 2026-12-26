@@ -166,8 +166,8 @@ func changedFiles(ctx context.Context, repo, from, to string) (map[string]time.T
 
 // defaultBranchHead is the newest commit of the default branch, whether it was merged here or on the remote.
 func defaultBranchHead(ctx context.Context, proj domain.ProjectRecord) (string, error) {
-	branch := strings.TrimPrefix(proj.Config.WorktreeBaseBranch(), "origin/")
-	if branch == "" {
+	branch := strings.TrimPrefix(strings.TrimSpace(proj.Config.DefaultBranch), "origin/")
+	if branch == "" || branch == domain.DefaultBranchAuto {
 		out, err := gitexec.Run(ctx, proj.Path, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
 		if branch = strings.TrimPrefix(strings.TrimSpace(out), "origin/"); err != nil {
 			branch = "main"
