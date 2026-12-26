@@ -1,14 +1,14 @@
 // @vitest-environment node
 // Fork addition (Crew): tests for live SSE `crew_updated` cache invalidation.
 
-import type { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import { handleCrewEvent, handleCrewSessionUpdated, invalidateAllCrewCaches } from "./crew-events";
 
 function mockQueryClient(cachedJobs: Array<[readonly unknown[], unknown]> = []) {
 	const invalidateQueries = vi.fn().mockResolvedValue(undefined);
 	const getQueriesData = vi.fn().mockReturnValue(cachedJobs);
-	return { client: { invalidateQueries, getQueriesData } as unknown as QueryClient, invalidateQueries };
+	return { client: { invalidateQueries, getQueriesData, isFetching: () => 0 } as unknown as QueryClient, invalidateQueries };
 }
 
 /** Matches `cdc.Event` JSON marshalled by `httpd/events.go:writeSSEEvent`. */
@@ -86,6 +86,59 @@ describe("crew-events", () => {
 			expect(invalidateQueries).not.toHaveBeenCalled();
 			vi.advanceTimersByTime(150);
 			expect(invalidateQueries).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("lets a slow read finish under a steady stream of events, and always reads once more after the last one", async () => {
+		vi.useFakeTimers();
+		try {
+			const client = new QueryClient();
+			let latest = 0;
+			let reading = 0;
+			let mostAtOnce = 0;
+			const read = async () => {
+				const seen = latest;
+				mostAtOnce = Math.max(mostAtOnce, ++reading);
+				await new Promise((done) => setTimeout(done, 400));
+				reading--;
+				return seen;
+			};
+			const observer = new QueryObserver(client, { queryKey: ["crew", "jobs", "mer"], queryFn: read });
+			const unsubscribe = observer.subscribe(() => {});
+			await vi.advanceTimersByTimeAsync(500);
+			while (latest < 20) {
+				latest++;
+				handleCrewEvent(client, sseFrame("mer", { kind: "task", jobId: "job-1" }, latest));
+				await vi.advanceTimersByTimeAsync(100);
+			}
+			expect(observer.getCurrentResult().data).toBeGreaterThan(10);
+			await vi.advanceTimersByTimeAsync(1_000);
+			expect(observer.getCurrentResult().data).toBe(20);
+			expect(mostAtOnce).toBe(1);
+			unsubscribe();
+			client.clear();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("reads at once on an event while a failed read waits to try again", async () => {
+		vi.useFakeTimers();
+		try {
+			const client = new QueryClient();
+			const read = vi.fn().mockResolvedValueOnce("old").mockRejectedValueOnce(new Error("down")).mockResolvedValue("new");
+			const observer = new QueryObserver(client, { queryKey: ["crew", "jobs", "mer"], queryFn: read, retry: 3, retryDelay: 60_000 });
+			const unsubscribe = observer.subscribe(() => {});
+			await vi.advanceTimersByTimeAsync(10);
+			void observer.refetch();
+			await vi.advanceTimersByTimeAsync(10);
+			handleCrewEvent(client, sseFrame("mer", { kind: "task", jobId: "job-1" }));
+			await vi.advanceTimersByTimeAsync(10);
+			expect(observer.getCurrentResult().data).toBe("new");
+			unsubscribe();
+			client.clear();
 		} finally {
 			vi.useRealTimers();
 		}

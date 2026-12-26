@@ -47,11 +47,14 @@ function getBatchState(queryClient: QueryClient): CrewBatchState {
 function flushBatch(queryClient: QueryClient, state: CrewBatchState): void {
 	state.timer = undefined;
 	state.lastFlushAt = Date.now();
-	const keys = [...state.pending.values()];
-	state.pending.clear();
-	for (const queryKey of keys) {
+	for (const [id, queryKey] of [...state.pending]) {
+		// The read under way may be older than the event, and dropping it for a new one each time would starve a slow read.
+		// One that failed and waits to try again is replaced at once.
+		if (queryClient.isFetching({ queryKey, predicate: (query) => query.state.fetchFailureCount === 0 }) > 0) continue;
+		state.pending.delete(id);
 		void queryClient.invalidateQueries({ queryKey });
 	}
+	if (state.pending.size > 0) state.timer = setTimeout(() => flushBatch(queryClient, state), CREW_INVALIDATE_WINDOW_MS);
 }
 
 function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<readonly unknown[]>): void {
