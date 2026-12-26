@@ -11,8 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/access"
-	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
@@ -107,9 +105,6 @@ func (c *CrewController) updateJob(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "PATCH", "/api/v1/projects/{id}/crew/jobs/{jobId}")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can rename or archive a crew job") {
-		return
-	}
 	var req UpdateCrewJobRequest
 	if !decodeCrewBody(w, r, &req, false) {
 		return
@@ -172,8 +167,7 @@ func (c *CrewController) approvePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Defense in depth: reject any session/token caller even if the secret were somehow supplied.
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
+	if calledByAgent(r) {
 		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_APPROVAL_USER_ONLY", "Only the desktop app can approve a crew plan", nil)
 		return
 	}
@@ -212,9 +206,6 @@ func (c *CrewController) pauseJob(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/pause")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can pause a crew job") {
-		return
-	}
 	job, err := c.Svc.PauseJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"))
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -228,9 +219,6 @@ func (c *CrewController) resumeJob(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/resume")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can resume a crew job") {
-		return
-	}
 	job, err := c.Svc.ResumeJob(r.Context(), projectID(r), chi.URLParam(r, "jobId"))
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -242,9 +230,6 @@ func (c *CrewController) resumeJob(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) cancelJob(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/jobs/{jobId}/cancel")
-		return
-	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can cancel a crew job") {
 		return
 	}
 	var req CancelCrewJobRequest

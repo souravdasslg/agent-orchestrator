@@ -39,8 +39,7 @@ var (
 // needsPen reports a member who edits the job's shared checkout.
 func needsPen(job domain.CrewJob, crew []domain.CrewMember, memberID string) bool {
 	member, ok := domain.CrewMemberByID(crew, memberID)
-	seat, _ := job.SeatFor(memberID)
-	return ok && member.Access == domain.CrewAccessWrites && seat.SplitBranch == "" && job.SplitBranchFor(memberID) == ""
+	return ok && member.Access == domain.CrewAccessWrites && job.MemberSplitBranch(memberID) == ""
 }
 
 // editPen changes a job's pen and queue in one step. edit must not deliver, spawn or call a chat: a chat asks for the pen under its own lock.
@@ -190,8 +189,7 @@ func (s *Service) checkHandoff(ctx context.Context, job domain.CrewJob, crew []d
 		return target, "", apierr.Invalid("CREW_PEN_TARGET_READONLY", fmt.Sprintf("%s is read-only and does not need the pen", target.Name), nil)
 	}
 	if !needsPen(job, crew, target.ID) {
-		seat, _ := job.SeatFor(target.ID)
-		return target, "", apierr.Invalid("CREW_PEN_TARGET_SPLIT", fmt.Sprintf("%s works in a parallel split worktree (%s) and does not use the shared-checkout pen", target.Name, cmp.Or(seat.SplitBranch, job.SplitBranchFor(target.ID))), nil)
+		return target, "", apierr.Invalid("CREW_PEN_TARGET_SPLIT", fmt.Sprintf("%s works in a parallel split worktree (%s) and does not use the shared-checkout pen", target.Name, job.MemberSplitBranch(target.ID)), nil)
 	}
 	return target, callerID, nil
 }
@@ -596,11 +594,7 @@ func (s *Service) penSeat(ctx context.Context, job domain.CrewJob, memberID stri
 
 // WaitsForPen reports a member whose chat may not start a turn now; asked tells the room that the user's message waits.
 func (s *Service) WaitsForPen(ctx context.Context, sessionID domain.SessionID, asked bool) (bool, error) {
-	memberID, jobID, found, err := s.store.CrewSeatDetails(ctx, sessionID)
-	if err != nil || !found || jobID == "" {
-		return false, err
-	}
-	job, found, err := s.store.GetCrewJob(ctx, jobID)
+	job, memberID, found, err := s.sessionJob(ctx, sessionID)
 	if err != nil || !found {
 		return false, err
 	}
@@ -705,11 +699,7 @@ func (s *Service) MemberStopped(sessionID domain.SessionID) {
 	go func() {
 		defer done()
 		ctx := s.bgCtx
-		memberID, jobID, found, err := s.store.CrewSeatDetails(ctx, sessionID)
-		if err != nil || !found || jobID == "" {
-			return
-		}
-		job, found, err := s.store.GetCrewJob(ctx, jobID)
+		job, memberID, found, err := s.sessionJob(ctx, sessionID)
 		if err != nil || !found || job.Pen != memberID {
 			return
 		}
@@ -719,7 +709,7 @@ func (s *Service) MemberStopped(sessionID domain.SessionID) {
 		case <-time.After(s.penStopGrace):
 		}
 		if crew, err := s.List(ctx, job.ProjectID); err == nil {
-			s.settlePen(ctx, jobID, crew)
+			s.settlePen(ctx, job.ID, crew)
 		}
 	}()
 }
@@ -802,40 +792,40 @@ func (s *Service) isBusy(jobID, what string) bool {
 func (s *Service) setStalled(jobID, memberID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stalled[jobID] == nil {
-		s.stalled[jobID] = make(map[string]bool)
-	}
-	s.stalled[jobID][memberID] = true
+	s.jobStateLocked(jobID).stalled[memberID] = true
 }
 
 func (s *Service) isStalled(jobID, memberID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.stalled[jobID][memberID]
+	state, ok := s.jobStates[jobID]
+	return ok && state.stalled[memberID]
 }
 
 func (s *Service) clearStalled(jobID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.stalled, jobID)
+	if state, ok := s.jobStates[jobID]; ok {
+		clear(state.stalled)
+	}
 }
 
 // notePenWait reports whether text is new for the member since it last had the pen.
 func (s *Service) notePenWait(jobID, memberID, text string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.penWaits[jobID] == nil {
-		s.penWaits[jobID] = make(map[string]string)
-	}
-	if s.penWaits[jobID][memberID] == text {
+	waits := s.jobStateLocked(jobID).penWaits
+	if waits[memberID] == text {
 		return false
 	}
-	s.penWaits[jobID][memberID] = text
+	waits[memberID] = text
 	return true
 }
 
 func (s *Service) forgetPenWait(jobID, memberID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.penWaits[jobID], memberID)
+	if state, ok := s.jobStates[jobID]; ok {
+		delete(state.penWaits, memberID)
+	}
 }

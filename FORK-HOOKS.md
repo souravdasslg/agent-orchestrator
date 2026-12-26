@@ -19,7 +19,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
 | `backend/internal/adapters/agent/opencodev2/opencodev2_test.go` | Hide the machine's own OpenCode installs from the version tests | +4/-0 |
-| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +17/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +13/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session.go` | Prefer compiled AOT `claude-agent-acp --ao-fork-session` binary for Claude session forking | +9/-1 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session_test.go` | Test AOT `claude-agent-acp` fork dispatch and legacy Node fallback | +73/-0 |
 | `backend/internal/adapters/chatdriver/opencodev2acp/driver_test.go` | Hide the machine's own OpenCode installs from the wrong-major test | +2/-0 |
@@ -36,7 +36,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +26/-2 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +1/-3 |
 | `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +4/-0 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +127/-99 |
 | `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +18482/-9816 |
@@ -79,7 +79,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups, plus clear the reported model on a provider switch | +21/-24 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
-| `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +6/-4 |
+| `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +4/-2 |
 | `frontend/acp-runtime/package-lock.json` | Replaced npm lockfile with `frontend/acp-runtime/bun.lock` | +0/-1428 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
@@ -97,7 +97,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and upstream fix #12140 autorelease pool drain | +87/-85 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
-| `frontend/package.json` | Add the three dependency and migrate scripts from npm/tsgo to Bun 1.5 | +106/-104 |
+| `frontend/package.json` | Add the three dependency and migrate scripts from npm/tsgo to Bun 1.5 | +1/-1 |
 | `frontend/release-workflows.test.ts` | Expect `bun run make` in desktop artifact workflow test after Bun migration | +1/-1 |
 | `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +25/-17 |
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +37/-21 |
@@ -205,10 +205,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ui/badge.tsx` | Add `data-variant` attribute on Badge for Bridge status chip tones | +1/-0 |
 | `frontend/src/renderer/components/ui/button.tsx` | Add `data-slot="button"`, `data-variant`, and `data-size` for Bridge button styling | +3/-0 |
 | `frontend/src/renderer/components/ui/checkbox.tsx` | Add `data-slot="checkbox"` for Bridge checkbox styling | +1/-0 |
-| `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling; share the menu open state | +9/-3 |
-| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state | +13/-15 |
+| `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling; share the menu open state | +4/-2 |
+| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state | +5/-12 |
 | `frontend/src/renderer/components/ui/menu-focus.ts` | Share one open state for menus: stay open on an app switch, close when a framed page takes focus | +25/-1 |
-| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state | +9/-4 |
+| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state | +4/-3 |
 | `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
 | `frontend/src/renderer/components/ui/tabs.tsx` | Add `data-slot` and `data-variant` attributes to TabsList and TabsTrigger | +4/-0 |
 | `frontend/src/renderer/components/ui/textarea.tsx` | Add a compact size for the crew Team chat box | +9/-3 |
@@ -264,7 +264,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
-| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +9/-1 |
+| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +4/-0 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +405/-13 |
 | `package-lock.json` | Replaced npm lockfile with `bun.lock` | +0/-382 |
 | `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +9/-7 |

@@ -168,6 +168,14 @@ func WithClock(clock func() time.Time) Option {
 	}
 }
 
+// jobState is what the service remembers about a job until it closes, with maps keyed by member.
+type jobState struct {
+	budgetBlocked  map[string]bool
+	budgetNoticeAt int
+	stalled        map[string]bool
+	penWaits       map[string]string
+}
+
 type rateBucket struct {
 	tokens float64
 	last   time.Time
@@ -195,42 +203,36 @@ type Service struct {
 	now                  func() time.Time
 	newID                func(prefix string) string
 
-	namingWG       sync.WaitGroup
-	mu             sync.Mutex
-	rateBuckets    map[string]*rateBucket
-	spawnLocks     map[string]*sync.Mutex
-	penLocks       map[string]*sync.Mutex
-	pauseLocks     map[string]*sync.Mutex
-	postLocks      map[string]*sync.Mutex
-	budgetBlocked  map[string]map[string]bool
-	budgetNoticeAt map[string]int
-	busy           map[string]int
-	stalled        map[string]map[string]bool
-	penWaits       map[string]map[string]string
-	returnedPens   map[domain.SessionID]bool
+	namingWG     sync.WaitGroup
+	mu           sync.Mutex
+	rateBuckets  map[string]*rateBucket
+	spawnLocks   map[string]*sync.Mutex
+	penLocks     map[string]*sync.Mutex
+	pauseLocks   map[string]*sync.Mutex
+	postLocks    map[string]*sync.Mutex
+	busy         map[string]int
+	jobStates    map[string]*jobState
+	returnedPens map[domain.SessionID]bool
 }
 
 // New returns a crew service.
 func New(store Store, sessions Sessions, opts ...Option) *Service {
 	s := &Service{
-		store:          store,
-		sessions:       sessions,
-		now:            func() time.Time { return time.Now().UTC() },
-		newID:          randomCrewID,
-		rateBuckets:    make(map[string]*rateBucket),
-		spawnLocks:     make(map[string]*sync.Mutex),
-		penLocks:       make(map[string]*sync.Mutex),
-		pauseLocks:     make(map[string]*sync.Mutex),
-		postLocks:      make(map[string]*sync.Mutex),
-		budgetBlocked:  make(map[string]map[string]bool),
-		budgetNoticeAt: make(map[string]int),
-		busy:           make(map[string]int),
-		stalled:        make(map[string]map[string]bool),
-		penWaits:       make(map[string]map[string]string),
-		returnedPens:   make(map[domain.SessionID]bool),
-		penStopGrace:   30 * time.Second,
-		bgCtx:          context.Background(),
-		log:            slog.Default(),
+		store:        store,
+		sessions:     sessions,
+		now:          func() time.Time { return time.Now().UTC() },
+		newID:        randomCrewID,
+		rateBuckets:  make(map[string]*rateBucket),
+		spawnLocks:   make(map[string]*sync.Mutex),
+		penLocks:     make(map[string]*sync.Mutex),
+		pauseLocks:   make(map[string]*sync.Mutex),
+		postLocks:    make(map[string]*sync.Mutex),
+		busy:         make(map[string]int),
+		jobStates:    make(map[string]*jobState),
+		returnedPens: make(map[domain.SessionID]bool),
+		penStopGrace: 30 * time.Second,
+		bgCtx:        context.Background(),
+		log:          slog.Default(),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -297,47 +299,53 @@ func (s *Service) cleanupJobRuntimeState(jobID string) {
 			delete(s.rateBuckets, k)
 		}
 	}
-	delete(s.stalled, jobID)
-	delete(s.penWaits, jobID)
-	delete(s.budgetBlocked, jobID)
-	delete(s.budgetNoticeAt, jobID)
+	delete(s.jobStates, jobID)
+}
+
+// jobStateLocked creates the job's state, so read jobStates directly where nothing is stored. Call it with s.mu held.
+func (s *Service) jobStateLocked(jobID string) *jobState {
+	state, ok := s.jobStates[jobID]
+	if !ok {
+		state = &jobState{budgetBlocked: make(map[string]bool), stalled: make(map[string]bool), penWaits: make(map[string]string)}
+		s.jobStates[jobID] = state
+	}
+	return state
 }
 
 func (s *Service) recordBudgetBlocked(jobID, memberID string) {
-	if jobID == "" || memberID == "" {
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	set, ok := s.budgetBlocked[jobID]
-	if !ok {
-		set = make(map[string]bool)
-		s.budgetBlocked[jobID] = set
-	}
-	set[memberID] = true
+	s.jobStateLocked(jobID).budgetBlocked[memberID] = true
 }
 
 func (s *Service) shouldEmitBudgetNotice(jobID string, budget int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.budgetNoticeAt[jobID] == budget {
+	state := s.jobStateLocked(jobID)
+	if state.budgetNoticeAt == budget {
 		return false
 	}
-	s.budgetNoticeAt[jobID] = budget
+	state.budgetNoticeAt = budget
 	return true
 }
 
 func (s *Service) budgetBlockedMembers(jobID string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return slices.Sorted(maps.Keys(s.budgetBlocked[jobID]))
+	state, ok := s.jobStates[jobID]
+	if !ok {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(state.budgetBlocked))
 }
 
 func (s *Service) clearBudgetBlocked(jobID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.budgetBlocked, jobID)
-	delete(s.budgetNoticeAt, jobID)
+	if state, ok := s.jobStates[jobID]; ok {
+		clear(state.budgetBlocked)
+		state.budgetNoticeAt = 0
+	}
 }
 
 // List returns a project's crew: what it saved, or the defaults. The project

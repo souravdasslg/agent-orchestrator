@@ -3,6 +3,7 @@
 package crew
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -49,46 +50,22 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 		return domain.CrewJob{}, apierr.NotFound("CREW_MEMBER_NOT_FOUND", fmt.Sprintf("The crew has no member %q", input.MemberID))
 	}
 
-	existingSeat, hasExisting := job.SeatFor(target.ID)
-	var existing *domain.CrewJobSeat
-	if hasExisting {
-		existing = &existingSeat
-	}
-
 	now := s.now()
 	note := strings.TrimSpace(input.Note)
-	pos := len(job.Seats)
-	if existing != nil {
-		pos = existing.Position
+	seat, seated := job.SeatFor(target.ID)
+	before := seat
+	if !seated {
+		seat = domain.CrewJobSeat{JobID: job.ID, MemberID: target.ID, Position: len(job.Seats), CreatedAt: now}
 	}
-
-	seat := domain.CrewJobSeat{
-		JobID:        job.ID,
-		MemberID:     target.ID,
-		Position:     pos,
-		Standby:      input.Standby,
-		CalledReason: "called by Captain",
-		CreatedAt:    now,
-	}
-	if existing != nil {
-		seat.SessionID = existing.SessionID
-		seat.SplitBranch = existing.SplitBranch
-		seat.SplitWorktreePath = existing.SplitWorktreePath
-		seat.SplitMerged = existing.SplitMerged
-		if existing.CalledReason != "" {
-			seat.CalledReason = existing.CalledReason
-		}
-		// Never demote an already-active member back to standby.
-		if !existing.Standby && existing.SessionID != "" {
-			seat.Standby = false
-		}
-	}
+	seat.CalledReason = cmp.Or(seat.CalledReason, "called by Captain")
+	// Never demote an already-active member back to standby.
+	seat.Standby = input.Standby && (seat.Standby || seat.SessionID == "")
+	// The store keeps what is empty here, so a seat reopened meanwhile is not finished again.
+	called := seat
+	called.CompletedAt, called.DoneNote = nil, ""
 	ctx = context.WithoutCancel(ctx)
-	if err := s.store.UpsertCrewJobSeat(ctx, seat); err != nil {
+	if err := s.store.UpsertCrewJobSeat(ctx, called); err != nil {
 		return domain.CrewJob{}, err
-	}
-	if existing != nil {
-		seat.CompletedAt, seat.DoneNote = existing.CompletedAt, existing.DoneNote
 	}
 
 	// Log the call-in in the room.
@@ -129,10 +106,10 @@ func (s *Service) CallMember(ctx context.Context, projectID domain.ProjectID, jo
 			SenderName:      senderName,
 			AuthoredByUser:  input.CallerSession == "",
 		}); err != nil {
-			if existing == nil {
+			if !seated {
 				s.logFailure("remove unstarted seat", job.ID, s.store.DeleteUnstartedCrewJobSeat(ctx, job.ID, target.ID))
-			} else if existing.SessionID == "" {
-				s.logFailure("restore standby seat", job.ID, s.store.UpsertCrewJobSeat(ctx, *existing))
+			} else if before.SessionID == "" {
+				s.logFailure("restore standby seat", job.ID, s.store.UpsertCrewJobSeat(ctx, before))
 			}
 			s.postDeliveryFailure(ctx, job.ID, target.Name, err, fmt.Sprintf("@%s was called in but could not start: %v. Call @%s again to retry.", target.Name, err, target.Name))
 			s.settlePen(ctx, job.ID, crew)

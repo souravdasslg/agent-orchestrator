@@ -4,6 +4,7 @@
 package crew
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -80,13 +81,7 @@ func (s *Service) startJobNaming(jobID, inputText, fallbackTitle, initialBranch 
 		if err != nil || !found || !domain.IsOpenCrewJob(currentJob.Phase) || currentJob.PRURL != "" || currentJob.Branch != initialBranch {
 			return
 		}
-		ownerID := currentJob.OwnerSessionID
-		if ownerID == "" {
-			ownerID = captainSessionID
-		}
-		if ownerID == "" {
-			return
-		}
+		ownerID := cmp.Or(currentJob.OwnerSessionID, captainSessionID)
 		seatSessionIDs := make([]domain.SessionID, 0, len(currentJob.Seats))
 		for _, seat := range currentJob.Seats {
 			if seat.SessionID != "" && seat.SplitBranch == "" {
