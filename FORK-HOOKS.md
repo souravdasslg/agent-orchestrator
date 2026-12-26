@@ -18,9 +18,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/go.mod` | Add gotreesitter dependency for code map | +33/-34 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
-| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +17/-0 |
+| `backend/internal/adapters/agent/opencodev2/opencodev2_test.go` | Hide the machine's own OpenCode installs from the version tests | +4/-0 |
+| `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +13/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session.go` | Prefer compiled AOT `claude-agent-acp --ao-fork-session` binary for Claude session forking | +9/-1 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session_test.go` | Test AOT `claude-agent-acp` fork dispatch and legacy Node fallback | +73/-0 |
+| `backend/internal/adapters/chatdriver/opencodev2acp/driver_test.go` | Hide the machine's own OpenCode installs from the wrong-major test | +2/-0 |
 | `backend/internal/adapters/chatdriver/persistenthost/host.go` | Upstream fix #10881: stop chat hosts that lost their daemon | +43/-4 |
 | `backend/internal/adapters/chatdriver/persistenthost/host_test.go` | Upstream fix #10881: test chat host exit on daemon loss | +118/-0 |
 | `backend/internal/adapters/chatdriver/unrealagent/provider.go` | Adapt `ResumeState.InputIDs` and `llm.ItemProvider` reasoning for `unreal-agent` v0.3.1 | +10/-7 |
@@ -34,7 +36,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +28/-2 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +26/-2 |
 | `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +4/-0 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +127/-99 |
 | `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +18482/-9816 |
@@ -75,10 +77,9 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +16/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus keep the queue of a paused or pen-waiting crew member on restart and let it sleep | +39/-5 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups, plus clear the reported model on a provider switch | +21/-24 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +43/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
-| `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
+| `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +6/-4 |
 | `frontend/acp-runtime/package-lock.json` | Replaced npm lockfile with `frontend/acp-runtime/bun.lock` | +0/-1428 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
@@ -96,7 +97,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/native/wake-helper/WakeNetworkActions.swift` | Use Builder HQ in wake helper SCDynamicStore names | +2/-2 |
 | `frontend/native/wake-helper/main.swift` | Use Builder HQ in Stay Awake assertion names and upstream fix #12140 autorelease pool drain | +87/-85 |
 | `frontend/package-lock.json` | Replaced npm lockfile with `frontend/bun.lock` | +0/-21990 |
-| `frontend/package.json` | Add the three dependency and migrate scripts from npm/tsgo to Bun 1.5 | +107/-105 |
+| `frontend/package.json` | Add the three dependency and migrate scripts from npm/tsgo to Bun 1.5 | +106/-104 |
 | `frontend/release-workflows.test.ts` | Expect `bun run make` in desktop artifact workflow test after Bun migration | +1/-1 |
 | `frontend/scripts/build-acp-runtime-helpers.mjs` | Switch ACP runtime helpers from npm/package-lock.json to Bun/bun.lock | +25/-17 |
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +37/-21 |
@@ -120,9 +121,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/browser-view-host.test.ts` | Upstream perf #11042: test background tab throttling | +22/-4 |
 | `frontend/src/main/browser-view-host.ts` | Upstream perf #11042: throttle idle background browser tabs | +14/-5 |
+| `frontend/src/main/daemon-auto-restart.integration.test.ts` | Declare `trayController`, since TypeScript 6 emits strict code | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
+| `frontend/src/main/remote-proxy.test.ts` | Close the proxy before its HTTP/2 host, so Node 22 does not wait on its session | +2/-0 |
 | `frontend/src/main/sentry-main.test.ts` | Update Sentry main tests for `@sentry/electron` 8 and `@sentry/core/server` | +23/-9 |
 | `frontend/src/main/sentry-main.ts` | Adapt Sentry init options and scope clearing for `@sentry/electron` 8 | +18/-5 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
@@ -139,30 +142,39 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/HostOfflineStatus.tsx` | Hide Edit host button when fork shell hides cloud/remoteHosts | +2/-1 |
 | `frontend/src/renderer/components/KeyboardShortcutsDialog.tsx` | Delegate to `ForkKeyboardShortcutsDialog` with bare `?` trigger and Bridge sheet layout when shell is enabled | +8/-1 |
 | `frontend/src/renderer/components/NewChatPage.tsx` | Wire Crew start chip, New session header/labels under shell flag, composer handle, and hide MobileConnected when fork shell hides mobile | +29/-14 |
+| `frontend/src/renderer/components/NotificationCenter.test.tsx` | Dismiss with a whole click, as Radix Popover now needs | +1/-1 |
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count, route PR notifications to session Details Pull request tab, and render Bridge notifications popover when shell is enabled | +89/-9 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
+| `frontend/src/renderer/components/SessionFileExplorer.test.tsx` | Check the preview split as a ratio | +2/-2 |
+| `frontend/src/renderer/components/SessionInspector.test.tsx` | Wait for the pull request and push state, which can show up after the file list | +7/-5 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +48/-13 |
 | `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
+| `frontend/src/renderer/components/SessionView.remote.test.tsx` | Give the diff viewer a size, which @pierre/diffs 1.7 needs before it draws | +9/-1 |
 | `frontend/src/renderer/components/SessionView.test.tsx` | Test a session hosted inside a crew session | +142/-1 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, hide composer on archived sessions when shell is enabled, and leave the rail to the crew session that hosts it | +60/-26 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
 | `frontend/src/renderer/components/SessionsBoardAdapters.tsx` | Pass `planGlance` footer slot to board cards and swap in fork session menu when shell is enabled | +17/-11 |
+| `frontend/src/renderer/components/SettingsDialog.integration.test.tsx` | Wait for the harness page, not its list row | +5/-1 |
 | `frontend/src/renderer/components/SettingsDialog.tsx` | Add Crew section to project settings dialog and delegate SettingsPane to ForkSettingsPane when shell is enabled | +13/-0 |
 | `frontend/src/renderer/components/ShareArtifactPopover.tsx` | Disable Cloud artifact publishing baseUrl when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
+| `frontend/src/renderer/components/TaskComposer.test.tsx` | Let pending queries settle before counting renders | +1/-0 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
+| `frontend/src/renderer/components/bots/BotSettingsDialog.test.tsx` | Dismiss with a whole click, as Radix Dialog now needs | +1/-1 |
+| `frontend/src/renderer/components/chat/ChatComposer.artifacts.test.tsx` | Mock the client size that react-virtual 3.15 reads | +4/-4 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle, custom crew `@` mention rows, and feature specs in the `@` menu | +24/-14 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +14/-2 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook, export `providerLive`, and collapse crew messages that never ran | +33/-11 |
 | `frontend/src/renderer/components/chat/ChatWorkspaceWorkerUpdates.test.tsx` | Test crew messages in a member's chat | +56/-0 |
+| `frontend/src/renderer/components/chat/ComposerArtifactPicker.test.tsx` | Mock the client size that react-virtual 3.15 reads | +2/-2 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
 | `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar and the specs icon in `@` suggest menu | +8/-3 |
 | `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
@@ -184,6 +196,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/settings/ConnectMobileContent.tsx` | Export KeepAwakeRow and hide CloudSuggestionLidRow under fork shell | +3/-2 |
 | `frontend/src/renderer/components/settings/EffortPicker.tsx` | Share the effort level labels with the crew screens through `lib/effort-label` | +2/-20 |
 | `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on, hide Color Theme picker under Bridge, mount Window material picker and Stay awake + Remote access in General | +22/-11 |
+| `frontend/src/renderer/components/settings/HarnessSettingsSection.test.tsx` | Wait for the update advisory before reading the harness page | +2/-1 |
 | `frontend/src/renderer/components/settings/SettingsMenuTrigger.tsx` | Add `data-slot="settings-menu-trigger"` for Bridge trigger restyling | +1/-1 |
 | `frontend/src/renderer/components/settings/SettingsRow.tsx` | Add `data-slot="settings-row"` for Bridge settings row dividers | +1/-0 |
 | `frontend/src/renderer/components/settings/SettingsSection.tsx` | Add `data-slot="settings-group"` on grouped settings containers | +1/-0 |
@@ -192,9 +205,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ui/badge.tsx` | Add `data-variant` attribute on Badge for Bridge status chip tones | +1/-0 |
 | `frontend/src/renderer/components/ui/button.tsx` | Add `data-slot="button"`, `data-variant`, and `data-size` for Bridge button styling | +3/-0 |
 | `frontend/src/renderer/components/ui/checkbox.tsx` | Add `data-slot="checkbox"` for Bridge checkbox styling | +1/-0 |
-| `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling | +5/-1 |
-| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts | +8/-3 |
-| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling | +5/-1 |
+| `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling; share the menu open state | +9/-3 |
+| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state | +13/-15 |
+| `frontend/src/renderer/components/ui/menu-focus.ts` | Share one open state for menus: stay open on an app switch, close when a framed page takes focus | +25/-1 |
+| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state | +9/-4 |
 | `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
 | `frontend/src/renderer/components/ui/tabs.tsx` | Add `data-slot` and `data-variant` attributes to TabsList and TabsTrigger | +4/-0 |
 | `frontend/src/renderer/components/ui/textarea.tsx` | Add a compact size for the crew Team chat box | +9/-3 |
@@ -222,10 +236,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets and delegate `buildCommands` to fork Command bar when shell is enabled | +6/-1 |
 | `frontend/src/renderer/lib/composer-send-failure.ts` | Return a message the crew refused to the composer with its reason | +2/-0 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
+| `frontend/src/renderer/lib/exit-feedback-telemetry.test.ts` | Read PostHog events off the wire | +14/-21 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +85/-1 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
 | `frontend/src/renderer/lib/session-presentation.ts` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/lib/split-panes.ts` | Enable terminal split panes by default when fork shell is enabled | +2/-0 |
+| `frontend/src/renderer/lib/telemetry.init.test.ts` | Read PostHog events off the wire; batches now carry ISO timestamps | +9/-16 |
 | `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |
@@ -248,7 +264,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
-| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
+| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +9/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +405/-13 |
 | `package-lock.json` | Replaced npm lockfile with `bun.lock` | +0/-382 |
 | `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +9/-7 |

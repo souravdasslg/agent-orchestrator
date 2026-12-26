@@ -51,14 +51,18 @@ func (c *Controller) waitsForCrewPen(ctx context.Context, asked bool) (bool, err
 
 // takeCrewPen claims the pen for a turn about to start, or reports that it must wait. Pair it with a deferred returnUnusedPen.
 func (c *Controller) takeCrewPen(ctx context.Context, asked bool) (waits bool, err error) {
-	if waits, err := c.waitsForCrewPen(ctx, asked); err != nil || waits || c.pen() == nil {
-		return waits, err
+	pen := c.pen()
+	if pen == nil {
+		return false, nil
 	}
-	allowed, taken, err := c.pen().TakePen(ctx, c.sessionID)
+	allowed, taken, err := pen.TakePen(ctx, c.sessionID)
 	if err != nil {
 		return false, errors.Errorf("%w: %w", errCrewHoldUnread, err)
 	}
 	c.penTaken = c.penTaken || taken
+	if !allowed && asked {
+		_, _ = c.waitsForCrewPen(ctx, true) // Only for its note in the room; TakePen decided.
+	}
 	return !allowed, nil
 }
 

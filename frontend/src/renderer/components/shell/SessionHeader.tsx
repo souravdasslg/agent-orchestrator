@@ -29,7 +29,7 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
-import { crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
+import { crewSeatActivity, isOpenJob, tasksDone } from "../../lib/crew/crew-jobs";
 import { describeModel, resolveSessionObservedModel, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
 import { type CrewRunFacts, crewRunFacts } from "../../lib/crew/crew-next-step";
 import { crewAvailable } from "../../lib/crew/crew-scope";
@@ -157,7 +157,7 @@ export function deriveCrewHeaderStatus(
 			return { tone: "hot", glyph: "fail", label: t("crew.session.stopped"), showAge: false };
 		}
 		if (job.phase === "running" && job.tasks.length > 0) {
-			const progress = { done: job.tasks.filter((task) => task.state === "done").length, total: job.tasks.length };
+			const progress = { done: tasksDone(job), total: job.tasks.length };
 			return { ...look, label: t(working ? "crew.session.workingProgress" : "crew.session.idleProgress", progress), showAge: false };
 		}
 		return { ...look, label: t(working ? "shell.session.statusWorking" : "shell.session.statusIdle"), showAge: true };

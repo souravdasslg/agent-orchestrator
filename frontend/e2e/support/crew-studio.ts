@@ -1,4 +1,4 @@
-// Fork addition (Crew): shared Playwright setup and fake-engine helper for Studio e2e and soak specs.
+// Fork addition (Crew): shared Playwright setup and fake-engine helper for the e2e specs with a crew.
 import type { Page } from "@playwright/test";
 import type { CrewFake } from "../../src/renderer/lib/crew/crew-fake";
 import { installFakeAgent } from "./fake-bridge";

@@ -111,8 +111,12 @@ func crewReadOnlyPermissionPolicy(_ ports.PermissionMode, params acpsdk.RequestP
 			}
 		}
 	}
+	return rejectPermission(params.Options)
+}
+
+func rejectPermission(options []acpsdk.PermissionOption) (acpsdk.PermissionOptionId, bool) {
 	for _, kind := range []acpsdk.PermissionOptionKind{acpsdk.PermissionOptionKindRejectOnce, acpsdk.PermissionOptionKindRejectAlways} {
-		if id, ok := permissionOption(params.Options, kind); ok {
+		if id, ok := permissionOption(options, kind); ok {
 			return id, true
 		}
 	}

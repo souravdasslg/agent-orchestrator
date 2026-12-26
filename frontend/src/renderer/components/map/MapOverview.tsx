@@ -89,13 +89,7 @@ export function MapOverview({ overview, selectedGroupId, onSelectGroup, onOpenGr
 			<MapLayerBands bands={layout.bands} showSubtitles selectedLayerId={activeLayerId} />
 
 			{/* Rollup edges + count badges */}
-			<svg
-				className="map-lines"
-				width={layout.canvasWidth}
-				height={layout.canvasHeight}
-				viewBox={`0 0 ${layout.canvasWidth} ${layout.canvasHeight}`}
-				aria-hidden="true"
-			>
+			<svg className="map-lines" aria-hidden="true">
 				<defs>
 					<filter id="map-bridge-glow">
 						<feGaussianBlur stdDeviation="2.2" />

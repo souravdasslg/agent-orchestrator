@@ -10,8 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/access"
-	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
@@ -109,11 +107,6 @@ func (c *CrewController) updateRecord(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) exportRecords(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/records/export")
-		return
-	}
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", "Only the user can export crew records to docs/", nil)
 		return
 	}
 	files, err := c.Svc.ExportRecords(r.Context(), projectID(r))

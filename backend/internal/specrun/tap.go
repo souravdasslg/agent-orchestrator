@@ -2,6 +2,7 @@ package specrun
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -66,19 +67,13 @@ func (s *Service) heard(conversationID string, fn func(*run, *agent)) {
 
 func (r *run) sawActivity(a *agent, activity domain.ConversationActivity) {
 	a.signAt = r.svc.now()
+	opening := activity.Status == domain.ActivityStatusRunning || activity.Status == domain.ActivityStatusPending
 	for _, read := range readsOf(activity, a.root) {
-		key := activity.ProviderItemID + " " + read.path
-		switch {
-		case activity.Status == domain.ActivityStatusRunning || activity.Status == domain.ActivityStatusPending:
-			if a.opened[key] || read.failed {
-				continue
-			}
-			a.opened[key] = true
-			r.sawRead(a, read)
-		case a.finished[key]:
-		default:
-			a.finished[key] = true
-			r.sawRead(a, read)
+		key := fmt.Sprintf("%s %s %t", activity.ProviderItemID, read.path, opening)
+		if a.heard[key] || opening && read.failed {
+			continue
 		}
+		a.heard[key] = true
+		r.sawRead(a, read)
 	}
 }

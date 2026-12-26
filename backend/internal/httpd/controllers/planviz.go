@@ -4,11 +4,9 @@ package controllers
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -115,51 +113,8 @@ func (c *PlansController) stream(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/plans/events")
 		return
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		envelope.WriteAPIError(w, r, http.StatusInternalServerError, "internal", "SSE_UNSUPPORTED", "Streaming is not supported by this server", nil)
-		return
-	}
 	includeExternal := strings.TrimSpace(r.URL.Query().Get("source")) == planviz.SourceScopeAll
-	ch, unsubscribe := c.Svc.Subscribe(includeExternal)
-	defer unsubscribe()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-
-	if _, err := fmt.Fprint(w, "event: ready\ndata: {}\n\n"); err != nil {
-		return
-	}
-	flusher.Flush()
-
-	heartbeat := time.NewTicker(10 * time.Second)
-	defer heartbeat.Stop()
-
-	for {
-		select {
-		case <-heartbeat.C:
-			if _, err := fmt.Fprint(w, "event: heartbeat\ndata: {}\n\n"); err != nil {
-				return
-			}
-			flusher.Flush()
-		case <-r.Context().Done():
-			return
-		case ev, ok := <-ch:
-			if !ok {
-				return
-			}
-			payload, err := json.Marshal(ev)
-			if err != nil {
-				continue
-			}
-			if _, err := fmt.Fprintf(w, "event: plans_changed\ndata: %s\n\n", payload); err != nil {
-				return
-			}
-			flusher.Flush()
-		}
-	}
+	ch, stop := c.Svc.Subscribe(includeExternal)
+	defer stop()
+	streamEvents(w, r, ch, func(planviz.Event) string { return "plans_changed" })
 }

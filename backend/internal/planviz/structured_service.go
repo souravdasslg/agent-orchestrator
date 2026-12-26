@@ -101,7 +101,7 @@ func (s *Service) VerifyApprovalSecret(candidate string) bool {
 // ProposeStructuredPlan implements the ProposeStructuredPlan operation.
 func (s *Service) ProposeStructuredPlan(ctx context.Context, sessionID domain.SessionID, input ProposeStructuredPlanInput) (domain.StructuredPlan, error) {
 	if s.store == nil {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return domain.StructuredPlan{}, apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	sess, found, err := s.store.GetSession(ctx, sessionID)
 	if err != nil {
@@ -333,7 +333,7 @@ func requireActivePlan(plan domain.StructuredPlan, action string) error {
 	if plan.IsActive() {
 		return nil
 	}
-	return apierr.New(apierr.KindConflict, "PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot %s", plan.ID, plan.State, action), nil)
+	return apierr.Conflict("PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot %s", plan.ID, plan.State, action), nil)
 }
 
 func callerCanOperateStep(plan domain.StructuredPlan, sessionID domain.SessionID, seatMemberID string, step domain.StructuredPlanStep) bool {
@@ -387,7 +387,7 @@ func (s *Service) mutatePlan(
 // UpdateStructuredStep implements the UpdateStructuredStep operation.
 func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.SessionID, stepID string, input StructuredStepActionInput) (domain.StructuredPlan, error) {
 	if s.store == nil {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return domain.StructuredPlan{}, apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	action := strings.TrimSpace(input.Action)
 	if action != "start" && action != "ran" {
@@ -403,7 +403,7 @@ func (s *Service) UpdateStructuredStep(ctx context.Context, sessionID domain.Ses
 		return domain.StructuredPlan{}, apierr.NotFound("PLAN_STEP_NOT_FOUND", fmt.Sprintf("Unknown step %q", stepID))
 	}
 	if !callerCanOperateStep(plan, sessionID, seatMember, plan.Steps[stepIdx]) {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindForbidden, "PLAN_STEP_FORBIDDEN", "Only the step's owner session or plan session may update this step", nil)
+		return domain.StructuredPlan{}, apierr.Forbidden("PLAN_STEP_FORBIDDEN", "Only the step's owner session or plan session may update this step")
 	}
 	if err := requireActivePlan(plan, "update steps"); err != nil {
 		return domain.StructuredPlan{}, err
@@ -495,7 +495,7 @@ func findStepIndex(steps []domain.StructuredPlanStep, stepID string) int {
 // GetStructuredPlanCheckForSession implements the GetStructuredPlanCheckForSession operation.
 func (s *Service) GetStructuredPlanCheckForSession(ctx context.Context, sessionID domain.SessionID, checkID string) (domain.StructuredPlanCheck, error) {
 	if s.store == nil {
-		return domain.StructuredPlanCheck{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return domain.StructuredPlanCheck{}, apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	plan, seatMember, err := s.resolvePlanForSession(ctx, sessionID)
 	if err != nil {
@@ -507,7 +507,7 @@ func (s *Service) GetStructuredPlanCheckForSession(ctx context.Context, sessionI
 				continue
 			}
 			if !callerCanOperateStep(plan, sessionID, seatMember, st) {
-				return domain.StructuredPlanCheck{}, apierr.New(apierr.KindForbidden, "PLAN_CHECK_FORBIDDEN", "Only the step's owner session or plan session may access this check", nil)
+				return domain.StructuredPlanCheck{}, apierr.Forbidden("PLAN_CHECK_FORBIDDEN", "Only the step's owner session or plan session may access this check")
 			}
 			return ck, nil
 		}
@@ -552,7 +552,7 @@ func (s *Service) RecordStructuredCheckRun(ctx context.Context, sessionID domain
 					return apierr.Invalid("PLAN_CHECK_KIND_INVALID", fmt.Sprintf("Check %q has kind %q; only command checks accept recorded runs", checkID, target.Kind), nil)
 				}
 				if target.State == domain.PlanCheckAccepted {
-					return apierr.New(apierr.KindConflict, "PLAN_CHECK_ACCEPTED", fmt.Sprintf("Check %q was already accepted", checkID), nil)
+					return apierr.Conflict("PLAN_CHECK_ACCEPTED", fmt.Sprintf("Check %q was already accepted", checkID), nil)
 				}
 				if plan.Steps[sIdx].StartedAt == nil {
 					plan.Steps[sIdx].StartedAt = startedAt
@@ -651,11 +651,8 @@ func (s *Service) ClaimStructuredCheck(ctx context.Context, sessionID domain.Ses
 
 // ApproveStructuredPlan implements the ApproveStructuredPlan operation.
 func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret string) (domain.StructuredPlan, error) {
-	if s.store == nil {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
-	}
-	if !s.VerifyApprovalSecret(secret) {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can approve a plan", nil)
+	if err := s.requireUser(secret, "approve a plan"); err != nil {
+		return domain.StructuredPlan{}, err
 	}
 	unlock := s.lockPlanReconcile(planID)
 	defer unlock()
@@ -671,7 +668,7 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	now := s.now().UTC()
 	if plan.PendingChangeRevision > 0 {
 		if plan.State == domain.StructuredPlanCancelled || plan.State == domain.StructuredPlanFinished {
-			return domain.StructuredPlan{}, apierr.New(apierr.KindConflict, "PLAN_NOT_APPROVABLE", fmt.Sprintf("Plan %q is %s and cannot approve changes", plan.ID, plan.State), nil)
+			return domain.StructuredPlan{}, apierr.Conflict("PLAN_NOT_APPROVABLE", fmt.Sprintf("Plan %q is %s and cannot approve changes", plan.ID, plan.State), nil)
 		}
 		rev, found, err := s.store.GetStructuredPlanRevision(ctx, planID, plan.PendingChangeRevision)
 		if err != nil || !found {
@@ -726,12 +723,7 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 		proposed.ConsumedApprovalIDs = plan.ConsumedApprovalIDs
 		proposed.UpdatedAt = now
 		recomputePlanStates(&proposed, now)
-		if s.onPlanApproved != nil {
-			if err := s.onPlanApproved(ctx, proposed); err != nil {
-				return domain.StructuredPlan{}, err
-			}
-		}
-		saved, err := s.store.SaveStructuredPlan(ctx, proposed, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
+		saved, err := s.approvePlan(ctx, proposed)
 		if err != nil {
 			return domain.StructuredPlan{}, err
 		}
@@ -742,12 +734,17 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	}
 
 	if plan.State != domain.StructuredPlanProposed {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindConflict, "PLAN_NOT_PROPOSED", fmt.Sprintf("Plan %q is %s and cannot be approved", plan.ID, plan.State), nil)
+		return domain.StructuredPlan{}, apierr.Conflict("PLAN_NOT_PROPOSED", fmt.Sprintf("Plan %q is %s and cannot be approved", plan.ID, plan.State), nil)
 	}
 
 	plan.State = domain.StructuredPlanApproved
 	plan.ApprovedAt = &now
 	plan.UpdatedAt = now
+	return s.approvePlan(ctx, plan)
+}
+
+// approvePlan saves a plan as approved once the approval hook accepted it.
+func (s *Service) approvePlan(ctx context.Context, plan domain.StructuredPlan) (domain.StructuredPlan, error) {
 	if s.onPlanApproved != nil {
 		if err := s.onPlanApproved(ctx, plan); err != nil {
 			return domain.StructuredPlan{}, err
@@ -756,13 +753,21 @@ func (s *Service) ApproveStructuredPlan(ctx context.Context, planID, secret stri
 	return s.store.SaveStructuredPlan(ctx, plan, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions)
 }
 
-// DecideStructuredCheck implements the DecideStructuredCheck operation.
-func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID string, input StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error) {
+// requireUser refuses an action that only the desktop app's user may take.
+func (s *Service) requireUser(secret, action string) error {
 	if s.store == nil {
-		return domain.StructuredPlanCheck{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	if !s.VerifyApprovalSecret(secret) {
-		return domain.StructuredPlanCheck{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can decide a plan check", nil)
+		return apierr.Forbidden("PLAN_USER_ONLY", "Only the desktop app can "+action)
+	}
+	return nil
+}
+
+// DecideStructuredCheck implements the DecideStructuredCheck operation.
+func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID string, input StructuredCheckDecisionInput, secret string) (domain.StructuredPlanCheck, error) {
+	if err := s.requireUser(secret, "decide a plan check"); err != nil {
+		return domain.StructuredPlanCheck{}, err
 	}
 	decision := strings.TrimSpace(input.Decision)
 	if decision != "accept" && decision != "tick" {
@@ -806,18 +811,15 @@ func (s *Service) DecideStructuredCheck(ctx context.Context, planID, checkID str
 
 // SendBackStructuredStep implements the SendBackStructuredStep operation.
 func (s *Service) SendBackStructuredStep(ctx context.Context, planID, stepID string, input StructuredStepSendBackInput, secret string) (domain.StructuredPlan, error) {
-	if s.store == nil {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
-	}
-	if !s.VerifyApprovalSecret(secret) {
-		return domain.StructuredPlan{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can send back a plan step", nil)
+	if err := s.requireUser(secret, "send back a plan step"); err != nil {
+		return domain.StructuredPlan{}, err
 	}
 
 	now := s.now().UTC()
 	var sentStep domain.StructuredPlanStep
 	updated, err := s.mutatePlan(ctx, planID, now, func(plan *domain.StructuredPlan) error {
 		if plan.State == domain.StructuredPlanProposed || plan.State == domain.StructuredPlanCancelled {
-			return apierr.New(apierr.KindConflict, "PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot send back steps", plan.ID, plan.State), nil)
+			return apierr.Conflict("PLAN_NOT_ACTIVE", fmt.Sprintf("Plan %q is %s and cannot send back steps", plan.ID, plan.State), nil)
 		}
 		idx := findStepIndex(plan.Steps, stepID)
 		if idx == -1 {
@@ -1060,7 +1062,7 @@ func (s *Service) buildStructuredPlanDetail(ctx context.Context, sp domain.Struc
 		if members, err := s.loadCrewMembers(ctx, sp.ProjectID); err == nil {
 			membersByID = make(map[string]MemberFace, len(members))
 			for _, m := range members {
-				face := MemberFace{ID: m.ID, Name: m.Name, Role: string(m.Role), Look: m.Look}
+				face := memberFace(m)
 				membersByID[m.ID] = face
 				summary.Faces = append(summary.Faces, face)
 			}

@@ -77,9 +77,14 @@ function card(paint: Paint, x: number, y: number, width: number, height: number,
 
 function clipped(paint: Paint, text: string, width: number): string {
 	if (paint.measureText(text).width <= width) return text;
-	let short = text;
-	while (short.length > 1 && paint.measureText(`${short}…`).width > width) short = short.slice(0, -1);
-	return `${short.trimEnd()}…`;
+	let fits = 1;
+	let over = text.length;
+	while (over - fits > 1) {
+		const middle = (fits + over) >> 1;
+		if (paint.measureText(`${text.slice(0, middle)}…`).width > width) over = middle;
+		else fits = middle;
+	}
+	return `${text.slice(0, fits).trimEnd()}…`;
 }
 
 /** The text over at most `lines` lines, the last one cut to fit. */
@@ -255,19 +260,25 @@ export function paintWindow(light: boolean) {
 	};
 }
 
+/** A picture that is painted once and never changes. */
+export function canvasTexture(width: number, height: number, paint: (paint: Paint) => void): THREE.CanvasTexture {
+	const canvas = document.createElement("canvas");
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext("2d");
+	if (context) paint(context);
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}
+
 /** Lines of code for the laptops: one picture that every screen scrolls through on its own. */
 export function codeTexture(): THREE.CanvasTexture {
-	const canvas = document.createElement("canvas");
-	canvas.width = 256;
-	canvas.height = 512;
-	const paint = canvas.getContext("2d");
-	if (paint) {
+	const texture = canvasTexture(256, 512, (paint) => {
 		paint.fillStyle = "#0b1623";
 		paint.fillRect(0, 0, 256, 512);
 		for (let row = 0; row < 32; row += 1) card(paint, 16 + ((row * 7) % 5) * 14, 5 + row * 16, 40 + ((row * 53) % 130), 7, 3, ["#5ef0ff", "#b8c9d5", "#ffb648", "#7c8e9c", "#c4a7ff"][(row * 3) % 5]);
-	}
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
+	});
 	texture.wrapT = THREE.RepeatWrapping;
 	return texture;
 }

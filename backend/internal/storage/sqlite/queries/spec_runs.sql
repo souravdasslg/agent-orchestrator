@@ -41,11 +41,18 @@ ON CONFLICT (run_id, feature_id) DO UPDATE SET
 -- name: ListSpecRunFeatures :many
 SELECT * FROM spec_run_features WHERE run_id = ? ORDER BY position;
 
+-- name: ListSpecRunProgress :many
+SELECT feature_id, title, area, state, rules FROM spec_run_features WHERE run_id = ? ORDER BY position;
+
 -- name: InsertSpecRunEvent :exec
 INSERT INTO spec_run_events (run_id, seq, event_json) VALUES (?, ?, ?);
 
 -- name: ListSpecRunEvents :many
 SELECT seq, event_json FROM spec_run_events WHERE run_id = ? AND seq > ? ORDER BY seq;
+
+-- name: ListSpecRunFilesRead :many
+SELECT DISTINCT CAST(json_extract(event_json, '$.path') AS TEXT) FROM spec_run_events
+WHERE run_id = ? AND json_extract(event_json, '$.type') = 'fileRead';
 
 -- name: LatestSpecRunEvent :one
 SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM spec_run_events WHERE run_id = ?;

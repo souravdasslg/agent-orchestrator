@@ -538,9 +538,7 @@ func Run(buildVersion string) (retErr error) {
 	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster), planviz.WithApprovalSecret(crewApprovalSecret))
 	defer planSvc.Close()
 	specSvc := specs.NewService(store, specs.WithApprovalSecret(crewApprovalSecret), specs.WithCodeChecks())
-	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
-	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
-	planSvc.SetRuleTexts(specSvc.RuleTexts)
+	wirePlanSpecs(planSvc, specSvc)
 	specWriters := newSpecWriters(store, specSvc, log) // Fork addition (Specs).
 	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{

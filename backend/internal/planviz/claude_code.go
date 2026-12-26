@@ -487,7 +487,7 @@ func buildClaudeTaskPlan(
 		return PlanDetail{}, false
 	}
 
-	planID := "ctasks." + sanitizePlanSegment(sessionID)
+	planID := claudeTasksPlanID(sessionID)
 	older := !newestMod.IsZero() && now.Sub(newestMod) > ClaudeActiveWindow
 
 	if len(tasks) == 0 && readErrors > 0 {
@@ -715,14 +715,13 @@ type claudeTaskDirCandidate struct {
 	older     bool
 }
 
-func newestTaskJSONModTime(dirPath string) (time.Time, bool) {
-	entries, err := os.ReadDir(dirPath)
+// newestTaskJSONModTime also counts the folder's entries, so a caller can see that one was removed.
+func newestTaskJSONModTime(dirPath string) (newest time.Time, entries int, found bool) {
+	list, err := os.ReadDir(dirPath)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, 0, false
 	}
-	var newest time.Time
-	found := false
-	for _, e := range entries {
+	for _, e := range list {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
@@ -735,7 +734,7 @@ func newestTaskJSONModTime(dirPath string) (time.Time, bool) {
 			newest = mt
 		}
 	}
-	return newest, found
+	return newest, len(list), found
 }
 
 // ScanClaudeRoot performs a single read-only bounded scan of <root>/plans and <root>/tasks.
@@ -918,7 +917,7 @@ func scanClaudeRootWithActiveDirs(root string, now time.Time, tracker map[string
 					continue
 				}
 				seenTaskSessions[sessEntry.Name()] = struct{}{}
-				newestMod, hasJSON := newestTaskJSONModTime(sessPath)
+				newestMod, _, hasJSON := newestTaskJSONModTime(sessPath)
 				if !hasJSON {
 					if info, err := os.Lstat(sessPath); err == nil && now.Sub(info.ModTime().UTC()) <= ClaudeActiveWindow {
 						activeTaskDirs = append(activeTaskDirs, sessPath)

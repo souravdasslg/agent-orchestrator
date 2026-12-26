@@ -8,7 +8,7 @@ import { AlertTriangle, ChevronRight } from "../app-icons";
 import { Button } from "../ui/button";
 import { Pressable } from "../ui/pressable";
 
-export function CopyReference({ reference, children }: { reference: string; children: ReactNode }) {
+function CopyReference({ reference, children }: { reference: string; children: ReactNode }) {
 	const { t } = useTranslation();
 	const [copied, setCopied] = useState(false);
 	return (
@@ -69,8 +69,6 @@ export function SpecRule({
 	onStillRight: () => void;
 }) {
 	const { t } = useTranslation();
-	// The rest of a rule whose first sentence is already its title.
-	const rest = rule.body.startsWith(rule.title) ? rule.body.slice(rule.title.length).replace(/^[\s.;:]+/, "") : rule.body;
 	return (
 		<div className="sp-rule" data-on={open} data-rule={rule.id} data-testid={`specs-req-${rule.id}`}>
 			<Pressable className="sp-rule-row" aria-expanded={open} onClick={onToggle}>
@@ -88,7 +86,7 @@ export function SpecRule({
 			</Pressable>
 			{open ? (
 				<div className="sp-rule-more">
-					{rest ? <p>{text(upperFirst(rest))}</p> : null}
+					{rule.rest ? <p>{text(rule.rest)}</p> : null}
 					{rule.exceptions.length > 0 ? (
 						<dl>
 							{rule.exceptions.map((e, i) => (

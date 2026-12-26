@@ -2,7 +2,8 @@
 // Nothing here is decoration on a timer: a neuron is a file that was read, a fibre from it to a feature is a
 // source the agent named, a flying letter is a letter it read or wrote. The stage only reads SpecRunState.
 import * as THREE from "three";
-import type { SpecRunAgent, SpecRunReading, SpecRunState } from "../../../../lib/specs/spec-run";
+import { featurePaused, isWorking, type SpecRunAgent, type SpecRunReading, type SpecRunState } from "../../../../lib/specs/spec-run";
+import { disposeTree } from "../../../../lib/three-dispose";
 import { type CellPool, type CellShape, cellShape, createCells } from "./cells";
 import { CodeSheet, type SheetInk } from "./code-sheet";
 import { type InstancePool, sharedUniforms } from "./gl-parts";
@@ -23,7 +24,8 @@ export interface StageLayout {
 }
 
 export interface StageEvents {
-	anchorOf: (featureId: string) => (StagePoint & { away: boolean }) | undefined;
+	/** Measures the page once and says where each feature's mark is on it. */
+	anchors: () => (featureId: string) => (StagePoint & { away: boolean }) | undefined;
 	labelOf: (agent: SpecRunAgent) => string;
 	onPoint: (file: { path: string; at: StagePoint } | null) => void;
 	onFrame: (dt: number) => void;
@@ -74,6 +76,28 @@ const TALL = 1.3;
 const LOST_SECONDS = 2.4;
 const RICH_NEURONS = 70;
 
+type Spot = readonly [x: number, y: number, z: number, scale: number];
+const STACKED_SPOTS: readonly Spot[] = [[0.27, 0.46, 1, 0.92]];
+/** Where the sheets are, as parts of the free area, for one to four of them. */
+const SPOTS: ReadonlyArray<readonly Spot[]> = [
+	[[0.195, 0.5, 1.6, 1.08]],
+	[
+		[0.185, 0.72, 1.8, 1],
+		[0.23, 0.29, -0.4, 0.88],
+	],
+	[
+		[0.205, 0.8, 2, 1],
+		[0.255, 0.475, 0.4, 0.86],
+		[0.185, 0.185, -1.4, 0.76],
+	],
+	[
+		[0.2, 0.83, 2, 0.86],
+		[0.27, 0.585, 0.6, 0.76],
+		[0.165, 0.36, -0.6, 0.7],
+		[0.25, 0.135, -1.8, 0.64],
+	],
+];
+
 let shapes: { cells: CellShape[]; hub: CellShape } | undefined;
 const cellShapes = () =>
 	(shapes ??= {
@@ -81,6 +105,7 @@ const cellShapes = () =>
 		hub: cellShape(0.42, 5, 0.25),
 	});
 
+const { lerp } = THREE.MathUtils;
 const ease = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 const anyTurn = (random: () => number) =>
 	new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * 6.283, random() * 6.283, random() * 6.283));
@@ -110,7 +135,6 @@ export class RunStage {
 	private readonly seen = new Map<string, SpecRunReading>();
 	private readonly random = randomFrom(0.37);
 	private readonly pointer = { x: 0, y: 0, nx: 0, ny: 0 };
-	private readonly motes: Array<{ far: number; turn: number; y: number }> = [];
 	private readonly density: number;
 
 	private run: SpecRunState | null = null;
@@ -121,7 +145,6 @@ export class RunStage {
 	private time = 0;
 	private back = 2.4;
 	private ended = -1;
-	private nextMote = 0;
 	private spin = 0;
 	private placed = false;
 	private pace = 1;
@@ -171,7 +194,7 @@ export class RunStage {
 		window.addEventListener("pointermove", this.onPointer, { passive: true });
 		this.renderer.domElement.addEventListener("pointerleave", this.onLeave);
 		document.addEventListener("visibilitychange", this.wake);
-		this.fillSwarm(900);
+		this.dust.fill(900, this.random);
 	}
 
 	private get allCells() {
@@ -199,7 +222,7 @@ export class RunStage {
 		const before = this.run;
 		this.run = run;
 		if (run && !before) {
-			this.fillSwarm(Math.min(MOST_DUST, Math.max(300, run.filesFound)));
+			this.dust.fill(Math.min(MOST_DUST, Math.max(300, run.filesFound)), this.random);
 		}
 		if (run) {
 			this.syncAgents(run);
@@ -240,11 +263,10 @@ export class RunStage {
 		window.removeEventListener("pointermove", this.onPointer);
 		document.removeEventListener("visibilitychange", this.wake);
 		for (const sheet of this.sheets.values()) sheet.dispose();
-		for (const pool of [this.fibres, this.links, this.neurons, this.hubDots, ...this.allCells, this.dust.pool, this.letters.pool]) pool.dispose();
 		this.letters.sheet.dispose();
-		this.glow.mesh.geometry.dispose();
-		this.glow.mesh.material.dispose();
+		disposeTree(this.scene);
 		this.renderer.dispose();
+		this.renderer.forceContextLoss();
 		this.renderer.domElement.remove();
 	}
 
@@ -269,7 +291,7 @@ export class RunStage {
 		const sheet = this.sheetFor(agent.id);
 		sheet?.open({ path: reading.path, reader: this.events.labelOf(agent), lines: reading.lines });
 		const file = this.neuronFor(reading.path, 0.5);
-		const mote = this.takeMote();
+		const mote = this.dust.take(this.time).applyMatrix4(this.swarm.matrixWorld);
 		const target = sheet ? this.sheetPlace(sheet) : this.netPoint(file.at);
 		this.fly(" ", mote, target, { size: 0.16, end: 0.3, flight: 0.55, tone: 0, delay: 0, lift: 0.4 });
 		if (!sheet) this.keepWorking(file, 1.5);
@@ -281,10 +303,10 @@ export class RunStage {
 		file.left = true;
 		this.setFileWork(file, this.time - 1, this.time);
 		for (const [pool, slot] of [[this.neurons, file.slot], [file.cells, file.cell]] as const) {
-			pool.write(slot, { body: [pool.read(slot, "body", 0), pool.read(slot, "body", 1), -1, pool.read(slot, "body", 3)] });
+			pool.write(slot, { body: [null, null, -1] });
 		}
 		for (const slot of file.fibres) {
-			this.fibres.write(slot, { life: [NEVER, NEVER, this.fibres.read(slot, "life", 2), -1], look: [this.fibres.read(slot, "look", 0) * 0.45] });
+			this.fibres.write(slot, { life: [NEVER, NEVER, null, -1], look: [this.fibres.read(slot, "look", 0) * 0.45] });
 		}
 	}
 
@@ -312,7 +334,7 @@ export class RunStage {
 						look: [0.16, 1.6, 0],
 					}),
 					sources: [],
-					at: this.hubHome(this.events.anchorOf(feature.id), this.hubs.size, run.features.length),
+					at: this.hubHome(this.events.anchors()(feature.id), this.hubs.size, run.features.length),
 					bend: seed - 0.5,
 					state: "found",
 					busy: false,
@@ -322,7 +344,7 @@ export class RunStage {
 			}
 			if (feature.state === "writing" && hub.state !== "writing" && hub.sources.length) this.dropSources(hub);
 			if (feature.state !== "found" && hub.sources.length === 0) this.joinSources(hub, feature.sources);
-			const busy = feature.state === "writing" && run.phase === "running" && !run.offline && !run.agents.find((a) => a.id === feature.agentId)?.waiting;
+			const busy = feature.state === "writing" && run.phase === "running" && !featurePaused(run, feature);
 			if (feature.state === hub.state && busy === hub.busy) continue;
 			hub.state = feature.state;
 			hub.busy = busy;
@@ -332,16 +354,15 @@ export class RunStage {
 		}
 	}
 
-	private setHubWork(hub: Hub, from: number, until: number) {
+	/** Null leaves the time it works as it was. */
+	private setHubWork(hub: Hub, from: number | null, until: number | null) {
 		const tone = TONES[hub.state];
-		const seed = this.hubDots.read(hub.slot, "body", 3);
-		const birth = this.hubDots.read(hub.slot, "body", 1);
-		const look = { work: [from, until], body: [hub.away ? HUB_SIZE * 0.45 : HUB_SIZE, birth, tone, seed] };
+		const look = { work: [from, until], body: [hub.away ? HUB_SIZE * 0.45 : HUB_SIZE, null, tone] };
 		this.hubDots.write(hub.slot, look);
 		this.hubCells.write(hub.cell, look);
-		this.links.write(hub.link, { life: [from, until, seed, tone], look: [hub.away ? 0.02 : tone > 0 ? 0.2 : 0.16, 1.6] });
+		this.links.write(hub.link, { life: [from, until, null, tone], look: [hub.away ? 0.02 : tone > 0 ? 0.2 : 0.16, 1.6] });
 		for (const { slot } of hub.sources) {
-			this.links.write(slot, { life: [from, until, this.links.read(slot, "life", 2), tone], look: [hub.away ? 0.03 : tone ? 0.12 : 0.18, 1.2] });
+			this.links.write(slot, { life: [from, until, null, tone], look: [hub.away ? 0.03 : tone ? 0.12 : 0.18, 1.2] });
 		}
 	}
 
@@ -470,7 +491,7 @@ export class RunStage {
 		this.neurons.write(file.slot, { work: [from, until] });
 		file.cells.write(file.cell, { work: [from, until] });
 		for (const slot of file.fibres) {
-			this.fibres.write(slot, { life: [from, until, this.fibres.read(slot, "life", 2), 0] });
+			this.fibres.write(slot, { life: [from, until, null, 0] });
 		}
 	}
 
@@ -510,39 +531,18 @@ export class RunStage {
 		const { area, stacked } = this.layout;
 		const width = area.right - area.left;
 		const height = area.bottom - area.top;
-		const count = this.sheets.size;
-		const spots = stacked
-			? [[0.27, 0.46, 1, 0.92]]
-			: count <= 1
-				? [[0.195, 0.5, 1.6, 1.08]]
-				: count === 2
-					? [
-							[0.185, 0.72, 1.8, 1],
-							[0.23, 0.29, -0.4, 0.88],
-						]
-					: count === 3
-						? [
-								[0.205, 0.8, 2, 1],
-								[0.255, 0.475, 0.4, 0.86],
-								[0.185, 0.185, -1.4, 0.76],
-							]
-						: [
-								[0.2, 0.83, 2, 0.86],
-								[0.27, 0.585, 0.6, 0.76],
-								[0.165, 0.36, -0.6, 0.7],
-								[0.25, 0.135, -1.8, 0.64],
-							];
+		const spots = stacked ? STACKED_SPOTS : SPOTS[Math.min(Math.max(this.sheets.size, 1), MOST_SHEETS) - 1]!;
 		let i = 0;
 		for (const sheet of this.sheets.values()) {
-			const [x, y, z, scale] = spots[Math.min(i, spots.length - 1)] as [number, number, number, number];
+			const [x, y, z, scale] = spots[Math.min(i, spots.length - 1)]!;
 			const at = this.toWorld({ x: area.left + width * x, y: area.top + height * y }, z, true);
 			const units = this.unitsPerPx(z) * scale;
 			const near = sheet.placed ? k : 1;
 			sheet.placed = true;
-			sheet.home.x += (at.x - sheet.home.x) * near;
-			sheet.home.y += (at.y - sheet.home.y) * near;
-			sheet.home.z += (z - sheet.home.z) * near;
-			sheet.home.scale += (units - sheet.home.scale) * near;
+			sheet.home.x = lerp(sheet.home.x, at.x, near);
+			sheet.home.y = lerp(sheet.home.y, at.y, near);
+			sheet.home.z = lerp(sheet.home.z, z, near);
+			sheet.home.scale = lerp(sheet.home.scale, units, near);
 			sheet.home.turn = 0.3 - (stacked ? 0.1 : 0);
 			sheet.home.tilt = (y - 0.5) * 0.16;
 			sheet.mesh.renderOrder = 10 - i;
@@ -556,21 +556,21 @@ export class RunStage {
 	}
 
 	private moveSheets(dt: number) {
-		this.placeSheets(Math.min(1, dt * 5));
+		this.placeSheets(dt * 5);
 		const run = this.run;
+		const running = run?.phase === "running";
 		let i = 0;
 		for (const [id, sheet] of this.sheets) {
 			const agent = run?.agents.find((a) => a.id === id);
-			const running = run?.phase === "running";
 			sheet.waiting = Boolean(running && agent?.waiting);
 			sheet.lost = Boolean(running && agent?.lost);
 			sheet.lostFor = sheet.lost ? sheet.lostFor + dt : 0;
 			if (sheet.lostFor > LOST_SECONDS) sheet.leaving = true;
 			else if (running) sheet.leaving = false;
 			const atWork = Boolean(running && agent?.reading) && !agent?.writing && !sheet.waiting && !sheet.lost && !run?.offline;
-			const active = atWork && agent!.reading!.lines.length > 0;
+			const active = atWork && agent!.reading!.lines.length > 0 && !sheet.finished;
 			const want = sheet.leaving || i >= this.mostSheets ? 0 : agent?.writing ? 0.62 : sheet.waiting ? 0.85 : 1;
-			sheet.shown += (want - sheet.shown) * Math.min(1, dt * 4);
+			sheet.shown = lerp(sheet.shown, want, dt * 4);
 			if (sheet.leaving && running && sheet.shown < 0.01) {
 				this.scene.remove(sheet.mesh);
 				sheet.dispose();
@@ -587,11 +587,11 @@ export class RunStage {
 			mesh.updateMatrixWorld();
 
 			const file = agent?.reading ? this.byPath.get(agent.reading.path) : undefined;
-			if (file && active && !sheet.finished) this.keepWorking(file, 0.7);
+			if (file && active) this.keepWorking(file, 0.7);
 			else if (file && atWork) this.beat(file);
 			const end = file ? this.netPoint(file.at) : undefined;
-			const size = this.unitsPerPx(home.z) * 11 * (home.scale / this.unitsPerPx(home.z));
-			sheet.step(dt, active && !sheet.finished, (char, x, y) => {
+			const size = home.scale * 11;
+			sheet.step(dt, active, (char, x, y) => {
 				if (!end || y < 40 || y > sheet.height - 12 || this.random() > 0.72) return;
 				this.fly(char, sheet.toWorld(x, y), end, { size: size * 1.05, end: 0.04, flight: 1.05 + this.random() * 0.35, tone: 0, delay: 0, lift: 0.9 });
 			});
@@ -643,35 +643,35 @@ export class RunStage {
 		const u = this.unitsPerPx(0);
 		const rx = width * (stacked ? 0.27 : free ? 0.32 : 0.225) * u;
 		const ry = Math.min(height * 0.41 * u, rx * 1.45);
-		const k = this.placed ? Math.min(1, dt * 1.6) : 1;
+		const k = this.placed ? dt * 1.6 : 1;
 		this.placed = true;
 		this.net.position.lerp(at, k);
 		this.net.scale.lerp(new THREE.Vector3().setScalar(Math.min(rx * 1.08, ry / TALL)), k);
-		const slow = this.ended < 0 ? 1 : Math.max(0, 1 - (this.time - this.ended) / 5);
-		this.spin += dt * slow * this.pace;
+		this.spin += dt * this.calm * this.pace;
 		this.net.rotation.set(Math.sin(this.spin * 0.13) * 0.1, Math.sin(this.spin * 0.17) * 0.42, 0);
 		this.swarm.position.lerp(at, k);
 		const reach = Math.min(1.15, Math.max(0.7, (width * u) / 11));
 		this.swarm.scale.setScalar(reach);
 		this.glow.mesh.position.set(this.net.position.x, this.net.position.y, -2.5);
 		this.glow.mesh.scale.setScalar(Math.max(rx, ry) * 1.9);
-		const busy = this.run?.phase === "running" ? this.run.agents.filter((a) => !a.waiting && !a.lost).length : 0;
+		const busy = this.run?.phase === "running" ? this.run.agents.filter(isWorking).length : 0;
 		const want = this.run === null ? 0.05 : free ? 0.13 : 0.07 + Math.min(4, busy) * 0.018 + Math.sin(this.time * 1.3) * 0.012;
-		this.glow.power.value += (want - this.glow.power.value) * Math.min(1, dt * 1.5);
+		this.glow.power.value = lerp(this.glow.power.value, want, dt * 1.5);
 		this.net.updateMatrixWorld();
 		this.swarm.updateMatrixWorld();
 	}
 
 	private placeLinks(dt: number) {
 		const count = this.hubs.size;
+		const anchorOf = this.events.anchors();
 		let i = 0;
 		for (const [id, hub] of this.hubs) {
-			const anchor = this.events.anchorOf(id);
+			const anchor = anchorOf(id);
 			if (anchor && anchor.away !== hub.away) {
 				hub.away = anchor.away;
-				this.setHubWork(hub, this.hubDots.read(hub.slot, "work", 0), this.hubDots.read(hub.slot, "work", 1));
+				this.setHubWork(hub, null, null);
 			}
-			hub.at.lerp(this.hubHome(anchor, i, count), Math.min(1, dt * 3));
+			hub.at.lerp(this.hubHome(anchor, i, count), dt * 3);
 			this.hubDots.write(hub.slot, { at: list(hub.at) });
 			this.hubCells.write(hub.cell, { at: list(hub.at) });
 			if (anchor) {
@@ -699,32 +699,6 @@ export class RunStage {
 		}
 	}
 
-	private fillSwarm(count: number) {
-		for (let i = this.motes.length; i < count; i += 1) {
-			const seed = this.random();
-			const far = 3.4 + 6.4 * this.random() ** 0.8;
-			const arm = this.random() < 0.55 ? Math.floor(this.random() * 2) * Math.PI + far * 0.42 + (this.random() - 0.5) * 0.9 : this.random() * Math.PI * 2;
-			const y = (this.random() + this.random() + this.random() - 1.5) * (1.5 - far * 0.1);
-			this.motes.push({ far, turn: arm, y });
-			this.dust.pool.add({ orbit: [far, arm, y, seed], taken: [0, 0] });
-		}
-	}
-
-	private takeMote(): THREE.Vector3 {
-		let at = 0;
-		for (let i = 0; i < 24; i += 1) {
-			at = (this.nextMote * 37) % Math.max(1, this.motes.length);
-			this.nextMote += 1;
-			const { far, turn } = this.motes[at] ?? { far: 0, turn: 0 };
-			if (Math.cos(turn + this.dust.own.uSpin.value * (1.6 / (0.6 + far * 0.22))) < -0.2) break;
-		}
-		const mote = this.motes[at];
-		if (!mote) return new THREE.Vector3();
-		this.dust.pool.write(at, { taken: [this.time + 0.01, 0] });
-		const turn = mote.turn + this.dust.own.uSpin.value * (1.6 / (0.6 + mote.far * 0.22));
-		return new THREE.Vector3(Math.cos(turn) * mote.far, mote.y, Math.sin(turn) * mote.far).applyMatrix4(this.swarm.matrixWorld);
-	}
-
 	private fly(
 		char: string,
 		from: THREE.Vector3,
@@ -746,6 +720,11 @@ export class RunStage {
 
 	private get runStopped() {
 		return this.run?.phase === "stopped" || this.run?.phase === "failed";
+	}
+
+	/** After the end everything comes to rest in five seconds. */
+	private get calm() {
+		return this.ended < 0 ? 1 : Math.max(0, 1 - (this.time - this.ended) / 5);
 	}
 
 	private point() {
@@ -800,21 +779,19 @@ export class RunStage {
 
 	private advance(dt: number) {
 		this.time += dt;
-		const { shared, dust, pointer } = this;
+		const { shared, dust, pointer, calm } = this;
 		shared.uTime.value = this.time;
 		if (shared.uDone.value >= 0) shared.uDone.value += dt;
 		const light = this.runStopped ? 0.42 : this.run?.offline ? 0.6 : 1;
-		shared.uLight.value += (light - shared.uLight.value) * Math.min(1, dt * 2.5);
-		const calm = this.ended < 0 ? 1 : Math.max(0, 1 - (this.time - this.ended) / 5);
-		const held = this.run?.phase === "running" && (this.run.offline || (this.run.agents.length > 0 && this.run.agents.every((a) => a.waiting || a.lost)));
-		this.pace += ((held ? 0.15 : 1) - this.pace) * Math.min(1, dt * 1.5);
+		shared.uLight.value = lerp(shared.uLight.value, light, dt * 2.5);
+		const held = this.run?.phase === "running" && (this.run.offline || (this.run.agents.length > 0 && !this.run.agents.some(isWorking)));
+		this.pace = lerp(this.pace, held ? 0.15 : 1, dt * 1.5);
 		dust.own.uSpin.value += dt * 0.055 * calm * this.pace * (this.run ? 1 : 0.7);
-		const gather = this.run ? 1 : 0.92;
-		dust.own.uGather.value += (gather - dust.own.uGather.value) * Math.min(1, dt * 1.7);
+		dust.own.uGather.value = lerp(dust.own.uGather.value, this.run ? 1 : 0.92, dt * 1.7);
 
-		pointer.x += (pointer.nx - pointer.x) * Math.min(1, dt * 2) * calm;
-		pointer.y += (pointer.ny - pointer.y) * Math.min(1, dt * 2) * calm;
-		this.back += ((this.run ? 0 : 2.4) - this.back) * Math.min(1, dt * 1.3);
+		pointer.x = lerp(pointer.x, pointer.nx, dt * 2 * calm);
+		pointer.y = lerp(pointer.y, pointer.ny, dt * 2 * calm);
+		this.back = lerp(this.back, this.run ? 0 : 2.4, dt * 1.3);
 		this.camera.position.set(
 			Math.sin(this.spin * 0.11) * 0.35 + pointer.x * 0.5,
 			Math.cos(this.spin * 0.09) * 0.2 - pointer.y * 0.3,
@@ -855,7 +832,7 @@ export class RunStage {
 		set(shared.uAccent, accent);
 		set(shared.uOk, ok);
 		set(shared.uDeep, read("--sp-deep", "#1f8fd6"));
-		set(shared.uWarn, read("--sp-warn", "#ffb648"));
+		set(shared.uWarn, read("--sp-warn-mark", "#ffb648"));
 		set(shared.uHot, light ? accent.map((v) => v * 0.55) : accent.map((v) => v + (1 - v) * 0.72));
 		set(shared.uInk, fg);
 		set(shared.uMuted, muted);

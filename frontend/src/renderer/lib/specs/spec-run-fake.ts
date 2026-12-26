@@ -1,7 +1,7 @@
 // Fork addition (Specs): plays a made-up run in previews and tests. Its text and timing are invented.
-import type { SpecRunEvent } from "./spec-run";
+import { applySpecRunEvent, EMPTY_SPEC_RUN, type SpecRunEvent } from "./spec-run";
 import type { SpecRunMessage, SpecRunsClient } from "./spec-run-client";
-import { demoRun, type DemoTrouble } from "./spec-run-demo";
+import { demoRun, type DemoTrouble, FILES_IN_PROJECT } from "./spec-run-demo";
 import { formatSpecMarkdown } from "./spec-parse";
 import { getSharedSpecsFake, type SpecsFake } from "./specs-fake";
 import type { CurrentSpecRun, SpecRunInfo, StartSpecRunRequest } from "./specs-types";
@@ -9,12 +9,6 @@ import type { CurrentSpecRun, SpecRunInfo, StartSpecRunRequest } from "./specs-t
 declare global {
 	/** Set by tests: how many times faster than life the run goes, and what goes wrong in it. */
 	var aoSpecRunDemo: { speed?: number; trouble?: DemoTrouble } | undefined;
-}
-
-interface Written {
-	id: string;
-	title: string;
-	text: string;
 }
 
 export class SpecRunsFake implements SpecRunsClient {
@@ -30,7 +24,7 @@ export class SpecRunsFake implements SpecRunsClient {
 	) {}
 
 	async current(): Promise<CurrentSpecRun> {
-		return this.run ? { run: this.run } : { offer: { codeFiles: 1840, agents: 3, harness: "claude-code" } };
+		return this.run ? { run: this.run } : { offer: { codeFiles: FILES_IN_PROJECT, agents: 3, harness: "claude-code" } };
 	}
 
 	async start(_projectId: string, input: StartSpecRunRequest): Promise<SpecRunInfo> {
@@ -44,7 +38,7 @@ export class SpecRunsFake implements SpecRunsClient {
 			kind: input.kind ?? "write",
 			state: "running",
 			harness: "claude-code",
-			filesFound: 1840,
+			filesFound: FILES_IN_PROJECT,
 			createdAt: new Date(from).toISOString(),
 			features: [],
 			agents: [],
@@ -98,20 +92,9 @@ export class SpecRunsFake implements SpecRunsClient {
 		return this.run;
 	}
 
-	private written(): Written[] {
-		const features = new Map<string, Written>();
-		const done = new Set<string>();
-		for (const e of this.log) {
-			if (e.type === "featureFound") features.set(e.featureId, { id: e.featureId, title: e.title, text: "" });
-			else if (e.type === "writingStarted") features.get(e.featureId)!.text = "";
-			else if (e.type === "textWritten") features.get(e.featureId)!.text += e.text;
-			else if (e.type === "featureWritten") done.add(e.featureId);
-		}
-		return [...features.values()].filter((f) => done.has(f.id));
-	}
-
 	async keep(_projectId: string, _runId: string, featureIds: string[]): Promise<SpecRunInfo> {
-		for (const feature of this.written().filter((f) => featureIds.includes(f.id))) {
+		const { features } = this.log.reduce(applySpecRunEvent, EMPTY_SPEC_RUN);
+		for (const feature of features.filter((f) => f.state === "written" && featureIds.includes(f.id))) {
 			const id = `F-${(await this.specs.getTree(this.projectId)).highestFeatureId + 1}`;
 			const [summary = "", ...rules] = feature.text.split("\n").filter(Boolean);
 			await this.specs.createFeature(this.projectId, {

@@ -28,7 +28,6 @@ type SpecRun struct {
 	BaseFeatureNum int
 	Error          string
 	CreatedAt      time.Time
-	UpdatedAt      time.Time
 }
 
 // SpecRunAgent is a session that works for a run.
@@ -42,7 +41,6 @@ type SpecRunAgent struct {
 
 // SpecRunFeature is one feature of a run and, once written, its full spec text.
 type SpecRunFeature struct {
-	RunID     string
 	FeatureID string
 	Position  int
 	Title     string
@@ -192,7 +190,7 @@ func specRunFromGen(r gen.SpecRun) SpecRun {
 	return SpecRun{
 		ID: r.ID, ProjectID: domain.ProjectID(r.ProjectID), Kind: r.Kind, State: r.State, Harness: domain.AgentHarness(r.Harness),
 		MaxAgents: int(r.MaxAgents), FilesFound: int(r.FilesFound), BaseFeatureNum: int(r.BaseFeatureNum), Error: r.Error,
-		CreatedAt: parseCrewTime(r.CreatedAt), UpdatedAt: parseCrewTime(r.UpdatedAt),
+		CreatedAt: parseCrewTime(r.CreatedAt),
 	}
 }
 
@@ -258,11 +256,29 @@ func (s *Store) ListSpecRunFeatures(ctx context.Context, runID string) ([]SpecRu
 			return nil, errors.Errorf("decode files of %s: %w", r.FeatureID, err)
 		}
 		out = append(out, SpecRunFeature{
-			RunID: r.RunID, FeatureID: r.FeatureID, Position: int(r.Position), Title: r.Title, Area: r.Area, RelPath: r.RelPath, Hints: hints,
+			FeatureID: r.FeatureID, Position: int(r.Position), Title: r.Title, Area: r.Area, RelPath: r.RelPath, Hints: hints,
 			State: r.State, SessionID: domain.SessionID(r.SessionID), Losses: int(r.Losses), Rules: int(r.Rules), Content: r.Content, BaseHash: r.BaseHash,
 		})
 	}
 	return out, nil
+}
+
+// ListSpecRunProgress returns the features of a run with only what their list shows: no files and no text.
+func (s *Store) ListSpecRunProgress(ctx context.Context, runID string) ([]SpecRunFeature, error) {
+	rows, err := s.qr.ListSpecRunProgress(ctx, runID)
+	if err != nil {
+		return nil, errors.Errorf("list progress of spec run: %w", err)
+	}
+	out := make([]SpecRunFeature, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SpecRunFeature{FeatureID: r.FeatureID, Title: r.Title, Area: r.Area, State: r.State, Rules: int(r.Rules)})
+	}
+	return out, nil
+}
+
+// ListSpecRunFilesRead returns the files the agents of a run have read.
+func (s *Store) ListSpecRunFilesRead(ctx context.Context, runID string) ([]string, error) {
+	return s.qr.ListSpecRunFilesRead(ctx, runID)
 }
 
 // ListSpecRunEvents returns the log of a run after seq.

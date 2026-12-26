@@ -5,7 +5,7 @@ import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, GitBranch, MessageSquare, Pause, Pencil, Users } from "@/components/app-icons";
 import { formatTimeCompact, useClockNowMs } from "../../lib/format-time";
-import { type CrewRunState, crewRunState, crewSeatActivity, memberName, membersById, membersOnJob, nextEditorMemberId } from "../../lib/crew/crew-jobs";
+import { type CrewRunState, crewRunState, crewSeatActivity, memberName, membersById, membersOnJob, nextEditorMemberId, tasksDone } from "../../lib/crew/crew-jobs";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
 import { type CrewMark, crewSeatMark } from "../../lib/crew/crew-next-step";
 import { shellEnabled } from "../../lib/shell/shell-flag";
@@ -201,7 +201,7 @@ export function CrewPanel({
 			t,
 			seatActivity.some(({ seat, working }) => working && seat.memberId === job.pen),
 		);
-		const doneTasks = job.tasks.filter((task) => task.state === "done").length;
+		const doneTasks = tasksDone(job);
 		const handoffTargets =
 			job.phase === "running" && !job.pausedAt && onHandoff
 				? seats.flatMap(({ seat, member }) => (member.access === "writes" && member.id !== job.pen && !seat.splitBranch ? [member] : []))

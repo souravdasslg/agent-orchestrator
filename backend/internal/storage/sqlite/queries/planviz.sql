@@ -154,5 +154,8 @@ LIMIT 20;
 SELECT CAST(COALESCE(c.current_session_id, c.session_id) AS TEXT) AS session_id, CAST(MAX(t.completed_at) AS TEXT) AS ended_at
 FROM conversation_turns t
 JOIN conversations c ON c.id = t.conversation_id
-WHERE t.completed_at IS NOT NULL AND COALESCE(c.current_session_id, c.session_id) IS NOT NULL
+WHERE t.completed_at IS NOT NULL AND t.conversation_id IN (
+  SELECT id FROM conversations
+  WHERE COALESCE(current_session_id, session_id) IN (SELECT CAST(value AS TEXT) FROM json_each(CAST(sqlc.arg(session_ids) AS TEXT)))
+)
 GROUP BY COALESCE(c.current_session_id, c.session_id);

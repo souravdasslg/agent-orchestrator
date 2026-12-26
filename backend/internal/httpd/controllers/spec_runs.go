@@ -107,7 +107,7 @@ func (c *SpecRunsController) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := c.Svc.Start(r.Context(), chi.URLParam(r, "id"), in)
-	respondSpecRun(w, r, run, err)
+	respondSpec(w, r, SpecRunResponse{Run: run}, err)
 }
 
 func (c *SpecRunsController) generate(w http.ResponseWriter, r *http.Request) {
@@ -120,15 +120,15 @@ func (c *SpecRunsController) generate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := c.Svc.StartFor(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), in)
-	respondSpecRun(w, r, run, err)
+	respondSpec(w, r, SpecRunResponse{Run: run}, err)
 }
 
-func respondSpecRun(w http.ResponseWriter, r *http.Request, run specrun.View, err error) {
+func respondSpec(w http.ResponseWriter, r *http.Request, body any, err error) {
 	if err != nil {
 		envelope.WriteError(w, r, err)
 		return
 	}
-	envelope.WriteJSON(w, http.StatusOK, SpecRunResponse{Run: run})
+	envelope.WriteJSON(w, http.StatusOK, body)
 }
 
 func (c *SpecRunsController) current(w http.ResponseWriter, r *http.Request) {
@@ -164,7 +164,7 @@ func (c *SpecRunsController) change(what string, do func(ctx context.Context, pr
 			return
 		}
 		run, err := do(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "runId"), secret)
-		respondSpecRun(w, r, run, err)
+		respondSpec(w, r, SpecRunResponse{Run: run}, err)
 	}
 }
 
@@ -182,7 +182,7 @@ func (c *SpecRunsController) keep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, err := c.Svc.Keep(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "runId"), in.FeatureIDs, secret)
-	respondSpecRun(w, r, run, err)
+	respondSpec(w, r, SpecRunResponse{Run: run}, err)
 }
 
 func (c *SpecRunsController) outline(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +194,8 @@ func (c *SpecRunsController) outline(w http.ResponseWriter, r *http.Request) {
 	if !decodeStructuredJSON(w, r, &in, false) {
 		return
 	}
-	respondSpecAnswer(w, r)(c.Svc.Outline(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), in.Features))
+	answer, err := c.Svc.Outline(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), in.Features)
+	respondSpec(w, r, answer, err)
 }
 
 func (c *SpecRunsController) write(w http.ResponseWriter, r *http.Request) {
@@ -206,17 +207,8 @@ func (c *SpecRunsController) write(w http.ResponseWriter, r *http.Request) {
 	if !decodeStructuredJSON(w, r, &in, false) {
 		return
 	}
-	respondSpecAnswer(w, r)(c.Svc.Write(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), in))
-}
-
-func respondSpecAnswer(w http.ResponseWriter, r *http.Request) func(specrun.Answer, error) {
-	return func(answer specrun.Answer, err error) {
-		if err != nil {
-			envelope.WriteError(w, r, err)
-			return
-		}
-		envelope.WriteJSON(w, http.StatusOK, answer)
-	}
+	answer, err := c.Svc.Write(r.Context(), domain.SessionID(chi.URLParam(r, "sessionId")), in)
+	respondSpec(w, r, answer, err)
 }
 
 // events sends the log from where the app left off, then everything new. Each message holds the number of its last
@@ -224,11 +216,6 @@ func respondSpecAnswer(w http.ResponseWriter, r *http.Request) func(specrun.Answ
 func (c *SpecRunsController) events(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, http.MethodGet, "/api/v1/projects/{id}/specs/runs/{runId}/events")
-		return
-	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		envelope.WriteAPIError(w, r, http.StatusInternalServerError, "internal", "SSE_UNSUPPORTED", "Streaming is not supported by this server", nil)
 		return
 	}
 	seq, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("after")), 10, 64)
@@ -243,13 +230,8 @@ func (c *SpecRunsController) events(w http.ResponseWriter, r *http.Request) {
 	}
 	defer stop()
 
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	if _, err := fmt.Fprint(w, "event: ready\ndata: {}\n\n"); err != nil {
+	flusher, ok := openStream(w, r)
+	if !ok {
 		return
 	}
 
@@ -283,7 +265,7 @@ func (c *SpecRunsController) events(w http.ResponseWriter, r *http.Request) {
 	if !catchUp(true) {
 		return
 	}
-	heartbeat := time.NewTicker(10 * time.Second)
+	heartbeat := time.NewTicker(streamHeartbeat)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -293,15 +275,14 @@ func (c *SpecRunsController) events(w http.ResponseWriter, r *http.Request) {
 			if !catchUp(false) {
 				return
 			}
-		case event := <-watcher.Live:
-			if !send([]json.RawMessage{event}) {
+		case live := <-watcher.Live:
+			if !send([]json.RawMessage{live.Event}) {
 				return
 			}
 		case <-heartbeat.C:
-			if _, err := fmt.Fprint(w, "event: heartbeat\ndata: {}\n\n"); err != nil {
+			if !sendStreamEvent(w, flusher, "heartbeat", []byte("{}")) {
 				return
 			}
-			flusher.Flush()
 		}
 	}
 }

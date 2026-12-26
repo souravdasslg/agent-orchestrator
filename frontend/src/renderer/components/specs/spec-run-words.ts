@@ -39,7 +39,6 @@ export function useSpecRunWords(kind: SpecRunInfo["kind"] | undefined, started: 
 			},
 			answer: t("specs.run.answer"),
 			stop: t("specs.run.stop"),
-			open: "",
 			again: t(started ? "specs.run.goOn" : "specs.run.again"),
 			choice: {
 				keep: (count, all) => (all ? t("specs.run.keepAll", { count }) : t("specs.run.keep", { count })),

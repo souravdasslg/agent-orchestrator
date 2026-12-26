@@ -167,6 +167,12 @@ func CrewPlanID(jobID string) string {
 	return "crew." + jobID
 }
 
+const claudeTasksPrefix = "ctasks."
+
+func claudeTasksPlanID(listID string) string {
+	return claudeTasksPrefix + sanitizePlanSegment(listID)
+}
+
 // Notify sends a plan-change notice to the configured notifier, if any.
 func (r *Recorder) Notify(planID string) {
 	if r == nil || r.notifier == nil || planID == "" {

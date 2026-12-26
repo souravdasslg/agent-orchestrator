@@ -363,7 +363,7 @@ export function CrewMemoryTab({ projectId }: { projectId: string }) {
 						<Badge variant="outline" data-testid="crew-features-moved-badge">
 							{t("specs.movedToSpecsBadge")}
 						</Badge>
-					) : recordTab === "feature" && features.length > 0 && specsClient.moveCrewFeatures ? (
+					) : recordTab === "feature" && features.length > 0 ? (
 						<Button
 							type="button"
 							variant="secondary"

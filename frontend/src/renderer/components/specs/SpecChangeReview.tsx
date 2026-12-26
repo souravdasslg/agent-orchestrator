@@ -36,8 +36,8 @@ export function SpecChangeReview({
 	const history = useSpecHistory(projectId, proposal.relPath).data ?? [];
 	const proposed = useQuery({
 		queryKey: [...SPECS_QUERY_ROOT, "parse-proposal", proposal.id, proposal.newText],
-		queryFn: ({ signal }) => client.parseMarkdown!(proposal.newText, signal),
-		enabled: !featureTitle && Boolean(client.parseMarkdown),
+		queryFn: ({ signal }) => client.parseMarkdown(proposal.newText, signal),
+		enabled: !featureTitle,
 		staleTime: Number.POSITIVE_INFINITY,
 	});
 	const title = featureTitle ?? proposed.data?.doc?.title ?? proposal.featureId;

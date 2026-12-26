@@ -78,7 +78,7 @@ export function MapData({ overview, dataView, initialTable, onTraceFrom, onOpenF
 				}
 			>
 				{/* SVG connections */}
-				<svg className="map-lines" width={1080} height={contentHeight} viewBox={`0 0 1080 ${contentHeight}`} aria-hidden="true">
+				<svg className="map-lines" aria-hidden="true">
 					{queries.map((q, idx) => {
 						const qy = 70 + idx * 54 + 21;
 						return (

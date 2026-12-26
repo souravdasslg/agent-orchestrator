@@ -1,22 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capturePostHogEvents } from "../test/posthog-requests";
 
 // Exit feedback events through the real telemetry module and the real PostHog
-// SDK. Network is never reached: the SDK's own request function is replaced and
+// SDK. Network is never reached: fetch is replaced before the SDK loads and
 // the bridge is a fake, so nothing goes to production PostHog.
-
-type Sent = { url: string; data: unknown };
 
 async function loadTelemetry(options: { disabledEvents?: string[] } = {}) {
 	localStorage.clear();
-	const sdkRequests: Sent[] = [];
+	const sdkEvents = capturePostHogEvents();
 	const handedOff: Array<Record<string, unknown>> = [];
 	vi.doMock("posthog-js/dist/module.full.no-external", async (importOriginal) => {
 		const actual = await importOriginal<typeof import("posthog-js/dist/module.full.no-external")>();
-		const client = new actual.PostHog();
-		(client as unknown as { _send_request: (options: { url: string; data?: unknown }) => void })._send_request = (request) => {
-			sdkRequests.push({ url: request.url, data: request.data });
-		};
-		return { ...actual, default: client };
+		return { ...actual, default: new actual.PostHog() };
 	});
 	vi.doMock("./bridge", () => ({
 		aoBridge: {
@@ -34,13 +29,8 @@ async function loadTelemetry(options: { disabledEvents?: string[] } = {}) {
 		},
 	}));
 	const telemetry = await import("./telemetry");
-	return { telemetry, sdkRequests, handedOff };
+	return { telemetry, sdkEvents, handedOff };
 }
-
-const sdkEvents = (requests: Sent[]) =>
-	requests
-		.filter((request) => request.data !== undefined && !request.url.includes("/flags"))
-		.flatMap((request) => (Array.isArray(request.data) ? request.data : [request.data])) as Array<Record<string, unknown>>;
 
 describe("exit feedback events with the real SDK", () => {
 	beforeEach(() => {
@@ -49,10 +39,13 @@ describe("exit feedback events with the real SDK", () => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
 	});
-	afterEach(() => vi.useRealTimers());
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
 
 	it("hands each event to main with a valid ISO timestamp and the usual context, never through the SDK batch", async () => {
-		const { telemetry, sdkRequests, handedOff } = await loadTelemetry();
+		const { telemetry, sdkEvents, handedOff } = await loadTelemetry();
 		expect(await telemetry.initTelemetry()).toBe(true);
 		expect(await telemetry.exitFeedbackAllowed()).toBe(true);
 		expect(await telemetry.captureRendererEvent("ao.exit_feedback.shown", { version: "no_project" })).toBe(true);
@@ -85,18 +78,18 @@ describe("exit feedback events with the real SDK", () => {
 		expect(JSON.stringify(handedOff)).not.toContain("/Users/alex");
 
 		// The fake transport does see ordinary batched events, so the check below means something.
-		expect(sdkEvents(sdkRequests).some((event) => event.event === "ao.app.loaded")).toBe(true);
-		expect(sdkEvents(sdkRequests).filter((event) => String(event.event).startsWith("ao.exit_feedback."))).toEqual([]);
+		expect(sdkEvents.some((event) => event.event === "ao.app.loaded")).toBe(true);
+		expect(sdkEvents.filter((event) => String(event.event).startsWith("ao.exit_feedback."))).toEqual([]);
 	});
 
 	it("does not show or send while usage analytics is off", async () => {
-		const { telemetry, sdkRequests, handedOff } = await loadTelemetry();
+		const { telemetry, sdkEvents, handedOff } = await loadTelemetry();
 		await telemetry.applyAnalyticsOptOut(true);
 		expect(await telemetry.exitFeedbackAllowed()).toBe(false);
 		expect(await telemetry.captureRendererEvent("ao.exit_feedback.answered", { version: "no_project", answer: "not_a_fit" })).toBe(false);
 		await vi.advanceTimersByTimeAsync(10_000);
 		expect(handedOff).toEqual([]);
-		expect(sdkEvents(sdkRequests)).toEqual([]);
+		expect(sdkEvents).toEqual([]);
 	});
 
 	it("does not show when the kill switch silences any of its events", async () => {

@@ -68,7 +68,7 @@ func (s *Service) resolveStepOwnerSession(ctx context.Context, plan domain.Struc
 // GetStepEvidence implements the GetStepEvidence operation.
 func (s *Service) GetStepEvidence(ctx context.Context, planID, stepID string) (StepEvidenceResponse, error) {
 	if s.store == nil {
-		return StepEvidenceResponse{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return StepEvidenceResponse{}, apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	plan, ok, err := s.store.GetStructuredPlan(ctx, planID)
 	if err != nil {

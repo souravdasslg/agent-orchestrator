@@ -7,7 +7,7 @@ interface SpecRuleFile {
 	test: boolean;
 }
 
-export interface SpecRuleParts {
+interface SpecRuleParts {
 	body: string;
 	/** Cases in which the rule is different. */
 	exceptions: Array<{ when: string; then: string }>;
@@ -21,6 +21,8 @@ export interface SpecRuleView extends SpecRuleParts {
 	id: string;
 	/** The rule in one plain sentence, never cut off. */
 	title: string;
+	/** The body, without its first sentence when that is already the title. */
+	rest: string;
 	refs: string[];
 	/** What changed since this rule was right, or nothing. */
 	recheck: string;
@@ -51,6 +53,8 @@ export interface SpecFeatureView {
 	status: string;
 	summary: string;
 	why: string;
+	/** A short reason for being is read under the summary, a longer one at the end. Null when the summary already says it. */
+	whyPlace: "lead" | "around" | null;
 	scope: string;
 	notInFeature: string;
 	folds: SpecFold[];
@@ -76,6 +80,7 @@ const REFERENCE = /`([^`]+)`|(?<![\w-])(F-\d+)(?: (R-\d+))?(?![\w-])|(?<![\w-])(
 const LONG_SENTENCE = 180;
 const LEAST_LEFT = 40;
 const LABEL_LIMIT = 64;
+const SHORT_WHY = 260;
 const WORDS_PER_MINUTE = 230;
 
 export const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -214,7 +219,8 @@ export function featureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatureVie
 
 export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatureView {
 	const { rest, take } = sectionReader(doc);
-	const summary = take("summary");
+	const why = doc?.why ?? "";
+	const summary = take("summary") || firstSentence(why);
 	const scope = take("scope");
 	const outline = parseSpecOutline(take("outline"));
 	const flowBody = take("flow");
@@ -228,11 +234,13 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 		const parts = splitRuleText(req.text);
 		const check = states.get(req.id);
 		const checked = check?.state === "checked";
+		const title = upperFirst((titles.get(req.id) || firstSentence(parts.body || parts.gap || parts.testNote)).replace(/\.$/, "")) || req.id;
 		const refs = [...req.text.matchAll(REFERENCE)].flatMap((m) => (m[2] && m[2] !== entry.featureId ? [m[2]] : []));
 		return {
 			...parts,
 			id: req.id,
-			title: upperFirst((titles.get(req.id) || firstSentence(parts.body || parts.gap || parts.testNote)).replace(/\.$/, "")) || req.id,
+			title,
+			rest: upperFirst(parts.body.startsWith(title) ? parts.body.slice(title.length).replace(/^[\s.;:]+/, "") : parts.body),
 			refs: [...new Set(refs)],
 			recheck: check?.state === "recheck" ? changedThing(check.recheckReason, req.id) : "",
 			tested: checked || parts.files.some((f) => f.test),
@@ -274,8 +282,9 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 		title: entry.title,
 		area: entry.area,
 		status: entry.status,
-		summary: summary || firstSentence(doc?.why ?? ""),
-		why: doc?.why ?? "",
+		summary,
+		why,
+		whyPlace: !why || why === summary ? null : why.length <= SHORT_WHY && !why.startsWith(summary) ? "lead" : "around",
 		scope,
 		notInFeature: doc?.not_in_feature ?? "",
 		folds: [...(doc?.preamble?.trim() ? [{ heading: null, body: doc.preamble.trim() }] : []), ...rest.filter((s) => s.body.trim())],
@@ -293,7 +302,6 @@ export function buildFeatureView(entry: SpecTreeEntry, doc?: SpecDoc): SpecFeatu
 
 /** The daemon says "src/wall.ts changed", or what happened to the rule itself. */
 function changedThing(reason: string | undefined, ruleId: string): string {
-	if (!reason && !ruleId) return "";
 	return /^(.+) changed$/.exec(reason ?? "")?.[1]?.replace(/^requirement text$/, ruleId) ?? (ruleId || (reason ?? ""));
 }
 
@@ -318,6 +326,8 @@ export function projectTracksTests(views: readonly SpecFeatureView[]): boolean {
 	return views.some((v) => v.rules.some((r) => r.files.length > 0 || r.tested));
 }
 
+export const needsShortVersion = (view: SpecFeatureView) => !view.hasOutline && view.rules.length > 2;
+
 export const SPEC_FILTERS = {
 	gaps: {
 		available: (views: readonly SpecFeatureView[]) => views.some((v) => v.gapCount > 0),
@@ -341,41 +351,26 @@ export function matchesFilter(view: SpecFeatureView, rule: SpecRuleView, filter:
 
 export interface SpecSelection {
 	ruleId: string | null;
-	focus: { kind: "step" | "part"; id: string } | null;
+	stepId: string | null;
 }
 
-export const NO_SELECTION: SpecSelection = { ruleId: null, focus: null };
+export const NO_SELECTION: SpecSelection = { ruleId: null, stepId: null };
 
 export interface SpecReading {
 	focused: boolean;
 	groups: SpecPart[];
-	rules: SpecRuleView[];
 }
 
-export function visibleRules(view: SpecFeatureView, { focus }: SpecSelection, filter: SpecFilter | null): SpecReading {
-	let focused: SpecPart | undefined;
-	if (focus?.kind === "part") focused = view.parts.find((p) => p.id === focus.id);
-	else if (focus) {
-		const step = view.flow?.lanes.flatMap((l) => l.nodes).find((n) => n.id === focus.id);
-		if (step) focused = { id: step.id, name: step.label, caption: "", rules: view.rules.filter((r) => step.rules.includes(r.id)) };
-	}
-	const groups = (focused ? [focused] : view.parts)
+export function visibleRules(view: SpecFeatureView, { stepId }: SpecSelection, filter: SpecFilter | null): SpecReading {
+	const step = stepId ? view.flow?.lanes.flatMap((l) => l.nodes).find((n) => n.id === stepId) : undefined;
+	const parts = step ? [{ id: step.id, name: step.label, caption: "", rules: view.rules.filter((r) => step.rules.includes(r.id)) }] : view.parts;
+	const groups = parts
 		.map((g) => ({ ...g, rules: g.rules.filter((r) => matchesFilter(view, r, filter)) }))
 		.filter((g) => g.rules.length > 0);
-	return { focused: Boolean(focused), groups, rules: groups.flatMap((g) => g.rules) };
+	return { focused: Boolean(step), groups };
 }
 
-export function filesByUse(rules: readonly SpecRuleView[]): SpecRuleFile[] {
-	const uses = new Map<string, SpecRuleFile & { count: number }>();
-	for (const file of rules.flatMap((r) => r.files)) {
-		const seen = uses.get(file.path);
-		if (seen) seen.count += 1;
-		else uses.set(file.path, { ...file, count: 1 });
-	}
-	return [...uses.values()].sort((a, b) => b.count - a.count);
-}
-
-export type SpecTextToken =
+type SpecTextToken =
 	| { kind: "text"; text: string }
 	| { kind: "code"; text: string }
 	| { kind: "link"; featureId: string; ruleId?: string; label: string };

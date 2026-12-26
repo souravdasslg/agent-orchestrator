@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { type Hat, parseCrewLook } from "../../../lib/crew/crew-looks";
 import { memberColors, type MemberColors } from "../../../lib/studio/room-colors";
 import type { RoomPose } from "../../../lib/studio/room-model";
-import { ball, block, dome, matrixOf, Parts, pill, type Placement, ring, tube } from "./parts";
+import { approach, ball, block, dome, matrixOf, Parts, pill, type Placement, ring, tube } from "./parts";
 
 const INK = "#1d1a22";
 const SHOE = "#e9e5df";
@@ -126,19 +126,21 @@ interface Stance {
 const SEATED = { hip: 0.47, leg: -1.5, knee: 1.42 } as const;
 const STANDING = { hip: 0.475, leg: 0, knee: 0 } as const;
 
-const STANCES: Record<RoomPose | "walk" | "askSeated", Stance> = {
-	type: { ...SEATED, shoulder: [-0.62, -0.62], elbow: [-1.02, -1.02], out: [0.05, 0.05], lean: 0.1, nod: 0.14 },
-	read: { ...SEATED, shoulder: [-0.5, -0.9], elbow: [-1.1, -1.95], out: [0.05, -0.28], lean: 0.06, nod: 0.04 },
-	sit: { ...SEATED, shoulder: [-0.4, -0.4], elbow: [-0.95, -0.95], out: [0.1, 0.1], lean: 0, nod: 0.02 },
-	rest: { hip: 0.47, leg: -1.42, knee: 1.25, shoulder: [-0.26, -0.26], elbow: [-0.75, -0.75], out: [0.16, 0.16], lean: -0.14, nod: 0.1 },
-	stand: { ...STANDING, shoulder: [0.03, 0.03], elbow: [-0.2, -0.2], out: [0.13, 0.13], lean: 0, nod: 0 },
-	ask: { ...STANDING, shoulder: [0.03, -2.72], elbow: [-0.2, -0.28], out: [0.13, 0.2], lean: 0, nod: -0.1 },
-	askSeated: { ...SEATED, shoulder: [-0.4, -2.72], elbow: [-0.95, -0.28], out: [0.1, 0.2], lean: 0, nod: -0.1 },
-	present: { ...STANDING, shoulder: [0.03, -1.25], elbow: [-0.2, -0.3], out: [0.13, 0.75], lean: 0, nod: -0.02 },
-	walk: { ...STANDING, shoulder: [0, 0], elbow: [-0.55, -0.55], out: [0.1, 0.1], lean: 0.07, nod: 0 },
+/** A stance as the row of numbers the joints ease toward. */
+const stance = ({ hip, leg, knee, shoulder, elbow, out, lean, nod }: Stance): readonly number[] => [hip, leg, knee, ...shoulder, ...elbow, ...out, lean, nod];
+
+const STANCES: Record<RoomPose | "walk" | "askSeated", readonly number[]> = {
+	type: stance({ ...SEATED, shoulder: [-0.62, -0.62], elbow: [-1.02, -1.02], out: [0.05, 0.05], lean: 0.1, nod: 0.14 }),
+	read: stance({ ...SEATED, shoulder: [-0.5, -0.9], elbow: [-1.1, -1.95], out: [0.05, -0.28], lean: 0.06, nod: 0.04 }),
+	sit: stance({ ...SEATED, shoulder: [-0.4, -0.4], elbow: [-0.95, -0.95], out: [0.1, 0.1], lean: 0, nod: 0.02 }),
+	rest: stance({ hip: 0.47, leg: -1.42, knee: 1.25, shoulder: [-0.26, -0.26], elbow: [-0.75, -0.75], out: [0.16, 0.16], lean: -0.14, nod: 0.1 }),
+	stand: stance({ ...STANDING, shoulder: [0.03, 0.03], elbow: [-0.2, -0.2], out: [0.13, 0.13], lean: 0, nod: 0 }),
+	ask: stance({ ...STANDING, shoulder: [0.03, -2.72], elbow: [-0.2, -0.28], out: [0.13, 0.2], lean: 0, nod: -0.1 }),
+	askSeated: stance({ ...SEATED, shoulder: [-0.4, -2.72], elbow: [-0.95, -0.28], out: [0.1, 0.2], lean: 0, nod: -0.1 }),
+	present: stance({ ...STANDING, shoulder: [0.03, -1.25], elbow: [-0.2, -0.3], out: [0.13, 0.75], lean: 0, nod: -0.02 }),
+	walk: stance({ ...STANDING, shoulder: [0, 0], elbow: [-0.55, -0.55], out: [0.1, 0.1], lean: 0.07, nod: 0 }),
 };
 
-const flat = (s: Stance) => [s.hip, s.leg, s.knee, ...s.shoulder, ...s.elbow, ...s.out, s.lean, s.nod];
 /** Close enough to a pose to stop drawing for it. */
 const SETTLED = 0.002;
 
@@ -210,9 +212,9 @@ export class Person {
 
 	/** Moves the joints for this moment; true while the pose itself is still changing. */
 	update(seconds: number, now: number, { still, awake, blink }: { still: boolean; awake: boolean; blink: boolean }): boolean {
-		const want = flat(STANCES[this.pose]);
+		const want = STANCES[this.pose];
 		this.current ??= [...want];
-		const ease = still ? 1 : 1 - Math.exp(-seconds * 9);
+		const ease = approach(seconds, 9, still);
 		let changing = false;
 		for (let i = 0; i < want.length; i += 1) {
 			const gap = want[i] - this.current[i];
@@ -241,7 +243,7 @@ export class Person {
 		bones.kneeRight.rotation.x = knee + Math.max(0, step) * 1.1;
 
 		const look = typing || (moving && pose === "read") ? Math.sin(t * 0.7) * 0.12 : 0;
-		this.headTurn += (look - this.headTurn) * (still ? 1 : 1 - Math.exp(-seconds * 6));
+		this.headTurn += (look - this.headTurn) * approach(seconds, 6, still);
 		bones.head.rotation.set(nod + (typing ? Math.sin(t * 1.1) * 0.03 : 0), this.headTurn, 0);
 		bones.eyes.scale.y = blink ? 0.1 : pose === "rest" ? 0.45 : 1;
 		const [lift, tilt] = pose === "ask" || pose === "askSeated" ? [0.016, -0.2] : pose === "type" || pose === "read" ? [-0.006, 0.16] : [0, 0];

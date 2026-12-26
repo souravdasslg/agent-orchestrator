@@ -88,9 +88,8 @@ export function captainOf<Member extends Pick<CrewMember, "role">>(members: read
 	return members.find((member) => member.role === "captain");
 }
 
-/** The member id assigned to the task matching a plan step's title, if any. */
-export function stepAssignee(job: Pick<CrewJob, "tasks">, step: string): string | undefined {
-	return job.tasks.find((task) => task.title === step)?.assigneeId;
+export function tasksDone(job: Pick<CrewJob, "tasks">): number {
+	return job.tasks.filter((task) => task.state === "done").length;
 }
 
 /** Resolves the owner of a plan step: exact task match first, then member name match in step prose. */
@@ -99,10 +98,8 @@ export function resolveStepOwnerId(
 	step: string,
 	members: readonly Pick<CrewMember, "id" | "name">[] | undefined,
 ): string | undefined {
-	if (job) {
-		const fromTask = stepAssignee(job, step);
-		if (fromTask) return fromTask;
-	}
+	const fromTask = job?.tasks.find((task) => task.title === step)?.assigneeId;
+	if (fromTask) return fromTask;
 	if (!members || members.length === 0) return undefined;
 	const lower = step.trim().toLowerCase();
 	for (const member of members) {

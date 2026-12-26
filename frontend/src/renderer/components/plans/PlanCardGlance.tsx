@@ -8,10 +8,10 @@ import { useCrewJobPausedAt } from "../../hooks/useCrew";
 import { usePlan, usePlans } from "../../hooks/usePlans";
 import { formatPlanDurationMs, planElapsedMs, planStoppedAt } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
-import type { PlanSummary } from "../../lib/plans/plans-types";
+import type { PlanDetail, PlanSummary } from "../../lib/plans/plans-types";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../ui/hover-card";
 import { PlanChain } from "./PlanChain";
-import { PlanMiniBar, PlanPenIcon, useVisibleNowMs } from "./PlanGlyphs";
+import { PlanMiniBar, PlanPenIcon, usePlanNowMs } from "./PlanGlyphs";
 import "./plans.css";
 
 const EMPTY_BOARD_PLANS = new Map<string, PlanSummary>();
@@ -39,28 +39,19 @@ export function useBoardPlansMap(projectId?: string, hostId?: string): Map<strin
 	}, [enabled, query.data]);
 }
 
-function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
+function PlanCardHoverHeader({ plan, stoppedAt }: { plan: Pick<PlanDetail, "done" | "total" | "steps">; stoppedAt?: string }) {
 	const { t } = useTranslation();
-	const detailQuery = usePlan(plan.id, { enabled: true, source: "ao" });
-	const detail = detailQuery.data;
-	const hasRunning = Boolean(detail?.steps?.some((s) => s.status === "in_progress"));
+	const { done, total, steps } = plan;
+	const nowMs = usePlanNowMs(Boolean(steps?.some((s) => s.status === "in_progress")), stoppedAt);
+	const elapsedMs = planElapsedMs(steps, nowMs);
+	return elapsedMs > 0
+		? t("plans.card.hoverHeader", { done, total, duration: formatPlanDurationMs(elapsedMs) })
+		: t("plans.card.hoverHeaderNoTime", { done, total });
+}
+
+function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
+	const detail = usePlan(plan.id, { enabled: true, source: "ao" }).data;
 	const stoppedAt = planStoppedAt(detail, useCrewJobPausedAt(plan));
-	const tickNowMs = useVisibleNowMs(hasRunning && !stoppedAt);
-	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
-
-	const totalElapsedMs = useMemo(() => planElapsedMs(detail?.steps, nowMs), [detail?.steps, nowMs]);
-
-	const header =
-		totalElapsedMs > 0
-			? t("plans.card.hoverHeader", {
-					done: detail?.done ?? plan.done,
-					total: detail?.total ?? plan.total,
-					duration: formatPlanDurationMs(totalElapsedMs),
-				})
-			: t("plans.card.hoverHeaderNoTime", {
-					done: detail?.done ?? plan.done,
-					total: detail?.total ?? plan.total,
-				});
 
 	return (
 		<div
@@ -73,11 +64,11 @@ function PlanCardHoverBody({ plan }: { plan: PlanSummary }) {
 			data-testid={`plan-card-hover-${plan.id}`}
 		>
 			<div className="px-3 pb-1 text-xs" style={{ color: "var(--plans-text-muted)" }}>
-				{header}
+				<PlanCardHoverHeader plan={detail ?? plan} stoppedAt={stoppedAt} />
 			</div>
 			{detail?.steps && detail.steps.length > 0 ? (
 				<div className="max-h-[340px] overflow-y-auto">
-					<PlanChain steps={detail.steps} handoffs={detail.handoffs} nowMs={nowMs} paused={Boolean(stoppedAt)} compact />
+					<PlanChain steps={detail.steps} handoffs={detail.handoffs} stoppedAt={stoppedAt} compact />
 				</div>
 			) : null}
 		</div>

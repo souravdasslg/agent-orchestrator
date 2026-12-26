@@ -266,8 +266,8 @@ export function createCrewFake(options: CrewFakeOptions = {}): CrewFake {
 			});
 		}
 		for (const member of seatedMembers) setSeat(state, member.id, { state: "idle", doing: STARTS_AFTER_YES, waiting: { kind: "start" } });
-		// Only the members the plan calls get a seat, as on the floor boards. The Reviewer is called at the end, on one job
-		// at a time: a second job while it waits on another goes without it (the boards' Export CSV).
+		// Only the members the plan calls get a seat. The Reviewer is called at the end, on one job
+		// at a time: a second job while it waits on another goes without it.
 		const reviewer = crew.find((member) => member.id === CALLED_LAST);
 		const waiting = [...jobs.values()].some((other) => other !== state && isOpenJob(other.job) && other.job.seats.some((seat) => seat.memberId === CALLED_LAST && seat.standby));
 		if (reviewer && !waiting && !state.job.seats.some((seat) => seat.memberId === reviewer.id)) setSeat(state, reviewer.id, { state: "idle", doing: "Called at the end", standby: true, waiting: { kind: "standby" } });

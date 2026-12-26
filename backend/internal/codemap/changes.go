@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
-	"github.com/aoagents/agent-orchestrator/backend/internal/process"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 )
 
 func validateGitRef(ref string) error {
@@ -33,12 +33,12 @@ func validateGitRef(ref string) error {
 // Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
 // and computes blast radius from stored import edges.
 func (s *Service) Changes(ctx context.Context, projectID, checkout, base string) (ChangesResponse, error) {
-	entry, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
+	entry, _, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return ChangesResponse{}, err
 	}
-	defer release()
-	return ComputeChanges(ctx, st, entry.checkoutPath, base)
+	defer entry.wg.Done()
+	return ComputeChanges(ctx, entry.store, entry.checkoutPath, base)
 }
 
 // ComputeChanges calculates diff groups and blast radius directly against a Store and checkout root.
@@ -87,10 +87,7 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 			}
 			grp, pkg = GroupIDForPath(rel, lang, modDir)
 		}
-		layer, matchedGlob, _ := MatchLayerRule(grp, rules)
-		if matchedGlob == "" {
-			layer, _, _ = MatchLayerRule(rel, rules)
-		}
+		layer, _, _ := layerOf(grp, rel, rules)
 
 		totalAdded += row.added
 		totalDeleted += row.deleted
@@ -126,18 +123,7 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 
 	// Compute reverse-import blast radius from stored import edges.
 	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
-	pkgNodes, _ := st.ListNodes(ctx, NodeKindPackage, "", "")
-	fileNodes, _ := st.ListNodes(ctx, NodeKindFile, "", "")
-	nodeGroup := map[string]string{}
-	nodePkg := map[string]string{}
-	for _, n := range pkgNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
-	for _, n := range fileNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
+	nodes, _ := importNodes(ctx, st)
 
 	blastPkgSet := map[string]bool{}
 	blastGroupSet := map[string]bool{}
@@ -147,11 +133,11 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 		if !changedPkgSet[toPkg] && !changedFileSet[toFile] {
 			continue
 		}
-		fromPkg := nodePkg[e.FromID]
+		fromPkg := nodes[e.FromID].Pkg
 		if fromPkg == "" {
 			fromPkg = strings.TrimPrefix(e.FromID, "pkg:")
 		}
-		fromGrp := nodeGroup[e.FromID]
+		fromGrp := nodes[e.FromID].GroupID
 		if fromPkg != "" && !changedPkgSet[fromPkg] {
 			blastPkgSet[fromPkg] = true
 		}
@@ -263,28 +249,21 @@ func resolveBaseRef(ctx context.Context, root, requested, branch string) string 
 	}
 	// Try upstream tracking ref first, then main, master, origin/main.
 	candidates := []string{"main", "master", "origin/main", "origin/master"}
-	if upCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); true {
-		upCmd.Dir = root
-		if out, err := upCmd.Output(); err == nil {
-			if up := strings.TrimSpace(string(out)); up != "" && up != branch {
-				candidates = append([]string{up}, candidates...)
-			}
+	if out, err := gitexec.Run(ctx, root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
+		if up := strings.TrimSpace(out); up != "" && up != branch {
+			candidates = append([]string{up}, candidates...)
 		}
 	}
 	for _, ref := range candidates {
 		if ref == branch {
 			continue
 		}
-		cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
-		cmd.Dir = root
-		if cmd.Run() == nil {
+		if _, err := gitexec.Run(ctx, root, "rev-parse", "--verify", "--quiet", ref); err == nil {
 			return ref
 		}
 	}
 	// Fallback to HEAD~1 if available, else HEAD.
-	cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD~1")
-	cmd.Dir = root
-	if cmd.Run() == nil {
+	if _, err := gitexec.Run(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD~1"); err == nil {
 		return "HEAD~1"
 	}
 	return "HEAD"
@@ -294,26 +273,22 @@ func countCommitsAhead(ctx context.Context, root, base string) int {
 	if base == "" || base == "HEAD" {
 		return 0
 	}
-	cmd := process.CommandContext(ctx, "git", "rev-list", "--count", base+"..HEAD")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitexec.Run(ctx, root, "rev-list", "--count", base+"..HEAD")
 	if err != nil {
 		return 0
 	}
-	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
 	return n
 }
 
 func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 	merged := map[string]numstatRow{}
 	parseInto := func(args ...string) {
-		cmd := process.CommandContext(ctx, "git", args...)
-		cmd.Dir = root
-		out, err := cmd.Output()
+		out, err := gitexec.Run(ctx, root, args...)
 		if err != nil {
 			return
 		}
-		records := strings.Split(string(out), "\x00")
+		records := strings.Split(out, "\x00")
 		for i := 0; i < len(records); i++ {
 			fields := strings.SplitN(records[i], "\t", 3)
 			if len(fields) < 3 {

@@ -40,10 +40,5 @@ func specWriterPermissionPolicy(_ ports.PermissionMode, params acpsdk.RequestPer
 			return id, true
 		}
 	}
-	for _, kind := range []acpsdk.PermissionOptionKind{acpsdk.PermissionOptionKindRejectOnce, acpsdk.PermissionOptionKindRejectAlways} {
-		if id, ok := permissionOption(params.Options, kind); ok {
-			return id, true
-		}
-	}
-	return acpdriver.CancelPermission, true
+	return rejectPermission(params.Options)
 }

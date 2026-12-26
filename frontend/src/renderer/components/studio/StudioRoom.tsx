@@ -4,15 +4,15 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Maximize2, Minus, Pencil, Plus, RotateCcw, RotateCw } from "@/components/app-icons";
+import { newestIn } from "../../lib/crew/crew-jobs";
 import { readCrewPref, writeCrewPref } from "../../lib/crew/crew-prefs";
 import type { CrewMark } from "../../lib/crew/crew-next-step";
 import type { CrewRoomMessage } from "../../types/crew";
 import { CrewStateGlyph } from "../crew/CrewStateGlyph";
-import { Button } from "../ui/button";
 import { Pressable } from "../ui/pressable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import type { RoomPick } from "./room3d/room";
 import { RoomStage, type RoomView } from "./room3d/stage";
+import { StudioIconAction } from "./StudioIconAction";
 
 const HINT_SEEN = "ao.studio.viewHintSeen";
 const BUBBLE_MS = 5_200;
@@ -48,14 +48,15 @@ function useBubbles(jobId: string | undefined, messages: readonly CrewRoomMessag
 	useEffect(() => {
 		if (!messages) return;
 		const since = heard.current?.jobId === jobId ? heard.current?.sequence : undefined;
-		heard.current = { jobId, sequence: messages.at(-1)?.sequence ?? 0 };
+		heard.current = { jobId, sequence: newestIn(messages) };
 		if (since === undefined) {
 			setBubbles(SILENCE);
 			return;
 		}
 		const fresh = messages.flatMap(({ sequence, author, id, text }) => {
+			if (sequence <= since || author.kind !== "member") return [];
 			const words = text.split("\n").find((line) => line.trim())?.replace(/[`*#]/g, "").trim();
-			return sequence > since && author.kind === "member" && words ? [[author.memberId, { id, text: words }] as const] : [];
+			return words ? [[author.memberId, { id, text: words }] as const] : [];
 		});
 		if (fresh.length === 0) return;
 		setBubbles((current) => {
@@ -70,17 +71,6 @@ function useBubbles(jobId: string | undefined, messages: readonly CrewRoomMessag
 		window.setTimeout(() => setBubbles((current) => new Map([...current].filter(([, { id }]) => !ids.has(id)))), BUBBLE_MS);
 	}, [jobId, messages]);
 	return bubbles;
-}
-
-function ViewButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-	return (
-		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button type="button" size="icon" variant="quiet" aria-label={label} onClick={onClick}>{children}</Button>
-			</TooltipTrigger>
-			<TooltipContent side="left">{label}</TooltipContent>
-		</Tooltip>
-	);
 }
 
 export interface StudioRoomProps {
@@ -239,11 +229,11 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 				{hovered && pointedAt ? <div className="studio-point" style={{ transform: `translate(${hovered.x + 14}px, ${hovered.y + 16}px)` }}>{pointedAt}</div> : null}
 			</div>
 			<div className="studio-view-buttons" role="group" aria-label={t("studio.view.controls")}>
-				<ViewButton label={t("map.zoom.in")} onClick={() => stageRef.current?.zoom(0.72)}><Plus className="size-icon-md" aria-hidden="true" /></ViewButton>
-				<ViewButton label={t("map.zoom.out")} onClick={() => stageRef.current?.zoom(1.38)}><Minus className="size-icon-md" aria-hidden="true" /></ViewButton>
-				<ViewButton label={t("studio.view.turnLeft")} onClick={() => stageRef.current?.turn(-0.6)}><RotateCcw className="size-icon-md" aria-hidden="true" /></ViewButton>
-				<ViewButton label={t("studio.view.turnRight")} onClick={() => stageRef.current?.turn(0.6)}><RotateCw className="size-icon-md" aria-hidden="true" /></ViewButton>
-				<ViewButton label={t("studio.view.whole")} onClick={onWholeRoom}><Maximize2 className="size-icon-md" aria-hidden="true" /></ViewButton>
+				<StudioIconAction size="icon" side="left" label={t("map.zoom.in")} onClick={() => stageRef.current?.zoom(0.72)}><Plus className="size-icon-md" aria-hidden="true" /></StudioIconAction>
+				<StudioIconAction size="icon" side="left" label={t("map.zoom.out")} onClick={() => stageRef.current?.zoom(1.38)}><Minus className="size-icon-md" aria-hidden="true" /></StudioIconAction>
+				<StudioIconAction size="icon" side="left" label={t("studio.view.turnLeft")} onClick={() => stageRef.current?.turn(-0.6)}><RotateCcw className="size-icon-md" aria-hidden="true" /></StudioIconAction>
+				<StudioIconAction size="icon" side="left" label={t("studio.view.turnRight")} onClick={() => stageRef.current?.turn(0.6)}><RotateCw className="size-icon-md" aria-hidden="true" /></StudioIconAction>
+				<StudioIconAction size="icon" side="left" label={t("studio.view.whole")} onClick={onWholeRoom}><Maximize2 className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 			</div>
 			{hint ? <p className="studio-hint" data-testid="studio-view-hint">{t("studio.view.hint")}</p> : null}
 		</div>

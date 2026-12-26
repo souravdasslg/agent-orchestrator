@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { typeInLexicalEditor } from "../test/lexical";
 import { setChatDraftBoundary } from "../lib/chat-draft-boundary";
 import { sessionUiKey } from "../lib/hosts";
@@ -51,6 +51,12 @@ function renderRemoteSession(queryClient: QueryClient, hostId = "box-a") {
 
 function conversationBody(body: Record<string, unknown> = {}) {
 	return { conversationId: "conversation-1", sessionId: "session-1", harness: "codex", mode: "chat", controller: "ready", latestSequence: 1, activeBranchId: "branch-root", messages: [], activities: [], ...body };
+}
+
+// jsdom lays nothing out, and the diff viewer draws no file while its box has no size.
+function giveElementsASize() {
+	const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, 600));
+	onTestFinished(() => box.mockRestore());
 }
 
 afterEach(async () => {
@@ -718,6 +724,7 @@ it("resolves an approval and interrupts Box B despite equal IDs on Box A and loc
 });
 
 it("shows a normal inspector and reads its changed files from the remote host only", async () => {
+	giveElementsASize();
 	HTMLElement.prototype.scrollTo = vi.fn();
 	const requests: string[] = [];
 	localGet.mockReset();
@@ -954,6 +961,7 @@ it("automatically reveals a remote preview after session data finishes loading",
 });
 
 it("opens a TUI host file in a shared center tab and renames on that host", async () => {
+	giveElementsASize();
 	const requests: Array<{ url: string; method: string }> = [];
 	let title = "Worker";
 	remoteConnect.mockResolvedValue({ hostId: "box-a", label: "Box A", url: "http://box-a:3001", base: "http://127.0.0.1:4000" });

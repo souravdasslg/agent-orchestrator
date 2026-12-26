@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { lightMaterial, type SharedUniforms } from "./gl-parts";
 
+const { lerp } = THREE.MathUtils;
+
 const HEADER = 34;
 const LINE = 17;
 const PAD = 14;
@@ -14,7 +16,6 @@ const SWAP_SECONDS = 0.3;
 
 const VERTEX = /* glsl */ `
 varying vec2 vPx;
-varying float vDepthFade;
 uniform vec2 uSize;
 void main() {
 	vPx = vec2(uv.x, 1.0 - uv.y) * uSize;
@@ -98,13 +99,13 @@ export interface SheetInk {
 	font: string;
 }
 
-export interface SheetPage {
+interface SheetPage {
 	path: string;
 	reader: string;
 	lines: readonly string[];
 }
 
-export function shortPath(path: string, room: number): string {
+function shortPath(path: string, room: number): string {
 	return path.length <= room ? path : `…${path.slice(path.length - room + 1)}`;
 }
 
@@ -173,15 +174,8 @@ export class CodeSheet {
 	}
 
 	open(page: SheetPage) {
-		if (!this.page) {
-			this.page = page;
-			this.swap = 0;
-			this.line = 0;
-			this.column = 0;
-			this.paint();
-			return;
-		}
-		this.coming = page;
+		if (this.page) this.coming = page;
+		else this.show(page);
 	}
 
 	setReader(reader: string) {
@@ -195,35 +189,34 @@ export class CodeSheet {
 	fill(lines: readonly string[]) {
 		if (!lines.length) return;
 		if (this.coming) this.coming = { ...this.coming, lines };
-		else if (this.page) {
-			this.page = { ...this.page, lines };
-			this.swap = 0;
-			this.line = this.column = 0;
-			this.paint();
-		}
+		else if (this.page) this.show({ ...this.page, lines });
+	}
+
+	private show(page: SheetPage) {
+		this.page = page;
+		this.swap = 0;
+		this.line = 0;
+		this.column = 0;
+		this.paint();
 	}
 
 	step(dt: number, active: boolean, onChar: (char: string, x: number, y: number) => void) {
 		if (this.coming) {
 			this.swap -= dt / 0.14;
 			if (this.swap <= 0) {
-				this.page = this.coming;
-				this.coming = undefined;
-				this.swap = 0;
-				this.line = 0;
-				this.column = 0;
 				this.scroll = -1;
-				this.paint();
+				this.show(this.coming);
+				this.coming = undefined;
 			}
 		} else if (this.swap < 1) {
 			this.swap = Math.min(1, this.swap + dt / SWAP_SECONDS);
 		}
-		this.reading += ((active ? 1 : 0) - this.reading) * Math.min(1, dt * 6);
+		this.reading = lerp(this.reading, active ? 1 : 0, dt * 6);
 		const mood = this.uniforms.uMood.value as THREE.Vector3;
-		const towards = (now: number, on: boolean) => now + ((on ? 1 : 0) - now) * Math.min(1, dt * 5);
+		const towards = (now: number, on: boolean) => lerp(now, on ? 1 : 0, dt * 5);
 		mood.set(towards(mood.x, this.waiting), towards(mood.y, this.lost), this.page?.lines.length === 0 && !this.waiting && !this.lost ? 1 : 0);
 		if (active && this.page && !this.coming && this.swap >= 1) this.read(CHARS_PER_SECOND * dt, onChar);
-		this.scroll += (Math.max(-1, this.line - HEAD_ROW) - this.scroll) * Math.min(1, dt * 5);
+		this.scroll = lerp(this.scroll, Math.max(-1, this.line - HEAD_ROW), dt * 5);
 		this.uniforms.uHead.value.set(this.line, this.column);
 		this.uniforms.uText.value.w = this.scroll;
 		this.uniforms.uState.value.set(this.shown, this.reading, Math.max(0, this.swap));
