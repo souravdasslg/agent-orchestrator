@@ -69,6 +69,20 @@ func (s *Service) lockPlanReconcile(planID string) func() {
 	return m.Unlock
 }
 
+// latestSwitchMode returns the session's newest plan-mode approval. No older one counts, so an old accept cannot approve a later rejected cycle.
+func (s *Service) latestSwitchMode(ctx context.Context, sessionID domain.SessionID) (id string, outcome switchModeOutcome, at time.Time, ok bool) {
+	rows, err := s.store.ListSessionApprovalActivities(ctx, sessionID)
+	if err != nil {
+		return "", switchModeNone, time.Time{}, false
+	}
+	for _, row := range rows {
+		if outcome, at, ok := inspectSwitchModeApproval(row); ok {
+			return row.ID, outcome, at, true
+		}
+	}
+	return "", switchModeNone, time.Time{}, false
+}
+
 // recentAcceptedSwitchMode checks the fallback path: when an agent could not call
 // plan_propose inside plan mode and proposes immediately after the user accepted
 // the plan-mode approval, that accept approves the new proposal automatically.
@@ -76,25 +90,12 @@ func (s *Service) recentAcceptedSwitchMode(ctx context.Context, sessionID domain
 	if s.store == nil || sessionID == "" {
 		return "", time.Time{}, false
 	}
-	rows, err := s.store.ListSessionApprovalActivities(ctx, sessionID)
-	if err != nil {
+	id, outcome, ts, ok := s.latestSwitchMode(ctx, sessionID)
+	if !ok || alreadyConsumed(id) || outcome != switchModeAccepted || ts.IsZero() ||
+		now.Sub(ts) > fallbackAcceptWindow || ts.Sub(now) > time.Minute {
 		return "", time.Time{}, false
 	}
-	for _, row := range rows {
-		outcome, ts, ok := inspectSwitchModeApproval(row)
-		if !ok {
-			continue
-		}
-		if alreadyConsumed(row.ID) {
-			return "", time.Time{}, false
-		}
-		if outcome == switchModeAccepted && !ts.IsZero() && now.Sub(ts) <= fallbackAcceptWindow && ts.Sub(now) <= time.Minute {
-			return row.ID, ts, true
-		}
-		// Stop at the latest switch_mode approval so an older accept cannot approve a later rejected cycle.
-		return "", time.Time{}, false
-	}
-	return "", time.Time{}, false
+	return id, ts, true
 }
 
 // reconcilePlanModeApproval performs the read-side join for a session's proposed
@@ -116,63 +117,44 @@ func (s *Service) reconcilePlanModeApproval(ctx context.Context, sp domain.Struc
 		return sp
 	}
 
-	rows, err := s.store.ListSessionApprovalActivities(ctx, current.SessionID)
-	if err != nil {
+	approvalID, outcome, ts, ok := s.latestSwitchMode(ctx, current.SessionID)
+	if !ok || current.HasConsumedApproval(approvalID) {
 		return current
 	}
 	proposedAt := current.CreatedAt
 	if current.ProposedAt != nil && !current.ProposedAt.IsZero() {
 		proposedAt = *current.ProposedAt
 	}
-
-	for _, row := range rows {
-		outcome, ts, ok := inspectSwitchModeApproval(row)
-		if !ok {
-			continue
+	// Only resolve against a switch_mode approval created or updated around/after the plan proposal.
+	if !ts.IsZero() && ts.Before(proposedAt.Add(-time.Second)) {
+		return current
+	}
+	switch outcome {
+	case switchModeAccepted:
+		approvedAt := ts
+		if approvedAt.IsZero() {
+			approvedAt = s.now().UTC()
 		}
-		if current.HasConsumedApproval(row.ID) {
-			return current
+		next := current
+		next.State = domain.StructuredPlanApproved
+		next.ApprovedAt = &approvedAt
+		next.UpdatedAt = approvedAt
+		next.AddConsumedApproval(approvalID)
+		if saved, err := s.approvePlan(ctx, next); err == nil {
+			return saved
 		}
-		// Only resolve against a switch_mode approval created or updated around/after the plan proposal.
-		if !ts.IsZero() && ts.Before(proposedAt.Add(-time.Second)) {
-			return current
-		}
-		switch outcome {
-		case switchModeAccepted:
-			approvedAt := ts
-			if approvedAt.IsZero() {
-				approvedAt = s.now().UTC()
-			}
-			next := current
-			next.State = domain.StructuredPlanApproved
-			next.ApprovedAt = &approvedAt
-			next.UpdatedAt = approvedAt
-			next.AddConsumedApproval(row.ID)
-			if s.onPlanApproved != nil {
-				if err := s.onPlanApproved(ctx, next); err != nil {
-					return current
-				}
-			}
-			if saved, err := s.store.SaveStructuredPlan(ctx, next, domain.PlanRevisionApproved, store.DefaultMaxStructuredPlanRevisions); err == nil {
-				return saved
-			}
-			return current
-		case switchModeRejected:
-			now := s.now().UTC()
-			if updated, ok, err := s.store.MutateStructuredPlan(ctx, current.ID, func(p *domain.StructuredPlan) error {
-				if p.State != domain.StructuredPlanProposed {
-					return nil
-				}
-				p.State = domain.StructuredPlanCancelled
-				p.AddConsumedApproval(row.ID)
-				p.UpdatedAt = now
+	case switchModeRejected:
+		now := s.now().UTC()
+		if updated, ok, err := s.store.MutateStructuredPlan(ctx, current.ID, func(p *domain.StructuredPlan) error {
+			if p.State != domain.StructuredPlanProposed {
 				return nil
-			}); err == nil && ok {
-				return updated
 			}
-			return current
-		case switchModePending:
-			return current
+			p.State = domain.StructuredPlanCancelled
+			p.AddConsumedApproval(approvalID)
+			p.UpdatedAt = now
+			return nil
+		}); err == nil && ok {
+			return updated
 		}
 	}
 	return current

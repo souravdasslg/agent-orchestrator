@@ -43,6 +43,15 @@ type ClaudeWatcher struct {
 	watchedDirs  map[string]struct{}
 	scannedOnce  bool
 	includeOlder bool
+
+	taskListsMu sync.Mutex
+	taskLists   map[string]cachedTaskList
+}
+
+type cachedTaskList struct {
+	newest  time.Time
+	entries int
+	detail  PlanDetail
 }
 
 // ClaudeWatcherOption customizes timings for tests.
@@ -85,6 +94,7 @@ func NewClaudeWatcher(root string, enabled bool, onChange func(planIDs []string)
 		plans:       map[string]PlanDetail{},
 		tracker:     map[string]*taskStatusRecord{},
 		scanCache:   newClaudeScanCache(),
+		taskLists:   map[string]cachedTaskList{},
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -196,6 +206,33 @@ func (w *ClaudeWatcher) Get(planID string) (PlanDetail, bool) {
 	return d, ok
 }
 
+// taskList reads one task list from disk, whether or not the watcher runs, and again only when its folder changed.
+func (w *ClaudeWatcher) taskList(id string, now time.Time) (PlanDetail, bool) {
+	dir := filepath.Join(w.root, "tasks", id)
+	if !w.enabled || !isDirNonSymlink(dir) {
+		return PlanDetail{}, false
+	}
+	newest, entries, ok := newestTaskJSONModTime(dir)
+	if !ok {
+		return PlanDetail{}, false
+	}
+	w.taskListsMu.Lock()
+	cached, hit := w.taskLists[id]
+	w.taskListsMu.Unlock()
+	if hit && cached.newest.Equal(newest) && cached.entries == entries {
+		return cached.detail, true
+	}
+	budget := MaxClaudeFilesPerScan
+	detail, ok := buildClaudeTaskPlan(id, dir, "", now, &budget, nil, nil, nil, true)
+	if !ok || detail.Total == 0 {
+		return PlanDetail{}, false
+	}
+	w.taskListsMu.Lock()
+	w.taskLists[id] = cachedTaskList{newest: newest, entries: entries, detail: detail}
+	w.taskListsMu.Unlock()
+	return detail, true
+}
+
 // Stop shuts down the background watcher goroutine and waits for it to exit.
 func (w *ClaudeWatcher) Stop() {
 	w.mu.Lock()
@@ -283,7 +320,7 @@ func (w *ClaudeWatcher) rescanOnce() []string {
 	// Prune task status records whose task list no longer exists in the scan.
 	liveSessions := make(map[string]struct{})
 	for id := range next {
-		if sid, ok := strings.CutPrefix(id, "ctasks."); ok {
+		if sid, ok := strings.CutPrefix(id, claudeTasksPrefix); ok {
 			liveSessions[sid] = struct{}{}
 		}
 	}
@@ -448,7 +485,7 @@ func (w *ClaudeWatcher) syncWatchesWithDirs(fsw *fsnotify.Watcher, scannedActive
 				}
 				// Watch only task directories that pass the 24-hour active filter
 				// (or brand-new empty directories created within 24 hours).
-				if newest, hasJSON := newestTaskJSONModTime(sub); hasJSON {
+				if newest, _, hasJSON := newestTaskJSONModTime(sub); hasJSON {
 					if now.Sub(newest) <= ClaudeActiveWindow {
 						desired[sub] = struct{}{}
 					}
