@@ -9,6 +9,7 @@ import { ChatMarkdown } from "../chat/ChatMarkdown";
 import { formatTime } from "../chat/ChatTimelineItems";
 import { Badge } from "../ui/badge";
 import { Pressable } from "../ui/pressable";
+import { CrewAuthorName } from "./CrewAuthorName";
 import { CrewFace } from "./CrewFace";
 import { useCrewLiveContext } from "./CrewLiveContext";
 import { CORNER_TIME_CLASS } from "./CrewTime";
@@ -31,17 +32,11 @@ function RelayCard({ relay, createdAt, fromMember }: { relay: CrewRelay; created
 		<div className={CARD_CLASS} data-testid="crew-relay-message" data-crew-relay-kind={relay.kind} data-crew-relay-seq={relay.sequence}>
 			<div className="mb-1 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
 				{sender ? <CrewFace member={sender} size="xs" /> : <Icon className="size-icon-sm shrink-0" aria-hidden="true" />}
-				{sender && crewLive ? (
-					<Pressable
-						onClick={() => crewLive.onSelectMember(sender.id)}
-						className={cn("truncate text-control font-medium text-foreground hover:underline", FOCUS_CLASS)}
-					>
-						{sender.name}
-					</Pressable>
-				) : (
-					<span className="truncate text-control font-medium text-foreground">{fromUser ? t("crew.manage.sourceYou") : relay.senderName}</span>
-				)}
-				<span className="shrink-0 font-mono text-caption text-passive">#{relay.sequence}</span>
+				<CrewAuthorName
+					name={sender?.name ?? (fromUser ? t("crew.manage.sourceYou") : relay.senderName)}
+					sequence={relay.sequence}
+					onSelect={sender && crewLive ? () => crewLive.onSelectMember(sender.id) : undefined}
+				/>
 				{relay.kind === "handoff" ? (
 					<Badge variant="outline">
 						<Pencil aria-hidden="true" />

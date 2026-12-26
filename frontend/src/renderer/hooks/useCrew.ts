@@ -70,21 +70,25 @@ export function useCrewStatus(projectId: string, enabled = true) {
 	});
 }
 
-export function useCrewJobs(projectId: string, enabled = true) {
+function useJobsQuery(projectId: string, enabled: boolean) {
 	const client = useCrewClient();
 	const jobs = useJobsClient(enabled);
-	return useQuery({
+	return queryOptions({
 		queryKey: crewKey("jobs", projectId),
 		queryFn: jobs ? () => jobs.listJobs(projectId) : skipToken,
 		...polled(1_500, client.liveEvents),
 	});
 }
 
+export function useCrewJobs(projectId: string, enabled = true) {
+	return useQuery(useJobsQuery(projectId, enabled));
+}
+
 /** When the crew job a plan belongs to was paused; undefined while it runs, and for any other plan. */
 export function useCrewJobPausedAt(plan: { source?: string; projectId?: string; jobId?: string } | undefined): string | undefined {
 	const { projectId = "", jobId = "" } = plan?.source === "crew" ? plan : {};
-	const job = useCrewJobs(projectId, Boolean(projectId && jobId)).data?.find((item) => item.id === jobId);
-	return job && isOpenJob(job) ? job.pausedAt : undefined;
+	const select = useCallback((jobs: CrewJob[]) => jobs.find((job) => job.id === jobId && isOpenJob(job))?.pausedAt, [jobId]);
+	return useQuery({ ...useJobsQuery(projectId, Boolean(projectId && jobId)), select }).data;
 }
 
 const ROOM_POLL_MS = 1_500;

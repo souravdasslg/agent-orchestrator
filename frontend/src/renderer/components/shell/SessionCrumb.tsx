@@ -7,13 +7,13 @@ import { useTranslation } from "react-i18next";
 import { ChevronRight } from "@/components/app-icons";
 import { projectNavigateTarget } from "../../lib/navigate-to-session";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
-import { cn } from "../../lib/utils";
 import {
 	isScratchpadWorkspace,
 	STANDALONE_WORKSPACE_ID,
 	type WorkspaceSession,
 	type WorkspaceSummary,
 } from "../../types/workspace";
+import type { ShellHeaderParent } from "./ShellHeader";
 import "./session-header.css";
 
 /** Set by SessionHeader so CenterPane's leading slot avoids duplicating the crumb. */
@@ -22,14 +22,8 @@ export const SessionHeaderPresenceContext = createContext(false);
 export interface SessionCrumbProps {
 	session?: WorkspaceSession;
 	workspace?: WorkspaceSummary;
-	projectId?: string;
-	projectName?: string;
-	sessionTitle?: string;
-	hostId?: string;
-	className?: string;
 	/** When true, yields if rendered inside a SessionHeader subtree. */
 	skipWhenInsideHeader?: boolean;
-	onParentClick?: () => void;
 }
 
 export function isQuickSessionWorkspace(
@@ -47,11 +41,7 @@ interface SessionParentInput {
 }
 
 /** What a session sits under, its project or Quick sessions, and the way back there. */
-export function useSessionParent({ projectId, projectName, workspace, hostId }: SessionParentInput): {
-	label: string;
-	quickSession: boolean;
-	onSelect: () => void;
-} {
+export function useSessionParent({ projectId, projectName, workspace, hostId }: SessionParentInput): ShellHeaderParent & { quickSession: boolean } {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const quickSession = isQuickSessionWorkspace(projectId, workspace);
@@ -60,6 +50,7 @@ export function useSessionParent({ projectId, projectName, workspace, hostId }: 
 			? t("shell.session.quickSessions")
 			: (projectName ?? workspace?.name ?? projectId ?? t("shell.session.quickSessions")),
 		quickSession,
+		testId: "session-crumb-parent",
 		onSelect: () => {
 			if (quickSession || !projectId) {
 				void navigate({ to: "/" });
@@ -71,45 +62,30 @@ export function useSessionParent({ projectId, projectName, workspace, hostId }: 
 	};
 }
 
-export function SessionCrumb({
-	session,
-	workspace,
-	projectId: projectIdProp,
-	projectName: projectNameProp,
-	sessionTitle: sessionTitleProp,
-	hostId: hostIdProp,
-	className,
-	skipWhenInsideHeader = false,
-	onParentClick,
-}: SessionCrumbProps) {
+export function SessionCrumb({ session, workspace, skipWhenInsideHeader = false }: SessionCrumbProps) {
 	const { t } = useTranslation();
 	const insideHeader = useContext(SessionHeaderPresenceContext);
-	const projectId = projectIdProp ?? session?.workspaceId ?? workspace?.id;
+	const projectId = session?.workspaceId ?? workspace?.id;
 	const parent = useSessionParent({
 		projectId,
-		projectName: projectNameProp ?? workspace?.name ?? session?.workspaceName,
+		projectName: workspace?.name ?? session?.workspaceName,
 		workspace,
-		hostId: hostIdProp ?? session?.hostId ?? workspace?.hostId,
+		hostId: session?.hostId ?? workspace?.hostId,
 	});
 
 	if (skipWhenInsideHeader && insideHeader) return null;
 
-	const title = sessionTitleProp ?? session?.title ?? session?.id;
+	const title = session?.title ?? session?.id;
 	if (!title && !projectId) return null;
 
 	return (
 		<nav
 			aria-label={t("common.breadcrumb")}
-			className={cn("bhq-crumb [-webkit-app-region:no-drag]", className)}
+			className="bhq-crumb [-webkit-app-region:no-drag]"
 			data-testid="session-crumb"
 			data-quick-session={parent.quickSession ? "true" : "false"}
 		>
-			<button
-				type="button"
-				className="bhq-crumb-parent"
-				data-testid="session-crumb-parent"
-				onClick={onParentClick ?? parent.onSelect}
-			>
+			<button type="button" className="bhq-crumb-parent" data-testid={parent.testId} onClick={parent.onSelect}>
 				{parent.label}
 			</button>
 			<ChevronRight className="bhq-crumb-sep size-icon-xs" aria-hidden="true" />

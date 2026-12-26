@@ -94,7 +94,6 @@ export function deriveMemberSidebarState(
 	const run = crewRunState(job, isWorking);
 
 	if (run !== "closed" && isWaitingOnYou) return "input";
-	if (run === "stillRunning") return "working";
 	if (run === "active" && job.pen === seat.memberId && isWorking) return "editing";
 	if (run !== "closed" && isWorking) return "working";
 	if (seat.standby && !hasSession) return "standby";
@@ -126,6 +125,24 @@ function deriveJobSidebarGlyph(
 	if (anyWorking) return "working";
 	if (anyFailed) return "failed";
 	return "age";
+}
+
+/** The small sign for a job or a member that is asking, stopped, paused or at work. */
+export function CrewRowMark({ state, className, ...rest }: {
+	state: "input" | "failed" | "paused" | "working";
+	className?: string;
+	"aria-hidden"?: true;
+}) {
+	switch (state) {
+		case "input":
+			return <span className={cn("text-control font-bold leading-none text-[var(--color-status-in-review)]", className)} {...rest}>?</span>;
+		case "failed":
+			return <span className={cn("text-control font-bold leading-none text-destructive", className)} {...rest}>!</span>;
+		case "paused":
+			return <Pause aria-hidden="true" className={cn("size-icon-xs text-muted-foreground", className)} {...rest} />;
+		case "working":
+			return <SpinningIcon icon={ShellIcons.LoaderCircle} className={cn("size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none", className)} {...rest} />;
+	}
 }
 
 export interface CrewJobRowProps {
@@ -305,17 +322,7 @@ export function CrewJobRow({
 						className="shell-tabular flex shrink-0 items-center gap-[5px] text-caption text-[var(--shell-faint)] group-hover/crewjob:opacity-0 group-focus-within/crewjob:opacity-0"
 						data-crew-job-end={job.id}
 					>
-						{jobGlyph === "input" ? (
-							<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]" data-crew-job-glyph="input">?</span>
-						) : jobGlyph === "paused" ? (
-							<Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-job-glyph="paused" />
-						) : jobGlyph === "failed" ? (
-							<span className="text-control font-bold leading-none text-destructive" data-crew-job-glyph="failed">!</span>
-						) : jobGlyph === "working" ? (
-							<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-job-glyph="working" />
-						) : (
-							<span data-crew-job-age="">{age}</span>
-						)}
+						{jobGlyph === "age" ? <span data-crew-job-age="">{age}</span> : <CrewRowMark state={jobGlyph} data-crew-job-glyph={jobGlyph} />}
 					</span>
 				</button>
 			)}
@@ -391,12 +398,12 @@ export function CrewJobRow({
 											{visualState === "editing" ? (
 												<>
 													<ShellIcons.Pencil size={12} aria-hidden="true" className="text-[var(--color-status-in-review)]" data-crew-pen-icon="" />
-													<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+													<CrewRowMark state="working" data-crew-spinner="" />
 												</>
 											) : visualState === "input" ? (
-												<span className="text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
+												<CrewRowMark state="input" />
 											) : visualState === "working" ? (
-												<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" data-crew-spinner="" />
+												<CrewRowMark state="working" data-crew-spinner="" />
 											) : visualState === "next" ? (
 												<span>{t("crew.sidebar.next", "Next")}</span>
 											) : visualState === "done" ? (
@@ -404,9 +411,9 @@ export function CrewJobRow({
 											) : visualState === "standby" ? (
 												<span>{t("crew.sidebar.calledLast", "Called last")}</span>
 											) : visualState === "failed" ? (
-												<span className="text-control font-bold leading-none text-destructive" data-crew-failed-icon="">!</span>
+												<CrewRowMark state="failed" data-crew-failed-icon="" />
 											) : visualState === "paused" ? (
-												<Pause aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-paused-icon="" />
+												<CrewRowMark state="paused" data-crew-paused-icon="" />
 											) : holdsPenIdle || seatAge ? (
 												<>
 													{holdsPenIdle ? <Pencil aria-hidden="true" className="size-icon-xs text-muted-foreground" data-crew-pen-idle="" /> : null}

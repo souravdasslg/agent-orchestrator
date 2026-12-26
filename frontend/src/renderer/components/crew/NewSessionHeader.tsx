@@ -80,7 +80,7 @@ export function NewSessionHeader({
 		<ShellHeader
 			data-testid="new-session-header"
 			title={parent.quickSession ? t("crew.start.newQuickSessionTitle") : t("crew.start.newSessionTitle")}
-			parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+			parent={parent}
 		/>
 	);
 }

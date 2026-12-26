@@ -16,7 +16,7 @@ import { dragStyle } from "../../PageTopbar";
 import { ProjectHeader } from "../../shell/ProjectHeader";
 import { Button } from "../../ui/button";
 import { Pressable } from "../../ui/pressable";
-import type { CrewMember, CrewProfile } from "../../../types/crew";
+import type { CrewMember } from "../../../types/crew";
 import { CrewFaceStack } from "../CrewFace";
 import { CrewContextTab } from "./CrewContextTab";
 import { CrewCopyModal } from "./CrewCopyModal";
@@ -29,7 +29,6 @@ export type CrewManageTabId = CrewManageSubTab;
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const EMPTY_MEMBERS: readonly CrewMember[] = [];
-const EMPTY_PROFILE: CrewProfile = { instructions: "", context: [] };
 
 export function CrewManagePage({ projectId, projectName }: { projectId: string; projectName: string }) {
 	const { t } = useTranslation();
@@ -48,7 +47,6 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 	const jobsQuery = useCrewJobs(projectId);
 
 	const members = membersQuery.data ?? EMPTY_MEMBERS;
-	const profile = profileQuery.data ?? EMPTY_PROFILE;
 	const activeNotesCount = memoryQuery.data?.length ?? 0;
 
 	const jobsThisWeek = useMemo(() => {
@@ -80,7 +78,7 @@ export function CrewManagePage({ projectId, projectName }: { projectId: string; 
 		{
 			id: "context",
 			label: inShell ? t("crew.manage.filesTab") : t("crew.manage.contextTab"),
-			count: profile.context.length,
+			count: profileQuery.data?.context.length ?? 0,
 		},
 		{ id: "memory", label: t("crew.manage.memoryTab"), count: activeNotesCount },
 	];

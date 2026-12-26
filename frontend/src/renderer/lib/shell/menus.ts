@@ -185,6 +185,17 @@ export function buildProjectMenuModel(options: ProjectMenuModelOptions): ShellMe
 /** The "Open in" row, whose submenu the menu component fills in. */
 export const OPEN_IN_ID = "session-open-in";
 
+function openInEntry({ available, pending }: { available: boolean; pending?: boolean }): ShellMenuItem {
+	return {
+		kind: "submenu",
+		id: OPEN_IN_ID,
+		labelKey: "shell.menu.session.openIn",
+		icon: "code",
+		enabled: available && !pending,
+		disabledReasonKey: pending ? "shell.menu.session.preparingSession" : undefined,
+	};
+}
+
 export interface SessionMenuModelOptions {
 	isCurrentSession?: boolean;
 	isPinned: boolean;
@@ -250,14 +261,7 @@ export function buildSessionMenuModel(options: SessionMenuModelOptions): ShellMe
 			disabledReason: options.canFork ? undefined : options.forkDisabledReason,
 			action: options.canFork ? options.onFork : undefined,
 		},
-		{
-			kind: "submenu",
-			id: OPEN_IN_ID,
-			labelKey: "shell.menu.session.openIn",
-			icon: "code",
-			enabled: options.hasOpenIn && !options.openInPending,
-			disabledReasonKey: options.openInPending ? "shell.menu.session.preparingSession" : undefined,
-		},
+		openInEntry({ available: options.hasOpenIn, pending: options.openInPending }),
 		{
 			kind: "item",
 			id: "session-open-pr",
@@ -339,18 +343,7 @@ export function buildCrewSessionMenuModel(options: CrewSessionMenuModelOptions):
 			enabled: Boolean(options.onOpenCrewTab),
 			action: options.onOpenCrewTab,
 		},
-		...(options.openIn
-			? [
-					{
-						kind: "submenu" as const,
-						id: OPEN_IN_ID,
-						labelKey: "shell.menu.session.openIn" as const,
-						icon: "code" as const,
-						enabled: options.openIn.available,
-						disabledReasonKey: options.openIn.pending ? ("shell.menu.session.preparingSession" as const) : undefined,
-					},
-				]
-			: []),
+		...(options.openIn ? [openInEntry(options.openIn)] : []),
 		{
 			kind: "item",
 			id: "crew-rename",

@@ -2,7 +2,7 @@
 import { type RefObject, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { usePostToCrewRoom } from "../../hooks/useCrew";
-import { apiErrorCode, apiErrorMessage } from "../../lib/api-client";
+import { apiErrorMessage } from "../../lib/api-client";
 import { useChatDraftTranslation } from "../../lib/chat-draft-messages";
 import {
 	beginChatComposerMutation,
@@ -21,12 +21,9 @@ import {
 	subscribeChatDraftRuntime,
 	writeChatComposerText,
 } from "../../lib/chat-drafts";
-import { SEND_REJECTION_CODES } from "../../lib/composer-send-failure";
 import { addressedTo, mentionsIn } from "../../lib/crew/crew-match";
-import { crewPostError } from "../../lib/crew/crew-room-route";
+import { crewPostError, isRefusedPost } from "../../lib/crew/crew-room-route";
 import type { CrewMember } from "../../types/crew";
-
-const REFUSALS = new Set<string>(SEND_REJECTION_CODES);
 
 /** What a panel that unmounts leaves for the next one, held by the crew session. */
 export interface CrewTeamChatView {
@@ -42,6 +39,13 @@ function readTeamChat(scope: string): ChatSessionDraft {
 	return parkChatComposerDelivery(scope, left.clientMessageId).draft;
 }
 
+export function useDraftMutation(scope: string): ReturnType<typeof getChatComposerMutation> {
+	return useSyncExternalStore(
+		useCallback((changed) => subscribeChatDraftRuntime(scope, changed), [scope]),
+		() => getChatComposerMutation(scope),
+	);
+}
+
 /** With `to`, everything written goes to that member, in a draft of its own. */
 export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], view: RefObject<CrewTeamChatView>, onSent?: () => void, to?: CrewMember) {
 	const { t } = useTranslation();
@@ -52,10 +56,7 @@ export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], v
 	const [error, showError] = useState(view.current.error);
 	const [discarded, setDiscarded] = useState<ChatComposerDelivery>();
 	const [firstTry, setFirstTry] = useState<string>();
-	const mutation = useSyncExternalStore(
-		useCallback((changed) => subscribeChatDraftRuntime(scope, changed), [scope]),
-		() => getChatComposerMutation(scope),
-	);
+	const mutation = useDraftMutation(scope);
 	useEffect(() => {
 		setStored(readTeamChat(scope));
 		showError(view.current.error); // Another tab's panel may have started the send that just failed.
@@ -85,7 +86,7 @@ export function useCrewTeamChat(jobId: string, members: readonly CrewMember[], v
 			return true;
 		} catch (reason) {
 			// A refused retry says nothing about the first try, whose answer was lost.
-			if (!retry && REFUSALS.has(apiErrorCode(reason) ?? "")) {
+			if (!retry && isRefusedPost(reason)) {
 				clearRejectedChatComposerDelivery(scope, delivery.clientMessageId, delivery.revision);
 			}
 			failed(reason);

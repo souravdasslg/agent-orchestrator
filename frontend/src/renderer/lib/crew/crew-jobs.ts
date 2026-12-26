@@ -55,6 +55,11 @@ export function membersById<Member extends Pick<CrewMember, "id">>(members: read
 	return byId;
 }
 
+/** The member's name, or the id where the roster does not have them. */
+export function memberName(byId: ReadonlyMap<string, Pick<CrewMember, "name">>, id: string): string {
+	return byId.get(id)?.name ?? id;
+}
+
 export function seatLastActivityAt(seat: CrewSeat, live: WorkspaceSession | undefined): string | undefined {
 	return seat.lastActivityAt ?? live?.activity?.lastActivityAt;
 }

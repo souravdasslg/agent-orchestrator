@@ -45,7 +45,7 @@ import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeomet
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { apiErrorMessage } from "../../lib/api-client";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
-import { captainOf, crewSeatActivity, isOpenJob, membersById, membersOnJob } from "../../lib/crew/crew-jobs";
+import { captainOf, crewSeatActivity, isOpenJob, memberName, membersById, membersOnJob } from "../../lib/crew/crew-jobs";
 import { addressedTo } from "../../lib/crew/crew-match";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
 import { crewRunFacts } from "../../lib/crew/crew-next-step";
@@ -180,10 +180,8 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const onJob = useMemo(() => membersOnJob({ seats: job.seats }, crew), [crew, job.seats]);
 	const captain = captainOf(crew);
 	const selectedMember = selectedMemberId ? crewById.get(selectedMemberId) : undefined;
-	const liveSeatOf = (memberId: string | undefined) => {
-		const seat = memberId ? job.seats.find((item) => item.memberId === memberId) : undefined;
-		return seat ? { seat, live: seat.sessionId ? sessionsById.get(seat.sessionId) : undefined } : undefined;
-	};
+	const activity = useMemo(() => crewSeatActivity(job, sessionsById), [job, sessionsById]);
+	const liveSeatOf = (memberId: string | undefined) => activity.find(({ seat }) => seat.memberId === memberId);
 	// The member opened first stays open while its session lasts, so a handoff never swaps the chat being read.
 	const [openedId, setOpenedId] = useState<string>();
 	const openedSeat = liveSeatOf(openedId);
@@ -200,7 +198,6 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	if (focusedSeat && focusedLiveSession && openedId !== focusedSeat.memberId) {
 		setOpenedId(focusedSeat.memberId);
 	}
-	const activity = useMemo(() => crewSeatActivity(job, sessionsById), [job, sessionsById]);
 	// Any new action takes away what an earlier one left on screen.
 	const clearErrors = () => {
 		for (const mutation of [post, approve, callMember, handoff, pauseJob, resumeJob]) if (mutation.isError) mutation.reset();
@@ -370,14 +367,11 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 		[crewById, facts, shellOn, t],
 	);
 
-	// Also counts a member the roster does not name, while it loads or after it failed.
-	const seatsWorking = facts.working.length > 0;
-
 	const penQueueBanner = waitingForPen.length > 0 ? (
 		<CrewRoomBanner testId="crew-pen-queue-banner">
 			{t("crew.room.penQueued", {
 				count: waitingForPen.length,
-				members: [...new Set(waitingForPen)].map((id) => crewById.get(id)?.name ?? id).join(", "),
+				members: [...new Set(waitingForPen)].map((id) => memberName(crewById, id)).join(", "),
 			})}
 		</CrewRoomBanner>
 	) : null;
@@ -393,7 +387,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const budgetBanner = budget ? (
 		<CrewRoomBanner testId="crew-budget-banner" action={resumeAction("crew-budget-resume", t("crew.room.addBudgetAndResume"), true)}>
 			{budget.blocked.length > 0
-				? t("crew.room.budgetPausedMembers", { used: budget.used, limit: budget.limit, members: budget.blocked.map((id) => crewById.get(id)?.name ?? id).join(", ") })
+				? t("crew.room.budgetPausedMembers", { used: budget.used, limit: budget.limit, members: budget.blocked.map((id) => memberName(crewById, id)).join(", ") })
 				: t("crew.room.budgetPaused", { used: budget.used, limit: budget.limit })}
 		</CrewRoomBanner>
 	) : null;
@@ -419,7 +413,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 		</CrewRoomBanner>
 	) : null;
 
-	const penHolder = job.pen ? (crewById.get(job.pen)?.name ?? job.pen) : undefined;
+	const penHolder = job.pen ? memberName(crewById, job.pen) : undefined;
 	const idleNotice = penHolder ? t("crew.room.idleWithPen", { pen: penHolder }) : t("crew.room.idleGeneric");
 	const idleContinueBanner = facts.idle ? (
 		<CrewRoomBanner testId="crew-idle-banner" announce={idleNotice} action={resumeAction("crew-idle-continue", t("crew.room.continueCrew"), false)}>
@@ -578,7 +572,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 					onResume={isOpen ? resume : undefined}
 					pausePending={pauseJob.isPending}
 					resumePending={resumeJob.isPending}
-					seatsWorking={seatsWorking}
+					facts={facts}
 				/>
 			) : null}
 			<div

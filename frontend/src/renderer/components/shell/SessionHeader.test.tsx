@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { conversationQueryKey } from "../../hooks/useConversation";
 import { editorHandoffQueryKey } from "../../hooks/useEditorHandoff";
 import { appI18n } from "../../i18n";
+import { crewRunFacts } from "../../lib/crew/crew-next-step";
 import { useUiStore } from "../../stores/ui-store";
 import { appShortcutBus } from "../../test/app-shortcut-bus";
 import type { CrewJob } from "../../types/crew";
@@ -334,9 +335,10 @@ describe("deriveCrewHeaderStatus of a job that was paused", () => {
 
 	it("offers Pause again beside Resume while a member of it still runs", () => {
 		const show = (seatsWorking: boolean) => {
+			const facts = crewRunFacts(job, [{ seat: job.seats[0], working: seatsWorking, editing: false, run: "stillRunning" }]);
 			cleanup();
 			renderWithClient(
-				<CrewSessionHeader job={job} projectName="ao-demo" inspectorOpen onToggleInspector={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} seatsWorking={seatsWorking} />,
+				<CrewSessionHeader job={job} projectName="ao-demo" inspectorOpen onToggleInspector={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} facts={facts} />,
 			);
 			return [screen.queryByTestId("crew-header-pause"), screen.queryByTestId("crew-header-resume")].map(Boolean);
 		};

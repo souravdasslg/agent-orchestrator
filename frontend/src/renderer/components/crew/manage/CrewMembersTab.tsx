@@ -12,13 +12,13 @@ import { AGENT_OPTIONS, agentLabel } from "../../../lib/agent-options";
 import { apiErrorMessage } from "../../../lib/api-client";
 import { BOT_CHARACTERS, botLookToken, nextBotColor, parseBotLook } from "../../../lib/bot-palette";
 import { formatCrewMemberConfig } from "../../../lib/crew/crew-model-label";
+import { formatEffortLabel } from "../../../lib/effort-label";
 import { shellEnabled } from "../../../lib/shell/shell-flag";
 import { cn } from "../../../lib/utils";
 import type { CrewAccess, CrewMember } from "../../../types/crew";
 import { ConfirmDialog } from "../../ConfirmDialog";
 import { BridgePanel } from "../../fork/BridgePanel";
 import { MenuEntries, type MenuEntry } from "../../menu-model";
-import { formatEffortLabel } from "../../settings/EffortPicker";
 import { ShellDropdownMenuScope } from "../../shell/menus";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
@@ -320,6 +320,39 @@ export function CrewMembersTab({ projectId, members }: { projectId: string; memb
 	);
 }
 
+/** One choice, or the project's own ("" here); a saved value the list no longer has stays in it. */
+function ProjectDefaultSelect({ id, testId, value, choices, labelOf, disabled, onChange }: {
+	id: string;
+	testId: string;
+	value: string;
+	choices: readonly string[];
+	labelOf: (choice: string) => string;
+	disabled?: boolean;
+	onChange: (value: string) => void;
+}) {
+	const { t } = useTranslation();
+	const shown = value && !choices.includes(value) ? [value, ...choices] : choices;
+	return (
+		<Select
+			value={value || PROJECT_DEFAULT_VALUE}
+			disabled={disabled}
+			onValueChange={(next) => onChange(next === PROJECT_DEFAULT_VALUE ? "" : next)}
+		>
+			<SelectTrigger id={id} data-testid={testId} size="sm" className="w-full">
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value={PROJECT_DEFAULT_VALUE}>{t("crew.manage.projectDefault")}</SelectItem>
+				{shown.map((choice) => (
+					<SelectItem key={choice} value={choice}>
+						{labelOf(choice)}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	);
+}
+
 function CrewMemberDialog({
 	projectId,
 	member,
@@ -372,6 +405,10 @@ function CrewMemberDialog({
 		return listed ? (listed.efforts ?? []) : FALLBACK_EFFORTS;
 	};
 	const effortChoices = effortsOf(model);
+	const modelLabel = (id: string) => {
+		const listed = catalogModels.find((item) => item.id === id);
+		return listed ? agentModelDisplayLabel(harness, listed.label || id) : id;
+	};
 
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
@@ -510,32 +547,18 @@ function CrewMemberDialog({
 									<label htmlFor="crew-drawer-agent" className="mb-1.5 block text-xs text-muted-foreground">
 										{t("crew.manage.agent")}
 									</label>
-									<Select
-										value={harness || PROJECT_DEFAULT_VALUE}
-										onValueChange={(next) => {
-											const value = next === PROJECT_DEFAULT_VALUE ? "" : next;
-											setHarness(value);
+									<ProjectDefaultSelect
+										id="crew-drawer-agent"
+										testId="crew-member-agent-select"
+										value={harness}
+										choices={AGENT_OPTIONS}
+										labelOf={agentLabel}
+										onChange={(next) => {
+											setHarness(next);
 											setModel("");
 											setEffort("");
 										}}
-									>
-										<SelectTrigger id="crew-drawer-agent" data-testid="crew-member-agent-select" size="sm" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value={PROJECT_DEFAULT_VALUE}>
-												{t("crew.manage.projectDefault")}
-											</SelectItem>
-											{harness && !(AGENT_OPTIONS as readonly string[]).includes(harness) ? (
-												<SelectItem value={harness}>{agentLabel(harness)}</SelectItem>
-											) : null}
-											{AGENT_OPTIONS.map((agentId) => (
-												<SelectItem key={agentId} value={agentId}>
-													{agentLabel(agentId)}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
+									/>
 								</div>
 
 								<div>
@@ -543,32 +566,18 @@ function CrewMemberDialog({
 										{t("crew.manage.model")}
 									</label>
 									{catalogModels.length > 0 || modelsQuery.isLoading ? (
-										<Select
-											value={model || PROJECT_DEFAULT_VALUE}
+										<ProjectDefaultSelect
+											id="crew-drawer-model"
+											testId="crew-member-model-select"
+											value={model}
+											choices={catalogModels.map((item) => item.id)}
+											labelOf={modelLabel}
 											disabled={modelsQuery.isLoading}
-											onValueChange={(next) => {
-												const value = next === PROJECT_DEFAULT_VALUE ? "" : next;
-												setModel(value);
-												if (!effortsOf(value).includes(effort)) setEffort("");
+											onChange={(next) => {
+												setModel(next);
+												if (!effortsOf(next).includes(effort)) setEffort("");
 											}}
-										>
-											<SelectTrigger id="crew-drawer-model" data-testid="crew-member-model-select" size="sm" className="w-full">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value={PROJECT_DEFAULT_VALUE}>
-													{t("crew.manage.projectDefault")}
-												</SelectItem>
-												{model && !catalogModels.some((m) => m.id === model) ? (
-													<SelectItem value={model}>{model}</SelectItem>
-												) : null}
-												{catalogModels.map((item) => (
-													<SelectItem key={item.id} value={item.id}>
-														{agentModelDisplayLabel(harness, item.label || item.id)}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
+										/>
 									) : (
 										<Input
 											id="crew-drawer-model"
@@ -586,28 +595,15 @@ function CrewMemberDialog({
 									<label htmlFor="crew-drawer-effort" className="mb-1.5 block text-xs text-muted-foreground">
 										{t("crew.manage.effort")}
 									</label>
-									<Select
-										value={effort || PROJECT_DEFAULT_VALUE}
+									<ProjectDefaultSelect
+										id="crew-drawer-effort"
+										testId="crew-member-effort-select"
+										value={effort}
+										choices={effortChoices}
+										labelOf={(level) => formatEffortLabel(level, t)}
 										disabled={!effort && (!harness || effortChoices.length === 0)}
-										onValueChange={(next) => setEffort(next === PROJECT_DEFAULT_VALUE ? "" : next)}
-									>
-										<SelectTrigger id="crew-drawer-effort" data-testid="crew-member-effort-select" size="sm" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value={PROJECT_DEFAULT_VALUE}>
-												{t("crew.manage.projectDefault")}
-											</SelectItem>
-											{effort && !effortChoices.includes(effort) ? (
-												<SelectItem value={effort}>{formatEffortLabel(effort, t)}</SelectItem>
-											) : null}
-											{effortChoices.map((level) => (
-												<SelectItem key={level} value={level}>
-													{formatEffortLabel(level, t)}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
+										onChange={setEffort}
+									/>
 								</div>
 							</div>
 

@@ -6,6 +6,7 @@ import { stagedAttachmentParts } from "../../components/chat/messageAttachments"
 import type { CrewMember } from "../../types/crew";
 import { apiErrorCode } from "../api-client";
 import type { ComposerMention } from "../cloud-mentions";
+import { sendRejectionCode } from "../composer-send-failure";
 import { mentionsEveryone, mentionsIn } from "./crew-match";
 
 /** The daemon's MaxCrewRoomMessageLength. */
@@ -36,6 +37,11 @@ export function crewRoomMentions(
 	if (ids.length === 0 && !everyone) return undefined;
 	const onlyOpen = !everyone && ids.every((id) => id === openMemberId);
 	return onlyOpen && (options.steering || carriesFiles(text, options)) ? undefined : ids;
+}
+
+/** The room turned the post down before storing it, so nothing was sent. */
+export function isRefusedPost(error: unknown): boolean {
+	return sendRejectionCode(apiErrorCode(error)) !== "SEND_REJECTED";
 }
 
 export function crewPostError(error: unknown, t: TFunction): unknown {

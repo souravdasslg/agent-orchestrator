@@ -57,10 +57,7 @@ function CrewRoutePlaceholder({
 	return (
 		<div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-testid={testId}>
 			{shellOn ? (
-				<ShellHeader
-					title={t("crew.session.title")}
-					parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
-				/>
+				<ShellHeader title={t("crew.session.title")} parent={parent} />
 			) : (
 				<PageTopbar />
 			)}

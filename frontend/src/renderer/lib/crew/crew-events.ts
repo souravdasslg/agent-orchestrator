@@ -3,6 +3,7 @@
 // tight 1.5s polling.
 
 import type { QueryClient } from "@tanstack/react-query";
+import { idOnlySessionUpdate } from "../../../../../packages/shared/chat/conversation-refresh";
 import type { CrewJob } from "../../types/crew";
 
 export const CREW_EVENT_TYPE = "crew_updated";
@@ -68,13 +69,13 @@ function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<r
 	state.timer = setTimeout(() => flushBatch(queryClient, state), CREW_INVALIDATE_WINDOW_MS - elapsed);
 }
 
-function isConversationOnlyPayload(payload: CrewEventPayload | undefined): boolean {
+/** A session update about its chat, terminal or review, or one that only names the session. */
+function changesNoSeat(payload: CrewEventPayload | undefined): boolean {
 	if (!payload) return false;
 	if (typeof payload.conversationId === "string" || typeof payload.shellTerminalHandleId === "string" || typeof payload.reviewId === "string") {
 		return true;
 	}
-	const keys = Object.keys(payload);
-	return keys.length > 0 && keys.every((key) => key === "id" || key === "sessionId");
+	return Object.keys(payload).length > 0 && idOnlySessionUpdate(payload);
 }
 
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
@@ -111,7 +112,7 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 	} catch {
 		return;
 	}
-	if (!sessionId || isConversationOnlyPayload(payload) || typeof queryClient.getQueriesData !== "function") return;
+	if (!sessionId || changesNoSeat(payload) || typeof queryClient.getQueriesData !== "function") return;
 	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
 	const projectIds = new Set<string>();
 	for (const [queryKey, jobs] of entries) {

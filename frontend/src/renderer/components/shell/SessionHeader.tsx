@@ -29,15 +29,16 @@ import { useArchiveCrewJob, useRenameCrewJob } from "../../hooks/useCrew";
 import { useEditorHandoffState, useOpenSessionTarget } from "../../hooks/useEditorHandoff";
 import { agentLabel } from "../../lib/agent-options";
 import { crewEnabled } from "../../lib/crew/crew-flag";
-import { crewRunState, crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
+import { crewSeatActivity, isOpenJob } from "../../lib/crew/crew-jobs";
 import { describeModel, resolveSessionObservedModel, type ObservedModelSnapshot } from "../../lib/crew/crew-model-label";
+import { type CrewRunFacts, crewRunFacts } from "../../lib/crew/crew-next-step";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { formatTimeTerse, useClockNowMs } from "../../lib/format-time";
 import { projectNavigateTarget, sessionNavigateTarget } from "../../lib/navigate-to-session";
 import { openPR } from "../../lib/pr-tabs";
 import { isSessionRowWorking } from "../../lib/session-presentation";
 import { useForkSessionMenuAvailable } from "../../lib/shell/fork-menu-commands";
-import { classifySessionNeedsYou, isCrewSeatWaitingForInput, sessionTimestamp } from "../../lib/shell/needs-you";
+import { classifySessionNeedsYou, sessionTimestamp } from "../../lib/shell/needs-you";
 import { dismissRunningTurn, usePageEscape } from "../../lib/shell/page-escape";
 import { projectTabRoute, writeLastProjectTab, type ProjectTabId } from "../../lib/shell/project-tabs";
 import { isArchivedSession } from "../../lib/standalone-archive";
@@ -131,60 +132,35 @@ export function deriveSessionHeaderStatus(session: WorkspaceSession, t: TFunctio
 	return { tone: "muted", glyph: "none", label: t("shell.session.statusIdle"), showAge: true };
 }
 
-function anySeatWorking(job: CrewJob): boolean {
-	return crewSeatActivity(job).some(({ seat, working }) => !seat.standby && working);
-}
-
-export function deriveCrewHeaderStatus(job: CrewJob, t: TFunction, anyWorking = anySeatWorking(job)): SessionHeaderStatusView {
+export function deriveCrewHeaderStatus(
+	job: CrewJob,
+	t: TFunction,
+	facts: CrewRunFacts = crewRunFacts(job, crewSeatActivity(job)),
+): SessionHeaderStatusView {
 	if (job.archivedAt) {
 		return { tone: "muted", glyph: "none", label: t("shell.session.statusArchived"), showAge: false };
 	}
 	if (job.phase === "awaiting_approval") {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusPlanNeedsYes"), showAge: false };
 	}
-	const open = isOpenJob(job);
-	if (open && job.seats.some((seat) => isCrewSeatWaitingForInput(job, seat))) {
+	if (facts.asking.length > 0) {
 		return { tone: "warn", glyph: "question", label: t("shell.session.statusNeedsYou"), showAge: false };
 	}
-	if (open && job.pausedAt) {
-		if (crewRunState(job, anyWorking) === "stillRunning") {
-			return { tone: "accent", glyph: "spin", label: `${t("crew.state.paused")} · ${t("crew.state.stillRunning")}`, showAge: false };
-		}
-		return { tone: "muted", glyph: "none", label: t("crew.state.paused"), showAge: false };
+	const working = facts.working.length > 0;
+	const look = working ? ({ tone: "accent", glyph: "spin" } as const) : ({ tone: "muted", glyph: "none" } as const);
+	if (facts.paused) {
+		const label = working ? `${t("crew.state.paused")} · ${t("crew.state.stillRunning")}` : t("crew.state.paused");
+		return { ...look, label, showAge: false };
 	}
-	if (job.phase === "planning" || job.phase === "running") {
-		const anyFailed = job.seats.some((seat) => !seat.standby && seat.state === "failed");
-		const showProgress = job.phase === "running" && job.tasks.length > 0;
-		const done = job.tasks.filter((task) => task.state === "done").length;
-		const total = job.tasks.length;
-		if (!anyWorking && anyFailed) {
-			return {
-				tone: "hot",
-				glyph: "fail",
-				label: t("crew.session.stopped"),
-				showAge: false,
-			};
+	if (isOpenJob(job)) {
+		if (!working && job.seats.some((seat) => !seat.standby && seat.state === "failed")) {
+			return { tone: "hot", glyph: "fail", label: t("crew.session.stopped"), showAge: false };
 		}
-		if (!anyWorking) {
-			if (showProgress) {
-				return {
-					tone: "muted",
-					glyph: "none",
-					label: t("crew.session.idleProgress", { done, total }),
-					showAge: false,
-				};
-			}
-			return { tone: "muted", glyph: "none", label: t("shell.session.statusIdle"), showAge: true };
+		if (job.phase === "running" && job.tasks.length > 0) {
+			const progress = { done: job.tasks.filter((task) => task.state === "done").length, total: job.tasks.length };
+			return { ...look, label: t(working ? "crew.session.workingProgress" : "crew.session.idleProgress", progress), showAge: false };
 		}
-		if (showProgress) {
-			return {
-				tone: "accent",
-				glyph: "spin",
-				label: t("crew.session.workingProgress", { done, total }),
-				showAge: false,
-			};
-		}
-		return { tone: "accent", glyph: "spin", label: t("shell.session.statusWorking"), showAge: true };
+		return { ...look, label: t(working ? "shell.session.statusWorking" : "shell.session.statusIdle"), showAge: true };
 	}
 	if (job.phase === "done") {
 		return { tone: "ok", glyph: "check", label: t("shell.session.statusReadyToMerge"), showAge: false };
@@ -538,7 +514,7 @@ export function SessionHeader({
 				data-session-mode={activeMode}
 				title={title}
 				titleTestId="session-header-title"
-				parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+				parent={parent}
 				meta={
 					<>
 						{status ? <SessionStatusBadge status={status} age={age} /> : null}
@@ -649,7 +625,7 @@ export interface CrewSessionHeaderProps {
 	onResume?: () => void;
 	pausePending?: boolean;
 	resumePending?: boolean;
-	seatsWorking?: boolean;
+	facts?: CrewRunFacts;
 }
 
 export function CrewSessionHeader({
@@ -664,7 +640,7 @@ export function CrewSessionHeader({
 	onResume,
 	pausePending = false,
 	resumePending = false,
-	seatsWorking = anySeatWorking(job),
+	facts = crewRunFacts(job, crewSeatActivity(job)),
 }: CrewSessionHeaderProps) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -681,7 +657,8 @@ export function CrewSessionHeader({
 		return () => cancelAnimationFrame(frame);
 	}, [job.title, renameOpen]);
 
-	const status = useMemo(() => deriveCrewHeaderStatus(job, t, seatsWorking), [job, seatsWorking, t]);
+	const status = useMemo(() => deriveCrewHeaderStatus(job, t, facts), [facts, job, t]);
+	const seatsWorking = facts.working.length > 0;
 	const parent = useSessionParent({ projectId: job.projectId, projectName });
 	const isFinished = job.phase === "done" || job.phase === "cancelled";
 	const showResume = Boolean(job.pausedAt) || (job.phase === "running" && !seatsWorking);
@@ -721,7 +698,7 @@ export function CrewSessionHeader({
 				titleTestId="session-header-title"
 				onTitleClick={onBackToCrew}
 				titleClickLabel={t("crew.session.backToCrewSession")}
-				parent={{ label: parent.label, onSelect: parent.onSelect, testId: "session-crumb-parent" }}
+				parent={parent}
 				meta={<SessionStatusBadge status={status} />}
 				actions={
 					<>
