@@ -32,12 +32,7 @@ func WithCrewReader(r CrewStoreReader) Option {
 // CrewOverlay reads a crew job's member file marks and pen timeline (read-only).
 func (s *Service) CrewOverlay(ctx context.Context, projectID, checkout, jobID string) (CrewOverlayResponse, error) {
 	reader, ok := s.rawStore.(CrewStoreReader)
-	if !ok || reader == nil {
-		_, _, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
-		if err != nil {
-			return CrewOverlayResponse{}, err
-		}
-		defer release()
+	if !ok {
 		return CrewOverlayResponse{
 			JobID:           jobID,
 			Attributed:      false,
@@ -52,34 +47,28 @@ func (s *Service) CrewOverlay(ctx context.Context, projectID, checkout, jobID st
 		return CrewOverlayResponse{}, err
 	}
 
-	var (
-		entry         *checkoutEntry
-		st            *Store
-		release       func()
-		isJobWorktree bool
-	)
+	var entry *checkoutEntry
+	isJobWorktree := false
 	trimmedCheckout := strings.TrimSpace(checkout)
 	if trimmedCheckout == "" && job.OwnerSessionID != "" {
-		if e, sStore, _, rel, rErr := s.acquireEntry(ctx, projectID, string(job.OwnerSessionID), true); rErr == nil {
-			entry, st, release, isJobWorktree = e, sStore, rel, true
-		}
+		entry, _, err = s.acquireEntry(ctx, projectID, string(job.OwnerSessionID), true)
+		isJobWorktree = err == nil
 	}
 	if entry == nil {
-		e, sStore, _, rel, rErr := s.acquireEntry(ctx, projectID, trimmedCheckout, true)
-		if rErr != nil {
-			return CrewOverlayResponse{}, rErr
+		entry, _, err = s.acquireEntry(ctx, projectID, trimmedCheckout, true)
+		if err != nil {
+			return CrewOverlayResponse{}, err
 		}
-		entry, st, release = e, sStore, rel
 		isJobWorktree = trimmedCheckout != "" && (trimmedCheckout == string(job.OwnerSessionID) ||
 			slices.ContainsFunc(job.Seats, func(seat domain.CrewJobSeat) bool { return string(seat.SessionID) == trimmedCheckout }))
 	}
-	defer release()
+	defer entry.wg.Done()
 	// acquireEntry may have waited for a full build, so read the job again.
 	job, err = loadCrewJob(ctx, reader, projectID, jobID)
 	if err != nil {
 		return CrewOverlayResponse{}, err
 	}
-	return computeCrewOverlay(ctx, st, entry.checkoutPath, job, reader, isJobWorktree)
+	return computeCrewOverlay(ctx, entry.store, entry.checkoutPath, job, reader, isJobWorktree)
 }
 
 func loadCrewJob(ctx context.Context, reader CrewStoreReader, projectID, jobID string) (domain.CrewJob, error) {
@@ -297,15 +286,8 @@ func readBranchCommitFiles(ctx context.Context, root, base, target string) []com
 	if err := validateGitRef(base); err != nil {
 		return nil
 	}
-	target = strings.TrimSpace(target)
-	if target == "" {
-		target = "HEAD"
-	}
-	if err := validateGitRef(target); err != nil {
-		return nil
-	}
 	revRange := target
-	if base != "" && base != target {
+	if base != target {
 		revRange = base + ".." + target
 	}
 	cmd := process.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange, "--")

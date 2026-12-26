@@ -276,43 +276,6 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-// Reset drops and recreates all tables while preserving user layer rules if keepUserRules is true.
-func (s *Store) Reset(ctx context.Context, keepUserRules bool) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var saved []LayerRule
-	if keepUserRules {
-		if err := func() error {
-			rows, err := s.db.QueryContext(ctx, `SELECT glob, layer, origin, priority FROM layer_rule WHERE origin = 'user'`)
-			if err != nil {
-				return nil
-			}
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var r LayerRule
-				if scanErr := rows.Scan(&r.Glob, &r.Layer, &r.Origin, &r.Priority); scanErr == nil {
-					saved = append(saved, r)
-				}
-			}
-			return rows.Err()
-		}(); err != nil {
-			return err
-		}
-	}
-	if err := rebuildSchema(ctx, s.db, SchemaVersion); err != nil {
-		return err
-	}
-	for _, r := range saved {
-		if _, err := s.db.ExecContext(ctx,
-			`INSERT OR REPLACE INTO layer_rule (glob, layer, origin, priority) VALUES (?, ?, ?, ?)`,
-			r.Glob, r.Layer, string(r.Origin), r.Priority,
-		); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Checkpoint truncates the WAL journal while holding the store lock.
 func (s *Store) Checkpoint(ctx context.Context) error {
 	s.mu.Lock()
@@ -504,29 +467,20 @@ func deleteFileFactsTx(ctx context.Context, tx *sql.Tx, path string) error {
 }
 
 func pruneOrphanedNodesTx(ctx context.Context, tx *sql.Tx) error {
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM codemap_fts WHERE node_id IN (
-			SELECT id FROM node WHERE kind = 'package' AND pkg NOT IN (SELECT DISTINCT pkg FROM file WHERE pkg != '')
-		)`); err != nil {
+	res, err := tx.ExecContext(ctx, `
+		DELETE FROM node
+		WHERE (kind = 'package' AND pkg NOT IN (SELECT DISTINCT pkg FROM file WHERE pkg != ''))
+		   OR (kind = 'outside' AND id NOT IN (SELECT DISTINCT to_id FROM edge WHERE kind = 'outside'))
+	`)
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM node WHERE kind = 'package' AND pkg NOT IN (SELECT DISTINCT pkg FROM file WHERE pkg != '')
-	`); err != nil {
+	// Finding rows by node_id scans the whole search index, so skip it when nothing was pruned.
+	if pruned, err := res.RowsAffected(); err != nil || pruned == 0 {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM codemap_fts WHERE node_id IN (
-			SELECT id FROM node WHERE kind = 'outside' AND id NOT IN (SELECT DISTINCT to_id FROM edge WHERE kind = 'outside')
-		)`); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM node WHERE kind = 'outside' AND id NOT IN (SELECT DISTINCT to_id FROM edge WHERE kind = 'outside')
-	`); err != nil {
-		return err
-	}
-	return nil
+	_, err = tx.ExecContext(ctx, `DELETE FROM codemap_fts WHERE node_id NOT IN (SELECT id FROM node)`)
+	return err
 }
 
 func insertFilesTx(ctx context.Context, tx *sql.Tx, files []FileRecord) error {

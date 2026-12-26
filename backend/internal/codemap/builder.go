@@ -52,7 +52,12 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 	if err != nil {
 		return BuildSummary{}, fmt.Errorf("scan inventory: %w", err)
 	}
+	summary, err := buildFromInventory(ctx, st, inv, onProgress)
+	summary.Duration = time.Since(start)
+	return summary, err
+}
 
+func buildFromInventory(ctx context.Context, st *Store, inv *Inventory, onProgress func(BuildProgress)) (BuildSummary, error) {
 	// Ensure default rules exist without overwriting any saved user rules.
 	existingRules, err := st.ListLayerRules(ctx)
 	if err != nil {
@@ -146,7 +151,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 		mod, _ := inv.MatchGoModule(entry.Path)
 		ext := extractSingleFile(entry, mod, src, tsResolver, packExtractors)
 		var rts []rules.ChiRoute
-		if bytes.Contains(src, []byte("chi.Router")) || strings.Contains(entry.Path, "httpd") || strings.Contains(entry.Path, "router") || strings.Contains(entry.Path, "controller") || strings.Contains(entry.Path, "routes") {
+		if rules.UsesChiRouter(src) || rules.IsRouteFile(entry.Path) {
 			rts = rules.ExtractChiRoutes(entry.Path, ext.Package, src)
 		}
 		mu.Lock()
@@ -169,11 +174,7 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 			return
 		}
 		ext := extractSingleFile(entry, GoModuleInfo{}, src, tsResolver, packExtractors)
-		keepSource := bytes.Contains(src, []byte("ipcMain")) ||
-			bytes.Contains(src, []byte("ipcRenderer")) ||
-			bytes.Contains(src, []byte("contextBridge")) ||
-			bytes.Contains(src, []byte("_CHANNEL")) ||
-			bytes.Contains(src, []byte("window.ao"))
+		keepSource := rules.DefinesElectronIPC(src) || bytes.Contains(src, []byte("window.ao"))
 		mu.Lock()
 		extractedFiles = append(extractedFiles, ext)
 		if keepSource {
@@ -264,7 +265,6 @@ func BuildFull(ctx context.Context, st *Store, root string, onProgress func(Buil
 		TablesCount:     len(tables),
 		TotalPackages:   stats.totalPackages,
 		GroupedByFolder: groupedByFolder,
-		Duration:        time.Since(start),
 	}, nil
 }
 
@@ -328,11 +328,8 @@ func assembleGraph(
 	}
 
 	resolveLayer := func(groupID, pathHint string) string {
-		l, matched, _ := MatchLayerRule(groupID, layerRules)
-		if matched == "" && pathHint != "" {
-			l, _, _ = MatchLayerRule(pathHint, layerRules)
-		}
-		return l
+		layer, _, _ := layerOf(groupID, pathHint, layerRules)
+		return layer
 	}
 
 	// File nodes & package nodes.
@@ -374,7 +371,6 @@ func assembleGraph(
 
 	// Symbol index for call resolution: (pkg, symName) -> nodeID, and shortName -> []nodeID
 	symIdx := newSymbolIndex()
-	goPkgImportSeen := map[string]bool{}
 	fileExists := func(p string) bool {
 		_, ok := fileByPath[p]
 		return ok
@@ -391,10 +387,6 @@ func assembleGraph(
 		}
 
 		for _, e := range importEdges(f, fileExists) {
-			if f.Language == "go" && !goPkgImportSeen[e.FromID+"->"+e.ToID] {
-				goPkgImportSeen[e.FromID+"->"+e.ToID] = true
-				stats.goImports++
-			}
 			addEdge(e)
 		}
 	}
@@ -436,7 +428,7 @@ func assembleGraph(
 	// sqlc queries -> table edges
 	for _, q := range queries {
 		qid := "query:" + q.Name
-		metaBytes, _ := json.Marshal(map[string]any{"verb": q.Verb, "isWrite": q.IsWrite, "table": q.Table, "kind": q.Kind})
+		metaBytes, _ := json.Marshal(queryMeta{IsWrite: q.IsWrite, Kind: q.Kind, Table: q.Table, Verb: q.Verb})
 		addNode(NodeRecord{
 			ID:        qid,
 			Kind:      NodeKindQuery,
@@ -471,7 +463,7 @@ func assembleGraph(
 	// Chi routes -> handler symbol edges
 	for _, rt := range chiRoutes {
 		rid := "route:" + rt.NormalizedKey
-		metaBytes, _ := json.Marshal(map[string]any{"method": rt.Method, "path": rt.Path, "handler": rt.Handler})
+		metaBytes, _ := json.Marshal(routeMeta{Handler: rt.Handler, Method: rt.Method, Path: rt.Path})
 		addNode(NodeRecord{
 			ID:        rid,
 			Kind:      NodeKindRoute,
@@ -564,6 +556,9 @@ func assembleGraph(
 
 	edges := make([]EdgeRecord, 0, len(edgeMap))
 	for _, e := range edgeMap {
+		if e.Kind == EdgeKindImport && e.Source == "go/ast" {
+			stats.goImports++
+		}
 		edges = append(edges, *e)
 	}
 	sort.Slice(edges, func(i, j int) bool {

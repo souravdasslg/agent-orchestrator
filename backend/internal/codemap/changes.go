@@ -33,12 +33,12 @@ func validateGitRef(ref string) error {
 // Changes runs git diff --numstat <base>...HEAD in the checkout, groups changes by layer/group/package,
 // and computes blast radius from stored import edges.
 func (s *Service) Changes(ctx context.Context, projectID, checkout, base string) (ChangesResponse, error) {
-	entry, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
+	entry, _, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return ChangesResponse{}, err
 	}
-	defer release()
-	return ComputeChanges(ctx, st, entry.checkoutPath, base)
+	defer entry.wg.Done()
+	return ComputeChanges(ctx, entry.store, entry.checkoutPath, base)
 }
 
 // ComputeChanges calculates diff groups and blast radius directly against a Store and checkout root.
@@ -87,10 +87,7 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 			}
 			grp, pkg = GroupIDForPath(rel, lang, modDir)
 		}
-		layer, matchedGlob, _ := MatchLayerRule(grp, rules)
-		if matchedGlob == "" {
-			layer, _, _ = MatchLayerRule(rel, rules)
-		}
+		layer, _, _ := layerOf(grp, rel, rules)
 
 		totalAdded += row.added
 		totalDeleted += row.deleted
@@ -126,18 +123,7 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 
 	// Compute reverse-import blast radius from stored import edges.
 	importEdges, _ := st.ListEdges(ctx, "", "", EdgeKindImport)
-	pkgNodes, _ := st.ListNodes(ctx, NodeKindPackage, "", "")
-	fileNodes, _ := st.ListNodes(ctx, NodeKindFile, "", "")
-	nodeGroup := map[string]string{}
-	nodePkg := map[string]string{}
-	for _, n := range pkgNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
-	for _, n := range fileNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
+	nodes, _ := importNodes(ctx, st)
 
 	blastPkgSet := map[string]bool{}
 	blastGroupSet := map[string]bool{}
@@ -147,11 +133,11 @@ func ComputeChanges(ctx context.Context, st *Store, root, base string) (ChangesR
 		if !changedPkgSet[toPkg] && !changedFileSet[toFile] {
 			continue
 		}
-		fromPkg := nodePkg[e.FromID]
+		fromPkg := nodes[e.FromID].Pkg
 		if fromPkg == "" {
 			fromPkg = strings.TrimPrefix(e.FromID, "pkg:")
 		}
-		fromGrp := nodeGroup[e.FromID]
+		fromGrp := nodes[e.FromID].GroupID
 		if fromPkg != "" && !changedPkgSet[fromPkg] {
 			blastPkgSet[fromPkg] = true
 		}
