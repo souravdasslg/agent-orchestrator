@@ -2,6 +2,7 @@
 package rules
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -28,6 +29,17 @@ var chiHTTPMethods = map[string]string{
 	"Delete":  "DELETE",
 	"Head":    "HEAD",
 	"Options": "OPTIONS",
+}
+
+// IsRouteFile reports whether the path of a Go file alone says that it may register chi routes.
+func IsRouteFile(relPath string) bool {
+	return strings.Contains(relPath, "httpd") || strings.Contains(relPath, "router") ||
+		strings.Contains(relPath, "controller") || strings.Contains(relPath, "routes")
+}
+
+// UsesChiRouter reports whether Go source names chi.Router.
+func UsesChiRouter(src []byte) bool {
+	return bytes.Contains(src, []byte("chi.Router"))
 }
 
 // ExtractChiRoutes parses a Go file for chi route registrations (r.Get/Post/Put/Patch/Delete/Route/Method).

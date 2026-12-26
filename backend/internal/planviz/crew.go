@@ -73,6 +73,18 @@ func CrewStepSnapshots(job domain.CrewJob, members []domain.CrewMember) []StepSn
 	return nil
 }
 
+func memberFace(m domain.CrewMember) MemberFace {
+	return MemberFace{ID: m.ID, Name: m.Name, Role: string(m.Role), Look: m.Look}
+}
+
+// faceOf is the face of a member, or one with only the id when the crew no longer has that member.
+func faceOf(members []domain.CrewMember, id string) MemberFace {
+	if m, ok := domain.CrewMemberByID(members, id); ok {
+		return memberFace(m)
+	}
+	return MemberFace{ID: id, Name: id}
+}
+
 // BuildCrewPlan assembles a full PlanDetail for a crew job from its durable state,
 // roster members, room messages, and recorded plan revisions.
 func BuildCrewPlan(
@@ -86,12 +98,6 @@ func BuildCrewPlan(
 	for _, m := range members {
 		byID[m.ID] = m
 	}
-	faceFor := func(id string) MemberFace {
-		if m, ok := byID[id]; ok {
-			return MemberFace{ID: m.ID, Name: m.Name, Role: string(m.Role), Look: m.Look}
-		}
-		return MemberFace{ID: id, Name: id}
-	}
 
 	standbyByMember := make(map[string]bool, len(job.Seats))
 	faces := make([]MemberFace, 0, len(job.Seats))
@@ -102,7 +108,7 @@ func BuildCrewPlan(
 		}
 		if !seenFaces[seat.MemberID] {
 			seenFaces[seat.MemberID] = true
-			faces = append(faces, faceFor(seat.MemberID))
+			faces = append(faces, faceOf(members, seat.MemberID))
 		}
 	}
 
@@ -178,8 +184,8 @@ func BuildCrewPlan(
 		afterIdx := findHandoffBoundary(timed.Steps, msg.AuthorID, msg.HandoffToID)
 		handoffs = append(handoffs, PlanHandoff{
 			AfterStepIndex: afterIdx,
-			From:           faceFor(msg.AuthorID),
-			To:             faceFor(msg.HandoffToID),
+			From:           faceOf(members, msg.AuthorID),
+			To:             faceOf(members, msg.HandoffToID),
 			At:             msg.CreatedAt,
 			Note:           strings.TrimSpace(msg.Text),
 		})
@@ -187,7 +193,7 @@ func BuildCrewPlan(
 
 	var pen *PenHolder
 	if job.Pen != "" {
-		f := faceFor(job.Pen)
+		f := faceOf(members, job.Pen)
 		since := penSince
 		if since == nil && job.Plan != nil && job.Plan.ApprovedAt != nil {
 			ts := *job.Plan.ApprovedAt
@@ -217,11 +223,11 @@ func BuildCrewPlan(
 			continue
 		}
 		if activeOwner != "" && msg.AuthorID == activeOwner {
-			roomNote = &RoomNote{Author: faceFor(msg.AuthorID), Text: msg.Text, At: msg.CreatedAt}
+			roomNote = &RoomNote{Author: faceOf(members, msg.AuthorID), Text: msg.Text, At: msg.CreatedAt}
 			break
 		}
 		if roomNote == nil {
-			roomNote = &RoomNote{Author: faceFor(msg.AuthorID), Text: msg.Text, At: msg.CreatedAt}
+			roomNote = &RoomNote{Author: faceOf(members, msg.AuthorID), Text: msg.Text, At: msg.CreatedAt}
 		}
 	}
 

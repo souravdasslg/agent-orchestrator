@@ -146,12 +146,12 @@ func TestServiceCloseWaitsForInFlightRebuildAndRefreshUpdatesGoImports(t *testin
 
 	// Add a Go import and trigger an incremental refresh directly; GoImports must update.
 	mustWrite("internal/service/s.go", "package service\nimport \"example.com/race/internal/domain\"\nfunc Run() domain.A { return domain.A{} }\n")
-	entry, _, _, release, err := svc.acquireEntry(ctx, "proj-race", "", false)
+	entry, _, err := svc.acquireEntry(ctx, "proj-race", "", false)
 	if err != nil {
 		t.Fatalf("acquireEntry: %v", err)
 	}
 	svc.runIncrementalRefresh(ctx, entry)
-	release()
+	entry.wg.Done()
 	ov2, err := svc.Overview(ctx, "proj-race", "")
 	if err != nil {
 		t.Fatalf("Overview after refresh: %v", err)
@@ -392,11 +392,11 @@ func TestServicePendingRefreshTriggersFollowUpAndSharedBuildSurvivesCallerCancel
 	defer unsub()
 	drainEvents(ch)
 
-	entry, _, _, release, err := svc.acquireEntry(ctx, "proj-follow", "", false)
+	entry, _, err := svc.acquireEntry(ctx, "proj-follow", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	defer entry.wg.Done()
 
 	mustWrite("internal/domain/b.go", "package domain\nfunc QueuedSymbol() {}\n")
 	entry.mu.Lock()

@@ -14,13 +14,12 @@ import (
 )
 
 func command(ctx context.Context, root string, args ...string) *exec.Cmd {
-	global := make([]string, 0, 14+len(args))
+	global := make([]string, 0, 10+len(args))
 	global = append(global,
 		"--no-pager",
 		"--no-optional-locks",
 		"-c", "core.hooksPath="+os.DevNull,
 		"-c", "core.fsmonitor=false",
-		"-c", "commit.gpgsign=false",
 		"-c", "core.quotePath=false",
 		"-C", root,
 	)

@@ -33,6 +33,12 @@ var (
 	contextBridgeRe  = regexp.MustCompile(`contextBridge\.exposeInMainWorld\s*\(\s*["']([^"']+)["']`)
 )
 
+// DefinesElectronIPC reports whether TS/JS source may define an IPC channel or its bridge.
+func DefinesElectronIPC(src []byte) bool {
+	return bytes.Contains(src, []byte("ipcMain")) || bytes.Contains(src, []byte("ipcRenderer")) ||
+		bytes.Contains(src, []byte("contextBridge")) || bytes.Contains(src, []byte("_CHANNEL"))
+}
+
 // ExtractElectronIPC extracts IPC channels from TS/JS source files across main, preload, shared, and renderer.
 func ExtractElectronIPC(tsSources map[string][]byte) []IPCChannel {
 	paths := make([]string, 0, len(tsSources))

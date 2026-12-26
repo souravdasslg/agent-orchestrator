@@ -36,7 +36,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/cli/spawn.go` | Pass `--join-session` flag for crew shared checkouts | +4/-0 |
 | `backend/internal/cli/start.go` | Use `fork.Name` in `ao start` descriptions, download and launch messages | +11/-10 |
 | `backend/internal/cli/start_test.go` | Match `fork.Name` in start download/open/desktop entry assertions | +5/-5 |
-| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +28/-2 |
+| `backend/internal/daemon/daemon.go` | Wire crew, plans and codemap services into daemon startup | +26/-2 |
 | `backend/internal/domain/conversation.go` | Add `ObservedModel` field for provider-reported model and effort separate from user settings | +4/-0 |
 | `backend/internal/httpd/api.go` | Mount crew, plans and codemap HTTP routes | +127/-99 |
 | `backend/internal/httpd/apispec/openapi.yaml` | Generated OpenAPI spec with fork routes | +18482/-9816 |
@@ -77,7 +77,6 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/storage/sqlite/migrate_burned_versions_test.go` | Append fork SQLite migrations to shipped ledger | +16/-0 |
 | `backend/internal/storage/sqlite/queries/conversations.sql` | Upstream perf #11044: restrict chat page metadata lookups to returned turns, plus keep the queue of a paused or pen-waiting crew member on restart and let it sleep | +39/-5 |
 | `backend/internal/storage/sqlite/store/conversation_store.go` | Upstream perf #11044: pass returned turn IDs to metadata lookups, plus clear the reported model on a provider switch | +21/-24 |
-| `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +43/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +6/-4 |

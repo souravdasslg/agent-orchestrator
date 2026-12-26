@@ -24,12 +24,12 @@ var traceLaneOrder = map[string]int{
 
 // Trace computes an end-to-end trace starting from (or passing through) from toward to.
 func (s *Service) Trace(ctx context.Context, projectID, checkout, from, to string) (TraceResponse, error) {
-	_, st, _, release, err := s.acquireEntry(ctx, projectID, checkout, true)
+	entry, _, err := s.acquireEntry(ctx, projectID, checkout, true)
 	if err != nil {
 		return TraceResponse{}, err
 	}
-	defer release()
-	return ComputeTrace(ctx, st, from, to)
+	defer entry.wg.Done()
+	return ComputeTrace(ctx, entry.store, from, to)
 }
 
 // ComputeTrace finds the shortest lane-ordered path over call, HTTP, route, IPC, and SQL edges.
@@ -541,10 +541,7 @@ func provenanceForHop(n NodeRecord, inEdge *EdgeRecord) string {
 
 func formatHopLabel(n NodeRecord) string {
 	if n.Kind == NodeKindQuery {
-		var meta struct {
-			Verb  string `json:"verb"`
-			Table string `json:"table"`
-		}
+		var meta queryMeta
 		if json.Unmarshal([]byte(n.MetaJSON), &meta) == nil && meta.Verb != "" && meta.Table != "" {
 			return meta.Verb + " " + meta.Table
 		}

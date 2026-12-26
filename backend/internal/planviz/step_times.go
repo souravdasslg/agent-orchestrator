@@ -1,6 +1,7 @@
 package planviz
 
 import (
+	"cmp"
 	"math"
 	"strings"
 	"time"
@@ -91,39 +92,39 @@ func advanceTimes(prev, next StepStatus, startedAt, endedAt *time.Time, ts time.
 }
 
 type stepTally struct {
-	Done          int
-	Total         int
-	Current       string
-	Next          string
-	HasInProgress bool
-	StepStates    []StepStatus
+	Done       int
+	Total      int
+	Current    string
+	Next       string
+	StepStates []StepStatus
+}
+
+func (t *stepTally) add(status StepStatus, text, activeForm string) {
+	if status == StepDropped {
+		return
+	}
+	t.Total++
+	t.StepStates = append(t.StepStates, status)
+	switch status {
+	case StepCompleted:
+		t.Done++
+	case StepPending:
+		if t.Next == "" {
+			t.Next = strings.TrimSpace(text)
+		}
+	case StepInProgress:
+		if t.Current == "" {
+			t.Current = cmp.Or(strings.TrimSpace(activeForm), strings.TrimSpace(text))
+		}
+	}
 }
 
 // tallySteps computes done/total counts, current active step label, and non-dropped step states.
 func tallySteps(steps []TimedStep) stepTally {
 	t := stepTally{StepStates: make([]StepStatus, 0, len(steps))}
 	for _, st := range steps {
-		if st.Dropped || st.Status == StepDropped {
-			continue
-		}
-		t.Total++
-		t.StepStates = append(t.StepStates, st.Status)
-		switch st.Status {
-		case StepCompleted:
-			t.Done++
-		case StepPending:
-			if t.Next == "" {
-				t.Next = strings.TrimSpace(st.Text)
-			}
-		case StepInProgress:
-			t.HasInProgress = true
-			if t.Current == "" {
-				if strings.TrimSpace(st.ActiveForm) != "" {
-					t.Current = strings.TrimSpace(st.ActiveForm)
-				} else {
-					t.Current = strings.TrimSpace(st.Text)
-				}
-			}
+		if !st.Dropped {
+			t.add(st.Status, st.Text, st.ActiveForm)
 		}
 	}
 	return t
@@ -132,24 +133,7 @@ func tallySteps(steps []TimedStep) stepTally {
 func tallySnapshots(steps []StepSnapshot) stepTally {
 	t := stepTally{StepStates: make([]StepStatus, 0, len(steps))}
 	for _, st := range steps {
-		if st.Status == StepDropped {
-			continue
-		}
-		t.Total++
-		t.StepStates = append(t.StepStates, st.Status)
-		switch st.Status {
-		case StepCompleted:
-			t.Done++
-		case StepPending:
-			if t.Next == "" {
-				t.Next = strings.TrimSpace(st.Text)
-			}
-		case StepInProgress:
-			t.HasInProgress = true
-			if t.Current == "" {
-				t.Current = strings.TrimSpace(st.Text)
-			}
-		}
+		t.add(st.Status, st.Text, "")
 	}
 	return t
 }

@@ -156,6 +156,14 @@ func MatchLayerRule(target string, rules []LayerRule) (string, string, LayerRule
 	return "core", "", LayerRuleDefault
 }
 
+// layerOf returns the layer of a group, or of the file path when no rule matches the group, and the rule that decided it.
+func layerOf(groupID, relPath string, rules []LayerRule) (layer, glob string, origin LayerRuleOrigin) {
+	if layer, glob, origin = MatchLayerRule(groupID, rules); glob == "" {
+		return MatchLayerRule(relPath, rules)
+	}
+	return layer, glob, origin
+}
+
 // matchFolderGlob supports ** recursive prefixes/suffixes, exact group prefixes, and standard path.Match.
 func matchFolderGlob(pattern, target string) bool {
 	pattern = strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(pattern)), "./")
@@ -329,6 +337,21 @@ func commonDirPrefix(dirs []string) string {
 	return strings.Join(prefix, "/")
 }
 
+// importNodes returns the package and file nodes, the two ends an import edge can have, by id.
+func importNodes(ctx context.Context, st *Store) (map[string]NodeRecord, error) {
+	nodes := map[string]NodeRecord{}
+	for _, kind := range []NodeKind{NodeKindPackage, NodeKindFile} {
+		list, err := st.ListNodes(ctx, kind, "", "")
+		if err != nil {
+			return nodes, err
+		}
+		for _, n := range list {
+			nodes[n.ID] = n
+		}
+	}
+	return nodes, nil
+}
+
 // RecomputeRollups re-applies layer rules to all stored nodes and rebuilds group & layer rollups.
 func RecomputeRollups(ctx context.Context, st *Store) error {
 	rules, err := st.ListLayerRules(ctx)
@@ -352,40 +375,17 @@ func RecomputeRollups(ctx context.Context, st *Store) error {
 			continue
 		}
 		if _, seen := groupLayer[f.GroupID]; !seen {
-			layer, matchedGlob, _ := MatchLayerRule(f.GroupID, rules)
-			if matchedGlob == "" {
-				// Only fall back to full file path when no rule matched the group ID itself.
-				if pathLayer, pathGlob, _ := MatchLayerRule(f.Path, rules); pathGlob != "" {
-					layer = pathLayer
-				}
-			}
-			groupLayer[f.GroupID] = layer
+			groupLayer[f.GroupID], _, _ = layerOf(f.GroupID, f.Path, rules)
 		}
 	}
 	if err := st.UpdateNodeLayers(ctx, groupLayer); err != nil {
 		return err
 	}
 
-	// Build node -> group & package maps.
-	pkgNodes, err := st.ListNodes(ctx, NodeKindPackage, "", "")
+	nodes, err := importNodes(ctx, st)
 	if err != nil {
 		return err
 	}
-	nodeGroup := map[string]string{}
-	nodePkg := map[string]string{}
-	for _, n := range pkgNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
-	fileNodes, err := st.ListNodes(ctx, NodeKindFile, "", "")
-	if err != nil {
-		return err
-	}
-	for _, n := range fileNodes {
-		nodeGroup[n.ID] = n.GroupID
-		nodePkg[n.ID] = n.Pkg
-	}
-
 	importEdges, err := st.ListEdges(ctx, "", "", EdgeKindImport)
 	if err != nil {
 		return err
@@ -395,8 +395,8 @@ func RecomputeRollups(ctx context.Context, st *Store) error {
 	type pair struct{ from, to string }
 	groupEdgePkgs := map[pair]map[string]bool{}
 	for _, e := range importEdges {
-		fg := nodeGroup[e.FromID]
-		tg := nodeGroup[e.ToID]
+		fg := nodes[e.FromID].GroupID
+		tg := nodes[e.ToID].GroupID
 		if fg == "" || tg == "" || fg == tg {
 			continue
 		}
@@ -404,7 +404,7 @@ func RecomputeRollups(ctx context.Context, st *Store) error {
 		if groupEdgePkgs[k] == nil {
 			groupEdgePkgs[k] = map[string]bool{}
 		}
-		srcKey := nodePkg[e.FromID]
+		srcKey := nodes[e.FromID].Pkg
 		if srcKey == "" {
 			srcKey = e.FromID
 		}

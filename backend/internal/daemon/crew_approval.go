@@ -167,6 +167,12 @@ func forwardStoppedMembers(stopped func(domain.SessionID)) func(cdc.Event) {
 	}
 }
 
+func wirePlanSpecs(planSvc *planviz.Service, specSvc *specs.Service) {
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
+	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
+	planSvc.SetRuleTexts(specSvc.RuleTexts)
+}
+
 func wireForkCallbacks(
 	planSvc *planviz.Service,
 	specSvc *specs.Service,

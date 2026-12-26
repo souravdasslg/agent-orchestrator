@@ -2,7 +2,6 @@
 package codemap
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -111,7 +110,7 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 		ChangedGroups: changedGroups,
 	}
 	runFullFallback := func() (IncrementalResult, error) {
-		if _, err := BuildFull(ctx, st, root, nil); err != nil {
+		if _, err := buildFromInventory(ctx, st, inv, nil); err != nil {
 			return IncrementalResult{}, err
 		}
 		result.Duration = time.Since(start)
@@ -185,10 +184,7 @@ func RefreshIncremental(ctx context.Context, st *Store, root string, onStart fun
 				pkgPaths[pkg] = append(pkgPaths[pkg], entry.Path)
 			}
 		}
-		layer, matchedGlob, _ := MatchLayerRule(grp, layerRules)
-		if matchedGlob == "" {
-			layer, _, _ = MatchLayerRule(entry.Path, layerRules)
-		}
+		layer, _, _ := layerOf(grp, entry.Path, layerRules)
 
 		pf := preparedFile{entry: entry, grp: grp, pkg: pkg, layer: layer}
 		if src, ok := sources[entry.Path]; ok {
@@ -381,29 +377,16 @@ func extractSingleFile(
 }
 
 func pathNeedsRuleRefresh(relPath, lang string) bool {
-	if lang == "sql" || strings.HasSuffix(relPath, ".sql") {
-		return true
-	}
-	if lang == "go" && (strings.Contains(relPath, "controllers") || strings.Contains(relPath, "httpd") || strings.Contains(relPath, "router") || strings.Contains(relPath, "routes")) {
-		return true
-	}
-	if strings.Contains(relPath, "preload") || strings.Contains(relPath, "frontend/src/main") {
-		return true
-	}
-	return false
+	return lang == "sql" || lang == "go" && rules.IsRouteFile(relPath) ||
+		strings.Contains(relPath, "preload") || strings.Contains(relPath, "frontend/src/main")
 }
 
 func contentNeedsRuleRefresh(lang string, src []byte) bool {
-	if lang == "go" && bytes.Contains(src, []byte("chi.Router")) {
-		return true
-	}
-	if lang == "typescript" || lang == "tsx" || lang == "javascript" {
-		if bytes.Contains(src, []byte("ipcMain")) ||
-			bytes.Contains(src, []byte("ipcRenderer")) ||
-			bytes.Contains(src, []byte("contextBridge")) ||
-			bytes.Contains(src, []byte("_CHANNEL")) {
-			return true
-		}
+	switch lang {
+	case "go":
+		return rules.UsesChiRouter(src)
+	case "typescript", "tsx", "javascript":
+		return rules.DefinesElectronIPC(src)
 	}
 	return false
 }
@@ -415,11 +398,7 @@ func loadStoredChiRoutes(ctx context.Context, st *Store) []rules.ChiRoute {
 	}
 	out := make([]rules.ChiRoute, 0, len(nodes))
 	for _, n := range nodes {
-		var meta struct {
-			Method  string `json:"method"`
-			Path    string `json:"path"`
-			Handler string `json:"handler"`
-		}
+		var meta routeMeta
 		_ = json.Unmarshal([]byte(n.MetaJSON), &meta)
 		out = append(out, rules.ChiRoute{
 			Method:        meta.Method,
@@ -441,12 +420,7 @@ func loadStoredSQLCQueries(ctx context.Context, st *Store) []rules.SQLCQuery {
 	}
 	out := make([]rules.SQLCQuery, 0, len(nodes))
 	for _, n := range nodes {
-		var meta struct {
-			Verb    string `json:"verb"`
-			IsWrite bool   `json:"isWrite"`
-			Table   string `json:"table"`
-			Kind    string `json:"kind"`
-		}
+		var meta queryMeta
 		_ = json.Unmarshal([]byte(n.MetaJSON), &meta)
 		out = append(out, rules.SQLCQuery{
 			Name:     n.Name,
