@@ -145,6 +145,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count, route PR notifications to session Details Pull request tab, and render Bridge notifications popover when shell is enabled | +89/-9 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
+| `frontend/src/renderer/components/SessionFileExplorer.test.tsx` | Check the preview split as a ratio | +2/-2 |
 | `frontend/src/renderer/components/SessionInspector.test.tsx` | Wait for the pull request and push state, which can show up after the file list | +7/-5 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +48/-13 |
 | `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
