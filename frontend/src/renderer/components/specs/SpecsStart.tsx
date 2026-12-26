@@ -1,12 +1,12 @@
 // Fork addition (Specs): what a project without specs offers: let agents write them, or write one yourself.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { agentLabel } from "../../lib/agent-options";
 import type { SpecRunOffer } from "../../lib/specs/specs-types";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 
 const AGENTS = [1, 2, 3];
-const AGENT_NAMES: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
 
 export function SpecsStart({
 	offer,
@@ -82,7 +82,7 @@ export function SpecsStart({
 									))}
 								</SelectContent>
 							</Select>
-							<span>{AGENT_NAMES[offer.harness ?? ""] ?? offer.harness}</span>
+							<span>{agentLabel(offer.harness ?? "")}</span>
 						</>
 					)}
 				</div>

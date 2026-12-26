@@ -2,8 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { MenuLevel, Suggestion } from "../../components/chat/composerSuggest";
-import { SPECS_QUERY_ROOT, useSpecsClient } from "./specs-client";
-import type { SpecTree } from "./specs-types";
+import { specTreeQuery, useSpecsClient } from "./specs-client";
 
 export interface SpecMention {
 	id: string;
@@ -19,13 +18,7 @@ export const specLink = (projectId: string, featureId: string) => `ao://projects
 
 export function useSpecMentions(projectId: string, enabled: boolean): readonly SpecMention[] | undefined {
 	const client = useSpecsClient();
-	const { data } = useQuery<SpecTree>({
-		queryKey: [...SPECS_QUERY_ROOT, projectId, "tree"],
-		queryFn: ({ signal }) => client.getTree(projectId, signal),
-		enabled: enabled && Boolean(projectId),
-		staleTime: 60_000,
-		retry: false,
-	});
+	const { data } = useQuery({ ...specTreeQuery(client, projectId), enabled: enabled && Boolean(projectId), staleTime: 60_000, retry: false });
 	return useMemo(
 		() => data?.features.filter((f) => f.status !== "retired").map((f) => ({ id: f.featureId, title: f.title, href: specLink(projectId, f.featureId) })),
 		[data, projectId],

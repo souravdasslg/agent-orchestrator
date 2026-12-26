@@ -3,13 +3,13 @@ import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
 import { formatSpecMarkdown, parseSpecMarkdown, slugifySpecName } from "./spec-parse";
 import type {
 	CreateSpecRequest,
-	SpecDiffResult,
+	MoveCrewFeaturesResponse,
 	SpecExportResponse,
 	SpecFileDetail,
+	SpecParseResponse,
 	SpecProposal,
 	SpecTree,
 	SpecTreeEntry,
-	SpecVersionContent,
 	SpecVersionEntry,
 	SpecWriteResult,
 	UpdateSpecRequest,
@@ -19,7 +19,7 @@ interface FakeStoredSpec {
 	path: string;
 	raw: string;
 	hash: string;
-	history: Array<{ summary: string; author?: string; createdAt: string; raw: string }>;
+	history: Array<{ summary: string; author?: string; createdAt: string }>;
 }
 
 function fakeHash(text: string): string {
@@ -73,7 +73,6 @@ function seedSpec(
 				summary: opts.summary,
 				author: opts.author,
 				createdAt: opts.timestamp ?? "2026-12-18T14:30:00Z",
-				raw,
 			},
 		],
 	};
@@ -218,6 +217,11 @@ export class SpecsFake {
 		for (const fn of this.listeners) fn();
 	}
 
+	async parseMarkdown(content: string): Promise<SpecParseResponse> {
+		const parsed = parseSpecMarkdown(content);
+		return parsed.ok ? { doc: parsed.doc } : { parseError: parsed.error };
+	}
+
 	async getTree(projectId: string): Promise<SpecTree> {
 		const features: SpecTreeEntry[] = [];
 		for (const stored of this.files.values()) {
@@ -299,17 +303,6 @@ export class SpecsFake {
 		}));
 	}
 
-	async getVersion(_projectId: string, relPath: string, version: number): Promise<SpecVersionContent> {
-		const stored = this.files.get(relPath);
-		const raw = stored?.history.at(-version)?.raw ?? stored?.raw ?? "";
-		const parsed = parseSpecMarkdown(raw);
-		return { path: relPath, version, raw, doc: parsed.ok ? parsed.doc : undefined };
-	}
-
-	async getDiff(_projectId: string, relPath: string, from: number, to: number): Promise<SpecDiffResult> {
-		return { path: relPath, from, to, patch: "" };
-	}
-
 	async createFeature(_projectId: string, input: CreateSpecRequest): Promise<SpecWriteResult> {
 		this.highestFeature += 1;
 		const id = input.featureId && input.featureId !== "new" ? input.featureId : `F-${this.highestFeature}`;
@@ -338,7 +331,7 @@ export class SpecsFake {
 			path: relPath,
 			raw,
 			hash,
-			history: [{ summary: input.summary || "Created", createdAt: new Date().toISOString(), raw }],
+			history: [{ summary: input.summary || "Created", createdAt: new Date().toISOString() }],
 		});
 		this.notify();
 		return { path: relPath, featureId: id, hash, version: 1, doc: parsed.doc };
@@ -356,7 +349,6 @@ export class SpecsFake {
 		stored.history.unshift({
 			summary: input.summary || "Edited",
 			createdAt: new Date().toISOString(),
-			raw: input.content,
 		});
 		// Mark dependent features recheck if requirements changed.
 		if (prevParsed.ok && JSON.stringify(prevParsed.doc.requirements) !== JSON.stringify(parsed.doc.requirements)) {
@@ -426,6 +418,10 @@ export class SpecsFake {
 			for (const [key, st] of this.reqStates) if (key.startsWith(`${featureId} `) && st.state === "recheck") st.state = "checked";
 		}
 		this.notify();
+	}
+
+	async moveCrewFeatures(projectId: string): Promise<MoveCrewFeaturesResponse> {
+		return { projectId, movedCount: 0, alreadyMoved: true, paths: [] };
 	}
 
 	async importSpecs(): Promise<{ importedCount: number }> {

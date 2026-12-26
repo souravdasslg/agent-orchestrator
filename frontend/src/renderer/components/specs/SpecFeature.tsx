@@ -1,11 +1,12 @@
 // Fork addition (Specs): one feature as an article: what it does, its steps, its rules in plain sentences, and what surrounds it.
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatTimeCompact } from "../../lib/format-time";
 import type { SpecFlowNode } from "../../lib/specs/spec-flow";
 import { areaLabel } from "../../lib/specs/spec-map";
 import {
 	linksForFeature,
+	needsShortVersion,
 	NO_SELECTION,
 	readingTime,
 	SPEC_DEPTHS,
@@ -26,10 +27,8 @@ import { SpecSteps, useReadingPlace } from "./SpecSteps";
 import { SpecText, type OpenSpec } from "./SpecText";
 
 const DEPTH_LABELS = { short: "specs.depth.short", normal: "specs.depth.normal", full: "specs.depth.full" } as const;
-/** A longer reason for being is read at the end instead. */
 /** When more rules need another look, the line at the top says it once for all of them. */
 const MARKED_RECHECKS = 3;
-const SHORT_WHY = 260;
 
 export function SpecFeature({
 	projectId,
@@ -91,21 +90,19 @@ export function SpecFeature({
 		else box.scrollTop = 0;
 	}, [view.id, scrollTo]);
 
-	const goTo = useRef<string | null>(null);
+	// An object, so that the same part can be asked for twice.
+	const [goTo, setGoTo] = useState<{ partId: string } | null>(null);
 	useEffect(() => {
-		if (!goTo.current) return;
-		page.current?.querySelector(`[data-part="${CSS.escape(goTo.current)}"]`)?.scrollIntoView({ block: "start" });
-		goTo.current = null;
-	});
+		if (goTo) page.current?.querySelector(`[data-part="${CSS.escape(goTo.partId)}"]`)?.scrollIntoView({ block: "start" });
+	}, [goTo]);
 
 	const text = (value: string) => <SpecText text={value} view={view} views={views} onOpen={onOpen} />;
-	const stepId = selection.focus?.kind === "step" ? selection.focus.id : null;
-	const pickStep = (node: SpecFlowNode) => onSelect(stepId === node.id ? NO_SELECTION : { ruleId: null, focus: { kind: "step", id: node.id } });
+	const { stepId, ruleId } = selection;
+	const pickStep = (node: SpecFlowNode) => onSelect(stepId === node.id ? NO_SELECTION : { ruleId: null, stepId: node.id });
 	const steps = view.parts.filter((p) => p.name);
 	const markRechecks = view.rules.filter((r) => r.recheck).length <= MARKED_RECHECKS;
 	const seconds = readingTime(view, depth);
 	const time = seconds < 55 ? t("specs.depth.seconds", { count: Math.max(10, Math.round(seconds / 10) * 10) }) : t("specs.depth.minutes", { count: Math.round(seconds / 60) || 1 });
-	const whyFirst = view.why && view.why !== view.summary && view.why.length <= SHORT_WHY && !view.why.startsWith(view.summary);
 
 	return (
 		<div ref={page} className="sp-page" data-testid="specs-doc-pane">
@@ -118,7 +115,7 @@ export function SpecFeature({
 					</div>
 					<h2>{view.title}</h2>
 					{view.summary ? <p className="sp-lead">{text(view.summary)}</p> : null}
-					{whyFirst ? <p className="sp-lead sp-lead-why">{text(view.why)}</p> : null}
+					{view.whyPlace === "lead" ? <p className="sp-lead sp-lead-why">{text(view.why)}</p> : null}
 					{view.recheck.length > 0 ? <RecheckBanner changed={view.recheck} dismissing={dismissing} onDismiss={() => onStillRight()} /> : null}
 				</header>
 				{editor ? (
@@ -142,7 +139,7 @@ export function SpecFeature({
 							<span className="sp-muted">{time}</span>
 							{filterNote}
 						</div>
-						{!view.hasOutline && view.rules.length > 2 && onSimplify ? (
+						{onSimplify && needsShortVersion(view) ? (
 							<div className="sp-simplify">
 								<span>{t("specs.simplify.offer")}</span>
 								<Button type="button" variant="secondary" size="sm" data-testid="specs-simplify" onClick={onSimplify}>
@@ -155,21 +152,21 @@ export function SpecFeature({
 								parts={steps}
 								here={depth === "short" ? null : here}
 								onGo={(part) => {
-									goTo.current = part.id;
-									onDepth(depth === "short" ? "normal" : depth);
-									onSelect({ ...NO_SELECTION });
+									setGoTo({ partId: part.id });
+									if (depth === "short") onDepth("normal");
+									onSelect(NO_SELECTION);
 								}}
 							/>
 						) : null}
-						{view.flow && depth !== "short" ? (
-							<SpecFlowView flow={view.flow} view={view} stepId={stepId} ruleId={selection.ruleId} onStep={pickStep} />
-						) : view.flowSource && depth !== "short" ? (
-							<div className="sp-flow">
-								<MermaidBlock code={view.flowSource} />
-							</div>
-						) : null}
 						{depth === "short" ? null : (
 							<>
+								{view.flow ? (
+									<SpecFlowView flow={view.flow} view={view} stepId={stepId} ruleId={ruleId} onStep={pickStep} />
+								) : view.flowSource ? (
+									<div className="sp-flow">
+										<MermaidBlock code={view.flowSource} />
+									</div>
+								) : null}
 								{groups.map((group) => (
 									<section key={group.id} className="sp-sec" data-part={group.id}>
 										{group.name || view.hasOutline || focused ? (
@@ -203,7 +200,7 @@ export function SpecFeature({
 									</section>
 								))}
 								{groups.length === 0 ? <p className="sp-none">{view.rules.length === 0 ? t("specs.detail.noRequirements") : t("specs.reader.noMatch")}</p> : null}
-								<Around view={view} views={views} whyShown={Boolean(whyFirst)} text={text} onOpen={onOpen} onOpenPlan={onOpenPlan} />
+								<Around view={view} views={views} text={text} onOpen={onOpen} onOpenPlan={onOpenPlan} />
 							</>
 						)}
 					</>
@@ -216,14 +213,12 @@ export function SpecFeature({
 function Around({
 	view,
 	views,
-	whyShown,
 	text,
 	onOpen,
 	onOpenPlan,
 }: {
 	view: SpecFeatureView;
 	views: ReadonlyMap<string, SpecFeatureView>;
-	whyShown: boolean;
 	text: (value: string) => ReactNode;
 	onOpen: OpenSpec;
 	onOpenPlan?: (planId: string) => void;
@@ -233,7 +228,7 @@ function Around({
 	const worksWith = linksForFeature(view.id, views).map((l) => l.featureId);
 	const rows: Array<{ label: string; body: ReactNode }> = [];
 	const prose = (label: string, body: string) => body && rows.push({ label, body: <p>{text(body)}</p> });
-	if (!whyShown && view.why !== view.summary) prose(t("specs.feature.why"), view.why);
+	if (view.whyPlace === "around") prose(t("specs.feature.why"), view.why);
 	prose(t("specs.feature.scope"), view.scope);
 	prose(t("specs.detail.notInFeature"), view.notInFeature);
 	for (const fold of view.folds) prose(fold.heading ?? t("specs.feature.notes"), fold.body);

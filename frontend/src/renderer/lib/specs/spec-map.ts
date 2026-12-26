@@ -1,12 +1,12 @@
 // Fork addition (Specs): places areas on the Specs map in up to three columns; the middle one holds two cards side by side.
 import { upperFirst, type SpecFeatureView } from "./spec-view";
 
-export interface SpecMapArea {
+interface SpecMapArea {
 	area: string;
 	views: SpecFeatureView[];
 }
 
-export interface SpecMapColumn {
+interface SpecMapColumn {
 	areas: SpecMapArea[];
 	cardsPerRow: number;
 }
