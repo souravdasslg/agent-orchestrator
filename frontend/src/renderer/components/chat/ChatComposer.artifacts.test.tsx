@@ -123,8 +123,8 @@ describe("ChatComposer artifact picker", () => {
 			const height = this.id === "artifact-browse-list" ? 600 : 44;
 			return { top: 0, left: 0, right: 500, bottom: height, width: 500, height, x: 0, y: 0, toJSON() { return this; } } as DOMRect;
 		});
-		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
-		vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(500);
+		vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+		vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
 		render(<ChatComposer draftSessionId="composer-artifact-partial" onSend={vi.fn()} holdAttachments artifactPicker />, { wrapper: TooltipProvider });
 		await userEvent.click(screen.getByRole("button", { name: "Add" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: /Artifacts/ }));
@@ -198,8 +198,8 @@ describe("ChatComposer artifact picker", () => {
 			const height = this.id === "artifact-browse-list" ? 600 : 44;
 			return { top: 0, left: 0, right: 500, bottom: height, width: 500, height, x: 0, y: 0, toJSON() { return this; } } as DOMRect;
 		});
-		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
-		vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(500);
+		vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(600);
+		vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(500);
 		const ui = (mode: "visible" | "hidden") => (
 			<TooltipProvider>
 				<Activity mode={mode}>

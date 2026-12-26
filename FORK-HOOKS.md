@@ -161,12 +161,14 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
+| `frontend/src/renderer/components/chat/ChatComposer.artifacts.test.tsx` | Mock the client size that react-virtual 3.15 reads | +4/-4 |
 | `frontend/src/renderer/components/chat/ChatComposer.tsx` | Expose `setDraft` handle, custom crew `@` mention rows, and feature specs in the `@` menu | +24/-14 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +14/-2 |
 | `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook, export `providerLive`, and collapse crew messages that never ran | +33/-11 |
 | `frontend/src/renderer/components/chat/ChatWorkspaceWorkerUpdates.test.tsx` | Test crew messages in a member's chat | +56/-0 |
+| `frontend/src/renderer/components/chat/ComposerArtifactPicker.test.tsx` | Mock the client size that react-virtual 3.15 reads | +2/-2 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
 | `frontend/src/renderer/components/chat/ComposerSuggestMenu.tsx` | Render `CrewFace` avatar and the specs icon in `@` suggest menu | +8/-3 |
 | `frontend/src/renderer/components/chat/ElicitationDock.tsx` | Apply amber Bridge framing and "Send answer" label under shell flag | +9/-2 |
