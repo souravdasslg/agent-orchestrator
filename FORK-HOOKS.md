@@ -126,6 +126,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
+| `frontend/src/main/remote-proxy.test.ts` | Close the proxy before its HTTP/2 host, so Node 22 does not wait on its session | +2/-0 |
 | `frontend/src/main/sentry-main.test.ts` | Update Sentry main tests for `@sentry/electron` 8 and `@sentry/core/server` | +23/-9 |
 | `frontend/src/main/sentry-main.ts` | Adapt Sentry init options and scope clearing for `@sentry/electron` 8 | +18/-5 |
 | `frontend/src/preload.ts` | Register Studio, Plans, Map, crew, and window material preload bridges | +6/-0 |
