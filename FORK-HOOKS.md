@@ -233,10 +233,12 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/command-palette.ts` | Extend `NavigateTarget` union with fork route targets and delegate `buildCommands` to fork Command bar when shell is enabled | +6/-1 |
 | `frontend/src/renderer/lib/composer-send-failure.ts` | Return a message the crew refused to the composer with its reason | +2/-0 |
 | `frontend/src/renderer/lib/event-transport.ts` | Dispatch `crew_updated` CDC events to Crew store | +4/-0 |
+| `frontend/src/renderer/lib/exit-feedback-telemetry.test.ts` | Read PostHog events off the wire | +14/-21 |
 | `frontend/src/renderer/lib/format-time.ts` | Add `formatDurationCompact` and `useClockNowMs` shared clock | +85/-1 |
 | `frontend/src/renderer/lib/palette-registry.ts` | Use `forkSettingsSection` to omit hidden sections, hide color-theme choices under Bridge, and route Keep awake to General | +9/-4 |
 | `frontend/src/renderer/lib/session-presentation.ts` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/lib/split-panes.ts` | Enable terminal split panes by default when fork shell is enabled | +2/-0 |
+| `frontend/src/renderer/lib/telemetry.init.test.ts` | Read PostHog events off the wire; batches now carry ISO timestamps | +9/-16 |
 | `frontend/src/renderer/lib/terminal-themes.ts` | Apply Bridge terminal palette when fork shell is enabled | +2/-1 |
 | `frontend/src/renderer/lib/theme.ts` | Default new installs to Dark and force Bridge theme style when fork shell is enabled | +7/-4 |
 | `frontend/src/renderer/lib/ui-surfaces.ts` | Register `inspector_plan` UI surface | +1/-0 |

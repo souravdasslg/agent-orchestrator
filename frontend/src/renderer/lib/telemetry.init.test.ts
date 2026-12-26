@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capturePostHogEvents } from "../test/posthog-requests";
 
 // initTelemetry memoizes its result in a module-scoped promise, so each test
 // resets the module registry and re-mocks the heavy boundaries (posthog, the
@@ -1013,17 +1014,13 @@ describe("sign-in $identify request with the real SDK", () => {
 		vi.clearAllMocks();
 	});
 
-	it("sends $identify with an ISO timestamp and batched events with a numeric offset", async () => {
+	it("sends $identify and batched events with an ISO timestamp", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
 		localStorage.clear();
-		const requests: Array<{ url: string; data: unknown }> = [];
+		const events = capturePostHogEvents();
 		vi.doMock("posthog-js/dist/module.full.no-external", async (importOriginal) => {
 			const actual = await importOriginal<typeof import("posthog-js/dist/module.full.no-external")>();
-			const client = new actual.PostHog();
-			(client as unknown as { _send_request: (options: { url: string; data?: unknown }) => void })._send_request = (options) => {
-				requests.push({ url: options.url, data: options.data });
-			};
-			return { ...actual, default: client };
+			return { ...actual, default: new actual.PostHog() };
 		});
 		vi.doMock("./bridge", () => ({
 			aoBridge: {
@@ -1047,9 +1044,6 @@ describe("sign-in $identify request with the real SDK", () => {
 			await identifyCloudUser({ id: "user_cloud_1", email: "dev@example.com" });
 			await vi.advanceTimersByTimeAsync(5_000);
 
-			const events = requests
-				.filter((request) => request.data !== undefined && !request.url.includes("/flags"))
-				.flatMap((request) => (Array.isArray(request.data) ? request.data : [request.data])) as Array<Record<string, unknown>>;
 			const batched = events.find((event) => event.event === "ao.app.loaded");
 			const identify = events.find((event) => event.event === "$identify");
 			expect(batched, JSON.stringify(events)).toBeDefined();
@@ -1058,14 +1052,13 @@ describe("sign-in $identify request with the real SDK", () => {
 			const identifyProperties = identify!.properties as Record<string, unknown>;
 			expect(identifyProperties.distinct_id).toBe("user_cloud_1");
 			expect(identifyProperties.$anon_distinct_id).toBe("ins_identify-test");
-			const identifyBody = JSON.parse(JSON.stringify(identify)) as Record<string, unknown>;
-			expect(typeof identifyBody.timestamp, JSON.stringify(identifyBody.timestamp)).toBe("string");
-			expect(new Date(identifyBody.timestamp as string).toISOString()).toBe(identifyBody.timestamp);
-
-			const batchedBody = JSON.parse(JSON.stringify(batched)) as Record<string, unknown>;
-			expect(typeof batchedBody.offset, JSON.stringify(batchedBody.offset)).toBe("number");
+			for (const event of [identify!, batched!]) {
+				expect(typeof event.timestamp, JSON.stringify(event.timestamp)).toBe("string");
+				expect(new Date(event.timestamp as string).toISOString()).toBe(event.timestamp);
+			}
 		} finally {
 			vi.useRealTimers();
+			vi.unstubAllGlobals();
 		}
 	});
 });
