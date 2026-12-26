@@ -36,17 +36,16 @@ func isFeaturePath(name string) bool {
 	return err == nil
 }
 
-// ReadSpecFiles reads every spec file below root without following links out of it.
-func ReadSpecFiles(root string) ([]ImportSpecFile, error) {
+// walkSpecFiles visits every spec file below root without following links out of it.
+func walkSpecFiles(root string, visit func(dir *os.Root, name string) error) error {
 	dir, err := os.OpenRoot(root)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = dir.Close() }()
-	files := []ImportSpecFile{}
 	err = fs.WalkDir(dir.FS(), featuresDir, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -54,17 +53,37 @@ func ReadSpecFiles(root string) ([]ImportSpecFile, error) {
 		if !entry.Type().IsRegular() || !isFeaturePath(name) {
 			return nil
 		}
-		content, err := dir.ReadFile(name)
-		if err != nil {
-			return err
-		}
-		files = append(files, ImportSpecFile{Path: path.Clean(name), Content: string(content)})
-		return nil
+		return visit(dir, name)
 	})
 	if errors.Is(err, fs.ErrNotExist) {
-		return files, nil
+		return nil
 	}
+	return err
+}
+
+// ReadSpecFiles reads every spec file below root.
+func ReadSpecFiles(root string) ([]ImportSpecFile, error) {
+	files := []ImportSpecFile{}
+	err := walkSpecFiles(root, func(dir *os.Root, name string) error {
+		content, err := dir.ReadFile(name)
+		if err == nil {
+			files = append(files, ImportSpecFile{Path: path.Clean(name), Content: string(content)})
+		}
+		return err
+	})
 	return files, err
+}
+
+func countSpecFiles(root string) int {
+	count := 0
+	err := walkSpecFiles(root, func(*os.Root, string) error {
+		count++
+		return nil
+	})
+	if err != nil {
+		return 0
+	}
+	return count
 }
 
 // ImportSpecs saves spec files as the first version of a project's specs, text and ids unchanged.

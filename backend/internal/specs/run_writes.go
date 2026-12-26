@@ -3,6 +3,7 @@ package specs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -75,8 +76,8 @@ func (s *Service) HighestFeature(ctx context.Context, projectID string) (int, er
 
 // SaveRun saves what the user kept of a run, all or none.
 func (s *Service) SaveRun(ctx context.Context, projectID string, kept []RunSpec, summary, secret string) error {
-	if !s.VerifyApprovalSecret(secret) {
-		return apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can save specs", nil)
+	if err := s.RequireUser(secret, "save specs"); err != nil {
+		return err
 	}
 	return s.write(ctx, projectID, func(w *specWrite) error {
 		for _, spec := range kept {
@@ -90,11 +91,11 @@ func (s *Service) SaveRun(ctx context.Context, projectID string, kept []RunSpec,
 				}
 				continue
 			}
-			current, ok := findSpec(w.specs, spec.FeatureID)
-			if !ok || current.Hash != spec.BaseHash {
+			_, err = w.edit(spec.FeatureID, spec.BaseHash, spec.Content, summary, "agents")
+			if errors.Is(err, errSpecChanged) {
 				return apierr.New(apierr.KindConflict, "SPEC_STALE", fmt.Sprintf("%s changed while its short version was written. Leave it out, or run it again.", spec.FeatureID), nil)
 			}
-			if _, err := w.edit(spec.FeatureID, spec.Content, summary, "agents"); err != nil {
+			if err != nil {
 				return err
 			}
 		}
@@ -102,26 +103,7 @@ func (s *Service) SaveRun(ctx context.Context, projectID string, kept []RunSpec,
 	})
 }
 
-// CurrentSpec is the text of a spec as it is now.
-type CurrentSpec struct {
-	FeatureID string
-	RelPath   string
-	Area      string
-	Hash      string
-	Content   string
-	Doc       *SpecDoc
-}
-
 // CurrentSpecs returns every spec of a project as it is now.
 func (s *Service) CurrentSpecs(ctx context.Context, projectID string) ([]CurrentSpec, error) {
-	specs, err := s.currentSpecs(ctx, domain.ProjectID(projectID))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]CurrentSpec, 0, len(specs))
-	for _, spec := range specs {
-		area, _, _ := ValidateFeaturePath(spec.RelPath)
-		out = append(out, CurrentSpec{FeatureID: spec.FeatureID, RelPath: spec.RelPath, Area: area, Hash: spec.Hash, Content: spec.Content, Doc: spec.doc})
-	}
-	return out, nil
+	return s.currentSpecs(ctx, domain.ProjectID(projectID))
 }

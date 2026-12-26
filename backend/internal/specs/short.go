@@ -56,12 +56,16 @@ func (d *SpecDoc) HasShortVersion() bool {
 	return d.section(outlineHeading) != ""
 }
 
+func (d *SpecDoc) summary() string {
+	if text := d.section(summaryHeading); text != "" {
+		return text
+	}
+	return FirstSentence(d.Why)
+}
+
 // Short returns the short layer. What the spec does not say in short is taken from its first sentences.
 func (d *SpecDoc) Short() ShortVersion {
-	out := ShortVersion{Summary: d.section(summaryHeading)}
-	if out.Summary == "" {
-		out.Summary = FirstSentence(d.Why)
-	}
+	out := ShortVersion{Summary: d.summary()}
 	texts := make(map[string]string, len(d.Requirements))
 	for _, r := range d.Requirements {
 		texts[r.ID] = r.Text

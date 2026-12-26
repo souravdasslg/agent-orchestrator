@@ -3,6 +3,7 @@ package specs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -14,21 +15,28 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
-type currentSpec struct {
+// CurrentSpec is a spec as it is now.
+type CurrentSpec struct {
 	store.SpecVersion
-	doc *SpecDoc
+	Doc *SpecDoc
+}
+
+// Area is the part of the product the feature belongs to.
+func (c CurrentSpec) Area() string {
+	area, _, _ := ValidateFeaturePath(c.RelPath)
+	return area
 }
 
 // specWrite is one change to a project's specs: what is there now, and what will be saved.
 type specWrite struct {
-	specs   []currentSpec
+	specs   []CurrentSpec
 	ids     store.SpecIDState
 	states  []store.SpecRequirementState
 	now     time.Time
 	changes store.SpecChanges
 }
 
-func (s *Service) currentSpecs(ctx context.Context, projectID domain.ProjectID) ([]currentSpec, error) {
+func (s *Service) currentSpecs(ctx context.Context, projectID domain.ProjectID) ([]CurrentSpec, error) {
 	rows, err := s.store.ListCurrentSpecs(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -36,14 +44,26 @@ func (s *Service) currentSpecs(ctx context.Context, projectID domain.ProjectID) 
 	return parseSpecs(rows)
 }
 
-func parseSpecs(rows []store.SpecVersion) ([]currentSpec, error) {
-	out := make([]currentSpec, 0, len(rows))
+func (s *Service) currentSpec(ctx context.Context, projectID domain.ProjectID, featureID string) (CurrentSpec, bool, error) {
+	row, found, err := s.store.GetCurrentSpec(ctx, projectID, featureID)
+	if err != nil || !found {
+		return CurrentSpec{}, false, err
+	}
+	specs, err := parseSpecs([]store.SpecVersion{row})
+	if err != nil {
+		return CurrentSpec{}, false, err
+	}
+	return specs[0], true, nil
+}
+
+func parseSpecs(rows []store.SpecVersion) ([]CurrentSpec, error) {
+	out := make([]CurrentSpec, 0, len(rows))
 	for _, row := range rows {
 		doc, err := Parse(row.Content)
 		if err != nil {
 			return nil, fmt.Errorf("saved spec %s v%d cannot be read: %w", row.FeatureID, row.Version, err)
 		}
-		out = append(out, currentSpec{SpecVersion: row, doc: doc})
+		out = append(out, CurrentSpec{SpecVersion: row, Doc: doc})
 	}
 	return out, nil
 }
@@ -74,70 +94,84 @@ func (s *Service) write(ctx context.Context, projectID string, fn func(*specWrit
 	return nil
 }
 
-func (w *specWrite) find(featureID string) int {
-	return slices.IndexFunc(w.specs, func(spec currentSpec) bool { return spec.FeatureID == featureID })
+func specIndex(specs []CurrentSpec, featureID string) int {
+	return slices.IndexFunc(specs, func(spec CurrentSpec) bool { return spec.FeatureID == featureID })
+}
+
+func findSpec(specs []CurrentSpec, featureID string) (CurrentSpec, bool) {
+	i := specIndex(specs, featureID)
+	if i < 0 {
+		return CurrentSpec{}, false
+	}
+	return specs[i], true
 }
 
 // add saves the first version of a feature whose id was never used before.
-func (w *specWrite) add(relPath, content, summary, author string) (currentSpec, error) {
+func (w *specWrite) add(relPath, content, summary, author string) (CurrentSpec, error) {
 	doc, err := Parse(content)
 	if err != nil {
-		return currentSpec{}, parseErrToAPI(err)
+		return CurrentSpec{}, parseErrToAPI(err)
 	}
 	if err := requireUnusedFeatureID(doc.ID, w.specs, w.ids.HighestFeatureNum); err != nil {
-		return currentSpec{}, err
+		return CurrentSpec{}, err
 	}
 	return w.insert(relPath, content, summary, author, doc)
 }
 
 // insert is add without the check on used ids, for specs that are moved in with the ids they already have.
-func (w *specWrite) insert(relPath, content, summary, author string, doc *SpecDoc) (currentSpec, error) {
-	if w.find(doc.ID) >= 0 {
-		return currentSpec{}, apierr.New(apierr.KindConflict, "SPEC_ID_EXISTS", fmt.Sprintf("Feature %s already exists", doc.ID), nil)
+func (w *specWrite) insert(relPath, content, summary, author string, doc *SpecDoc) (CurrentSpec, error) {
+	if _, ok := findSpec(w.specs, doc.ID); ok {
+		return CurrentSpec{}, apierr.New(apierr.KindConflict, "SPEC_ID_EXISTS", fmt.Sprintf("Feature %s already exists", doc.ID), nil)
 	}
 	relPath, err := requireFreePath(relPath, w.specs)
 	if err != nil {
-		return currentSpec{}, err
+		return CurrentSpec{}, err
 	}
 	if summary == "" {
 		summary = "Created"
 	}
-	spec := currentSpec{SpecVersion: store.SpecVersion{FeatureID: doc.ID, RelPath: relPath}, doc: doc}
+	spec := CurrentSpec{SpecVersion: store.SpecVersion{FeatureID: doc.ID, RelPath: relPath}, Doc: doc}
 	w.specs = append(w.specs, spec)
 	return w.save(len(w.specs)-1, content, summary, author, doc), nil
 }
 
-// edit saves a new version of an existing feature, or nothing when the text is the same.
-func (w *specWrite) edit(featureID, content, summary, author string) (currentSpec, error) {
+// errSpecChanged means that the text an edit was based on is not the current one.
+var errSpecChanged = errors.New("the spec changed since it was read")
+
+// edit saves a new version of the text with baseHash, or nothing when the text is the same.
+func (w *specWrite) edit(featureID, baseHash, content, summary, author string) (CurrentSpec, error) {
+	i := specIndex(w.specs, featureID)
+	if i < 0 || w.specs[i].Hash != baseHash {
+		return CurrentSpec{}, errSpecChanged
+	}
 	content = withFinalNewline(content)
 	doc, err := Parse(content)
 	if err != nil {
-		return currentSpec{}, parseErrToAPI(err)
+		return CurrentSpec{}, parseErrToAPI(err)
 	}
 	if doc.ID != featureID {
-		return currentSpec{}, apierr.Invalid("SPEC_ID_IMMUTABLE", fmt.Sprintf("Cannot change feature id from %s to %s", featureID, doc.ID), nil)
+		return CurrentSpec{}, apierr.Invalid("SPEC_ID_IMMUTABLE", fmt.Sprintf("Cannot change feature id from %s to %s", featureID, doc.ID), nil)
 	}
-	i := w.find(featureID)
 	if w.specs[i].Content == content {
 		return w.specs[i], nil
 	}
 	if summary == "" {
 		summary = "Edited"
 	}
-	before := w.specs[i].doc.Requirements
+	before := w.specs[i].Doc.Requirements
 	saved := w.save(i, content, summary, author, doc)
 	w.flagRechecks(featureID, before, doc.Requirements)
 	return saved, nil
 }
 
-func (w *specWrite) save(i int, content, summary, author string, doc *SpecDoc) currentSpec {
+func (w *specWrite) save(i int, content, summary, author string, doc *SpecDoc) CurrentSpec {
 	spec := &w.specs[i]
 	spec.Version++
 	spec.Content = content
 	spec.Hash = sha256Hex([]byte(content))
 	spec.Summary = summary
 	spec.Author = author
-	spec.doc = doc
+	spec.Doc = doc
 	w.changes.Versions = append(w.changes.Versions, spec.SpecVersion)
 	if n, ok := ParseFeatureID(doc.ID); ok {
 		w.changes.HighestFeature = max(w.changes.HighestFeature, n)
@@ -186,7 +220,7 @@ func (w *specWrite) flagRechecks(featureID string, before, after []Requirement) 
 	}
 	for _, spec := range w.specs {
 		isNew := spec.CreatedAt.IsZero()
-		if !isNew && slices.Contains(spec.doc.Needs, featureID) {
+		if !isNew && slices.Contains(spec.Doc.Needs, featureID) {
 			w.changes.States = append(w.changes.States, store.SpecRequirementState{
 				ProjectID:     spec.ProjectID,
 				FeatureID:     spec.FeatureID,
@@ -198,12 +232,12 @@ func (w *specWrite) flagRechecks(featureID string, before, after []Requirement) 
 	}
 }
 
-func requireUnusedFeatureID(featureID string, specs []currentSpec, highest int) error {
+func requireUnusedFeatureID(featureID string, specs []CurrentSpec, highest int) error {
 	n, ok := ParseFeatureID(featureID)
 	if !ok || n > highest {
 		return nil
 	}
-	if slices.ContainsFunc(specs, func(spec currentSpec) bool { return spec.FeatureID == featureID }) {
+	if _, ok := findSpec(specs, featureID); ok {
 		return apierr.New(apierr.KindConflict, "SPEC_ID_EXISTS", fmt.Sprintf("Feature %s already exists", featureID), nil)
 	}
 	message := fmt.Sprintf("Feature id %s cannot be reused; next is %s", featureID, NextFeatureID(highest))
@@ -214,7 +248,7 @@ func requireUnusedFeatureID(featureID string, specs []currentSpec, highest int) 
 }
 
 // requireFreePath returns the clean form of a path that no feature uses yet.
-func requireFreePath(relPath string, specs []currentSpec) (string, error) {
+func requireFreePath(relPath string, specs []CurrentSpec) (string, error) {
 	area, slug, pathErr := ValidateFeaturePath(relPath)
 	if pathErr != nil {
 		return "", apierr.Invalid(string(pathErr.Code), pathErr.Message, nil)

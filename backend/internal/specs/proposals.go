@@ -54,10 +54,11 @@ func (s *Service) SetProposerNotifier(fn ProposerNotifier) {
 	s.mu.Unlock()
 }
 
-func randomProposalID() string {
+// RandomID returns a new id that starts with prefix.
+func RandomID(prefix string) string {
 	var raw [8]byte
 	_, _ = rand.Read(raw[:])
-	return "sprop-" + hex.EncodeToString(raw[:])
+	return prefix + "-" + hex.EncodeToString(raw[:])
 }
 
 // ProposeSpec implements the ProposeSpec operation.
@@ -101,7 +102,8 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	if existing, ok := findSpec(specs, fid); ok {
+	existing, ok := findSpec(specs, fid)
+	if ok {
 		kind = "edit"
 		relPath = existing.RelPath
 		baseHash = existing.Hash
@@ -129,7 +131,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 
 	now := s.now().UTC()
 	prop := store.SpecProposal{
-		ID:         randomProposalID(),
+		ID:         RandomID("sprop"),
 		ProjectID:  sess.ProjectID,
 		FeatureID:  fid,
 		RelPath:    relPath,
@@ -148,7 +150,7 @@ func (s *Service) ProposeSpec(ctx context.Context, sessionID domain.SessionID, i
 		return SpecProposalView{}, err
 	}
 	s.publish(string(sess.ProjectID))
-	return proposalView(ctx, specs, prop), nil
+	return proposalView(ctx, existing, prop), nil
 }
 
 // SyncPlanProposals implements the SyncPlanProposals operation.
@@ -161,9 +163,7 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 		return err
 	}
 	now := s.now().UTC()
-	if err := s.store.SupersedePendingPlanProposals(ctx, plan.ID, now); err != nil {
-		return err
-	}
+	var props []store.SpecProposal
 	for _, feat := range plan.Features {
 		if strings.TrimSpace(feat.Draft) == "" {
 			continue
@@ -185,8 +185,8 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 		if relPath == "" {
 			relPath = defaultFeaturePath(feat.Area, feat.Slug, doc.Title)
 		}
-		prop := store.SpecProposal{
-			ID:         randomProposalID(),
+		props = append(props, store.SpecProposal{
+			ID:         RandomID("sprop"),
 			ProjectID:  plan.ProjectID,
 			FeatureID:  feat.FeatureID,
 			RelPath:    relPath,
@@ -200,10 +200,10 @@ func (s *Service) SyncPlanProposals(ctx context.Context, plan domain.StructuredP
 			State:      "pending",
 			CreatedAt:  now,
 			UpdatedAt:  now,
-		}
-		if err := s.store.InsertSpecProposal(ctx, prop); err != nil {
-			return err
-		}
+		})
+	}
+	if err := s.store.ReplacePlanProposals(ctx, plan.ID, now, props); err != nil {
+		return err
 	}
 	s.publish(string(plan.ProjectID))
 	return nil
@@ -224,7 +224,8 @@ func (s *Service) ListProposals(ctx context.Context, projectID, stateFilter stri
 	}
 	out := make([]SpecProposalView, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, proposalView(ctx, specs, r))
+		current, _ := findSpec(specs, r.FeatureID)
+		out = append(out, proposalView(ctx, current, r))
 	}
 	return out, nil
 }
@@ -247,8 +248,8 @@ func (s *Service) AcceptPlanProposals(ctx context.Context, plan domain.Structure
 
 // AcceptProposal implements the AcceptProposal operation.
 func (s *Service) AcceptProposal(ctx context.Context, projectID, proposalID, secret string) (SpecProposalView, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can accept a spec proposal", nil)
+	if err := s.RequireUser(secret, "accept a spec proposal"); err != nil {
+		return SpecProposalView{}, err
 	}
 	prop, err := s.pendingProposal(ctx, projectID, proposalID)
 	if err != nil {
@@ -271,11 +272,12 @@ func (s *Service) acceptProposals(ctx context.Context, projectID string, props [
 				}
 				continue
 			}
-			if current, ok := findSpec(w.specs, p.FeatureID); !ok || current.Hash != p.BaseHash {
+			_, err := w.edit(p.FeatureID, p.BaseHash, p.NewText, p.Summary, p.ProposedBy)
+			if errors.Is(err, errSpecChanged) {
 				stale = &p
 				return apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_STALE", fmt.Sprintf("Spec %s changed since proposal %s was created", p.FeatureID, p.ID), nil)
 			}
-			if _, err := w.edit(p.FeatureID, p.NewText, p.Summary, p.ProposedBy); err != nil {
+			if err != nil {
 				return err
 			}
 		}
@@ -306,13 +308,21 @@ func acceptedText(p store.SpecProposal) string {
 	return withStatus(p.NewText, doc, StatusBuilding)
 }
 
-func (s *Service) pendingProposal(ctx context.Context, projectID, proposalID string) (store.SpecProposal, error) {
+func (s *Service) proposal(ctx context.Context, projectID, proposalID string) (store.SpecProposal, error) {
 	prop, ok, err := s.store.GetSpecProposal(ctx, proposalID)
 	if err != nil {
 		return store.SpecProposal{}, err
 	}
 	if !ok || string(prop.ProjectID) != projectID {
 		return store.SpecProposal{}, apierr.NotFound("SPEC_PROPOSAL_NOT_FOUND", fmt.Sprintf("Unknown spec proposal %q", proposalID))
+	}
+	return prop, nil
+}
+
+func (s *Service) pendingProposal(ctx context.Context, projectID, proposalID string) (store.SpecProposal, error) {
+	prop, err := s.proposal(ctx, projectID, proposalID)
+	if err != nil {
+		return store.SpecProposal{}, err
 	}
 	if prop.State != "pending" {
 		return store.SpecProposal{}, apierr.New(apierr.KindConflict, "SPEC_PROPOSAL_NOT_PENDING", fmt.Sprintf("Proposal %s is already %s", prop.ID, prop.State), nil)
@@ -325,17 +335,17 @@ func (s *Service) proposalAfterDecision(ctx context.Context, projectID, proposal
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	specs, err := s.currentSpecs(ctx, domain.ProjectID(projectID))
+	current, _, err := s.currentSpec(ctx, domain.ProjectID(projectID), prop.FeatureID)
 	if err != nil {
 		return SpecProposalView{}, err
 	}
-	return proposalView(ctx, specs, prop), nil
+	return proposalView(ctx, current, prop), nil
 }
 
 // RejectProposal implements the RejectProposal operation.
 func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, note, secret string) (SpecProposalView, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can reject a spec proposal", nil)
+	if err := s.RequireUser(secret, "reject a spec proposal"); err != nil {
+		return SpecProposalView{}, err
 	}
 	prop, err := s.pendingProposal(ctx, projectID, proposalID)
 	if err != nil {
@@ -356,15 +366,12 @@ func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, not
 
 // ReplyProposal implements the ReplyProposal operation.
 func (s *Service) ReplyProposal(ctx context.Context, projectID, proposalID, message, secret string) (SpecProposalView, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return SpecProposalView{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can reply to a spec proposal", nil)
-	}
-	prop, ok, err := s.store.GetSpecProposal(ctx, proposalID)
-	if err != nil {
+	if err := s.RequireUser(secret, "reply to a spec proposal"); err != nil {
 		return SpecProposalView{}, err
 	}
-	if !ok || string(prop.ProjectID) != projectID {
-		return SpecProposalView{}, apierr.NotFound("SPEC_PROPOSAL_NOT_FOUND", fmt.Sprintf("Unknown spec proposal %q", proposalID))
+	prop, err := s.proposal(ctx, projectID, proposalID)
+	if err != nil {
+		return SpecProposalView{}, err
 	}
 	if strings.TrimSpace(message) == "" {
 		return SpecProposalView{}, apierr.Invalid("SPEC_REPLY_EMPTY", "message is required", nil)
@@ -387,9 +394,9 @@ func (s *Service) emitProposerNotice(ctx context.Context, projectID domain.Proje
 	return true
 }
 
-// proposalView adds what the user needs to decide: the difference to the current spec, and whether it still applies.
-func proposalView(ctx context.Context, specs []currentSpec, prop store.SpecProposal) SpecProposalView {
-	current, exists := findSpec(specs, prop.FeatureID)
+// proposalView adds what the user needs to decide: the difference to the current spec, if there is one, and whether it still applies.
+func proposalView(ctx context.Context, current CurrentSpec, prop store.SpecProposal) SpecProposalView {
+	exists := current.Doc != nil
 	view := SpecProposalView{SpecProposal: prop, CurrentHash: current.Hash}
 	if prop.State == "pending" {
 		view.Stale = exists == (prop.Kind == "new") || (exists && current.Hash != prop.BaseHash)
@@ -398,16 +405,10 @@ func proposalView(ctx context.Context, specs []currentSpec, prop store.SpecPropo
 	return view
 }
 
-func findSpec(specs []currentSpec, featureID string) (currentSpec, bool) {
-	for _, spec := range specs {
-		if spec.FeatureID == featureID {
-			return spec, true
-		}
-	}
-	return currentSpec{}, false
-}
-
 func buildUnifiedPatch(ctx context.Context, relPath, oldText, newText string) string {
+	if oldText == newText {
+		return ""
+	}
 	tmpDir, err := os.MkdirTemp("", "ao-spec-diff-*")
 	if err != nil {
 		return ""
@@ -439,9 +440,6 @@ func buildUnifiedPatch(ctx context.Context, relPath, oldText, newText string) st
 }
 
 func simpleUnifiedDiff(relPath, oldText, newText string) string {
-	if oldText == newText {
-		return ""
-	}
 	oldLines := strings.Split(strings.TrimSuffix(oldText, "\n"), "\n")
 	if oldText == "" {
 		oldLines = nil

@@ -2,7 +2,6 @@ package specrun
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
@@ -83,8 +82,6 @@ This is the spec, without its lists of files:
 %[3]s`, f.FeatureID, f.Title, textToRead(f.Content))
 }
 
-var fileList = regexp.MustCompile("(?:^|\\s)(?:`[^`\\s]*[/.][^`\\s]*`(?:,\\s*|\\s+)?)+\\.?\\s*$")
-
 // textToRead is a spec with only what its short version is made of. The largest specs do not fit a tool's answer otherwise.
 func textToRead(content string) string {
 	doc, err := specs.Parse(content)
@@ -96,7 +93,7 @@ func textToRead(content string) string {
 		b.WriteString("Why: " + doc.Why + "\n\n")
 	}
 	for _, r := range doc.Requirements {
-		b.WriteString("- " + r.ID + " " + strings.TrimSpace(fileList.ReplaceAllString(r.Text, "")) + "\n")
+		b.WriteString("- " + r.ID + " " + specs.WithoutFiles(r.Text) + "\n")
 	}
 	if doc.NotInFeature != "" {
 		b.WriteString("\nNot in this feature: " + doc.NotInFeature + "\n")

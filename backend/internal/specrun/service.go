@@ -2,8 +2,6 @@ package specrun
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -383,7 +381,7 @@ func (s *Service) Start(ctx context.Context, projectID string, in StartInput) (V
 		return View{}, err
 	}
 	rec := store.SpecRun{
-		ID: newRunID(), ProjectID: domain.ProjectID(projectID), Kind: kind, State: StateRunning, Harness: harness,
+		ID: specs.RandomID("srun"), ProjectID: domain.ProjectID(projectID), Kind: kind, State: StateRunning, Harness: harness,
 		BaseFeatureNum: base, CreatedAt: s.now().UTC(),
 	}
 	r := s.newRun(ctx, rec)
@@ -472,7 +470,7 @@ func (r *run) addUnreadable(ctx context.Context, only []string) error {
 			continue
 		}
 		r.features = append(r.features, &feature{SpecRunFeature: store.SpecRunFeature{
-			RunID: r.rec.ID, FeatureID: spec.FeatureID, Position: len(r.features), Title: spec.Doc.Title, Area: spec.Area,
+			RunID: r.rec.ID, FeatureID: spec.FeatureID, Position: len(r.features), Title: spec.Doc.Title, Area: spec.Area(),
 			RelPath: spec.RelPath, State: featureFound, Content: spec.Content, BaseHash: spec.Hash,
 		}})
 	}
@@ -617,8 +615,8 @@ func (s *Service) Discard(ctx context.Context, projectID, runID, secret string) 
 	if err != nil {
 		return View{}, err
 	}
-	if !s.specs.VerifyApprovalSecret(secret) {
-		return View{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can discard a run", nil)
+	if err := s.specs.RequireUser(secret, "discard a run"); err != nil {
+		return View{}, err
 	}
 	if rec.State == StateRunning {
 		if _, err := s.Stop(ctx, projectID, runID); err != nil {
@@ -805,10 +803,4 @@ func (s *Service) filesInside(root string, paths []string) []string {
 		}
 	}
 	return out
-}
-
-func newRunID() string {
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	return "srun-" + hex.EncodeToString(raw[:])
 }

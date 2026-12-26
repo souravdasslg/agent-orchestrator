@@ -103,6 +103,18 @@ func (s *Store) ListCurrentSpecs(ctx context.Context, projectID domain.ProjectID
 	return listCurrentSpecs(ctx, s.qr, projectID)
 }
 
+// GetCurrentSpec returns the current version of one feature spec.
+func (s *Store) GetCurrentSpec(ctx context.Context, projectID domain.ProjectID, featureID string) (SpecVersion, bool, error) {
+	row, err := s.qr.GetCurrentSpec(ctx, gen.GetCurrentSpecParams{ProjectID: string(projectID), FeatureID: featureID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return SpecVersion{}, false, nil
+	}
+	if err != nil {
+		return SpecVersion{}, false, errors.Errorf("get %s: %w", featureID, err)
+	}
+	return specVersionFromGen(row), true, nil
+}
+
 func listCurrentSpecs(ctx context.Context, q *gen.Queries, projectID domain.ProjectID) ([]SpecVersion, error) {
 	rows, err := q.ListCurrentSpecs(ctx, string(projectID))
 	if err != nil {

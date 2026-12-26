@@ -30,8 +30,8 @@ func (s *Service) HasMovedCrewFeatures(ctx context.Context, projectID domain.Pro
 
 // MoveCrewFeatures implements the MoveCrewFeatures operation.
 func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string) (MoveCrewFeaturesResult, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return MoveCrewFeaturesResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can move crew feature records to specs", nil)
+	if err := s.RequireUser(secret, "move crew feature records to specs"); err != nil {
+		return MoveCrewFeaturesResult{}, err
 	}
 	if _, err := s.requireProject(ctx, projectID); err != nil {
 		return MoveCrewFeaturesResult{}, err
@@ -61,7 +61,7 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 		}
 		for _, rec := range records {
 			fid := FormatFeatureID(rec.Number)
-			if w.find(fid) >= 0 {
+			if _, ok := findSpec(w.specs, fid); ok {
 				continue
 			}
 			doc := crewFeatureDoc(fid, rec)
@@ -89,7 +89,7 @@ func (s *Service) MoveCrewFeatures(ctx context.Context, projectID, secret string
 	}, nil
 }
 
-func freeCrewPath(specs []currentSpec, slug string, number int) string {
+func freeCrewPath(specs []CurrentSpec, slug string, number int) string {
 	for suffix := 0; ; suffix++ {
 		candidate := slug
 		if suffix > 0 {
