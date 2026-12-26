@@ -90,6 +90,12 @@ export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
 }
 
+/** The projects whose cached job list has a job that passes `test`. */
+export function crewProjectsWith(queryClient: QueryClient, test: (job: CrewJob) => boolean): string[] {
+	const lists = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
+	return [...new Set(lists.flatMap(([queryKey, jobs]) => (typeof queryKey[2] === "string" && queryKey[2] && Array.isArray(jobs) && jobs.some(test) ? [queryKey[2]] : [])))];
+}
+
 /**
  * When a `session_updated` SSE event arrives for a session that is a seat of a
  * cached crew job, refreshes that project's crew jobs and status queries so
@@ -113,20 +119,8 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 		return;
 	}
 	if (!sessionId || changesNoSeat(payload) || typeof queryClient.getQueriesData !== "function") return;
-	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
-	const projectIds = new Set<string>();
-	for (const [queryKey, jobs] of entries) {
-		if (!Array.isArray(jobs)) continue;
-		const matches = jobs.some((job) => job.seats?.some((seat) => seat.sessionId === sessionId));
-		if (!matches) continue;
-		const projectId = typeof queryKey[2] === "string" ? queryKey[2] : undefined;
-		if (projectId) projectIds.add(projectId);
-	}
-	const keys: Array<readonly unknown[]> = [];
-	for (const projectId of projectIds) {
-		keys.push([...CREW_ROOT, "jobs", projectId], [...CREW_ROOT, "status", projectId]);
-	}
-	enqueueCrewInvalidation(queryClient, keys);
+	const projectIds = crewProjectsWith(queryClient, (job) => job.seats?.some((seat) => seat.sessionId === sessionId));
+	enqueueCrewInvalidation(queryClient, projectIds.flatMap((projectId) => [[...CREW_ROOT, "jobs", projectId], [...CREW_ROOT, "status", projectId]]));
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */

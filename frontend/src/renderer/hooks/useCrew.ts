@@ -6,6 +6,7 @@ import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, type CrewMemoryClient, type CrewProfileClient, useCrewClient } from "../lib/crew/crew-client";
+import { crewProjectsWith } from "../lib/crew/crew-events";
 import { type CrewRooms, isOpenJob, roomLags } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
 export type { CrewRooms };
@@ -166,21 +167,37 @@ export function useCrewAgentFiles(projectId: string, enabled: boolean) {
 	});
 }
 
+/** Reads one project's data again (one job's, for a room), or everyone's where it is not known whose changed. */
+function reread(queryClient: QueryClient, read: CrewRead, id: string | undefined) {
+	return queryClient.invalidateQueries({ queryKey: id ? crewKey(read, id) : [...crewQueryRoot, read] });
+}
+
+interface CrewActionOptions<Arg, Result> {
+	/** The project the action changes, or the one job: nothing of another project is read again. */
+	projectId?: string;
+	jobId?: (arg: Arg) => string;
+	onSuccess?: (queryClient: QueryClient, result: Result) => Promise<unknown>;
+	refreshOnError?: boolean;
+}
+
 /** A crew action that refreshes only the reads it changes, after its own onSuccess. */
 function useCrewAction<Arg, Result>(
 	run: (client: CrewClient, arg: Arg) => Promise<Result>,
 	changes: readonly CrewRead[],
-	onSuccess?: (queryClient: QueryClient, result: Result) => Promise<unknown>,
-	refreshOnError = false,
+	{ projectId, jobId, onSuccess, refreshOnError = false }: CrewActionOptions<Arg, Result> = {},
 ) {
 	const client = useCrewClient();
 	const queryClient = useQueryClient();
-	const refresh = () => changes.map((read) => queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, read] }));
+	const refresh = (arg: Arg) => {
+		const changedJob = jobId?.(arg);
+		const changedProject = projectId ?? (changedJob && crewProjectsWith(queryClient, (job) => job.id === changedJob)[0]);
+		return changes.map((read) => reread(queryClient, read, read === "room" ? changedJob : changedProject));
+	};
 	return useMutation({
 		mutationFn: (arg: Arg) => run(client, arg),
-		onSuccess: (result) => Promise.all([onSuccess?.(queryClient, result), ...refresh()]),
-		onError: () => {
-			if (refreshOnError) void Promise.all(refresh());
+		onSuccess: (result, arg) => Promise.all([onSuccess?.(queryClient, result), ...refresh(arg)]),
+		onError: (_error, arg) => {
+			if (refreshOnError) void Promise.all(refresh(arg));
 		},
 	});
 }
@@ -191,6 +208,8 @@ function jobsOf(client: CrewClient): CrewJobsClient {
 	return client.jobs;
 }
 
+const jobIdOf = (input: { jobId: string }) => input.jobId;
+
 export function useCreateCrewJob(projectId: string) {
 	return useCrewAction(
 		(client, input: string | { text: string; mentions?: readonly string[] }) => {
@@ -198,6 +217,7 @@ export function useCreateCrewJob(projectId: string) {
 			return jobsOf(client).createJob(projectId, input.text, input.mentions);
 		},
 		["jobs", "status"],
+		{ projectId },
 	);
 }
 
@@ -206,7 +226,7 @@ export function useRenameCrewJob() {
 		const jobs = jobsOf(client);
 		if (!jobs.renameJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not rename jobs");
 		return jobs.renameJob(input.jobId, input.title);
-	}, ["jobs", "status"]);
+	}, ["jobs", "status"], { jobId: jobIdOf });
 }
 
 export function useArchiveCrewJob() {
@@ -214,14 +234,14 @@ export function useArchiveCrewJob() {
 		const jobs = jobsOf(client);
 		if (!jobs.archiveJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not archive jobs");
 		return jobs.archiveJob(input.jobId, input.archived ?? true);
-	}, ["jobs", "status"]);
+	}, ["jobs", "status"], { jobId: jobIdOf });
 }
 
 export function useApproveCrewPlan() {
 	return useCrewAction(
 		(client, jobId: string) => jobsOf(client).approvePlan(jobId),
 		["jobs", "room", "status"],
-		(queryClient) => queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT }),
+		{ jobId: (jobId) => jobId, onSuccess: (queryClient) => queryClient.invalidateQueries({ queryKey: PLANS_QUERY_ROOT }) },
 	);
 }
 
@@ -231,6 +251,7 @@ export function usePostToCrewRoom(jobId: string) {
 		(client, post: { text: string; mentions?: readonly string[]; clientMessageId: string }) =>
 			jobsOf(client).post(jobId, post.text, post.mentions, post.clientMessageId),
 		["jobs", "room"],
+		{ jobId: () => jobId },
 	);
 }
 
@@ -249,7 +270,7 @@ export function useCancelCrewJob() {
 		const jobs = jobsOf(client);
 		if (!jobs.cancel) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not cancel jobs");
 		return jobs.cancel(input.jobId, input.reason);
-	}, ["jobs", "room", "status"]);
+	}, ["jobs", "room", "status"], { jobId: jobIdOf });
 }
 
 export function usePauseCrewJob() {
@@ -258,7 +279,7 @@ export function usePauseCrewJob() {
 		if (!jobs.pauseJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not pause jobs");
 		return jobs.pauseJob(jobId);
 		// A pause that could not stop every member still paused the job.
-	}, ["jobs", "room", "status"], undefined, true);
+	}, ["jobs", "room", "status"], { jobId: (jobId) => jobId, refreshOnError: true });
 }
 
 export function useResumeCrewJob() {
@@ -266,7 +287,7 @@ export function useResumeCrewJob() {
 		const jobs = jobsOf(client);
 		if (!jobs.resumeJob) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not resume jobs");
 		return jobs.resumeJob(jobId);
-	}, ["jobs", "room", "status"]);
+	}, ["jobs", "room", "status"], { jobId: (jobId) => jobId });
 }
 
 /** Restarts members whose agent stopped, each apart, so one failure leaves the others running. */
@@ -281,9 +302,9 @@ export function useResumeCrewSeats() {
 		setResuming((current) => new Set([...current, ...targets]));
 		try {
 			const results = await Promise.allSettled(targets.map((sessionId) => resumeAgentOnOpen(sessionId)));
+			const projectIds = new Set(targets.map((id) => crewProjectsWith(queryClient, (job) => job.seats.some((seat) => seat.sessionId === id))[0]));
 			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "jobs"] }),
-				queryClient.invalidateQueries({ queryKey: [...crewQueryRoot, "status"] }),
+				...[...projectIds].flatMap((projectId) => [reread(queryClient, "jobs", projectId), reread(queryClient, "status", projectId)]),
 				queryClient.invalidateQueries({ queryKey: workspaceQueryKey }),
 			]);
 			const failed = results.find((result) => result.status === "rejected");
@@ -301,7 +322,7 @@ export function useCallCrewMember() {
 		const jobs = jobsOf(client);
 		if (!jobs.callMember) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not call members");
 		return jobs.callMember(input.jobId, input.memberId, input.reason);
-	}, ["jobs", "room", "status"]);
+	}, ["jobs", "room", "status"], { jobId: jobIdOf });
 }
 
 export function useCrewHandoff() {
@@ -309,7 +330,7 @@ export function useCrewHandoff() {
 		const jobs = jobsOf(client);
 		if (!jobs.handoff) throw new AoError("CREW_JOBS_NOT_SERVED", "This crew engine does not hand off the pen");
 		return jobs.handoff(input.jobId, input.toMemberId, input.note);
-	}, ["jobs", "room", "status"]);
+	}, ["jobs", "room", "status"], { jobId: jobIdOf });
 }
 
 /** Resolves the live WorkspaceSession for a crew seat when its sessionId is present in workspace data. */
@@ -375,8 +396,10 @@ export function useSaveCrewProfile(projectId: string) {
 	return useCrewAction(
 		(client, input: { instructions: string; context: CrewContextItemInput[] }) => profileOf(client).saveProfile(projectId, input),
 		[],
-		async (queryClient, saved) => {
-			queryClient.setQueryData(crewKey("profile", projectId), saved);
+		{
+			onSuccess: async (queryClient, saved) => {
+				queryClient.setQueryData(crewKey("profile", projectId), saved);
+			},
 		},
 	);
 }
@@ -385,9 +408,11 @@ export function useCopyCrew(projectId: string) {
 	return useCrewAction(
 		(client, input: { fromProjectId: string; parts: CrewCopyPart[] }) => profileOf(client).copyCrew(projectId, input),
 		["members", "profile", "status"],
-		async (queryClient, result) => {
-			queryClient.setQueryData(crewKey("members", projectId), result.members);
-			queryClient.setQueryData(crewKey("profile", projectId), result.profile);
+		{
+			onSuccess: async (queryClient, result) => {
+				queryClient.setQueryData(crewKey("members", projectId), result.members);
+				queryClient.setQueryData(crewKey("profile", projectId), result.profile);
+			},
 		},
 	);
 }
@@ -434,11 +459,11 @@ function crewChanged(projectId: string) {
 }
 
 export function useSaveCrewMembers(projectId: string) {
-	return useCrewAction((client, members: CrewMember[]) => client.saveMembers(projectId, members), [], crewChanged(projectId));
+	return useCrewAction((client, members: CrewMember[]) => client.saveMembers(projectId, members), [], { onSuccess: crewChanged(projectId) });
 }
 
 export function useImportCrewMember(projectId: string) {
-	return useCrewAction((client, file: { path: string; look: string }) => client.importMember(projectId, file.path, file.look), [], crewChanged(projectId));
+	return useCrewAction((client, file: { path: string; look: string }) => client.importMember(projectId, file.path, file.look), [], { onSuccess: crewChanged(projectId) });
 }
 
 /**
