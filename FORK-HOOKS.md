@@ -251,7 +251,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
-| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries | +5/-1 |
+| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +9/-1 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +405/-13 |
 | `package-lock.json` | Replaced npm lockfile with `bun.lock` | +0/-382 |
 | `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +9/-7 |
