@@ -218,17 +218,9 @@ export function crewJobPlanDetail(
 	};
 }
 
-/** Loaded rooms by job id, each oldest first; a room still loading is undefined. */
-export type CrewRooms = ReadonlyMap<string, readonly CrewRoomMessage[] | undefined>;
-
 /** The sequence of a room's newest message: 0 for an empty or unloaded room. */
 export function newestIn(room: readonly CrewRoomMessage[] | undefined): number {
 	return room?.at(-1)?.sequence ?? 0;
-}
-
-/** A loaded room lacks a message its job reports (`latestSequence`). */
-export function roomLags(room: readonly CrewRoomMessage[] | undefined, latestSequence: number): boolean {
-	return !!room && newestIn(room) < latestSequence;
 }
 
 /** Of a project's jobs, newest first: the one waiting for the user's yes, else the newest open one, else the newest. */

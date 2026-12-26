@@ -69,16 +69,3 @@ export const ring = (radius: number, thickness: number, arc = Math.PI * 2) => ne
 export function block(width: number, height: number, depth: number, radius = 0.03): THREE.BufferGeometry {
 	return new RoundedBoxGeometry(width, height, depth, 2, Math.min(radius, width / 2.01, height / 2.01, depth / 2.01));
 }
-
-/** Frees everything the GPU holds for an object and what is inside it. */
-export function disposeTree(root: THREE.Object3D): void {
-	root.traverse((object) => {
-		if (!(object instanceof THREE.Mesh)) return;
-		object.geometry.dispose();
-		if (object instanceof THREE.SkinnedMesh) object.skeleton.dispose();
-		for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-			if (material instanceof THREE.MeshBasicMaterial || material instanceof THREE.MeshStandardMaterial) material.map?.dispose();
-			material.dispose();
-		}
-	});
-}

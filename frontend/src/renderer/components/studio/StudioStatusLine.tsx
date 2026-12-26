@@ -3,7 +3,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ListChecks, MessageSquare, Pause, Play, Plus, RotateCw } from "@/components/app-icons";
-import { captainOf, membersById, tasksDone } from "../../lib/crew/crew-jobs";
+import { captainOf, memberName, membersById, tasksDone } from "../../lib/crew/crew-jobs";
 import type { CrewNextStep, CrewRunFacts } from "../../lib/crew/crew-next-step";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { deriveCrewEditingSummary, normalizeCrewDoing } from "../crew/CrewPanel";
@@ -34,7 +34,6 @@ function stepsDone(job: CrewJob, t: TFunction): string | undefined {
 
 function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members: readonly CrewMember[], shellOn: boolean, actions: StudioStatusActions, t: TFunction): Status {
 	const byId = membersById(members);
-	const nameOf = (id: string) => byId.get(id)?.name ?? id;
 	const pause = { label: t("crew.room.pause"), icon: Pause, onAction: actions.onPause, quiet: true };
 	const join = (...parts: Array<string | undefined>) => parts.filter(Boolean).join(" · ") || undefined;
 	switch (step) {
@@ -43,7 +42,7 @@ function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members
 		case "answer": {
 			const [asker] = facts.asking;
 			const question = job.seats.find((seat) => seat.memberId === asker)?.doing;
-			return { tone: "attention", lead: t("studio.status.needsAnswer", { name: nameOf(asker) }), rest: normalizeCrewDoing(question, t, shellOn), action: { label: t("shell.needsYou.answer"), icon: MessageSquare, onAction: () => actions.onAnswer(asker) } };
+			return { tone: "attention", lead: t("studio.status.needsAnswer", { name: memberName(byId, asker) }), rest: normalizeCrewDoing(question, t, shellOn), action: { label: t("shell.needsYou.answer"), icon: MessageSquare, onAction: () => actions.onAnswer(asker) } };
 		}
 		case "budget":
 			return {
@@ -66,7 +65,7 @@ function statusOf(step: CrewNextStep, job: CrewJob, facts: CrewRunFacts, members
 			return {
 				tone: "attention",
 				lead: t("studio.status.stopped"),
-				rest: join(job.pen ? t("crew.session.penHeld", { editor: nameOf(job.pen) }) : undefined, left > 0 ? t("studio.status.stepsLeft", { count: left }) : undefined),
+				rest: join(job.pen ? t("crew.session.penHeld", { editor: memberName(byId, job.pen) }) : undefined, left > 0 ? t("studio.status.stepsLeft", { count: left }) : undefined),
 				action: { label: t("crew.room.continueCrew"), icon: Play, onAction: actions.onResume },
 			};
 		}

@@ -23,7 +23,6 @@ import {
 	useCrewMemory,
 	useCrewProfile,
 	useCrewRoom,
-	useCrewRooms,
 	useCrewStatus,
 	useDraftMessageId,
 	useDeleteCrewMemory,
@@ -201,31 +200,6 @@ describe("crew hooks", () => {
 		const { result } = renderHook(() => useSaveCrewMembers(PROJECT), { wrapper });
 		await act(async () => void (await result.current.mutateAsync([...DEFAULT_CREW])));
 		expect(reread).toHaveBeenCalledWith({ queryKey: [...crewQueryRoot, "jobs", PROJECT] });
-	});
-
-	it("reads several rooms by job, again only once a job reports a message its room lacks, and keeps the map while nothing changed", async () => {
-		const { fake, wrapper } = setup();
-		const first = await fake.createJob(PROJECT, "Dark mode for the editor");
-		const second = await fake.createJob(PROJECT, "Export CSV");
-		const reads = vi.spyOn(fake, "getRoom");
-		const listed = await fake.listJobs(PROJECT);
-		const { result, rerender } = renderHook(({ jobs }) => useCrewRooms(jobs), { wrapper, initialProps: { jobs: listed } });
-		await waitFor(() => expect([...result.current.values()].every((room) => room !== undefined)).toBe(true));
-		expect([...result.current.keys()]).toEqual(listed.map((job) => job.id));
-		expect(result.current.get(first.id)?.at(-1)?.sequence).toBe(first.latestSequence);
-		const loaded = result.current;
-		const readsWhenLoaded = reads.mock.calls.length;
-		// A newer list with nothing new: no reads past a poll's length, and the same map.
-		rerender({ jobs: await fake.listJobs(PROJECT) });
-		await new Promise((resolve) => setTimeout(resolve, 1_700));
-		expect(reads).toHaveBeenCalledTimes(readsWhenLoaded);
-		expect(result.current).toBe(loaded);
-		// The first job reports a new message: its room alone is read again, at once.
-		await fake.post(first.id, "keep it small");
-		rerender({ jobs: await fake.listJobs(PROJECT) });
-		await waitFor(() => expect(result.current.get(first.id)?.at(-1)?.text).toBe("keep it small"));
-		expect(reads.mock.calls.slice(readsWhenLoaded).map(([jobId]) => jobId)).toEqual([first.id]);
-		expect(result.current.get(second.id)).toBe(loaded.get(second.id));
 	});
 
 	it("shows a project's settings on any engine, and its jobs only on one that runs them", async () => {

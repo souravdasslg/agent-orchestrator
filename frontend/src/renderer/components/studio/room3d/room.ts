@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import type { MemberColors } from "../../../lib/studio/room-colors";
 import { MEETING_SEATS, PENDANTS, POUFS, ROOM_HALF, type RoomDesk } from "../../../lib/studio/room-plan";
-import { approach, ball, block, disposeTree, matrixOf, Parts, tube } from "./parts";
+import { disposeTree } from "../../../lib/three-dispose";
+import { approach, ball, block, matrixOf, Parts, tube } from "./parts";
 import { canvasTexture, codeTexture, Surface } from "./screens";
 
 const WALL = 2.7;

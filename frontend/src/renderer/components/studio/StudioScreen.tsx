@@ -8,24 +8,19 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, CircleX, Ellipsis, GitPullRequest, LogOut, PanelBottomClose, PanelRight, PictureInPicture2, Pin, Users } from "@/components/app-icons";
 import {
-	useApproveCrewPlan,
-	useCallCrewMember,
-	useCancelCrewJob,
-	useCrewHandoff,
 	useCrewJobs,
 	useCrewMembers,
 	useCrewRoom,
-	usePauseCrewJob,
 	usePostToCrewRoom,
-	useResumeCrewJob,
 	useResumeCrewSeats,
 } from "../../hooks/useCrew";
+import { useCrewJobActions } from "../../hooks/useCrewJobActions";
 import { useResizable } from "../../hooks/useResizable";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { apiErrorMessage } from "../../lib/api-client";
 import { aoBridge } from "../../lib/bridge";
 import { mentionText } from "../../lib/cloud-mentions";
-import { captainOf, crewSeatActivity, isOpenJob, jobToOpen, membersById, membersOnJob, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
+import { captainOf, crewSeatActivity, isOpenJob, jobToOpen, memberName, membersById, membersOnJob, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { crewNextStep, crewRunFacts } from "../../lib/crew/crew-next-step";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { useClockNowMs } from "../../lib/format-time";
@@ -42,7 +37,7 @@ import type { CrewJob, CrewMember } from "../../types/crew";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { CrewFaceStack } from "../crew/CrewFace";
 import { formatCrewSeatSubline } from "../crew/CrewPanel";
-import { CrewPlanDock, crewApproveErrorText, useCrewPlanChange } from "../crew/CrewPlanDock";
+import { CrewPlanDock, useCrewPlanChange } from "../crew/CrewPlanDock";
 import { ResizeHandle } from "../ResizeHandle";
 import "../shell/shell.css";
 import { Button } from "../ui/button";
@@ -108,13 +103,14 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 
 	const job = jobs.find((each) => each.id === pickedJobId) ?? jobToOpen(jobs);
 	const messages = useCrewRoom(job?.id ?? "").data;
-	const approve = useApproveCrewPlan();
 	const post = usePostToCrewRoom(job?.id ?? "");
-	const handoff = useCrewHandoff();
-	const callMember = useCallCrewMember();
-	const cancelJob = useCancelCrewJob();
-	const pauseJob = usePauseCrewJob();
-	const resumeJob = useResumeCrewJob();
+	const actions = useCrewJobActions({
+		jobId: job?.id ?? "",
+		shellOn,
+		clearOthers: () => {
+			if (post.isError) post.reset();
+		},
+	});
 	const { resumeSeats, resumingSessionIds, resumeError } = useResumeCrewSeats();
 	const planChange = useCrewPlanChange();
 
@@ -146,7 +142,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		};
 		return model.people.map((person) => ({
 			memberId: person.memberId,
-			name: byId.get(person.memberId)?.name ?? person.memberId,
+			name: memberName(byId, person.memberId),
 			mark: person.mark,
 			doing: doingOf(person),
 			holdsPen: person.holdsPen,
@@ -205,15 +201,8 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		stageRef.current?.home();
 	};
 
-	const actions = [approve, handoff, callMember, cancelJob, pauseJob, resumeJob];
-	// A new action takes away what an earlier one left on screen.
-	const act = (action: () => void) => {
-		for (const each of [...actions, post]) if (each.isError) each.reset();
-		action();
-	};
-	const failure = [handoff, callMember, cancelJob, pauseJob, resumeJob].find((each) => each.error)?.error;
-	const error = failure ? apiErrorMessage(failure) : resumeError;
-	const approveError = crewApproveErrorText(approve.error, shellOn, t) ?? (post.error ? t("crew.room.postError", { message: apiErrorMessage(post.error) }) : undefined);
+	const error = actions.actionError ?? resumeError;
+	const approveError = actions.approveError ?? (post.error ? t("crew.room.postError", { message: apiErrorMessage(post.error) }) : undefined);
 
 	const stopTurn = (sessionId: string, hostId: string | undefined) => {
 		void clientForSessionHost(hostId).POST("/api/v1/sessions/{sessionId}/conversation/interrupt", { params: { path: { sessionId } } }).catch(() => undefined);
@@ -290,15 +279,13 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				captain={captain}
 				job={job}
 				members={members}
-				approving={approve.isPending}
+				approving={actions.approving}
 				error={approveError}
 				change={planChange}
-				onApprove={() => act(() => approve.mutate(job.id, {
-					onSuccess: () => {
-						setTab("chat");
-						stageRef.current?.home();
-					},
-				}))}
+				onApprove={() => actions.approve(() => {
+					setTab("chat");
+					stageRef.current?.home();
+				})}
 				onChange={(text, clientMessageId) => post.mutateAsync({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id], clientMessageId })}
 			/>
 		</div>
@@ -331,14 +318,17 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 						step={step}
 						members={members}
 						shellOn={shellOn}
-						busy={pauseJob.isPending || resumeJob.isPending || resumingSessionIds.size > 0}
+						busy={actions.pausing || actions.resuming || resumingSessionIds.size > 0}
 						actions={{
 							onStart: onStartJob,
 							onReviewPlan: () => openTab("plan", "plan"),
 							onAnswer: selectMember,
-							onResume: () => job && act(() => resumeJob.mutate(job.id)),
-							onRestart: (sessionIds) => act(() => void resumeSeats(sessionIds)),
-							onPause: () => job && act(() => pauseJob.mutate(job.id)),
+							onResume: actions.resume,
+							onRestart: (sessionIds) => {
+								actions.clearErrors();
+								void resumeSeats(sessionIds);
+							},
+							onPause: actions.pause,
 						}}
 					/>
 				</div>
@@ -410,10 +400,10 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 								onOpenSession={selectedSession && onOpenSession ? () => onOpenSession(selectedSession.id) : undefined}
 								onOpenChanges={() => openTab("changes", "changes")}
 								onShowBrowser={() => selectedSession && onOpenSession?.(selectedSession.id, "browser")}
-								onCall={() => job && act(() => callMember.mutate({ jobId: job.id, memberId: selectedMember.id }))}
+								onCall={() => actions.call(selectedMember.id)}
 								onStop={() => selectedSession && stopTurn(selectedSession.id, selectedSession.hostId)}
-								onHandOver={(toMemberId) => job && act(() => handoff.mutate({ jobId: job.id, toMemberId }))}
-								busy={handoff.isPending || callMember.isPending}
+								onHandOver={actions.handOff}
+								busy={actions.handingOff || actions.calling}
 								views={chatViews}
 							/>
 						) : (
@@ -446,7 +436,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 					destructive
 					onConfirm={() => {
 						setConfirmCancel(false);
-						act(() => cancelJob.mutate({ jobId: job.id }));
+						actions.cancel();
 					}}
 				/>
 			) : null}

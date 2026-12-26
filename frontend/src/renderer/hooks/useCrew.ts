@@ -1,15 +1,14 @@
 // Fork addition (Crew). Queries and actions for the Crew screens. They poll
 // until the daemon has a live crew event to invalidate them with.
-import { type QueryClient, type QueryObserverResult, queryOptions, skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type QueryClient, queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../types/workspace";
 import { type CrewClient, type CrewJobsClient, type CrewMemoryClient, type CrewProfileClient, useCrewClient } from "../lib/crew/crew-client";
 import { crewProjectsWith } from "../lib/crew/crew-events";
-import { type CrewRooms, isOpenJob, roomLags } from "../lib/crew/crew-jobs";
+import { isOpenJob } from "../lib/crew/crew-jobs";
 import { crewAvailable, whenCrew } from "../lib/crew/crew-scope";
-export type { CrewRooms };
 import { refetchWhenOlderThan } from "../lib/refetch-when-older-than";
 import { PLANS_QUERY_ROOT } from "../lib/plans/plans-keys";
 import { apiErrorMessage } from "../lib/api-client";
@@ -94,8 +93,12 @@ export function useCrewJobPausedAt(plan: { source?: string; projectId?: string; 
 
 const ROOM_POLL_MS = 1_500;
 
-function roomRead(jobs: CrewJobsClient | undefined, jobId: string, queryClient: QueryClient) {
-	return queryOptions({
+/** The room stays live after the job is done: replies to the user's @mentions still arrive. */
+export function useCrewRoom(jobId: string) {
+	const client = useCrewClient();
+	const queryClient = useQueryClient();
+	const jobs = useJobsClient(true);
+	return useQuery({
 		queryKey: crewKey("room", jobId),
 		queryFn: jobs
 			? async () => {
@@ -108,53 +111,8 @@ function roomRead(jobs: CrewJobsClient | undefined, jobId: string, queryClient: 
 					return jobs.getRoom(jobId);
 				}
 			: skipToken,
+		...polled(ROOM_POLL_MS, client.liveEvents),
 	});
-}
-
-function roomQuery(jobs: CrewJobsClient | undefined, jobId: string, queryClient: QueryClient, liveEvents?: boolean) {
-	return queryOptions({ ...roomRead(jobs, jobId, queryClient), ...polled(ROOM_POLL_MS, liveEvents) });
-}
-
-/** The room stays live after the job is done: replies to the user's @mentions still arrive. */
-export function useCrewRoom(jobId: string) {
-	const client = useCrewClient();
-	const queryClient = useQueryClient();
-	return useQuery(roomQuery(useJobsClient(true), jobId, queryClient, client.liveEvents));
-}
-
-/**
- * Several jobs' rooms, for a screen that reads the jobs list: a room is read
- * again only when its job reports a message the room lacks (latestSequence),
- * at once, then every poll until it has it (a read that started before the
- * post may come back without it). Rooms open elsewhere (CrewRoom, the feed
- * line) keep their own polling on the same cache.
- */
-export function useCrewRooms(jobs: ReadonlyArray<Pick<CrewJob, "id" | "latestSequence">>): CrewRooms {
-	const client = useJobsClient(true);
-	const queryClient = useQueryClient();
-	// Entries, not a Map: the combined result is structurally shared, so it keeps its identity while no room changed.
-	const combine = useCallback((results: ReadonlyArray<QueryObserverResult<CrewRoomMessage[]>>) => jobs.map((job, index) => [job.id, results[index]?.data] as const), [jobs]);
-	const entries = useQueries({
-		queries: jobs.map(({ id, latestSequence }) => queryOptions({
-			...roomRead(client, id, queryClient),
-			staleTime: Number.POSITIVE_INFINITY,
-			// Polled while it lags its job, or has not loaded: a failed first read is tried again on the poll's beat.
-			refetchInterval: (query) => (!query.state.data || roomLags(query.state.data, latestSequence) ? ROOM_POLL_MS : false),
-		})),
-		combine,
-	});
-	const rooms = useMemo(() => new Map(entries), [entries]);
-	const askedFor = useRef(new Map<string, number>());
-	useEffect(() => {
-		for (const { id, latestSequence } of jobs) {
-			const room = rooms.get(id);
-			if (!roomLags(room, latestSequence) || askedFor.current.get(id) === latestSequence) continue;
-			askedFor.current.set(id, latestSequence);
-			// A read already under way is kept: the poll catches whatever it missed.
-			void queryClient.invalidateQueries({ queryKey: crewKey("room", id), exact: true }, { cancelRefetch: false });
-		}
-	}, [jobs, rooms, queryClient]);
-	return rooms;
 }
 
 /** The helpers in the project's .claude/agents, read when the import list opens. */
