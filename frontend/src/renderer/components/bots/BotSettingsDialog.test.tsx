@@ -176,7 +176,7 @@ describe("BotSettingsDialog", () => {
 		const field = screen.getByRole("textbox", { name: "Ask before starting sessions" });
 		await userEvent.clear(field);
 		await userEvent.type(field, "4");
-		fireEvent.pointerDown(document.querySelector(".dialog-overlay") as Element);
+		await userEvent.click(document.querySelector(".dialog-overlay") as Element);
 		expect(update).toHaveBeenCalledWith({ botId: "b1", settings: { version: 1, orchestrator: { agent: "codex" }, askBeforeSessions: 4 } });
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
