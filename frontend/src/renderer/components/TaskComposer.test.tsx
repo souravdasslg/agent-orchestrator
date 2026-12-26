@@ -1230,6 +1230,7 @@ describe("TaskComposer", () => {
 		);
 
 		await waitFor(() => expect(screen.getByTestId("agent-field")).toBeInTheDocument());
+		await act(async () => {});
 		h.agentValues.length = 0;
 
 		fireEvent.change(task(), { target: { value: "a" } });

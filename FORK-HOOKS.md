@@ -144,6 +144,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/NotificationCenter.tsx` | Drive OS dock badge from Needs you count, route PR notifications to session Details Pull request tab, and render Bridge notifications popover when shell is enabled | +89/-9 |
 | `frontend/src/renderer/components/PageTopbar.tsx` | Omit panel topbar bell when fork shell renders it in ShellStrip | +2/-1 |
 | `frontend/src/renderer/components/ProjectClickOrchestratorNotice.tsx` | Show fork brand in preview notice | +1/-1 |
+| `frontend/src/renderer/components/SessionInspector.test.tsx` | Wait for the pull request and push state, which can show up after the file list | +7/-5 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +48/-13 |
 | `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
 | `frontend/src/renderer/components/SessionView.test.tsx` | Test a session hosted inside a crew session | +142/-1 |
@@ -154,6 +155,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ShareArtifactPopover.tsx` | Disable Cloud artifact publishing baseUrl when fork shell hides cloud | +2/-1 |
 | `frontend/src/renderer/components/Sidebar.tsx` | Render Crew row, filter crew seats, brand tooltip | +7/-3 |
 | `frontend/src/renderer/components/SidebarV2.tsx` | Show fork brand label in sidebar v2 | +1/-1 |
+| `frontend/src/renderer/components/TaskComposer.test.tsx` | Let pending queries settle before counting renders | +1/-0 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
 | `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
@@ -186,6 +188,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/settings/ConnectMobileContent.tsx` | Export KeepAwakeRow and hide CloudSuggestionLidRow under fork shell | +3/-2 |
 | `frontend/src/renderer/components/settings/EffortPicker.tsx` | Share the effort level labels with the crew screens through `lib/effort-label` | +2/-20 |
 | `frontend/src/renderer/components/settings/GeneralSettingsSection.tsx` | Keep attribution opt-out only while on, hide Color Theme picker under Bridge, mount Window material picker and Stay awake + Remote access in General | +22/-11 |
+| `frontend/src/renderer/components/settings/HarnessSettingsSection.test.tsx` | Wait for the update advisory before reading the harness page | +2/-1 |
 | `frontend/src/renderer/components/settings/SettingsMenuTrigger.tsx` | Add `data-slot="settings-menu-trigger"` for Bridge trigger restyling | +1/-1 |
 | `frontend/src/renderer/components/settings/SettingsRow.tsx` | Add `data-slot="settings-row"` for Bridge settings row dividers | +1/-0 |
 | `frontend/src/renderer/components/settings/SettingsSection.tsx` | Add `data-slot="settings-group"` on grouped settings containers | +1/-0 |
