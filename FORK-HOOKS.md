@@ -122,6 +122,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/main/auth-callback-page.ts` | Use fork SVG logo on auth callback page | +1/-1 |
 | `frontend/src/main/browser-view-host.test.ts` | Upstream perf #11042: test background tab throttling | +22/-4 |
 | `frontend/src/main/browser-view-host.ts` | Upstream perf #11042: throttle idle background browser tabs | +14/-5 |
+| `frontend/src/main/daemon-auto-restart.integration.test.ts` | Declare `trayController`, since TypeScript 6 emits strict code | +1/-1 |
 | `frontend/src/main/editor-handoff.ts` | Export editor discovery helpers for Map window | +1/-0 |
 | `frontend/src/main/mac-differential-v2-updater.ts` | Adapt `doDownloadUpdate`/`executeDownload` return type for `electron-updater` 6.8.11 | +4/-4 |
 | `frontend/src/main/menu.ts` | Set explicit About/Hide labels and delegate macOS/Windows/Linux menu bar templates to `main/fork/menu.ts` under `VITE_AO_SHELL=1` | +9/-4 |
