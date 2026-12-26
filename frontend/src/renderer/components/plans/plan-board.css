@@ -180,7 +180,7 @@
 :is(.pb-strip, .pb-bar)[data-live="true"] i[data-status="in_progress"] {
 	background: var(--pb-live);
 	box-shadow: 0 0 10px var(--pb-live);
-	animation: pb-blink 1.3s ease-in-out infinite;
+	animation: plans-mini-blink 1.3s ease-in-out infinite;
 }
 
 .pb-row {
@@ -540,16 +540,6 @@
 	color: var(--pb-fg2);
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-@keyframes pb-blink {
-	0%,
-	100% {
-		opacity: 1;
-	}
-	50% {
-		opacity: 0.3;
-	}
 }
 
 @keyframes pb-glow {

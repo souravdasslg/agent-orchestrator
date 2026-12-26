@@ -43,7 +43,7 @@ function StudioWindow() {
 			projectId={projectId}
 			mode="window"
 			onOpenRoom={(jobId) => {
-				if (bridge) void bridge.openRoom(jobId ? { projectId, jobId } : { projectId });
+				if (bridge) void bridge.openRoom({ projectId, jobId });
 			}}
 			onOpenSession={(sessionId, tab) => {
 				if (bridge) void bridge.openSession(tab ? { projectId, sessionId, tab } : { projectId, sessionId });

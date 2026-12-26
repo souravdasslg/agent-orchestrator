@@ -3,6 +3,7 @@
 // the way in from the keyboard.
 import { useTranslation } from "react-i18next";
 import { Pencil } from "@/components/app-icons";
+import { membersById } from "../../lib/crew/crew-jobs";
 import type { CrewMember } from "../../types/crew";
 import { CrewFace } from "../crew/CrewFace";
 import { CrewStateGlyph } from "../crew/CrewStateGlyph";
@@ -19,7 +20,7 @@ export function StudioCrewRow({ members, tags, selectedId, onSelect }: {
 	return (
 		<ul aria-label={t("crew.session.members")} className="studio-crew-row scrollbar-none" data-many={tags.length > 6 || undefined} data-testid="studio-crew-row">
 			{tags.map(({ memberId, name, mark, doing, holdsPen }) => {
-				const member = members.find((each) => each.id === memberId);
+				const member = membersById(members).get(memberId);
 				return (
 					<li key={memberId} className="min-w-0">
 						<Pressable

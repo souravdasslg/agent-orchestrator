@@ -202,7 +202,7 @@ export function MapTrace({ overview, trace, onOpenSearch, onOpenFile }: MapTrace
 				))}
 
 				{/* SVG arrows */}
-				<svg className="map-lines" width={1080} height={contentHeight} viewBox={`0 0 1080 ${contentHeight}`} aria-hidden="true">
+				<svg className="map-lines" aria-hidden="true">
 					{mainBoxes.slice(0, -1).map((from, idx) => {
 						const to = mainBoxes[idx + 1];
 						const x1 = from.cx;

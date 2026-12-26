@@ -4,10 +4,11 @@
 // half that while someone works, and otherwise just for a blink.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { membersById } from "../../../lib/crew/crew-jobs";
 import { memberColors } from "../../../lib/studio/room-colors";
 import type { RoomModel, RoomPerson } from "../../../lib/studio/room-model";
-import { desksFor, isSeated, type RoomPoint, type RoomSpot, ROOM_HALF, walkingRoute } from "../../../lib/studio/room-plan";
-import { disposeTree, Parts, tube } from "./parts";
+import { isSeated, PENDANTS, type RoomPoint, type RoomSpot, ROOM_HALF, walkingRoute } from "../../../lib/studio/room-plan";
+import { approach, disposeTree, Parts, tube } from "./parts";
 import { Person } from "./person";
 import { Room, type RoomPick } from "./room";
 import { type BoardOwner, paintBoard, paintMonitor, paintPlan, paintSign, paintWindow, type RoomWords } from "./screens";
@@ -67,7 +68,7 @@ const WALKING_SPEED = 2.5;
 const SOON_MS = 33;
 const RING = { select: "#5ef0ff", ask: "#ffb648" };
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const { clamp } = THREE.MathUtils;
 const ease = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
 const shortestTurn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const samePick = (a: RoomPick | null, b: RoomPick | null) => a?.kind === b?.kind && (a?.kind !== "member" || b?.kind !== "member" || a.memberId === b.memberId);
@@ -152,7 +153,7 @@ export class RoomStage {
 		host.append(canvas);
 
 		this.room = new Room(this.font);
-		this.lamps = [-1.65, 1.65].map((x) => {
+		this.lamps = PENDANTS.map((x) => {
 			const lamp = new THREE.SpotLight("#ffd49a", 1, 7, 0.86, 0.75, 1.5);
 			lamp.position.set(x, 2.5, 0);
 			lamp.target.position.set(x, 0, 0);
@@ -205,15 +206,15 @@ export class RoomStage {
 	}
 
 	private syncDesks({ members, model }: RoomView): void {
-		const byId = new Map(members.map((member) => [member.id, member]));
-		const owners = model.deskOwners.map((id) => {
-			const member = id ? byId.get(id) : undefined;
-			return member ? { memberId: member.id, colors: memberColors(member.look) } : undefined;
+		const byId = membersById(members);
+		const desks = model.desks.map(({ desk, ownerId }) => {
+			const member = ownerId ? byId.get(ownerId) : undefined;
+			return { desk, owner: member && { memberId: member.id, colors: memberColors(member.look) } };
 		});
-		const key = owners.map((owner) => (owner ? `${owner.memberId}:${owner.colors.shirt}` : "-")).join("|");
+		const key = desks.map(({ owner }) => (owner ? `${owner.memberId}:${owner.colors.shirt}` : "-")).join("|");
 		if (key === this.desksShown) return;
 		this.desksShown = key;
-		this.room.setDesks(members.length, owners);
+		this.room.setDesks(desks);
 		this.castShadows();
 	}
 
@@ -297,14 +298,12 @@ export class RoomStage {
 		this.castShadows();
 	}
 
-	private penPlace(target = new THREE.Vector3()): THREE.Vector3 | undefined {
+	private penPlace(): THREE.Vector3 | undefined {
 		if (!this.view || !this.penOwner) return undefined;
-		const { deskOwners } = this.view.model;
-		const desk = deskOwners.indexOf(this.penOwner);
-		const spot = desk >= 0 ? desksFor(this.view.members.length)[desk]?.spot : this.actors.get(this.penOwner)?.spot;
+		const spot = this.view.model.desks.find(({ ownerId }) => ownerId === this.penOwner)?.desk.spot ?? this.actors.get(this.penOwner)?.spot;
 		if (!spot) return undefined;
 		const [sin, cos] = [Math.sin(spot.facing), Math.cos(spot.facing)];
-		return target.set(spot.at[0] + sin * 0.72 - cos * 0.52, 1, spot.at[1] + cos * 0.72 + sin * 0.52);
+		return new THREE.Vector3(spot.at[0] + sin * 0.72 - cos * 0.52, 1, spot.at[1] + cos * 0.72 + sin * 0.52);
 	}
 
 	private movePen(before: RoomView | undefined): void {
@@ -357,6 +356,11 @@ export class RoomStage {
 		return this.still.matches || document.hidden;
 	}
 
+	/** Where the camera is around a target. */
+	private viewFrom(target = this.controls.target): THREE.Spherical {
+		return new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+	}
+
 	private flyTo(position: THREE.Vector3, target: THREE.Vector3, seconds: number): void {
 		this.followed = undefined;
 		if (this.motionless || seconds === 0) {
@@ -366,7 +370,7 @@ export class RoomStage {
 			this.controls.update();
 		} else {
 			// Around the room, not through it.
-			const from = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+			const from = this.viewFrom();
 			const to = new THREE.Spherical().setFromVector3(position.clone().sub(target));
 			this.flight = { from, to, turn: shortestTurn(to.theta - from.theta), targetFrom: this.controls.target.clone(), targetTo: target.clone(), started: performance.now(), lasts: seconds * 1000 };
 		}
@@ -381,7 +385,7 @@ export class RoomStage {
 	/** Changes the view from where it is, or from where a move under way will end. */
 	private nudge(change: (view: THREE.Spherical) => void, seconds: number): void {
 		const target = this.flight?.targetTo ?? this.controls.target.clone();
-		const view = this.flight?.to.clone() ?? new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+		const view = this.flight?.to.clone() ?? this.viewFrom(target);
 		change(view);
 		this.atHome = false;
 		this.flyTo(new THREE.Vector3().setFromSpherical(view).add(target), target, seconds);
@@ -463,7 +467,7 @@ export class RoomStage {
 			const actor = this.actors.get(this.followed);
 			if (actor?.walk) {
 				const { x, z } = actor.person.root.position;
-				const step = new THREE.Vector3(x, 0.85, z).sub(this.controls.target).multiplyScalar(1 - Math.exp(-seconds * 5));
+				const step = new THREE.Vector3(x, 0.85, z).sub(this.controls.target).multiplyScalar(approach(seconds, 5));
 				this.controls.target.add(step);
 				this.camera.position.add(step);
 			}
@@ -512,7 +516,7 @@ export class RoomStage {
 		const changed = !samePick(pick, this.hovered);
 		this.hovered = pick;
 		const box = this.host.getBoundingClientRect();
-		if (changed || pick) this.events.onHover(pick, { x: event.clientX - box.left, y: event.clientY - box.top });
+		if (changed || (pick && pick.kind !== "member")) this.events.onHover(pick, { x: event.clientX - box.left, y: event.clientY - box.top });
 		if (!changed) return;
 		this.paint();
 		this.invalidate();
@@ -521,7 +525,7 @@ export class RoomStage {
 	private readonly stepIn = (event: MouseEvent): void => {
 		const { pick, floor } = this.hitAt(event);
 		if (pick || !floor || Math.abs(floor.x) > ROOM_HALF.x || Math.abs(floor.z) > ROOM_HALF.z) return;
-		const view = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(this.controls.target));
+		const view = this.viewFrom();
 		this.around(floor.setY(0.5), view.theta, view.phi, 7);
 	};
 
@@ -604,7 +608,7 @@ export class RoomStage {
 			this.walk(actor, seconds);
 			const turn = shortestTurn(actor.facing - person.root.rotation.y);
 			if (Math.abs(turn) > 0.003) {
-				person.root.rotation.y += turn * (still ? 1 : 1 - Math.exp(-seconds * 11));
+				person.root.rotation.y += turn * approach(seconds, 11, still);
 				moving = true;
 			}
 			const lively = !actor.walk && (actor.mark === "working" || actor.mark === "waiting");
@@ -613,7 +617,7 @@ export class RoomStage {
 				this.castShadows();
 			}
 			if (lively && !still) busy = true;
-			if (actor.mark === "working" && !actor.walk && actor.spot?.id.startsWith("desk-")) typing.add(memberId);
+			if (actor.mark === "working" && !actor.walk && actor.spot?.kind === "desk") typing.add(memberId);
 
 			target.position.copy(person.root.position);
 			ring.position.set(person.root.position.x, 0.032, person.root.position.z);
@@ -623,7 +627,7 @@ export class RoomStage {
 			const goal = selected ? 0.95 : asking ? (still ? 0.8 : 0.55 + Math.sin(now * 4) * 0.35) : pointed ? 0.5 : 0;
 			const gap = goal - ring.material.opacity;
 			ring.material.color.set(asking && !selected ? RING.ask : RING.select);
-			ring.material.opacity += gap * (still ? 1 : 1 - Math.exp(-seconds * 12));
+			ring.material.opacity += gap * approach(seconds, 12, still);
 			ring.visible = ring.material.opacity > 0.01;
 			if (Math.abs(gap) > 0.02 && !asking) moving = true;
 		}

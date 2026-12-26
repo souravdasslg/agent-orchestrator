@@ -36,7 +36,7 @@ describe("PlanFlow", () => {
 
 		render(
 			<I18nextProvider i18n={appI18n}>
-				<PlanFlow steps={dagSteps} edges={dagEdges} nowMs={Date.now()} />
+				<PlanFlow steps={dagSteps} edges={dagEdges} />
 			</I18nextProvider>,
 		);
 		expect(screen.getByTestId("plan-flow")).toBeInTheDocument();
@@ -48,12 +48,7 @@ describe("PlanFlow", () => {
 	it("falls back to plain chain with a note when graphNote is set", () => {
 		render(
 			<I18nextProvider i18n={appI18n}>
-				<PlanFlow
-					steps={dagSteps.slice(0, 2)}
-					edges={[]}
-					graphNote="cycle"
-					nowMs={Date.now()}
-				/>
+				<PlanFlow steps={dagSteps.slice(0, 2)} edges={[]} graphNote="cycle" />
 			</I18nextProvider>,
 		);
 		expect(screen.getByTestId("plan-flow-fallback")).toHaveTextContent("contain a cycle");

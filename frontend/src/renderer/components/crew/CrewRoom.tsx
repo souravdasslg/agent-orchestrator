@@ -77,7 +77,7 @@ import { type CrewFaceItem, type CrewFaceMark, CrewFaceSwitcher } from "./CrewFa
 import { deriveMemberSidebarState } from "./CrewJobRows";
 import { CrewDockContext, CrewDraftMove, CrewLiveContext, type CrewLiveContextValue, useCrewComposerRoute } from "./CrewLiveContext";
 import { CrewPanel, type CrewPanelTab, formatCrewSeatSubline, normalizeCrewDoing } from "./CrewPanel";
-import { CrewPlanDock, useCrewPlanChange } from "./CrewPlanDock";
+import { CrewPlanDock, crewApproveErrorText, useCrewPlanChange } from "./CrewPlanDock";
 import { CrewRoomChat } from "./CrewRoomChat";
 import { CrewTeamChatPanel } from "./CrewTeamChatPanel";
 import { crewRoomChatId, crewRoomId } from "./crew-room-snapshot";
@@ -348,14 +348,6 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 		/>
 	);
 
-	const approveErrorText = () => {
-		if (!approve.error) return undefined;
-		if ((approve.error as { code?: string }).code === "CREW_APPROVAL_USER_ONLY") {
-			return shellOn ? t("crew.session.restartBackgroundService") : t("crew.plan.restartDaemon");
-		}
-		return t("crew.plan.approveError", { message: apiErrorMessage(approve.error) });
-	};
-
 	const actionFailure = pauseJob.error ?? resumeJob.error ?? handoff.error ?? callMember.error;
 	const roomErrorBanner = postError ?? resumeError ?? (actionFailure ? apiErrorMessage(actionFailure) : undefined);
 
@@ -479,7 +471,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 			job={job}
 			members={crew}
 			approving={approve.isPending}
-			error={approveErrorText() ?? roomErrorBanner}
+			error={crewApproveErrorText(approve.error, shellOn, t) ?? roomErrorBanner}
 			change={planChange}
 			onApprove={act(() => approve.mutate(job.id))}
 			onChange={(text, clientMessageId) => postToRoom({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id], clientMessageId })}

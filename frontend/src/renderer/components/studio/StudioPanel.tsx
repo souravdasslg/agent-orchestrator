@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowLeft, CircleStop, Paintbrush, Pencil, SquareArrowOutUpRight, UserPlus } from "@/components/app-icons";
 import { usePostToCrewRoom } from "../../hooks/useCrew";
 import { useCrewJobPlan } from "../../hooks/usePlans";
-import { crewMemberMessages, isOpenJob, nextWriterFor } from "../../lib/crew/crew-jobs";
+import { crewMemberMessages, isOpenJob, nextWriterFor, tasksDone } from "../../lib/crew/crew-jobs";
 import { formatCrewSeatModel } from "../../lib/crew/crew-model-label";
 import type { CrewMark } from "../../lib/crew/crew-next-step";
 import type { CrewJob, CrewMember, CrewRoomMessage } from "../../types/crew";
@@ -21,24 +21,13 @@ import { PlanInspectorTab } from "../plans/PlanInspectorTab";
 import { SessionFileExplorer } from "../SessionFileExplorer";
 import { Button } from "../ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { StudioIconAction } from "./StudioIconAction";
 import { StudioLookEditor } from "./StudioLookEditor";
 
 export type StudioTab = "chat" | "plan" | "changes";
 
 function Note({ children }: { children: ReactNode }) {
 	return <p className="px-4 py-6 text-center text-control text-muted-foreground">{children}</p>;
-}
-
-function IconAction({ label, pressed, onClick, children, testId }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
-	return (
-		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button type="button" size="icon-sm" variant="quiet" aria-label={label} aria-pressed={pressed} data-testid={testId} onClick={onClick}>{children}</Button>
-			</TooltipTrigger>
-			<TooltipContent side="bottom">{label}</TooltipContent>
-		</Tooltip>
-	);
 }
 
 /** What was typed in the crew's chat and to each member, kept while the panel shows something else. */
@@ -68,7 +57,6 @@ export function StudioSessionPanel({ job, members, projectName, messages, ownerS
 }) {
 	const { t } = useTranslation();
 	const [split, setSplit] = useState(false);
-	const done = job?.tasks.filter((task) => task.state === "done").length ?? 0;
 	return (
 		<Tabs value={tab} onValueChange={(next) => onTabChange(next as StudioTab)} className="flex h-full min-h-0 flex-col">
 			<div className="flex shrink-0 items-center border-b border-border px-3 py-2">
@@ -76,7 +64,7 @@ export function StudioSessionPanel({ job, members, projectName, messages, ownerS
 					<TabsTrigger value="chat" data-testid="studio-tab-chat">{t("crew.teamChat.tab")}</TabsTrigger>
 					<TabsTrigger value="plan" data-testid="studio-tab-plan">
 						{t("studio.job.planTab")}
-						{job && job.tasks.length > 0 ? <span className="tabular-nums text-muted-foreground">{done}/{job.tasks.length}</span> : null}
+						{job && job.tasks.length > 0 ? <span className="tabular-nums text-muted-foreground">{tasksDone(job)}/{job.tasks.length}</span> : null}
 					</TabsTrigger>
 					<TabsTrigger value="changes" data-testid="studio-tab-changes">
 						{t("quickDetails.changes")}
@@ -144,14 +132,14 @@ export function StudioMemberPanel({ projectId, projectName, job, member, members
 	return (
 		<div className="flex h-full min-h-0 flex-col" data-testid="studio-member-panel" data-studio-selected={member.id}>
 			<div className="flex shrink-0 items-center gap-2 px-2 pb-1.5 pt-2">
-				<IconAction label={t("studio.panel.back")} testId="studio-member-back" onClick={onBack}><ArrowLeft className="size-icon-md" aria-hidden="true" /></IconAction>
+				<StudioIconAction label={t("studio.panel.back")} testId="studio-member-back" onClick={onBack}><ArrowLeft className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 				<CrewFace member={member} size="md" />
 				<div className="min-w-0 flex-1">
 					<h2 className="truncate text-sm font-semibold text-foreground">{member.name}</h2>
 					<p className="truncate text-xs text-muted-foreground" title={doing}>{doing}</p>
 				</div>
-				<IconAction label={t("studio.look.edit", { name: member.name })} pressed={editingLook} testId="studio-look-toggle" onClick={() => setEditingLook((open) => !open)}><Paintbrush className="size-icon-md" aria-hidden="true" /></IconAction>
-				{onOpenSession ? <IconAction label={t("studio.panel.openSession")} testId="studio-open-session" onClick={onOpenSession}><SquareArrowOutUpRight className="size-icon-md" aria-hidden="true" /></IconAction> : null}
+				<StudioIconAction label={t("studio.look.edit", { name: member.name })} pressed={editingLook} testId="studio-look-toggle" onClick={() => setEditingLook((open) => !open)}><Paintbrush className="size-icon-md" aria-hidden="true" /></StudioIconAction>
+				{onOpenSession ? <StudioIconAction label={t("studio.panel.openSession")} testId="studio-open-session" onClick={onOpenSession}><SquareArrowOutUpRight className="size-icon-md" aria-hidden="true" /></StudioIconAction> : null}
 			</div>
 			<div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 pb-2.5 empty:hidden">
 				{canCall ? (

@@ -21,6 +21,9 @@ export function matrixOf({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Placem
 	);
 }
 
+/** How much of the way to its goal something goes in this frame, at the same speed whatever the frame rate. */
+export const approach = (seconds: number, rate: number, still = false) => (still ? 1 : 1 - Math.exp(-seconds * rate));
+
 export class Parts {
 	private readonly geometries: THREE.BufferGeometry[] = [];
 

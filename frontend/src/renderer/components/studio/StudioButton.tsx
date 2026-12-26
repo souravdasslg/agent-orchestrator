@@ -1,5 +1,5 @@
-// Fork addition (Crew). The board's Studio button: shows the project's crew
-// floor in place of the board. While the floor is in its own window it reads
+// Fork addition (Crew). The board's Studio button: shows the project's
+// Studio in place of the board. While Studio is in its own window it reads
 // "In its own window", pressed, and brings that window forward.
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";

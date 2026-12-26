@@ -1,4 +1,4 @@
-// Fork addition (Crew). /projects/<id>/studio: the project's crew floor as a
+// Fork addition (Crew). /projects/<id>/studio: the project's Studio as a
 // project tab under the Builder HQ shell (or full-window overlay when shell is
 // off). Shows a plain message when crews are unavailable under the shell.
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";

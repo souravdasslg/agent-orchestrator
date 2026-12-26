@@ -167,12 +167,13 @@ function Group({ id, title, count, children }: { id: string; title: string; coun
 	);
 }
 
-/** One quiet line at the bottom that opens a short list. */
-function Tail({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-	const [open, setOpen] = useState(false);
+/** One quiet line at the bottom that opens a short list. It keeps its own open state unless onToggle is given. */
+function Tail({ id, label, open: controlled, onToggle, children }: { id: string; label: string; open?: boolean; onToggle?: () => void; children: ReactNode }) {
+	const [ownOpen, setOwnOpen] = useState(false);
+	const open = controlled ?? ownOpen;
 	return (
 		<section className="pb-tail" data-testid={`plans-group-${id}`}>
-			<Pressable aria-expanded={open} data-testid={`plans-show-${id}`} onClick={() => setOpen((v) => !v)}>
+			<Pressable aria-expanded={open} data-testid={`plans-show-${id}`} onClick={onToggle ?? (() => setOwnOpen((v) => !v))}>
 				<ChevronRight className="size-icon-xs" aria-hidden="true" />
 				{label}
 			</Pressable>
@@ -209,12 +210,12 @@ export function PlanBoard({
 	const show = (work: PlanWork) => (
 		<Work key={work.plan.id} work={work} folded={folded.has(work.plan.id)} onFold={() => toggle(work.plan.id)} {...actions} />
 	);
-	const line = (work: PlanWork) => (
-		<div key={work.plan.id} className="pb-line">
-			<Pressable data-testid={`plan-row-${work.plan.id}`} onClick={() => actions.onOpenPlan(work.plan.id)}>
-				{planDisplayTitle(work.plan, t)}
+	const line = (plan: PlanSummary, withBar = true) => (
+		<div key={plan.id} className="pb-line">
+			<Pressable data-testid={`plan-row-${plan.id}`} onClick={() => actions.onOpenPlan(plan.id)}>
+				{planDisplayTitle(plan, t)}
 			</Pressable>
-			<PlanBar plan={work.plan} />
+			{withBar ? <PlanBar plan={plan} /> : null}
 		</div>
 	);
 
@@ -243,27 +244,17 @@ export function PlanBoard({
 			) : null}
 			{finished.length > 0 ? (
 				<Tail id="finished" label={t("plans.board.group.finished", { count: finished.length })}>
-					{finished.map(line)}
+					{finished.map((plan) => line(plan))}
 				</Tail>
 			) : null}
 			{files.length > 0 ? (
 				<Tail id="files" label={t("plans.board.group.files", { count: files.length })}>
-					{files.map((plan) => (
-						<div key={plan.id} className="pb-line">
-							<Pressable data-testid={`plan-row-${plan.id}`} onClick={() => actions.onOpenPlan(plan.id)}>
-								{planDisplayTitle(plan, t)}
-							</Pressable>
-						</div>
-					))}
+					{files.map((plan) => line(plan, false))}
 				</Tail>
 			) : null}
-			<section className="pb-tail">
-				<Pressable aria-expanded={showOlder} data-testid="plans-show-older" onClick={onToggleOlder}>
-					<ChevronRight className="size-icon-xs" aria-hidden="true" />
-					{showOlder ? t("plans.list.hideOlder") : t("plans.list.showOlder")}
-				</Pressable>
-				{showOlder ? <div>{older.map(line)}</div> : null}
-			</section>
+			<Tail id="older" label={showOlder ? t("plans.list.hideOlder") : t("plans.list.showOlder")} open={showOlder} onToggle={onToggleOlder}>
+				{older.map((plan) => line(plan))}
+			</Tail>
 		</div>
 	);
 }

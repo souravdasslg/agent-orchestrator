@@ -7,12 +7,12 @@ import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { PictureInPicture2 } from "../app-icons";
 import { usePlan } from "../../hooks/usePlans";
-import { formatPlanDurationMs, planElapsedMs, planStoppedAt } from "../../lib/plans/plans-duration";
+import { planStoppedAt } from "../../lib/plans/plans-duration";
 import { plansEnabled } from "../../lib/plans/plans-flag";
 import { planIdFor } from "../../lib/plans/plans-keys";
 import type { PlanDetail } from "../../lib/plans/plans-types";
 import { PlanChain } from "./PlanChain";
-import { useVisibleNowMs } from "./PlanGlyphs";
+import { LivePlanElapsed } from "./PlanGlyphs";
 import { PlanTimeStrip } from "./PlanTimeStrip";
 import { RunGraphCanvas } from "./RunGraph";
 import "./plans.css";
@@ -27,12 +27,8 @@ export function PlanInspectorTab({
 	onOpenInPlans?: (planId: string) => void;
 }) {
 	const { t } = useTranslation();
-	const hasRunning = Boolean(plan.steps?.some((s) => s.status === "in_progress"));
 	const stoppedAt = planStoppedAt(plan, pausedAt);
-	const tickNowMs = useVisibleNowMs(hasRunning && !stoppedAt);
-	const nowMs = stoppedAt ? Date.parse(stoppedAt) : tickNowMs;
-
-	const totalElapsedMs = useMemo(() => planElapsedMs(plan.steps, nowMs), [plan.steps, nowMs]);
+	const stoppedMs = stoppedAt ? Date.parse(stoppedAt) : undefined;
 
 	return (
 		<div className="flex h-full min-h-0 flex-col overflow-y-auto pt-4" data-testid="plan-inspector-tab">
@@ -43,7 +39,7 @@ export function PlanInspectorTab({
 			>
 				<span className="plans-num">
 					{t("plans.meta.doneOfTotal", { done: plan.done, total: plan.total })}
-					{totalElapsedMs > 0 ? ` · ${formatPlanDurationMs(totalElapsedMs)}` : ""}
+					<LivePlanElapsed steps={plan.steps} nowMs={stoppedMs} prefix=" · " />
 				</span>
 				{plan.revision > 0 ? (
 					<span className="plans-num">{t("plans.meta.revisionNumber", { revision: plan.revision })}</span>
@@ -58,13 +54,13 @@ export function PlanInspectorTab({
 						selectedStepId={null}
 						onSelectStep={() => onOpenInPlans?.(plan.id)}
 						compact
-						paused={Boolean(stoppedAt)}
+						stoppedAt={stoppedAt}
 					/>
 				</div>
 			) : plan.steps && plan.steps.length > 0 ? (
 				<>
-					<PlanTimeStrip steps={plan.steps} startedAt={plan.startedAt} nowMs={nowMs} compact />
-					<PlanChain steps={plan.steps} handoffs={plan.handoffs} nowMs={nowMs} paused={Boolean(stoppedAt)} compact />
+					<PlanTimeStrip steps={plan.steps} startedAt={plan.startedAt} nowMs={stoppedMs} compact />
+					<PlanChain steps={plan.steps} handoffs={plan.handoffs} stoppedAt={stoppedAt} compact />
 				</>
 			) : null}
 

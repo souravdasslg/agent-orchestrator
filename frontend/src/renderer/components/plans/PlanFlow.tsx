@@ -22,8 +22,8 @@ export interface PlanFlowProps {
 	graphNote?: string;
 	selectedIndex?: number | null;
 	onSelectStep?: (step: PlanTimedStep) => void;
-	nowMs?: number;
-	paused?: boolean;
+	/** When the plan's clocks stopped, if they did. */
+	stoppedAt?: string;
 }
 
 interface PositionedNode {
@@ -137,10 +137,10 @@ export const PlanFlow = memo(function PlanFlow({
 	graphNote,
 	selectedIndex,
 	onSelectStep,
-	nowMs,
-	paused,
+	stoppedAt,
 }: PlanFlowProps) {
 	const { t } = useTranslation();
+	const nowMs = stoppedAt ? Date.parse(stoppedAt) : undefined;
 
 	const shouldFallback = Boolean(graphNote) || edges.length === 0;
 
@@ -165,13 +165,7 @@ export const PlanFlow = memo(function PlanFlow({
 						<span>{noteText}</span>
 					</div>
 				) : null}
-				<PlanChain
-					steps={steps}
-					selectedIndex={selectedIndex}
-					onSelectStep={onSelectStep}
-					nowMs={nowMs}
-					paused={paused}
-				/>
+				<PlanChain steps={steps} selectedIndex={selectedIndex} onSelectStep={onSelectStep} stoppedAt={stoppedAt} />
 			</div>
 		);
 	}
@@ -266,7 +260,7 @@ export const PlanFlow = memo(function PlanFlow({
 						>
 							<div className="flex items-center gap-1.5 text-caption" style={{ color: "var(--plans-text-faint)" }}>
 								<span className="inline-grid place-items-center" aria-hidden="true">
-									<PlanStepMark status={step.status} size="sm" paused={paused} />
+									<PlanStepMark status={step.status} size="sm" paused={Boolean(stoppedAt)} />
 								</span>
 								<span>#{node.id}</span>
 								<LiveStepDuration startedAt={step.startedAt} endedAt={step.endedAt} nowMs={nowMs} className="plans-num ml-auto" />

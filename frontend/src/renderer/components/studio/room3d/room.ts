@@ -3,9 +3,9 @@
 // and the room drop away as you turn it.
 import * as THREE from "three";
 import type { MemberColors } from "../../../lib/studio/room-colors";
-import { desksFor, MEETING_SEATS, POUFS, ROOM_HALF } from "../../../lib/studio/room-plan";
-import { ball, block, matrixOf, Parts, tube } from "./parts";
-import { codeTexture, Surface } from "./screens";
+import { MEETING_SEATS, PENDANTS, POUFS, ROOM_HALF, type RoomDesk } from "../../../lib/studio/room-plan";
+import { approach, ball, block, disposeTree, matrixOf, Parts, tube } from "./parts";
+import { canvasTexture, codeTexture, Surface } from "./screens";
 
 const WALL = 2.7;
 const C = {
@@ -15,10 +15,6 @@ const C = {
 
 /** What a click on the room can land on. */
 export type RoomPick = { kind: "member"; memberId: string } | { kind: "board" } | { kind: "plan" } | { kind: "changes" };
-
-export interface RoomTheme {
-	light: boolean;
-}
 
 function chair(parts: Parts, x: number, z: number, turn: number): void {
 	const place = matrixOf({ at: [x, 0, z], turn: [0, turn, 0] });
@@ -95,11 +91,7 @@ const RUGS = [
 ] as const;
 
 function plankTexture(): THREE.CanvasTexture {
-	const canvas = document.createElement("canvas");
-	canvas.width = 1400;
-	canvas.height = 980;
-	const paint = canvas.getContext("2d");
-	if (paint) {
+	const texture = canvasTexture(1400, 980, (paint) => {
 		paint.fillStyle = "#ffffff";
 		paint.fillRect(0, 0, 1400, 980);
 		let seed = 7;
@@ -114,9 +106,7 @@ function plankTexture(): THREE.CanvasTexture {
 				paint.fillRect(x + 1, y + 1, 228, 47);
 			}
 		}
-	}
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
+	});
 	texture.anisotropy = 8;
 	return texture;
 }
@@ -220,7 +210,7 @@ export class Room {
 
 		const shades = new Parts();
 		const bulbs = new Parts();
-		for (const x of [-1.65, 1.65]) {
+		for (const x of PENDANTS) {
 			shades.add(tube(0.008, 0.008, 0.75, 6), C.metal, { at: [x, 3.02, 0] }).add(tube(0.06, 0.27, 0.2, 24, true), C.lamp, { at: [x, 2.56, 0] });
 			bulbs.add(ball(0.075, 12), "#ffe2ae", { at: [x, 2.51, 0] });
 		}
@@ -258,7 +248,7 @@ export class Room {
 		board.userData.pick = { kind: "board" } satisfies RoomPick;
 		plan.userData.pick = { kind: "plan" } satisfies RoomPick;
 		const yours = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.45, 0.95));
-		yours.position.set(4.75, 0.72, 2.7);
+		yours.position.set(0, 0.72, 0).applyMatrix4(YOURS);
 		yours.visible = false;
 		yours.userData.pick = { kind: "changes" } satisfies RoomPick;
 		this.object.add(yours);
@@ -281,16 +271,15 @@ export class Room {
 	}
 
 	/** Puts out a desk for everyone who has one, with their laptop and mug on it. */
-	setDesks(crewSize: number, owners: ReadonlyArray<{ memberId: string; colors: MemberColors } | undefined>): void {
+	setDesks(desks: ReadonlyArray<{ desk: RoomDesk; owner?: { memberId: string; colors: MemberColors } }>): void {
 		this.clearDesks();
 		const parts = new Parts();
-		for (const [index, { at: [x, z], facing, width, spot }] of desksFor(crewSize).entries()) {
+		for (const [index, { desk: { at: [x, z], facing, width, spot }, owner }] of desks.entries()) {
 			const place = matrixOf({ at: [x, 0, z], turn: [0, facing, 0] });
 			parts.add(block(width, 0.05, 0.855, 0.02), C.wood, { at: [0, 0.7, 0] }, place);
 			for (const side of [-1, 1]) parts.add(new THREE.BoxGeometry(0.05, 0.68, 0.62), C.metal, { at: [side * (width / 2 - 0.1), 0.34, 0] }, place);
 			parts.add(new THREE.BoxGeometry(width - 0.3, 0.26, 0.02), C.metal, { at: [0, 0.5, 0.3] }, place);
 			chair(parts, spot.at[0] - Math.sin(facing) * 0.02, spot.at[1] - Math.cos(facing) * 0.02, facing);
-			const owner = owners[index];
 			if (!owner) continue;
 			parts.add(block(0.46, 0.022, 0.32, 0.01), C.white, {}, place.clone().multiply(LAPTOP_AT));
 			parts.add(new THREE.BoxGeometry(0.4, 0.004, 0.15), C.metal, { at: [0, 0.013, -0.03] }, place.clone().multiply(LAPTOP_AT));
@@ -323,14 +312,12 @@ export class Room {
 		this.desks?.geometry.dispose();
 		for (const { screen } of this.laptops.values()) {
 			screen.removeFromParent();
-			screen.geometry.dispose();
-			screen.material.map?.dispose();
-			screen.material.dispose();
+			disposeTree(screen);
 		}
 		this.laptops.clear();
 		for (const target of this.deskTargets) {
 			target.removeFromParent();
-			if (target instanceof THREE.Mesh) target.geometry.dispose();
+			disposeTree(target);
 			this.targets.splice(this.targets.indexOf(target), 1);
 		}
 		this.deskTargets = [];
@@ -355,7 +342,7 @@ export class Room {
 			const gap = goal - wall.up;
 			if (Math.abs(gap) < 0.002) wall.up = goal;
 			else {
-				wall.up += gap * (still ? 1 : 1 - Math.exp(-seconds * 9));
+				wall.up += gap * approach(seconds, 9, still);
 				moving = true;
 			}
 			wall.group.scale.y = wall.up;
