@@ -18,9 +18,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/go.mod` | Add gotreesitter dependency for code map | +33/-34 |
 | `backend/go.sum` | Checksum for gotreesitter dependency | +81/-83 |
 | `backend/internal/access/catalog.go` | Register `crew.list` access entry | +1/-0 |
+| `backend/internal/adapters/agent/opencodev2/opencodev2_test.go` | Hide the machine's own OpenCode installs from the version tests | +4/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/driver.go` | Crew read-only session hook and compiled AOT claude-agent-acp binary resolution | +17/-0 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session.go` | Prefer compiled AOT `claude-agent-acp --ao-fork-session` binary for Claude session forking | +9/-1 |
 | `backend/internal/adapters/chatdriver/claudeacp/fork_session_test.go` | Test AOT `claude-agent-acp` fork dispatch and legacy Node fallback | +73/-0 |
+| `backend/internal/adapters/chatdriver/opencodev2acp/driver_test.go` | Hide the machine's own OpenCode installs from the wrong-major test | +2/-0 |
 | `backend/internal/adapters/chatdriver/persistenthost/host.go` | Upstream fix #10881: stop chat hosts that lost their daemon | +43/-4 |
 | `backend/internal/adapters/chatdriver/persistenthost/host_test.go` | Upstream fix #10881: test chat host exit on daemon loss | +118/-0 |
 | `backend/internal/adapters/chatdriver/unrealagent/provider.go` | Adapt `ResumeState.InputIDs` and `llm.ItemProvider` reasoning for `unreal-agent` v0.3.1 | +10/-7 |

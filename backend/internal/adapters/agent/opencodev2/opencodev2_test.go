@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/adapters/agent/opencode"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors/errorstest"
 	"github.com/aoagents/agent-orchestrator/backend/internal/ports"
 )
@@ -249,6 +250,9 @@ func TestV2RejectsFailuresWithoutSideEffects(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeBinary(t, tc.version)
+			t.Cleanup(opencode.HideSystemInstallsForTest())
+			t.Setenv("HOMEBREW_PREFIX", "")
+			t.Setenv("HOME", t.TempDir())
 			t.Setenv("OPENCODE_CONFIG_CONTENT", tc.content)
 			dir := t.TempDir()
 			file := filepath.Join(dir, "system.md")
