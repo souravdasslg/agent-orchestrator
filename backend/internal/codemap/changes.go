@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
-	"github.com/aoagents/agent-orchestrator/backend/internal/process"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 )
 
 func validateGitRef(ref string) error {
@@ -249,28 +249,21 @@ func resolveBaseRef(ctx context.Context, root, requested, branch string) string 
 	}
 	// Try upstream tracking ref first, then main, master, origin/main.
 	candidates := []string{"main", "master", "origin/main", "origin/master"}
-	if upCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); true {
-		upCmd.Dir = root
-		if out, err := upCmd.Output(); err == nil {
-			if up := strings.TrimSpace(string(out)); up != "" && up != branch {
-				candidates = append([]string{up}, candidates...)
-			}
+	if out, err := gitexec.Run(ctx, root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"); err == nil {
+		if up := strings.TrimSpace(out); up != "" && up != branch {
+			candidates = append([]string{up}, candidates...)
 		}
 	}
 	for _, ref := range candidates {
 		if ref == branch {
 			continue
 		}
-		cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
-		cmd.Dir = root
-		if cmd.Run() == nil {
+		if _, err := gitexec.Run(ctx, root, "rev-parse", "--verify", "--quiet", ref); err == nil {
 			return ref
 		}
 	}
 	// Fallback to HEAD~1 if available, else HEAD.
-	cmd := process.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD~1")
-	cmd.Dir = root
-	if cmd.Run() == nil {
+	if _, err := gitexec.Run(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD~1"); err == nil {
 		return "HEAD~1"
 	}
 	return "HEAD"
@@ -280,26 +273,22 @@ func countCommitsAhead(ctx context.Context, root, base string) int {
 	if base == "" || base == "HEAD" {
 		return 0
 	}
-	cmd := process.CommandContext(ctx, "git", "rev-list", "--count", base+"..HEAD")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitexec.Run(ctx, root, "rev-list", "--count", base+"..HEAD")
 	if err != nil {
 		return 0
 	}
-	n, _ := strconv.Atoi(strings.TrimSpace(string(out)))
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
 	return n
 }
 
 func runGitNumstat(ctx context.Context, root, base string) []numstatRow {
 	merged := map[string]numstatRow{}
 	parseInto := func(args ...string) {
-		cmd := process.CommandContext(ctx, "git", args...)
-		cmd.Dir = root
-		out, err := cmd.Output()
+		out, err := gitexec.Run(ctx, root, args...)
 		if err != nil {
 			return
 		}
-		records := strings.Split(string(out), "\x00")
+		records := strings.Split(out, "\x00")
 		for i := 0; i < len(records); i++ {
 			fields := strings.SplitN(records[i], "\t", 3)
 			if len(fields) < 3 {

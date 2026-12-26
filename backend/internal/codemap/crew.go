@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
-	"github.com/aoagents/agent-orchestrator/backend/internal/process"
 )
 
 // CrewStoreReader is the read-only subset of sqlite/store used by the crew overlay.
@@ -290,13 +290,11 @@ func readBranchCommitFiles(ctx context.Context, root, base, target string) []com
 	if base != target {
 		revRange = base + ".." + target
 	}
-	cmd := process.CommandContext(ctx, "git", "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange, "--")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := gitexec.Run(ctx, root, "log", "--format=---COMMIT---%n%B%n---FILES---", "--name-only", revRange, "--")
 	if err != nil {
 		return nil
 	}
-	blocks := strings.Split(string(out), "---COMMIT---")
+	blocks := strings.Split(out, "---COMMIT---")
 	var res []commitFiles
 	for _, blk := range blocks {
 		blk = strings.TrimSpace(blk)
@@ -324,13 +322,11 @@ func readUncommittedFiles(ctx context.Context, root string) []string {
 		{"diff", "--name-only", "HEAD"},
 		{"ls-files", "--others", "--exclude-standard"},
 	} {
-		cmd := process.CommandContext(ctx, "git", args...)
-		cmd.Dir = root
-		out, err := cmd.Output()
+		out, err := gitexec.Run(ctx, root, args...)
 		if err != nil {
 			continue
 		}
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 			line = strings.TrimSpace(line)
 			if line != "" {
 				seen[filepath.ToSlash(line)] = true

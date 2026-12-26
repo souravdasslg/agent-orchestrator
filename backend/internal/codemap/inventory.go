@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
-	"github.com/aoagents/agent-orchestrator/backend/internal/process"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 )
 
 // GoModuleInfo identifies a Go module inside a repository checkout.
@@ -238,10 +238,8 @@ func CountCodeFiles(ctx context.Context, root string) (int, error) {
 }
 
 func listRepoFiles(ctx context.Context, absRoot string) ([]string, error) {
-	cmd := process.CommandContext(ctx, "git", "ls-files", "--cached", "--others", "--exclude-standard")
-	cmd.Dir = absRoot
-	if out, err := cmd.Output(); err == nil {
-		raw := strings.TrimSpace(string(out))
+	if out, err := gitexec.Run(ctx, absRoot, "ls-files", "--cached", "--others", "--exclude-standard"); err == nil {
+		raw := strings.TrimSpace(out)
 		if raw == "" {
 			return nil, nil
 		}

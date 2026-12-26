@@ -20,7 +20,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/registry"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/lang/typescript"
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/rules"
-	"github.com/aoagents/agent-orchestrator/backend/internal/process"
+	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 )
 
 // BuildProgress reports incremental progress while scanning and parsing a checkout.
@@ -721,15 +721,9 @@ func emitProgress(cb func(BuildProgress), p BuildProgress) {
 }
 
 func readGitHead(ctx context.Context, root string) (branch, commit string) {
-	bCmd := process.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	bCmd.Dir = root
-	if out, err := bCmd.Output(); err == nil {
-		branch = strings.TrimSpace(string(out))
+	if out, err := gitexec.Run(ctx, root, "rev-parse", "--abbrev-ref", "HEAD"); err == nil {
+		branch = strings.TrimSpace(out)
 	}
-	cCmd := process.CommandContext(ctx, "git", "rev-parse", "--short", "HEAD")
-	cCmd.Dir = root
-	if out, err := cCmd.Output(); err == nil {
-		commit = strings.TrimSpace(string(out))
-	}
+	commit, _ = gitexec.HeadShortSHA(ctx, root)
 	return branch, commit
 }
