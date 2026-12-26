@@ -2,14 +2,13 @@
 package controllers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -271,55 +270,9 @@ func (c *CodemapController) events(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "GET", "/api/v1/projects/{id}/codemap/events")
 		return
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		envelope.WriteAPIError(w, r, http.StatusInternalServerError, "internal", "SSE_UNSUPPORTED", "Streaming is not supported by this server", nil)
-		return
-	}
-	ch, unsub := c.Svc.Subscribe(chi.URLParam(r, "id"))
-	defer unsub()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	h.Set("Connection", "keep-alive")
-	h.Set("X-Accel-Buffering", "no")
-	w.WriteHeader(http.StatusOK)
-	if _, err := fmt.Fprint(w, "event: ready\ndata: {}\n\n"); err != nil {
-		return
-	}
-	flusher.Flush()
-
-	heartbeat := time.NewTicker(10 * time.Second)
-	defer heartbeat.Stop()
-
-	for {
-		select {
-		case <-heartbeat.C:
-			if _, err := fmt.Fprint(w, "event: heartbeat\ndata: {}\n\n"); err != nil {
-				return
-			}
-			flusher.Flush()
-		case <-r.Context().Done():
-			return
-		case ev, ok := <-ch:
-			if !ok {
-				return
-			}
-			data, err := json.Marshal(ev)
-			if err != nil {
-				continue
-			}
-			evName := ev.Kind
-			if evName == "" {
-				evName = "updated"
-			}
-			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", evName, data); err != nil {
-				return
-			}
-			flusher.Flush()
-		}
-	}
+	ch, stop := c.Svc.Subscribe(chi.URLParam(r, "id"))
+	defer stop()
+	streamEvents(w, r, ch, func(ev codemap.Event) string { return cmp.Or(ev.Kind, "updated") })
 }
 
 func decodeCodemapParam(raw string) string {
