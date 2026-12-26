@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Check, Lock, MessageSquare } from "@/components/app-icons";
 import { membersById, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
+import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { BridgePanel } from "../fork/BridgePanel";
 import { SessionMarkerIcon } from "../SessionMarkerGlyph";
@@ -87,7 +88,7 @@ function PlanChangeForm({ captainName, change, onChange }: {
 	);
 }
 
-export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, onApprove, onChange }: {
+export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, layout, onApprove, onChange }: {
 	captainName: string;
 	captain?: CrewMember;
 	job?: CrewJob;
@@ -95,6 +96,8 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 	approving: boolean;
 	error?: string;
 	change: ReturnType<typeof useCrewPlanChange>;
+	/** In a narrow panel the steps wrap instead of being cut, and only what the panel does not say already is shown. */
+	layout?: "panel";
 	onApprove: () => void;
 	/** Sends the user's change to the Captain. */
 	onChange: (text: string, clientMessageId: string) => Promise<unknown> | void;
@@ -102,6 +105,7 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 	const { t } = useTranslation();
 	const shellOn = shellEnabled();
 	const { changing, setChanging } = change;
+	const inPanel = layout === "panel";
 	const steps = job?.plan?.steps ?? [];
 	const byId = members && membersById(members);
 	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
@@ -144,24 +148,26 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 								const owner = ownerId ? byId?.get(ownerId) : undefined;
 								const seat = ownerId ? seatsById?.get(ownerId) : undefined;
 								const standby = Boolean(seat?.standby);
-								const ownerLabel = standby ? t("crew.sidebar.calledLast") : owner?.name;
+								const ownerLabel = standby ? t("crew.sidebar.calledLast") : inPanel ? undefined : owner?.name;
 								return (
 									// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
-									<li key={idx} className="bhq-plan-step" data-standby={standby ? "true" : undefined}>
+									<li key={idx} className="bhq-plan-step" data-layout={layout} data-standby={standby ? "true" : undefined}>
 										<span className="bhq-plan-step-num">{String(idx + 1).padStart(2, "0")}</span>
 										{owner ? <CrewFace member={owner} size="xs" /> : null}
-										<span className="min-w-0 flex-1 truncate">{step}</span>
+										<span className={cn("min-w-0 flex-1", inPanel ? "text-pretty" : "truncate")}>{step}</span>
 										{ownerLabel ? <span className="bhq-plan-step-owner">{ownerLabel}</span> : null}
 									</li>
 								);
 							})}
 						</ol>
 					) : null}
-					<div className="bhq-plan-dock-footer">
-						<span className="bhq-plan-dock-note">
-							<Lock className="size-icon-xs shrink-0" aria-hidden="true" />
-							<span>{t("crew.plan.noCode")}</span>
-						</span>
+					<div className={cn("bhq-plan-dock-footer", inPanel && "justify-end")}>
+						{inPanel ? null : (
+							<span className="bhq-plan-dock-note">
+								<Lock className="size-icon-xs shrink-0" aria-hidden="true" />
+								<span>{t("crew.plan.noCode")}</span>
+							</span>
+						)}
 						<Button
 							type="button"
 							size="sm"
@@ -221,10 +227,10 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 							const owner = ownerId ? byId?.get(ownerId) : undefined;
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
-								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]">
+								<li key={idx} className={cn("flex gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]", inPanel ? "min-h-[30px] items-start py-[7px]" : "h-[30px] items-center")}>
 									<span className="shell-tabular w-4 shrink-0 text-right text-xs text-[var(--shell-faint,var(--color-text-passive))]">{idx + 1}</span>
 									{owner ? <CrewFace member={owner} size="xs" /> : null}
-									<span className="min-w-0 flex-1 truncate">{step}</span>
+									<span className={cn("min-w-0 flex-1", inPanel ? "text-pretty" : "truncate")}>{step}</span>
 								</li>
 							);
 						})}

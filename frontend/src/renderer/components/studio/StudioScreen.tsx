@@ -282,6 +282,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				approving={actions.approving}
 				error={approveError}
 				change={planChange}
+				layout="panel"
 				onApprove={() => actions.approve(() => {
 					setTab("chat");
 					stageRef.current?.home();

@@ -79,7 +79,7 @@ export function StudioSessionPanel({ job, members, projectName, messages, ownerS
 					<Note>{t("crew.teamChat.empty")}</Note>
 				)}
 			</TabsContent>
-			<TabsContent value="plan" className="studio-plan min-h-0 overflow-y-auto data-[state=inactive]:hidden" data-testid="studio-plan">
+			<TabsContent value="plan" className="min-h-0 overflow-y-auto data-[state=inactive]:hidden" data-testid="studio-plan">
 				{planDock ?? (job ? <StudioPlan job={job} members={members} projectName={projectName} onOpenPlan={onOpenPlan} /> : <Note>{t("studio.planLater")}</Note>)}
 			</TabsContent>
 			<TabsContent value="changes" className="min-h-0 overflow-hidden data-[state=inactive]:hidden" data-testid="studio-changes">

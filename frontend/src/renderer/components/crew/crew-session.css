@@ -202,6 +202,12 @@ html[data-bhq] .bhq-crew-tile-add-ring {
 	border-top: 1px solid var(--bhq-line, var(--border));
 }
 
+.bhq-plan-step[data-layout="panel"] {
+	min-height: 30px;
+	padding: 7px 0;
+	align-items: flex-start;
+}
+
 .bhq-plan-step[data-standby="true"] {
 	color: var(--bhq-muted, var(--muted-foreground));
 }

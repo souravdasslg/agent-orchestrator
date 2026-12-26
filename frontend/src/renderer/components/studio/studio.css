@@ -83,30 +83,6 @@ html[data-bhq] .studio-bar {
 	background: var(--bhq-side, var(--card));
 }
 
-/* A plan is read before it is approved: its steps wrap instead of being cut. */
-.studio-plan [data-testid="crew-plan-steps"] > li {
-	height: auto;
-	min-height: 30px;
-	padding: 7px 0;
-	align-items: flex-start;
-}
-
-.studio-plan [data-testid="crew-plan-steps"] > li > .truncate {
-	overflow: visible;
-	white-space: normal;
-	text-wrap: pretty;
-}
-
-/* Its face already says whose step it is, and the line on top says that nobody has started. */
-.studio-plan .bhq-plan-step:not([data-standby="true"]) > .bhq-plan-step-owner,
-.studio-plan .bhq-plan-dock-note {
-	display: none;
-}
-
-.studio-plan .bhq-plan-dock-footer {
-	justify-content: flex-end;
-}
-
 /* ── Over the room ── */
 
 .studio-tag,
