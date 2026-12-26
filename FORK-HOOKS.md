@@ -149,6 +149,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/SessionInspector.test.tsx` | Wait for the pull request and push state, which can show up after the file list | +7/-5 |
 | `frontend/src/renderer/components/SessionInspector.tsx` | Register Crew, Plan, and fork Details/Checks inspector panels and enable Summary timeline with worktree/archived labels under shell flag | +48/-13 |
 | `frontend/src/renderer/components/SessionLinkPreviewCard.tsx` | Tighten `relativeTime` translator signature for `i18next` 27 | +1/-1 |
+| `frontend/src/renderer/components/SessionView.remote.test.tsx` | Give the diff viewer a size, which @pierre/diffs 1.7 needs before it draws | +9/-1 |
 | `frontend/src/renderer/components/SessionView.test.tsx` | Test a session hosted inside a crew session | +142/-1 |
 | `frontend/src/renderer/components/SessionView.tsx` | Attach Crew and Plan inspector views, render fork `SessionHeader`, hide composer on archived sessions when shell is enabled, and leave the rail to the crew session that hosts it | +60/-26 |
 | `frontend/src/renderer/components/SessionsBoard.tsx` | Render Crew cards, Plan glance footer, fork `ProjectHeader`, Needs you lane adapter, empty state, and Archive footer when shell is enabled | +65/-17 |
