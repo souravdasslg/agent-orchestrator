@@ -1,6 +1,7 @@
 // Fork addition (Specs): the Specs tab while agents write the specs from the code.
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type SpecRunAgent, type SpecRunFeature, type SpecRunNote, type SpecRunState, specRunNotes, writtenCount } from "../../../lib/specs/spec-run";
+import { type Dispatch, memo, type ReactNode, type RefObject, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useClockNowMs } from "../../../lib/format-time";
+import { featurePaused, isWorking, type SpecRunAgent, type SpecRunFeature, type SpecRunNote, type SpecRunState, specRunNotes } from "../../../lib/specs/spec-run";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import type { RunStage } from "./scene/run-stage";
@@ -34,7 +35,6 @@ export interface SpecRunWords {
 	};
 	answer: string;
 	stop: string;
-	open: string;
 	again: string;
 	choice: {
 		keep: (count: number, all: boolean) => string;
@@ -44,7 +44,7 @@ export interface SpecRunWords {
 }
 
 /** Lets the user pick what to keep once the run is over. */
-export interface SpecRunChoice {
+interface SpecRunChoice {
 	onKeep: (featureIds: string[]) => void;
 	onDiscard: () => void;
 	busy: boolean;
@@ -54,12 +54,10 @@ interface SpecRunProps {
 	/** Null before a run: the project's files drift, waiting, behind `idle`. */
 	run: SpecRunState | null;
 	words: SpecRunWords;
-	idle?: ReactNode;
-	now: () => number;
-	onStop?: () => void;
-	onOpen?: () => void;
-	choice?: SpecRunChoice;
-	onAgain?: () => void;
+	idle: ReactNode;
+	onStop: () => void;
+	choice: SpecRunChoice;
+	onAgain: () => void;
 	onAnswer?: (agentId: string) => void;
 }
 
@@ -69,30 +67,22 @@ const clock = (ms: number) => {
 };
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-function useTicking(on: boolean, now: () => number) {
-	const [at, setAt] = useState(now);
-	useEffect(() => {
-		if (!on) return;
-		const timer = setInterval(() => setAt(now()), 250);
-		return () => clearInterval(timer);
-	}, [on, now]);
-	return at;
+/** Stands still once the run has ended. */
+function useRunClock(run: SpecRunState) {
+	const running = run.phase === "running";
+	const now = useClockNowMs(running, 250);
+	return running ? Math.max(now, run.lastAt) : run.lastAt;
 }
 
-function Elapsed({ run, now }: { run: SpecRunState; now: () => number }) {
-	const running = run.phase === "running";
-	const at = useTicking(running, now);
-	return <>{clock((running ? Math.max(at, run.lastAt) : run.lastAt) - run.startedAt)}</>;
+function Elapsed({ run }: { run: SpecRunState }) {
+	return <>{clock(useRunClock(run) - run.startedAt)}</>;
 }
 
 const MOST_NOTES = 3;
 
-function Notes({ run, words, now, onAnswer }: Pick<SpecRunProps, "words" | "now" | "onAnswer"> & { run: SpecRunState }) {
-	const at = Math.max(useTicking(run.phase === "running", now), run.lastAt);
-	const notes = specRunNotes(run, at);
-	const limited = notes.filter((n) => n.kind === "limit");
-	// Agents share one account, so their limit is one notice.
-	const shown = notes.filter((n) => n.kind !== "limit" || n === limited[0]).slice(0, MOST_NOTES);
+function Notes({ run, words, onAnswer }: Pick<SpecRunProps, "words" | "onAnswer"> & { run: SpecRunState }) {
+	const at = useRunClock(run);
+	const shown = specRunNotes(run, at).slice(0, MOST_NOTES);
 	const say = (note: SpecRunNote, timed: boolean): string => {
 		switch (note.kind) {
 			case "offline":
@@ -100,7 +90,7 @@ function Notes({ run, words, now, onAnswer }: Pick<SpecRunProps, "words" | "now"
 			case "you":
 				return words.notes.you(note.agent.name);
 			case "limit":
-				return words.notes.limit(new Intl.ListFormat().format(limited.map((n) => n.agent.name)), timed && note.until !== undefined && note.until > at ? clock(note.until - at) : undefined);
+				return words.notes.limit(new Intl.ListFormat().format(note.agents.map((a) => a.name)), timed && note.until !== undefined && note.until > at ? clock(note.until - at) : undefined);
 			case "lost":
 				return words.notes.lost(note.agent.name);
 			case "quiet":
@@ -159,6 +149,79 @@ function Written({ feature, words }: { feature: SpecRunFeature; words: SpecRunWo
 	);
 }
 
+function register(elements: Map<string, HTMLElement>, id: string, element: HTMLElement | null) {
+	if (element) elements.set(id, element);
+	else elements.delete(id);
+}
+
+interface FeatureRowProps {
+	feature: SpecRunFeature;
+	words: SpecRunWords;
+	open: boolean;
+	choosing: boolean;
+	left: boolean;
+	paused: boolean;
+	marks: RefObject<Map<string, HTMLElement>>;
+	texts: RefObject<Map<string, HTMLElement>>;
+	setOpen: (featureId: string | null) => void;
+	setLeft: Dispatch<SetStateAction<ReadonlySet<string>>>;
+}
+
+/** Text streams in several times a second for one feature; the rows of the others stay as they are. */
+const FeatureRow = memo(function FeatureRow({ feature, words, open, choosing, left, paused, marks, texts, setOpen, setLeft }: FeatureRowProps) {
+	const { id, title, state } = feature;
+	const openable = Boolean(feature.text || feature.sources.length);
+	const note = state === "failed" ? words.notWritten : state === "written" && openable ? words.rules(feature.rules) : null;
+	const line = (
+		<>
+			<span className="spr-name">{title}</span>
+			{note === null ? null : <span className="spr-rules">{note}</span>}
+		</>
+	);
+	return (
+		<li data-state={state} data-left={left} data-paused={paused}>
+			<span className="spr-mark" ref={(element) => register(marks.current, id, element)}>
+				<svg viewBox="0 0 16 16" aria-hidden="true">
+					<circle cx="8" cy="8" r="5" />
+					<path d={state === "failed" ? "M4 12 12 4" : "M3.5 8.4 6.6 11.4 12.5 4.8"} pathLength="1" />
+				</svg>
+			</span>
+			{choosing && state === "written" ? (
+				<Checkbox
+					className="spr-take"
+					aria-label={words.choice.take(title)}
+					checked={!left}
+					onCheckedChange={(on) =>
+						setLeft((prev) => {
+							const next = new Set(prev);
+							if (on) next.delete(id);
+							else next.add(id);
+							return next;
+						})
+					}
+				/>
+			) : null}
+			{openable ? (
+				<button type="button" className="spr-row" aria-expanded={open} onClick={() => setOpen(open ? null : id)}>
+					{line}
+				</button>
+			) : (
+				<div className="spr-row">{line}</div>
+			)}
+			{state === "writing" ? (
+				<div className="spr-text" ref={(element) => register(texts.current, id, element)}>
+					<div />
+					<p>
+						<span />
+						<i aria-hidden="true" />
+					</p>
+				</div>
+			) : null}
+			{open ? <Written feature={feature} words={words} /> : null}
+		</li>
+	);
+});
+
 function usePrefersStill() {
 	const query = "(prefers-reduced-motion: reduce)";
 	const [still, setStill] = useState(() => window.matchMedia(query).matches);
@@ -171,7 +234,7 @@ function usePrefersStill() {
 	return still;
 }
 
-export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice, onAgain, onAnswer }: SpecRunProps) {
+export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onAnswer }: SpecRunProps) {
 	const root = useRef<HTMLDivElement>(null);
 	const host = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLOListElement>(null);
@@ -200,14 +263,16 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 		};
 	}, [actual, drawn, landed]);
 
-	const anchorOf = useEffectEvent((id: string) => {
-		const mark = marks.current.get(id)?.getBoundingClientRect();
+	const anchors = () => {
 		const box = host.current?.getBoundingClientRect();
 		const view = list.current?.getBoundingClientRect();
-		if (!mark || !box || !view) return undefined;
-		const y = Math.min(view.bottom - 4, Math.max(view.top + 4, mark.top + mark.height / 2));
-		return { x: mark.left - box.left + mark.width / 2, y: y - box.top, away: mark.bottom < view.top || mark.top > view.bottom };
-	});
+		return (id: string) => {
+			const mark = marks.current.get(id)?.getBoundingClientRect();
+			if (!mark || !box || !view) return undefined;
+			const y = Math.min(view.bottom - 4, Math.max(view.top + 4, mark.top + mark.height / 2));
+			return { x: mark.left - box.left + mark.width / 2, y: y - box.top, away: mark.bottom < view.top || mark.top > view.bottom };
+		};
+	};
 
 	const show = (element: HTMLElement, writer: Typewriter) => {
 		const [past, live] = element.children as unknown as [HTMLElement, HTMLElement];
@@ -230,15 +295,21 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 	const onFrame = useEffectEvent((dt: number) => {
 		const box = host.current?.getBoundingClientRect();
 		const view = list.current?.getBoundingClientRect();
-		for (const [id, element] of texts.current) {
+		if (!box || !view) return;
+		const sent: Array<{ id: string; element: HTMLElement; letters: string; flying: number }> = [];
+		for (const { id } of actual?.features ?? []) {
+			const element = texts.current.get(id);
 			const writer = writers.current.get(id);
-			if (!writer || !box || !view) continue;
+			if (!element || !writer) continue;
 			const letters = writer.step(dt);
 			show(element, writer);
-			if (!letters) continue;
+			if (letters) sent.push({ id, element, letters, flying: writer.flying });
+		}
+		// Measured after all the text is in, so that the page is laid out once.
+		for (const { id, element, letters, flying } of sent) {
 			const caret = element.lastElementChild!.lastElementChild!.getBoundingClientRect();
 			if (caret.top < view.top || caret.bottom > view.bottom) continue;
-			const ahead = (writer.flying - letters.length) * 6.6;
+			const ahead = (flying - letters.length) * 6.6;
 			stage.current?.sendLetters(id, letters, { x: caret.left - box.left + ahead + 4, y: caret.top - box.top + caret.height / 2 }, 13, LETTER_FLIGHT);
 		}
 		const done = actual?.features.filter((f) => f.state === "written" && landed[f.id] !== f.text && writers.current.get(f.id)?.done) ?? [];
@@ -248,7 +319,6 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 	const labelOf = useEffectEvent((agent: SpecRunAgent) =>
 		agent.lost ? `${agent.name} · ${words.status.lost}` : agent.waiting ? `${agent.name} · ${words.status.waiting}` : agent.name,
 	);
-	const onPoint = useEffectEvent((file: typeof pointed) => setPointed(file));
 
 	const measure = useEffectEvent(() => {
 		const box = host.current?.getBoundingClientRect();
@@ -282,16 +352,16 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 			if (gone || !host.current || !root.current) return;
 			try {
 				stage.current = new Stage(host.current, root.current, {
-					anchorOf: (id) => anchorOf(id),
+					anchors,
 					labelOf: (agent) => labelOf(agent),
-					onPoint: (file) => onPoint(file),
+					onPoint: setPointed,
 					onFrame: (dt) => onFrame(dt),
 				});
 			} catch {
 				return;
 			}
 			observer.observe(host.current);
-			themes.observe(document.documentElement, { attributes: true });
+			themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-style-theme", "data-bhq"] });
 			setDrawn(true);
 			measure();
 			syncStage();
@@ -338,14 +408,13 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 		if (writing && open === null) marks.current.get(writing)?.closest("li")?.scrollIntoView({ block: "nearest" });
 	}, [writing, open]);
 
-	const paused = (feature: SpecRunFeature) => run?.offline || Boolean(run?.agents.find((a) => a.id === feature.agentId)?.waiting);
-	const choosing = Boolean(choice) && run !== null && run.phase !== "running";
+	const choosing = run !== null && run.phase !== "running";
 	const written = run?.features.filter((f) => f.state === "written") ?? [];
 	const kept = written.filter((f) => !left.has(f.id));
 	const uses = pointed ? run?.features.filter((f) => f.sources.includes(pointed.path)).map((f) => f.title) : undefined;
 
 	return (
-		<div ref={root} className="spr-root" data-phase={run?.phase ?? "idle"} data-drawn={drawn}>
+		<div ref={root} className="spr-root" data-phase={run?.phase ?? "idle"}>
 			<div ref={host} className="spr-scene" aria-hidden="true" />
 			{run ? (
 				<>
@@ -360,40 +429,31 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 							]
 								.filter(Boolean)
 								.join(" · ")}{" "}
-							· <Elapsed run={run} now={now} />
+							· <Elapsed run={run} />
 						</p>
 						{run.error ? <p className="spr-error">{run.error}</p> : null}
 						{nothing ? <p>{words.nothing.text}</p> : null}
-						<Notes run={run} words={words} now={now} onAnswer={onAnswer} />
+						<Notes run={run} words={words} onAnswer={onAnswer} />
 						<div className="spr-foot">
 							{run.phase === "running" ? (
-								onStop && (
-									<Button type="button" variant="secondary" onClick={onStop}>
-										{words.stop}
-									</Button>
-								)
+								<Button type="button" variant="secondary" onClick={onStop}>
+									{words.stop}
+								</Button>
 							) : (
 								<>
-									{choosing && written.length > 0 ? (
-										<Button type="button" variant="primary" disabled={choice!.busy || kept.length === 0} onClick={() => choice!.onKeep(kept.map((f) => f.id))}>
+									{written.length > 0 ? (
+										<Button type="button" variant="primary" disabled={choice.busy || kept.length === 0} onClick={() => choice.onKeep(kept.map((f) => f.id))}>
 											{words.choice.keep(kept.length, kept.length === written.length)}
 										</Button>
 									) : null}
-									{writtenCount(run) > 0 && onOpen ? (
-										<Button type="button" variant="primary" onClick={onOpen}>
-											{words.open}
-										</Button>
-									) : null}
-									{(run.phase !== "finished" || nothing) && onAgain ? (
-										<Button type="button" variant={writtenCount(run) > 0 ? "secondary" : "primary"} onClick={onAgain}>
+									{run.phase !== "finished" || nothing ? (
+										<Button type="button" variant={written.length > 0 ? "secondary" : "primary"} onClick={onAgain}>
 											{words.again}
 										</Button>
 									) : null}
-									{choosing ? (
-										<Button type="button" variant="secondary" disabled={choice!.busy} onClick={choice!.onDiscard}>
-											{words.choice.discard}
-										</Button>
-									) : null}
+									<Button type="button" variant="secondary" disabled={choice.busy} onClick={choice.onDiscard}>
+										{words.choice.discard}
+									</Button>
 								</>
 							)}
 						</div>
@@ -401,7 +461,7 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 							{run.phase === "running"
 								? run.agents.map((agent) => {
 										const feature = agent.writing ? run.features.find((f) => f.id === agent.writing) : undefined;
-										if (agent.waiting || agent.lost || (!feature && !agent.reading)) return null;
+										if (!isWorking(agent) || (!feature && !agent.reading)) return null;
 										return <li key={agent.id}>{feature ? words.writing(agent.name, feature.title) : words.reading(agent.name, agent.reading!.path)}</li>;
 									})
 								: null}
@@ -416,67 +476,23 @@ export function SpecRun({ run: actual, words, idle, now, onStop, onOpen, choice,
 					<div ref={side} className="spr-side" hidden={nothing}>
 						<div className="spr-side-head">
 							<h3>{words.features}</h3>
-							<span>{words.progress(writtenCount(run), run.features.length)}</span>
+							<span>{words.progress(written.length, run.features.length)}</span>
 						</div>
 						<ol ref={list} className="spr-list">
 							{run.features.map((feature) => (
-								<li key={feature.id} data-state={feature.state} data-left={choosing && left.has(feature.id)} data-paused={feature.state === "writing" && paused(feature)}>
-									<span
-										className="spr-mark"
-										ref={(element) => {
-											if (element) marks.current.set(feature.id, element);
-											else marks.current.delete(feature.id);
-										}}
-									>
-										<svg viewBox="0 0 16 16" aria-hidden="true">
-											<circle cx="8" cy="8" r="5" />
-											<path d={feature.state === "failed" ? "M4 12 12 4" : "M3.5 8.4 6.6 11.4 12.5 4.8"} pathLength="1" />
-										</svg>
-									</span>
-									{choosing && feature.state === "written" ? (
-										<Checkbox
-											className="spr-take"
-											aria-label={words.choice.take(feature.title)}
-											checked={!left.has(feature.id)}
-											onCheckedChange={(on) =>
-												setLeft((prev) => {
-													const next = new Set(prev);
-													if (on) next.delete(feature.id);
-													else next.add(feature.id);
-													return next;
-												})
-											}
-										/>
-									) : null}
-									{feature.text || feature.sources.length ? (
-										<button type="button" className="spr-row" aria-expanded={open === feature.id} onClick={() => setOpen(open === feature.id ? null : feature.id)}>
-											<span className="spr-name">{feature.title}</span>
-											{feature.state === "written" ? <span className="spr-rules">{words.rules(feature.rules)}</span> : null}
-											{feature.state === "failed" ? <span className="spr-rules">{words.notWritten}</span> : null}
-										</button>
-									) : (
-										<div className="spr-row">
-											<span className="spr-name">{feature.title}</span>
-											{feature.state === "failed" ? <span className="spr-rules">{words.notWritten}</span> : null}
-										</div>
-									)}
-									{feature.state === "writing" ? (
-										<div
-											className="spr-text"
-											ref={(element) => {
-												if (element) texts.current.set(feature.id, element);
-												else texts.current.delete(feature.id);
-											}}
-										>
-											<div />
-											<p>
-												<span />
-												<i aria-hidden="true" />
-											</p>
-										</div>
-									) : null}
-									{open === feature.id ? <Written feature={feature} words={words} /> : null}
-								</li>
+								<FeatureRow
+									key={feature.id}
+									feature={feature}
+									words={words}
+									open={open === feature.id}
+									choosing={choosing}
+									left={choosing && left.has(feature.id)}
+									paused={feature.state === "writing" && featurePaused(run, feature)}
+									marks={marks}
+									texts={texts}
+									setOpen={setOpen}
+									setLeft={setLeft}
+								/>
 							))}
 						</ol>
 					</div>

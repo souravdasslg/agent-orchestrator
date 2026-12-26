@@ -22,7 +22,7 @@ void main() {
 	here.xy += position.xy * body.x * 6.5 * grow * breathe;
 	vUv2 = position.xy * 6.5;
 	vTone = body.z;
-	vFog = clamp(1.18 - (-here.z - 14.0) * 0.085, 0.3, 1.0);
+	vFog = fogAt(here.z);
 	vec4 clip = projectionMatrix * here;
 	vX = clip.x / clip.w;
 	gl_Position = grow <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
@@ -34,9 +34,8 @@ varying vec2 vUv2;
 varying float vWork, vTone, vShock, vFog, vAge, vX;
 void main() {
 	float r = length(vUv2);
-	float reach = uDone * 0.95 - 1.2;
-	float wave = uDone < 0.0 ? 0.0 : exp(-pow((vX - reach) * 5.0, 2.0));
-	float tone = max(vTone, uDone < 0.0 ? 0.0 : smoothstep(0.05, -0.1, vX - reach) * 0.55);
+	float wave = finishWave(vX);
+	float tone = finishTone(vTone, vX);
 	vec3 base = toned(tone);
 	float birth = exp(-max(vAge, 0.0) * 1.8);
 	float power = clamp(vWork + birth + wave, 0.0, 1.0);
@@ -58,7 +57,7 @@ export function createNeurons(shared: SharedUniforms, capacity: number) {
 
 const DUST_VERTEX = /* glsl */ `
 attribute vec4 orbit; // distance from the middle, angle, height, seed
-attribute vec2 taken; // read at, unused
+attribute float taken; // read at
 uniform float uGather, uSpin;
 varying vec2 vUv2;
 varying float vA, vSoft, vLit;
@@ -78,7 +77,7 @@ void main() {
 	vUv2 = position.xy;
 	vSoft = blur;
 	vLit = step(0.93, orbit.w);
-	float gone = taken.x > 0.0 ? 1.0 - smoothstep(taken.x, taken.x + 0.2, uTime) : 1.0;
+	float gone = taken > 0.0 ? 1.0 - smoothstep(taken, taken + 0.2, uTime) : 1.0;
 	float fog = clamp(1.25 - (depth - 14.0) * 0.07, 0.16, 1.0);
 	vA = mix(0.66, 0.026, pow(blur, 0.4)) * fog * gone * open * smoothstep(uFadeX + 0.05, uFadeX - 0.25, x);
 	if (uDone >= 0.0) vA *= mix(1.0, 0.55, clamp(uDone / 2.0, 0.0, 1.0));
@@ -102,9 +101,40 @@ export function createDust(shared: SharedUniforms, capacity: number) {
 		quad(),
 		lightMaterial(shared, { vertex: DUST_VERTEX, fragment: DUST_FRAGMENT, uniforms: own }),
 		capacity,
-		{ orbit: 4, taken: 2 },
+		{ orbit: 4, taken: 1 },
 	);
-	return { pool, own };
+	const motes: Array<{ far: number; turn: number; y: number }> = [];
+	let next = 0;
+	return {
+		pool,
+		own,
+		fill(count: number, random: () => number) {
+			for (let i = motes.length; i < count; i += 1) {
+				const seed = random();
+				const far = 3.4 + 6.4 * random() ** 0.8;
+				const turn = random() < 0.55 ? Math.floor(random() * 2) * Math.PI + far * 0.42 + (random() - 0.5) * 0.9 : random() * Math.PI * 2;
+				const y = (random() + random() + random() - 1.5) * (1.5 - far * 0.1);
+				motes.push({ far, turn, y });
+				pool.add({ orbit: [far, turn, y, seed], taken: [0] });
+			}
+		},
+		/** Takes a mote away, one on the left if there is any, and gives its place in the swarm. */
+		take(time: number): THREE.Vector3 {
+			const place = new THREE.Vector3();
+			let at = 0;
+			for (let i = 0; i < 24; i += 1) {
+				at = (next * 37) % motes.length;
+				next += 1;
+				const { far, turn, y } = motes[at]!;
+				// The same turn as in DUST_VERTEX.
+				const now = turn + own.uSpin.value * (1.6 / (0.6 + far * 0.22));
+				place.set(Math.cos(now) * far, y, Math.sin(now) * far);
+				if (Math.cos(now) < -0.2) break;
+			}
+			pool.write(at, { taken: [time + 0.01] });
+			return place;
+		},
+	};
 }
 
 const LETTER_VERTEX = /* glsl */ `

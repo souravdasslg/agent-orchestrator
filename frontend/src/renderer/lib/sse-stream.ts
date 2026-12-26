@@ -116,9 +116,6 @@ export class SseStream<Target extends string> {
 	}
 
 	private open(baseUrl: string, target: Target): void {
-		if (this.transport.createEventSource === defaultSseTransport.createEventSource && typeof EventSource === "undefined") {
-			return;
-		}
 		try {
 			const next = this.transport.createEventSource(this.options.urlFor(baseUrl, target));
 			this.source = next;

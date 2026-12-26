@@ -38,7 +38,6 @@ import "./specs.css";
 
 const FILTER_LABELS = { gaps: "specs.filter.gaps", noTest: "specs.rule.noTest", recheck: "specs.filter.recheck" } as const;
 const FILTERS = Object.keys(SPEC_FILTERS) as SpecFilter[];
-const now = () => Date.now();
 
 interface SpecsPageProps {
 	projectId: string;
@@ -264,7 +263,6 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 				<SpecRun
 					run={run.state}
 					words={words}
-					now={now}
 					idle={
 						<SpecsStart
 							offer={run.offer}

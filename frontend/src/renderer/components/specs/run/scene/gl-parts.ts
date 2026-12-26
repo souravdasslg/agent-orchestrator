@@ -28,7 +28,7 @@ export function sharedUniforms() {
 	};
 }
 
-export const GLSL_SHARED = /* glsl */ `
+const GLSL_SHARED = /* glsl */ `
 uniform float uTime, uPixel, uSolid, uDone, uLight, uFadeX;
 uniform vec3 uAccent, uDeep, uOk, uWarn, uHot, uInk, uMuted, uPanel;
 uniform vec4 uEdge;
@@ -42,6 +42,19 @@ vec3 toned(float tone) {
 vec4 lit(vec3 color, float a) {
 	a = clamp(a, 0.0, 1.0) * uLight;
 	return vec4(color * a, a * mix(0.12, 1.0, uSolid));
+}
+float fogAt(float z) {
+	return clamp(1.18 - (-z - 14.0) * 0.085, 0.3, 1.0);
+}
+/** How far across the screen the wave that ends a run has come. */
+float finishReach() {
+	return uDone * 0.95 - 1.2;
+}
+float finishWave(float x) {
+	return uDone < 0.0 ? 0.0 : exp(-pow((x - finishReach()) * 5.0, 2.0));
+}
+float finishTone(float tone, float x) {
+	return max(tone, uDone < 0.0 ? 0.0 : smoothstep(0.05, -0.1, x - finishReach()) * 0.55);
 }
 `;
 
@@ -69,7 +82,6 @@ export function lightMaterial(
 type Layout<Name extends string> = Record<Name, number>;
 
 export class InstancePool<Name extends string> {
-	readonly geometry: THREE.InstancedBufferGeometry;
 	readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 	private readonly attributes = {} as Record<Name, THREE.InstancedBufferAttribute>;
 	private next = 0;
@@ -80,17 +92,17 @@ export class InstancePool<Name extends string> {
 		readonly capacity: number,
 		layout: Layout<Name>,
 	) {
-		this.geometry = new THREE.InstancedBufferGeometry();
-		this.geometry.index = shape.index;
-		for (const [name, attribute] of Object.entries(shape.attributes)) this.geometry.setAttribute(name, attribute);
+		const geometry = new THREE.InstancedBufferGeometry();
+		geometry.index = shape.index;
+		for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
 		for (const name of Object.keys(layout) as Name[]) {
 			const attribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity * layout[name]), layout[name]);
 			attribute.setUsage(THREE.DynamicDrawUsage);
 			this.attributes[name] = attribute;
-			this.geometry.setAttribute(name, attribute);
+			geometry.setAttribute(name, attribute);
 		}
-		this.geometry.instanceCount = 0;
-		this.mesh = new THREE.Mesh(this.geometry, material);
+		geometry.instanceCount = 0;
+		this.mesh = new THREE.Mesh(geometry, material);
 		this.mesh.frustumCulled = false;
 	}
 
@@ -98,15 +110,11 @@ export class InstancePool<Name extends string> {
 		return this.next >= this.capacity;
 	}
 
-	get count() {
-		return this.next;
-	}
-
 	add(values: Record<Name, readonly number[]>): number {
 		if (this.full) return -1;
 		const at = this.next;
 		this.next += 1;
-		this.geometry.instanceCount = this.next;
+		this.mesh.geometry.instanceCount = this.next;
 		this.write(at, values);
 		return at;
 	}
@@ -114,15 +122,20 @@ export class InstancePool<Name extends string> {
 	cycle(values: Record<Name, readonly number[]>): void {
 		const at = this.next % this.capacity;
 		this.next += 1;
-		this.geometry.instanceCount = Math.min(this.next, this.capacity);
+		this.mesh.geometry.instanceCount = Math.min(this.next, this.capacity);
 		this.write(at, values);
 	}
 
-	write(at: number, values: Partial<Record<Name, readonly number[]>>): void {
+	/** A part given as null keeps its value. */
+	write(at: number, values: Partial<Record<Name, ReadonlyArray<number | null>>>): void {
 		if (at < 0) return;
 		for (const name of Object.keys(values) as Name[]) {
 			const attribute = this.attributes[name];
-			attribute.array.set(values[name]!, at * attribute.itemSize);
+			const start = at * attribute.itemSize;
+			values[name]!.forEach((value, i) => {
+				if (value !== null) attribute.array[start + i] = value;
+			});
+			attribute.addUpdateRange(start, attribute.itemSize);
 			attribute.needsUpdate = true;
 		}
 	}
@@ -130,10 +143,5 @@ export class InstancePool<Name extends string> {
 	read(at: number, name: Name, part: number): number {
 		const attribute = this.attributes[name];
 		return attribute.array[at * attribute.itemSize + part]!;
-	}
-
-	dispose() {
-		this.geometry.dispose();
-		this.mesh.material.dispose();
 	}
 }

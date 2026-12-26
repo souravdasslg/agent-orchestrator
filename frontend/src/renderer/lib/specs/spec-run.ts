@@ -188,12 +188,19 @@ export function applySpecRunEvent(state: SpecRunState, event: SpecRunEvent): Spe
 	return { ...apply(state, event), lastAt: event.type === "started" ? event.at : Math.max(state.lastAt, event.at) };
 }
 
+export const isWorking = (agent: SpecRunAgent) => !agent.waiting && !agent.lost;
+
+/** The writing of this feature is held up. */
+export const featurePaused = (run: SpecRunState, feature: SpecRunFeature) =>
+	run.offline || Boolean(run.agents.find((a) => a.id === feature.agentId)?.waiting);
+
 export const writtenCount = (state: SpecRunState) => state.features.filter((f) => f.state === "written").length;
 
 export type SpecRunNote =
 	| { kind: "offline"; since: number }
 	| { kind: "you"; agent: SpecRunAgent }
-	| { kind: "limit"; agent: SpecRunAgent; until?: number }
+	/** Agents share one account, so their limit is one notice, timed by the first of them. */
+	| { kind: "limit"; agent: SpecRunAgent; agents: readonly SpecRunAgent[]; until?: number }
 	| { kind: "lost"; agent: SpecRunAgent }
 	| { kind: "quiet"; agent: SpecRunAgent; since: number };
 
@@ -206,14 +213,15 @@ export function specRunNotes(run: SpecRunState, now: number): SpecRunNote[] {
 	if (run.offline) return [{ kind: "offline", since: run.lastAt }];
 	const notes: SpecRunNote[] = [];
 	for (const agent of run.agents) if (agent.waiting?.reason === "you") notes.push({ kind: "you", agent });
-	for (const agent of run.agents) if (agent.waiting?.reason === "limit") notes.push({ kind: "limit", agent, until: agent.waiting.until });
+	const limited = run.agents.filter((a) => a.waiting?.reason === "limit");
+	if (limited[0]) notes.push({ kind: "limit", agent: limited[0], agents: limited, until: limited[0].waiting?.until });
 	for (const agent of run.agents) {
 		if (!agent.lost) continue;
 		const open = agent.dropped ? run.features.some((f) => f.id === agent.dropped && f.state === "found") : now - agent.lastAt < LOST_FOR;
 		if (open) notes.push({ kind: "lost", agent });
 	}
 	for (const agent of run.agents) {
-		if (!agent.waiting && !agent.lost && (agent.reading || agent.writing) && now - agent.lastAt >= QUIET_AFTER) notes.push({ kind: "quiet", agent, since: agent.lastAt });
+		if (isWorking(agent) && (agent.reading || agent.writing) && now - agent.lastAt >= QUIET_AFTER) notes.push({ kind: "quiet", agent, since: agent.lastAt });
 	}
 	return notes;
 }

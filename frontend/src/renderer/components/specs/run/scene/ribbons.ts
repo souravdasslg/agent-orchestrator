@@ -5,18 +5,8 @@ import { InstancePool, lightMaterial, type SharedUniforms } from "./gl-parts";
 
 const STEPS = 28;
 
-function strip(): THREE.BufferGeometry {
-	const shape = new THREE.BufferGeometry();
-	const points: number[] = [];
-	const index: number[] = [];
-	for (let i = 0; i <= STEPS; i += 1) {
-		points.push(i / STEPS, -1, 0, i / STEPS, 1, 0);
-		if (i < STEPS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-	}
-	shape.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-	shape.setIndex(index);
-	return shape;
-}
+/** x runs along the fibre from 0 to 1, y across it from -1 to 1. */
+const strip = () => new THREE.PlaneGeometry(1, 2, STEPS, 1).translate(0.5, 0, 0).scale(1, -1, 1);
 
 const VERTEX = /* glsl */ `
 attribute vec3 p0, p1, p2, p3;
@@ -56,7 +46,7 @@ void main() {
 	here.xy += normal * position.y * halo;
 	vAlong = t; vSide = position.y; vTone = life.w; vSeed = life.z; vRest = look.x; vSparks = look.y;
 	vTip = (1.0 - g) * step(0.001, g) * exp(-(1.0 - position.x) * 26.0);
-	vFog = clamp(1.18 - (-here.z - 14.0) * 0.085, 0.3, 1.0);
+	vFog = fogAt(here.z);
 	vec4 clip = projectionMatrix * here;
 	vX = clip.x / clip.w;
 	gl_Position = g <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
@@ -72,9 +62,8 @@ void main() {
 	float halo = exp(-abs(vSide) * 4.2) * smoothstep(1.0, 0.7, abs(vSide));
 	float beat = fract(vAlong * vSparks - uTime * 0.95 - vSeed);
 	float comet = pow(beat, 11.0) * smoothstep(1.0, 0.94, beat) * vWork * mix(1.0, 0.75, vKind);
-	float reach = uDone * 0.95 - 1.2;
-	float wave = uDone < 0.0 ? 0.0 : exp(-pow((vX - reach) * 5.0, 2.0));
-	float tone = max(vTone, uDone < 0.0 ? 0.0 : smoothstep(0.05, -0.1, vX - reach) * 0.55);
+	float wave = finishWave(vX);
+	float tone = finishTone(vTone, vX);
 	vec3 base = toned(tone);
 	vec3 flesh = mix(mix(uPanel, uDeep, 0.62 + 0.2 * uSolid), base, 0.12 + 0.88 * rim);
 	base = mix(base, flesh, vThick);
