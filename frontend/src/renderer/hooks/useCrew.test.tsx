@@ -116,11 +116,12 @@ describe("crew hooks", () => {
 		const other = { ...job, id: "job-other", projectId: "other", seats: [] };
 		const list = vi.spyOn(fake, "listJobs").mockImplementation(async (projectId) => (projectId === PROJECT ? [job] : [other]));
 		const room = vi.spyOn(fake, "getRoom").mockResolvedValue([]);
+		const status = vi.spyOn(fake.jobs, "status");
 		for (const run of ["createJob", "renameJob", "archiveJob", "approvePlan", "post", "cancel", "pauseJob", "resumeJob", "callMember", "handoff"] as const) {
 			vi.spyOn(fake, run as "createJob").mockResolvedValue(job);
 		}
 		const { result } = renderHook(() => ({
-			mounted: [useCrewJobs(PROJECT), useCrewJobs("other"), useCrewRoom(job.id), useCrewRoom(other.id)],
+			mounted: [useCrewJobs(PROJECT), useCrewJobs("other"), useCrewRoom(job.id), useCrewRoom(other.id), useCrewStatus(PROJECT), useCrewStatus("other")],
 			create: useCreateCrewJob(PROJECT),
 			rename: useRenameCrewJob(),
 			archive: useArchiveCrewJob(),
@@ -136,31 +137,37 @@ describe("crew hooks", () => {
 		await waitFor(() => expect(result.current.mounted.every((query) => query.isSuccess)).toBe(true));
 
 		const readsOf = async (action: () => Promise<unknown>) => {
-			list.mockClear();
-			room.mockClear();
+			for (const read of [list, status, room]) read.mockClear();
 			await act(async () => {
 				await action();
 				expect(client.isFetching()).toBe(0);
 			});
-			return [...new Set([...list.mock.calls, ...room.mock.calls].map(([id]) => id))];
+			return [
+				...list.mock.calls.map(([id]) => `jobs ${id}`),
+				...status.mock.calls.map(([ids]) => `status ${ids}`),
+				...room.mock.calls.map(([id]) => `room ${id}`),
+			];
 		};
 		const jobId = job.id;
-		expect(await readsOf(() => result.current.create.mutateAsync("More"))).toEqual([PROJECT]);
-		expect(await readsOf(() => result.current.rename.mutateAsync({ jobId, title: "Dark" }))).toEqual([PROJECT]);
-		expect(await readsOf(() => result.current.archive.mutateAsync({ jobId }))).toEqual([PROJECT]);
-		expect(await readsOf(() => result.current.seats.resumeSeats(["s-qa"]))).toEqual([PROJECT]);
-		expect(await readsOf(() => result.current.approve.mutateAsync(jobId))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.post.mutateAsync({ text: "Hi", clientMessageId: "m1" }))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.cancel.mutateAsync({ jobId }))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.pause.mutateAsync(jobId))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.resume.mutateAsync(jobId))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.call.mutateAsync({ jobId, memberId: "qa" }))).toEqual([PROJECT, jobId]);
-		expect(await readsOf(() => result.current.handoff.mutateAsync({ jobId, toMemberId: "qa" }))).toEqual([PROJECT, jobId]);
+		const lists = [`jobs ${PROJECT}`, `status ${PROJECT}`];
+		const everything = [...lists, `room ${jobId}`];
+		const allProjects = [`jobs ${PROJECT}`, "jobs other", `status ${PROJECT}`, "status other"];
+		expect(await readsOf(() => result.current.create.mutateAsync("More"))).toEqual(lists);
+		expect(await readsOf(() => result.current.rename.mutateAsync({ jobId, title: "Dark" }))).toEqual(lists);
+		expect(await readsOf(() => result.current.archive.mutateAsync({ jobId }))).toEqual(lists);
+		expect(await readsOf(() => result.current.seats.resumeSeats(["s-qa"]))).toEqual(lists);
+		expect(await readsOf(() => result.current.approve.mutateAsync(jobId))).toEqual(everything);
+		expect(await readsOf(() => result.current.post.mutateAsync({ text: "Hi", clientMessageId: "m1" }))).toEqual([`jobs ${PROJECT}`, `room ${jobId}`]);
+		expect(await readsOf(() => result.current.cancel.mutateAsync({ jobId }))).toEqual(everything);
+		expect(await readsOf(() => result.current.pause.mutateAsync(jobId))).toEqual(everything);
+		expect(await readsOf(() => result.current.resume.mutateAsync(jobId))).toEqual(everything);
+		expect(await readsOf(() => result.current.call.mutateAsync({ jobId, memberId: "qa" }))).toEqual(everything);
+		expect(await readsOf(() => result.current.handoff.mutateAsync({ jobId, toMemberId: "qa" }))).toEqual(everything);
 
 		client.setQueryData([...crewQueryRoot, "jobs", PROJECT], []);
-		expect(await readsOf(() => result.current.rename.mutateAsync({ jobId, title: "Dark" }))).toEqual([PROJECT, "other"]);
+		expect(await readsOf(() => result.current.rename.mutateAsync({ jobId, title: "Dark" }))).toEqual(allProjects);
 		client.setQueryData([...crewQueryRoot, "jobs", PROJECT], []);
-		expect(await readsOf(() => result.current.seats.resumeSeats(["s-qa"]))).toEqual([PROJECT, "other"]);
+		expect(await readsOf(() => result.current.seats.resumeSeats(["s-qa"]))).toEqual(allProjects);
 	});
 
 	it("posts under the id of the message itself, so the same words sent again are another post", async () => {
