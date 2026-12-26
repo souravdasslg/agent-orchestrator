@@ -152,8 +152,11 @@ func (s *Service) MergeSplits(ctx context.Context, projectID domain.ProjectID, j
 
 // splitUnmerged reports a split branch to merge, which includes one merged before that has new commits.
 func splitUnmerged(ctx context.Context, worktreePath string, seat domain.CrewJobSeat) bool {
-	if seat.SplitBranch == "" || !seat.SplitMerged || worktreePath == "" {
-		return seat.SplitBranch != "" && !seat.SplitMerged
+	if !seat.SplitMerged {
+		return seat.SplitBranch != ""
+	}
+	if seat.SplitBranch == "" || worktreePath == "" {
+		return false
 	}
 	out, err := process.CommandContext(ctx, "git", "-C", worktreePath, "rev-list", "--count", "HEAD.."+seat.SplitBranch, "--").Output()
 	return err == nil && strings.TrimSpace(string(out)) != "0"
@@ -162,8 +165,14 @@ func splitUnmerged(ctx context.Context, worktreePath string, seat domain.CrewJob
 // penHolderBusy reports a pen holder that is starting or in the middle of a turn.
 func (s *Service) penHolderBusy(ctx context.Context, job domain.CrewJob) (bool, error) {
 	seat, seated := job.SeatFor(job.Pen)
-	if !seated || s.isBusy(job.ID, job.Pen) || seat.SessionID == "" {
-		return seated && s.isBusy(job.ID, job.Pen), nil
+	if !seated {
+		return false, nil
+	}
+	if s.isBusy(job.ID, job.Pen) {
+		return true, nil
+	}
+	if seat.SessionID == "" {
+		return false, nil
 	}
 	rec, found, err := s.store.GetSession(ctx, seat.SessionID)
 	if err != nil || !found || rec.IsTerminated {

@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -289,6 +290,13 @@ func (j CrewJob) SplitBranchFor(memberID string) string {
 		}
 	}
 	return ""
+}
+
+// MemberSplitBranch returns the branch of memberID's split worktree: the one it
+// started on, else the plan's, or "" when the member has no split.
+func (j CrewJob) MemberSplitBranch(memberID string) string {
+	seat, _ := j.SeatFor(memberID)
+	return cmp.Or(seat.SplitBranch, j.SplitBranchFor(memberID))
 }
 
 // CanTransitionCrewJob reports whether moving from -> to is permitted.

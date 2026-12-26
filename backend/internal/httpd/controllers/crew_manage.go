@@ -19,13 +19,20 @@ import (
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 )
 
-func rejectAgentForUserOnlyCrewAction(w http.ResponseWriter, r *http.Request, message string) bool {
+func calledByAgent(r *http.Request) bool {
 	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", message, nil)
-		return true
+	return who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != ""
+}
+
+// userOnly refuses a route to agents, with message as the reason.
+func userOnly(message string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if calledByAgent(r) {
+			envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", message, nil)
+			return
+		}
+		next(w, r)
 	}
-	return false
 }
 
 // resolveCrewCallerSession resolves the caller's crew session ID and blocks
@@ -60,9 +67,6 @@ func (c *CrewController) getProfile(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) putProfile(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "PUT", "/api/v1/projects/{id}/crew/profile")
-		return
-	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can edit crew rules and pinned context") {
 		return
 	}
 	var req PutCrewProfileRequest
@@ -148,9 +152,6 @@ func (c *CrewController) updateMemory(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "PATCH", "/api/v1/projects/{id}/crew/memory/{noteId}")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can edit, pin, or archive crew memory notes") {
-		return
-	}
 	var req UpdateCrewMemoryRequest
 	if !decodeCrewBody(w, r, &req, false) {
 		return
@@ -177,9 +178,6 @@ func (c *CrewController) deleteMemory(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "DELETE", "/api/v1/projects/{id}/crew/memory/{noteId}")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can delete crew memory notes") {
-		return
-	}
 	if err := c.Svc.DeleteMemory(r.Context(), projectID(r), chi.URLParam(r, "noteId")); err != nil {
 		envelope.WriteError(w, r, err)
 		return
@@ -190,9 +188,6 @@ func (c *CrewController) deleteMemory(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) copyCrew(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/copy")
-		return
-	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can copy a crew from another project") {
 		return
 	}
 	var req CopyCrewRequest

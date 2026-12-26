@@ -73,14 +73,14 @@ type CrewController struct {
 func (c *CrewController) Register(r chi.Router) {
 	r.Get("/crew/status", c.status)
 	r.Get("/projects/{id}/crew", c.list)
-	r.Put("/projects/{id}/crew", c.replace)
-	r.Get("/projects/{id}/crew/importable", c.importable)
-	r.Post("/projects/{id}/crew/import", c.importFile)
-	r.Post("/projects/{id}/crew/{member}/start", c.start)
+	r.Put("/projects/{id}/crew", userOnly("Only the user can edit the project crew", c.replace))
+	r.Get("/projects/{id}/crew/importable", userOnly("Only the user can list importable crew agent files", c.importable))
+	r.Post("/projects/{id}/crew/import", userOnly("Only the user can import crew members", c.importFile))
+	r.Post("/projects/{id}/crew/{member}/start", userOnly("Only the user can start a standalone crew member session", c.start))
 	r.Get("/projects/{id}/crew/jobs", c.listJobs)
 	r.Post("/projects/{id}/crew/jobs", c.createJob)
 	r.Get("/projects/{id}/crew/jobs/{jobId}", c.getJob)
-	r.Patch("/projects/{id}/crew/jobs/{jobId}", c.updateJob)
+	r.Patch("/projects/{id}/crew/jobs/{jobId}", userOnly("Only the user can rename or archive a crew job", c.updateJob))
 	r.Post("/projects/{id}/crew/jobs/{jobId}/plan", c.submitPlan)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/approve", c.approvePlan)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/handoff", c.handoffPen)
@@ -88,23 +88,23 @@ func (c *CrewController) Register(r chi.Router) {
 	r.Post("/projects/{id}/crew/jobs/{jobId}/pr", c.openJobPR)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/merge-splits", c.mergeSplits)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/done", c.finishJob)
-	r.Post("/projects/{id}/crew/jobs/{jobId}/pause", c.pauseJob)
-	r.Post("/projects/{id}/crew/jobs/{jobId}/resume", c.resumeJob)
-	r.Post("/projects/{id}/crew/jobs/{jobId}/cancel", c.cancelJob)
+	r.Post("/projects/{id}/crew/jobs/{jobId}/pause", userOnly("Only the user can pause a crew job", c.pauseJob))
+	r.Post("/projects/{id}/crew/jobs/{jobId}/resume", userOnly("Only the user can resume a crew job", c.resumeJob))
+	r.Post("/projects/{id}/crew/jobs/{jobId}/cancel", userOnly("Only the user can cancel a crew job", c.cancelJob))
 	r.Get("/projects/{id}/crew/jobs/{jobId}/room", c.listRoom)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/room", c.postRoom)
 	r.Post("/projects/{id}/crew/jobs/{jobId}/tasks", c.upsertTask)
 	r.Get("/projects/{id}/crew/records", c.listRecords)
 	r.Post("/projects/{id}/crew/records", c.createRecord)
 	r.Patch("/projects/{id}/crew/records/{recordId}", c.updateRecord)
-	r.Post("/projects/{id}/crew/records/export", c.exportRecords)
+	r.Post("/projects/{id}/crew/records/export", userOnly("Only the user can export crew records to docs/", c.exportRecords))
 	r.Get("/projects/{id}/crew/profile", c.getProfile)
-	r.Put("/projects/{id}/crew/profile", c.putProfile)
+	r.Put("/projects/{id}/crew/profile", userOnly("Only the user can edit crew rules and pinned context", c.putProfile))
 	r.Get("/projects/{id}/crew/memory", c.listMemory)
 	r.Post("/projects/{id}/crew/memory", c.createMemory)
-	r.Patch("/projects/{id}/crew/memory/{noteId}", c.updateMemory)
-	r.Delete("/projects/{id}/crew/memory/{noteId}", c.deleteMemory)
-	r.Post("/projects/{id}/crew/copy", c.copyCrew)
+	r.Patch("/projects/{id}/crew/memory/{noteId}", userOnly("Only the user can edit, pin, or archive crew memory notes", c.updateMemory))
+	r.Delete("/projects/{id}/crew/memory/{noteId}", userOnly("Only the user can delete crew memory notes", c.deleteMemory))
+	r.Post("/projects/{id}/crew/copy", userOnly("Only the user can copy a crew from another project", c.copyCrew))
 	r.Get("/sessions/{sessionId}/crew-seat", c.sessionSeat)
 }
 
@@ -120,9 +120,6 @@ func (c *CrewController) list(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) replace(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "PUT", "/api/v1/projects/{id}/crew")
-		return
-	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can edit the project crew") {
 		return
 	}
 	var req ReplaceCrewRequest
@@ -142,9 +139,6 @@ func (c *CrewController) importable(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "GET", "/api/v1/projects/{id}/crew/importable")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can list importable crew agent files") {
-		return
-	}
 	files, err := c.Svc.Importable(r.Context(), projectID(r))
 	if err != nil {
 		envelope.WriteError(w, r, err)
@@ -162,9 +156,6 @@ func (c *CrewController) importFile(w http.ResponseWriter, r *http.Request) {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/import")
 		return
 	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can import crew members") {
-		return
-	}
 	var req ImportCrewMemberRequest
 	if !decodeCrewBody(w, r, &req, false) {
 		return
@@ -176,9 +167,6 @@ func (c *CrewController) importFile(w http.ResponseWriter, r *http.Request) {
 func (c *CrewController) start(w http.ResponseWriter, r *http.Request) {
 	if c.Svc == nil {
 		apispec.NotImplemented(w, r, "POST", "/api/v1/projects/{id}/crew/{member}/start")
-		return
-	}
-	if rejectAgentForUserOnlyCrewAction(w, r, "Only the user can start a standalone crew member session") {
 		return
 	}
 	member, err := url.PathUnescape(chi.URLParam(r, "member"))

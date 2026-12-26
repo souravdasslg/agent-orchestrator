@@ -337,24 +337,19 @@ func newCrewSayCommand(ctx *commandContext) *cobra.Command {
 		Short: "Post a message in the crew room",
 		Args:  usageArgs(cobra.ExactArgs(1)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			var msg crewRoomMessageDTO
-			path := crewJobPath(projectID, jobID) + "/room"
 			body := map[string]any{
 				"text":       args[0],
 				"mentions":   mentions,
 				"mentionAll": mentionAll,
 			}
-			if err := ctx.postJSON(cmd.Context(), path, body, &msg); err != nil {
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "room", body, &msg); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), msg)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "posted #%d (%s)\n", msg.Sequence, msg.ID)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "posted #%d (%s)\n", msg.Sequence, msg.ID)
 			return err
 		},
 	}
@@ -434,10 +429,6 @@ func newCrewAskCommand(ctx *commandContext) *cobra.Command {
 		Short: "Ask one crew member a direct question in the room",
 		Args:  usageArgs(cobra.ExactArgs(2)),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			projectID, jobID, err := ctx.resolveCrewJob(cmd.Context(), project, jobFlag)
-			if err != nil {
-				return err
-			}
 			target := strings.TrimSpace(args[0])
 			question := strings.TrimSpace(args[1])
 			text := question
@@ -445,14 +436,13 @@ func newCrewAskCommand(ctx *commandContext) *cobra.Command {
 				text = "@" + target + " " + text
 			}
 			var msg crewRoomMessageDTO
-			path := crewJobPath(projectID, jobID) + "/room"
-			if err := ctx.postJSON(cmd.Context(), path, map[string]any{"text": text, "mentions": []string{target}}, &msg); err != nil {
+			if err := ctx.postCrewJob(cmd.Context(), project, jobFlag, "room", map[string]any{"text": text, "mentions": []string{target}}, &msg); err != nil {
 				return err
 			}
 			if jsonOutput {
 				return writeJSON(cmd.OutOrStdout(), msg)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "asked %s (#%d)\n", target, msg.Sequence)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "asked %s (#%d)\n", target, msg.Sequence)
 			return err
 		},
 	}

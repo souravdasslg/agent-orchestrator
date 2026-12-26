@@ -4,7 +4,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -53,12 +52,7 @@ func (s *Store) ListSessionModelFacts(ctx context.Context, projectID domain.Proj
 			ConfiguredModel:  strings.TrimSpace(row.ConfiguredModel),
 			ConfiguredEffort: strings.TrimSpace(row.ConfiguredEffort),
 			UsageModel:       strings.TrimSpace(row.UsageModel),
-		}
-		if raw := strings.TrimSpace(row.ModelRerouteJson); raw != "" {
-			var rr domain.ConversationModelReroute
-			if json.Unmarshal([]byte(raw), &rr) == nil {
-				facts.ModelReroute = &rr
-			}
+			ModelReroute:     decodeJSONColumn[domain.ConversationModelReroute](nullableString(row.ModelRerouteJson)),
 		}
 		if row.ObservedAt != "" {
 			facts.Observed = &domain.ObservedModelReport{
