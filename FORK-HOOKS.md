@@ -80,7 +80,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/telemetrymeta/cli.go` | Allowlist `ao crew` commands in CLI telemetry metadata | +43/-0 |
 | `backend/internal/workspacewatch/watcher.go` | Preserve git metadata directories when custom skip predicates filter worktree paths | +8/-2 |
 | `backend/internal/workspacewatch/watcher_test.go` | Test git metadata watch preservation under custom skip predicates | +40/-0 |
-| `docs/telemetry.md` | Document `inspector_plan` telemetry surface | +2/-2 |
+| `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +6/-4 |
 | `frontend/acp-runtime/package-lock.json` | Replaced npm lockfile with `frontend/acp-runtime/bun.lock` | +0/-1428 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
