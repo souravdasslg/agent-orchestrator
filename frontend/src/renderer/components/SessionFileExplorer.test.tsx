@@ -229,8 +229,8 @@ describe("SessionFileExplorer", () => {
 		// Preview first, tree on the right.
 		const panels = container.querySelectorAll('[data-slot="resizable-panel"]');
 		expect(panels).toHaveLength(2);
-		expect(panels[0]).toHaveStyle({ flexGrow: "74" });
-		expect(panels[1]).toHaveStyle({ flexGrow: "26" });
+		const [preview, tree] = Array.from(panels, (panel) => Number((panel as HTMLElement).style.flexGrow));
+		expect(preview / (preview + tree)).toBeCloseTo(0.74);
 
 		// With the view tabs showing, the active Files tab doubles as the tree toggle.
 		await userEvent.click(screen.getByRole("tab", { name: "Hide file tree" }));

@@ -1,8 +1,8 @@
-import { useCallback, useContext, useState } from "react";
+import { useContext } from "react";
 import { Check, ChevronRight } from "@/components/app-icons";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { cn } from "../../lib/utils";
-import { composeMenuCloseAutoFocus, ShieldOutsideClick, skipFocusHopToSibling, swallowClickAfter, useCloseWhenFrameFocused, useMenuReturnTarget } from "./menu-focus";
+import { composeMenuCloseAutoFocus, ShieldOutsideClick, skipFocusHopToSibling, swallowClickAfter, useMenuOpenState, useMenuReturnTarget } from "./menu-focus";
 import {
 	actionMenuContentClass,
 	actionMenuDestructiveItemClass,
@@ -20,18 +20,11 @@ import {
  * A click in a framed page (an artifact preview, a browser view) never reaches
  * this document, so it also closes the menu when such a frame takes focus.
  */
-export function DropdownMenu({ modal, open: openProp, defaultOpen = false, onOpenChange, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-	const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
-	const controlled = openProp !== undefined;
-	const open = controlled ? openProp : uncontrolledOpen;
-	const setOpen = useCallback((next: boolean) => {
-		if (!controlled) setUncontrolledOpen(next);
-		onOpenChange?.(next);
-	}, [controlled, onOpenChange]);
-	useCloseWhenFrameFocused(open, () => setOpen(false));
+export function DropdownMenu({ modal, open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+	const openState = useMenuOpenState({ open, defaultOpen, onOpenChange });
 	return (
 		<ShieldOutsideClick.Provider value={modal === undefined}>
-			<DropdownMenuPrimitive.Root modal={modal ?? false} open={open} onOpenChange={setOpen} {...props} />
+			<DropdownMenuPrimitive.Root modal={modal ?? false} {...openState} {...props} />
 		</ShieldOutsideClick.Provider>
 	);
 }

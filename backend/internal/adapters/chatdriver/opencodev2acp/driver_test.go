@@ -309,6 +309,8 @@ func TestWrongOpenCodeMajorIsRejectedBeforeACPProcessLaunch(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, calls := writeOpenCodeACPExecutable(t, test.version)
+			t.Cleanup(opencode.HideSystemInstallsForTest())
+			t.Setenv("HOMEBREW_PREFIX", "")
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("XDG_DATA_HOME", t.TempDir())
 			_, err := test.driver().Start(context.Background(), ports.ChatStartConfig{

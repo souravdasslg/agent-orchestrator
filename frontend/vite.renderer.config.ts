@@ -22,6 +22,10 @@ import { forkBrandText } from "./src/renderer/fork/vite-brand-text";
 // "on" nor "off" stops here instead of shipping a build that guessed.
 const TEAMS_FLAG = parseTeamsFlag(process.env.VITE_AO_TEAMS);
 
+// Tests assert en-US dates and numbers. Node reads its locale once at start, so set it
+// here, before Vitest starts its workers.
+if (process.env.VITEST) process.env.LC_ALL = "en_US.UTF-8";
+
 const POSTHOG_ORIGINS = (() => {
 	const configured = process.env.VITE_AO_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST;
 	if (!configured) return [];

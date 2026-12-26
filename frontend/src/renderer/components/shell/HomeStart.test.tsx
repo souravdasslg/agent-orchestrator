@@ -52,6 +52,10 @@ vi.mock("../../hooks/usePlans", () => ({
 	}),
 }));
 
+vi.mock("../../lib/shell/shell-flag", () => ({
+	shellEnabled: () => true,
+}));
+
 vi.mock("../../lib/plans/plans-flag", () => ({
 	plansEnabled: () => mockPlansEnabled,
 }));

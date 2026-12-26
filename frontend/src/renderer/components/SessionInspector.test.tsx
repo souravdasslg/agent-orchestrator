@@ -7592,9 +7592,10 @@ describe("SessionInspector branch summary", () => {
 
     expect(await screen.findByText("2 commits")).toBeInTheDocument();
     expect(screen.getByText("not pushed")).toBeInTheDocument();
+    const push = await screen.findByRole("button", { name: "Push" });
     expect(screen.queryByRole("button", { name: "More git actions" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Push" }));
+    await userEvent.click(push);
 
     await waitFor(() => expect(sendCalls()).toHaveLength(1));
     expect(sendCalls()[0][1].body.message).toBe("Push this branch.");
@@ -7938,7 +7939,7 @@ describe("SessionInspector branch summary", () => {
     mockGitState({ committed: [changedFile("src/a.ts", 5, 0)], prs: [prSummary(7, "open")] });
     renderWithQuery(<SessionInspector session={session([pr(7, "open")], { branchState: pushed(3) })} />);
     const card = within(await screen.findByTestId("pr-card"));
-    expect(await card.findByRole("button", { name: "Squash and merge: PR #7" })).toBeEnabled();
+    await waitFor(() => expect(card.getByRole("button", { name: "Squash and merge: PR #7" })).toBeEnabled());
     expect(card.getAllByTestId("pr-action-button")).toHaveLength(1);
     expect(screen.getByText("3 commits")).toBeInTheDocument();
     expect(screen.getByText("pushed")).toBeInTheDocument();
@@ -7978,11 +7979,12 @@ describe("SessionInspector branch summary", () => {
     mockGitState({ uncommitted: [changedFile("src/c.ts", 4, 0)], committed: [changedFile("src/a.ts", 5, 0)], prs: [branchPR()] });
     renderWithQuery(<SessionInspector session={session([pr(7, "open")], { branchState: pushed(3) })} />);
 
-    expect(await screen.findByText("1 uncommitted file")).toBeInTheDocument();
+    const push = await screen.findByRole("button", { name: "Commit & push to #7" });
+    expect(screen.getByText("1 uncommitted file")).toBeInTheDocument();
     expect(branch().getByText("PR #7")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create PR" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Commit & push to #7" }));
+    await userEvent.click(push);
 
     await waitFor(() => expect(sendCalls()).toHaveLength(1));
     expect(sendCalls()[0][1].body.message).toContain("push this branch to update PR #7");
@@ -8147,7 +8149,7 @@ describe("SessionInspector branch summary", () => {
     expect(workingTree.getByText("not pushed")).toBeInTheDocument();
 
     // Push button has explicit branch and remote target targeting the observed checkout
-    const pushBtn = workingTree.getByRole("button", { name: "Push feat/my-fix to origin" });
+    const pushBtn = await workingTree.findByRole("button", { name: "Push feat/my-fix to origin" });
     expect(pushBtn).toBeInTheDocument();
 
     await userEvent.click(pushBtn);
