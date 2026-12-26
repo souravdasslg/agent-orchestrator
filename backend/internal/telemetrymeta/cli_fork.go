@@ -1,0 +1,50 @@
+// Fork addition (Crew/Plans/Specs): fork commands that count as user CLI use when no actor is sent.
+package telemetrymeta
+
+func init() {
+	for _, command := range []string{
+		"ao crew",
+		"ao crew ls",
+		"ao crew start",
+		"ao crew job",
+		"ao crew job start",
+		"ao crew job ls",
+		"ao crew job cancel",
+		"ao crew plan",
+		"ao crew say",
+		"ao crew room",
+		"ao crew ask",
+		"ao crew task",
+		"ao crew status",
+		"ao crew handoff",
+		"ao crew call",
+		"ao crew pr",
+		"ao crew merge-splits",
+		"ao crew done",
+		"ao crew decide",
+		"ao crew change",
+		"ao crew feature",
+		"ao crew decisions",
+		"ao crew changes",
+		"ao crew features",
+		"ao crew export",
+		"ao crew rules",
+		"ao crew context",
+		"ao crew memory",
+		"ao crew remember",
+		"ao crew copy",
+		"ao plan",
+		"ao plan propose",
+		"ao plan step",
+		"ao plan check",
+		"ao plan run",
+		"ao spec",
+		"ao spec generate",
+		"ao spec import",
+		"ao spec list",
+		"ao spec propose",
+		"ao spec show",
+	} {
+		legacyActorlessUserCLICommands[command] = struct{}{}
+	}
+}
