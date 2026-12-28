@@ -139,8 +139,8 @@ func TestRuntimeIntegrationDeliversEnvironmentThroughAFile(t *testing.T) {
 	id := strings.ReplaceAll(t.Name(), "/", "_")
 	envDir := t.TempDir()
 	r := New(Options{Timeout: 5 * time.Second, EnvDir: envDir})
-	_ = r.Destroy(ctx, ports.RuntimeHandle{ID: id})
-	t.Cleanup(func() { _ = r.Destroy(context.Background(), ports.RuntimeHandle{ID: id}) })
+	_ = r.Destroy(ctx, ports.RuntimeHandle{ID: SessionName(id)})
+	t.Cleanup(func() { _ = r.Destroy(context.Background(), ports.RuntimeHandle{ID: SessionName(id)}) })
 
 	h, err := r.Create(ctx, ports.RuntimeConfig{
 		SessionID:     domain.SessionID(id),

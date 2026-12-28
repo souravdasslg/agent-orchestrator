@@ -173,6 +173,15 @@ func TestImportKeepsTextAndIDsAndRunsOnce(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, tree.ImportableFiles)
 
+	locked := filepath.Join(dir, "specs/features/core/account.md")
+	require.NoError(t, os.Chmod(locked, 0))
+	if _, err := os.ReadFile(locked); err != nil { // Windows and root can still read it.
+		tree, err = svc.GetTree(ctx, "proj-files")
+		require.NoError(t, err)
+		require.Zero(t, tree.ImportableFiles, "an import that would fail is not offered")
+	}
+	require.NoError(t, os.Chmod(locked, 0o644))
+
 	require.False(t, svc.HasMovedCrewFeatures(ctx, "proj-files"))
 	write("specs/features/core/broken.md", "no frontmatter")
 	_, err = svc.ImportSpecs(ctx, "proj-files", specs.ImportSpecsInput{})
