@@ -2,6 +2,7 @@
 package specs
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -44,8 +45,8 @@ type SpecProposalView struct {
 	Patch       string `json:"patch,omitempty"`
 }
 
-// ProposerNotifier defines the ProposerNotifier type.
-type ProposerNotifier func(ctx context.Context, projectID domain.ProjectID, proposedBy, planID, message string)
+// ProposerNotifier sends a message about a spec proposal to a session.
+type ProposerNotifier func(ctx context.Context, sessionID domain.SessionID, message string)
 
 // SetProposerNotifier implements the SetProposerNotifier operation.
 func (s *Service) SetProposerNotifier(fn ProposerNotifier) {
@@ -284,7 +285,7 @@ func (s *Service) acceptProposals(ctx context.Context, projectID string, props [
 		return nil
 	})
 	if stale != nil {
-		s.emitProposerNotice(ctx, stale.ProjectID, stale.ProposedBy, stale.PlanID, fmt.Sprintf("Spec proposal %s for %s is out of date because the spec changed. Read the current text and propose again.", stale.ID, stale.FeatureID))
+		s.notifyProposerOf(ctx, *stale, fmt.Sprintf("Spec proposal %s for %s is out of date because the spec changed. Read the current text and propose again.", stale.ID, stale.FeatureID))
 	}
 	return notPendingToAPI(err)
 }
@@ -358,7 +359,7 @@ func (s *Service) RejectProposal(ctx context.Context, projectID, proposalID, not
 	if strings.TrimSpace(note) != "" {
 		msg += " " + strings.TrimSpace(note)
 	}
-	s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, msg)
+	s.notifyProposerOf(ctx, prop, msg)
 	s.publish(projectID)
 
 	return s.proposalAfterDecision(ctx, projectID, proposalID)
@@ -376,22 +377,47 @@ func (s *Service) ReplyProposal(ctx context.Context, projectID, proposalID, mess
 	if strings.TrimSpace(message) == "" {
 		return SpecProposalView{}, apierr.Invalid("SPEC_REPLY_EMPTY", "message is required", nil)
 	}
-	if !s.emitProposerNotice(ctx, prop.ProjectID, prop.ProposedBy, prop.PlanID, fmt.Sprintf("Reply on spec proposal %s (%s): %s", prop.ID, prop.FeatureID, strings.TrimSpace(message))) {
+	if !s.notifyProposerOf(ctx, prop, fmt.Sprintf("Reply on spec proposal %s (%s): %s", prop.ID, prop.FeatureID, strings.TrimSpace(message))) {
 		return SpecProposalView{}, apierr.Unavailable("SPEC_NOTIFIER_UNAVAILABLE", "Spec proposer notifier is not configured")
 	}
 	return s.proposalAfterDecision(ctx, projectID, proposalID)
 }
 
-// emitProposerNotice reports whether a notifier is configured.
-func (s *Service) emitProposerNotice(ctx context.Context, projectID domain.ProjectID, proposedBy, planID, message string) bool {
+// notifyProposerOf reports whether a notifier is configured, also when no session is left to hear about the proposal.
+func (s *Service) notifyProposerOf(ctx context.Context, prop store.SpecProposal, message string) bool {
 	s.mu.Lock()
 	fn := s.notifyProposer
 	s.mu.Unlock()
 	if fn == nil {
 		return false
 	}
-	fn(ctx, projectID, proposedBy, planID, message)
+	if sessionID := s.proposerSession(ctx, prop); sessionID != "" {
+		fn(ctx, sessionID, message)
+	}
 	return true
+}
+
+// proposerSession picks who hears about a proposal: its proposer, else the PM or owner of the plan's crew job, else the plan's session.
+func (s *Service) proposerSession(ctx context.Context, prop store.SpecProposal) domain.SessionID {
+	if proposer := domain.SessionID(strings.TrimSpace(prop.ProposedBy)); proposer != "" {
+		if _, found, err := s.store.GetSession(ctx, proposer); err == nil && found {
+			return proposer
+		}
+	}
+	if prop.PlanID == "" {
+		return ""
+	}
+	plan, found, err := s.store.GetStructuredPlan(ctx, prop.PlanID)
+	if err != nil || !found {
+		return ""
+	}
+	if plan.CrewJobID != "" {
+		if job, found, err := s.store.GetCrewJob(ctx, plan.CrewJobID); err == nil && found {
+			pmSeat, _ := job.SeatFor(domain.CrewPMID)
+			return cmp.Or(pmSeat.SessionID, job.OwnerSessionID, plan.SessionID)
+		}
+	}
+	return plan.SessionID
 }
 
 // proposalView adds what the user needs to decide: the difference to the current spec, if there is one, and whether it still applies.

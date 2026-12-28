@@ -1507,7 +1507,7 @@ func Run(buildVersion string) (retErr error) {
 	sessMgr.SetDevicesOffered(deviceSvc.Offered)
 	codemapSvc := codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc) // Fork addition (Map).
 	defer func() { _ = codemapSvc.Close() }()
-	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc, store)                                                           // Fork addition (Plans/Specs).
+	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc)                                                                  // Fork addition (Plans/Specs).
 	specWriters.start(ctx, sessionSvc, chatSvc, agentSvc, freshUsageSummary{usagesvc.NewSummaryReader(store), usagePipeline}) // Fork addition (Specs).
 	srv, err := httpd.NewWithDeps(cfg, log, termMgr, httpd.APIDeps{
 		SessionForks:       sessionForkSvc,

@@ -5,7 +5,6 @@ package daemon
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -179,7 +178,6 @@ func wireForkCallbacks(
 	specSvc *specs.Service,
 	sessionSvc *sessionsvc.Service,
 	chatSvc *chatsvc.Service,
-	st *store.Store,
 ) {
 	planSvc.SetPlanReviewLauncher(func(ctx context.Context, req planviz.PlanReviewLaunchRequest) (string, error) {
 		sess, _, _, err := sessionSvc.Spawn(ctx, ports.SpawnConfig{
@@ -206,40 +204,10 @@ func wireForkCallbacks(
 			SenderName: "Plans",
 		})
 	})
-	specSvc.SetProposerNotifier(func(ctx context.Context, _ domain.ProjectID, proposedBy, planID, message string) {
-		if strings.TrimSpace(message) == "" {
-			return
-		}
-		target := specProposerSession(ctx, st, domain.SessionID(strings.TrimSpace(proposedBy)), planID)
-		if target == "" {
-			return
-		}
-		_, _ = chatSvc.RelaySessionChatTurn(ctx, target, message, "", ports.MessageDeliveryOptions{
+	specSvc.SetProposerNotifier(func(ctx context.Context, sessionID domain.SessionID, message string) {
+		_, _ = chatSvc.RelaySessionChatTurn(ctx, sessionID, message, "", ports.MessageDeliveryOptions{
 			SenderName:     "Specs",
 			AuthoredByUser: true,
 		})
 	})
-}
-
-// specProposerSession picks who hears about a spec proposal: its proposer, else the PM or owner of the plan's crew job, else the plan's session.
-func specProposerSession(ctx context.Context, st *store.Store, proposedBy domain.SessionID, planID string) domain.SessionID {
-	if proposedBy != "" {
-		if _, found, err := st.GetSession(ctx, proposedBy); err == nil && found {
-			return proposedBy
-		}
-	}
-	if planID == "" {
-		return ""
-	}
-	plan, found, err := st.GetStructuredPlan(ctx, planID)
-	if err != nil || !found {
-		return ""
-	}
-	if plan.CrewJobID != "" {
-		if job, found, err := st.GetCrewJob(ctx, plan.CrewJobID); err == nil && found {
-			pmSeat, _ := job.SeatFor(domain.CrewPMID)
-			return cmp.Or(pmSeat.SessionID, job.OwnerSessionID, plan.SessionID)
-		}
-	}
-	return plan.SessionID
 }
