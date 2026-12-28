@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Regression guard for #366 (macOS): the sidebar's "Agent Orchestrator" brand
 // must never sit under the TitlebarNav cluster, and the wordmark must stay
-// readable. TitlebarNav now lives in the sidebar header below the traffic
-// lights (in-flow), so the brand is the next row — these tests lock that the
-// two boxes never overlap and the wordmark is not clipped.
+// readable. TitlebarNav now holds the brand itself, right after the sidebar
+// toggle and beside the traffic lights: these tests lock that the brand never
+// runs under either and the wordmark is not clipped.
 //
 // macOS-only: TitlebarNav (and the bug) gate on navigator.userAgent looking like
 // a Mac, read once at module load. Force a Mac UA so this is deterministic
@@ -14,7 +14,12 @@ test.use({
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
 });
 
-const brand = (page: Page) => page.getByText("Builder HQ", { exact: true });
+test.skip(process.env.VITE_AO_SHELL === "1", "requires shell disabled");
+
+const brand = (page: Page) => page.locator('[data-slot="titlebar-brand"] [data-brand-label]');
+
+// The three window buttons: src/main/window-chrome.ts puts them at 21,18.
+const TRAFFIC_LIGHTS = { x: 21, y: 18, width: 54, height: 14 };
 
 // Two boxes overlap iff they intersect on both axes.
 function overlaps(a: { x: number; y: number; width: number; height: number }, b: typeof a) {
@@ -29,17 +34,20 @@ async function isTruncated(span: Locator) {
 }
 
 async function expectBrandClearsCluster(page: Page) {
-	const cluster = page.locator(".titlebar-nav");
-	await expect(cluster).toBeVisible();
+	const toggle = page.locator('[data-slot="titlebar-nav"]').getByRole("button", { name: "Collapse sidebar" });
+	await expect(toggle).toBeVisible();
 	const span = brand(page);
 	await expect(span).toBeVisible();
+	await expect(span).toHaveText("Builder HQ");
 
-	const clusterBox = await cluster.boundingBox();
+	const toggleBox = await toggle.boundingBox();
 	const brandBox = await span.boundingBox();
-	expect(clusterBox).not.toBeNull();
+	expect(toggleBox).not.toBeNull();
 	expect(brandBox).not.toBeNull();
 
-	expect(overlaps(brandBox!, clusterBox!)).toBe(false);
+	expect(overlaps(brandBox!, toggleBox!)).toBe(false);
+	expect(overlaps(brandBox!, TRAFFIC_LIGHTS)).toBe(false);
+	expect(overlaps(toggleBox!, TRAFFIC_LIGHTS)).toBe(false);
 	expect(await isTruncated(span)).toBe(false);
 }
 
@@ -57,7 +65,7 @@ test("project board route: brand clears the macOS titlebar cluster and stays rea
 	await expect(page.getByText("Projects", { exact: true })).toBeVisible();
 
 	// In-app nav to /projects/:id (a hard load boots the router at the board).
-	await page.locator('[data-sidebar="menu-button"]').filter({ hasText: "api-gateway" }).first().click();
+	await page.locator('[data-sidebar="menu-button"]').filter({ hasText: "ao-demo" }).first().click();
 	// The active project row marks itself aria-current=page once navigation lands.
 	await expect(page.locator('[aria-current="page"]')).toBeVisible();
 
@@ -68,11 +76,13 @@ test("brand stays put and readable when navigating board → session", async ({ 
 	await page.goto("/");
 	await expect(page.getByText("Projects", { exact: true })).toBeVisible();
 
+	await page.getByRole("button", { name: "Toggle ao-demo sessions" }).click();
 	const boardBrandBox = await brand(page).boundingBox();
 	expect(boardBrandBox).not.toBeNull();
 
-	await page.getByRole("button", { name: "Open Split terminal mux responsibilities" }).click();
-	await expect(page.getByRole("button", { name: "Board", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Open Build screenshot-ready dashboard data" }).click();
+	await expect(page).toHaveURL(/sessions\/demo-working/);
+	await expect(page.getByRole("tablist", { name: "Open terminals" })).toBeVisible();
 
 	const sessionBrandBox = await brand(page).boundingBox();
 	expect(sessionBrandBox).not.toBeNull();
