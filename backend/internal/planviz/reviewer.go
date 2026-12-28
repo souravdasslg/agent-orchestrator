@@ -3,8 +3,6 @@ package planviz
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -13,6 +11,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
@@ -40,12 +39,6 @@ type PlanReviewLauncher func(ctx context.Context, req PlanReviewLaunchRequest) (
 // SetPlanReviewLauncher implements the SetPlanReviewLauncher operation.
 func (s *Service) SetPlanReviewLauncher(fn PlanReviewLauncher) {
 	s.reviewLauncher = fn
-}
-
-func randomReviewID() string {
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	return "prev-" + hex.EncodeToString(raw[:])
 }
 
 func (s *Service) loadApprovedPlanSnapshot(ctx context.Context, plan domain.StructuredPlan) domain.StructuredPlan {
@@ -182,7 +175,7 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID, secret string) 
 
 	now := s.now().UTC()
 	rec := store.PlanReviewRecord{
-		ID:               randomReviewID(),
+		ID:               specs.RandomID("prev"),
 		PlanID:           plan.ID,
 		ApprovedRevision: approved.Revision,
 		Harness:          harness,
@@ -278,7 +271,7 @@ func (s *Service) submitPlanReview(ctx context.Context, planID string, input Pla
 			approvedRev = plan.Revision
 		}
 		rec = store.PlanReviewRecord{
-			ID:               randomReviewID(),
+			ID:               specs.RandomID("prev"),
 			PlanID:           plan.ID,
 			ApprovedRevision: approvedRev,
 			Status:           "completed",
