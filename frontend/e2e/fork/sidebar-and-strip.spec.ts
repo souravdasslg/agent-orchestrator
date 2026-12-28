@@ -273,8 +273,11 @@ test("strip mirrors sidebar counts, omits agents figure, opens command bar, and 
 	const strip = page.getByTestId("shell-strip");
 	await expect(page.getByTestId("shell-strip-live")).toHaveText("live");
 	await expect(page.getByTestId("shell-strip-running")).toHaveText("sessions 1 running");
-	const sidebarNeedsText = await page.getByTestId("shell-menu-needs-count").textContent();
-	await expect(page.getByTestId("shell-strip-needs-you")).toHaveText(`needs you ${sidebarNeedsText?.trim()}`);
+	// Both counts grow while the page loads, so read them again until they have settled on the same one.
+	await expect(async () => {
+		const sidebarNeedsText = await page.getByTestId("shell-menu-needs-count").textContent();
+		await expect(page.getByTestId("shell-strip-needs-you")).toHaveText(`needs you ${sidebarNeedsText?.trim()}`, { timeout: 1_000 });
+	}).toPass({ timeout: 10_000 });
 	expect((await strip.textContent())?.toLowerCase()).not.toContain("agent");
 
 	// Bell badge inside the strip equals unread notification count (3).

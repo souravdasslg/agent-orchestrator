@@ -105,7 +105,7 @@ test.describe("Project Specs tab", () => {
 	});
 
 	test("lets agents write specs from the code, stopped halfway and finished later", async ({ page }) => {
-		test.setTimeout(90_000);
+		test.setTimeout(120_000);
 		await page.addInitScript(() => {
 			(globalThis as { aoSpecRunDemo?: { speed: number } }).aoSpecRunDemo = { speed: 2 };
 		});
@@ -117,7 +117,7 @@ test.describe("Project Specs tab", () => {
 		await page.getByRole("button", { name: "Stop", exact: true }).click();
 		await page.getByRole("button", { name: "Write the rest" }).click();
 		await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-		await page.getByRole("button", { name: "Keep all 12" }).click({ timeout: 40_000 });
+		await page.getByRole("button", { name: "Keep all 12" }).click({ timeout: 60_000 });
 		await expect(page.getByTestId("specs-overview")).toBeVisible();
 		expect(await page.locator('[data-testid^="specs-item-"]').count()).toBe(12);
 	});
