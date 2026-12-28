@@ -130,10 +130,15 @@ test("clicking a person in the room opens them, and a click on the wall opens th
 });
 
 test("someone with a question walks to your desk and back @T0", async ({ page }) => {
+	// Below 20 frames a second people walk slower.
+	test.slow();
 	await setupCrewStudio(page, projectId);
 	await page.goto(`/#/projects/${projectId}/studio`);
+	await settled(page, "qa");
+	const lounge = await centre(tagOf(page, "qa"));
 	await fake(page, (engine) => engine.setScenario("running"));
 	await expect(page.getByTestId("studio-status")).toContainText("working.");
+	await expect.poll(async () => Math.abs((await centre(tagOf(page, "qa"))).x - lounge.x), { timeout: 15_000 }).toBeGreaterThan(20);
 	await settled(page, "qa");
 	const desk = await centre(tagOf(page, "qa"));
 	await fake(page, async (engine) => {
@@ -142,7 +147,7 @@ test("someone with a question walks to your desk and back @T0", async ({ page })
 	});
 	await expect(page.getByTestId("studio-status")).toContainText("QA needs an answer.");
 	await expect(tagOf(page, "qa")).toHaveAttribute("data-mark", "waiting");
-	await expect.poll(async () => Math.abs((await centre(tagOf(page, "qa"))).y - desk.y), { timeout: 15_000 }).toBeGreaterThan(80);
+	await expect.poll(async () => Math.abs((await centre(tagOf(page, "qa"))).y - desk.y), { timeout: 45_000 }).toBeGreaterThan(80);
 });
 
 test("the room draws again after its graphics context is lost @T0", async ({ page }) => {

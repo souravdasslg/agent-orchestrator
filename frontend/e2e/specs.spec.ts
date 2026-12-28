@@ -107,7 +107,7 @@ test.describe("Project Specs tab", () => {
 	test("lets agents write specs from the code, stopped halfway and finished later", async ({ page }) => {
 		test.setTimeout(90_000);
 		await page.addInitScript(() => {
-			(globalThis as { aoSpecRunDemo?: { speed: number } }).aoSpecRunDemo = { speed: 4 };
+			(globalThis as { aoSpecRunDemo?: { speed: number } }).aoSpecRunDemo = { speed: 2 };
 		});
 		await openSpecs(page, "docs-site");
 		await page.getByTestId("specs-write-from-code").click();
