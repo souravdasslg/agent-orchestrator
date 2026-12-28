@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type SpecsClient, SpecsClientContext } from "../../lib/specs/specs-client";
+import type { SpecRunEvent } from "../../lib/specs/spec-run";
+import type { SpecRunMessage } from "../../lib/specs/spec-run-client";
 import { SpecRunsFake } from "../../lib/specs/spec-run-fake";
 import { SpecsFake } from "../../lib/specs/specs-fake";
+import type { SpecRunInfo } from "../../lib/specs/specs-types";
 import { SpecsPage } from "./SpecsPage";
 
 const withRuns = (fake: SpecsFake): SpecsClient => Object.assign(fake, { runs: new SpecRunsFake("ao-demo", fake) });
@@ -184,6 +187,43 @@ describe("SpecsPage", () => {
 
 		await waitFor(async () => expect((await fake.getTree("ao-demo")).features).toHaveLength(boxes - 1));
 		expect(await screen.findByTestId("specs-tree")).toBeTruthy();
+	});
+
+	it("goes on with a stopped run that found features, and starts one over that found none", async () => {
+		const openRun = async (events: SpecRunEvent[]) => {
+			const info = { id: "run-1", kind: "readable", state: "stopped" } as SpecRunInfo;
+			const calls: string[] = [];
+			const does = (name: string) => async (...args: unknown[]) => (calls.push([name, ...args.slice(1).map((a) => JSON.stringify(a))].join(" ")), info);
+			const runs = Object.assign(new SpecRunsFake("ao-demo", new SpecsFake()), {
+				current: async () => ({ run: info }),
+				follow: (_projectId: string, _runId: string, onMessage: (message: SpecRunMessage) => void) => {
+					onMessage({ seq: 1, state: "stopped", events });
+					return () => undefined;
+				},
+				goOn: does("goOn"),
+				discard: does("discard"),
+				start: does("start"),
+			});
+			const { unmount } = render(
+				<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+					<SpecsClientContext.Provider value={Object.assign(new SpecsFake(), { runs })}>
+						<SpecsPage projectId="ao-demo" />
+					</SpecsClientContext.Provider>
+				</QueryClientProvider>,
+			);
+			return { calls, unmount };
+		};
+		const started: SpecRunEvent = { at: 1, type: "started", filesFound: 3 };
+		const found: SpecRunEvent = { at: 2, type: "featureFound", featureId: "F-1", title: "Export" };
+
+		const withFeatures = await openRun([started, found, { at: 3, type: "stopped" }]);
+		fireEvent.click(await screen.findByRole("button", { name: "Write the rest" }));
+		await waitFor(() => expect(withFeatures.calls).toEqual(['goOn "run-1"']));
+		withFeatures.unmount();
+
+		const without = await openRun([started, { at: 3, type: "stopped" }]);
+		fireEvent.click(await screen.findByRole("button", { name: "Start again" }));
+		await waitFor(() => expect(without.calls).toEqual(['discard "run-1"', 'start {"kind":"readable"}']));
 	});
 
 	it("opens a pending proposal even when the project has no features yet", async () => {

@@ -1,47 +1,14 @@
 // Fork addition (Specs): the Specs tab while agents write the specs from the code.
 import { type Dispatch, memo, type ReactNode, type RefObject, type SetStateAction, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useClockNowMs } from "../../../lib/format-time";
 import { featurePaused, isWorking, type SpecRunAgent, type SpecRunFeature, type SpecRunNote, type SpecRunState, specRunNotes } from "../../../lib/specs/spec-run";
+import type { SpecRunInfo } from "../../../lib/specs/specs-types";
 import { Button } from "../../ui/button";
 import { Checkbox } from "../../ui/checkbox";
 import type { RunStage } from "./scene/run-stage";
 import { LETTER_FLIGHT, Typewriter } from "./typewriter";
 import "./spec-run.css";
-
-export interface SpecRunWords {
-	title: Record<SpecRunState["phase"], string>;
-	nothing: { title: string; text: string };
-	features: string;
-	progress: (written: number, all: number) => string;
-	files: (count: number) => string;
-	skipped: (count: number) => string;
-	tokens: (count: string) => string;
-	cost: (amount: string) => string;
-	rules: (count: number) => string;
-	notWritten: string;
-	from: string;
-	usedIn: (features: string) => string;
-	fileSkipped: string;
-	reading: (agent: string, path: string) => string;
-	writing: (agent: string, feature: string) => string;
-	status: { waiting: string; lost: string };
-	/** `time` is how long it has been, or for a limit how long it still takes. */
-	notes: {
-		offline: (time: string) => string;
-		you: (agent: string) => string;
-		limit: (agents: string, time?: string) => string;
-		lost: (agent: string) => string;
-		quiet: (agent: string, time: string) => string;
-	};
-	answer: string;
-	stop: string;
-	again: string;
-	choice: {
-		keep: (count: number, all: boolean) => string;
-		discard: string;
-		take: (feature: string) => string;
-	};
-}
 
 /** Lets the user pick what to keep once the run is over. */
 interface SpecRunChoice {
@@ -53,7 +20,9 @@ interface SpecRunChoice {
 interface SpecRunProps {
 	/** Null before a run: the project's files drift, waiting, behind `idle`. */
 	run: SpecRunState | null;
-	words: SpecRunWords;
+	kind?: SpecRunInfo["kind"];
+	/** Another go continues this run instead of starting over. */
+	goesOn: boolean;
 	idle: ReactNode;
 	onStop: () => void;
 	choice: SpecRunChoice;
@@ -80,21 +49,24 @@ function Elapsed({ run }: { run: SpecRunState }) {
 
 const MOST_NOTES = 3;
 
-function Notes({ run, words, onAnswer }: Pick<SpecRunProps, "words" | "onAnswer"> & { run: SpecRunState }) {
+function Notes({ run, onAnswer }: Pick<SpecRunProps, "onAnswer"> & { run: SpecRunState }) {
+	const { t } = useTranslation();
 	const at = useRunClock(run);
 	const shown = specRunNotes(run, at).slice(0, MOST_NOTES);
 	const say = (note: SpecRunNote, timed: boolean): string => {
 		switch (note.kind) {
 			case "offline":
-				return words.notes.offline(timed ? clock(at - note.since) : "");
+				return timed ? t("specs.run.note.offlineFor", { time: clock(at - note.since) }) : t("specs.run.note.offline");
 			case "you":
-				return words.notes.you(note.agent.name);
-			case "limit":
-				return words.notes.limit(new Intl.ListFormat().format(note.agents.map((a) => a.name)), timed && note.until !== undefined && note.until > at ? clock(note.until - at) : undefined);
+				return t("specs.run.note.you", { agent: note.agent.name });
+			case "limit": {
+				const agents = new Intl.ListFormat().format(note.agents.map((a) => a.name));
+				return timed && note.until !== undefined && note.until > at ? t("specs.run.note.limitFor", { agents, time: clock(note.until - at) }) : t("specs.run.note.limit", { agents });
+			}
 			case "lost":
-				return words.notes.lost(note.agent.name);
+				return t("specs.run.note.lost", { agent: note.agent.name });
 			case "quiet":
-				return words.notes.quiet(note.agent.name, timed ? clock(at - note.since) : "");
+				return timed ? t("specs.run.note.quietFor", { agent: note.agent.name, time: clock(at - note.since) }) : t("specs.run.note.quiet", { agent: note.agent.name });
 		}
 	};
 	return (
@@ -106,7 +78,7 @@ function Notes({ run, words, onAnswer }: Pick<SpecRunProps, "words" | "onAnswer"
 							<span>{say(note, true)}</span>
 							{note.kind === "you" && onAnswer ? (
 								<Button type="button" variant="primary" onClick={() => onAnswer(note.agent.id)}>
-									{words.answer}
+									{t("specs.run.answer")}
 								</Button>
 							) : null}
 						</li>
@@ -121,7 +93,8 @@ function Notes({ run, words, onAnswer }: Pick<SpecRunProps, "words" | "onAnswer"
 	);
 }
 
-function Written({ feature, words }: { feature: SpecRunFeature; words: SpecRunWords }) {
+function Written({ feature }: { feature: SpecRunFeature }) {
+	const { t } = useTranslation();
 	const [first, ...rules] = feature.text.split("\n").filter(Boolean);
 	return (
 		<div className="spr-text">
@@ -137,7 +110,7 @@ function Written({ feature, words }: { feature: SpecRunFeature; words: SpecRunWo
 			)}
 			{feature.sources.length ? (
 				<div className="spr-from">
-					<h4>{words.from}</h4>
+					<h4>{t("specs.run.from")}</h4>
 					{feature.sources.map((path) => (
 						<code key={path} title={path}>
 							{path.slice(path.lastIndexOf("/") + 1)}
@@ -156,7 +129,6 @@ function register(elements: Map<string, HTMLElement>, id: string, element: HTMLE
 
 interface FeatureRowProps {
 	feature: SpecRunFeature;
-	words: SpecRunWords;
 	open: boolean;
 	choosing: boolean;
 	left: boolean;
@@ -168,10 +140,11 @@ interface FeatureRowProps {
 }
 
 /** Text streams in several times a second for one feature; the rows of the others stay as they are. */
-const FeatureRow = memo(function FeatureRow({ feature, words, open, choosing, left, paused, marks, texts, setOpen, setLeft }: FeatureRowProps) {
+const FeatureRow = memo(function FeatureRow({ feature, open, choosing, left, paused, marks, texts, setOpen, setLeft }: FeatureRowProps) {
+	const { t } = useTranslation();
 	const { id, title, state } = feature;
 	const openable = Boolean(feature.text || feature.sources.length);
-	const note = state === "failed" ? words.notWritten : state === "written" && openable ? words.rules(feature.rules) : null;
+	const note = state === "failed" ? t("specs.run.notWritten") : state === "written" && openable ? t("specs.count.rules", { count: feature.rules }) : null;
 	const line = (
 		<>
 			<span className="spr-name">{title}</span>
@@ -189,7 +162,7 @@ const FeatureRow = memo(function FeatureRow({ feature, words, open, choosing, le
 			{choosing && state === "written" ? (
 				<Checkbox
 					className="spr-take"
-					aria-label={words.choice.take(title)}
+					aria-label={t("specs.run.take", { feature: title })}
 					checked={!left}
 					onCheckedChange={(on) =>
 						setLeft((prev) => {
@@ -217,7 +190,7 @@ const FeatureRow = memo(function FeatureRow({ feature, words, open, choosing, le
 					</p>
 				</div>
 			) : null}
-			{open ? <Written feature={feature} words={words} /> : null}
+			{open ? <Written feature={feature} /> : null}
 		</li>
 	);
 });
@@ -234,7 +207,8 @@ function usePrefersStill() {
 	return still;
 }
 
-export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onAnswer }: SpecRunProps) {
+export function SpecRun({ run: actual, kind, goesOn, idle, onStop, choice, onAgain, onAnswer }: SpecRunProps) {
+	const { t } = useTranslation();
 	const root = useRef<HTMLDivElement>(null);
 	const host = useRef<HTMLDivElement>(null);
 	const list = useRef<HTMLOListElement>(null);
@@ -288,8 +262,8 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 			);
 			live.dataset.rule = String(lines.length > 0);
 		}
-		const words_ = live.firstElementChild as HTMLElement;
-		if (words_.textContent !== writer.shown) words_.textContent = writer.shown;
+		const words = live.firstElementChild as HTMLElement;
+		if (words.textContent !== writer.shown) words.textContent = writer.shown;
 	};
 
 	const onFrame = useEffectEvent((dt: number) => {
@@ -317,7 +291,7 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 	});
 
 	const labelOf = useEffectEvent((agent: SpecRunAgent) =>
-		agent.lost ? `${agent.name} · ${words.status.lost}` : agent.waiting ? `${agent.name} · ${words.status.waiting}` : agent.name,
+		agent.lost ? `${agent.name} · ${t("specs.run.status.lost")}` : agent.waiting ? `${agent.name} · ${t("specs.run.status.waiting")}` : agent.name,
 	);
 
 	const measure = useEffectEvent(() => {
@@ -411,6 +385,13 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 	const choosing = run !== null && run.phase !== "running";
 	const written = run?.features.filter((f) => f.state === "written") ?? [];
 	const kept = written.filter((f) => !left.has(f.id));
+	const readable = kind === "readable";
+	const title = {
+		running: t(readable ? "specs.run.title.readable" : "specs.run.title.running"),
+		finished: t(readable ? "specs.run.title.readableDone" : "specs.run.title.finished"),
+		stopped: t("specs.run.title.stopped"),
+		failed: t("specs.run.title.failed"),
+	};
 	const uses = pointed ? run?.features.filter((f) => f.sources.includes(pointed.path)).map((f) => f.title) : undefined;
 
 	return (
@@ -419,40 +400,40 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 			{run ? (
 				<>
 					<div ref={head} className="spr-head">
-						<h2 role="status">{nothing ? words.nothing.title : words.title[run.phase]}</h2>
+						<h2 role="status">{nothing ? t("specs.run.nothing.title") : title[run.phase]}</h2>
 						<p>
 							{[
-								words.files(run.files.length),
-								run.skipped.length ? words.skipped(run.skipped.length) : null,
-								run.tokens ? words.tokens(short(run.tokens)) : null,
-								run.costUsd === null || !run.tokens ? null : words.cost(run.costUsd.toFixed(2)),
+								t("specs.run.files", { count: run.files.length }),
+								run.skipped.length ? t("specs.run.skipped", { count: run.skipped.length }) : null,
+								run.tokens ? t("specs.run.tokens", { amount: short(run.tokens) }) : null,
+								run.costUsd === null || !run.tokens ? null : t("specs.run.cost", { amount: run.costUsd.toFixed(2) }),
 							]
 								.filter(Boolean)
 								.join(" · ")}{" "}
 							· <Elapsed run={run} />
 						</p>
 						{run.error ? <p className="spr-error">{run.error}</p> : null}
-						{nothing ? <p>{words.nothing.text}</p> : null}
-						<Notes run={run} words={words} onAnswer={onAnswer} />
+						{nothing ? <p>{t("specs.run.nothing.text")}</p> : null}
+						<Notes run={run} onAnswer={onAnswer} />
 						<div className="spr-foot">
 							{run.phase === "running" ? (
 								<Button type="button" variant="secondary" onClick={onStop}>
-									{words.stop}
+									{t("specs.run.stop")}
 								</Button>
 							) : (
 								<>
 									{written.length > 0 ? (
 										<Button type="button" variant="primary" disabled={choice.busy || kept.length === 0} onClick={() => choice.onKeep(kept.map((f) => f.id))}>
-											{words.choice.keep(kept.length, kept.length === written.length)}
+											{t(kept.length === written.length ? "specs.run.keepAll" : "specs.run.keep", { count: kept.length })}
 										</Button>
 									) : null}
 									{run.phase !== "finished" || nothing ? (
 										<Button type="button" variant={written.length > 0 ? "secondary" : "primary"} onClick={onAgain}>
-											{words.again}
+											{t(goesOn ? "specs.run.goOn" : "specs.run.again")}
 										</Button>
 									) : null}
 									<Button type="button" variant="secondary" disabled={choice.busy} onClick={choice.onDiscard}>
-										{words.choice.discard}
+										{t("specs.run.discard")}
 									</Button>
 								</>
 							)}
@@ -462,7 +443,7 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 								? run.agents.map((agent) => {
 										const feature = agent.writing ? run.features.find((f) => f.id === agent.writing) : undefined;
 										if (!isWorking(agent) || (!feature && !agent.reading)) return null;
-										return <li key={agent.id}>{feature ? words.writing(agent.name, feature.title) : words.reading(agent.name, agent.reading!.path)}</li>;
+										return <li key={agent.id}>{feature ? t("specs.run.writing", { agent: agent.name, feature: feature.title }) : t("specs.run.reading", { agent: agent.name, path: agent.reading!.path })}</li>;
 									})
 								: null}
 						</ul>
@@ -470,20 +451,19 @@ export function SpecRun({ run: actual, words, idle, onStop, choice, onAgain, onA
 					{pointed ? (
 						<div className="spr-point" style={{ left: pointed.at.x, top: pointed.at.y }}>
 							<code>{pointed.path}</code>
-							{run.skipped.includes(pointed.path) ? <p>{words.fileSkipped}</p> : uses?.length ? <p>{words.usedIn(new Intl.ListFormat().format(uses))}</p> : null}
+							{run.skipped.includes(pointed.path) ? <p>{t("specs.run.fileSkipped")}</p> : uses?.length ? <p>{t("specs.run.usedIn", { features: new Intl.ListFormat().format(uses) })}</p> : null}
 						</div>
 					) : null}
 					<div ref={side} className="spr-side" hidden={nothing}>
 						<div className="spr-side-head">
-							<h3>{words.features}</h3>
-							<span>{words.progress(written.length, run.features.length)}</span>
+							<h3>{t("specs.run.features")}</h3>
+							<span>{t("specs.run.progress", { written: written.length, all: run.features.length })}</span>
 						</div>
 						<ol ref={list} className="spr-list">
 							{run.features.map((feature) => (
 								<FeatureRow
 									key={feature.id}
 									feature={feature}
-									words={words}
 									open={open === feature.id}
 									choosing={choosing}
 									left={choosing && left.has(feature.id)}

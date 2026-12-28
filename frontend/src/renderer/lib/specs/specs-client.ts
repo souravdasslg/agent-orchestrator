@@ -1,5 +1,5 @@
 // Fork addition (Specs): daemon HTTP + SSE client, preview fake adapter, and React query hooks.
-import { queryOptions, useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { queryOptions, skipToken, useQueries, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { createContext, useContext, useEffect } from "react";
 import { apiClient } from "../api-client";
 import { apiErrorException } from "../api-error-exception";
@@ -307,6 +307,16 @@ export function useSpecFiles(projectId: string, entries: readonly SpecTreeEntry[
 		}
 	}, [client, entries, projectId, queryClient]);
 	return useQueries({ queries: entries.map((entry) => specFileQuery(client, projectId, entry.path)), combine: fileData });
+}
+
+/** A spec that is not in the project yet, read from its markdown. */
+export function useParsedSpec(markdown: string | undefined) {
+	const client = useSpecsClient();
+	return useQuery({
+		queryKey: [...SPECS_QUERY_ROOT, "parse", markdown],
+		queryFn: markdown ? ({ signal }) => client.parseMarkdown(markdown, signal) : skipToken,
+		staleTime: Number.POSITIVE_INFINITY,
+	}).data?.doc;
 }
 
 export function useSpecHistory(projectId: string, relPath: string) {

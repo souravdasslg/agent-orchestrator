@@ -53,22 +53,28 @@ export function useSpecRun(projectId: string) {
 	};
 	const change = useMutation({ mutationFn: (what: (client: SpecRunsClient) => Promise<SpecRunInfo>) => what(runs), onSuccess: changed });
 
+	const state = followed && followed.runId === runId ? followed.state : null;
+	/** With features already found, another go continues the run; without, it starts over. */
+	const goesOn = Boolean(state?.features.length);
+
 	return {
 		info,
 		/** Null until everything so far is known, so that old text does not play again. */
-		state: followed && followed.runId === runId ? followed.state : null,
+		state,
+		goesOn,
 		offer: query.data?.offer ?? null,
 		loading: query.isPending || (Boolean(runId) && followed?.runId !== runId),
 		busy: change.isPending,
 		error: change.error,
 		start: (input: StartSpecRunRequest) => change.mutate((c) => c.start(projectId, input)),
-		restart: (input: StartSpecRunRequest) =>
+		again: () =>
+			info &&
 			change.mutate(async (c) => {
-				if (runId) await c.discard(projectId, runId);
-				return c.start(projectId, input);
+				if (goesOn) return c.goOn(projectId, info.id);
+				await c.discard(projectId, info.id);
+				return c.start(projectId, { kind: info.kind });
 			}),
 		stop: () => runId && change.mutate((c) => c.stop(projectId, runId)),
-		goOn: () => runId && change.mutate((c) => c.goOn(projectId, runId)),
 		keep: (featureIds: string[]) => runId && change.mutate((c) => c.keep(projectId, runId, featureIds)),
 		discard: () => runId && change.mutate((c) => c.discard(projectId, runId)),
 	};

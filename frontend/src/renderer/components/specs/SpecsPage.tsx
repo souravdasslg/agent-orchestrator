@@ -33,7 +33,6 @@ import { SpecNav, SpecSearch, type SpecPlace } from "./SpecNav";
 import { SpecNewDialog, type NewSpecInput } from "./SpecNewDialog";
 import { SpecOverview, type SpecRecordGroup } from "./SpecOverview";
 import { SpecsStart } from "./SpecsStart";
-import { useSpecRunWords } from "./spec-run-words";
 import "./specs.css";
 
 const FILTER_LABELS = { gaps: "specs.filter.gaps", noTest: "specs.rule.noTest", recheck: "specs.filter.recheck" } as const;
@@ -92,7 +91,6 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 	const currentFile = current ? files[entries.indexOf(current.entry)] : undefined;
 	const edit = draft && draft.path === current?.path ? draft : null;
 	const reading = current ? visibleRules(current, selection, filter) : null;
-	const words = useSpecRunWords(run.info?.kind, (run.state?.features.length ?? 0) > 0);
 
 	const changeDepth = (next: SpecDepth) => {
 		setDepth(next);
@@ -262,7 +260,8 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 				{alert}
 				<SpecRun
 					run={run.state}
-					words={words}
+					kind={run.info?.kind}
+					goesOn={run.goesOn}
 					idle={
 						<SpecsStart
 							offer={run.offer}
@@ -276,7 +275,7 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 						/>
 					}
 					onStop={run.stop}
-					onAgain={() => (run.state?.features.length ? run.goOn() : run.restart({ kind: run.info?.kind ?? "write" }))}
+					onAgain={run.again}
 					onAnswer={onOpenSession}
 					choice={{ onKeep: run.keep, onDiscard: run.discard, busy: run.busy }}
 				/>

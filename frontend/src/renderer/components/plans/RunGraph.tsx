@@ -39,7 +39,7 @@ import type {
 } from "../../lib/plans/plans-types";
 import type { PlansNavTarget } from "../../../shared/plans-window";
 import { computeRunGraphLayout } from "../../lib/plans/run-graph-layout";
-import { useSpecsClient } from "../../lib/specs/specs-client";
+import { useParsedSpec } from "../../lib/specs/specs-client";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -618,15 +618,8 @@ export function RunGraphView({
 		return { checked, running, failed, todo };
 	}, [plan.steps]);
 
-	const specsClient = useSpecsClient();
 	const draftFeature = useMemo(() => plan.features.find((f) => f.relation === "adds" && f.draft), [plan.features]);
-	const parsedDraftQuery = useQuery({
-		queryKey: ["specs", "parse-draft", draftFeature?.featureId ?? "", draftFeature?.draft ?? ""],
-		queryFn: ({ signal }) => specsClient.parseMarkdown!(draftFeature!.draft ?? "", signal),
-		enabled: Boolean(draftFeature?.draft && specsClient.parseMarkdown),
-		staleTime: Number.POSITIVE_INFINITY,
-	});
-	const parsedDraft = parsedDraftQuery.data?.doc ?? null;
+	const parsedDraft = useParsedSpec(draftFeature?.draft);
 
 	const faceById = useMemo(() => new Map((detail.faces ?? []).map((f) => [f.id, f])), [detail.faces]);
 	const stepNumberById = useMemo(() => new Map(plan.steps.map((s) => [s.id, s.position + 1])), [plan.steps]);

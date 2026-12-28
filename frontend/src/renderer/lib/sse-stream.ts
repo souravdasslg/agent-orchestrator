@@ -93,10 +93,6 @@ export class SseStream<Target extends string> {
 		return this.connected && this.source !== null;
 	}
 
-	currentTarget(): Target | null {
-		return this.activeTarget;
-	}
-
 	private sync(): void {
 		if (this.target === null) {
 			this.failures = 0;

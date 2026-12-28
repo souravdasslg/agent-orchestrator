@@ -79,10 +79,6 @@ export class PlansEventStream {
 		return this.stream.isConnected();
 	}
 
-	currentScope(): PlanSourceScope | null {
-		return this.stream.currentTarget();
-	}
-
 	private desiredScope(): PlanSourceScope | null {
 		if (this.listeners.size === 0) return null;
 		return [...this.listeners.values()].includes("all") ? "all" : "ao";
