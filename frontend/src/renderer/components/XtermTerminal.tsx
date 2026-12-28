@@ -977,8 +977,8 @@ export function XtermTerminal(props: XtermTerminalProps) {
 		reportVisibleContent();
 		// Browser integration tests need to wait on xterm's buffer state, not
 		// infer it from a hidden viewport element whose scrollTop can lag.
-		// Vite removes this development-only seam from packaged builds.
-		if (import.meta.env.DEV) {
+		// Vite removes this seam from packaged builds; scripts/smoke-web.mjs asks for it.
+		if (import.meta.env.DEV || import.meta.env.VITE_AO_TEST_SEAMS === "1") {
 			(host as DevXtermHost).__aoXtermForTest = term;
 		}
 		// WebGL forces alpha to 1 for default-background cells carrying flags
