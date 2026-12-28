@@ -74,11 +74,16 @@ func ReadSpecFiles(root string) ([]ImportSpecFile, error) {
 	return files, err
 }
 
+// countSpecFiles returns 0 when one of the files cannot be opened, because the import would fail as well.
 func countSpecFiles(root string) int {
 	count := 0
-	err := walkSpecFiles(root, func(*os.Root, string) error {
+	err := walkSpecFiles(root, func(dir *os.Root, name string) error {
+		file, err := dir.Open(name)
+		if err != nil {
+			return err
+		}
 		count++
-		return nil
+		return file.Close()
 	})
 	if err != nil {
 		return 0
