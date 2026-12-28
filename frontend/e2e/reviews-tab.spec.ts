@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { installFakeAgent } from "./support/fake-bridge";
 import { openInspector } from "./support/open-inspector";
+import { previewPR, servePRs } from "./support/preview-prs";
 
 // dev:web (VITE_NO_ELECTRON=1) serves lib/mock-data.ts. Use stable session URLs
 // so fixture title changes do not prevent these tests from reaching Reviews.
@@ -35,7 +37,31 @@ test("reviewer controls and comment rows fit the inspector at minimum width", as
 		window.localStorage.setItem("ao.inspector.widthPx", "350");
 	});
 	await page.setViewportSize({ height: 900, width: 1100 });
-	await page.goto("/#/projects/ao-demo/sessions/demo-needs-input");
+	const reviewUrl = "https://github.com/Untrivial-ai/agent-orchestrator/pull/318#pullrequestreview-3101";
+	await installFakeAgent(page, { workers: [{ id: "reviewed", title: "Polish the terminal", status: "changes_requested", activity: "idle" }] });
+	await servePRs(page, "reviewed", [
+		previewPR(318, {
+			review: {
+				decision: "changes_requested",
+				hasUnresolvedHumanComments: true,
+				reviews: [{
+					reviewerId: "prateek",
+					autoInjectReview: false,
+					verdict: "changes_requested",
+					submittedAt: new Date().toISOString(),
+					reviewUrl,
+					body: "The activity sample is **tighter**, but the toolbar density change needs a second look before this lands.\n\n- Check compact spacing\n- Keep button labels readable",
+				}],
+				unresolvedBy: [{
+					reviewerId: "prateek",
+					count: 1,
+					reviewUrl,
+					links: [{ file: "frontend/src/renderer/components/TerminalPane.tsx", line: 84, body: "The reviewer terminal header wraps awkwardly at this width. Please keep the role label and controls on one line.", autoInjectReview: false }],
+				}],
+			},
+		}),
+	]);
+	await page.goto("/#/projects/fake-proj/sessions/reviewed");
 
 	const inspector = await openInspector(page);
 	await inspector.getByRole("tab", { name: "Reviews" }).click();
