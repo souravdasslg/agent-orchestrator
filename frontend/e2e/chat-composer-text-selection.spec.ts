@@ -200,8 +200,20 @@ test("typed chat composer text is visibly selected with a pointer drag @T0", asy
 			return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
 		}
 
+		/** Paints a colour, alpha included, over an opaque one. */
+		function over(color: number[], below: number[]): number[] {
+			return below.map((channel, index) => color[index]! * color[3]! + channel * (1 - color[3]!));
+		}
+
 		const surface = element.closest("form") ?? element;
-		if (surface instanceof HTMLElement) surface.style.transition = "none";
+		// A translucent window (the macOS default) tints the composer instead of filling it,
+		// so its colour on screen is that of every layer down to the window's backdrop.
+		const layers: HTMLElement[] = [];
+		for (let node: Element | null = surface; node; node = node.parentElement) {
+			if (!(node instanceof HTMLElement)) continue;
+			node.style.transition = "none";
+			layers.unshift(node);
+		}
 		return styles.flatMap((style) =>
 			(["dark", "light"] as const).map((appearance) => {
 				document.documentElement.dataset.theme = appearance;
@@ -213,16 +225,12 @@ test("typed chat composer text is visibly selected with a pointer drag @T0", asy
 				const surfaceBackground = getComputedStyle(surface).backgroundColor;
 				const selectionColor = rgba(selectionBackground);
 				const textColor = rgba(selectionForeground);
-				const surfaceColor = rgba(surfaceBackground);
-				const compositedBackground = selectionColor.slice(0, 3).map(
-					(channel, index) => channel * selectionColor[3] + surfaceColor[index]! * (1 - selectionColor[3]),
+				const surfaceColor = layers.reduce(
+					(below, layer) => over(rgba(getComputedStyle(layer).backgroundColor), below),
+					appearance === "dark" ? [0, 0, 0] : [1, 1, 1],
 				);
-				const compositedText = textColor
-					.slice(0, 3)
-					.map(
-						(channel, index) =>
-							channel * textColor[3] + compositedBackground[index]! * (1 - textColor[3]),
-					);
+				const compositedBackground = over(selectionColor, surfaceColor);
+				const compositedText = over(textColor, compositedBackground);
 				const highlightLuminance = luminance(compositedBackground);
 				const surfaceLuminance = luminance(surfaceColor);
 				const textLuminance = luminance(compositedText);
