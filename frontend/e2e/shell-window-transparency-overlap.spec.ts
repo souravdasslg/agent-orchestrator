@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 for (const theme of ["dark", "light"] as const) {
 	test(`sharp-list sidebar opens project sessions and archive cleanly in ${theme} theme`, async ({ page }) => {

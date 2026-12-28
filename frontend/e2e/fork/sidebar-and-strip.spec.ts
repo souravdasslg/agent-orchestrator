@@ -176,6 +176,7 @@ async function setupSidebarAndStrip(page: Page) {
 }
 
 test("sidebar row order, Needs you grouping and glyphs, chevron vs project open, Quick sessions, and Archive confirm", async ({ page }) => {
+	test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 	await setupSidebarAndStrip(page);
 	await page.goto("/#/");
 	await expect(page.getByTestId("shell-home")).toBeVisible({ timeout: 15_000 });
@@ -247,6 +248,7 @@ test("sidebar row order, Needs you grouping and glyphs, chevron vs project open,
 });
 
 test("first run omits the Archive row and empty project placeholder", async ({ page }) => {
+	test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 	await installFakeAgent(page, { workers: [] });
 	await page.addInitScript(() => {
 		localStorage.setItem("ao.shell", "1");
@@ -263,6 +265,7 @@ test("first run omits the Archive row and empty project placeholder", async ({ p
 });
 
 test("strip mirrors sidebar counts, omits agents figure, opens command bar, and holds the one bell across every screen", async ({ page }) => {
+	test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 	await setupSidebarAndStrip(page);
 	await page.goto("/#/");
 	await expect(page.getByTestId("shell-strip")).toBeVisible({ timeout: 15_000 });

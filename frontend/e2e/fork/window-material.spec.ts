@@ -4,6 +4,7 @@ import { installFakeAgent } from "../support/fake-bridge";
 test.use({
 	userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
 });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 for (const theme of ["dark", "light"] as const) {
 	for (const material of ["solid", "subtle", "glass"] as const) {

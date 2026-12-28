@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+
 test("onboarding intro chat greets with Builder HQ when the fork shell is enabled", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
 	await page.goto("/");

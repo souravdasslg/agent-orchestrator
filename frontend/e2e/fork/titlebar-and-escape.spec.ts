@@ -3,6 +3,7 @@ import { installFakeAgent } from "../support/fake-bridge";
 import { setupPlansE2E } from "../support/plans";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 test("titlebar Back and Forward navigate between board and session with the sidebar open", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));

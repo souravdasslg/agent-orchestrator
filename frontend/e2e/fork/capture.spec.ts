@@ -9,6 +9,8 @@ import { installFakeAgent, installFakeBridge, type FakeWorker } from "../support
 import { openDetailsPanel } from "./open-details";
 import { sweepPageForBrandLeaks } from "./brand-sweep-helpers";
 
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
+
 type ThemeMode = "dark" | "light";
 type WindowMaterial = "solid" | "subtle" | "glass";
 type FixtureProfile = "standard" | "empty" | "first-run" | "loading" | "error";

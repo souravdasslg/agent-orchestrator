@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 async function readOpenMenuRows(page: Page): Promise<string[]> {
 	const menu = page.getByRole("menu").last();
