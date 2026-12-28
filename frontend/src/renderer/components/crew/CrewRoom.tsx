@@ -30,6 +30,7 @@ import {
 import { useSessionMenuAvailable } from "../../hooks/useAppMenuCommand";
 import { useSessionShortcut } from "../../hooks/useAppShortcut";
 import {
+	useCrewJobSessions,
 	useCrewMembers,
 	useCrewRoom,
 	usePostToCrewRoom,
@@ -38,7 +39,6 @@ import {
 import { useCrewJobActions } from "../../hooks/useCrewJobActions";
 import { useCrewJobPlan } from "../../hooks/usePlans";
 import { useSidebarChromeClearanceRef } from "../../hooks/useSidebarChromeGeometry";
-import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import { apiErrorMessage } from "../../lib/api-client";
 import { mentionText, type ComposerMention } from "../../lib/cloud-mentions";
 import { captainOf, type CrewSeatActivity, crewSeatActivity, isOpenJob, memberName, membersById, membersOnJob } from "../../lib/crew/crew-jobs";
@@ -50,7 +50,6 @@ import { inspectorMaxWidthCss } from "../../lib/inspector-width";
 import { isLinuxPlatform, isMacPlatform } from "../../lib/platform";
 import { formatTimeCompact, useClockNowMs } from "../../lib/format-time";
 import { writeLastProjectTab } from "../../lib/shell/project-tabs";
-import { sessionsByIdFrom } from "../../lib/shell/sessions-by-id";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
 import { sidebarOccupiesLayout, useUiStore } from "../../stores/ui-store";
@@ -170,8 +169,7 @@ function CrewJobRoom({ job, projectName, selectedMemberId }: CrewRoomProps) {
 	const [inspectorOpen, setInspectorOpen] = useState(true);
 	useSessionShortcut("toggle-inspector", () => setInspectorOpen((open) => !open), shellOn);
 	useSessionMenuAvailable("toggle-inspector", shellOn);
-	const workspaces = useWorkspaceQuery({ enabled: Boolean(job.ownerSessionId) || job.seats.some((s) => Boolean(s.sessionId)) });
-	const sessionsById = useMemo(() => sessionsByIdFrom(workspaces.data ?? []), [workspaces.data]);
+	const sessionsById = useCrewJobSessions(job);
 	const ownerSession = job.ownerSessionId ? sessionsById.get(job.ownerSessionId) : undefined;
 	const isSidebarOpen = useUiStore(sidebarOccupiesLayout);
 	const clearanceRef = useSidebarChromeClearanceRef<HTMLDivElement>(isMac);

@@ -660,11 +660,11 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 
 		const paused = renderJob({ pausedAt, seats: seats("idle") });
 		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		await waitFor(() => expect(seatLine("builder")).toContain("Paused"));
 		expect(spinning()).toHaveLength(0);
 		expect(document.querySelectorAll('[data-crew-task="in_progress"] [data-crew-state="paused"]')).toHaveLength(2);
 		expect(screen.getByTestId("crew-editing-bar").dataset.active).toBe("false");
 		expect(screen.getByTestId("crew-editing-bar").textContent).not.toContain("is editing");
-		expect(seatLine("builder")).toContain("Paused");
 		expect(seatLine("builder")).not.toContain("Editing");
 		expect(screen.queryByTestId("crew-working-indicator")).toBeNull();
 		fireEvent.click(screen.getByTestId("inspector-tab-plan"));
@@ -674,8 +674,8 @@ describe("crew session under shell (waiting, running, member chat, Details)", ()
 
 		const overrun = renderJob({ pausedAt, seats: seats("working") });
 		expect(await screen.findByTestId("crew-paused-banner")).toBeTruthy();
+		await waitFor(() => expect(seatLine("builder")).toContain("Still running"));
 		expect(screen.getByTestId("crew-strip-pause")).toBeTruthy();
-		expect(seatLine("builder")).toContain("Still running");
 		expect(seatRow("builder")?.querySelector('[data-crew-state="working"]')).not.toBeNull();
 		expect(screen.getByTestId("crew-active-seat-builder").textContent).toContain("(Still running)");
 		expect(screen.getByTestId("session-header-status").textContent).toContain("Still running");

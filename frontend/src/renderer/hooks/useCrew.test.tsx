@@ -19,6 +19,7 @@ import {
 	useCrewHandoff,
 	useCrewJobs,
 	useCrewJobsAvailable,
+	useCrewJobSessions,
 	useCrewMembers,
 	useCrewMemory,
 	useCrewProfile,
@@ -167,6 +168,25 @@ describe("crew hooks", () => {
 		expect(await readsOf(() => result.current.rename.mutateAsync({ jobId, title: "Dark" }))).toEqual(allProjects);
 		client.setQueryData([...crewQueryRoot, "jobs", PROJECT], []);
 		expect(await readsOf(() => result.current.seats.resumeSeats(["s-qa"]))).toEqual(allProjects);
+	});
+
+	it("keeps a job's sessions as they are while only other sessions change", async () => {
+		const { client, wrapper } = setup();
+		const session = (id: string, status = "idle") => ({ id, status });
+		const seed = (sessions: unknown[]) => act(async () => {
+			client.setQueryData(["workspaces"], [{ id: PROJECT, sessions }, { id: "other", sessions: [session("s-owner")] }]);
+			await new Promise((done) => setTimeout(done, 0));
+		});
+		await seed([session("s-qa"), session("s-else")]);
+		client.setQueryDefaults(["workspaces"], { staleTime: Number.POSITIVE_INFINITY });
+		const job = { ownerSessionId: "s-owner", seats: [{ memberId: "qa", state: "working" as const, sessionId: "s-qa" }] };
+		const { result } = renderHook(() => useCrewJobSessions(job), { wrapper });
+		const before = result.current;
+		expect([...before.keys()].sort()).toEqual(["s-owner", "s-qa"]);
+		await seed([session("s-qa"), session("s-else", "working"), session("s-new")]);
+		expect(result.current).toBe(before);
+		await seed([session("s-qa", "working"), session("s-else", "working")]);
+		expect(result.current.get("s-qa")?.status).toBe("working");
 	});
 
 	it("posts under the id of the message itself, so the same words sent again are another post", async () => {

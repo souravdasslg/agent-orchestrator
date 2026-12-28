@@ -1,7 +1,7 @@
 // Fork addition (Crew). Queries and actions for the Crew screens. They poll
 // until the daemon has a live crew event to invalidate them with.
 import { type QueryClient, queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { CrewContextItemInput, CrewCopyPart, CrewJob, CrewMember, CrewRoomMessage, CrewSeat } from "../types/crew";
 import type { WorkspaceSession, WorkspaceSummary } from "../types/workspace";
@@ -313,6 +313,20 @@ export function useSeatSession(
 		[sessionId, projectId],
 	);
 	return useQuery({ ...workspaceQueryOptions, enabled: Boolean(sessionId), select }).data;
+}
+
+/** The live sessions of one job, its owner's and its seats', by id. Another session's change leaves the map as it is. */
+export function useCrewJobSessions(job: Pick<CrewJob, "ownerSessionId" | "seats">): ReadonlyMap<string, WorkspaceSession> {
+	const ids = [job.ownerSessionId, ...job.seats.map((seat) => seat.sessionId)].filter(Boolean).join("\0");
+	const select = useCallback(
+		(workspaces: WorkspaceSummary[]) => {
+			const wanted = new Set(ids.split("\0"));
+			return workspaces.flatMap((workspace) => workspace.sessions ?? []).filter((session) => wanted.has(session.id));
+		},
+		[ids],
+	);
+	const { data } = useQuery({ ...workspaceQueryOptions, enabled: ids !== "", select });
+	return useMemo(() => new Map(data?.map((session) => [session.id, session])), [data]);
 }
 
 export function useCrewRecords(projectId: string, filter?: { kind?: "decision" | "change" | "feature"; status?: string }, enabled = true) {
