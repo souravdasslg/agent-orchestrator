@@ -224,6 +224,8 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling; share the menu open state | +9/-3 |
 | `frontend/src/renderer/components/ui/dropdown-menu.test.tsx` | Test that a closing menu leaves the next menu's clicks alone | +35/-0 |
 | `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state; let clicks through once the menu closes | +14/-16 |
+| `frontend/src/renderer/components/ui/hover-card.test.tsx` | Test that a card does not open once the pointer has left | +24/-0 |
+| `frontend/src/renderer/components/ui/hover-card.tsx` | Keep a card shut once the pointer or focus has left its trigger | +19/-10 |
 | `frontend/src/renderer/components/ui/menu-focus.ts` | Share one open state for menus: stay open on an app switch, close when a framed page takes focus | +27/-2 |
 | `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state; let clicks through once the menu closes | +10/-5 |
 | `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
