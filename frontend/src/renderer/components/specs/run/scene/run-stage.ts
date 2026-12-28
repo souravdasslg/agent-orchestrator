@@ -224,6 +224,11 @@ export class RunStage {
 		if (run && !before) {
 			this.dust.fill(Math.min(MOST_DUST, Math.max(300, run.filesFound)), this.random);
 		}
+		// A run that had ended can go on, and another can follow it.
+		if (!run || run.phase === "running") {
+			this.ended = -1;
+			this.shared.uDone.value = -1;
+		}
 		if (run) {
 			this.syncAgents(run);
 			this.syncFeatures(run);
