@@ -526,6 +526,8 @@ test.describe("retained terminal viewport", () => {
 		// A hidden terminal stays connected for output but cannot accept
 		// keyboard/paste input; only the active B pane receives it.
 		await openSession(page, sessionB.title);
+		// The cover comes with the connection, so its absence alone does not mean B takes input yet.
+		await expect.poll(async () => (await muxStats(page)).opens[handleB]).toBe(1);
 		await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
 		const inputsBefore = (await muxStats(page)).inputs[handleA]?.length ?? 0;
 		await activeTerminal(page).locator(".xterm-helper-textarea").focus();
