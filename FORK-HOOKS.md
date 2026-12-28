@@ -82,8 +82,20 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `docs/telemetry.md` | Document `inspector_plan` telemetry surface and the crew error codes | +6/-4 |
 | `frontend/acp-runtime/package-lock.json` | Replaced npm lockfile with `frontend/acp-runtime/bun.lock` | +0/-1428 |
 | `frontend/assets/mac/en.lproj/InfoPlist.strings` | Set macOS Finder/Dock display name to Builder HQ | +2/-2 |
+| `frontend/e2e/chat-composer-text-selection.spec.ts` | Measure the selection contrast on the composer's own colour | +18/-10 |
+| `frontend/e2e/chat-scroll-overflow.spec.ts` | Expect the chat markers to stay inside the pane | +9/-5 |
+| `frontend/e2e/ci-auto-inject.spec.ts` | Follow the renamed CI switch, which waits for a PR | +32/-9 |
+| `frontend/e2e/files-ask-in-chat.spec.ts` | Expect focus on the chat log and wait for the Add to chat button and composer | +40/-22 |
+| `frontend/e2e/files-multi-feedback.spec.ts` | Wait for the feedback box to take focus before typing | +1/-0 |
+| `frontend/e2e/history-nav.spec.ts` | Use a current preview session and the collapsed sidebar's arrows | +17/-8 |
+| `frontend/e2e/multi-pr.spec.ts` | Serve the PR stack through the fake daemon | +16/-13 |
+| `frontend/e2e/reviews-tab.spec.ts` | Serve the reviewed PR through the fake daemon | +27/-1 |
+| `frontend/e2e/shell-terminal-tabs.spec.ts` | Look for the session tab in the tab strip | +2/-2 |
+| `frontend/e2e/smoke-board.spec.ts` | Check the narrow card against its age label | +9/-16 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
-| `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label in titlebar test | +1/-1 |
+| `frontend/e2e/terminal-viewport-retention.spec.ts` | Read the scroll position the way xterm 6 keeps it | +126/-92 |
+| `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label and the current titlebar row in titlebar test | +22/-12 |
+| `frontend/e2e/workbench.spec.ts` | Describe the current default workbench | +30/-15 |
 | `frontend/forge.config.test.ts` | Expect fork icon, tray, and Builder HQ display names | +34/-10 |
 | `frontend/forge.config.ts` | Fork icons and Builder HQ display names/prompts (preserving identity constants) | +30/-29 |
 | `frontend/makers/maker-dmg.test.ts` | Expect Builder HQ DMG volume title | +1/-1 |
@@ -110,6 +122,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/dev-warm.mjs` | Replace `npm ci` and `package-lock.json` caching with `bun install --frozen-lockfile` and `bun.lock` | +39/-41 |
 | `frontend/scripts/dev-web.test.mjs` | Expect `bun ./scripts/dev-web.mjs` after Bun migration | +1/-1 |
 | `frontend/scripts/release-telemetry.test.ts` | Match Electron Forge 8 `.vite/build/main.cjs` output path | +2/-2 |
+| `frontend/scripts/smoke-web.mjs` | Ask the smoke build for the terminal's test seam | +1/-0 |
 | `frontend/scripts/sync-tray-catalog.mjs` | Merge fork locale overlay when generating tray catalog | +1/-1 |
 | `frontend/scripts/verify-mac-artifact.sh` | Verify compiled AOT `claude-agent-acp` binary entitlements and architecture alongside legacy Node runtime | +30/-16 |
 | `frontend/scripts/verify-mac-artifact.test.mjs` | Cover compiled AOT `claude-agent-acp` entitlement checks in macOS artifact verifier tests | +56/-0 |
@@ -163,7 +176,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/TaskComposer.test.tsx` | Let pending queries settle before counting renders | +1/-0 |
 | `frontend/src/renderer/components/TitlebarNav.tsx` | Delegate to `ShellTitlebar` when shell is enabled, fork brand | +10/-8 |
 | `frontend/src/renderer/components/TrayRuntime.tsx` | Delegate to `ShellTrayRuntime` backed by Needs you selector when shell is enabled | +3/-0 |
-| `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active | +4/-2 |
+| `frontend/src/renderer/components/XtermTerminal.tsx` | Keep live terminal opaque with `data-slot="terminal-host"` when fork Bridge theme is active, show the latest output in a returning pane's first frame, and keep the test seam in smoke builds | +8/-4 |
 | `frontend/src/renderer/components/app-icons.tsx` | Export Lucide icons used by Crew, Studio and Map | +10/-0 |
 | `frontend/src/renderer/components/bots/BotSessionList.tsx` | Guard optional interpolation values for `i18next` 27 `TFunction` | +1/-1 |
 | `frontend/src/renderer/components/bots/BotSettingsDialog.test.tsx` | Dismiss with a whole click, as Radix Dialog now needs | +1/-1 |
@@ -172,7 +185,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/chat/ChatMarkdown.test.tsx` | Upstream fix #9812: test `<br>` rendering in markdown | +25/-0 |
 | `frontend/src/renderer/components/chat/ChatMarkdown.tsx` | Upstream fix #9812: render `<br>` in markdown as line break | +9/-3 |
 | `frontend/src/renderer/components/chat/ChatTimelineItems.tsx` | Render `CrewMessageSlot` metadata, amber approval framing, and "Review changes" label under shell flag | +14/-2 |
-| `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook, export `providerLive`, and collapse crew messages that never ran | +33/-11 |
+| `frontend/src/renderer/components/chat/ChatWorkspace.tsx` | Attach Crew member header hook, export `providerLive`, collapse crew messages that never ran, and keep the live row still when a turn finishes | +54/-35 |
 | `frontend/src/renderer/components/chat/ChatWorkspaceWorkerUpdates.test.tsx` | Test crew messages in a member's chat | +56/-0 |
 | `frontend/src/renderer/components/chat/ComposerArtifactPicker.test.tsx` | Mock the client size that react-virtual 3.15 reads | +2/-2 |
 | `frontend/src/renderer/components/chat/ComposerEditor.tsx` | Adapt `$getNodeByKey` calls for `lexical` 0.54 | +4/-3 |
