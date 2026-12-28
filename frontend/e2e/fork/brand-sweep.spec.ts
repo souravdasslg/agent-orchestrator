@@ -3,6 +3,7 @@ import { installFakeAgent } from "../support/fake-bridge";
 import { assertNoBrandLeaks } from "./brand-sweep-helpers";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 test("walks every route, settings section, palette, and onboarding intro chat with no product-name leaks", async ({ page }) => {
 	await installFakeAgent(page, {

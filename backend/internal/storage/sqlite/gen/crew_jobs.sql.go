@@ -732,10 +732,12 @@ SELECT
     CAST(CASE WHEN COALESCE(o.model, '') <> '' THEN '' ELSE COALESCE((
         SELECT e.model_id
         FROM model_usage_events e
-        JOIN usage_bindings b ON b.id = e.binding_id
-        WHERE b.session_id = s.id AND b.harness = s.harness
-        ORDER BY e.id DESC
-        LIMIT 1
+        WHERE e.id = (
+            SELECT MAX((SELECT MAX(x.id) FROM model_usage_events x WHERE x.usage_source_id = src.id))
+            FROM usage_bindings b
+            JOIN usage_sources src ON src.binding_id = b.id
+            WHERE b.session_id = s.id AND b.harness = s.harness
+        )
     ), '') END AS TEXT) AS usage_model
 FROM sessions s
 LEFT JOIN conversations c ON c.id = (

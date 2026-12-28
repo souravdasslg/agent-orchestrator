@@ -35,7 +35,11 @@ type SpecProposal struct {
 func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	return s.qw.InsertSpecProposal(ctx, gen.InsertSpecProposalParams{
+	return insertSpecProposal(ctx, s.qw, p)
+}
+
+func insertSpecProposal(ctx context.Context, q *gen.Queries, p SpecProposal) error {
+	return q.InsertSpecProposal(ctx, gen.InsertSpecProposalParams{
 		ID:           p.ID,
 		ProjectID:    string(p.ProjectID),
 		FeatureID:    p.FeatureID,
@@ -58,14 +62,34 @@ func (s *Store) InsertSpecProposal(ctx context.Context, p SpecProposal) error {
 // ReplaceSpecProposal saves a proposal in place of the ones its author still had open for the same feature.
 func (s *Store) ReplaceSpecProposal(ctx context.Context, p SpecProposal) error {
 	s.writeMu.Lock()
-	err := s.qw.SupersedeEarlierSpecProposals(ctx, gen.SupersedeEarlierSpecProposalsParams{
-		UpdatedAt: formatCrewTime(p.CreatedAt), ProjectID: string(p.ProjectID), FeatureID: p.FeatureID, ProposedBy: p.ProposedBy, PlanID: p.PlanID,
+	defer s.writeMu.Unlock()
+	return s.inTx(ctx, "replace spec proposal", func(q *gen.Queries) error {
+		if err := q.SupersedeEarlierSpecProposals(ctx, gen.SupersedeEarlierSpecProposalsParams{
+			UpdatedAt: formatCrewTime(p.CreatedAt), ProjectID: string(p.ProjectID), FeatureID: p.FeatureID, ProposedBy: p.ProposedBy, PlanID: p.PlanID,
+		}); err != nil {
+			return err
+		}
+		return insertSpecProposal(ctx, q, p)
 	})
-	s.writeMu.Unlock()
-	if err != nil {
-		return err
-	}
-	return s.InsertSpecProposal(ctx, p)
+}
+
+// ReplacePlanProposals saves the proposals of a plan in place of the ones it still had open.
+func (s *Store) ReplacePlanProposals(ctx context.Context, planID string, now time.Time, props []SpecProposal) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	return s.inTx(ctx, "replace plan proposals", func(q *gen.Queries) error {
+		if err := q.SupersedePendingPlanProposals(ctx, gen.SupersedePendingPlanProposalsParams{
+			UpdatedAt: formatCrewTime(now), PlanID: nullableString(planID),
+		}); err != nil {
+			return err
+		}
+		for _, p := range props {
+			if err := insertSpecProposal(ctx, q, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // GetSpecProposal implements the GetSpecProposal operation.
@@ -133,16 +157,6 @@ func decideSpecProposal(ctx context.Context, q *gen.Queries, id, state, note str
 		return ErrSpecProposalNotPending
 	}
 	return nil
-}
-
-// SupersedePendingPlanProposals implements the SupersedePendingPlanProposals operation.
-func (s *Store) SupersedePendingPlanProposals(ctx context.Context, planID string, now time.Time) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	return s.qw.SupersedePendingPlanProposals(ctx, gen.SupersedePendingPlanProposalsParams{
-		UpdatedAt: formatCrewTime(now),
-		PlanID:    nullableString(planID),
-	})
 }
 
 func specProposalFromGen(row gen.SpecProposal) SpecProposal {

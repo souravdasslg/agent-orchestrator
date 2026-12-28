@@ -204,6 +204,8 @@ test.describe("fork shell route landings", () => {
 		await expect(page.getByTestId("needs-you-open-card")).toBeVisible();
 
 		// Esc from Needs you returns to Archive, then Cmd/Ctrl+Shift+J opens Needs you with first item open.
+		// The first Esc would only close a sidebar hover card that is still up.
+		await expect(page.locator('[data-slot="hover-card-content"]')).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(page).toHaveURL(/#\/archive\?project=__standalone__$/);
 

@@ -132,8 +132,7 @@ func newSpecGenerateCommand(ctx *commandContext) *cobra.Command {
 			}
 			var resp struct {
 				Run struct {
-					ID         string `json:"id"`
-					FilesFound int    `json:"filesFound"`
+					ID string `json:"id"`
 				} `json:"run"`
 			}
 			if err := ctx.postJSON(cmd.Context(), "projects/"+url.PathEscape(projectID)+"/specs/runs", body, &resp); err != nil {

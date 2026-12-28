@@ -53,7 +53,9 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	sess := seedSpecSession(t, st, "sess-cap", "proj-spec", domain.SessionMetadata{Branch: "crew/export-csv"}, now)
 
 	notices := []string{}
-	specSvc.SetProposerNotifier(func(_ context.Context, _ domain.ProjectID, _, _, message string) {
+	told := []domain.SessionID{}
+	specSvc.SetProposerNotifier(func(_ context.Context, sessionID domain.SessionID, message string) {
+		told = append(told, sessionID)
 		notices = append(notices, message)
 	})
 
@@ -151,6 +153,14 @@ func TestSpecProposalsApproveWithPlanMidRunStaleAndReject(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "rejected", rejected.State)
 	require.GreaterOrEqual(t, len(notices), 3)
+
+	// The plan's session hears about a proposal whose proposer is gone.
+	orphan := staleProp.SpecProposal
+	orphan.ID, orphan.ProposedBy, orphan.PlanID, orphan.State = "sprop-orphan", "gone", plan.ID, "pending"
+	require.NoError(t, st.InsertSpecProposal(ctx, orphan))
+	_, err = specSvc.ReplyProposal(ctx, "proj-spec", orphan.ID, "who has this?", secret)
+	require.NoError(t, err)
+	require.Equal(t, []domain.SessionID{rival.ID, rival.ID, rival.ID, sess.ID}, told)
 }
 
 func TestSpecProposalsSecurityGuards(t *testing.T) {

@@ -2,12 +2,12 @@
 // above the composer where an agent's question sits today (the shell copies
 // ElicitationDock's). Only this click approves; a post never does. "Change
 // plan" opens a field here that sends the change to the Captain.
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Lock, MessageSquare } from "@/components/app-icons";
-import { useDraftMessageId } from "../../hooks/useCrew";
 import { membersById, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { shellEnabled } from "../../lib/shell/shell-flag";
+import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { BridgePanel } from "../fork/BridgePanel";
 import { SessionMarkerIcon } from "../SessionMarkerGlyph";
@@ -17,50 +17,49 @@ import { Textarea } from "../ui/textarea";
 import { CrewFace } from "./CrewFace";
 import "./crew-session.css";
 
-/** A plan change being written, held by the crew session so that opening another member keeps it. */
+/**
+ * A plan change being written, held by the crew session so that opening another member keeps it.
+ * Its text and the id it is sent under stay out of React state, so a key redraws only the form.
+ */
 export function useCrewPlanChange() {
 	const [changing, setChanging] = useState(false);
-	const [draft, setDraft] = useState("");
 	const [submittingChange, setSubmittingChange] = useState(false);
-	const clientMessageId = useDraftMessageId(draft);
-	return { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId };
+	const kept = useRef({ text: "", clientMessageId: "" });
+	return {
+		changing,
+		setChanging,
+		submittingChange,
+		setSubmittingChange,
+		readDraft: () => kept.current,
+		writeDraft: (text: string) => {
+			kept.current = { text, clientMessageId: crypto.randomUUID() };
+		},
+	};
 }
 
-export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, onApprove, onChange }: {
+function PlanChangeForm({ captainName, change, onChange }: {
 	captainName: string;
-	captain?: CrewMember;
-	job?: CrewJob;
-	members?: readonly CrewMember[];
-	approving: boolean;
-	error?: string;
 	change: ReturnType<typeof useCrewPlanChange>;
-	onApprove: () => void;
-	/** Sends the user's change to the Captain. */
 	onChange: (text: string, clientMessageId: string) => Promise<unknown> | void;
 }) {
 	const { t } = useTranslation();
-	const shellOn = shellEnabled();
-	const { changing, setChanging, draft, setDraft, submittingChange, setSubmittingChange, clientMessageId } = change;
-	const steps = job?.plan?.steps ?? [];
-	const byId = members && membersById(members);
-	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
+	const { setChanging, submittingChange, setSubmittingChange, readDraft, writeDraft } = change;
+	const [draft, setDraft] = useState(() => readDraft().text);
 	const submitChange = async (event: FormEvent) => {
 		event.preventDefault();
 		const text = draft.trim();
 		if (!text || submittingChange) return;
 		setSubmittingChange(true);
 		try {
-			await onChange(text, clientMessageId);
-			setDraft("");
+			await onChange(text, readDraft().clientMessageId);
+			writeDraft("");
 			setChanging(false);
 		} catch {
 			// Parent surfaces postError via the error prop.
-		} finally {
-			setSubmittingChange(false);
 		}
+		setSubmittingChange(false);
 	};
-
-	const changeForm = changing ? (
+	return (
 		<form className="flex items-end gap-2 px-5 pb-4" onSubmit={(event) => void submitChange(event)}>
 			<Textarea
 				aria-label={t("crew.plan.changeAria", { name: captainName })}
@@ -68,7 +67,10 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 				className="flex-1"
 				size="compact"
 				disabled={submittingChange}
-				onChange={(event) => setDraft(event.target.value)}
+				onChange={(event) => {
+					writeDraft(event.target.value);
+					setDraft(event.target.value);
+				}}
 				onKeyDown={(event) => {
 					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
 						event.preventDefault();
@@ -83,7 +85,31 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 				{t("crew.plan.send")}
 			</Button>
 		</form>
-	) : null;
+	);
+}
+
+export function CrewPlanDock({ captainName, captain, job, members, approving, error, change, layout, onApprove, onChange }: {
+	captainName: string;
+	captain?: CrewMember;
+	job?: CrewJob;
+	members?: readonly CrewMember[];
+	approving: boolean;
+	error?: string;
+	change: ReturnType<typeof useCrewPlanChange>;
+	/** In a narrow panel the steps wrap instead of being cut, and only what the panel does not say already is shown. */
+	layout?: "panel";
+	onApprove: () => void;
+	/** Sends the user's change to the Captain. */
+	onChange: (text: string, clientMessageId: string) => Promise<unknown> | void;
+}) {
+	const { t } = useTranslation();
+	const shellOn = shellEnabled();
+	const { changing, setChanging } = change;
+	const inPanel = layout === "panel";
+	const steps = job?.plan?.steps ?? [];
+	const byId = members && membersById(members);
+	const seatsById = job ? new Map(job.seats.map((seat) => [seat.memberId, seat])) : undefined;
+	const changeForm = changing ? <PlanChangeForm captainName={captainName} change={change} onChange={onChange} /> : null;
 
 	if (shellOn) {
 		return (
@@ -122,24 +148,26 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 								const owner = ownerId ? byId?.get(ownerId) : undefined;
 								const seat = ownerId ? seatsById?.get(ownerId) : undefined;
 								const standby = Boolean(seat?.standby);
-								const ownerLabel = standby ? t("crew.sidebar.calledLast") : owner?.name;
+								const ownerLabel = standby ? t("crew.sidebar.calledLast") : inPanel ? undefined : owner?.name;
 								return (
 									// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
-									<li key={idx} className="bhq-plan-step" data-standby={standby ? "true" : undefined}>
+									<li key={idx} className="bhq-plan-step" data-layout={layout} data-standby={standby ? "true" : undefined}>
 										<span className="bhq-plan-step-num">{String(idx + 1).padStart(2, "0")}</span>
 										{owner ? <CrewFace member={owner} size="xs" /> : null}
-										<span className="min-w-0 flex-1 truncate">{step}</span>
+										<span className={cn("min-w-0 flex-1", inPanel ? "text-pretty" : "truncate")}>{step}</span>
 										{ownerLabel ? <span className="bhq-plan-step-owner">{ownerLabel}</span> : null}
 									</li>
 								);
 							})}
 						</ol>
 					) : null}
-					<div className="bhq-plan-dock-footer">
-						<span className="bhq-plan-dock-note">
-							<Lock className="size-icon-xs shrink-0" aria-hidden="true" />
-							<span>{t("crew.plan.noCode")}</span>
-						</span>
+					<div className={cn("bhq-plan-dock-footer", inPanel && "justify-end")}>
+						{inPanel ? null : (
+							<span className="bhq-plan-dock-note">
+								<Lock className="size-icon-xs shrink-0" aria-hidden="true" />
+								<span>{t("crew.plan.noCode")}</span>
+							</span>
+						)}
 						<Button
 							type="button"
 							size="sm"
@@ -199,10 +227,10 @@ export function CrewPlanDock({ captainName, captain, job, members, approving, er
 							const owner = ownerId ? byId?.get(ownerId) : undefined;
 							return (
 								// biome-ignore lint/suspicious/noArrayIndexKey: steps are ordered plain strings
-								<li key={idx} className="flex h-[30px] items-center gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]">
+								<li key={idx} className={cn("flex gap-2.5 text-control font-[450] text-[var(--shell-row-text,var(--foreground))]", inPanel ? "min-h-[30px] items-start py-[7px]" : "h-[30px] items-center")}>
 									<span className="shell-tabular w-4 shrink-0 text-right text-xs text-[var(--shell-faint,var(--color-text-passive))]">{idx + 1}</span>
 									{owner ? <CrewFace member={owner} size="xs" /> : null}
-									<span className="min-w-0 flex-1 truncate">{step}</span>
+									<span className={cn("min-w-0 flex-1", inPanel ? "text-pretty" : "truncate")}>{step}</span>
 								</li>
 							);
 						})}

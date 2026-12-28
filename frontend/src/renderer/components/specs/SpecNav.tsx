@@ -39,8 +39,8 @@ export const SpecNav = memo(function SpecNav({
 	onOpen,
 }: {
 	views: readonly SpecFeatureView[];
-	/** Ids that match the search, or null when nothing is searched for. */
-	shown: ReadonlySet<string> | null;
+	/** What the search found, by feature, or null when nothing is searched for. */
+	shown: ReadonlyMap<string, unknown> | null;
 	place: SpecPlace;
 	currentId: string | null;
 	query: string;

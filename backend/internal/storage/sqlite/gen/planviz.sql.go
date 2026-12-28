@@ -236,7 +236,10 @@ const listLatestTurnEnds = `-- name: ListLatestTurnEnds :many
 SELECT CAST(COALESCE(c.current_session_id, c.session_id) AS TEXT) AS session_id, CAST(MAX(t.completed_at) AS TEXT) AS ended_at
 FROM conversation_turns t
 JOIN conversations c ON c.id = t.conversation_id
-WHERE t.completed_at IS NOT NULL AND COALESCE(c.current_session_id, c.session_id) IS NOT NULL
+WHERE t.completed_at IS NOT NULL AND t.conversation_id IN (
+  SELECT id FROM conversations
+  WHERE COALESCE(current_session_id, session_id) IN (SELECT CAST(value AS TEXT) FROM json_each(CAST(?1 AS TEXT)))
+)
 GROUP BY COALESCE(c.current_session_id, c.session_id)
 `
 
@@ -245,8 +248,8 @@ type ListLatestTurnEndsRow struct {
 	EndedAt   string
 }
 
-func (q *Queries) ListLatestTurnEnds(ctx context.Context) ([]ListLatestTurnEndsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listLatestTurnEnds)
+func (q *Queries) ListLatestTurnEnds(ctx context.Context, sessionIds string) ([]ListLatestTurnEndsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestTurnEnds, sessionIds)
 	if err != nil {
 		return nil, err
 	}

@@ -4,8 +4,7 @@ package planviz
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -87,11 +86,7 @@ func seatsBySession(jobs []domain.CrewJob, members []domain.CrewMember, into map
 			if known, taken := into[seat.SessionID]; taken && domain.IsOpenCrewJob(known.job.Phase) {
 				continue
 			}
-			face := MemberFace{ID: seat.MemberID, Name: seat.MemberID}
-			if m, ok := domain.CrewMemberByID(members, seat.MemberID); ok {
-				face = MemberFace{ID: m.ID, Name: m.Name, Role: string(m.Role), Look: m.Look}
-			}
-			into[seat.SessionID] = crewSeatOf{job: job, member: face}
+			into[seat.SessionID] = crewSeatOf{job: job, member: faceOf(members, seat.MemberID)}
 		}
 	}
 }
@@ -184,45 +179,15 @@ func sameOpening(a, b string) bool {
 	return len(wa) >= words && len(wb) >= words && slices.Equal(wa[:words], wb[:words])
 }
 
-type ownTaskList struct {
-	newest time.Time
-	files  int
-	detail PlanDetail
-}
-
 // ownTasks reads the task list Claude Code keeps for one of our own sessions. It needs no watcher: every change also reaches the recorder.
 func (s *Service) ownTasks(sess domain.SessionRecord) (PlanDetail, bool) {
-	if s.claude == nil || !s.claude.enabled {
+	if s.claude == nil {
 		return PlanDetail{}, false
 	}
 	for _, id := range nativeSessionIDs(sess) {
-		dir := filepath.Join(s.claude.root, "tasks", id)
-		if !isDirNonSymlink(dir) {
-			continue
+		if detail, ok := s.claude.taskList(id, s.now()); ok {
+			return detail, true
 		}
-		newest, ok := newestTaskJSONModTime(dir)
-		if !ok {
-			continue
-		}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		s.ownTasksMu.Lock()
-		cached, hit := s.ownTaskLists[id]
-		s.ownTasksMu.Unlock()
-		if hit && cached.newest.Equal(newest) && cached.files == len(entries) {
-			return cached.detail, true
-		}
-		budget := MaxClaudeFilesPerScan
-		detail, ok := buildClaudeTaskPlan(id, dir, "", s.now(), &budget, nil, nil, nil, true)
-		if !ok || detail.Total == 0 {
-			continue
-		}
-		s.ownTasksMu.Lock()
-		s.ownTaskLists[id] = ownTaskList{newest: newest, files: len(entries), detail: detail}
-		s.ownTasksMu.Unlock()
-		return detail, true
 	}
 	return PlanDetail{}, false
 }
@@ -282,8 +247,8 @@ func (s *Service) watchSessionActivity(ev cdc.Event) {
 	}
 }
 
-func (s *Service) turnEnds(ctx context.Context) turnEnds {
-	ends, err := s.store.ListLatestTurnEnds(ctx)
+func (s *Service) turnEnds(ctx context.Context, sessions ...domain.SessionID) turnEnds {
+	ends, err := s.store.ListLatestTurnEnds(ctx, sessions)
 	if err != nil {
 		return nil
 	}
@@ -299,7 +264,6 @@ func (s *Service) rememberListed(listed map[string]string) {
 }
 
 func (s *Service) settleDetailState(ctx context.Context, plan *PlanSummary, jobID string, sessionID domain.SessionID) {
-	ends := s.turnEnds(ctx)
 	if jobID != "" {
 		job, found, err := s.store.GetCrewJob(ctx, jobID)
 		if err != nil || !found {
@@ -314,16 +278,16 @@ func (s *Service) settleDetailState(ctx context.Context, plan *PlanSummary, jobI
 				sessions[seat.SessionID] = sess
 			}
 		}
-		s.settleCrewState(plan, job, sessions, ends)
+		s.settleCrewState(plan, job, sessions, s.turnEnds(ctx, slices.Collect(maps.Keys(sessions))...))
 		return
 	}
 	if sess, ok, err := s.store.GetSession(ctx, sessionID); err == nil && ok {
-		s.settleSessionState(plan, sess, ends)
+		s.settleSessionState(plan, sess, s.turnEnds(ctx, sess.ID))
 	}
 }
 
 func (s *Service) sessionOfTaskList(ctx context.Context, planID string) (domain.SessionRecord, bool) {
-	listID, ok := strings.CutPrefix(planID, "ctasks.")
+	listID, ok := strings.CutPrefix(planID, claudeTasksPrefix)
 	if !ok || s.store == nil {
 		return domain.SessionRecord{}, false
 	}

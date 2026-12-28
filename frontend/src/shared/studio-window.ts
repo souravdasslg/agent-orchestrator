@@ -1,6 +1,6 @@
 // Fork addition (Crew). The Studio window's contract between the main
 // process, the preload bridge and the renderer: one Studio window at most,
-// showing one project's floor, popped out of the main window and docked back.
+// showing one project's Studio, popped out of the main window and docked back.
 
 export const STUDIO_POP_OUT_CHANNEL = "studio:popOut";
 export const STUDIO_DOCK_BACK_CHANNEL = "studio:dockBack";

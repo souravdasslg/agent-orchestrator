@@ -11,8 +11,9 @@ test("Map opens from the board, navigates Overview/Packages/Focus/Search/Trace/D
 	await setupCodemap(page, { projectId, withPopOutBridge: true });
 	await page.goto(`/#/projects/${projectId}`);
 
-	// Open Map from the project board's top bar.
-	await page.getByTestId("map-button").click();
+	// Open Map from the project board's top bar, which has it as a tab in the shell.
+	const openMap = page.getByTestId(process.env.VITE_AO_SHELL === "1" ? "project-tab-map" : "map-button");
+	await openMap.click();
 	await expect(page).toHaveURL(new RegExp(`#/projects/${projectId}/map`));
 	const screen = page.getByTestId("map-screen");
 	await expect(screen).toBeVisible();
@@ -68,7 +69,7 @@ test("Map opens from the board, navigates Overview/Packages/Focus/Search/Trace/D
 	await expect(page).toHaveURL(new RegExp(`#/projects/${projectId}$`));
 
 	// Re-open Map and trigger Pop out -> invokes window.aoMap.popOut.
-	await page.getByTestId("map-button").click();
+	await openMap.click();
 	await expect(page.getByTestId("map-pop-out")).toBeVisible();
 	await page.getByTestId("map-pop-out").click();
 	const calls = await page.evaluate(() => (window as unknown as { __aoMapCalls?: string[] }).__aoMapCalls ?? []);

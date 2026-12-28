@@ -167,12 +167,17 @@ func forwardStoppedMembers(stopped func(domain.SessionID)) func(cdc.Event) {
 	}
 }
 
+func wirePlanSpecs(planSvc *planviz.Service, specSvc *specs.Service) {
+	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
+	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
+	planSvc.SetRuleTexts(specSvc.RuleTexts)
+}
+
 func wireForkCallbacks(
 	planSvc *planviz.Service,
 	specSvc *specs.Service,
 	sessionSvc *sessionsvc.Service,
 	chatSvc *chatsvc.Service,
-	st *store.Store,
 ) {
 	planSvc.SetPlanReviewLauncher(func(ctx context.Context, req planviz.PlanReviewLaunchRequest) (string, error) {
 		sess, _, _, err := sessionSvc.Spawn(ctx, ports.SpawnConfig{
@@ -199,36 +204,8 @@ func wireForkCallbacks(
 			SenderName: "Plans",
 		})
 	})
-	specSvc.SetProposerNotifier(func(ctx context.Context, _ domain.ProjectID, proposedBy, planID, message string) {
-		if strings.TrimSpace(message) == "" {
-			return
-		}
-		var target domain.SessionID
-		if candidate := domain.SessionID(strings.TrimSpace(proposedBy)); candidate != "" {
-			if _, ok, err := st.GetSession(ctx, candidate); err == nil && ok {
-				target = candidate
-			}
-		}
-		if target == "" && planID != "" {
-			if sp, ok, err := st.GetStructuredPlan(ctx, planID); err == nil && ok {
-				if sp.CrewJobID != "" {
-					if job, jFound, jErr := st.GetCrewJob(ctx, sp.CrewJobID); jErr == nil && jFound {
-						if pmSeat, hasPM := job.SeatFor(domain.CrewPMID); hasPM && pmSeat.SessionID != "" {
-							target = pmSeat.SessionID
-						} else if job.OwnerSessionID != "" {
-							target = job.OwnerSessionID
-						}
-					}
-				}
-				if target == "" {
-					target = sp.SessionID
-				}
-			}
-		}
-		if target == "" {
-			return
-		}
-		_, _ = chatSvc.RelaySessionChatTurn(ctx, target, message, "", ports.MessageDeliveryOptions{
+	specSvc.SetProposerNotifier(func(ctx context.Context, sessionID domain.SessionID, message string) {
+		_, _ = chatSvc.RelaySessionChatTurn(ctx, sessionID, message, "", ports.MessageDeliveryOptions{
 			SenderName:     "Specs",
 			AuthoredByUser: true,
 		})

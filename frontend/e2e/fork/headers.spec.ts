@@ -3,6 +3,7 @@ import { loadCodemapFixtures } from "../support/codemap";
 import { installFakeAgent } from "../support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 async function setupHeadersFixture(page: Page, options: { withOrchestrator?: boolean } = {}) {
 	await page.addInitScript(() => {

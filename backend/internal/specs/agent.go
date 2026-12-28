@@ -38,7 +38,11 @@ type ReadInput struct {
 
 // ListSessionSpecs lists the specs of a session's project, or finds the rules about words or files.
 func (s *Service) ListSessionSpecs(ctx context.Context, sessionID domain.SessionID, find FindInput) ([]SpecOutline, error) {
-	specs, err := s.sessionSpecs(ctx, sessionID)
+	projectID, err := s.sessionProject(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	specs, err := s.currentSpecs(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,21 +56,23 @@ func (s *Service) ListSessionSpecs(ctx context.Context, sessionID domain.Session
 	return out, nil
 }
 
-func outlineOf(spec currentSpec) SpecOutline {
-	area, _, _ := ValidateFeaturePath(spec.RelPath)
+func outlineOf(spec CurrentSpec) SpecOutline {
 	return SpecOutline{
-		FeatureID: spec.FeatureID, Title: spec.doc.Title, Area: area, Status: spec.doc.Status,
-		Summary: spec.doc.Short().Summary, Rules: len(spec.doc.Requirements),
+		FeatureID: spec.FeatureID, Title: spec.Doc.Title, Area: spec.Area(), Status: spec.Doc.Status,
+		Summary: spec.Doc.summary(), Rules: len(spec.Doc.Requirements),
 	}
 }
 
 // GetSessionSpec returns the current text of one spec in a session's project.
 func (s *Service) GetSessionSpec(ctx context.Context, sessionID domain.SessionID, featureID string, in ReadInput) (SpecText, error) {
-	specs, err := s.sessionSpecs(ctx, sessionID)
+	projectID, err := s.sessionProject(ctx, sessionID)
 	if err != nil {
 		return SpecText{}, err
 	}
-	spec, ok := findSpec(specs, strings.ToUpper(strings.TrimSpace(featureID)))
+	spec, ok, err := s.currentSpec(ctx, projectID, strings.ToUpper(strings.TrimSpace(featureID)))
+	if err != nil {
+		return SpecText{}, err
+	}
 	if !ok {
 		return SpecText{}, apierr.NotFound("SPEC_NOT_FOUND", fmt.Sprintf("This project has no spec %q", featureID))
 	}
@@ -82,11 +88,11 @@ func (s *Service) GetSessionSpec(ctx context.Context, sessionID domain.SessionID
 	return out, err
 }
 
-func (s *Service) outdatedRules(ctx context.Context, spec currentSpec) string {
+func (s *Service) outdatedRules(ctx context.Context, spec CurrentSpec) string {
 	states := s.requirementStatesByKey(ctx, spec.ProjectID)
 	var reasons []string
 	rules := map[string][]string{}
-	for _, r := range spec.doc.Requirements {
+	for _, r := range spec.Doc.Requirements {
 		if st := states[spec.FeatureID+" "+r.ID]; st.State == "recheck" {
 			if len(rules[st.RecheckReason]) == 0 {
 				reasons = append(reasons, st.RecheckReason)
@@ -100,23 +106,23 @@ func (s *Service) outdatedRules(ctx context.Context, spec currentSpec) string {
 	return strings.Join(reasons, "; ")
 }
 
-func exactRules(spec currentSpec, ids []string) (string, error) {
+func exactRules(spec CurrentSpec, ids []string) (string, error) {
 	var b strings.Builder
 	for _, id := range ids {
-		i := slices.IndexFunc(spec.doc.Requirements, func(r Requirement) bool { return strings.EqualFold(r.ID, id) })
+		i := slices.IndexFunc(spec.Doc.Requirements, func(r Requirement) bool { return strings.EqualFold(r.ID, id) })
 		if i < 0 {
 			return "", apierr.NotFound("SPEC_RULE_NOT_FOUND", fmt.Sprintf("%s has no rule %q", spec.FeatureID, id))
 		}
-		r := spec.doc.Requirements[i]
+		r := spec.Doc.Requirements[i]
 		b.WriteString("- " + r.ID + " " + strings.ReplaceAll(r.Text, "\n", "\n  ") + "\n")
 	}
 	return b.String(), nil
 }
 
-func shortText(spec currentSpec, outdated string) string {
-	short := spec.doc.Short()
+func shortText(spec CurrentSpec, outdated string) string {
+	short := spec.Doc.Short()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s (%s)\n%s\n", spec.FeatureID, spec.doc.Title, spec.doc.Status, short.Summary)
+	fmt.Fprintf(&b, "%s %s (%s)\n%s\n", spec.FeatureID, spec.Doc.Title, spec.Doc.Status, short.Summary)
 	for _, part := range short.Parts {
 		b.WriteString("\n")
 		if part.Heading != "" {
@@ -126,8 +132,8 @@ func shortText(spec currentSpec, outdated string) string {
 			b.WriteString("- " + r.ID + " " + r.Text + "\n")
 		}
 	}
-	if spec.doc.NotInFeature != "" {
-		b.WriteString("\nNot in this feature: " + spec.doc.NotInFeature + "\n")
+	if spec.Doc.NotInFeature != "" {
+		b.WriteString("\nNot in this feature: " + spec.Doc.NotInFeature + "\n")
 	}
 	if outdated != "" {
 		b.WriteString("\nMay be out of date, so check the code: " + outdated + "\n")
@@ -138,21 +144,25 @@ func shortText(spec currentSpec, outdated string) string {
 
 // RuleTexts returns the exact text of rules named like "F-2 R-3", leaving out the ones that do not exist.
 func (s *Service) RuleTexts(ctx context.Context, projectID domain.ProjectID, refs []string) map[string]string {
-	specs, err := s.currentSpecs(ctx, projectID)
-	if err != nil {
-		return nil
-	}
+	specs := map[string]CurrentSpec{}
 	out := map[string]string{}
 	for _, ref := range refs {
 		fid, rid, ok := domain.ParseRequirementRef(strings.TrimSpace(ref))
 		if !ok {
 			continue
 		}
-		spec, ok := findSpec(specs, fid)
-		if !ok {
+		spec, seen := specs[fid]
+		if !seen {
+			var err error
+			if spec, _, err = s.currentSpec(ctx, projectID, fid); err != nil {
+				return nil
+			}
+			specs[fid] = spec
+		}
+		if spec.Doc == nil {
 			continue
 		}
-		for _, r := range spec.doc.Requirements {
+		for _, r := range spec.Doc.Requirements {
 			if r.ID == rid {
 				out[ref] = r.Text
 			}
@@ -161,13 +171,13 @@ func (s *Service) RuleTexts(ctx context.Context, projectID domain.ProjectID, ref
 	return out
 }
 
-func (s *Service) sessionSpecs(ctx context.Context, sessionID domain.SessionID) ([]currentSpec, error) {
+func (s *Service) sessionProject(ctx context.Context, sessionID domain.SessionID) (domain.ProjectID, error) {
 	sess, err := s.requireSession(ctx, sessionID)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	s.checkCodeSoon(ctx, string(sess.ProjectID))
-	return s.currentSpecs(ctx, sess.ProjectID)
+	return sess.ProjectID, nil
 }
 
 func (s *Service) requireSession(ctx context.Context, sessionID domain.SessionID) (domain.SessionRecord, error) {

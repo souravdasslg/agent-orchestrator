@@ -1,7 +1,7 @@
 import { ChevronRight } from "@/components/app-icons";
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import { cn } from "../../lib/utils";
-import { composeMenuCloseAutoFocus, useMenuReturnTarget } from "./menu-focus";
+import { composeMenuCloseAutoFocus, useMenuOpenState, useMenuReturnTarget } from "./menu-focus";
 import {
 	actionMenuContentClass,
 	actionMenuItemClass,
@@ -9,7 +9,9 @@ import {
 	actionMenuSeparatorClass,
 } from "./menu-styles";
 
-export const ContextMenu = ContextMenuPrimitive.Root;
+export function ContextMenu({ open, onOpenChange, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
+	return <ContextMenuPrimitive.Root {...useMenuOpenState({ open, onOpenChange })} {...props} />;
+}
 export const ContextMenuTrigger = ContextMenuPrimitive.Trigger;
 export const ContextMenuGroup = ContextMenuPrimitive.Group;
 export const ContextMenuPortal = ContextMenuPrimitive.Portal;

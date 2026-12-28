@@ -3,8 +3,6 @@ package planviz
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -13,6 +11,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/gitexec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
 
@@ -40,12 +39,6 @@ type PlanReviewLauncher func(ctx context.Context, req PlanReviewLaunchRequest) (
 // SetPlanReviewLauncher implements the SetPlanReviewLauncher operation.
 func (s *Service) SetPlanReviewLauncher(fn PlanReviewLauncher) {
 	s.reviewLauncher = fn
-}
-
-func randomReviewID() string {
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	return "prev-" + hex.EncodeToString(raw[:])
 }
 
 func (s *Service) loadApprovedPlanSnapshot(ctx context.Context, plan domain.StructuredPlan) domain.StructuredPlan {
@@ -138,11 +131,8 @@ func (s *Service) BuildPlanReviewPrompt(approved, current domain.StructuredPlan,
 
 // TriggerPlanReview implements the TriggerPlanReview operation.
 func (s *Service) TriggerPlanReview(ctx context.Context, planID, secret string) (store.PlanReviewRecord, error) {
-	if s.store == nil {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
-	}
-	if !s.VerifyApprovalSecret(secret) {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can trigger a plan review", nil)
+	if err := s.requireUser(secret, "trigger a plan review"); err != nil {
+		return store.PlanReviewRecord{}, err
 	}
 	if s.reviewLauncher == nil {
 		return store.PlanReviewRecord{}, apierr.Unavailable("PLAN_REVIEW_UNAVAILABLE", "Plan review launcher is not configured")
@@ -185,7 +175,7 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID, secret string) 
 
 	now := s.now().UTC()
 	rec := store.PlanReviewRecord{
-		ID:               randomReviewID(),
+		ID:               specs.RandomID("prev"),
 		PlanID:           plan.ID,
 		ApprovedRevision: approved.Revision,
 		Harness:          harness,
@@ -231,11 +221,8 @@ func (s *Service) TriggerPlanReview(ctx context.Context, planID, secret string) 
 
 // SubmitPlanReview implements the SubmitPlanReview operation.
 func (s *Service) SubmitPlanReview(ctx context.Context, planID string, input PlanReviewSubmitInput, secret string) (store.PlanReviewRecord, error) {
-	if s.store == nil {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
-	}
-	if !s.VerifyApprovalSecret(secret) {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_USER_ONLY", "Only the desktop app can submit a plan review", nil)
+	if err := s.requireUser(secret, "submit a plan review"); err != nil {
+		return store.PlanReviewRecord{}, err
 	}
 	return s.submitPlanReview(ctx, planID, input, nil)
 }
@@ -284,7 +271,7 @@ func (s *Service) submitPlanReview(ctx context.Context, planID string, input Pla
 			approvedRev = plan.Revision
 		}
 		rec = store.PlanReviewRecord{
-			ID:               randomReviewID(),
+			ID:               specs.RandomID("prev"),
 			PlanID:           plan.ID,
 			ApprovedRevision: approvedRev,
 			Status:           "completed",
@@ -349,7 +336,7 @@ func (s *Service) submitPlanReview(ctx context.Context, planID string, input Pla
 // of an active (running) plan review and rejects mismatched plan IDs or self-review.
 func (s *Service) SubmitPlanReviewFromSession(ctx context.Context, sessionID domain.SessionID, input PlanReviewSubmitInput) (store.PlanReviewRecord, error) {
 	if s.store == nil {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindUnavailable, "STORE_UNAVAILABLE", "Plan store is unavailable", nil)
+		return store.PlanReviewRecord{}, apierr.Unavailable("STORE_UNAVAILABLE", "Plan store is unavailable")
 	}
 	requestedPlanID := strings.TrimSpace(input.PlanID)
 
@@ -358,10 +345,10 @@ func (s *Service) SubmitPlanReviewFromSession(ctx context.Context, sessionID dom
 		return store.PlanReviewRecord{}, err
 	}
 	if !ok || rev.PlanID == "" || rev.Status != "running" || rev.ReviewerSessionID != string(sessionID) {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_REVIEW_FORBIDDEN", "Session is not an active assigned reviewer for a plan review", nil)
+		return store.PlanReviewRecord{}, apierr.Forbidden("PLAN_REVIEW_FORBIDDEN", "Session is not an active assigned reviewer for a plan review")
 	}
 	if requestedPlanID != "" && requestedPlanID != rev.PlanID {
-		return store.PlanReviewRecord{}, apierr.New(apierr.KindForbidden, "PLAN_REVIEW_FORBIDDEN", "Session is not authorized to submit a review for this plan", nil)
+		return store.PlanReviewRecord{}, apierr.Forbidden("PLAN_REVIEW_FORBIDDEN", "Session is not authorized to submit a review for this plan")
 	}
 	return s.submitPlanReview(ctx, rev.PlanID, input, &rev)
 }

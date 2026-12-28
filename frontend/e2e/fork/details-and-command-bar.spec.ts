@@ -168,6 +168,7 @@ test.describe("Details panel and Command bar", () => {
 
 		// Session without a PR hides Checks and Pull request tabs.
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-nopr");
+		await expect(page.getByTestId("shell-session-header").getByRole("heading")).toHaveText("Tidy settings copy");
 		const noPrInspector = await openDetailsPanel(page);
 		await expect(noPrInspector.getByTestId("details-topbar")).toBeVisible();
 		await expect(noPrInspector.getByRole("tab", { name: /Checks/ })).toHaveCount(0);

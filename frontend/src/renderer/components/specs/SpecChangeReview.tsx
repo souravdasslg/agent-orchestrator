@@ -1,10 +1,9 @@
 // Fork addition (Specs): proposal review view (diff, stale check, Reject / Reply / Accept).
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatTimeCompact } from "../../lib/format-time";
 import { AlertTriangle, Check, History, MessageSquare } from "../app-icons";
-import { SPECS_QUERY_ROOT, useSpecHistory, useSpecsClient } from "../../lib/specs/specs-client";
+import { useParsedSpec, useSpecHistory } from "../../lib/specs/specs-client";
 import type { SpecProposal } from "../../lib/specs/specs-types";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Badge } from "../ui/badge";
@@ -32,15 +31,9 @@ export function SpecChangeReview({
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
-	const client = useSpecsClient();
 	const history = useSpecHistory(projectId, proposal.relPath).data ?? [];
-	const proposed = useQuery({
-		queryKey: [...SPECS_QUERY_ROOT, "parse-proposal", proposal.id, proposal.newText],
-		queryFn: ({ signal }) => client.parseMarkdown!(proposal.newText, signal),
-		enabled: !featureTitle && Boolean(client.parseMarkdown),
-		staleTime: Number.POSITIVE_INFINITY,
-	});
-	const title = featureTitle ?? proposed.data?.doc?.title ?? proposal.featureId;
+	const proposed = useParsedSpec(featureTitle ? undefined : proposal.newText);
+	const title = featureTitle ?? proposed?.title ?? proposal.featureId;
 	const [replyOpen, setReplyOpen] = useState(false);
 	const [replyText, setReplyText] = useState("");
 

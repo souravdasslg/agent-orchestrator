@@ -85,6 +85,7 @@ export async function installFakeTerminalMux(
 
 			readonly url: string;
 			readyState = FakeWebSocket.CONNECTING;
+			private readonly channels = new Set<string>();
 			private readonly handles = new Set<string>();
 			private readonly listeners = new Map<string, Set<Listener>>();
 
@@ -92,8 +93,10 @@ export async function installFakeTerminalMux(
 				return this.handles.size;
 			}
 
+			/** The pane relay (lib/pane-relay.ts) keeps a /mux socket of its own; every other one counts, a silent one too. */
 			get isTerminalMux(): boolean {
-				return new URL(this.url, window.location.href).pathname === "/mux";
+				return new URL(this.url, window.location.href).pathname === "/mux"
+					&& !(this.channels.size === 1 && this.channels.has("panes"));
 			}
 
 			constructor(url: string | URL) {
@@ -121,6 +124,7 @@ export async function installFakeTerminalMux(
 
 			send(raw: string): void {
 				const frame = JSON.parse(raw) as ClientFrame;
+				this.channels.add(frame.ch);
 				if (frame.ch !== "terminal" || !frame.id) return;
 				const handleId = frame.id;
 				if (frame.type === "open") {
@@ -179,6 +183,8 @@ export async function installFakeTerminalMux(
 			}
 
 			private dispatch(type: string, event: Event): void {
+				const handler: unknown = Reflect.get(this, `on${type}`);
+				if (typeof handler === "function") handler.call(this, event);
 				for (const listener of this.listeners.get(type) ?? []) listener(event);
 			}
 		}

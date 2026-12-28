@@ -13,6 +13,12 @@ WHERE v.project_id = ?
   )
 ORDER BY v.rel_path;
 
+-- name: GetCurrentSpec :one
+SELECT * FROM spec_versions
+WHERE project_id = ? AND feature_id = ?
+ORDER BY version DESC
+LIMIT 1;
+
 -- name: ListSpecVersionsByPath :many
 SELECT version, summary, author, created_at FROM spec_versions
 WHERE project_id = ? AND rel_path = ?

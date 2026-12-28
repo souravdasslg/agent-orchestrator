@@ -79,11 +79,7 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 	}
 
 	var existingByKey map[string]store.SpecRequirementState
-	worktreeDir := s.planWorktreeDir(ctx, plan)
 	headCommit := ""
-	if worktreeDir != "" {
-		headCommit, _ = gitexec.HeadShortSHA(ctx, worktreeDir)
-	}
 
 	for ref, steps := range stepsByRef {
 		allClosed := len(steps) > 0
@@ -113,6 +109,9 @@ func (s *Service) OnPlanUpdated(ctx context.Context, plan domain.StructuredPlan)
 		}
 		if existingByKey == nil {
 			existingByKey = s.requirementStatesByKey(ctx, plan.ProjectID)
+			if dir := s.planWorktreeDir(ctx, plan); dir != "" {
+				headCommit, _ = gitexec.HeadShortSHA(ctx, dir)
+			}
 		}
 		if cur, exists := existingByKey[fid+" "+rid]; exists && cur.State == "recheck" && !latestCheckedAt.IsZero() {
 			sameProof := cur.ProofPlanID == plan.ID && cur.ProofStepID == lastStep.ID
@@ -157,10 +156,10 @@ func (s *Service) shipFeatures(ctx context.Context, plan domain.StructuredPlan) 
 	return s.write(ctx, string(plan.ProjectID), func(w *specWrite) error {
 		for _, feat := range plan.Features {
 			spec, ok := findSpec(w.specs, feat.FeatureID)
-			if feat.Relation != domain.PlanFeatureAdds || !ok || spec.doc.Status == StatusShipped {
+			if feat.Relation != domain.PlanFeatureAdds || !ok || spec.Doc.Status == StatusShipped {
 				continue
 			}
-			if _, err := w.edit(feat.FeatureID, withStatus(spec.Content, spec.doc, StatusShipped), "shipped with "+plan.Title, plan.ProposedBy); err != nil {
+			if _, err := w.edit(feat.FeatureID, spec.Hash, withStatus(spec.Content, spec.Doc, StatusShipped), "shipped with "+plan.Title, plan.ProposedBy); err != nil {
 				return err
 			}
 		}
@@ -196,8 +195,8 @@ func (s *Service) planWorktreeDir(ctx context.Context, plan domain.StructuredPla
 
 // DismissRecheck implements the DismissRecheck operation.
 func (s *Service) DismissRecheck(ctx context.Context, projectID string, input DismissRecheckInput, secret string) error {
-	if !s.VerifyApprovalSecret(secret) {
-		return apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can dismiss a spec recheck", nil)
+	if err := s.RequireUser(secret, "dismiss a spec recheck"); err != nil {
+		return err
 	}
 	fid := strings.TrimSpace(input.FeatureID)
 	if fid == "" {

@@ -5,9 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Pause, SpinningIcon } from "@/components/app-icons";
 import { useSeatSession } from "../../hooks/useCrew";
-import { membersById } from "../../lib/crew/crew-jobs";
+import { crewSeatActivityOf, membersById } from "../../lib/crew/crew-jobs";
+import { type CrewMemberState, crewMemberState } from "../../lib/crew/crew-next-step";
 import { whenCrew } from "../../lib/crew/crew-scope";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { cn } from "../../lib/utils";
@@ -17,11 +17,9 @@ import { NotificationCenter } from "../NotificationCenter";
 import { dragStyle, noDragStyle } from "../PageTopbar";
 import { ShellIcons } from "../shell/shell-icons";
 import { CrewFace } from "./CrewFace";
-import { deriveMemberSidebarState } from "./CrewJobRows";
+import { CrewRowMark } from "./CrewJobRows";
 import { useCrewSessionInfo } from "./CrewSessionTab";
 import "./crew.css";
-
-type MemberHeaderState = ReturnType<typeof deriveMemberSidebarState>;
 
 export interface CrewMemberHeaderOptions {
 	actions?: ReactNode;
@@ -45,7 +43,7 @@ export function CrewMemberHeader({
 	job: CrewJob;
 	member: CrewMember;
 	members: readonly CrewMember[];
-	state: MemberHeaderState;
+	state: CrewMemberState;
 } & CrewMemberHeaderOptions) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -105,16 +103,10 @@ export function CrewMemberHeader({
 				<span className="flex min-w-0 items-center gap-[6px] truncate text-control font-[450] leading-none text-muted-foreground">
 					{state === "editing" ? (
 						<ShellIcons.Pencil size={12} aria-hidden="true" className="shrink-0 text-[var(--color-status-in-review)]" />
-					) : state === "input" ? (
-						<span aria-hidden="true" className="shrink-0 text-control font-bold leading-none text-[var(--color-status-in-review)]">?</span>
-					) : state === "working" ? (
-						<SpinningIcon icon={ShellIcons.LoaderCircle} className="size-icon-xs shrink-0 animate-spin text-[var(--color-status-working)] motion-reduce:animate-none" />
 					) : state === "done" ? (
 						<ShellIcons.Check size={12} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-					) : state === "paused" ? (
-						<Pause aria-hidden="true" className="size-icon-xs shrink-0 text-muted-foreground" />
-					) : state === "failed" ? (
-						<span aria-hidden="true" className="shrink-0 text-control font-bold leading-none text-destructive">!</span>
+					) : state === "input" || state === "working" || state === "paused" || state === "failed" ? (
+						<CrewRowMark state={state} aria-hidden className="shrink-0" />
 					) : null}
 					<span className="truncate">{stateText ? `${stateText} · ${job.title}` : job.title}</span>
 				</span>
@@ -152,7 +144,7 @@ function useCrewMemberHeaderLive(
 	const info = useCrewSessionInfo(session?.id);
 	const liveSession = useSeatSession(info?.seat, info?.projectId);
 	if (!info) return null;
-	const state = deriveMemberSidebarState(info.job, info.seat, liveSession ?? session);
+	const state = crewMemberState(crewSeatActivityOf(info.job, info.seat, liveSession ?? session));
 	return (
 		<CrewMemberHeader
 			job={info.job}

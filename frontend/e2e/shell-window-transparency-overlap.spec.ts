@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 for (const theme of ["dark", "light"] as const) {
 	test(`sharp-list sidebar opens project sessions and archive cleanly in ${theme} theme`, async ({ page }) => {
@@ -34,9 +35,10 @@ for (const theme of ["dark", "light"] as const) {
 		await moreBtn.click();
 		await expect(page.getByRole("button", { name: "Open Worker session 8", exact: true })).toBeVisible();
 
-		// Open Archived sessions from the project menu.
+		// Open the project's archive page from the project menu.
 		await projRow.getByRole("button", { name: "Project actions for fake-proj" }).click();
-		await page.getByRole("menuitem", { name: /Archived sessions/i }).click();
-		await expect(page.getByRole("dialog")).toBeVisible();
+		await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=fake-proj/);
+		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "fake-proj");
 	});
 }

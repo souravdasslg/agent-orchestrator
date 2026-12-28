@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -19,27 +18,22 @@ const (
 	codeCheckTimeout = 30 * time.Second
 )
 
-type codeChecks struct {
-	mu   sync.Mutex
-	last map[string]time.Time
-}
-
 // WithCodeChecks compares the rules with changed code whenever specs are read.
 func WithCodeChecks() ServiceOption {
-	return func(s *Service) { s.codeChecks = &codeChecks{last: map[string]time.Time{}} }
+	return func(s *Service) { s.codeCheckedAt = map[string]time.Time{} }
 }
 
 func (s *Service) checkCodeSoon(ctx context.Context, projectID string) {
-	if s.codeChecks == nil {
+	if s.codeCheckedAt == nil {
 		return
 	}
-	s.codeChecks.mu.Lock()
+	s.mu.Lock()
 	now := s.now()
-	due := now.Sub(s.codeChecks.last[projectID]) >= codeCheckEvery
+	due := now.Sub(s.codeCheckedAt[projectID]) >= codeCheckEvery
 	if due {
-		s.codeChecks.last[projectID] = now
+		s.codeCheckedAt[projectID] = now
 	}
-	s.codeChecks.mu.Unlock()
+	s.mu.Unlock()
 	if !due {
 		return
 	}
@@ -101,10 +95,10 @@ func (s *Service) rulesToCheck(ctx context.Context, pid domain.ProjectID, change
 	states := s.requirementStatesByKey(ctx, pid)
 	var out []store.SpecRequirementState
 	for _, spec := range specs {
-		if spec.doc.Status == StatusRetired {
+		if spec.Doc.Status == StatusRetired {
 			continue
 		}
-		for _, r := range spec.doc.Requirements {
+		for _, r := range spec.Doc.Requirements {
 			st, known := states[spec.FeatureID+" "+r.ID]
 			if known && st.State == "recheck" {
 				continue
@@ -135,7 +129,7 @@ func lastChange(changed map[string]time.Time, name string) (time.Time, bool) {
 	var when time.Time
 	found := 0
 	for file, at := range changed {
-		if strings.HasSuffix(file, "/"+name) || strings.HasSuffix(name, "/"+file) {
+		if samePath(file, name) {
 			when = at
 			found++
 		}

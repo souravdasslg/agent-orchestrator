@@ -9,6 +9,21 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/codemap/rules"
 )
 
+// routeMeta is the stored JSON of a route node.
+type routeMeta struct {
+	Handler string `json:"handler"`
+	Method  string `json:"method"`
+	Path    string `json:"path"`
+}
+
+// queryMeta is the stored JSON of a query node. ComputeTrace searches it as text for "isWrite":true.
+type queryMeta struct {
+	IsWrite bool   `json:"isWrite"`
+	Kind    string `json:"kind"`
+	Table   string `json:"table"`
+	Verb    string `json:"verb"`
+}
+
 func newEdge(kind EdgeKind, fromID, toID string, prec Precision, source string, ev EvidenceRecord) EdgeRecord {
 	return EdgeRecord{
 		Kind:      kind,

@@ -4,6 +4,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
 async function setupShell(page: Page, opts: { empty?: boolean } = {}) {

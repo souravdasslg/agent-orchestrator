@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from "@/components/app-icons";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { cn } from "../../lib/utils";
 import { GHOST_PILL_CLASS } from "./button";
-import { ShieldOutsideClick, skipFocusHopToSibling, swallowClickAfter } from "./menu-focus";
+import { ShieldOutsideClick, skipFocusHopToSibling, swallowClickAfter, useMenuOpenState } from "./menu-focus";
 
 export const OPTION_MENU_SURFACE =
 	"settings-menu-surface min-w-[14rem] rounded-(--radius-settings-panel) border border-(--color-border-overlay) bg-settings-menu shadow-(--shadow-popover)";
@@ -39,10 +39,11 @@ const CloseSubmenu = createContext<(() => void) | undefined>(undefined);
  * when the menu opens and again when it closes. Unless `modal` is passed, an outside
  * click still only closes the menu, as a modal one's would.
  */
-export function OptionMenu({ modal, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+export function OptionMenu({ modal, open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+	const openState = useMenuOpenState({ open, defaultOpen, onOpenChange });
 	return (
-		<ShieldOutsideClick.Provider value={modal === undefined}>
-			<DropdownMenuPrimitive.Root modal={modal ?? false} {...props} />
+		<ShieldOutsideClick.Provider value={modal === undefined && openState.open}>
+			<DropdownMenuPrimitive.Root modal={modal ?? false} {...openState} {...props} />
 		</ShieldOutsideClick.Provider>
 	);
 }

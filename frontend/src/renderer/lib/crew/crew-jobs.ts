@@ -19,10 +19,6 @@ export function crewRunState(job: Pick<CrewJob, "phase" | "pausedAt">, working: 
 	return working ? "stillRunning" : "paused";
 }
 
-export function isSeatWorking(seat: Pick<CrewSeat, "state">, live: WorkspaceSession | undefined): boolean {
-	return live ? isSessionRowWorking(live) : seat.state === "working";
-}
-
 export interface CrewSeatActivity {
 	seat: CrewSeat;
 	live?: WorkspaceSession;
@@ -36,12 +32,17 @@ export function crewSeatActivity(
 	job: Pick<CrewJob, "phase" | "pausedAt" | "pen" | "seats">,
 	sessionsById?: ReadonlyMap<string, WorkspaceSession>,
 ): CrewSeatActivity[] {
-	return job.seats.map((seat) => {
-		const live = seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined;
-		const working = isSeatWorking(seat, live);
-		const run = crewRunState(job, working);
-		return { seat, live, working, run, editing: run === "active" && working && job.pen === seat.memberId };
-	});
+	return job.seats.map((seat) => crewSeatActivityOf(job, seat, seat.sessionId ? sessionsById?.get(seat.sessionId) : undefined));
+}
+
+export function crewSeatActivityOf(
+	job: Pick<CrewJob, "phase" | "pausedAt" | "pen">,
+	seat: CrewSeat,
+	live: WorkspaceSession | undefined,
+): CrewSeatActivity {
+	const working = live ? isSessionRowWorking(live) : seat.state === "working";
+	const run = crewRunState(job, working);
+	return { seat, live, working, run, editing: run === "active" && working && job.pen === seat.memberId };
 }
 
 const rosterMaps = new WeakMap<object, ReadonlyMap<string, unknown>>();
@@ -53,6 +54,11 @@ export function membersById<Member extends Pick<CrewMember, "id">>(members: read
 		rosterMaps.set(members, byId);
 	}
 	return byId;
+}
+
+/** The member's name, or the id where the roster does not have them. */
+export function memberName(byId: ReadonlyMap<string, Pick<CrewMember, "name">>, id: string): string {
+	return byId.get(id)?.name ?? id;
 }
 
 export function seatLastActivityAt(seat: CrewSeat, live: WorkspaceSession | undefined): string | undefined {
@@ -82,9 +88,8 @@ export function captainOf<Member extends Pick<CrewMember, "role">>(members: read
 	return members.find((member) => member.role === "captain");
 }
 
-/** The member id assigned to the task matching a plan step's title, if any. */
-export function stepAssignee(job: Pick<CrewJob, "tasks">, step: string): string | undefined {
-	return job.tasks.find((task) => task.title === step)?.assigneeId;
+export function tasksDone(job: Pick<CrewJob, "tasks">): number {
+	return job.tasks.filter((task) => task.state === "done").length;
 }
 
 /** Resolves the owner of a plan step: exact task match first, then member name match in step prose. */
@@ -93,10 +98,8 @@ export function resolveStepOwnerId(
 	step: string,
 	members: readonly Pick<CrewMember, "id" | "name">[] | undefined,
 ): string | undefined {
-	if (job) {
-		const fromTask = stepAssignee(job, step);
-		if (fromTask) return fromTask;
-	}
+	const fromTask = job?.tasks.find((task) => task.title === step)?.assigneeId;
+	if (fromTask) return fromTask;
 	if (!members || members.length === 0) return undefined;
 	const lower = step.trim().toLowerCase();
 	for (const member of members) {
@@ -215,17 +218,9 @@ export function crewJobPlanDetail(
 	};
 }
 
-/** Loaded rooms by job id, each oldest first; a room still loading is undefined. */
-export type CrewRooms = ReadonlyMap<string, readonly CrewRoomMessage[] | undefined>;
-
 /** The sequence of a room's newest message: 0 for an empty or unloaded room. */
 export function newestIn(room: readonly CrewRoomMessage[] | undefined): number {
 	return room?.at(-1)?.sequence ?? 0;
-}
-
-/** A loaded room lacks a message its job reports (`latestSequence`). */
-export function roomLags(room: readonly CrewRoomMessage[] | undefined, latestSequence: number): boolean {
-	return !!room && newestIn(room) < latestSequence;
 }
 
 /** Of a project's jobs, newest first: the one waiting for the user's yes, else the newest open one, else the newest. */

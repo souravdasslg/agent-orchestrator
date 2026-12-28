@@ -3,29 +3,24 @@
 // shows who is where, the crew stands along the bottom, and the side panel
 // holds the conversation, the plan and the changes.
 import { useRouter } from "@tanstack/react-router";
-import { type CSSProperties, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, CircleX, Ellipsis, GitPullRequest, LogOut, PanelBottomClose, PanelRight, PictureInPicture2, Pin, Users } from "@/components/app-icons";
 import {
-	useApproveCrewPlan,
-	useCallCrewMember,
-	useCancelCrewJob,
-	useCrewHandoff,
 	useCrewJobs,
 	useCrewMembers,
 	useCrewRoom,
-	usePauseCrewJob,
 	usePostToCrewRoom,
-	useResumeCrewJob,
 	useResumeCrewSeats,
 } from "../../hooks/useCrew";
+import { useCrewJobActions } from "../../hooks/useCrewJobActions";
 import { useResizable } from "../../hooks/useResizable";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
-import { apiErrorCode, apiErrorMessage } from "../../lib/api-client";
+import { apiErrorMessage } from "../../lib/api-client";
 import { aoBridge } from "../../lib/bridge";
 import { mentionText } from "../../lib/cloud-mentions";
-import { captainOf, crewSeatActivity, isOpenJob, jobToOpen, membersById, membersOnJob, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
+import { captainOf, crewSeatActivity, isOpenJob, jobToOpen, memberName, membersById, membersOnJob, resolveStepOwnerId } from "../../lib/crew/crew-jobs";
 import { crewNextStep, crewRunFacts } from "../../lib/crew/crew-next-step";
 import { crewAvailable } from "../../lib/crew/crew-scope";
 import { useClockNowMs } from "../../lib/format-time";
@@ -48,11 +43,11 @@ import "../shell/shell.css";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ShortcutCaps } from "../ui/kbd";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import type { RoomPick } from "./room3d/room";
 import type { RoomWords } from "./room3d/screens";
 import type { RoomStage } from "./room3d/stage";
 import { StudioCrewRow } from "./StudioCrewRow";
+import { StudioIconAction } from "./StudioIconAction";
 import { type StudioChatViews, StudioMemberPanel, StudioSessionPanel, type StudioTab } from "./StudioPanel";
 import type { StudioTag } from "./StudioRoom";
 import { StudioStatusLine } from "./StudioStatusLine";
@@ -79,7 +74,7 @@ export interface StudioScreenProps {
 	/** In the main window: back to the board. */
 	onExit?: () => void;
 	/** The crew session's own page; from the Studio window it opens in the main window. */
-	onOpenRoom: (jobId?: string) => void;
+	onOpenRoom: (jobId: string) => void;
 	/** Opens a member's own session, or its Browser tab, in the main window. */
 	onOpenSession?: (sessionId: string, tab?: "chat" | "browser") => void;
 	/** The start screen with Crew on. */
@@ -108,13 +103,14 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 
 	const job = jobs.find((each) => each.id === pickedJobId) ?? jobToOpen(jobs);
 	const messages = useCrewRoom(job?.id ?? "").data;
-	const approve = useApproveCrewPlan();
 	const post = usePostToCrewRoom(job?.id ?? "");
-	const handoff = useCrewHandoff();
-	const callMember = useCallCrewMember();
-	const cancelJob = useCancelCrewJob();
-	const pauseJob = usePauseCrewJob();
-	const resumeJob = useResumeCrewJob();
+	const actions = useCrewJobActions({
+		jobId: job?.id ?? "",
+		shellOn,
+		clearOthers: () => {
+			if (post.isError) post.reset();
+		},
+	});
 	const { resumeSeats, resumingSessionIds, resumeError } = useResumeCrewSeats();
 	const planChange = useCrewPlanChange();
 
@@ -146,7 +142,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		};
 		return model.people.map((person) => ({
 			memberId: person.memberId,
-			name: byId.get(person.memberId)?.name ?? person.memberId,
+			name: memberName(byId, person.memberId),
 			mark: person.mark,
 			doing: doingOf(person),
 			holdsPen: person.holdsPen,
@@ -205,27 +201,14 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		stageRef.current?.home();
 	};
 
-	const actions = [approve, handoff, callMember, cancelJob, pauseJob, resumeJob];
-	// A new action takes away what an earlier one left on screen.
-	const act = (action: () => void) => {
-		for (const each of [...actions, post]) if (each.isError) each.reset();
-		action();
-	};
-	const failure = [handoff, callMember, cancelJob, pauseJob, resumeJob].find((each) => each.error)?.error;
-	const error = failure ? apiErrorMessage(failure) : resumeError;
-	const approveError = approve.error
-		? apiErrorCode(approve.error) === "CREW_APPROVAL_USER_ONLY"
-			? t(shellOn ? "crew.session.restartBackgroundService" : "crew.plan.restartDaemon")
-			: t("crew.plan.approveError", { message: apiErrorMessage(approve.error) })
-		: post.error
-			? t("crew.room.postError", { message: apiErrorMessage(post.error) })
-			: undefined;
+	const error = actions.actionError ?? resumeError;
+	const approveError = actions.approveError ?? (post.error ? t("crew.room.postError", { message: apiErrorMessage(post.error) }) : undefined);
 
 	const stopTurn = (sessionId: string, hostId: string | undefined) => {
 		void clientForSessionHost(hostId).POST("/api/v1/sessions/{sessionId}/conversation/interrupt", { params: { path: { sessionId } } }).catch(() => undefined);
 	};
 
-	const needsYou = useMemo(() => (workspace ? selectNeedsYou([workspace], { [projectId]: jobs }) : selectNeedsYou([{ id: projectId, name: projectId, path: "", sessions: [] }], { [projectId]: jobs })), [jobs, projectId, workspace]);
+	const needsYou = useMemo(() => selectNeedsYou([workspace ?? { id: projectId, name: projectId, path: "", sessions: [] }], { [projectId]: jobs }), [jobs, projectId, workspace]);
 	// The status line already says what this session needs.
 	const needsYouElsewhere = needsYou.filter((item) => item.jobId !== job?.id || !job);
 	const openNext = () => {
@@ -296,15 +279,14 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				captain={captain}
 				job={job}
 				members={members}
-				approving={approve.isPending}
+				approving={actions.approving}
 				error={approveError}
 				change={planChange}
-				onApprove={() => act(() => approve.mutate(job.id, {
-					onSuccess: () => {
-						setTab("chat");
-						stageRef.current?.home();
-					},
-				}))}
+				layout="panel"
+				onApprove={() => actions.approve(() => {
+					setTab("chat");
+					stageRef.current?.home();
+				})}
 				onChange={(text, clientMessageId) => post.mutateAsync({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id], clientMessageId })}
 			/>
 		</div>
@@ -328,22 +310,26 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 			<header className={cn("studio-bar flex shrink-0 items-center gap-2.5 border-b border-border px-3.5", !embeddedInShell && isMacPlatform() && MAC_HEADER_CLASS)} style={embeddedInShell ? undefined : dragStyle}>
 				<div className="flex min-w-0 shrink-0 items-center gap-1.5" style={noDragStyle}>
 					{embeddedInShell ? null : <ProjectSwitcher projectId={projectId} members={members} onSwitch={onSwitchProject} />}
-					{jobs.length > 0 || embeddedInShell ? <SessionSwitcher jobs={jobs} active={job} members={members} onSwitch={showJob} /> : null}
+					{job ? <SessionSwitcher jobs={jobs} active={job} members={members} onSwitch={showJob} /> : null}
 				</div>
 				<div className="flex min-w-0 flex-1 items-center" style={noDragStyle}>
 					<StudioStatusLine
 						job={job}
 						facts={facts}
+						step={step}
 						members={members}
 						shellOn={shellOn}
-						busy={pauseJob.isPending || resumeJob.isPending || resumingSessionIds.size > 0}
+						busy={actions.pausing || actions.resuming || resumingSessionIds.size > 0}
 						actions={{
 							onStart: onStartJob,
 							onReviewPlan: () => openTab("plan", "plan"),
 							onAnswer: selectMember,
-							onResume: () => job && act(() => resumeJob.mutate(job.id)),
-							onRestart: (sessionIds) => act(() => void resumeSeats(sessionIds)),
-							onPause: () => job && act(() => pauseJob.mutate(job.id)),
+							onResume: actions.resume,
+							onRestart: (sessionIds) => {
+								actions.clearErrors();
+								void resumeSeats(sessionIds);
+							},
+							onPause: actions.pause,
 						}}
 					/>
 				</div>
@@ -355,14 +341,14 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 						</Button>
 					) : null}
 					{job ? (
-						<IconAction label={t(shellOn ? "studio.openCrewSession" : "studio.openRoom")} testId="studio-open-crew-session" onClick={() => onOpenRoom(job.id)}>
+						<StudioIconAction label={t(shellOn ? "studio.openCrewSession" : "studio.openRoom")} testId="studio-open-crew-session" onClick={() => onOpenRoom(job.id)}>
 							<Users className="size-icon-md" aria-hidden="true" />
-						</IconAction>
+						</StudioIconAction>
 					) : null}
 					{mode === "main" ? <MainWindowActions projectId={projectId} onExit={onExit} embeddedInShell={embeddedInShell} /> : <StudioWindowActions />}
-					<IconAction label={t("studio.panel.toggle")} pressed={panelOpen} testId="studio-panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>
+					<StudioIconAction label={t("studio.panel.toggle")} pressed={panelOpen} testId="studio-panel-toggle" onClick={() => setPanelOpen(!panelOpen)}>
 						<PanelRight className="size-icon-md" aria-hidden="true" />
-					</IconAction>
+					</StudioIconAction>
 					{job && (job.prUrl || isOpenJob(job)) ? (
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
@@ -415,10 +401,10 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 								onOpenSession={selectedSession && onOpenSession ? () => onOpenSession(selectedSession.id) : undefined}
 								onOpenChanges={() => openTab("changes", "changes")}
 								onShowBrowser={() => selectedSession && onOpenSession?.(selectedSession.id, "browser")}
-								onCall={() => job && act(() => callMember.mutate({ jobId: job.id, memberId: selectedMember.id }))}
+								onCall={() => actions.call(selectedMember.id)}
 								onStop={() => selectedSession && stopTurn(selectedSession.id, selectedSession.hostId)}
-								onHandOver={(toMemberId) => job && act(() => handoff.mutate({ jobId: job.id, toMemberId }))}
-								busy={handoff.isPending || callMember.isPending}
+								onHandOver={actions.handOff}
+								busy={actions.handingOff || actions.calling}
 								views={chatViews}
 							/>
 						) : (
@@ -451,26 +437,13 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 					destructive
 					onConfirm={() => {
 						setConfirmCancel(false);
-						act(() => cancelJob.mutate({ jobId: job.id }));
+						actions.cancel();
 					}}
 				/>
 			) : null}
 		</div>
 	);
 	return overlayMain ? createPortal(screen, document.body) : screen;
-}
-
-function IconAction({ label, pressed, onClick, children, testId }: { label: string; pressed?: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
-	return (
-		<Tooltip>
-			<TooltipTrigger asChild>
-				<Button type="button" size="icon-sm" variant="quiet" aria-label={label} aria-pressed={pressed} data-testid={testId} onClick={onClick}>
-					{children}
-				</Button>
-			</TooltipTrigger>
-			<TooltipContent side="bottom">{label}</TooltipContent>
-		</Tooltip>
-	);
 }
 
 /** The main window's part of the bar: Pop out (desktop app only), and Exit when Studio covers the window. */
@@ -480,7 +453,7 @@ function MainWindowActions({ projectId, onExit, embeddedInShell }: { projectId: 
 	return (
 		<>
 			{bridge ? (
-				<IconAction
+				<StudioIconAction
 					label={t("studio.popOut")}
 					testId="studio-pop-out"
 					onClick={() => {
@@ -489,7 +462,7 @@ function MainWindowActions({ projectId, onExit, embeddedInShell }: { projectId: 
 					}}
 				>
 					<PictureInPicture2 className="size-icon-md" aria-hidden="true" />
-				</IconAction>
+				</StudioIconAction>
 			) : null}
 			{embeddedInShell ? null : (
 				<Button type="button" size="sm" variant="quiet" onClick={onExit}>
@@ -510,26 +483,24 @@ function StudioWindowActions() {
 	if (!bridge) return null;
 	return (
 		<>
-			<IconAction label={t("studio.keepOnTop")} pressed={keepOnTop} onClick={() => void bridge.setKeepOnTop(!keepOnTop)}>
+			<StudioIconAction label={t("studio.keepOnTop")} pressed={keepOnTop} onClick={() => void bridge.setKeepOnTop(!keepOnTop)}>
 				<Pin className="size-icon-md" aria-hidden="true" />
-			</IconAction>
-			<IconAction label={t("studio.dockBack")} onClick={() => void bridge.dockBack()}>
+			</StudioIconAction>
+			<StudioIconAction label={t("studio.dockBack")} onClick={() => void bridge.dockBack()}>
 				<PanelBottomClose className="size-icon-md" aria-hidden="true" />
-			</IconAction>
+			</StudioIconAction>
 		</>
 	);
 }
 
-function SessionSwitcher({ jobs, active, members, onSwitch }: { jobs: readonly CrewJob[]; active: CrewJob | undefined; members: readonly CrewMember[]; onSwitch: (jobId: string) => void }) {
+function SessionSwitcher({ jobs, active, members, onSwitch }: { jobs: readonly CrewJob[]; active: CrewJob; members: readonly CrewMember[]; onSwitch: (jobId: string) => void }) {
 	const { t } = useTranslation();
-	const seated = active ? membersOnJob(active, members) : [];
-	const faces = <CrewFaceStack members={seated.length > 0 ? seated : members} max={3} />;
-	if (!active) return null;
+	const seated = membersOnJob(active, members);
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<Button type="button" size="sm" variant="secondary" data-testid="studio-crew-session-switcher" aria-label={t("studio.switchCrewSession", { title: active.title })}>
-					{faces}
+					<CrewFaceStack members={seated.length > 0 ? seated : members} max={3} />
 					<span className="studio-session-title truncate font-medium">{active.title}</span>
 					<ChevronDown className="size-icon-sm text-muted-foreground" aria-hidden="true" />
 				</Button>

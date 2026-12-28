@@ -13,7 +13,7 @@ export type ProjectTabId = "board" | "map" | "studio" | "crew" | "specs" | "sett
 
 export const PROJECT_TAB_IDS: readonly ProjectTabId[] = ["board", "map", "studio", "crew", "specs", "settings"];
 
-const LAST_TAB_STORAGE_KEY = "ao.project.last-tab";
+export const PROJECT_LAST_TAB_KEY = "ao.project.last-tab";
 
 const TAB_TO_SHORTCUT: Record<ProjectTabId, ProjectTabShortcutId> = {
 	board: "project-tab-board",
@@ -62,7 +62,7 @@ export function availableProjectTabs(
 }
 
 function readLastTabMap(store?: PrefStore | null): Record<string, ProjectTabId> {
-	const raw = readCrewPref(LAST_TAB_STORAGE_KEY, store);
+	const raw = readCrewPref(PROJECT_LAST_TAB_KEY, store);
 	if (!raw) return {};
 	try {
 		const parsed: unknown = JSON.parse(raw);
@@ -87,7 +87,7 @@ export function writeLastProjectTab(projectId: string, tab: ProjectTabId, store?
 	const map = readLastTabMap(store);
 	if (map[projectId] === tab) return;
 	map[projectId] = tab;
-	writeCrewPref(LAST_TAB_STORAGE_KEY, JSON.stringify(map), store);
+	writeCrewPref(PROJECT_LAST_TAB_KEY, JSON.stringify(map), store);
 }
 
 export function resolveLastProjectTab(

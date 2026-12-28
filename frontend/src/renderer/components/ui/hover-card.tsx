@@ -26,7 +26,8 @@ type HoverCardDismiss = {
 	dismiss: () => void;
 	/** Closes the card unconditionally, for the card's own content: mounted means open or closing. */
 	close: () => void;
-	allowReopen: () => void;
+	allowOpen: () => void;
+	preventOpen: () => void;
 	trigger: RefObject<HTMLElement | null>;
 };
 
@@ -91,10 +92,10 @@ function HoverCard({
 	useLayoutEffect(() => {
 		openRef.current = open;
 	});
-	// Set by a dismissal and cleared when the pointer next enters or leaves the
-	// trigger or focus leaves it. Until then Radix may not reopen the card: the
-	// focus a click gives the trigger starts an open timer that would fire after
-	// the click closed it.
+	// Set by a dismissal and whenever the pointer or focus leaves the trigger, and
+	// cleared when either next comes to it. Until then Radix may not open the card:
+	// the focus a click gives the trigger starts an open timer that would fire after
+	// the click closed it, and leaving stops only the newest of Radix's open timers.
 	const suppressed = useRef(false);
 	const triggerRef = useRef<HTMLElement | null>(null);
 	const reportOpenChange = useLatestCallback((next: boolean) => onOpenChange?.(next));
@@ -117,8 +118,11 @@ function HoverCard({
 		if (openRef.current) close();
 		else suppressed.current = true;
 	}, [close]);
-	const allowReopen = useCallback(() => {
+	const allowOpen = useCallback(() => {
 		suppressed.current = false;
+	}, []);
+	const preventOpen = useCallback(() => {
+		suppressed.current = true;
 	}, []);
 	useLayoutEffect(() => {
 		if (!open) return;
@@ -127,7 +131,7 @@ function HoverCard({
 			openCards.delete(dismiss);
 		};
 	}, [dismiss, open]);
-	const context = useMemo(() => ({ dismiss, close, allowReopen, trigger: triggerRef }), [allowReopen, close, dismiss]);
+	const context = useMemo(() => ({ dismiss, close, allowOpen, preventOpen, trigger: triggerRef }), [allowOpen, close, dismiss, preventOpen]);
 	return (
 		<HoverCardDismissContext.Provider value={context}>
 			<HoverCardPrimitive.Root
@@ -147,6 +151,7 @@ function HoverCardTrigger({
 	onClick,
 	onPointerEnter,
 	onPointerLeave,
+	onFocus,
 	onBlur,
 	...props
 }: ComponentProps<typeof HoverCardPrimitive.Trigger>) {
@@ -168,15 +173,19 @@ function HoverCardTrigger({
 				card?.dismiss();
 			}}
 			onPointerEnter={(event) => {
-				card?.allowReopen();
+				card?.allowOpen();
 				onPointerEnter?.(event);
 			}}
 			onPointerLeave={(event) => {
-				card?.allowReopen();
+				card?.preventOpen();
 				onPointerLeave?.(event);
 			}}
+			onFocus={(event) => {
+				card?.allowOpen();
+				onFocus?.(event);
+			}}
 			onBlur={(event) => {
-				card?.allowReopen();
+				card?.preventOpen();
 				onBlur?.(event);
 			}}
 			{...props}

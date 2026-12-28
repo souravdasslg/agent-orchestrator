@@ -43,6 +43,7 @@ const handleD = `${sessionD.id}/terminal_0`;
 const handleE = `${sessionE.id}/terminal_0`;
 const handleF = `${sessionF.id}/terminal_0`;
 const orchestratorHandle = "fake-proj-orchestrator/terminal_0";
+const shellOn = process.env.VITE_AO_SHELL === "1";
 
 const longReplay = [
 	"\x1b[?25l",
@@ -60,10 +61,23 @@ type TestXterm = {
 		};
 	};
 	getSelection: () => string;
-	options: { fontSize: number };
+	options: { fontSize: number; scrollbar?: { showScrollbar?: boolean; width?: number } };
 	selectLines: (start: number, end: number) => void;
+	scrollLines: (amount: number) => void;
 	scrollToTop: () => void;
+	_core: {
+		_viewport: {
+			_scrollableElement: {
+				getScrollDimensions: () => { height: number; scrollHeight: number };
+				getScrollPosition: () => { scrollTop: number };
+				onScroll: (listener: () => void) => void;
+			};
+		};
+	};
 };
+
+type ScrollMetrics = { max: number; top: number };
+type XtermHost = HTMLElement & { __aoScrollEvents?: number; __aoXtermForTest?: TestXterm };
 
 type RevealSample = {
 	atBottom: boolean;
@@ -78,6 +92,7 @@ type RevealObserverWindow = Window & {
 	__aoRevealFrames?: string[];
 	__aoRevealObserver?: MutationObserver;
 	__aoRevealSamples?: RevealSample[];
+	__aoTerminalScroll?: (host: Element) => ScrollMetrics;
 };
 
 function activeTerminal(page: Page): Locator {
@@ -88,17 +103,47 @@ function activeViewport(page: Page): Locator {
 	return activeTerminal(page).locator(".xterm-viewport");
 }
 
+/** xterm 6 keeps the scroll position in its own scrollable element; .xterm-viewport never moves. */
+function activeScroll(page: Page): Promise<ScrollMetrics> {
+	return activeTerminal(page)
+		.locator(".terminal-xterm-host")
+		.evaluate((host) => (window as RevealObserverWindow).__aoTerminalScroll!(host));
+}
+
 function activeBufferAtBottom(page: Page): Promise<boolean> {
 	return activeTerminal(page)
-		.locator("[aria-label='Session terminal']")
+		.locator(".terminal-xterm-host")
 		.evaluate((element) => {
 			const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest;
 			return Boolean(terminal && terminal.buffer.active.viewportY === terminal.buffer.active.baseY);
 		});
 }
 
+/** Scrolls as a wheel does, by whole rows; a pane just opened still scrolls to its end for a few frames. */
+async function scrollUp(page: Page): Promise<void> {
+	await expect
+		.poll(async () => {
+			await activeTerminal(page)
+				.locator(".terminal-xterm-host")
+				.evaluate((host) => (host as XtermHost).__aoXtermForTest!.scrollLines(-10));
+			const { max, top } = await activeScroll(page);
+			return max - top;
+		})
+		.toBeGreaterThan(500);
+	await expect.poll(() => activeBufferAtBottom(page)).toBe(false);
+}
+
 async function muxStats(page: Page): Promise<FakeTerminalMuxStats> {
 	return page.evaluate(() => window.__aoFakeTerminalMux!.stats());
+}
+
+/** Every grid a pane claimed. The open frame carries the first one when the pane was measured in time. */
+async function gridClaims(page: Page, handleId: string): Promise<Array<{ cols: number; rows: number }>> {
+	const stats = await muxStats(page);
+	return [
+		...(stats.openFrames[handleId] ?? []).map(({ cols = 0, rows = 0 }) => ({ cols, rows })),
+		...(stats.resizes[handleId] ?? []),
+	].filter(({ cols, rows }) => cols > 0 && rows > 0);
 }
 
 async function observeNextReveal(container: Locator): Promise<void> {
@@ -113,23 +158,23 @@ async function observeNextReveal(container: Locator): Promise<void> {
 		state.__aoRevealSamples = samples;
 		state.__aoRevealFrames = framePhases;
 		const captureVisibleSample = () => {
-			const host = element.querySelector<HTMLElement>("[aria-label='Session terminal']");
-			const viewport = host?.querySelector<HTMLElement>(".xterm-viewport");
+			const host = element.querySelector<HTMLElement>(".terminal-xterm-host");
 			const terminal = (host as (HTMLElement & { __aoXtermForTest?: TestXterm }) | null)
 				?.__aoXtermForTest;
 			if (
 				(element as HTMLElement).style.visibility === "hidden" ||
 				(element as HTMLElement).dataset.terminalActivationPhase !== "visible" ||
-				!viewport ||
+				!host ||
 				!terminal
 			) {
 				return;
 			}
+			const scroll = state.__aoTerminalScroll!(host);
 			samples.push({
 				atBottom: terminal.buffer.active.viewportY === terminal.buffer.active.baseY,
-				domBottomDelta: viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop,
+				domBottomDelta: scroll.max - scroll.top,
 				fontSize: terminal.options.fontSize,
-				scrollTop: viewport.scrollTop,
+				scrollTop: scroll.top,
 				viewportY: terminal.buffer.active.viewportY,
 			});
 		};
@@ -169,18 +214,40 @@ async function settledRevealSamples(page: Page): Promise<RevealSample[]> {
 	return revealSamples(page);
 }
 
+/** Right after the click the previous pane is still the visible one, so the pane must be this session's. */
+async function expectShown(page: Page, sessionId: string): Promise<void> {
+	await expect(activeTerminal(page)).toBeVisible();
+	const visible = "[data-terminal-activation-phase='visible']";
+	const slot = page.getByTestId("session-terminal-slot");
+	await expect(slot.locator(`${visible}[data-terminal-cache-key^="session:${sessionId}:worker|"]`)).toHaveCount(1);
+	await expect(slot.locator(visible)).toHaveCount(1);
+}
+
 async function openSession(page: Page, title: string): Promise<void> {
 	await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
-	await expect(activeTerminal(page)).toBeVisible();
-	await expect(
-		page
-			.getByTestId("session-terminal-slot")
-			.locator("[data-terminal-activation-phase='visible']"),
-	).toHaveCount(1);
+	await expectShown(page, allSessions.find((session) => session.title === title)!.id);
+}
+
+async function openOrchestrator(page: Page): Promise<void> {
+	if (shellOn) {
+		await page.getByRole("button", { name: "Project actions for fake-proj", exact: true }).click();
+		await page.getByRole("menuitem", { name: /^Open lead chat/ }).click();
+	} else {
+		await page.getByRole("button", { name: /^Open orchestrator/ }).click();
+	}
+	await expect(page).toHaveURL(/sessions\/fake-proj-orchestrator$/);
+	await expectShown(page, "fake-proj-orchestrator");
 }
 
 async function installHarness(page: Page): Promise<void> {
 	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.addInitScript(() => {
+		(window as RevealObserverWindow).__aoTerminalScroll = (host) => {
+			const { _scrollableElement: scrollable } = (host as XtermHost).__aoXtermForTest!._core._viewport;
+			const { height, scrollHeight } = scrollable.getScrollDimensions();
+			return { max: Math.max(0, scrollHeight - height), top: scrollable.getScrollPosition().scrollTop };
+		};
+	});
 	await installFakeAgent(page, { workers: allSessions });
 	await installFakeTerminalMux(page, {
 		[handleA]: longReplay,
@@ -195,6 +262,8 @@ async function installHarness(page: Page): Promise<void> {
 	await page.goto(`/#/projects/fake-proj/sessions/${sessionA.id}`);
 	await expect(activeTerminal(page)).toBeVisible();
 	await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
+	// The shell's sidebar folds a project's sixth session away.
+	if (shellOn) await page.getByRole("button", { name: "Show 1 more", exact: true }).click();
 }
 
 test.describe("retained terminal viewport", () => {
@@ -215,25 +284,16 @@ test.describe("retained terminal viewport", () => {
 		await expect(host).toHaveClass(/terminal-xterm-host--mac/);
 		const scrollbar = activeTerminal(page).locator(".terminal-scrollbar");
 		await expect(scrollbar).toHaveAttribute("data-scrollable", "true");
-		await expect
-			.poll(() => activeViewport(page).evaluate((element) => element.scrollHeight - element.clientHeight))
-			.toBeGreaterThan(500);
-		const metrics = await host.evaluate((element) => {
-			const viewport = element.querySelector<HTMLElement>(".xterm-viewport")!;
-			const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!;
+		await expect.poll(async () => (await activeScroll(page)).max).toBeGreaterThan(500);
+		await scrollUp(page);
+		const reservation = await host.evaluate((element) => {
+			const terminal = (element as XtermHost).__aoXtermForTest!;
 			terminal.scrollToTop();
-			return {
-				reservation: (terminal as unknown as { _core: { viewport: { scrollBarWidth: number } } })._core.viewport
-					.scrollBarWidth,
-				scrollRange: viewport.scrollHeight - viewport.clientHeight,
-			};
+			return terminal.options.scrollbar;
 		});
-		expect(metrics).toMatchObject({
-			reservation: 7,
-		});
-		expect(metrics.scrollRange).toBeGreaterThan(500);
+		expect(reservation).toMatchObject({ showScrollbar: true, width: 7 });
+		await expect.poll(async () => (await activeScroll(page)).top).toBe(0);
 
-		const viewport = activeViewport(page);
 		const thumb = scrollbar.locator(".terminal-scrollbar__thumb");
 		const box = await thumb.boundingBox();
 		expect(box).not.toBeNull();
@@ -241,7 +301,7 @@ test.describe("retained terminal viewport", () => {
 		await page.mouse.down();
 		await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 3, { steps: 8 });
 		await page.mouse.up();
-		await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+		await expect.poll(async () => (await activeScroll(page)).top).toBeGreaterThan(0);
 
 		await page.evaluate((handleId) => window.__aoFakeTerminalMux!.emit(handleId, "\x1b[?1049hTUI screen"), handleA);
 		await expect(scrollbar).toHaveAttribute("data-scrollable", "false");
@@ -253,13 +313,10 @@ test.describe("retained terminal viewport", () => {
 		page,
 	}) => {
 		await installHarness(page);
-		const viewport = activeViewport(page);
-		await expect
-			.poll(() => viewport.evaluate((element) => element.scrollHeight - element.clientHeight))
-			.toBeGreaterThan(500);
+		await expect.poll(async () => (await activeScroll(page)).max).toBeGreaterThan(500);
 
 		await activeTerminal(page)
-			.locator("[aria-label='Session terminal']")
+			.locator(".terminal-xterm-host")
 			.evaluate((element) => element.setAttribute("data-six-session-instance", "a"));
 
 		for (const session of [sessionB, sessionC, sessionD, sessionE, sessionF]) {
@@ -280,7 +337,7 @@ test.describe("retained terminal viewport", () => {
 		await observeNextReveal(parkedA);
 
 		await openSession(page, sessionA.title);
-		await expect(activeTerminal(page).locator("[aria-label='Session terminal']")).toHaveAttribute(
+		await expect(activeTerminal(page).locator(".terminal-xterm-host")).toHaveAttribute(
 			"data-six-session-instance",
 			"a",
 		);
@@ -290,14 +347,8 @@ test.describe("retained terminal viewport", () => {
 			expect(sample.atBottom).toBe(true);
 			expect(Math.round(sample.domBottomDelta)).toBeLessThanOrEqual(1);
 		}
-		const firstRevealFrames = await revealFramePhases(page);
-		expect(firstRevealFrames).toContain("revealed");
-		expect(
-			firstRevealFrames.filter((phase) => phase === "revealed").length,
-		).toBeGreaterThanOrEqual(2);
-		expect(firstRevealFrames.indexOf("revealed")).toBeLessThan(
-			firstRevealFrames.indexOf("visible"),
-		);
+		// It returns in one step: a hidden phase in between would flash blank.
+		expect([...new Set(await revealFramePhases(page))]).toEqual(["parked", "visible"]);
 		const sixStats = await muxStats(page);
 		for (const handle of [handleA, handleB, handleC, handleD, handleE, handleF]) {
 			expect(sixStats.opens[handle]).toBe(1);
@@ -317,7 +368,7 @@ test.describe("retained terminal viewport", () => {
 			.poll(async () => (await muxStats(page)).resizes[handleB]?.length ?? 0)
 			.toBeGreaterThan(bResizesBeforeGridChange);
 		const fontSizeBefore = await activeTerminal(page)
-			.locator("[aria-label='Session terminal']")
+			.locator(".terminal-xterm-host")
 			.evaluate((element) =>
 				(element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!.options.fontSize,
 			);
@@ -371,27 +422,23 @@ test.describe("retained terminal viewport", () => {
 		page,
 	}) => {
 		await installHarness(page);
-		const viewport = activeViewport(page);
-		await expect
-			.poll(() => viewport.evaluate((element) => element.scrollHeight - element.clientHeight))
-			.toBeGreaterThan(500);
+		await expect.poll(async () => (await activeScroll(page)).max).toBeGreaterThan(500);
+		await expect.poll(async () => (await gridClaims(page, handleA)).length).toBeGreaterThan(0);
 
-		await activeTerminal(page).locator(".xterm-screen").hover();
-		await page.mouse.wheel(0, -1_400);
-		await expect
-			.poll(async () => {
-				const metrics = await viewport.evaluate((element) => ({
-					max: element.scrollHeight - element.clientHeight,
-					top: element.scrollTop,
-				}));
-				return metrics.top < metrics.max - 100 ? metrics.top : -1;
-			})
-			.toBeGreaterThanOrEqual(0);
-		await viewport.evaluate((element) => {
-			(element as HTMLElement & { __aoScrollEvents?: number }).__aoScrollEvents = 0;
-			element.addEventListener("scroll", () => {
-				const tracked = element as HTMLElement & { __aoScrollEvents?: number };
-				tracked.__aoScrollEvents = (tracked.__aoScrollEvents ?? 0) + 1;
+		await scrollUp(page);
+		const host = activeTerminal(page).locator(".terminal-xterm-host");
+		await host.evaluate((element) => {
+			const tracked = element as XtermHost;
+			tracked.__aoScrollEvents = 0;
+			// xterm 6 reports every printed line; count once per frame, as DOM scroll events do.
+			let counted = false;
+			tracked.__aoXtermForTest!._core._viewport._scrollableElement.onScroll(() => {
+				if (counted) return;
+				counted = true;
+				tracked.__aoScrollEvents! += 1;
+				requestAnimationFrame(() => {
+					counted = false;
+				});
 			});
 		});
 
@@ -419,55 +466,56 @@ test.describe("retained terminal viewport", () => {
 		const aResizesBeforeReturn = (await muxStats(page)).resizes[handleA]?.length ?? 0;
 
 		// Exercise the same rapid return seen in 04.30.04, including output in
-		// the return commit. The retained terminal returns to its already-published
-		// grid, so activation must not manufacture another PTY/SIGWINCH repaint.
+		// the return commit. Parking gave up the size (a 0×0 frame), so the return
+		// claims it again once, with the grid the PTY still has: no SIGWINCH repaint.
+		const gridBeforeReturn = (await gridClaims(page, handleA)).at(-1);
 		await openSession(page, sessionA.title);
 		await expect
 			.poll(async () => (await muxStats(page)).resizes[handleA]?.length ?? 0)
-			.toBe(aResizesBeforeReturn);
-		const afterReturn = await muxStats(page);
-		expect(afterReturn.resizePhases[handleA]?.slice(aResizesBeforeReturn) ?? []).toEqual([]);
+			.toBe(aResizesBeforeReturn + 1);
 		await page.evaluate((handleId) => {
 			window.__aoFakeTerminalMux!.emit(handleId, "\r\nA output during return");
 		}, handleA);
 		await expect.poll(() => activeBufferAtBottom(page)).toBe(true);
 		await expect
-			.poll(() => activeViewport(page).evaluate((element) => {
-				const max = Math.max(0, element.scrollHeight - element.clientHeight);
-				return Math.round(max - element.scrollTop);
-			}))
+			.poll(async () => {
+				const { max, top } = await activeScroll(page);
+				return Math.round(max - top);
+			})
 			.toBeLessThanOrEqual(1);
-		expect(
-			await activeViewport(page).evaluate(
-				(element) => (element as HTMLElement & { __aoScrollEvents?: number }).__aoScrollEvents ?? 0,
-			),
-		).toBeLessThanOrEqual(3);
+		expect(await host.evaluate((element) => (element as XtermHost).__aoScrollEvents)).toBeLessThanOrEqual(3);
 
 		const stats = await muxStats(page);
+		expect(stats.resizes[handleA]!.slice(aResizesBeforeReturn)).toEqual([gridBeforeReturn]);
+		expect(stats.resizePhases[handleA]!.slice(aResizesBeforeReturn)).toEqual(["visible"]);
 		expect(stats.opens[handleA]).toBe(1);
 		expect(stats.closes[handleA] ?? 0).toBe(0);
 		await expect(page.locator("[data-terminal-cache-key]:not([aria-hidden='true'])")).toHaveCount(1);
 	});
 
-	test("does not republish stable grids across warmed orchestrator-worker switches", async ({
+	test("claims an unchanged grid once per return across warmed orchestrator-worker switches", async ({
 		page,
 	}) => {
 		await installHarness(page);
-		await openSession(page, "Project orchestrator");
+		await openOrchestrator(page);
 		await openSession(page, sessionA.title);
+		const settledClaims = async (handleId: string, count: number) => {
+			await expect.poll(async () => (await gridClaims(page, handleId)).length).toBe(count);
+			return gridClaims(page, handleId);
+		};
 
-		const before = await muxStats(page);
-		const workerResizes = before.resizes[handleA]?.length ?? 0;
-		const orchestratorResizes = before.resizes[orchestratorHandle]?.length ?? 0;
+		// Each pane claims its measured grid once, and the worker again on its return.
+		const [grid] = await settledClaims(handleA, 2);
+		await settledClaims(orchestratorHandle, 1);
 
 		for (let index = 0; index < 3; index += 1) {
-			await openSession(page, "Project orchestrator");
+			await openOrchestrator(page);
 			await openSession(page, sessionA.title);
 		}
 
+		expect(await settledClaims(handleA, 5)).toEqual(Array.from({ length: 5 }, () => grid));
+		expect(await settledClaims(orchestratorHandle, 4)).toEqual(Array.from({ length: 4 }, () => grid));
 		const after = await muxStats(page);
-		expect(after.resizes[handleA]?.length ?? 0).toBe(workerResizes);
-		expect(after.resizes[orchestratorHandle]?.length ?? 0).toBe(orchestratorResizes);
 		expect(after.opens[handleA]).toBe(1);
 		expect(after.opens[orchestratorHandle]).toBe(1);
 	});
@@ -476,11 +524,9 @@ test.describe("retained terminal viewport", () => {
 		await installHarness(page);
 		const originalViewport = activeViewport(page);
 		await originalViewport.evaluate((element) => element.setAttribute("data-reconnect-instance", "a"));
-		await activeTerminal(page).locator(".xterm-screen").hover();
-		await page.mouse.wheel(0, -1_400);
-		await expect.poll(() => activeBufferAtBottom(page)).toBe(false);
+		await scrollUp(page);
 		const retainedSelection = await activeTerminal(page)
-			.locator("[aria-label='Session terminal']")
+			.locator(".terminal-xterm-host")
 			.evaluate((element) => {
 				const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!;
 				terminal.selectLines(125, 125);
@@ -490,6 +536,8 @@ test.describe("retained terminal viewport", () => {
 		// A hidden terminal stays connected for output but cannot accept
 		// keyboard/paste input; only the active B pane receives it.
 		await openSession(page, sessionB.title);
+		// The cover comes with the connection, so its absence alone does not mean B takes input yet.
+		await expect.poll(async () => (await muxStats(page)).opens[handleB]).toBe(1);
 		await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
 		const inputsBefore = (await muxStats(page)).inputs[handleA]?.length ?? 0;
 		await activeTerminal(page).locator(".xterm-helper-textarea").focus();
@@ -501,7 +549,7 @@ test.describe("retained terminal viewport", () => {
 
 		await openSession(page, sessionC.title);
 		await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
-		expect((await muxStats(page)).opens[handleC]).toBe(1);
+		await expect.poll(async () => (await muxStats(page)).opens[handleC]).toBe(1);
 
 		const beforeReconnect = await muxStats(page);
 		await page.evaluate((handleId) => window.__aoFakeTerminalMux!.disconnect(handleId), handleA);
@@ -542,7 +590,7 @@ test.describe("retained terminal viewport", () => {
 		await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
 		await expect(activeViewport(page)).toHaveAttribute("data-reconnect-instance", "a");
 		const afterReconnectSelection = await activeTerminal(page)
-			.locator("[aria-label='Session terminal']")
+			.locator(".terminal-xterm-host")
 			.evaluate((element) => {
 				const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!;
 				return terminal.getSelection();
@@ -567,9 +615,7 @@ test.describe("retained terminal viewport", () => {
 		page,
 	}) => {
 		await installHarness(page);
-		await activeTerminal(page).locator(".xterm-screen").hover();
-		await page.mouse.wheel(0, -100_000);
-		await expect.poll(() => activeBufferAtBottom(page)).toBe(false);
+		await scrollUp(page);
 
 		await openSession(page, sessionB.title);
 		const parkedA = page.locator(`[data-terminal-cache-key^="session:${sessionA.id}:worker|"]`);
@@ -584,7 +630,7 @@ test.describe("retained terminal viewport", () => {
 		}, handleA);
 		await expect
 			.poll(() =>
-				parkedA.locator("[aria-label='Session terminal']").evaluate((element) => {
+				parkedA.locator(".terminal-xterm-host").evaluate((element) => {
 					const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!;
 					return terminal.buffer.active.baseY;
 				}),
@@ -594,7 +640,7 @@ test.describe("retained terminal viewport", () => {
 		await observeNextReveal(parkedA);
 		await openSession(page, sessionA.title);
 		const restored = await activeTerminal(page)
-			.locator("[aria-label='Session terminal']")
+			.locator(".terminal-xterm-host")
 			.evaluate((element) => {
 				const terminal = (element as HTMLElement & { __aoXtermForTest?: TestXterm }).__aoXtermForTest!;
 				return {

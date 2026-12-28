@@ -185,6 +185,24 @@ describe("a crew session around a member's live chat", () => {
 		expect(planDock().getByRole("textbox")).toHaveValue("Use SQLite");
 	});
 
+	it("sends a failed plan change again under the same id, also after opening another member", async () => {
+		const { post, show } = await setup({ phase: "awaiting_approval" }, "captain");
+		const planDock = () => within(screen.getByTestId("crew-plan-dock"));
+		const sendChange = () => fireEvent.click(planDock().getByRole("button", { name: "Send" }));
+		post.mockRejectedValueOnce(new Error("offline"));
+		fireEvent.click(planDock().getByRole("button", { name: "Change plan" }));
+		fireEvent.change(planDock().getByRole("textbox"), { target: { value: "Use SQLite" } });
+		sendChange();
+		await waitFor(() => expect(planDock().getByRole("alert").textContent).toContain("offline"));
+		show({}, "qa");
+		sendChange();
+		await waitFor(() => expect(planDock().queryByRole("textbox")).toBeNull());
+		const [first, second] = post.mock.calls;
+		expect(second).toEqual(first);
+		fireEvent.click(planDock().getByRole("button", { name: "Change plan" }));
+		expect(planDock().getByRole("textbox")).toHaveValue("");
+	});
+
 	it("moves a draft into the member's live chat when its session starts", async () => {
 		const { job, show } = await setup({ seats: [SEATS[0], SEATS[1], { memberId: "qa", state: "idle", standby: true }] }, "qa");
 		await typeInLexicalEditor(screen.getByRole("combobox", { name: "Message the agent" }), "Check the login page");

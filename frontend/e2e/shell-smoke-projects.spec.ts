@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 test("added project appears in sharp-list sidebar and clicking it opens its board", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));

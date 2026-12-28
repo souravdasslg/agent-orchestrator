@@ -93,10 +93,6 @@ export class SseStream<Target extends string> {
 		return this.connected && this.source !== null;
 	}
 
-	currentTarget(): Target | null {
-		return this.activeTarget;
-	}
-
 	private sync(): void {
 		if (this.target === null) {
 			this.failures = 0;
@@ -116,9 +112,6 @@ export class SseStream<Target extends string> {
 	}
 
 	private open(baseUrl: string, target: Target): void {
-		if (this.transport.createEventSource === defaultSseTransport.createEventSource && typeof EventSource === "undefined") {
-			return;
-		}
 		try {
 			const next = this.transport.createEventSource(this.options.urlFor(baseUrl, target));
 			this.source = next;

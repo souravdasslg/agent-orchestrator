@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 test("Needs you counts match across sidebar, project rows, Home, tray, OS dock badge, and attention shortcuts", async ({ page }) => {
 	await installFakeAgent(page, { projectId: "ao-demo", projectName: "ao-demo", workers: [] });

@@ -14,7 +14,7 @@ import {
 	Search,
 } from "../app-icons";
 import { useRouter } from "@tanstack/react-router";
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { MAP_SEARCH_SHORTCUT_ID } from "../../../shared/fork-shortcuts";
@@ -222,14 +222,12 @@ export function MapShell({
 	const [selectedTable, setSelectedTable] = useState<string | null>(null);
 	const [crewJobId, setCrewJobId] = useState<string | null>(initialCrewJobId);
 	const [openError, setOpenError] = useState<string | null>(null);
-	const openErrorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	useEffect(
-		() => () => {
-			if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
-		},
-		[],
-	);
+	useEffect(() => {
+		if (!openError) return;
+		const timer = setTimeout(() => setOpenError(null), 5000);
+		return () => clearTimeout(timer);
+	}, [openError]);
 
 	const mapWin = useMapWindow();
 	const bridge = mapBridge();
@@ -260,15 +258,6 @@ export function MapShell({
 
 	const activeCheckout = tab === "changes" && crewJobId ? crewCheckout : undefined;
 
-	const showOpenError = useCallback((message: string) => {
-		if (openErrorTimerRef.current) clearTimeout(openErrorTimerRef.current);
-		setOpenError(message);
-		openErrorTimerRef.current = setTimeout(() => {
-			openErrorTimerRef.current = null;
-			setOpenError(null);
-		}, 5000);
-	}, []);
-
 	const openFile = useCallback(
 		(filePath: string, line?: number) => {
 			if (!filePath || !bridge) return;
@@ -281,10 +270,10 @@ export function MapShell({
 					...(line ? { line } : {}),
 				})
 				.catch((err: unknown) => {
-					showOpenError(apiErrorMessage(err, "Unable to open file in editor."));
+					setOpenError(apiErrorMessage(err, "Unable to open file in editor."));
 				});
 		},
-		[activeCheckout, bridge, projectId, showOpenError],
+		[activeCheckout, bridge, projectId],
 	);
 
 	const openRoom = useCallback(

@@ -9,6 +9,35 @@ import (
 	"context"
 )
 
+const getCurrentSpec = `-- name: GetCurrentSpec :one
+SELECT project_id, feature_id, version, rel_path, content, hash, summary, author, created_at FROM spec_versions
+WHERE project_id = ? AND feature_id = ?
+ORDER BY version DESC
+LIMIT 1
+`
+
+type GetCurrentSpecParams struct {
+	ProjectID string
+	FeatureID string
+}
+
+func (q *Queries) GetCurrentSpec(ctx context.Context, arg GetCurrentSpecParams) (SpecVersion, error) {
+	row := q.db.QueryRowContext(ctx, getCurrentSpec, arg.ProjectID, arg.FeatureID)
+	var i SpecVersion
+	err := row.Scan(
+		&i.ProjectID,
+		&i.FeatureID,
+		&i.Version,
+		&i.RelPath,
+		&i.Content,
+		&i.Hash,
+		&i.Summary,
+		&i.Author,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSpecVersionByPath = `-- name: GetSpecVersionByPath :one
 SELECT project_id, feature_id, version, rel_path, content, hash, summary, author, created_at FROM spec_versions
 WHERE project_id = ?1 AND rel_path = ?2

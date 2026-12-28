@@ -3,6 +3,7 @@
 // tight 1.5s polling.
 
 import type { QueryClient } from "@tanstack/react-query";
+import { idOnlySessionUpdate } from "../../../../../packages/shared/chat/conversation-refresh";
 import type { CrewJob } from "../../types/crew";
 
 export const CREW_EVENT_TYPE = "crew_updated";
@@ -25,11 +26,13 @@ type CrewEventFrame = {
 };
 
 const CREW_INVALIDATE_WINDOW_MS = 150;
+/** A read still under way this long after an event is taken for hung: requests to the daemon have no deadline. */
+const CREW_READ_WAIT_MS = 10_000;
 
 type CrewBatchState = {
 	lastFlushAt: number;
 	timer: ReturnType<typeof setTimeout> | undefined;
-	pending: Map<string, readonly unknown[]>;
+	pending: Map<string, { queryKey: readonly unknown[]; since: number }>;
 };
 
 const batchByClient = new WeakMap<QueryClient, CrewBatchState>();
@@ -46,18 +49,23 @@ function getBatchState(queryClient: QueryClient): CrewBatchState {
 function flushBatch(queryClient: QueryClient, state: CrewBatchState): void {
 	state.timer = undefined;
 	state.lastFlushAt = Date.now();
-	const keys = [...state.pending.values()];
-	state.pending.clear();
-	for (const queryKey of keys) {
+	for (const [id, { queryKey, since }] of [...state.pending]) {
+		// The read under way may be older than the event, and dropping it for a new one each time would starve a slow read.
+		// One that failed and waits to try again is replaced at once.
+		const reading = queryClient.isFetching({ queryKey, predicate: (query) => query.state.fetchFailureCount === 0 }) > 0;
+		if (reading && Date.now() - since < CREW_READ_WAIT_MS) continue;
+		state.pending.delete(id);
 		void queryClient.invalidateQueries({ queryKey });
 	}
+	if (state.pending.size > 0) state.timer = setTimeout(() => flushBatch(queryClient, state), CREW_INVALIDATE_WINDOW_MS);
 }
 
 function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<readonly unknown[]>): void {
 	if (keys.length === 0) return;
 	const state = getBatchState(queryClient);
 	for (const key of keys) {
-		state.pending.set(JSON.stringify(key), key);
+		const id = JSON.stringify(key);
+		if (!state.pending.has(id)) state.pending.set(id, { queryKey: key, since: Date.now() });
 	}
 	if (state.timer !== undefined) return;
 	const elapsed = Date.now() - state.lastFlushAt;
@@ -68,13 +76,13 @@ function enqueueCrewInvalidation(queryClient: QueryClient, keys: ReadonlyArray<r
 	state.timer = setTimeout(() => flushBatch(queryClient, state), CREW_INVALIDATE_WINDOW_MS - elapsed);
 }
 
-function isConversationOnlyPayload(payload: CrewEventPayload | undefined): boolean {
+/** A session update about its chat, terminal or review, or one that only names the session. */
+function changesNoSeat(payload: CrewEventPayload | undefined): boolean {
 	if (!payload) return false;
 	if (typeof payload.conversationId === "string" || typeof payload.shellTerminalHandleId === "string" || typeof payload.reviewId === "string") {
 		return true;
 	}
-	const keys = Object.keys(payload);
-	return keys.length > 0 && keys.every((key) => key === "id" || key === "sessionId");
+	return Object.keys(payload).length > 0 && idOnlySessionUpdate(payload);
 }
 
 /** Invalidates all crew query caches (used on SSE (re)open or malformed events). */
@@ -87,6 +95,12 @@ export function invalidateAllCrewCaches(queryClient: QueryClient): void {
 	state.pending.clear();
 	state.lastFlushAt = Date.now();
 	void queryClient.invalidateQueries({ queryKey: CREW_ROOT });
+}
+
+/** The projects whose cached job list has a job that passes `test`. */
+export function crewProjectsWith(queryClient: QueryClient, test: (job: CrewJob) => boolean): string[] {
+	const lists = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
+	return [...new Set(lists.flatMap(([queryKey, jobs]) => (typeof queryKey[2] === "string" && queryKey[2] && Array.isArray(jobs) && jobs.some(test) ? [queryKey[2]] : [])))];
 }
 
 /**
@@ -111,21 +125,9 @@ export function handleCrewSessionUpdated(queryClient: QueryClient, event: Event)
 	} catch {
 		return;
 	}
-	if (!sessionId || isConversationOnlyPayload(payload) || typeof queryClient.getQueriesData !== "function") return;
-	const entries = queryClient.getQueriesData<CrewJob[]>({ queryKey: [...CREW_ROOT, "jobs"] });
-	const projectIds = new Set<string>();
-	for (const [queryKey, jobs] of entries) {
-		if (!Array.isArray(jobs)) continue;
-		const matches = jobs.some((job) => job.seats?.some((seat) => seat.sessionId === sessionId));
-		if (!matches) continue;
-		const projectId = typeof queryKey[2] === "string" ? queryKey[2] : undefined;
-		if (projectId) projectIds.add(projectId);
-	}
-	const keys: Array<readonly unknown[]> = [];
-	for (const projectId of projectIds) {
-		keys.push([...CREW_ROOT, "jobs", projectId], [...CREW_ROOT, "status", projectId]);
-	}
-	enqueueCrewInvalidation(queryClient, keys);
+	if (!sessionId || changesNoSeat(payload) || typeof queryClient.getQueriesData !== "function") return;
+	const projectIds = crewProjectsWith(queryClient, (job) => job.seats?.some((seat) => seat.sessionId === sessionId));
+	enqueueCrewInvalidation(queryClient, projectIds.flatMap((projectId) => [[...CREW_ROOT, "jobs", projectId], [...CREW_ROOT, "status", projectId]]));
 }
 
 /** Handles one SSE `crew_updated` frame and invalidates only the affected crew keys. */

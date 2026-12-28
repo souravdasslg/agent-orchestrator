@@ -9,7 +9,7 @@ export interface SpecFlowNode {
 	row: number;
 }
 
-export interface SpecFlowEdge {
+interface SpecFlowEdge {
 	from: string;
 	to: string;
 	kind: "next" | "problem" | "fan";

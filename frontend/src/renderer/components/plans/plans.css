@@ -9,9 +9,7 @@
 	--plans-surface: var(--card);
 	--plans-surface-note: color-mix(in oklch, var(--foreground) 3%, var(--background));
 	--plans-surface-pill: color-mix(in oklch, var(--foreground) 6%, var(--background));
-	--plans-surface-selected: var(--color-interactive-active);
 	--plans-surface-btn: color-mix(in oklch, var(--foreground) 8%, var(--background));
-	--plans-surface-hover: var(--color-interactive-hover);
 	--plans-surface-popover: var(--popover);
 	--plans-border: var(--border);
 	--plans-border-done: color-mix(in oklch, var(--border) 75%, transparent);
@@ -733,9 +731,7 @@ html[data-bhq] :is(.plans-root, .plans-scope) {
 	--plans-surface: var(--bhq-field);
 	--plans-surface-note: var(--bhq-field);
 	--plans-surface-pill: var(--bhq-field);
-	--plans-surface-selected: color-mix(in srgb, var(--bhq-accent) 14%, transparent);
 	--plans-surface-btn: var(--bhq-field);
-	--plans-surface-hover: var(--bhq-hover);
 	--plans-surface-popover: var(--bhq-panel-solid);
 	--plans-border: var(--bhq-line);
 	--plans-border-done: var(--bhq-line);

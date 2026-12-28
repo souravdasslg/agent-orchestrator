@@ -3,6 +3,7 @@
 // session Plan tab, board card glance & hover card, Pop out / Dock back, and Esc.
 
 import { expect, test } from "@playwright/test";
+import { openDetailsPanel } from "./fork/open-details";
 import { openInspector } from "./support/open-inspector";
 import { openPlan, setupPlansE2E } from "./support/plans";
 
@@ -14,10 +15,17 @@ test.describe("Plans visualizer", () => {
 		await page.goto("/");
 
 		// Sidebar Plans row shows AO-only running count (3) and opens the Plans page.
-		const plansNav = page.getByTestId("shell-menu-plans");
-		await expect(plansNav).toBeVisible();
-		await expect(page.getByTestId("shell-menu-plans-count")).toContainText("3");
-		await plansNav.click();
+		// Only the shell's menu has that row; without it the page is reached by its address.
+		if (process.env.VITE_AO_SHELL === "1") {
+			const plansNav = page.getByTestId("shell-menu-plans");
+			await expect(plansNav).toBeVisible();
+			await expect(page.getByTestId("shell-menu-plans-count")).toContainText("3");
+			await plansNav.click();
+		} else {
+			await page.evaluate(() => {
+				window.location.hash = "#/plans";
+			});
+		}
 
 		await expect(page.getByTestId("plans-page")).toBeVisible();
 		const work = page.getByTestId("plan-work-session.ao-demo-1");
@@ -101,7 +109,7 @@ test.describe("Plans visualizer", () => {
 
 		// 2. Session inspector Plan tab.
 		await page.goto("/#/projects/ao-demo/sessions/ao-demo-1");
-		const inspector = await openInspector(page);
+		const inspector = process.env.VITE_AO_SHELL === "1" ? await openDetailsPanel(page) : await openInspector(page);
 		const planTabTrigger = inspector.getByRole("tab", { name: /^Plan$/ });
 		await expect(planTabTrigger).toBeVisible();
 		await planTabTrigger.click();

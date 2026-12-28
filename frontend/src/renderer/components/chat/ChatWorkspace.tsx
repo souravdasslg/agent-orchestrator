@@ -58,7 +58,6 @@ import {
 	type MouseEvent as ReactMouseEvent,
 	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
-	type Ref,
 	type WheelEvent as ReactWheelEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -6089,8 +6088,8 @@ export function Timeline({
 		const node = scroller.current;
 		if (!node) return;
 		const { turn, rows, index, offset } = settle;
-		// The live row popLayout lifted out of the flow still props the scroll height up
-		// where it was, so leave it out while the spacer and the view are worked out.
+		// The live row is out of the flow but would still prop the scroll height up, so
+		// leave it out while the spacer and the view are worked out.
 		const liveRows = rows.filter((row) => row.isConnected && row.hasAttribute("data-turn-live-row"));
 		for (const row of liveRows) row.style.display = "none";
 		// A windowed list learns the turn's new height on its next measure, a frame
@@ -6156,15 +6155,15 @@ export function Timeline({
 			// The row the hold keeps in place is measured on every re-place, so it must not move.
 			if (row === held || !row.isConnected || row.parentElement !== turn) return;
 			const delta = settle.tops[at]! - row.getBoundingClientRect().top;
-			if (Math.abs(delta) < 1) return;
 			const from = `translateY(${delta}px)`;
-			// The live row is already out of the flow, fading where it was; if the view
-			// moved under it, it stays put on screen (and inside the scroll height) while
-			// it goes.
+			// The live row is already out of the flow; show it where it was on screen
+			// (and inside the scroll height) while it fades.
 			if (row.hasAttribute("data-turn-live-row")) {
-				row.animate([{ transform: from }, { transform: from }], { duration: SETTLE_SLIDE_MS, fill: "forwards" });
+				const there = { transform: from, visibility: "visible" };
+				row.animate([there, there], { duration: SETTLE_SLIDE_MS, fill: "forwards" });
 				return;
 			}
+			if (Math.abs(delta) < 1) return;
 			row.animate([{ transform: from }, { transform: "none" }], { duration: SETTLE_SLIDE_MS, easing: SETTLE_EASE });
 		});
 	}, [virtualized, virtualizer, spacerTakes, syncPromptSpacer, cancelScrollFollow, markWritten, updateScrollbar, releaseSettleHold]);
@@ -7261,21 +7260,18 @@ function useLiveRowStep(group: TimelineGroup, paused: boolean): ConversationActi
  * in the render that shows it again, never started motion's exit, so the row
  * stayed under the finished answer with its timer still counting. Effects run
  * again when the chat is shown, so this one always ends the row.
+ *
+ * It also leaves the flow by itself, hidden until restoreSettle shows it where it
+ * was. Motion's popLayout places the row by its scroll offset times a scale it reads
+ * from the turn's rounded height, which moves it further the longer the chat is.
  */
-function LiveRowPresence({ reducedMotion, className, children, ref }: {
+function LiveRowPresence({ reducedMotion, className, children }: {
 	reducedMotion: boolean;
 	className?: string;
 	children: ReactNode;
-	/** PopChild measures the leaving row through this. */
-	ref?: Ref<HTMLDivElement>;
 }) {
 	const [isPresent, safeToRemove] = usePresence();
-	const row = useRef<HTMLDivElement | null>(null);
-	const setRow = useCallback((node: HTMLDivElement | null) => {
-		row.current = node;
-		if (typeof ref === "function") ref(node);
-		else if (ref) ref.current = node;
-	}, [ref]);
+	const row = useRef<HTMLDivElement>(null);
 	// AnimatePresence hands each render a new callback, so the timer reads the
 	// latest one instead of restarting whenever the turn re-renders.
 	const remove = useRef(safeToRemove);
@@ -7298,8 +7294,9 @@ function LiveRowPresence({ reducedMotion, className, children, ref }: {
 	}, [isPresent, reducedMotion]);
 	return (
 		<div
-			ref={setRow}
-			className={className}
+			ref={row}
+			inert={!isPresent}
+			className={cn(className, !isPresent && "invisible absolute inset-x-0")}
 			// Kept in the DOM while it fades, but it never outlasts the turn.
 			data-turn-live-row=""
 		>
@@ -7817,17 +7814,17 @@ const TurnGroup = memo(function TurnGroup({
 			.find((item) => item?.kind === "message" && item.text.trim() !== "")?.id;
 	return (
 		<BubbleLeadReply.Provider value={leadReplyId}>
-		{/* Positioned, so the live row that popLayout lifts out of the flow as the turn
-		    settles fades where it was rather than against some outer ancestor. */}
+		{/* Positioned, so the live row that leaves the flow as the turn settles keeps
+		    the turn's width rather than some outer ancestor's. */}
 		<div className="relative flex min-w-0 flex-col gap-2.5">
 			{body}
 			{/* The live row comes straight after the steps, so the step it names sits
 			    under the work it continues, and the plan reads below it. Once the turn
 			    settles the row fades away and "Worked for" takes over at the top of the
 			    turn. */}
-			{/* popLayout lifts the leaving row out of the flow at once, so the action row
-			    that takes its place sits where it was instead of waiting for a collapse. */}
-			<AnimatePresence initial={false} mode="popLayout">
+			{/* The leaving row is out of the flow at once, so the action row that takes
+			    its place sits where it was instead of waiting for a collapse. */}
+			<AnimatePresence initial={false}>
 				{workingRow ? (
 					<LiveRowPresence
 						key="turn-working"

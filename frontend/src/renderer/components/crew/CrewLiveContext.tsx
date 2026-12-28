@@ -1,17 +1,17 @@
 // Fork addition (Crew). What a member's SessionView needs from the crew session around it.
-import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AoError } from "../../../../../packages/shared/telemetry/ao-error";
-import { apiErrorCode, apiErrorMessage } from "../../lib/api-client";
+import { apiErrorMessage } from "../../lib/api-client";
 import { handOffComposerDraft } from "../../lib/chat-context-bus";
-import { clearRejectedChatComposerDelivery, getChatComposerMutation, readChatSessionDraft, subscribeChatDraftRuntime, writeChatComposerText } from "../../lib/chat-drafts";
+import { clearRejectedChatComposerDelivery, readChatSessionDraft, writeChatComposerText } from "../../lib/chat-drafts";
 import type { ComposerMention } from "../../lib/cloud-mentions";
-import { SEND_REJECTION_CODES } from "../../lib/composer-send-failure";
-import { carriesFiles, crewPostError, crewRoomMentions, type CrewRouteOptions } from "../../lib/crew/crew-room-route";
+import { carriesFiles, crewPostError, crewRoomMentions, type CrewRouteOptions, isRefusedPost } from "../../lib/crew/crew-room-route";
 import type { ConversationItem } from "../../types/conversation";
 import type { CrewMember } from "../../types/crew";
 import type { ComposerMentionSource } from "../chat/ChatComposer";
 import type { ChatWorkspaceProps } from "../chat/ChatWorkspace";
+import { useDraftMutation } from "./useCrewTeamChat";
 
 type Steer = NonNullable<ChatWorkspaceProps["onSteer"]>;
 type Edit = NonNullable<ChatWorkspaceProps["onEditMessage"]>;
@@ -59,10 +59,7 @@ export function CrewDockSlot() {
 
 /** Moves what was typed to a member before it had a session into its live chat. Drawn before that chat, whose composer takes it. */
 export function CrewDraftMove({ from, toSessionId }: { from: string; toSessionId: string }) {
-	const { pending } = useSyncExternalStore(
-		useCallback((changed) => subscribeChatDraftRuntime(from, changed), [from]),
-		() => getChatComposerMutation(from),
-	);
+	const { pending } = useDraftMutation(from);
 	useLayoutEffect(() => {
 		if (pending) return; // A send still on its way clears or keeps the draft itself.
 		const { delivery } = readChatSessionDraft(from).composer;
@@ -117,9 +114,8 @@ export function useCrewSteer(steer: Steer): Steer {
 			try {
 				if (await onCrewSend(text, mentions, clientMessageId, { hasFiles: Boolean(attachments?.length), steering: true })) return { status: "accepted" };
 			} catch (error) {
-				const refused = (SEND_REJECTION_CODES as readonly string[]).includes(apiErrorCode(error) ?? "");
 				// A refused retry says nothing about the first try, whose answer was lost.
-				if (recoverOnly || !refused) throw error;
+				if (recoverOnly || !isRefusedPost(error)) throw error;
 				return { status: "not-accepted", reason: apiErrorMessage(error) };
 			}
 			return steer(text, attachments, clientMessageId, recoverOnly, mentions);

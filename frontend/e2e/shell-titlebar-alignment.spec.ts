@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 test.use({ viewport: { width: 1440, height: 900 } });
+test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
 
 test("session navigation topbar stays level when sharp-list sidebar toggles", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("ao.shell", "1"));
@@ -17,7 +18,7 @@ test("session navigation topbar stays level when sharp-list sidebar toggles", as
 
 	await page.goto("/#/");
 	await page.getByRole("button", { name: "Open Chrome worker", exact: true }).click();
-	const topbar = page.locator('[data-testid="session-topbar-host"]');
+	const topbar = page.getByTestId("shell-session-header");
 	await expect(topbar).toBeVisible();
 	const before = await topbar.boundingBox();
 	expect(before).not.toBeNull();

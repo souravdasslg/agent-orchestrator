@@ -1183,6 +1183,8 @@ describe("startRemoteProxy over HTTP/2", () => {
 	let h2upstream: Http2Server | undefined;
 
 	afterEach(async () => {
+		await proxy?.close();
+		proxy = undefined;
 		await new Promise<void>((resolve) => (h2upstream ? h2upstream.close(() => resolve()) : resolve()));
 		h2upstream = undefined;
 	});

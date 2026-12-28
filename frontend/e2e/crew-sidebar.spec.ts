@@ -27,13 +27,12 @@ async function setup(page: Page) {
 			{ id: "ordinary-1", title: "Bump React to 19.2", mode: "chat", status: "idle", activity: "idle" },
 		],
 	});
-	await page.addInitScript((pid) => {
+	await page.addInitScript(() => {
 		localStorage.setItem("ao.shell", "1");
 		localStorage.setItem("ao.crew", "1");
 		localStorage.setItem("ao.crew.autoplay", "0");
 		localStorage.setItem("ao.crew.sendTo", "crew");
-		localStorage.setItem("ao.sidebar.expanded-projects", JSON.stringify({ [pid]: true }));
-	}, projectId);
+	});
 	await page.route(`**/api/v1/projects/${projectId}`, (route) =>
 		route.fulfill({
 			json: {
@@ -140,14 +139,11 @@ test("start a crew job with QA tapped and @Designer typed, navigate tree & membe
 	}
 
 	// Seat sessions are NEVER in the flat ordinary session list, while ordinary-1 stays listed.
-	await expect(page.locator('[data-session-row="ordinary-1"]')).toBeVisible();
-	for (const seatSession of [
-		`${projectId}-seat-captain`,
-		`${projectId}-seat-builder`,
-		`${projectId}-seat-designer`,
-		`${projectId}-seat-qa`,
-	]) {
-		await expect(page.locator(`[data-session-row="${seatSession}"]`)).toHaveCount(0);
+	const sessionRow = (title: string) =>
+		page.locator("[data-session-row]").getByRole("button", { name: `Open ${title}`, exact: true });
+	await expect(sessionRow("Bump React to 19.2")).toBeVisible();
+	for (const seatTitle of ["Captain", "Builder", "Designer", "QA"]) {
+		await expect(sessionRow(seatTitle)).toHaveCount(0);
 	}
 
 	// Collapse and expand; collapse again, reload, and verify choice is remembered.

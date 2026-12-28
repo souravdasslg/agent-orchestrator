@@ -146,8 +146,12 @@ describe("ReadOnlyFileView", () => {
 				/>,
 			);
 			await waitFor(() => expect(screen.getByTestId("pierre-file").dataset.selectedLines).toBe("120-120"));
-			act(() => vi.advanceTimersByTime(REVEALED_LINE_HIGHLIGHT_MS));
-			expect(screen.getByTestId("pierre-file").dataset.selectedLines).toBeUndefined();
+			// The mark shows a moment before the effect that times it has run. Not Testing Library's
+			// waitFor: its own timeout is on the clock moved here.
+			await vi.waitFor(() => {
+				act(() => vi.advanceTimersByTime(REVEALED_LINE_HIGHLIGHT_MS));
+				expect(screen.getByTestId("pierre-file").dataset.selectedLines).toBeUndefined();
+			});
 		} finally {
 			vi.useRealTimers();
 		}

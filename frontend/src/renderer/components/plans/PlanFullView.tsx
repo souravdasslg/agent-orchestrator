@@ -145,8 +145,7 @@ export function PlanFullView({
 								steps={detail.steps ?? []}
 								edges={detail.edges}
 								graphNote={detail.graphNote}
-								nowMs={stoppedMs}
-								paused={Boolean(stoppedAt)}
+								stoppedAt={stoppedAt}
 								selectedIndex={selectedStepIdx}
 								onSelectStep={(s) =>
 									setSelectedStepIdx((prev) => (prev === s.index ? null : s.index))
@@ -203,8 +202,7 @@ export function PlanFullView({
 											<PlanChain
 												steps={detail.steps}
 												handoffs={detail.handoffs}
-												nowMs={stoppedMs}
-												paused={Boolean(stoppedAt)}
+												stoppedAt={stoppedAt}
 												selectedIndex={selectedStep?.index ?? null}
 												onSelectStep={(s) => setSelectedStepIdx(s.index)}
 											/>

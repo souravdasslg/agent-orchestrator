@@ -2,11 +2,7 @@ package specrun
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
-	"encoding/json"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +12,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apierr"
+	"github.com/aoagents/agent-orchestrator/backend/internal/livehub"
 	"github.com/aoagents/agent-orchestrator/backend/internal/specs"
 	"github.com/aoagents/agent-orchestrator/backend/internal/storage/sqlite/store"
 )
@@ -36,7 +33,6 @@ type WriterStart struct {
 	RunID     string
 	ProjectID domain.ProjectID
 	Harness   domain.AgentHarness
-	Kind      string
 	Name      string
 	Prompt    string
 	// Join is the session whose checkout the agent works in. Empty gives it one of its own.
@@ -84,7 +80,10 @@ type Service struct {
 	ctx       context.Context
 	runs      map[string]*run
 	listeners map[string]listener
-	watchers  map[string]map[*Watcher]struct{}
+
+	// wakes holds one id for each watcher, so several changes wake it once.
+	wakes *livehub.Hub[string]
+	lives *livehub.Hub[LiveEvent]
 }
 
 type listener struct {
@@ -97,7 +96,7 @@ func New(o Options) *Service {
 	s := &Service{
 		store: o.Store, specs: o.Specs, sessions: o.Sessions, harness: o.Harness, countFiles: o.CountFiles, usageOf: o.Usage,
 		log: o.Log, now: o.Now, checkEvery: o.CheckEvery, ctx: context.Background(),
-		runs: map[string]*run{}, listeners: map[string]listener{}, watchers: map[string]map[*Watcher]struct{}{},
+		runs: map[string]*run{}, listeners: map[string]listener{}, wakes: livehub.New[string](1), lives: livehub.New[LiveEvent](8),
 	}
 	if s.log == nil {
 		s.log = slog.Default()
@@ -217,7 +216,8 @@ func (s *Service) Resume(ctx context.Context) error {
 }
 
 func (s *Service) load(ctx context.Context, rec store.SpecRun) (*run, error) {
-	r := s.newRun(ctx, rec)
+	project, ok, err := s.store.GetProject(ctx, string(rec.ProjectID))
+	r := s.newRun(rec, err == nil && ok && canShare(project))
 	features, err := s.store.ListSpecRunFeatures(ctx, rec.ID)
 	if err != nil {
 		return nil, err
@@ -230,9 +230,7 @@ func (s *Service) load(ctx context.Context, rec store.SpecRun) (*run, error) {
 		return nil, err
 	}
 	for _, a := range agents {
-		known := newAgent(a)
-		known.booted = true
-		r.agents = append(r.agents, known)
+		r.agents = append(r.agents, &agent{SpecRunAgent: a, booted: true, heard: map[string]bool{}})
 	}
 	for _, f := range features {
 		r.features = append(r.features, &feature{SpecRunFeature: f})
@@ -243,26 +241,20 @@ func (s *Service) load(ctx context.Context, rec store.SpecRun) (*run, error) {
 			r.set(f, featureFound, "")
 		}
 	}
-	events, err := s.store.ListSpecRunEvents(ctx, rec.ID, 0)
+	read, err := s.store.ListSpecRunFilesRead(ctx, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	for _, e := range events {
-		var seen struct {
-			Type string `json:"type"`
-			Path string `json:"path"`
-		}
-		if json.Unmarshal(e.Event, &seen) == nil && seen.Type == "fileRead" {
-			r.read[seen.Path] = true
-		}
+	for _, path := range read {
+		r.read[path] = true
 	}
 	r.outlined = len(r.features) > 0
 	return r, nil
 }
 
-func (s *Service) newRun(ctx context.Context, rec store.SpecRun) *run {
+func (s *Service) newRun(rec store.SpecRun, shared bool) *run {
 	return &run{
-		svc: s, log: s.log, rec: rec, shared: s.canShare(ctx, rec.ProjectID), read: map[string]bool{}, changed: map[string]bool{},
+		svc: s, log: s.log, rec: rec, shared: shared, read: map[string]bool{}, changed: map[string]bool{},
 		inbox: make(chan func()), done: make(chan struct{}), queue: queue{ready: make(chan struct{}, 1)},
 	}
 }
@@ -279,7 +271,7 @@ func (s *Service) ended(r *run) {
 	s.mu.Lock()
 	delete(s.runs, r.rec.ID)
 	s.mu.Unlock()
-	s.wake(r.rec.ID)
+	s.wakes.Publish(r.rec.ID)
 }
 
 func (s *Service) running(runID string) *run {
@@ -288,9 +280,9 @@ func (s *Service) running(runID string) *run {
 	return s.runs[runID]
 }
 
-func (s *Service) canShare(ctx context.Context, projectID domain.ProjectID) bool {
-	project, ok, err := s.store.GetProject(ctx, string(projectID))
-	return err == nil && ok && project.Kind.WithDefault() == domain.ProjectKindSingleRepo
+// canShare reports whether more than one agent can work in a checkout of the project.
+func canShare(project domain.ProjectRecord) bool {
+	return project.Kind.WithDefault() == domain.ProjectKindSingleRepo
 }
 
 func (s *Service) project(ctx context.Context, projectID string) (domain.ProjectRecord, error) {
@@ -328,7 +320,7 @@ func (s *Service) Offer(ctx context.Context, projectID string) (Offer, error) {
 		return Offer{Agents: 1, Problem: err.Error()}, nil //nolint:nilerr // The app shows why the code cannot be read.
 	}
 	offer := Offer{CodeFiles: files, Agents: agentsFor(files)}
-	if !s.canShare(ctx, domain.ProjectID(projectID)) {
+	if !canShare(project) {
 		offer.Agents = 1
 	}
 	harness, err := s.harness(ctx, project, "")
@@ -340,7 +332,7 @@ func (s *Service) Offer(ctx context.Context, projectID string) (Offer, error) {
 }
 
 func (s *Service) view(ctx context.Context, rec store.SpecRun) (View, error) {
-	features, err := s.store.ListSpecRunFeatures(ctx, rec.ID)
+	features, err := s.store.ListSpecRunProgress(ctx, rec.ID)
 	if err != nil {
 		return View{}, err
 	}
@@ -383,10 +375,10 @@ func (s *Service) Start(ctx context.Context, projectID string, in StartInput) (V
 		return View{}, err
 	}
 	rec := store.SpecRun{
-		ID: newRunID(), ProjectID: domain.ProjectID(projectID), Kind: kind, State: StateRunning, Harness: harness,
+		ID: specs.RandomID("srun"), ProjectID: domain.ProjectID(projectID), Kind: kind, State: StateRunning, Harness: harness,
 		BaseFeatureNum: base, CreatedAt: s.now().UTC(),
 	}
-	r := s.newRun(ctx, rec)
+	r := s.newRun(rec, canShare(project))
 	if kind == KindReadable {
 		if err := r.addUnreadable(ctx, in.FeatureIDs); err != nil {
 			return View{}, err
@@ -415,7 +407,7 @@ func (s *Service) Start(ctx context.Context, projectID string, in StartInput) (V
 		r.emit("featureFound", fields{"featureId": f.FeatureID, "title": f.Title})
 		features = append(features, f.SpecRunFeature)
 	}
-	if err := s.store.InsertSpecRun(ctx, r.rec, features, r.pending); err != nil {
+	if err := s.store.InsertSpecRun(ctx, r.rec, features, r.unsaved()); err != nil {
 		if errors.Is(err, store.ErrSpecRunOpen) {
 			return View{}, apierr.Conflict("SPEC_RUN_OPEN", "Agents already wrote specs here. Keep or discard those first.", nil)
 		}
@@ -425,7 +417,7 @@ func (s *Service) Start(ctx context.Context, projectID string, in StartInput) (V
 	s.launch(r)
 	s.specs.Changed(projectID)
 	r.do(ctx, func() { r.spawn(s.background(), "") })
-	return s.viewByID(ctx, r.rec.ID)
+	return s.viewByID(ctx, projectID, r.rec.ID)
 }
 
 // StartFor begins a run in the project of a session.
@@ -447,13 +439,10 @@ func (s *Service) background() context.Context {
 	return s.ctx
 }
 
-func (s *Service) viewByID(ctx context.Context, runID string) (View, error) {
-	rec, ok, err := s.store.GetSpecRun(ctx, runID)
+func (s *Service) viewByID(ctx context.Context, projectID, runID string) (View, error) {
+	rec, err := s.own(ctx, projectID, runID)
 	if err != nil {
 		return View{}, err
-	}
-	if !ok {
-		return View{}, apierr.NotFound("SPEC_RUN_NOT_FOUND", "Unknown run "+runID)
 	}
 	return s.view(ctx, rec)
 }
@@ -472,7 +461,7 @@ func (r *run) addUnreadable(ctx context.Context, only []string) error {
 			continue
 		}
 		r.features = append(r.features, &feature{SpecRunFeature: store.SpecRunFeature{
-			RunID: r.rec.ID, FeatureID: spec.FeatureID, Position: len(r.features), Title: spec.Doc.Title, Area: spec.Area,
+			FeatureID: spec.FeatureID, Position: len(r.features), Title: spec.Doc.Title, Area: spec.Area(),
 			RelPath: spec.RelPath, State: featureFound, Content: spec.Content, BaseHash: spec.Hash,
 		}})
 	}
@@ -509,7 +498,7 @@ func (s *Service) Stop(ctx context.Context, projectID, runID string) (View, erro
 		})
 		s.eachSession(agents, "interrupt", s.sessions.Interrupt)
 	}
-	return s.viewByID(ctx, runID)
+	return s.viewByID(ctx, projectID, runID)
 }
 
 func (s *Service) eachSession(ids []domain.SessionID, what string, do func(context.Context, domain.SessionID) error) {
@@ -557,7 +546,7 @@ func (s *Service) Continue(ctx context.Context, projectID, runID string) (View, 
 	r.emit("resumed", fields{})
 	s.launch(r)
 	r.do(ctx, func() { r.pickUp(s.background()) })
-	return s.viewByID(ctx, runID)
+	return s.viewByID(ctx, projectID, runID)
 }
 
 // pickUp gives work to the agents that are still there, or starts one.
@@ -617,15 +606,15 @@ func (s *Service) Discard(ctx context.Context, projectID, runID, secret string) 
 	if err != nil {
 		return View{}, err
 	}
-	if !s.specs.VerifyApprovalSecret(secret) {
-		return View{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can discard a run", nil)
+	if err := s.specs.RequireUser(secret, "discard a run"); err != nil {
+		return View{}, err
 	}
 	if rec.State == StateRunning {
 		if _, err := s.Stop(ctx, projectID, runID); err != nil {
 			return View{}, err
 		}
 	}
-	features, err := s.store.ListSpecRunFeatures(ctx, runID)
+	features, err := s.store.ListSpecRunProgress(ctx, runID)
 	if err != nil {
 		return View{}, err
 	}
@@ -652,9 +641,9 @@ func (s *Service) close(ctx context.Context, rec store.SpecRun, state string) (V
 		ids = append(ids, a.SessionID)
 	}
 	s.eachSession(ids, "end", s.sessions.End)
-	s.wake(rec.ID)
+	s.wakes.Publish(rec.ID)
 	s.specs.Changed(string(rec.ProjectID))
-	return s.viewByID(ctx, rec.ID)
+	return s.viewByID(ctx, string(rec.ProjectID), rec.ID)
 }
 
 // agentCall finds the running run of a session.
@@ -716,12 +705,12 @@ func (s *Service) Write(ctx context.Context, sessionID domain.SessionID, in Writ
 // messageAbout reads the agent's newest message about a feature. The tool call can overtake the end of the
 // message, so it waits a little for it.
 func (s *Service) messageAbout(ctx context.Context, sessionID domain.SessionID, featureID string) (short specs.ShortVersion, found bool) {
+	sess, ok, err := s.store.GetSpecRunSession(ctx, sessionID)
+	if err != nil || !ok {
+		return specs.ShortVersion{}, false
+	}
 	const tries = 8
 	for i := range tries {
-		sess, ok, err := s.store.GetSpecRunSession(ctx, sessionID)
-		if err != nil || !ok {
-			return specs.ShortVersion{}, false
-		}
 		messages, err := s.store.ListSpecRunMessages(ctx, sess.ConversationID)
 		if err != nil {
 			return specs.ShortVersion{}, false
@@ -796,19 +785,9 @@ func (s *Service) filesInside(root string, paths []string) []string {
 			}
 			continue
 		}
-		rel, ok := inside(root, "", p)
-		if !ok || slices.Contains(out, rel) {
-			continue
-		}
-		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil && info.Mode().IsRegular() {
+		if rel, ok := fileInside(root, "", p); ok && !slices.Contains(out, rel) {
 			out = append(out, rel)
 		}
 	}
 	return out
-}
-
-func newRunID() string {
-	var raw [8]byte
-	_, _ = rand.Read(raw[:])
-	return "srun-" + hex.EncodeToString(raw[:])
 }

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./dropdown-menu";
+import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuTrigger } from "./option-menu";
 
 // A click inside an artifact preview goes to its cross-origin iframe. Chromium
 // sends this document no pointer or focusin event for it: only the window's
@@ -72,5 +73,39 @@ describe("DropdownMenu", () => {
 		window.dispatchEvent(new Event("blur"));
 		await new Promise((resolve) => setTimeout(resolve, 10));
 		expect(screen.getByRole("menu")).toBeInTheDocument();
+	});
+});
+
+describe.each([
+	["DropdownMenu", DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem],
+	["OptionMenu", OptionMenu, OptionMenuTrigger, OptionMenuContent, OptionMenuItem],
+] as const)("%s while it fades out", (_name, Root, Trigger, Content, Item) => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("leaves the click on the menu opened next alone", async () => {
+		const computed = window.getComputedStyle.bind(window);
+		vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+			const style = computed(element, pseudo);
+			if (element.getAttribute("role") === "menu") {
+				Object.defineProperty(style, "animationName", { get: () => element.getAttribute("data-state") === "closed" ? "popover-out" : "popover-in" });
+			}
+			return style;
+		});
+		const user = userEvent.setup();
+		const onSelect = vi.fn();
+		render(
+			<>
+				<Root><Trigger>Model</Trigger><Content><Item>Opus</Item></Content></Root>
+				<Root><Trigger>Effort</Trigger><Content><Item onSelect={onSelect}>High</Item></Content></Root>
+			</>,
+		);
+		await user.click(screen.getByRole("button", { name: "Model" }));
+		await user.click(screen.getByRole("menuitem", { name: "Opus" }));
+		await user.click(screen.getByRole("button", { name: "Effort" }));
+		expect(screen.getAllByRole("menu").map((menu) => menu.dataset.state)).toEqual(expect.arrayContaining(["closed", "open"]));
+
+		await user.click(screen.getByRole("menuitem", { name: "High" }));
+
+		expect(onSelect).toHaveBeenCalledOnce();
 	});
 });

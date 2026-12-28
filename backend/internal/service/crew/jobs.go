@@ -947,15 +947,21 @@ func (s *Service) CancelJob(ctx context.Context, projectID domain.ProjectID, job
 
 // ResolveSessionJob looks up the project, job, and member bound to a session.
 func (s *Service) ResolveSessionJob(ctx context.Context, sessionID domain.SessionID) (projectID domain.ProjectID, jobID, memberID string, found bool, err error) {
-	memberID, jobID, ok, err := s.store.CrewSeatDetails(ctx, sessionID)
-	if err != nil || !ok || jobID == "" {
-		return "", "", "", false, err
+	job, memberID, found, err := s.sessionJob(ctx, sessionID)
+	return job.ProjectID, job.ID, memberID, found, err
+}
+
+// sessionJob reads the job and member a session's crew seat names. A fork shares its source's seat.
+func (s *Service) sessionJob(ctx context.Context, sessionID domain.SessionID) (job domain.CrewJob, memberID string, found bool, err error) {
+	memberID, jobID, found, err := s.store.CrewSeatDetails(ctx, sessionID)
+	if err != nil || !found || jobID == "" {
+		return domain.CrewJob{}, "", false, err
 	}
-	job, exists, err := s.store.GetCrewJob(ctx, jobID)
-	if err != nil || !exists {
-		return "", "", "", false, err
+	job, found, err = s.store.GetCrewJob(ctx, jobID)
+	if err != nil || !found {
+		return domain.CrewJob{}, "", false, err
 	}
-	return job.ProjectID, job.ID, memberID, true, nil
+	return job, memberID, true, nil
 }
 
 // spawnJobMember starts a member with prompt; started is false when it already had a session, which then has not seen prompt.

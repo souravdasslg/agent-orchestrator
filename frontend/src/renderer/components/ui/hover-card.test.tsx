@@ -85,6 +85,30 @@ describe("HoverCard dismissal", () => {
 		expect(screen.getByText("Session card")).toBeInTheDocument();
 	});
 
+	it("does not open once the pointer that clicked has left", () => {
+		vi.useFakeTimers();
+		render(
+			<HoverCard openDelay={300}>
+				<HoverCardTrigger asChild><button type="button">Worker 180</button></HoverCardTrigger>
+				<HoverCardContent>Session card</HoverCardContent>
+			</HoverCard>,
+		);
+		const trigger = screen.getByRole("button", { name: "Worker 180" });
+
+		// Radix starts one open timer for the pointer and one for the focus, and leaving stops only the second.
+		fireEvent.pointerEnter(trigger);
+		fireEvent.focus(trigger);
+		fireEvent.click(trigger);
+		fireEvent.pointerLeave(trigger);
+		act(() => vi.advanceTimersByTime(400));
+		expect(screen.queryByText("Session card")).not.toBeInTheDocument();
+
+		fireEvent.blur(trigger);
+		fireEvent.focus(trigger);
+		act(() => vi.advanceTimersByTime(400));
+		expect(screen.getByText("Session card")).toBeInTheDocument();
+	});
+
 	it("closes when a link on the card is followed", async () => {
 		render(<Card><a href="#pr-8611">PR #8611</a></Card>);
 

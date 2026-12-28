@@ -277,7 +277,7 @@ func TestHydrateDerivedJobs_BatchesSessionsAndCleansRuntimeMaps(t *testing.T) {
 	svc.notePenWait("job-1", "builder", "waits")
 	svc.recordBudgetBlocked("job-1", "builder")
 	svc.cleanupJobRuntimeState("job-1")
-	if kept := len(svc.rateBuckets) + len(svc.stalled) + len(svc.penWaits) + len(svc.budgetBlocked); kept != 0 {
+	if kept := len(svc.rateBuckets) + len(svc.jobStates); kept != 0 {
 		t.Fatalf("a closed job kept %d runtime entries", kept)
 	}
 }

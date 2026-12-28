@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useRef, type PointerEvent } from "react";
+import { createContext, useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 
 /**
  * Focus hand-off between a menu that is closing and the surface its selected
@@ -195,7 +195,8 @@ export function skipFocusHopToSibling(event: PointerEvent<HTMLElement>) {
 /**
  * Set by a menu root that is non-modal only to spare the page a restyle, not to
  * let clicks through. Its content then makes an outside click do what a modal
- * menu's would: close the menu and nothing else.
+ * menu's would: close the menu and nothing else. Off once the menu closes: its content
+ * is still there while it fades out, and the click may be on the menu opened next.
  */
 export const ShieldOutsideClick = createContext(false);
 
@@ -239,4 +240,28 @@ export function useCloseWhenFrameFocused(open: boolean, close: () => void): void
 			window.clearTimeout(timer);
 		};
 	}, [open]);
+}
+
+/**
+ * Open state for a menu root. Radix closes a menu on every window blur, so also when
+ * the user switches to another app; here only a framed page taking focus closes it.
+ */
+export function useMenuOpenState({ open: openProp, defaultOpen = false, onOpenChange }: {
+	open?: boolean;
+	defaultOpen?: boolean;
+	onOpenChange?: (open: boolean) => void;
+}) {
+	const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+	const controlled = openProp !== undefined;
+	const open = controlled ? openProp : uncontrolledOpen;
+	const setOpen = useCallback((next: boolean) => {
+		if (!controlled) setUncontrolledOpen(next);
+		onOpenChange?.(next);
+	}, [controlled, onOpenChange]);
+	useCloseWhenFrameFocused(open, () => setOpen(false));
+	const handleOpenChange = useCallback((next: boolean) => {
+		if (window.event?.type === "blur") return;
+		setOpen(next);
+	}, [setOpen]);
+	return { open, onOpenChange: handleOpenChange };
 }

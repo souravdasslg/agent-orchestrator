@@ -1,5 +1,5 @@
 // Fork addition (Crew). The Studio window: a second app window, one at most,
-// that shows one project's crew floor, say on a second monitor. It loads the
+// that shows one project's crew at work, say on a second monitor. It loads the
 // renderer's Studio page (studio.html), which starts none of the main window's
 // runtimes. It closes with the main window and on quit, keeps its size and
 // place between runs, and tells every app window when it opens, closes, moves

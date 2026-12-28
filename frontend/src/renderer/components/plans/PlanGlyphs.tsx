@@ -1,5 +1,5 @@
 // Fork addition (Plans). Shared icons, status glyphs, source pills, mini bar,
-// memoized live-duration leaves, and shared clock hook built on app-icons and SessionMarkerGlyph.
+// memoized live-duration leaves, and the plan clock hook built on app-icons and SessionMarkerGlyph.
 
 import type { TFunction } from "i18next";
 import { memo, useMemo } from "react";
@@ -12,9 +12,10 @@ import type { PlanSource, PlanStepStatus, PlanSummary, PlanTimedStep } from "../
 import { CrewFace } from "../crew/CrewFace";
 import { cn } from "../../lib/utils";
 
-/** Shared module-level 1s clock (pauses automatically when hidden or disabled). */
-export function useVisibleNowMs(enabled: boolean): number {
-	return useClockNowMs(enabled, 1_000);
+/** Shared module-level 1s clock (pauses automatically when hidden or disabled). It stands still at stoppedAt. */
+export function usePlanNowMs(running: boolean, stoppedAt?: string): number {
+	const tickNow = useClockNowMs(running && !stoppedAt, 1_000);
+	return stoppedAt ? Date.parse(stoppedAt) : tickNow;
 }
 
 /**

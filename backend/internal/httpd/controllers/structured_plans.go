@@ -9,8 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/access"
-	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/envelope"
@@ -95,12 +93,7 @@ func (c *StructuredPlansController) Register(r chi.Router) {
 }
 
 func requireDesktopUserCaller(w http.ResponseWriter, r *http.Request) (string, bool) {
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "PLAN_USER_ONLY", "Only the desktop app can perform this plan action", nil)
-		return "", false
-	}
-	return strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader)), true
+	return requireUser(w, r, "PLAN_USER_ONLY", "Only the desktop app can perform this plan action")
 }
 
 func decodeStructuredJSON(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bool) bool {

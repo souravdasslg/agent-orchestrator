@@ -538,9 +538,7 @@ func Run(buildVersion string) (retErr error) {
 	planSvc := planviz.NewService(store, planRecorder, planviz.WithCrewFeed(cdcPipe.Broadcaster), planviz.WithApprovalSecret(crewApprovalSecret))
 	defer planSvc.Close()
 	specSvc := specs.NewService(store, specs.WithApprovalSecret(crewApprovalSecret), specs.WithCodeChecks())
-	planSvc.SetPlanSpecHooks(specSvc.SyncPlanProposals, specSvc.AcceptPlanProposals)
-	planSvc.SetOnPlanUpdated(specSvc.OnPlanUpdated)
-	planSvc.SetRuleTexts(specSvc.RuleTexts)
+	wirePlanSpecs(planSvc, specSvc)
 	specWriters := newSpecWriters(store, specSvc, log) // Fork addition (Specs).
 	createdPRs := &createdPRClaimer{}
 	chatSvc := chatsvc.New(chatsvc.Options{
@@ -1509,7 +1507,7 @@ func Run(buildVersion string) (retErr error) {
 	sessMgr.SetDevicesOffered(deviceSvc.Offered)
 	codemapSvc := codemapsvc.NewDaemonService(cfg.DataDir, store, sessionSvc) // Fork addition (Map).
 	defer func() { _ = codemapSvc.Close() }()
-	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc, store)                                                           // Fork addition (Plans/Specs).
+	wireForkCallbacks(planSvc, specSvc, sessionSvc, chatSvc)                                                                  // Fork addition (Plans/Specs).
 	specWriters.start(ctx, sessionSvc, chatSvc, agentSvc, freshUsageSummary{usagesvc.NewSummaryReader(store), usagePipeline}) // Fork addition (Specs).
 	srv, err := httpd.NewWithDeps(cfg, log, termMgr, httpd.APIDeps{
 		SessionForks:       sessionForkSvc,

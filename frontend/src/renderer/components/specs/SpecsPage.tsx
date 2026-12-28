@@ -9,6 +9,7 @@ import { readSpecDepth, saveSpecDepth } from "../../lib/specs/spec-depth";
 import {
 	featureView,
 	matchesFilter,
+	needsShortVersion,
 	NO_SELECTION,
 	projectTracksTests,
 	searchSpecs,
@@ -32,12 +33,10 @@ import { SpecNav, SpecSearch, type SpecPlace } from "./SpecNav";
 import { SpecNewDialog, type NewSpecInput } from "./SpecNewDialog";
 import { SpecOverview, type SpecRecordGroup } from "./SpecOverview";
 import { SpecsStart } from "./SpecsStart";
-import { useSpecRunWords } from "./spec-run-words";
 import "./specs.css";
 
 const FILTER_LABELS = { gaps: "specs.filter.gaps", noTest: "specs.rule.noTest", recheck: "specs.filter.recheck" } as const;
 const FILTERS = Object.keys(SPEC_FILTERS) as SpecFilter[];
-const now = () => Date.now();
 
 interface SpecsPageProps {
 	projectId: string;
@@ -58,11 +57,9 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 
 	const run = useSpecRun(projectId);
 	// A run has its own stream. Two at once could take the last connection the browser allows.
-	const treeQuery = useSpecsTree(projectId, true, run.info === null);
+	const treeQuery = useSpecsTree(projectId, run.info === null);
 	const proposals = useSpecProposals(projectId, "pending").data ?? [];
-	const decisions = useCrewRecords(projectId, { kind: "decision" }).data;
-	const changes = useCrewRecords(projectId, { kind: "change" }).data;
-	const crewFeatures = useCrewRecords(projectId, { kind: "feature" }).data;
+	const crewRecords = useCrewRecords(projectId).data;
 
 	const [place, setPlace] = useState<SpecPlace>(initialPlace);
 	const [featureId, setFeatureId] = useState<string | null>(null);
@@ -89,13 +86,11 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 	const tracksTests = useMemo(() => projectTracksTests(list), [list]);
 	const searched = useDeferredValue(query.trim());
 	const hits = useMemo(() => (searched ? searchSpecs(list, searched) : null), [list, searched]);
-	const found = useMemo(() => (hits ? new Set(hits.keys()) : null), [hits]);
 
 	const current = place === "feature" && featureId ? (views.get(featureId) ?? null) : null;
 	const currentFile = current ? files[entries.indexOf(current.entry)] : undefined;
 	const edit = draft && draft.path === current?.path ? draft : null;
 	const reading = current ? visibleRules(current, selection, filter) : null;
-	const words = useSpecRunWords(run.info?.kind, (run.state?.features.length ?? 0) > 0);
 
 	const changeDepth = (next: SpecDepth) => {
 		setDepth(next);
@@ -209,7 +204,7 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 		onError: failed,
 	});
 	const moveCrewFeatures = useMutation({
-		mutationFn: async () => client.moveCrewFeatures?.(projectId),
+		mutationFn: () => client.moveCrewFeatures(projectId),
 		onSuccess: () => done(),
 		onError: failed,
 	});
@@ -236,10 +231,10 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 
 	const recordGroups = useMemo(
 		(): SpecRecordGroup[] => [
-			{ id: "decisions", label: t("specs.tree.decisions"), records: decisions ?? [] },
-			{ id: "changes", label: t("specs.tree.changes"), records: changes ?? [] },
+			{ id: "decisions", label: t("specs.tree.decisions"), records: crewRecords?.filter((r) => r.kind === "decision") ?? [] },
+			{ id: "changes", label: t("specs.tree.changes"), records: crewRecords?.filter((r) => r.kind === "change") ?? [] },
 		],
-		[t, decisions, changes],
+		[t, crewRecords],
 	);
 	const toReview =
 		proposals.length > 0 ? (
@@ -265,14 +260,14 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 				{alert}
 				<SpecRun
 					run={run.state}
-					words={words}
-					now={now}
+					kind={run.info?.kind}
+					goesOn={run.goesOn}
 					idle={
 						<SpecsStart
 							offer={run.offer}
 							importable={importable}
 							busy={run.busy || importSpecs.isPending || moveCrewFeatures.isPending}
-							canMove={Boolean(crewFeatures?.length && client.moveCrewFeatures)}
+							canMove={Boolean(crewRecords?.some((r) => r.kind === "feature"))}
 							onWrite={(agents) => run.start({ kind: "write", agents })}
 							onImport={() => importSpecs.mutate()}
 							onMove={() => moveCrewFeatures.mutate()}
@@ -280,7 +275,7 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 						/>
 					}
 					onStop={run.stop}
-					onAgain={() => (run.state?.features.length ? run.goOn() : run.restart({ kind: run.info?.kind ?? "write" }))}
+					onAgain={run.again}
 					onAnswer={onOpenSession}
 					choice={{ onKeep: run.keep, onDiscard: run.discard, busy: run.busy }}
 				/>
@@ -290,7 +285,7 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 	}
 
 	const canRun = Boolean(run.offer && !run.offer.problem && !run.busy);
-	const hard = list.filter((v) => !v.hasOutline && v.rules.length > 2).length;
+	const hard = list.filter(needsShortVersion).length;
 	const search = <SpecSearch query={query} onQuery={setQuery} />;
 	const filters = FILTERS.filter((id) => SPEC_FILTERS[id].available(list)).map((id) => (
 		<Button
@@ -330,7 +325,7 @@ function ProjectSpecs({ projectId, onOpenPlan, onOpenSession, linked, initialPla
 				<div className="sp-body">
 					<SpecNav
 						views={list}
-						shown={found}
+						shown={hits}
 						place={place}
 						currentId={current?.id ?? null}
 						query={query}

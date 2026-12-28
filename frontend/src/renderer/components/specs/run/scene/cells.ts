@@ -109,6 +109,9 @@ const blend = (a: number, b: number, k: number) => {
 	return Math.min(a, b) - h * h * k * 0.25;
 };
 
+/** Math.hypot takes twice as long, and a shape asks for this about a million times. */
+const norm = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
+
 export function cellShape(seed: number, arms: number, length = 1): CellShape {
 	const random = randomFrom(seed);
 	const cones: Cone[] = [];
@@ -126,13 +129,13 @@ export function cellShape(seed: number, arms: number, length = 1): CellShape {
 	const squash = [0.82 + random() * 0.18, 0.72 + random() * 0.2, 0.78 + random() * 0.16] as const;
 	const phase = random() * 20;
 	const field = (x: number, y: number, z: number) => {
-		let d = Math.hypot(x / squash[0], y / squash[1], z / squash[2]) * 0.8 - 0.8;
+		let d = norm(x / squash[0], y / squash[1], z / squash[2]) * 0.8 - 0.8;
 		for (const { a, b, ra, rb } of cones) {
 			const bx = b.x - a.x;
 			const by = b.y - a.y;
 			const bz = b.z - a.z;
 			const k = Math.min(1, Math.max(0, ((x - a.x) * bx + (y - a.y) * by + (z - a.z) * bz) / (bx * bx + by * by + bz * bz)));
-			d = blend(d, Math.hypot(x - a.x - bx * k, y - a.y - by * k, z - a.z - bz * k) - (ra + (rb - ra) * k), 0.42);
+			d = blend(d, norm(x - a.x - bx * k, y - a.y - by * k, z - a.z - bz * k) - (ra + (rb - ra) * k), 0.42);
 		}
 		return d + 0.045 * Math.sin(x * 4.1 + phase) * Math.sin(y * 3.7 + phase * 1.7) * Math.sin(z * 4.4 - phase) + 0.02 * Math.sin(x * 9 + y * 7 - z * 8 + phase);
 	};
@@ -164,7 +167,7 @@ void main() {
 	vTone = body.z;
 	vSeed = body.w;
 	vAge = age;
-	vFog = clamp(1.18 - (-here.z - 14.0) * 0.085, 0.3, 1.0);
+	vFog = fogAt(here.z);
 	vec4 clip = projectionMatrix * here;
 	vX = clip.x / clip.w;
 	gl_Position = grow <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : clip;
@@ -191,9 +194,8 @@ void main() {
 	float rim = pow(1.0 - facing, 2.3);
 	float light = 0.5 + 0.5 * dot(n, normalize(vec3(-0.45, 0.75, 0.5)));
 
-	float reach = uDone * 0.95 - 1.2;
-	float wave = uDone < 0.0 ? 0.0 : exp(-pow((vX - reach) * 5.0, 2.0));
-	float tone = max(vTone, uDone < 0.0 ? 0.0 : smoothstep(0.05, -0.1, vX - reach) * 0.55);
+	float wave = finishWave(vX);
+	float tone = finishTone(vTone, vX);
 	vec3 glow = toned(tone);
 	float dead = step(vTone, -0.5);
 	float power = clamp(vWork + exp(-max(vAge, 0.0) * 1.4) + wave, 0.0, 1.0) * (1.0 - dead * 0.85);

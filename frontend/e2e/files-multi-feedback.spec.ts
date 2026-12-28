@@ -59,6 +59,7 @@ async function commentOnLine(page: Page, code: string, feedback: string) {
 	const inspector = page.locator("#inspector");
 	await inspector.getByText(code, { exact: true }).hover();
 	await inspector.locator("[data-utility-button]:visible").click();
+	await expect(inspector.getByRole("textbox", { name: /^Feedback for / }).and(page.locator(":focus"))).toHaveValue("");
 	await page.keyboard.type(feedback);
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,8 +50,6 @@ type Service struct {
 	crewState       map[string]string
 	planReconcileMu sync.Mutex
 	planLocks       map[string]*sync.Mutex
-	ownTasksMu      sync.Mutex
-	ownTaskLists    map[string]ownTaskList
 	liveMu          sync.Mutex
 	listedSessions  map[string]string
 	sessionActivity map[string]string
@@ -129,7 +128,6 @@ func NewService(s *store.Store, recorder *Recorder, opts ...ServiceOption) *Serv
 		crewState: make(map[string]string),
 		planLocks: make(map[string]*sync.Mutex),
 
-		ownTaskLists:    make(map[string]ownTaskList),
 		listedSessions:  make(map[string]string),
 		sessionActivity: make(map[string]string),
 	}
@@ -385,8 +383,13 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			openConvTurns[ot.ConversationID][ot.ProviderTurnID] = true
 		}
 
-		jobsByProject := make(map[string][]domain.CrewJob)
-		membersByProject := make(map[string][]domain.CrewMember)
+		type projectCrew struct {
+			projectID string
+			jobs      []domain.CrewJob
+			members   []domain.CrewMember
+		}
+		var crews []projectCrew
+		jobsByID := make(map[string]domain.CrewJob)
 		seats := make(map[domain.SessionID]crewSeatOf)
 		for _, p := range projects {
 			if projectID != "" && p.ID != projectID {
@@ -403,17 +406,34 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			if err != nil {
 				return nil, err
 			}
-			jobsByProject[p.ID], membersByProject[p.ID] = jobs, members
+			crews = append(crews, projectCrew{projectID: p.ID, jobs: jobs, members: members})
+			for _, job := range jobs {
+				jobsByID[job.ID] = job
+			}
 			seatsBySession(jobs, members, seats)
 		}
+		structuredPlans, err := s.store.ListStructuredPlans(ctx, domain.ProjectID(projectID))
+		if err != nil {
+			return nil, err
+		}
 		sessionsByID := make(map[domain.SessionID]domain.SessionRecord, len(sessions))
-		ends := s.turnEnds(ctx)
+		// Every session whose last activity is asked for below.
+		shown := slices.Collect(maps.Keys(seats))
+		for _, sess := range sessions {
+			sessionsByID[sess.ID] = sess
+			if !sess.IsTerminated {
+				shown = append(shown, sess.ID)
+			}
+		}
+		for _, sp := range structuredPlans {
+			shown = append(shown, sp.SessionID)
+		}
+		ends := s.turnEnds(ctx, shown...)
 		listed := make(map[string]string)
 
 		for _, sess := range sessions {
-			sessionsByID[sess.ID] = sess
 			for _, id := range nativeSessionIDs(sess) {
-				ownLists["ctasks."+sanitizePlanSegment(id)] = true
+				ownLists[claudeTasksPlanID(id)] = true
 			}
 			if sess.IsTerminated {
 				continue
@@ -437,11 +457,10 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 				continue
 			}
 			summary.LastActiveAt = ends.lastActive(sess)
-			listed[string(sess.ID)] = ""
+			listed[string(sess.ID)] = seat.job.ID
 			if seated {
 				summary.JobID = seat.job.ID
 				summary.Member = &seat.member
-				listed[string(sess.ID)] = seat.job.ID
 			}
 			if !seated && summary.State == StateFinished && !s.isFinishedToday(summary.UpdatedAt) {
 				continue
@@ -449,22 +468,16 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 			out = append(out, summary)
 		}
 
-		jobsByID := make(map[string]domain.CrewJob)
 		// 2. Crew job plans: build summaries from job tasks without loading room messages.
-		for _, p := range projects {
-			if projectID != "" && p.ID != projectID {
-				continue
-			}
-			members := membersByProject[p.ID]
-			for _, job := range jobsByProject[p.ID] {
-				jobsByID[job.ID] = job
+		for _, crew := range crews {
+			for _, job := range crew.jobs {
 				if job.Phase == domain.CrewJobPhaseCancelled {
 					continue
 				}
 				if job.Phase == domain.CrewJobPhasePlanning && (job.Plan == nil || len(job.Plan.Steps) == 0) && len(job.Tasks) == 0 {
 					continue
 				}
-				detail := BuildCrewPlan(job, projectNames[p.ID], members, nil, nil)
+				detail := BuildCrewPlan(job, projectNames[crew.projectID], crew.members, nil, nil)
 				s.settleCrewState(&detail.PlanSummary, job, sessionsByID, ends)
 				if detail.State == StateFinished && !s.isFinishedToday(detail.UpdatedAt) {
 					continue
@@ -476,10 +489,6 @@ func (s *Service) List(ctx context.Context, projectID string, includeOlder bool,
 		s.rememberListed(listed)
 
 		// 2b. Merge structured plans (replacing matching unstructured rows or adding new ones).
-		structuredPlans, err := s.store.ListStructuredPlans(ctx, domain.ProjectID(projectID))
-		if err != nil {
-			return nil, err
-		}
 		if len(structuredPlans) > 0 {
 			byID := make(map[string]int, len(out))
 			for idx, row := range out {
@@ -552,8 +561,7 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		if err != nil || !found {
 			return PlanDetail{}, false, err
 		}
-		detail, ok, err := s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID), true)
-		return detail, ok, err
+		return s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID))
 
 	case strings.HasPrefix(planID, "crew."):
 		if s.store == nil {
@@ -575,12 +583,12 @@ func (s *Service) Get(ctx context.Context, planID string) (PlanDetail, bool, err
 		s.settleDetailState(ctx, &detail.PlanSummary, job.ID, "")
 		return detail, true, nil
 
-	case strings.HasPrefix(planID, "cplan."), strings.HasPrefix(planID, "ctasks."):
+	case strings.HasPrefix(planID, "cplan."), strings.HasPrefix(planID, claudeTasksPrefix):
 		if s.claude == nil {
 			return PlanDetail{}, false, nil
 		}
 		if sess, ok := s.sessionOfTaskList(ctx, planID); ok {
-			return s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID), true)
+			return s.buildSessionPlan(ctx, sess, s.lookupProjectName(ctx, sess.ProjectID))
 		}
 		d, ok := s.claude.Get(planID)
 		return d, ok, nil
@@ -607,19 +615,11 @@ func (s *Service) buildCrewJobDetail(
 	return BuildCrewPlan(job, projectName, members, msgs, DecodeRevisions(rows)), nil
 }
 
-func (s *Service) buildSessionPlan(
-	ctx context.Context,
-	sess domain.SessionRecord,
-	projectName string,
-	includeEmpty bool,
-) (PlanDetail, bool, error) {
+func (s *Service) buildSessionPlan(ctx context.Context, sess domain.SessionRecord, projectName string) (PlanDetail, bool, error) {
 	conv, err := s.store.ConversationForSession(ctx, sess.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrConversationNotFound) {
-			if includeEmpty {
-				return emptySessionPlan(sess, projectName), true, nil
-			}
-			return PlanDetail{}, false, nil
+			return emptySessionPlan(sess, projectName), true, nil
 		}
 		return PlanDetail{}, false, err
 	}
@@ -644,10 +644,7 @@ func (s *Service) buildSessionPlan(
 
 	tasks, hasTasks := s.ownTasks(sess)
 	if latestTurn == nil && !waitingApproval && !hasTasks {
-		if includeEmpty {
-			return emptySessionPlan(sess, projectName), true, nil
-		}
-		return PlanDetail{}, false, nil
+		return emptySessionPlan(sess, projectName), true, nil
 	}
 
 	var timed StepTimesResult
@@ -721,7 +718,7 @@ func (s *Service) buildSessionPlan(
 			Total:        total,
 			StartedAt:    startedAt,
 			UpdatedAt:    updatedAt,
-			LastActiveAt: s.turnEnds(ctx).lastActive(sess),
+			LastActiveAt: s.turnEnds(ctx, sess.ID).lastActive(sess),
 			StepStates:   stepStates,
 		},
 		Explanation:  explanation,

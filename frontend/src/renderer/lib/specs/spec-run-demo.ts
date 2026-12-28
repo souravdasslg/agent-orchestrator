@@ -4,7 +4,7 @@ import type { SpecRunEvent } from "./spec-run";
 
 const NAMES = ["Lead", "Writer 2", "Writer 3", "Writer 4"];
 const READ_MS = 2300;
-const FILES_IN_PROJECT = 1840;
+export const FILES_IN_PROJECT = 1840;
 
 export const DEMO_TROUBLES = ["none", "slow", "quiet", "you", "limit", "lost", "skipped", "offline", "failed", "nothing", "big"] as const;
 export type DemoTrouble = (typeof DEMO_TROUBLES)[number];

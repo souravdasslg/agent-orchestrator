@@ -2,6 +2,7 @@
 package specs
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -151,7 +152,7 @@ type Service struct {
 	mu             sync.Mutex
 	subscribers    map[string]map[chan SpecEvent]struct{}
 	notifyProposer ProposerNotifier
-	codeChecks     *codeChecks
+	codeCheckedAt  map[string]time.Time
 }
 
 // ServiceOption defines the ServiceOption type.
@@ -199,12 +200,12 @@ func defaultFeaturePath(area, slug, title string) string {
 	return FeatureFilePath(areaSlug, Slugify(slug))
 }
 
-// VerifyApprovalSecret implements the VerifyApprovalSecret operation.
-func (s *Service) VerifyApprovalSecret(candidate string) bool {
-	if s == nil || s.approvalSecret == "" || candidate == "" {
-		return false
+// RequireUser refuses an action that only the desktop app's user may take.
+func (s *Service) RequireUser(secret, action string) error {
+	if s.approvalSecret == "" || subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(secret)) != 1 {
+		return apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can "+action, nil)
 	}
-	return subtle.ConstantTimeCompare([]byte(s.approvalSecret), []byte(candidate)) == 1
+	return nil
 }
 
 // Subscribe implements the Subscribe operation.
@@ -328,12 +329,10 @@ func (s *Service) GetTree(ctx context.Context, projectID string) (SpecTree, erro
 		Features:         make([]SpecTreeEntry, 0, len(specs)),
 	}
 	if len(specs) == 0 {
-		if files, err := ReadSpecFiles(proj.Path); err == nil {
-			tree.ImportableFiles = len(files)
-		}
+		tree.ImportableFiles = countSpecFiles(proj.Path)
 	}
 	for _, spec := range specs {
-		doc := spec.doc
+		doc := spec.Doc
 		area, slug, pathErr := ValidateFeaturePath(spec.RelPath)
 		if pathErr != nil {
 			return SpecTree{}, pathErr
@@ -509,10 +508,10 @@ func (s *Service) specVersion(ctx context.Context, projectID, relPath string, ve
 
 // CreateFeature implements the CreateFeature operation.
 func (s *Service) CreateFeature(ctx context.Context, projectID string, input CreateSpecInput, secret string) (SpecWriteResult, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can create a spec", nil)
+	if err := s.RequireUser(secret, "create a spec"); err != nil {
+		return SpecWriteResult{}, err
 	}
-	return s.saveOne(ctx, projectID, func(w *specWrite) (currentSpec, error) {
+	return s.saveOne(ctx, projectID, func(w *specWrite) (CurrentSpec, error) {
 		content := withFinalNewline(input.Raw)
 		if strings.TrimSpace(input.Raw) == "" {
 			fid := strings.TrimSpace(input.FeatureID)
@@ -538,7 +537,7 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 		}
 		doc, err := Parse(content)
 		if err != nil {
-			return currentSpec{}, parseErrToAPI(err)
+			return CurrentSpec{}, parseErrToAPI(err)
 		}
 		return w.add(defaultFeaturePath(input.Area, input.Slug, doc.Title), content, strings.TrimSpace(input.Summary), "")
 	})
@@ -546,27 +545,29 @@ func (s *Service) CreateFeature(ctx context.Context, projectID string, input Cre
 
 // UpdateFeature implements the UpdateFeature operation.
 func (s *Service) UpdateFeature(ctx context.Context, projectID string, input UpdateSpecInput, secret string) (SpecWriteResult, error) {
-	if !s.VerifyApprovalSecret(secret) {
-		return SpecWriteResult{}, apierr.New(apierr.KindForbidden, "SPEC_USER_ONLY", "Only the desktop app can edit a spec", nil)
+	if err := s.RequireUser(secret, "edit a spec"); err != nil {
+		return SpecWriteResult{}, err
 	}
-	return s.saveOne(ctx, projectID, func(w *specWrite) (currentSpec, error) {
+	return s.saveOne(ctx, projectID, func(w *specWrite) (CurrentSpec, error) {
 		relPath := strings.TrimSpace(input.Path)
-		i := slices.IndexFunc(w.specs, func(spec currentSpec) bool { return spec.RelPath == relPath })
+		i := slices.IndexFunc(w.specs, func(spec CurrentSpec) bool { return spec.RelPath == relPath })
 		if i < 0 {
-			return currentSpec{}, apierr.NotFound("SPEC_NOT_FOUND", fmt.Sprintf("Spec %q not found", relPath))
+			return CurrentSpec{}, apierr.NotFound("SPEC_NOT_FOUND", fmt.Sprintf("Spec %q not found", relPath))
 		}
 		current := w.specs[i]
-		if expected := strings.TrimSpace(input.ExpectedHash); expected != "" && expected != current.Hash {
-			return currentSpec{}, apierr.New(apierr.KindConflict, "SPEC_STALE", "Spec changed since it was last read", map[string]any{
+		base := cmp.Or(strings.TrimSpace(input.ExpectedHash), current.Hash)
+		saved, err := w.edit(current.FeatureID, base, input.Content, strings.TrimSpace(input.Summary), "")
+		if errors.Is(err, errSpecChanged) {
+			return CurrentSpec{}, apierr.New(apierr.KindConflict, "SPEC_STALE", "Spec changed since it was last read", map[string]any{
 				"currentHash": current.Hash,
 			})
 		}
-		return w.edit(current.FeatureID, input.Content, strings.TrimSpace(input.Summary), "")
+		return saved, err
 	})
 }
 
-func (s *Service) saveOne(ctx context.Context, projectID string, fn func(*specWrite) (currentSpec, error)) (SpecWriteResult, error) {
-	var saved currentSpec
+func (s *Service) saveOne(ctx context.Context, projectID string, fn func(*specWrite) (CurrentSpec, error)) (SpecWriteResult, error) {
+	var saved CurrentSpec
 	err := s.write(ctx, projectID, func(w *specWrite) (err error) {
 		saved, err = fn(w)
 		return err
@@ -574,5 +575,5 @@ func (s *Service) saveOne(ctx context.Context, projectID string, fn func(*specWr
 	if err != nil {
 		return SpecWriteResult{}, err
 	}
-	return SpecWriteResult{Path: saved.RelPath, FeatureID: saved.FeatureID, Hash: saved.Hash, Version: saved.Version, Doc: saved.doc}, nil
+	return SpecWriteResult{Path: saved.RelPath, FeatureID: saved.FeatureID, Hash: saved.Hash, Version: saved.Version, Doc: saved.Doc}, nil
 }

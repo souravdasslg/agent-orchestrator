@@ -8,6 +8,7 @@ import { build, loadConfigFromFile, mergeConfig, preview } from "vite";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(root);
 process.env.VITE_NO_ELECTRON = "1";
+process.env.VITE_AO_TEST_SEAMS = "1";
 
 function walkFiles(dir, predicate) {
 	const found = [];

@@ -143,7 +143,11 @@ describe("Settings recovery modal integration", () => {
 			useUiStore.getState().openGlobalSettings("harness", { focusAgentId: "cursor" });
 		});
 
-		const row = (await screen.findByText("Cursor")).closest('[data-agent="cursor"]') as HTMLElement;
+		const row = await waitFor(() => {
+			const page = document.querySelector<HTMLElement>('div[data-agent="cursor"]');
+			if (!page) throw new Error("Cursor's page has not opened");
+			return page;
+		});
 		const login = await within(row).findByRole("button", { name: "Login" });
 		await waitFor(() => expect(document.activeElement).toBe(login));
 	});

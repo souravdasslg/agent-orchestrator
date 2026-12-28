@@ -1225,8 +1225,10 @@ above.
   `CHAT_EXCERPT_STALE`, `CHAT_SIDE_UNAVAILABLE`, `CHAT_SIDE_UNSUPPORTED`,
   `CHAT_SIDE_ANCHOR_UNAVAILABLE`, `CHAT_SIDE_INVALID_REQUEST`,
   `CHAT_SIDE_NOT_READY`, `CHAT_SIDE_RECREATE_REQUIRED`, `CHAT_SIDE_CLOSED`,
-  `CHAT_SIDE_IDEMPOTENCY_CONFLICT`). Any other code is dropped, and it is
-  omitted when there is none or no pattern matches.
+  `CHAT_SIDE_IDEMPOTENCY_CONFLICT`, `CREW_ROOM_NO_FILES`, `CREW_JOB_CLOSED`,
+  `CREW_JOB_NOT_FOUND`, `CREW_MESSAGE_EMPTY`, `CREW_MESSAGE_TOO_LONG`). Any
+  other code is dropped, and it is omitted when there is none or no pattern
+  matches.
 - `toast_key` names an error toast by the message-catalog key of its title,
   such as `shell.copyFailed`: a fixed name from the app's source, the same in
   every language. The title, the body and anything filled into the title (a

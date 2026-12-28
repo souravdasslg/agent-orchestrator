@@ -30,7 +30,7 @@ func addSpecRunTools() {
 						"properties": map[string]any{
 							"title": text("What a user would call it, at most 80 letters."),
 							"area":  text("The part of the product it belongs to, in one or two words."),
-							"files": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The main files to read for it, at most 8, relative to the project."},
+							"files": textList("The main files to read for it, at most 8, relative to the project."),
 						},
 					},
 				},
@@ -52,9 +52,9 @@ func addSpecRunTools() {
 						"type": "object", "required": []string{"text"},
 						"properties": map[string]any{
 							"text":       text("The whole rule with its numbers, limits and conditions, without file names."),
-							"exceptions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Cases where it is different, each like \"When cancelled: sends nothing\"."},
+							"exceptions": textList("Cases where it is different, each like \"When cancelled: sends nothing\"."),
 							"gap":        text("What is visibly missing or broken, if anything."),
-							"files":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The code and tests that show it, relative to the project."},
+							"files":      textList("The code and tests that show it, relative to the project."),
 						},
 					},
 				},

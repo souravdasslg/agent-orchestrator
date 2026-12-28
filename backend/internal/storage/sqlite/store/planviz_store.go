@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
@@ -324,9 +325,13 @@ func (s *Store) ListPlanvizOpenTurnConversations(ctx context.Context) ([]Planviz
 	return out, nil
 }
 
-// ListLatestTurnEnds returns when each session last finished a turn. Unlike the session's activity time, a daemon restart does not move it.
-func (s *Store) ListLatestTurnEnds(ctx context.Context) (map[domain.SessionID]time.Time, error) {
-	rows, err := s.conversationReader(ctx).ListLatestTurnEnds(ctx)
+// ListLatestTurnEnds returns when each of the sessions last finished a turn. Unlike the session's activity time, a daemon restart does not move it.
+func (s *Store) ListLatestTurnEnds(ctx context.Context, sessions []domain.SessionID) (map[domain.SessionID]time.Time, error) {
+	encoded, err := json.Marshal(sessions)
+	if err != nil {
+		return nil, errors.Errorf("encode turn end sessions: %w", err)
+	}
+	rows, err := s.conversationReader(ctx).ListLatestTurnEnds(ctx, string(encoded))
 	if err != nil {
 		return nil, errors.Errorf("list latest turn ends: %w", err)
 	}

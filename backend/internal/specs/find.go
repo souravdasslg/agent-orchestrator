@@ -36,7 +36,20 @@ func RuleFiles(text string) []string {
 	return out
 }
 
-var extension = regexp.MustCompile(`^[\w.-]+\.[A-Za-z][A-Za-z0-9]{0,9}$`)
+var (
+	extension = regexp.MustCompile(`^[\w.-]+\.[A-Za-z][A-Za-z0-9]{0,9}$`)
+	fileList  = regexp.MustCompile("(?:^|\\s)(?:`[^`\\s]*[/.][^`\\s]*`(?:,\\s*|\\s+)?)+\\.?\\s*$")
+)
+
+// WithoutFiles is the text of a rule without the list of files at its end.
+func WithoutFiles(text string) string {
+	return strings.TrimSpace(fileList.ReplaceAllString(text, ""))
+}
+
+// samePath reports whether two paths can be the same file, where either may leave out leading folders.
+func samePath(a, b string) bool {
+	return a == b || strings.HasSuffix(a, "/"+b) || strings.HasSuffix(b, "/"+a)
+}
 
 // namesFile reports whether a rule's path is the asked file, or lies in the asked folder. Either may be longer.
 func namesFile(inRule, asked string) bool {
@@ -44,11 +57,11 @@ func namesFile(inRule, asked string) bool {
 	if asked == "" {
 		return false
 	}
-	return inRule == asked || strings.HasSuffix(asked, "/"+inRule) || strings.HasSuffix(inRule, "/"+asked) || strings.HasPrefix(inRule, asked+"/")
+	return samePath(inRule, asked) || strings.HasPrefix(inRule, asked+"/")
 }
 
 // findRules returns the features with rules that name one of the files and hold the words, the best first.
-func findRules(specs []currentSpec, find FindInput) []SpecOutline {
+func findRules(specs []CurrentSpec, find FindInput) []SpecOutline {
 	words := searchWords(find.Words)
 	type hit struct {
 		outline SpecOutline
@@ -60,7 +73,7 @@ func findRules(specs []currentSpec, find FindInput) []SpecOutline {
 		outline := outlineOf(spec)
 		about := strings.ToLower(outline.Title + " " + outline.Summary)
 		scores := map[string]int{}
-		for _, r := range spec.doc.Requirements {
+		for _, r := range spec.Doc.Requirements {
 			if len(find.Files) > 0 && !slices.ContainsFunc(RuleFiles(r.Text), func(p string) bool {
 				return slices.ContainsFunc(find.Files, func(asked string) bool { return namesFile(p, asked) })
 			}) {
@@ -80,8 +93,11 @@ func findRules(specs []currentSpec, find FindInput) []SpecOutline {
 				best = max(best, score)
 			}
 		}
+		if len(scores) == 0 {
+			continue
+		}
 		top := 0
-		for _, part := range spec.doc.Short().Parts {
+		for _, part := range spec.Doc.Short().Parts {
 			for _, r := range part.Rules {
 				if scores[r.ID] > 0 {
 					outline.Matches = append(outline.Matches, r)

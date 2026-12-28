@@ -21,6 +21,9 @@ export function matrixOf({ at = [0, 0, 0], turn = [0, 0, 0], scale = 1 }: Placem
 	);
 }
 
+/** How much of the way to its goal something goes in this frame, at the same speed whatever the frame rate. */
+export const approach = (seconds: number, rate: number, still = false) => (still ? 1 : 1 - Math.exp(-seconds * rate));
+
 export class Parts {
 	private readonly geometries: THREE.BufferGeometry[] = [];
 
@@ -65,17 +68,4 @@ export const tube = (top: number, bottom: number, height: number, sides = 18, op
 export const ring = (radius: number, thickness: number, arc = Math.PI * 2) => new THREE.TorusGeometry(radius, thickness, 8, 28, arc);
 export function block(width: number, height: number, depth: number, radius = 0.03): THREE.BufferGeometry {
 	return new RoundedBoxGeometry(width, height, depth, 2, Math.min(radius, width / 2.01, height / 2.01, depth / 2.01));
-}
-
-/** Frees everything the GPU holds for an object and what is inside it. */
-export function disposeTree(root: THREE.Object3D): void {
-	root.traverse((object) => {
-		if (!(object instanceof THREE.Mesh)) return;
-		object.geometry.dispose();
-		if (object instanceof THREE.SkinnedMesh) object.skeleton.dispose();
-		for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-			if (material instanceof THREE.MeshBasicMaterial || material instanceof THREE.MeshStandardMaterial) material.map?.dispose();
-			material.dispose();
-		}
-	});
 }

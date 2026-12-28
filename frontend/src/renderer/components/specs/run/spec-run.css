@@ -1,17 +1,9 @@
 /* Fork addition (Specs): the page around the live picture of a spec run. */
 
 .spr-root {
-	--sp-fg: var(--bhq-fg, var(--foreground));
-	--sp-fg2: var(--bhq-fg2, var(--foreground));
-	--sp-muted: var(--bhq-muted, var(--muted-foreground));
-	--sp-accent: var(--bhq-accent, #5f9dff);
-	--sp-accent-text: var(--bhq-accent-text, var(--sp-accent));
 	--sp-deep: var(--bhq-accent-deep, #2f6fd0);
-	--sp-ok: var(--bhq-ok, #3fc08c);
-	--sp-warn: var(--bhq-warn, #e0a030);
-	--sp-warn-text: var(--bhq-warn-text, var(--sp-warn));
-	--sp-panel: var(--bhq-panel-solid, var(--card));
-	--sp-edge: var(--bhq-edge, var(--border));
+	--sp-warn-mark: var(--bhq-warn, #e0a030);
+	--sp-warn-text: var(--bhq-warn-text, var(--sp-warn-mark));
 	--sp-mono: var(--font-family-mono, ui-monospace, Menlo, monospace);
 
 	container: spec-run / inline-size;
@@ -20,9 +12,6 @@
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
-	font-size: 13px;
-	line-height: 1.4;
-	color: var(--sp-fg);
 }
 
 .spr-scene {
@@ -79,7 +68,7 @@
 }
 
 .spr-notes [data-kind="you"] {
-	border-color: var(--sp-warn);
+	border-color: var(--sp-warn-mark);
 	color: var(--sp-fg);
 }
 
@@ -251,10 +240,6 @@ li[data-state="written"] .spr-row {
 
 li[data-left="true"] .spr-row {
 	color: var(--sp-muted);
-}
-
-li[data-state="failed"] .spr-mark circle {
-	stroke: var(--sp-muted);
 }
 
 li[data-state="failed"] .spr-mark path {

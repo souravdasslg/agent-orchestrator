@@ -977,8 +977,8 @@ export function XtermTerminal(props: XtermTerminalProps) {
 		reportVisibleContent();
 		// Browser integration tests need to wait on xterm's buffer state, not
 		// infer it from a hidden viewport element whose scrollTop can lag.
-		// Vite removes this development-only seam from packaged builds.
-		if (import.meta.env.DEV) {
+		// Vite removes this seam from packaged builds; scripts/smoke-web.mjs asks for it.
+		if (import.meta.env.DEV || import.meta.env.VITE_AO_TEST_SEAMS === "1") {
 			(host as DevXtermHost).__aoXtermForTest = term;
 		}
 		// WebGL forces alpha to 1 for default-background cells carrying flags
@@ -1994,6 +1994,8 @@ export function XtermTerminal(props: XtermTerminalProps) {
 			cancelActivationPreparation?.();
 			// Before the hidden paint frames, so the revealed frame is drawn by WebGL.
 			webglLease.activate();
+			// The pane is already on screen: its first frame must show the latest output.
+			showLatestOutput();
 			return new Promise((resolve) => {
 				let firstFrame: number | null = null;
 				let paintFrame: number | null = null;

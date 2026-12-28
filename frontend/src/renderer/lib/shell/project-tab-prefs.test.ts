@@ -3,12 +3,8 @@
 // and pathname tab detection.
 
 import { describe, expect, it } from "vitest";
-import {
-	PROJECT_LAST_TAB_KEY,
-	projectTabFromPathname,
-	writeLastProjectTab,
-} from "./project-tab-prefs";
-import { readLastProjectTab } from "./project-tabs";
+import { projectTabFromPathname } from "./project-tab-prefs";
+import { PROJECT_LAST_TAB_KEY, readLastProjectTab, writeLastProjectTab } from "./project-tabs";
 
 function createMemoryStorage() {
 	const store = new Map<string, string>();

@@ -7,8 +7,8 @@ import type { CrewMember, CrewRoomMessage } from "../../types/crew";
 import { ChatMarkdown } from "../chat/ChatMarkdown";
 import { UnsentMessageStrip } from "../chat/UnsentMessageStrip";
 import { Button } from "../ui/button";
-import { Pressable } from "../ui/pressable";
 import { Textarea } from "../ui/textarea";
+import { CrewAuthorName } from "./CrewAuthorName";
 import { CrewFace } from "./CrewFace";
 import { CrewHandoffLine } from "./CrewHandoffLine";
 import { CrewCornerTime } from "./CrewTime";
@@ -55,17 +55,7 @@ const TeamMessage = memo(function TeamMessage({ message, byId, onSelectMember }:
 		<div className="flex min-w-0 flex-col gap-1" data-crew-team-author={message.author.memberId}>
 			<div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 				{author ? <CrewFace member={author} size="xs" /> : null}
-				{author && onSelectMember ? (
-					<Pressable
-						onClick={() => onSelectMember(author.id)}
-						className="truncate rounded-xs text-control font-medium text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-					>
-						{name}
-					</Pressable>
-				) : (
-					<span className="truncate text-control font-medium text-foreground">{name}</span>
-				)}
-				<span className="shrink-0 font-mono text-caption text-passive">#{message.sequence}</span>
+				<CrewAuthorName name={name} sequence={message.sequence} onSelect={author && onSelectMember ? () => onSelectMember(author.id) : undefined} />
 				<CrewCornerTime at={message.createdAt} />
 			</div>
 			<ChatMarkdown text={message.text} safeOrigin className="text-control leading-relaxed text-foreground" />

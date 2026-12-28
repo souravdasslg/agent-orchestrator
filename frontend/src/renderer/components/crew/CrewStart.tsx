@@ -29,11 +29,11 @@ import { OptionMenu, OptionMenuContent, OptionMenuItem, OptionMenuLabel, OptionM
 import { CrewFaceStack } from "./CrewFace";
 import {
 	composerMentionsFromText,
-	crewStartMentionSuggestions,
 	CrewStartStrip,
 	joiningMemberIds,
 	toggleMemberMentionInText,
 } from "./CrewStartStrip";
+import { crewMentionSource } from "./useCrewMentionSource";
 import "./crew-session.css";
 
 type SendTo = "crew" | "agent";
@@ -142,21 +142,15 @@ function useCrewStartLive({
 
 	const mentionSource = useMemo<ComposerMentionSource | undefined>(() => {
 		if (!crew) return undefined;
-		return {
-			onQuery: () => undefined,
-			candidates: {
-				people: members.map((m) => ({ userId: m.id, name: m.name, present: true, inSession: true })),
-				teams: [],
+		return crewMentionSource({
+			crew: members,
+			alreadyIn: () => joiningMemberIds(typed.read(), members).all,
+			labels: {
+				section: t("crew.panel.title"),
+				alreadyIn: t("crew.start.alreadyIn"),
+				...(shellOn ? { captainDescription: t("crew.start.captainDescription") } : {}),
 			},
-			customSuggestions: (query: string) => {
-				const joining = joiningMemberIds(typed.read(), members).all;
-				return crewStartMentionSuggestions(members, joining, query, {
-					section: t("crew.panel.title", "Crew"),
-					alreadyIn: t("crew.start.alreadyIn", "already in"),
-					...(shellOn ? { captainDescription: t("crew.start.captainDescription") } : {}),
-				});
-			},
-		};
+		});
 	}, [crew, members, shellOn, t, typed]);
 
 	if (report) return null;

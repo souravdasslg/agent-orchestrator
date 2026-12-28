@@ -64,8 +64,8 @@ func (s *Service) CreateRecord(ctx context.Context, projectID domain.ProjectID, 
 	if err := s.requirePMOrUser(ctx, projectID, input.CallerSession); err != nil {
 		return domain.CrewRecord{}, err
 	}
-	if input.Kind == domain.CrewRecordFeature && s.featuresMovedToSpecs != nil && s.featuresMovedToSpecs(ctx, projectID) {
-		return domain.CrewRecord{}, apierr.Conflict("CREW_FEATURES_MOVED_TO_SPECS", "Feature records have moved to the Specs tab; propose changes through spec_propose instead", nil)
+	if err := s.refuseMovedFeature(ctx, projectID, input.Kind); err != nil {
+		return domain.CrewRecord{}, err
 	}
 	now := s.now()
 	status := strings.TrimSpace(input.Status)
@@ -96,6 +96,13 @@ func (s *Service) CreateRecord(ctx context.Context, projectID domain.ProjectID, 
 	return s.store.CreateCrewRecord(ctx, rec)
 }
 
+func (s *Service) refuseMovedFeature(ctx context.Context, projectID domain.ProjectID, kind domain.CrewRecordKind) error {
+	if kind != domain.CrewRecordFeature || s.featuresMovedToSpecs == nil || !s.featuresMovedToSpecs(ctx, projectID) {
+		return nil
+	}
+	return apierr.Conflict("CREW_FEATURES_MOVED_TO_SPECS", "Feature records have moved to the Specs tab; propose changes through spec_propose instead", nil)
+}
+
 // UpdateRecord updates an existing PM record.
 func (s *Service) UpdateRecord(ctx context.Context, projectID domain.ProjectID, recordID string, input UpdateRecordInput) (domain.CrewRecord, error) {
 	if _, err := s.project(ctx, projectID); err != nil {
@@ -111,8 +118,8 @@ func (s *Service) UpdateRecord(ctx context.Context, projectID domain.ProjectID, 
 	if !found || rec.ProjectID != projectID {
 		return domain.CrewRecord{}, apierr.NotFound("CREW_RECORD_NOT_FOUND", fmt.Sprintf("Unknown crew record %q", recordID))
 	}
-	if rec.Kind == domain.CrewRecordFeature && s.featuresMovedToSpecs != nil && s.featuresMovedToSpecs(ctx, projectID) {
-		return domain.CrewRecord{}, apierr.Conflict("CREW_FEATURES_MOVED_TO_SPECS", "Feature records have moved to the Specs tab; propose changes through spec_propose instead", nil)
+	if err := s.refuseMovedFeature(ctx, projectID, rec.Kind); err != nil {
+		return domain.CrewRecord{}, err
 	}
 	if input.Title != nil {
 		rec.Title = strings.TrimSpace(*input.Title)
