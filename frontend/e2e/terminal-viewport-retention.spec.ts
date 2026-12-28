@@ -276,6 +276,7 @@ test.describe("retained terminal viewport", () => {
 		const scrollbar = activeTerminal(page).locator(".terminal-scrollbar");
 		await expect(scrollbar).toHaveAttribute("data-scrollable", "true");
 		await expect.poll(async () => (await activeScroll(page)).max).toBeGreaterThan(500);
+		await scrollUp(page);
 		const reservation = await host.evaluate((element) => {
 			const terminal = (element as XtermHost).__aoXtermForTest!;
 			terminal.scrollToTop();
