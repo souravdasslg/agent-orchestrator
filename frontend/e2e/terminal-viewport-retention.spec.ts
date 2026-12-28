@@ -43,6 +43,7 @@ const handleD = `${sessionD.id}/terminal_0`;
 const handleE = `${sessionE.id}/terminal_0`;
 const handleF = `${sessionF.id}/terminal_0`;
 const orchestratorHandle = "fake-proj-orchestrator/terminal_0";
+const shellOn = process.env.VITE_AO_SHELL === "1";
 
 const longReplay = [
 	"\x1b[?25l",
@@ -213,23 +214,29 @@ async function settledRevealSamples(page: Page): Promise<RevealSample[]> {
 	return revealSamples(page);
 }
 
+/** Right after the click the previous pane is still the visible one, so the pane must be this session's. */
+async function expectShown(page: Page, sessionId: string): Promise<void> {
+	await expect(activeTerminal(page)).toBeVisible();
+	const visible = "[data-terminal-activation-phase='visible']";
+	const slot = page.getByTestId("session-terminal-slot");
+	await expect(slot.locator(`${visible}[data-terminal-cache-key^="session:${sessionId}:worker|"]`)).toHaveCount(1);
+	await expect(slot.locator(visible)).toHaveCount(1);
+}
+
 async function openSession(page: Page, title: string): Promise<void> {
 	await page.getByRole("button", { name: `Open ${title}`, exact: true }).click();
-	await expect(activeTerminal(page)).toBeVisible();
-	await expect(
-		page
-			.getByTestId("session-terminal-slot")
-			.locator("[data-terminal-activation-phase='visible']"),
-	).toHaveCount(1);
+	await expectShown(page, allSessions.find((session) => session.title === title)!.id);
 }
 
 async function openOrchestrator(page: Page): Promise<void> {
-	await page.getByRole("button", { name: /^Open orchestrator/ }).click();
+	if (shellOn) {
+		await page.getByRole("button", { name: "Project actions for fake-proj", exact: true }).click();
+		await page.getByRole("menuitem", { name: /^Open lead chat/ }).click();
+	} else {
+		await page.getByRole("button", { name: /^Open orchestrator/ }).click();
+	}
 	await expect(page).toHaveURL(/sessions\/fake-proj-orchestrator$/);
-	await expect(activeTerminal(page)).toBeVisible();
-	await expect(
-		page.getByTestId("session-terminal-slot").locator("[data-terminal-activation-phase='visible']"),
-	).toHaveCount(1);
+	await expectShown(page, "fake-proj-orchestrator");
 }
 
 async function installHarness(page: Page): Promise<void> {
@@ -255,6 +262,8 @@ async function installHarness(page: Page): Promise<void> {
 	await page.goto(`/#/projects/fake-proj/sessions/${sessionA.id}`);
 	await expect(activeTerminal(page)).toBeVisible();
 	await expect(page.getByTestId("terminal-replay-cover")).toHaveCount(0);
+	// The shell's sidebar folds a project's sixth session away.
+	if (shellOn) await page.getByRole("button", { name: "Show 1 more", exact: true }).click();
 }
 
 test.describe("retained terminal viewport", () => {
