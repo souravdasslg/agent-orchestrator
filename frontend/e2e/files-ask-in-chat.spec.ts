@@ -160,6 +160,13 @@ function row(page: Page, scope: string, line: number, type = "context") {
 
 const askButton = (page: Page) => page.locator("[data-selection-ask]");
 
+/** The toolbar also shows during the drag; its keys work once the release is captured, a frame later. */
+async function expectAskReady(page: Page) {
+	await expect(askButton(page)).toBeVisible();
+	await expect(askButton(page).getByRole("button", { name: "Add to chat" })).toBeEnabled();
+	await expect(askButton(page)).not.toHaveCSS("pointer-events", "none");
+}
+
 /** Highlights code with the mouse, from the start of one row to the end of another. */
 async function selectText(page: Page, from: Locator, to: Locator, { release = true } = {}) {
 	await expect(from).toBeVisible();
@@ -348,6 +355,7 @@ test.describe("Add to chat from highlighted code", () => {
 		const firstBottom = await page.evaluate(() => Array.from(getSelection()!.getRangeAt(0).getClientRects()).find(rect => rect.width > 0 && rect.height > 0)!.bottom);
 		expect(Math.abs((await toolbar.boundingBox())!.y - firstBottom - 6)).toBeLessThan(2);
 		await log.evaluate((pane) => { pane.scrollTop += 300; });
+		await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 		await check();
 		const highlighted = await page.evaluate(() => getSelection()?.toString());
 		if (activeElectron) {
@@ -423,16 +431,17 @@ test.describe("Add to chat from highlighted code", () => {
 	test("Cmd/Ctrl+L asks about the highlighted lines", async ({ page }) => {
 		await openChatSession(page);
 		await selectText(page, row(page, REVIEW, 8), row(page, REVIEW, 9));
-		await expect(askButton(page)).toBeVisible();
+		await expectAskReady(page);
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
 	});
 
 	test("a highlight across removed and added lines quotes both, with markers", async ({ page }) => {
-		const { sentToChat } = await openChatSession(page);
+		const { composer, sentToChat } = await openChatSession(page);
 		await selectText(page, row(page, REVIEW, 5, "change-deletion"), row(page, REVIEW, 7, "change-addition"));
 		await askButton(page).getByRole("button", { name: "Add to chat" }).click();
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
+		await expect(composer).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
 		expect(sentToChat[0].fileReferences[0].lines.map(row => `${sentToChat[0].fileReferences[0].side === "file" ? "" : row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}${row.text}`).join("\n")).toBe("-  step(5);\n+  step(5, { retry: true });\n   step(6);\n+  logStep(6);");
@@ -453,7 +462,7 @@ test.describe("Add to chat from highlighted code", () => {
 		await selectText(page, row(page, CENTER, 3), row(page, CENTER, 6));
 		await expectButtonInView(page);
 		await askButton(page).getByRole("button", { name: "Add to chat" }).click();
-		await expect(composer).toBeVisible();
+		await expect(composer).toBeFocused();
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
@@ -474,7 +483,7 @@ test.describe("Add to chat from highlighted code", () => {
 		const viewport = page.getByTestId("session-file-scroll");
 		await expect(viewport).toBeFocused();
 		await selectText(page, row(page, CENTER, 3), row(page, CENTER, 6));
-		await expect(askButton(page)).toBeVisible();
+		await expectAskReady(page);
 		await viewport.focus();
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
@@ -503,7 +512,7 @@ test.describe("Add to chat from highlighted code", () => {
 			const viewport = page.getByTestId("session-file-scroll");
 			await expect(viewport.locator("[data-selection-toolbar-scope]")).toHaveCSS("overflow-y", "auto");
 			await selectText(page, row(page, CENTER, 3), row(page, CENTER, 6));
-			await expect(askButton(page)).toBeVisible();
+			await expectAskReady(page);
 			await viewport.focus();
 			await page.keyboard.press("ControlOrMeta+L");
 			await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
@@ -539,9 +548,9 @@ test.describe("Add to chat from highlighted code", () => {
 	});
 
 	test("the button hides on Escape and when scrolled away (returning when back), and survives the rows redrawing", async ({ page }) => {
-		const { inspector, sentToChat } = await openChatSession(page);
+		const { inspector, composer, sentToChat } = await openChatSession(page);
 		await selectText(page, row(page, REVIEW, 2), row(page, REVIEW, 4));
-		await expect(askButton(page)).toBeVisible();
+		await expectAskReady(page);
 		await page.keyboard.press("Escape");
 		await expect(askButton(page)).toBeHidden();
 
@@ -562,18 +571,26 @@ test.describe("Add to chat from highlighted code", () => {
 		await expect(askButton(page)).toBeHidden();
 		await scroll("top");
 		await expect(askButton(page)).toBeVisible();
+		const selectedText = () => row(page, CENTER, 3).evaluate(element =>
+			(element.getRootNode() as ShadowRoot & { getSelection: () => Selection }).getSelection().toString(),
+		);
+		const highlighted = await selectedText();
+		expect(highlighted).not.toBe("");
 
 		// Replace every row with a fresh copy, as the viewer does when it redraws.
 		// The selection survives the rebuild (so a drag or shift+click anchor
 		// outlives it), and the button with it.
-		await page.locator(`${CENTER} diffs-container`).first().evaluate((host) => {
+		await page.locator(`${CENTER} diffs-container`).first().evaluate(async (host) => {
 			for (const column of host.shadowRoot!.querySelectorAll("[data-content]")) {
 				column.replaceChildren(...[...column.children].map((child) => child.cloneNode(true)));
 			}
+			await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 		});
+		await expect.poll(selectedText).toBe(highlighted);
 		await expect(askButton(page)).toBeVisible();
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
+		await expect(composer).toBeFocused();
 		await page.keyboard.type("why these lines?");
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
@@ -582,7 +599,7 @@ test.describe("Add to chat from highlighted code", () => {
 	});
 
 	test("whole-line boundaries survive repeated redraws without attaching the following line", { tag: "@P0" }, async ({ page }) => {
-		const { sentToChat } = await openChatSession(page);
+		const { composer, sentToChat } = await openChatSession(page);
 		await row(page, REVIEW, 2).evaluate(element => {
 			if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 			const root = element.getRootNode() as ShadowRoot & { getSelection: () => Selection };
@@ -605,6 +622,7 @@ test.describe("Add to chat from highlighted code", () => {
 		}
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
+		await expect(composer).toBeFocused();
 		await page.keyboard.type("explain these two lines");
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
@@ -652,7 +670,7 @@ test.describe("Add to chat from highlighted code", () => {
 	});
 
 	test("shift+click extends the highlight across lines", { tag: "@P0" }, async ({ page }) => {
-		const { sentToChat } = await openChatSession(page);
+		const { composer, sentToChat } = await openChatSession(page);
 		await selectText(page, row(page, REVIEW, 2), row(page, REVIEW, 4));
 		await expect(askButton(page)).toBeVisible();
 		const box = (await row(page, REVIEW, 6).boundingBox())!;
@@ -666,10 +684,10 @@ test.describe("Add to chat from highlighted code", () => {
 			return button && line && button.y > line.y - button.height - 24 && button.y < line.y + line.height + 24;
 		}, { timeout: 5_000 }).toBe(true);
 		await expectButtonInView(page);
-		await expect(askButton(page).getByRole("button", { name: "Add to chat" })).toBeEnabled();
-		await expect(askButton(page)).not.toHaveCSS("pointer-events", "none");
+		await expectAskReady(page);
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
+		await expect(composer).toBeFocused();
 		await page.keyboard.type("why these lines?");
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
@@ -682,7 +700,7 @@ test.describe("Add to chat from highlighted code", () => {
 	});
 
 	test("a redraw mid-drag keeps the selection when dragging continues", { tag: "@P0" }, async ({ page }) => {
-		const { sentToChat } = await openChatSession(page);
+		const { composer, sentToChat } = await openChatSession(page);
 		await selectText(page, row(page, REVIEW, 2), row(page, REVIEW, 4), { release: false });
 		// Replace every row with a fresh copy WHILE the button is still held, as
 		// the viewer does when a loaded highlighter re-tokenizes or a snapshot lands.
@@ -695,12 +713,10 @@ test.describe("Add to chat from highlighted code", () => {
 		const extended = (await row(page, REVIEW, 6).boundingBox())!;
 		await page.mouse.move(extended.x + 60, extended.y + extended.height / 2, { steps: 8 });
 		await page.mouse.up();
-		await expect(askButton(page)).toBeVisible();
-		// Visibility also holds during dragging; wait for the release capture.
-		await expect(askButton(page).getByRole("button", { name: "Add to chat" })).toBeEnabled();
-		await expect(askButton(page)).not.toHaveCSS("pointer-events", "none");
+		await expectAskReady(page);
 		await page.keyboard.press("ControlOrMeta+L");
 		await expect(page.getByRole("button", { name: "1 annotation" })).toBeVisible();
+		await expect(composer).toBeFocused();
 		await page.keyboard.type("why these lines?");
 		await page.keyboard.press("Enter");
 		await expect.poll(() => sentToChat.length).toBe(1);
@@ -789,6 +805,7 @@ test("sent file annotations retain their captured preview after restoring conver
  });
  await selectText(page,row(page,REVIEW,3),row(page,REVIEW,4));
  await askButton(page).getByRole("button",{name:"Add to chat"}).click();
+ await expect(composer).toBeFocused();
  await page.keyboard.type("explain captured code");await page.keyboard.press("Enter");
  await expect.poll(()=>sentToChat.length).toBe(1);
  await expect(composer).toHaveText("");
