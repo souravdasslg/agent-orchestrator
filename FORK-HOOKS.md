@@ -26,6 +26,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `backend/internal/adapters/chatdriver/persistenthost/host.go` | Upstream fix #10881: stop chat hosts that lost their daemon | +43/-4 |
 | `backend/internal/adapters/chatdriver/persistenthost/host_test.go` | Upstream fix #10881: test chat host exit on daemon loss | +118/-0 |
 | `backend/internal/adapters/chatdriver/unrealagent/provider.go` | Adapt `ResumeState.InputIDs` and `llm.ItemProvider` reasoning for `unreal-agent` v0.3.1 | +10/-7 |
+| `backend/internal/adapters/runtime/tmux/tmux_integration_test.go` | Clean up the environment test's session under the shortened name Create gives it | +2/-2 |
 | `backend/internal/cdc/event.go` | Add `crew_updated` CDC event type | +2/-0 |
 | `backend/internal/cdc/poller.go` | Upstream fix #9455: publish CDC change bursts without 100ms delay | +22/-3 |
 | `backend/internal/cdc/poller_wake_test.go` | Upstream fix #9455: test prompt delivery of back-to-back writes | +71/-0 |
