@@ -44,12 +44,15 @@ test.describe("Structured plan run graph lifecycle", () => {
 		await page.screenshot({ path: `${CAPTURE_DIR}/run-graph-running.png` });
 
 		// 3. Open Needs you via hash navigation (preserving browser fake) and verify failed gate surfaces there.
-		await page.evaluate(() => {
-			window.location.hash = "#/needs-you";
-		});
-		await expect(page.getByTestId("needs-you-list")).toBeVisible();
-		await expect(page.getByText("Step 4 can't close · Add CSV export").first()).toBeVisible();
-		await page.screenshot({ path: `${CAPTURE_DIR}/needs-you-plan-gate.png` });
+		// The page belongs to the shell: without it the address goes Home (fork/needs-you-page.spec.ts).
+		if (process.env.VITE_AO_SHELL === "1") {
+			await page.evaluate(() => {
+				window.location.hash = "#/needs-you";
+			});
+			await expect(page.getByTestId("needs-you-list")).toBeVisible();
+			await expect(page.getByText("Step 4 can't close · Add CSV export").first()).toBeVisible();
+			await page.screenshot({ path: `${CAPTURE_DIR}/needs-you-plan-gate.png` });
+		}
 
 		// 4. Return to Plans and inspect failed plan: verify gate banner, Send back, and Accept anyway.
 		await page.evaluate((id) => {

@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installFakeAgent } from "./support/fake-bridge";
 
 const projectId = "notes-app";
+const shellOn = process.env.VITE_AO_SHELL === "1";
 const request = "Compact density for the notes list. Design: https://www.figma.com/design/EXAMPLE/notes?node-id=1-2";
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 
@@ -28,6 +29,12 @@ async function step(page: Page): Promise<void> {
 	await page.evaluate(() => (window as unknown as { __aoCrewFake?: FakeEngine }).__aoCrewFake?.step(1));
 }
 
+/** The start screen says who gets the request: the Crew chip, or the shell's Who works switch. */
+async function expectSentToCrew(page: Page): Promise<void> {
+	if (shellOn) await expect(page.getByTestId("crew-who-works")).toHaveAttribute("data-crew-send-to", "crew");
+	else await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
+}
+
 async function editing(page: Page): Promise<string | null> {
 	return page.locator("[data-crew-editing]").first().getAttribute("data-crew-seat", { timeout: 1_000 }).catch(() => null);
 }
@@ -39,7 +46,7 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	// Start screen: the Crew chip is on and the Figma link lights Designer in the crew strip.
 	const composer = page.locator('[aria-label="Message the agent"]');
 	await composer.fill(request);
-	await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
+	await expectSentToCrew(page);
 	await expect(page.locator('[data-crew-strip-member="designer"]')).toHaveAttribute("data-crew-strip-state", "on");
 	await composer.press("Enter");
 
@@ -47,7 +54,8 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\?job=/);
 	const room = page.getByTestId("crew-room");
 	await expect(room).toBeVisible();
-	await expect(page.getByRole("tab").filter({ hasText: "Compact density for the notes list" })).toBeVisible();
+	const jobTitle = shellOn ? page.getByTestId("shell-session-header").getByRole("heading") : page.getByRole("tab");
+	await expect(jobTitle.filter({ hasText: "Compact density for the notes list" })).toBeVisible();
 	await expect.poll(async () => {
 		await step(page);
 		return page.getByTestId("crew-plan-dock").isVisible();
@@ -85,7 +93,7 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await expect(card.getByTestId("session-status")).toHaveText(/editing|Working/);
 
 	// Board search finds the crew card, and says so when nothing matches.
-	const search = page.getByRole("searchbox", { name: "Search through board" });
+	const search = page.getByRole("searchbox", { name: shellOn ? "Filter board" : "Search through board" });
 	await search.fill("compact density");
 	await expect(card).toBeVisible();
 	await search.fill("no card is called this");
@@ -100,14 +108,22 @@ test("a crew job runs from the start screen to the board @T0", async ({ page }) 
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew/);
 
 	// Project settings › Crew shows the summary and opens the Crew page with the six default members.
-	await page.locator('[data-telemetry-id="sidebar.project_menu"]').first().click();
-	await page.getByRole("menuitem", { name: "Project settings" }).click();
-	await page.getByRole("dialog").getByRole("button", { name: "Crew" }).click();
-	await expect(page.getByTestId("crew-settings")).toContainText("6 members");
-	await page.getByRole("button", { name: "Open crew page" }).click();
+	// In the shell that page is a tab of the project.
+	if (shellOn) {
+		await page.evaluate((id) => {
+			location.hash = `#/projects/${id}`;
+		}, projectId);
+		await page.getByTestId("project-tab-crew").click();
+	} else {
+		await page.locator('[data-telemetry-id="sidebar.project_menu"]').first().click();
+		await page.getByRole("menuitem", { name: "Project settings" }).click();
+		await page.getByRole("dialog").getByRole("button", { name: "Crew" }).click();
+		await expect(page.getByTestId("crew-settings")).toContainText("6 members");
+		await page.getByRole("button", { name: "Open crew page" }).click();
+	}
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/crew\/manage/);
 	await expect(page.locator("[data-crew-member]")).toHaveCount(6);
-	await expect(page.locator('[data-crew-member="captain"]')).toContainText("Called for Every job");
+	await expect(page.locator('[data-crew-member="captain"]')).toContainText(shellOn ? "Every session" : "Called for Every job");
 });
 
 test("the start screen holds files the crew can't take, and only a crew's project has a room @T0", async ({ page }) => {
@@ -115,7 +131,7 @@ test("the start screen holds files the crew can't take, and only a crew's projec
 	await page.goto(`/#/new?project=${projectId}`);
 	const composer = page.locator('[aria-label="Message the agent"]');
 	await composer.fill(request);
-	await expect(page.getByTestId("crew-start-chip")).toHaveText("Crew");
+	await expectSentToCrew(page);
 	await page.locator('input[type="file"]').setInputFiles({ name: "sketch.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
 	await expect(page.getByLabel("Remove sketch.png")).toBeVisible();
 	await composer.press("Enter");
@@ -125,8 +141,9 @@ test("the start screen holds files the crew can't take, and only a crew's projec
 	const jobs = await page.evaluate(async (id) => (await (window as unknown as { __aoCrewFake?: FakeEngine }).__aoCrewFake?.listJobs(id))?.length, projectId);
 	expect(jobs).toBe(1);
 
-	// A project that can't have a crew has no room; its /crew returns to the board.
+	// A project that can't have a crew has no room; its /crew returns to the board, or says so in the shell.
 	await page.goto("/#/projects/no-such-project/crew");
-	await expect(page).not.toHaveURL(/crew/);
+	if (shellOn) await expect(page.getByTestId("crew-room-unavailable")).toBeVisible();
+	else await expect(page).not.toHaveURL(/crew/);
 	await expect(page.getByTestId("crew-room")).toHaveCount(0);
 });

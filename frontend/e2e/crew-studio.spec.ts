@@ -8,6 +8,7 @@ import { fakeCrew as fake, setupCrewStudio } from "./support/crew-studio";
 import { installFakeAgent } from "./support/fake-bridge";
 
 const projectId = "notes-app";
+const shellOn = process.env.VITE_AO_SHELL === "1";
 
 test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
 
@@ -33,9 +34,10 @@ async function settled(page: Page, memberId = "captain") {
 test("Studio opens from the board, answers a waiting plan and exits back @T0", async ({ page }) => {
 	await setupCrewStudio(page, projectId);
 	await page.goto(`/#/projects/${projectId}`);
-	await page.getByTestId("studio-button").click();
+	await page.getByTestId(shellOn ? "project-tab-studio" : "studio-button").click();
 	await expect(page).toHaveURL(/#\/projects\/notes-app\/studio/);
-	const studio = page.getByRole("dialog", { name: "Studio" });
+	// An overlay on the board, or a tab of the shell's project page.
+	const studio = page.getByRole(shellOn ? "main" : "dialog", { name: "Studio" });
 	await expect(studio.getByTestId("studio-room-view").locator("canvas")).toHaveCount(1);
 	await expect(studio.getByTestId("studio-status")).toContainText("The plan is ready.");
 	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer", "pm"]) await expect(tagOf(page, memberId)).toBeVisible();
@@ -189,6 +191,8 @@ test("a crew too big for the room still shows everyone in the row @T0", async ({
 });
 
 test("Studio is not there for a project that can't have a crew @T0", async ({ page }) => {
+	// The shell says so on the page instead: fork/map-and-studio.spec.ts.
+	test.skip(shellOn, "requires shell disabled");
 	await setupCrewStudio(page, projectId);
 	await page.goto("/#/projects/no-such-project/studio");
 	await expect(page).not.toHaveURL(/studio/);
@@ -222,7 +226,7 @@ test("the Studio window has the same page, and sends you to the main window for 
 	await studio.locator('[data-studio-member="builder"]').click();
 	await studio.getByRole("button", { name: "Open full session" }).click();
 	await studio.getByRole("button", { name: "Keep on top" }).click();
-	await studio.getByRole("button", { name: "Open the room" }).click();
+	await studio.getByRole("button", { name: shellOn ? "Open crew session" : "Open the room" }).click();
 	await studio.getByRole("button", { name: "Dock back" }).click();
 	const calls = await page.evaluate(() => (window as unknown as { __studioCalls: unknown[][] }).__studioCalls);
 	expect(calls.map(([name]) => name)).toEqual(["openSession", "setKeepOnTop", "openRoom", "dockBack"]);
