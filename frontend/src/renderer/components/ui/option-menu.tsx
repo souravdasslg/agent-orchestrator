@@ -42,7 +42,7 @@ const CloseSubmenu = createContext<(() => void) | undefined>(undefined);
 export function OptionMenu({ modal, open, defaultOpen, onOpenChange, ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
 	const openState = useMenuOpenState({ open, defaultOpen, onOpenChange });
 	return (
-		<ShieldOutsideClick.Provider value={modal === undefined}>
+		<ShieldOutsideClick.Provider value={modal === undefined && openState.open}>
 			<DropdownMenuPrimitive.Root modal={modal ?? false} {...openState} {...props} />
 		</ShieldOutsideClick.Provider>
 	);

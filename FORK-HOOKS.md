@@ -222,9 +222,10 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/components/ui/button.tsx` | Add `data-slot="button"`, `data-variant`, and `data-size` for Bridge button styling | +3/-0 |
 | `frontend/src/renderer/components/ui/checkbox.tsx` | Add `data-slot="checkbox"` for Bridge checkbox styling | +1/-0 |
 | `frontend/src/renderer/components/ui/context-menu.tsx` | Add `data-slot` attributes to context menu parts for Bridge menu styling; share the menu open state | +9/-3 |
-| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state | +13/-15 |
-| `frontend/src/renderer/components/ui/menu-focus.ts` | Share one open state for menus: stay open on an app switch, close when a framed page takes focus | +25/-1 |
-| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state | +9/-4 |
+| `frontend/src/renderer/components/ui/dropdown-menu.test.tsx` | Test that a closing menu leaves the next menu's clicks alone | +35/-0 |
+| `frontend/src/renderer/components/ui/dropdown-menu.tsx` | Add `data-slot` and `data-variant` attributes to dropdown menu parts; share the menu open state; let clicks through once the menu closes | +14/-16 |
+| `frontend/src/renderer/components/ui/menu-focus.ts` | Share one open state for menus: stay open on an app switch, close when a framed page takes focus | +27/-2 |
+| `frontend/src/renderer/components/ui/option-menu.tsx` | Add `data-slot` attributes to option menu parts for Bridge menu styling; share the menu open state; let clicks through once the menu closes | +10/-5 |
 | `frontend/src/renderer/components/ui/popover.tsx` | Add `data-slot="popover-content"` for Bridge popover panel styling | +1/-0 |
 | `frontend/src/renderer/components/ui/tabs.tsx` | Add `data-slot` and `data-variant` attributes to TabsList and TabsTrigger | +4/-0 |
 | `frontend/src/renderer/components/ui/textarea.tsx` | Add a compact size for the crew Team chat box | +9/-3 |
