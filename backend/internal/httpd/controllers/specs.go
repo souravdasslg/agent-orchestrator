@@ -10,8 +10,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/aoagents/agent-orchestrator/backend/internal/access"
-	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/errors"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/apispec"
@@ -156,12 +154,7 @@ func (c *SpecsController) RegisterStream(r chi.Router) {
 }
 
 func requireDesktopSpecUser(w http.ResponseWriter, r *http.Request) (string, bool) {
-	who := access.CallerFrom(r.Context())
-	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "SPEC_USER_ONLY", "Only the desktop app can modify specs directly", nil)
-		return "", false
-	}
-	return strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader)), true
+	return requireUser(w, r, "SPEC_USER_ONLY", "Only the desktop app can modify specs directly")
 }
 
 func (c *SpecsController) parseSpec(w http.ResponseWriter, r *http.Request) {

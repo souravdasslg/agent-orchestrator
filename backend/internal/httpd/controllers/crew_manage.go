@@ -19,19 +19,22 @@ import (
 	crewsvc "github.com/aoagents/agent-orchestrator/backend/internal/service/crew"
 )
 
-func calledByAgent(r *http.Request) bool {
+// requireUser refuses agents with code and message. For the user it returns the approval secret, which the service still has to check.
+func requireUser(w http.ResponseWriter, r *http.Request, code, message string) (secret string, ok bool) {
 	who := access.CallerFrom(r.Context())
-	return who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != ""
+	if who.Kind == access.CallerSession || who.Kind == access.CallerToken || caller.From(r.Context()) != "" {
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", code, message, nil)
+		return "", false
+	}
+	return strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader)), true
 }
 
 // userOnly refuses a route to agents, with message as the reason.
 func userOnly(message string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if calledByAgent(r) {
-			envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_USER_ONLY", message, nil)
-			return
+		if _, ok := requireUser(w, r, "CREW_USER_ONLY", message); ok {
+			next(w, r)
 		}
-		next(w, r)
 	}
 }
 

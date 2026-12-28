@@ -167,11 +167,10 @@ func (c *CrewController) approvePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Defense in depth: reject any session/token caller even if the secret were somehow supplied.
-	if calledByAgent(r) {
-		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "CREW_APPROVAL_USER_ONLY", "Only the desktop app can approve a crew plan", nil)
+	secret, ok := requireUser(w, r, "CREW_APPROVAL_USER_ONLY", "Only the desktop app can approve a crew plan")
+	if !ok {
 		return
 	}
-	secret := strings.TrimSpace(r.Header.Get(CrewApprovalSecretHeader))
 	job, err := c.Svc.ApprovePlan(r.Context(), projectID(r), chi.URLParam(r, "jobId"), secret)
 	if err != nil {
 		envelope.WriteError(w, r, err)
