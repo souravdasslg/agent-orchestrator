@@ -1994,6 +1994,8 @@ export function XtermTerminal(props: XtermTerminalProps) {
 			cancelActivationPreparation?.();
 			// Before the hidden paint frames, so the revealed frame is drawn by WebGL.
 			webglLease.activate();
+			// The pane is already on screen: its first frame must show the latest output.
+			showLatestOutput();
 			return new Promise((resolve) => {
 				let firstFrame: number | null = null;
 				let paintFrame: number | null = null;
