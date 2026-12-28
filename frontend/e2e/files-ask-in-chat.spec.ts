@@ -282,9 +282,10 @@ test.describe("Add to chat from highlighted code", () => {
 		expect(sentToChat[0].fileReferences[0].lines.map(row => `${sentToChat[0].fileReferences[0].side === "file" ? "" : row.kind === "add" ? "+" : row.kind === "del" ? "-" : " "}${row.text}`).join("\n")).toBe("   step(2);\n   step(3);\n const value4 = 4;");
 	});
 
-	test("Escape dismisses a native mouse transcript selection without focusing the log", async ({ page }) => {
+	test("Escape dismisses a native mouse transcript selection", async ({ page }) => {
 		await openChatSession(page, after, filePath, "Select this sentence with the mouse to dismiss its toolbar.", false);
-		const body = page.getByRole("log", { name: "Conversation" }).locator("[data-chat-message-body]");
+		const log = page.getByRole("log", { name: "Conversation" });
+		const body = log.locator("[data-chat-message-body]");
 		await expect(body).toBeVisible();
 		const box = (await body.boundingBox())!;
 		await page.mouse.move(box.x + 4, box.y + 10);
@@ -293,7 +294,7 @@ test.describe("Add to chat from highlighted code", () => {
 		await page.mouse.up();
 		const toolbar = page.locator("[data-chat-selection-actions]");
 		await expect(toolbar).toBeVisible();
-		expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+		await expect(log).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(toolbar).toBeHidden();
 		await page.keyboard.press("Shift");
@@ -314,7 +315,7 @@ test.describe("Add to chat from highlighted code", () => {
 		await page.mouse.down();
 		await page.mouse.move(firstBox.x + 100, firstBox.y + 10, { steps: 8 });
 		await page.mouse.up();
-		expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+		await expect(log).toBeFocused();
 		const timing = await log.evaluate(async (pane) => {
 			const body = pane.querySelector("[data-chat-message-body]")!;
 			pane.scrollTop = 0;
@@ -336,7 +337,7 @@ test.describe("Add to chat from highlighted code", () => {
 		const toolbar = page.locator("[data-chat-selection-actions]");
 		await expect(toolbar).toBeVisible();
 		await expect(toolbar.getByRole("button", { name: "Add to side chat" })).toBeDisabled();
-		await expect(toolbar.locator("svg")).toHaveCount(0);
+		await expect(toolbar.locator("svg")).toHaveCount(2);
 		const check = async () => {
 			const pane = (await log.boundingBox())!;
 			const box = (await toolbar.boundingBox())!;
