@@ -35,9 +35,10 @@ for (const theme of ["dark", "light"] as const) {
 		await moreBtn.click();
 		await expect(page.getByRole("button", { name: "Open Worker session 8", exact: true })).toBeVisible();
 
-		// Open Archived sessions from the project menu.
+		// Open the project's archive page from the project menu.
 		await projRow.getByRole("button", { name: "Project actions for fake-proj" }).click();
-		await page.getByRole("menuitem", { name: /Archived sessions/i }).click();
-		await expect(page.getByRole("dialog")).toBeVisible();
+		await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
+		await expect(page).toHaveURL(/#\/archive\?project=fake-proj/);
+		await expect(page.getByTestId("shell-archive")).toHaveAttribute("data-archive-project", "fake-proj");
 	});
 }

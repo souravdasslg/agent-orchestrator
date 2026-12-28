@@ -18,7 +18,7 @@ test("session navigation topbar stays level when sharp-list sidebar toggles", as
 
 	await page.goto("/#/");
 	await page.getByRole("button", { name: "Open Chrome worker", exact: true }).click();
-	const topbar = page.locator('[data-testid="session-topbar-host"]');
+	const topbar = page.getByTestId("shell-session-header");
 	await expect(topbar).toBeVisible();
 	const before = await topbar.boundingBox();
 	expect(before).not.toBeNull();
