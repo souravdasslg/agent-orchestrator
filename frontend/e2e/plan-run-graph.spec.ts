@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { buildStructuredCsvExportPlan } from "../src/renderer/lib/plans/structured-plan-fixtures";
 import { openPlan, setupPlansE2E } from "./support/plans";
 
-const CAPTURE_DIR = "/Volumes/Felix/Work/ao-crew-wip-2026-12-08/plans-specs/captures";
+const CAPTURE_DIR = process.env.AO_PLANS_CAPTURE_DIR ?? "/Volumes/Felix/Work/ao-crew-wip-2026-12-08/plans-specs/captures";
 
 test.describe("Structured plan run graph lifecycle", () => {
 	test("approves waiting plan with draft, handles failed gate in Needs you, sends back, accepts, and views finished review", async ({
