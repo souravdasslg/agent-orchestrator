@@ -72,6 +72,8 @@ for (const mode of ["chat", "tui"] as const) {
 			expect(Math.abs(expandedTab!.x - expanded.region.x)).toBeLessThanOrEqual(1);
 			await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
 			await expect.poll(async () => (await geometry(page)).region.x).toBeLessThan(expanded.region.x);
+			// The tabs clear the buttons from a ResizeObserver, in the frame that paints the new width.
+			await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 			const collapsed = await geometry(page);
 			expect(collapsed.nav.y).toBe(expanded.nav.y);
 			expect(collapsed.nav.height).toBe(expanded.nav.height);
