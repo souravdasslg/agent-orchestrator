@@ -93,7 +93,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/e2e/shell-terminal-tabs.spec.ts` | Look for the session tab in the tab strip | +2/-2 |
 | `frontend/e2e/smoke-board.spec.ts` | Check the narrow card against its age label | +9/-16 |
 | `frontend/e2e/support/fake-bridge.ts` | Stub `theme.setWindowMaterial` on fake desktop bridge for e2e tests | +2/-0 |
-| `frontend/e2e/terminal-viewport-retention.spec.ts` | Read the scroll position the way xterm 6 keeps it | +128/-92 |
+| `frontend/e2e/terminal-viewport-retention.spec.ts` | Read the scroll position the way xterm 6 keeps it | +129/-92 |
 | `frontend/e2e/titlebar-alignment.spec.ts` | Measure the tabs in the frame that paints the collapsed sidebar | +2/-0 |
 | `frontend/e2e/titlebar-brand.spec.ts` | Match fork brand label and the current titlebar row in titlebar test | +22/-12 |
 | `frontend/e2e/workbench.spec.ts` | Describe the current default workbench | +30/-15 |
