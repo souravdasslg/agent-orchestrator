@@ -7,7 +7,7 @@ const HEIGHT = { start: 320, max: 20_000 };
 
 /** The page's names for our colours. */
 const COLORS = {
-	main: "--bhq-bg-main", panel: "--bhq-panel", raised: "--bhq-raised", field: "--bhq-field", hover: "--bhq-hover",
+	main: "--bhq-bg-main", panel: "--bhq-panel", solid: "--bhq-panel-solid", raised: "--bhq-raised", field: "--bhq-field", hover: "--bhq-hover",
 	line: "--bhq-line", edge: "--bhq-edge", hi: "--bhq-edge-hi", fg: "--bhq-fg", fg2: "--bhq-fg2", muted: "--bhq-muted",
 	faint: "--bhq-faint", idle: "--bhq-faint", accent: "--bhq-accent", fill: "--bhq-accent-fill", onfill: "--bhq-accent-fg",
 	ok: "--bhq-ok-text", warn: "--bhq-warn-text", hot: "--bhq-hot-text",
