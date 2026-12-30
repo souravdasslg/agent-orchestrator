@@ -32,7 +32,7 @@ Read these sections of the report before merging:
 When an alert lists a fix you need immediately:
 
 - Either run a full sync now (`bash scripts/fork/sync-upstream.sh`), or
-- Cherry-pick that commit by its `(#NNNN)` PR commit onto a branch named `sync/hotfix-<n>`, run `npm run fork:check`, and merge it into `main`.
+- Cherry-pick that commit by its `(#NNNN)` PR commit onto a branch named `sync/hotfix-<n>`, run `bun run fork:check`, and merge it into `main`.
 
 ### Conflict rules
 
@@ -62,13 +62,13 @@ GitHub refuses pushes through the default `GITHUB_TOKEN` that touch `.github/wor
 ### Building fork vs. upstream control
 
 - Every desktop `start`, `package`, and `make` command builds Builder HQ (`VITE_AO_SHELL=1`) by default.
-- To build or run upstream's unmodified control for comparison, pass `VITE_AO_SHELL=0` explicitly (`VITE_AO_SHELL=0 npm --prefix frontend run dev:web`).
+- To build or run upstream's unmodified control for comparison, pass `VITE_AO_SHELL=0` explicitly (`VITE_AO_SHELL=0 bun --cwd frontend run dev:web`).
 
 ### Updating your local dev app after a merge
 
 1. Pull the merged `main` into your dev checkout.
 2. Stop the running dev app cleanly (including the Electron main process and dev daemon).
-3. Refresh dependencies and generated/native outputs (`cd frontend && npm run dev:warm` or rebuild the daemon and predev outputs).
+3. Refresh dependencies and generated/native outputs (`cd frontend && bun run dev:warm` or rebuild the daemon and predev outputs).
 4. Start the dev app and verify startup, daemon health, and any hooked surfaces touched by the merge.
 
 ## Licence

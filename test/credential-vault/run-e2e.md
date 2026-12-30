@@ -4,7 +4,7 @@ Proves an agent can sign in with a saved password and TOTP code while the
 secret never reaches the agent, the CLI, logs, or AO's data dir.
 
 Needs one running dev build of this branch (with its daemon, the
-`agent-browser` runtime from `npm run browser-runtime:prepare`, and the
+`agent-browser` runtime from `bun run browser-runtime:prepare`, and the
 approval prompt), and a project in it whose repo has a remote.
 
 ## 1. Demo site with a random secret nobody sees

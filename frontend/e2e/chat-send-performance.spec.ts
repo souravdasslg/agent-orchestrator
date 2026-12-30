@@ -4,7 +4,7 @@ import path from "node:path";
 import { installChatSendFixture, startFrameRecording, stopFrameRecording, sendSessionId } from "./performance/chat-send";
 
 // AO_PERF_APP=1 AO_PERF_PRODUCTION=1 AO_PERF_BENCH=1 AO_E2E_PORT=5497 \
-//   npx playwright test chat-send-performance --repeat-each=5 --workers=1
+//   bunx playwright test chat-send-performance --repeat-each=5 --workers=1
 // AO_PERF_SKIP_BUILD=1 with AO_PERF_BUILD_DIR serves a saved bundle, for alternating A/B runs.
 // AO_PERF_PROFILE=<dir> writes a CPU profile of each send; AO_PERF_TRACE=<dir> a timeline trace.
 // To find costly CSS: AO_PERF_DROP_RULES=<regex> deletes matching :has() rules, except the

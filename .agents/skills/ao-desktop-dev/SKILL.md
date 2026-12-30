@@ -22,7 +22,7 @@ Ask only when the request does not make the desired data source clear.
 
 1. Work from the repository root and inspect `git status --short --branch`.
 2. Read `frontend/package.json`, `frontend/src/main.ts`, and `frontend/forge.config.ts` when the launch behavior may have changed. Treat source as authoritative over this skill.
-3. Confirm Node/npm and the Go version required by `backend/go.mod` are available. Before every launch, run `npm run dev:warm` in `frontend/`. It clones a cached real install for an identical lockfile (or runs `npm ci`) and restores cached predev outputs, so a fresh checkout is ready in seconds and an already-warm one is a no-op. It ends with `ready for npm run dev`. If it fails, report the error and fall back to `npm ci`.
+3. Confirm Node, Bun and the Go version required by `backend/go.mod` are available. Before every launch, run `bun run dev:warm` in `frontend/`. It clones a cached real install for an identical lockfile (or runs `bun install --frozen-lockfile`) and restores cached predev outputs, so a fresh checkout is ready in seconds and an already-warm one is a no-op. It ends with `ready for bun run dev`. If it fails, report the error and fall back to `bun install --frozen-lockfile`.
 4. Check for an existing dev instance from this exact checkout before starting another. Do not kill by process name alone, and never terminate every Electron process.
 
 On macOS/Linux, inspect checkout-scoped processes and listeners with finite commands:
@@ -40,7 +40,7 @@ Keep Electron Forge's output and restart input available: run it in a foreground
 
 ### Isolated mode (default)
 
-Give each checkout its own data directory, run file, Electron profile and port, so it never collides with another worktree's dev app or with the installed app. On macOS/Linux, from the repository root after `npm run dev:warm`:
+Give each checkout its own data directory, run file, Electron profile and port, so it never collides with another worktree's dev app or with the installed app. On macOS/Linux, from the repository root after `bun run dev:warm`:
 
 ```bash
 NAME=$(basename "$(git rev-parse --show-toplevel)" | tr ".:" "--")
@@ -49,7 +49,7 @@ PORT=$(for p in $(seq 3500 3599); do lsof -nP -iTCP:$p -sTCP:LISTEN >/dev/null |
 mkdir -p "$BASE"
 cd frontend
 tmux -L ao-dev new-session -d -s "$NAME" \
-  "env -u AO_SESSION_ID AO_DATA_DIR=$BASE/data AO_RUN_FILE=$BASE/running.json AO_DEV_ELECTRON_DIR=$BASE/electron AO_PORT=$PORT npm run dev 2>&1 | tee $BASE.log"
+  "env -u AO_SESSION_ID AO_DATA_DIR=$BASE/data AO_RUN_FILE=$BASE/running.json AO_DEV_ELECTRON_DIR=$BASE/electron AO_PORT=$PORT bun run dev 2>&1 | tee $BASE.log"
 ```
 
 Wait for `Launched Electron app` and `daemon listening` on `$PORT` in `$BASE.log` (about 25 s from a warm checkout). Restart the main process with `tmux -L ao-dev send-keys -t "$NAME" rs Enter`. Report the branch, port and data directory.
@@ -58,7 +58,7 @@ Without tmux, or on Windows, run Forge in the foreground with the shared isolate
 
 ```bash
 cd frontend
-env -u AO_DATA_DIR -u AO_RUN_FILE -u AO_PORT npm run dev
+env -u AO_DATA_DIR -u AO_RUN_FILE -u AO_PORT bun run dev
 ```
 
 On PowerShell:
@@ -66,7 +66,7 @@ On PowerShell:
 ```powershell
 Set-Location frontend
 Remove-Item Env:AO_DATA_DIR, Env:AO_RUN_FILE, Env:AO_PORT -ErrorAction SilentlyContinue
-npm run dev
+bun run dev
 ```
 
 ### Real-data mode
@@ -77,7 +77,7 @@ Keep the real data directory but remove inherited port/run-file overrides so the
 
 ```bash
 cd frontend
-env -u AO_RUN_FILE -u AO_PORT AO_DATA_DIR="${AO_DATA_DIR:-$HOME/.ao/data}" npm run dev
+env -u AO_RUN_FILE -u AO_PORT AO_DATA_DIR="${AO_DATA_DIR:-$HOME/.ao/data}" bun run dev
 ```
 
 PowerShell equivalent:
@@ -87,7 +87,7 @@ Set-Location frontend
 $realAoData = if ($env:AO_DATA_DIR) { $env:AO_DATA_DIR } else { Join-Path $HOME ".ao/data" }
 Remove-Item Env:AO_RUN_FILE, Env:AO_PORT -ErrorAction SilentlyContinue
 $env:AO_DATA_DIR = $realAoData
-npm run dev
+bun run dev
 ```
 
 Do not print unrelated environment variables: Orchestrator-managed sessions may carry credentials. It is safe to report only `AO_DATA_DIR`, `AO_RUN_FILE`, and `AO_PORT`.
@@ -141,10 +141,10 @@ Once one PR merges, prefer rebasing the remaining PR onto current `main`; the no
 ## Common mistakes
 
 - `ao preview` controls the Orchestrator Browser panel; it does not launch the desktop shell.
-- `npm run dev:web` is useful for browser-only renderer work but does not provide Electron APIs or native chrome.
+- `bun run dev:web` is useful for browser-only renderer work but does not provide Electron APIs or native chrome.
 - Renderer URLs can move from `5173` when a port is occupied. Trust Forge's printed URL rather than assuming one.
 - Multiple dev instances share `~/.ao/dev/electron` by default, and Chromium's
-  singleton lock lives in the profile, so a second checkout's `npm run dev`
+  singleton lock lives in the profile, so a second checkout's `bun run dev`
   loses `requestSingleInstanceLock()` and exits immediately with code 0. To run
   two worktrees at once, give each its own daemon port, profile, run file, and
   data dir:
@@ -154,14 +154,14 @@ Once one PR merges, prefer rebasing the remaining PR onto current `main`; the no
     AO_DEV_ELECTRON_DIR="$HOME/.ao/dev/<name>/electron" \
     AO_RUN_FILE="$HOME/.ao/dev/<name>/running.json" \
     AO_DATA_DIR="$HOME/.ao/dev/<name>/data" \
-    npm run dev
+    bun run dev
   ```
 
   Without all four the instances still collide, on the profile lock, the run
   file, the daemon's SQLite data, or the daemon port: with `AO_PORT` unset
   every dev instance uses 3002, and the one that starts second shuts down the
   first one's daemon to take the port.
-- After merging `main`, `npm run dev` re-syncs `node_modules` with `package-lock.json` on its own before building. If the window still shows a Vite `Failed to resolve import` overlay for a package the merge added, stop the app, run `npm ci` in `frontend/`, and relaunch.
+- After merging `main`, `bun run dev` re-syncs `node_modules` with `bun.lock` on its own before building. If the window still shows a Vite `Failed to resolve import` overlay for a package the merge added, stop the app, run `bun install --frozen-lockfile` in `frontend/`, and relaunch.
 - An inherited `AO_DATA_DIR` changes dev mode from isolated data to real data. Always choose and report the mode instead of inheriting it accidentally.
 - Repeated `/healthz/` 404 entries from external probes can be noisy; readiness is determined by Electron's daemon status and successful API traffic, not by log volume.
 

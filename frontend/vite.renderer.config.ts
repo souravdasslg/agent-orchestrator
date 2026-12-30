@@ -359,7 +359,7 @@ export default defineConfig({
 			),
 			// The alias above resolves product-ui to its source, so that package's
 			// own imports resolve from packages/product-ui/ — which only has a
-			// node_modules if `npm ci` was run there too. CI does that; a
+			// node_modules if `bun install --frozen-lockfile` was run there too. CI does that; a
 			// frontend-only install does not, and the failure mode is quiet: every
 			// test importing product-ui dies at transform time with "failed to
 			// resolve clsx", which reads as pre-existing breakage rather than a

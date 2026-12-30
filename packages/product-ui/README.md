@@ -36,8 +36,8 @@ own agent, model, reviewer, intake, persistence, and platform actions.
 ## Development
 
 ```bash
-npm install
-npm run typecheck
-npm test
-npm run build
+bun install
+bun run typecheck
+bun run test
+bun run build
 ```

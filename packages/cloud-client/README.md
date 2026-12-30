@@ -47,7 +47,7 @@ memory and never log them. Secret-bearing client requests use `cache:
 "no-store"`; the credential and checkout-grant responses also require the
 server's `Cache-Control: no-store`.
 
-The source contract is `contracts/cloud/openapi.yaml`. Run `npm run generate`
+The source contract is `contracts/cloud/openapi.yaml`. Run `bun run generate`
 from this directory after changing it. The generated `src/schema.ts` file is
 committed so consumers do not need an OpenAPI toolchain.
 

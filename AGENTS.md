@@ -48,19 +48,19 @@ When showing or demoing frontend changes, run `ao preview [url]` from inside the
 
 ### Desktop lab (running the real Electron app for UI review)
 
-To run, show, or check the desktop app, follow `.agents/skills/ao-desktop-dev/SKILL.md` by default: `npm run dev:warm`, then a launch with per-checkout isolated data and port, ready in about 30 s from a fresh worktree. For visual verification that needs the real app rather than `ao preview` or `dev:web`, run the checkout in an isolated worktree against scratch data. Never use the invoking working tree (it may hold unrelated uncommitted work) and never touch the user's real `~/.ao` data.
+To run, show, or check the desktop app, follow `.agents/skills/ao-desktop-dev/SKILL.md` by default: `bun run dev:warm`, then a launch with per-checkout isolated data and port, ready in about 30 s from a fresh worktree. For visual verification that needs the real app rather than `ao preview` or `dev:web`, run the checkout in an isolated worktree against scratch data. Never use the invoking working tree (it may hold unrelated uncommitted work) and never touch the user's real `~/.ao` data.
 
 ```bash
 git worktree add /tmp/ao-lab <branch>   # the PR branch under review
 cd /tmp/ao-lab/frontend
-npm run dev:warm                        # real install + predev outputs, cloned from caches when possible (see below)
+bun run dev:warm                        # real install + predev outputs, cloned from caches when possible (see below)
 AO_DATA_DIR=/tmp/ao-lab-data ./node_modules/.bin/electron-forge start
 ```
 
-- **Run a real `npm ci`.** Symlinking another checkout's `node_modules` makes React resolve from two physical paths and shares the Vite optimizer cache across checkouts: the symptom is a black window with `Invalid hook call` / `useSyncExternalStore` errors in the renderer console. It also writes `.vite/deps` output into the other checkout's tree.
-- **`npm run dev:warm` makes a fresh checkout launchable in seconds.** It never symlinks. When an earlier checkout ran a real `npm ci` with a byte-identical `package-lock.json` (same Node, npm, platform), it clones that install into `frontend/node_modules` (APFS `clonefile` on macOS, `cp --reflink=auto` on Linux; Windows always runs `npm ci`). Otherwise it runs `npm ci` and stores a copy-on-write clone of the result in `~/.ao/warm` (`AO_WARM_DIR`) for the next checkout. The stored install is captured straight after `npm ci` and never modified, so it holds no `.vite` optimizer cache and no Electron-rebuilt `better-sqlite3`. Each checkout still builds those on its first `electron-forge start`. It then runs the predev steps (below). It writes only git-ignored paths, fails if `git status` changes, and leaves an existing `node_modules` it did not install alone while it still matches `package-lock.json` (`--replace` swaps it anyway). Flags: `--dry-run`, `--worktree <path>`, `--skip-prepare`, `--reuse-daemon <ao binary>`.
-- **`predev` (`scripts/dev-prepare.mjs`) caches its outputs by input hash.** The dev daemon, browser extension, wake and dictation helpers, agent-browser runtime and ACP runtime are each keyed by their real inputs: tracked and untracked source files, lockfiles, Go/Swift toolchain and Go env, `VITE_*` env, platform and arch. A step whose output was built from the same key is skipped. A key another checkout already built is cloned from `~/.ao/build-cache/outputs` (`AO_BUILD_CACHE_DIR`). Only new keys build, in parallel. `AO_DEV_BUILD_CACHE=0` runs the original build scripts in order with no cache. Before building, `predev` compares `node_modules` with `package-lock.json` and refreshes it through `dev:warm` when a merge added, bumped or removed a package. A daemon served from the cache reports the commit and date of the build that produced it in `ao version`. `AO_DEV_DAEMON_REUSE=<path to ao>` copies an existing binary instead of building the daemon. It is off by default; use it only when you know the backend is unchanged.
-- **Warm every new session automatically.** In the project's Settings → Scripts → Setup, add the step `cd frontend && (npm run dev:warm || echo "dev:warm failed; run npm ci in frontend/")`. Setup steps run in the new worktree, and a failing step blocks the session start, hence the fallback `echo`.
+- **Run a real `bun install`.** Symlinking another checkout's `node_modules` makes React resolve from two physical paths and shares the Vite optimizer cache across checkouts: the symptom is a black window with `Invalid hook call` / `useSyncExternalStore` errors in the renderer console. It also writes `.vite/deps` output into the other checkout's tree.
+- **`bun run dev:warm` makes a fresh checkout launchable in seconds.** It never symlinks. When an earlier checkout ran a real `bun install` with a byte-identical `bun.lock` (same Node, Bun, platform), it clones that install into `frontend/node_modules` (APFS `clonefile` on macOS, `cp --reflink=auto` on Linux; Windows always runs `bun install`). Otherwise it runs `bun install --frozen-lockfile` and stores a copy-on-write clone of the result in `~/.ao/warm` (`AO_WARM_DIR`) for the next checkout. The stored install is captured straight after `bun install` and never modified, so it holds no `.vite` optimizer cache and no Electron-rebuilt `better-sqlite3`. Each checkout still builds those on its first `electron-forge start`. It then runs the predev steps (below). It writes only git-ignored paths, fails if `git status` changes, and leaves an existing `node_modules` it did not install alone while it still matches `bun.lock` (`--replace` swaps it anyway). Flags: `--dry-run`, `--worktree <path>`, `--skip-prepare`, `--reuse-daemon <ao binary>`.
+- **`predev` (`scripts/dev-prepare.mjs`) caches its outputs by input hash.** The dev daemon, browser extension, wake and dictation helpers, agent-browser runtime and ACP runtime are each keyed by their real inputs: tracked and untracked source files, lockfiles, Go/Swift toolchain and Go env, `VITE_*` env, platform and arch. A step whose output was built from the same key is skipped. A key another checkout already built is cloned from `~/.ao/build-cache/outputs` (`AO_BUILD_CACHE_DIR`). Only new keys build, in parallel. `AO_DEV_BUILD_CACHE=0` runs the original build scripts in order with no cache. Before building, `predev` compares `node_modules` with `bun.lock` and refreshes it through `dev:warm` when a merge added, bumped or removed a package. A daemon served from the cache reports the commit and date of the build that produced it in `ao version`. `AO_DEV_DAEMON_REUSE=<path to ao>` copies an existing binary instead of building the daemon. It is off by default; use it only when you know the backend is unchanged.
+- **Warm every new session automatically.** In the project's Settings → Scripts → Setup, add the step `cd frontend && (bun run dev:warm || echo "dev:warm failed; run bun install --frozen-lockfile in frontend/")`. Setup steps run in the new worktree, and a failing step blocks the session start, hence the fallback `echo`.
 - **Isolate data with `AO_DATA_DIR`.** The lab starts with an empty board; create throwaway sessions inside it to exercise list/detail flows. The Electron `userData` dir already defaults to a dev path, not the production one.
 - **Diagnose with `ELECTRON_ENABLE_LOGGING=1`.** Renderer console errors (the cause of most blank windows) land in the launcher's stdout.
 - **Killing the forge wrapper is not enough.** The Electron main process cmdline is just `Electron .`, so `pkill -f electron-forge` leaves the app running and the next launch exits silently. Kill the `Electron.app/.../MacOS/Electron` main process explicitly before relaunching.
@@ -143,8 +143,8 @@ Default to **`Tests kept: none`** when verification proof is enough:
 - Do not treat failed/unknown runtime probes as proof a session is dead.
 - Do not force-delete dirty registered worktrees.
 - Do not modify already-merged SQLite migrations. Add a new migration instead.
-- Create new SQLite migrations with `npm run migration:create -- <snake_case_name>` (UTC `YYYYMMDDHHMMSSsss` IDs); append the generated ID and filename to `shippedMigrations` in `migrate_burned_versions_test.go`.
-- Do not hand-edit `backend/internal/storage/sqlite/gen/*`; change `backend/internal/storage/sqlite/queries/*` or migrations and run `npm run sqlc`.
+- Create new SQLite migrations with `bun run migration:create <snake_case_name>` (UTC `YYYYMMDDHHMMSSsss` IDs); append the generated ID and filename to `shippedMigrations` in `migrate_burned_versions_test.go`.
+- Do not hand-edit `backend/internal/storage/sqlite/gen/*`; change `backend/internal/storage/sqlite/queries/*` or migrations and run `bun run sqlc`.
 - SQLite change events come from DB triggers into `change_log`; do not add parallel manual CDC emission from store methods unless the architecture changes explicitly.
 - Keep generated OpenAPI/API DTO drift in mind: controller response shapes live in `backend/internal/httpd/controllers/dto.go` and tests may assert CLI/HTTP wire compatibility.
 - Do not add network calls to tests unless the package already has an integration/e2e pattern for them. Prefer `httptest`, fakes, and injected dependencies.
@@ -163,14 +163,14 @@ The daemon API is code-first. The OpenAPI spec and frontend TypeScript types are
 **Regenerate after editing:**
 
 ```bash
-npm run api          # runs api:spec then api:ts in sequence
+bun run api          # runs api:spec then api:ts in sequence
 ```
 
 This is equivalent to running:
 
 ```bash
-npm run api:spec     # cd backend && go generate ./internal/httpd/apispec/...
-npm run api:ts       # npx openapi-typescript@7.4.4 backend/internal/httpd/apispec/openapi.yaml -o frontend/src/api/schema.ts
+bun run api:spec     # cd backend && go generate ./internal/httpd/apispec/...
+bun run api:ts       # openapi-typescript backend/internal/httpd/apispec/openapi.yaml -o frontend/src/api/schema.ts
 ```
 
 **Verify:**

@@ -4,7 +4,7 @@
 // Run on a production build:
 //   AO_E2E_PORT=5212 AO_PERF_PRODUCTION=1 AO_PERF_BUILD_DIR=... \
 //   AO_SOAK=1 AO_SOAK_MINUTES=20 AO_SOAK_SEED=1211 \
-//   npx --no-install playwright test --config ... e2e/crew-sidebar-soak.spec.ts
+//   bunx --no-install playwright test --config ... e2e/crew-sidebar-soak.spec.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type CDPSession, expect, test } from "@playwright/test";

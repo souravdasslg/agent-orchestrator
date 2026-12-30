@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { installSessionSwitchFixture, measureSessionSwitch } from "./performance/session-switch";
 
 // AO_PERF_APP=1 AO_PERF_PRODUCTION=1 AO_PERF_BENCH=1 AO_E2E_PORT=5497 \
-//   npm run test:e2e -- session-switch-performance --repeat-each=5 --workers=1
+//   bun run test:e2e session-switch-performance --repeat-each=5 --workers=1
 test("production first opens and session revisits", async ({ page, browser }, testInfo) => {
 	test.skip(process.env.AO_PERF_BENCH !== "1", "Opt-in evidence; no hardware-dependent timing threshold");
 	test.setTimeout(120_000);
