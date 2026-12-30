@@ -3,33 +3,18 @@
 // It draws on every frame only while you move the view or someone walks, at
 // half that while someone works, and otherwise just for a blink.
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { membersById } from "../../../lib/crew/crew-jobs";
 import { memberColors } from "../../../lib/studio/room-colors";
-import type { RoomModel, RoomPerson } from "../../../lib/studio/room-model";
+import type { RoomPerson } from "../../../lib/studio/room-model";
 import { isSeated, PENDANTS, type RoomPoint, type RoomSpot, ROOM_HALF, walkingRoute } from "../../../lib/studio/room-plan";
 import { disposeTree } from "../../../lib/three-dispose";
-import { approach, Parts, tube } from "./parts";
+import type { RoomView, StageEvents, StudioStage } from "../studio-stage";
+import { ease, OrbitView, shortestTurn } from "./orbit-view";
+import { approach, pencil } from "./parts";
 import { Person } from "./person";
+import { PickPointer } from "./pick-pointer";
 import { Room, type RoomPick } from "./room";
-import { type BoardOwner, paintBoard, paintMonitor, paintPlan, paintSign, paintWindow, type RoomWords } from "./screens";
-
-export interface RoomView {
-	members: ReadonlyArray<{ id: string; name: string; look: string }>;
-	model: RoomModel;
-	words: RoomWords;
-	light: boolean;
-	selectedId?: string;
-}
-
-export interface StageEvents {
-	onPick: (pick: RoomPick) => void;
-	onHover: (pick: RoomPick | null, at: { x: number; y: number }) => void;
-	/** The user moved the view themselves. */
-	onMoved: () => void;
-	/** A frame was drawn: whatever stands over the scene can follow it. */
-	onDrawn: (stage: RoomStage) => void;
-}
+import { type BoardOwner, paintBoard, paintMonitor, paintPlan, paintSign, paintWindow } from "./screens";
 
 interface Walk {
 	path: RoomPoint[];
@@ -49,30 +34,12 @@ interface Actor {
 	pose: RoomPerson["pose"];
 }
 
-interface Flight {
-	from: THREE.Spherical;
-	to: THREE.Spherical;
-	turn: number;
-	targetFrom: THREE.Vector3;
-	targetTo: THREE.Vector3;
-	started: number;
-	lasts: number;
-}
-
 type Pace = "now" | "soon" | "rest";
 
 const HOME = { target: new THREE.Vector3(-0.1, 0.35, 0.1), azimuth: 0.56, polar: 0.95 };
-const NEAREST = 2.6;
-const FARTHEST = 38;
-const POLAR = { min: 0.12, max: 1.45 };
 const WALKING_SPEED = 2.5;
 const SOON_MS = 33;
 const RING = { select: "#5ef0ff", ask: "#ffb648" };
-
-const { clamp } = THREE.MathUtils;
-const ease = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
-const shortestTurn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
-const samePick = (a: RoomPick | null, b: RoomPick | null) => a?.kind === b?.kind && (a?.kind !== "member" || b?.kind !== "member" || a.memberId === b.memberId);
 
 function groundGrid(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
 	const material = new THREE.ShaderMaterial({
@@ -93,19 +60,12 @@ void main() {
 	return ground;
 }
 
-function pencil(): THREE.BufferGeometry {
-	return new Parts()
-		.add(tube(0.032, 0.032, 0.26, 6), "#ffd98a", { at: [0, 0.03, 0] })
-		.add(new THREE.ConeGeometry(0.032, 0.075, 6), "#3a2a16", { at: [0, -0.137, 0], turn: [Math.PI, 0, 0] })
-		.add(tube(0.033, 0.033, 0.045, 10), "#ff7a8e", { at: [0, 0.18, 0] })
-		.build();
-}
-
-export class RoomStage {
+export class RoomStage implements StudioStage {
 	private readonly renderer: THREE.WebGLRenderer;
 	private readonly scene = new THREE.Scene();
 	private readonly camera = new THREE.PerspectiveCamera(28, 1, 0.1, 120);
-	private readonly controls: OrbitControls;
+	private readonly orbit: OrbitView;
+	private readonly pointer: PickPointer;
 	private readonly room: Room;
 	private readonly ground = groundGrid();
 	private readonly sky = new THREE.HemisphereLight();
@@ -128,12 +88,6 @@ export class RoomStage {
 	private view: RoomView | undefined;
 	private desksShown = "";
 	private size = { width: 0, height: 0 };
-	private homeDistance = 20;
-	private atHome = true;
-	private flight: Flight | undefined;
-	private followed: string | undefined;
-	private hovered: RoomPick | null = null;
-	private pressed: { x: number; y: number } | undefined;
 	private penFlight: { from: THREE.Vector3; k: number } | undefined;
 	private penOwner: string | undefined;
 	private frame = 0;
@@ -175,15 +129,20 @@ export class RoomStage {
 		this.pen.visible = false;
 		this.scene.add(this.ground, this.room.object, this.sky, this.sun, this.fill, this.fill.target, this.corner, this.screenGlow, this.pen);
 
-		this.controls = new OrbitControls(this.camera, canvas);
-		Object.assign(this.controls, { dampingFactor: 0.09, minDistance: NEAREST, maxDistance: FARTHEST, minPolarAngle: POLAR.min, maxPolarAngle: POLAR.max, screenSpacePanning: false, zoomToCursor: true, rotateSpeed: 0.75, zoomSpeed: 1.5 });
-		this.controls.addEventListener("start", this.takeOver);
-		this.controls.addEventListener("change", this.invalidate);
-
-		canvas.addEventListener("pointerdown", this.press);
-		canvas.addEventListener("pointermove", this.hover);
-		canvas.addEventListener("pointerup", this.release);
-		canvas.addEventListener("pointerleave", this.leave);
+		this.orbit = new OrbitView(this.camera, canvas, {
+			nearest: 2.6,
+			farthest: 38,
+			polar: [0.12, 1.45],
+			bounds: { x: [-ROOM_HALF.x, ROOM_HALF.x], y: [0, 2], z: [-ROOM_HALF.z, ROOM_HALF.z] },
+			home: HOME,
+			motionless: () => this.motionless,
+			changed: this.invalidate,
+			moved: events.onMoved,
+		});
+		this.pointer = new PickPointer(host, canvas, (event) => this.hitAt(event).pick, events, () => {
+			this.paint();
+			this.invalidate();
+		});
 		canvas.addEventListener("dblclick", this.stepIn);
 		canvas.addEventListener("webglcontextrestored", this.redrawAll);
 		document.addEventListener("visibilitychange", this.invalidate);
@@ -325,7 +284,7 @@ export class RoomStage {
 			return [member.id, { initial: [...member.name][0]?.toUpperCase() ?? "", shirt, paper }];
 		}));
 		const looks = [...owners].map(([id, owner]) => id + owner.initial + owner.shirt).join();
-		const hovered = this.hovered?.kind;
+		const hovered = this.pointer.hovered?.kind;
 		this.room.board.draw(JSON.stringify([model.tasks, words.columns, looks]), paintBoard(model.tasks, words, owners), hovered === "board");
 		this.room.plan.draw(JSON.stringify([words.plan, words.planState, words.planTone, words.planSteps, looks]), paintPlan(words, owners), hovered === "plan");
 		this.room.monitor.draw(JSON.stringify(words.monitor), paintMonitor(words), hovered === "changes");
@@ -357,76 +316,41 @@ export class RoomStage {
 		return this.still.matches || document.hidden;
 	}
 
-	/** Where the camera is around a target. */
-	private viewFrom(target = this.controls.target): THREE.Spherical {
-		return new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
-	}
-
-	private flyTo(position: THREE.Vector3, target: THREE.Vector3, seconds: number): void {
-		this.followed = undefined;
-		if (this.motionless || seconds === 0) {
-			this.flight = undefined;
-			this.camera.position.copy(position);
-			this.controls.target.copy(target);
-			this.controls.update();
-		} else {
-			// Around the room, not through it.
-			const from = this.viewFrom();
-			const to = new THREE.Spherical().setFromVector3(position.clone().sub(target));
-			this.flight = { from, to, turn: shortestTurn(to.theta - from.theta), targetFrom: this.controls.target.clone(), targetTo: target.clone(), started: performance.now(), lasts: seconds * 1000 };
-		}
-		this.invalidate();
-	}
-
-	private around(target: THREE.Vector3, azimuth: number, polar: number, distance: number, seconds = 0.95): void {
-		this.atHome = false;
-		this.flyTo(new THREE.Vector3().setFromSphericalCoords(distance, polar, azimuth).add(target), target, seconds);
-	}
-
-	/** Changes the view from where it is, or from where a move under way will end. */
-	private nudge(change: (view: THREE.Spherical) => void, seconds: number): void {
-		const target = this.flight?.targetTo ?? this.controls.target.clone();
-		const view = this.flight?.to.clone() ?? this.viewFrom(target);
-		change(view);
-		this.atHome = false;
-		this.flyTo(new THREE.Vector3().setFromSpherical(view).add(target), target, seconds);
-		this.events.onMoved();
-	}
-
 	turn(angle: number): void {
-		this.nudge((view) => { view.theta += angle; }, 0.5);
+		this.orbit.turn(angle);
 	}
 
 	tilt(angle: number): void {
-		this.nudge((view) => { view.phi = clamp(view.phi + angle, POLAR.min, POLAR.max); }, 0.35);
+		this.orbit.tilt(angle);
 	}
 
 	zoom(factor: number): void {
-		this.nudge((view) => { view.radius = clamp(view.radius * factor, NEAREST, this.controls.maxDistance); }, 0.35);
+		this.orbit.zoom(factor);
 	}
 
-	home(seconds = 0.95): void {
-		this.around(HOME.target.clone(), HOME.azimuth, HOME.polar, this.homeDistance, seconds);
-		this.atHome = true;
+	home(seconds?: number): void {
+		this.orbit.home(seconds);
 	}
 
 	focus(memberId: string): void {
 		const actor = this.actors.get(memberId);
 		if (!actor?.spot) return;
 		const { at, facing } = actor.spot;
-		this.around(new THREE.Vector3(at[0], 0.85, at[1]), facing + 0.62, 1.12, 6.2);
-		this.followed = memberId;
+		this.orbit.around(new THREE.Vector3(at[0], 0.85, at[1]), facing + 0.62, 1.12, 6.2);
+		this.orbit.follow(() => {
+			const walker = this.actors.get(memberId);
+			return walker?.walk ? walker.person.root.position.clone().setY(0.85) : undefined;
+		});
 	}
 
 	lookAt(place: Exclude<RoomPick["kind"], "member">): void {
-		if (place === "board") this.around(new THREE.Vector3(-0.75, 1.35, -4.4), 0.12, 1.28, 9.6);
-		else if (place === "plan") this.around(new THREE.Vector3(5.25, 1.15, -3.9), -0.04, 0.98, 7);
-		else this.around(new THREE.Vector3(4.5, 0.9, 2.6), 0.3, 1.05, 6);
+		if (place === "board") this.orbit.around(new THREE.Vector3(-0.75, 1.35, -4.4), 0.12, 1.28, 9.6);
+		else if (place === "plan") this.orbit.around(new THREE.Vector3(5.25, 1.15, -3.9), -0.04, 0.98, 7);
+		else this.orbit.around(new THREE.Vector3(4.5, 0.9, 2.6), 0.3, 1.05, 6);
 	}
 
-	/** How far the camera is from what it looks at, in metres. */
 	get distance(): number {
-		return this.camera.position.distanceTo(this.controls.target);
+		return this.orbit.distance;
 	}
 
 	private readonly resize = (): void => {
@@ -437,53 +361,15 @@ export class RoomStage {
 		this.camera.aspect = width / height;
 		this.camera.updateProjectionMatrix();
 		const reach = Math.tan((this.camera.fov * Math.PI) / 360);
-		this.homeDistance = Math.min(Math.max(9.7 / (reach * this.camera.aspect), 6.2 / reach), 90);
-		this.controls.maxDistance = Math.max(FARTHEST, this.homeDistance);
-		if (this.atHome) this.home(0);
+		this.orbit.refit(Math.min(Math.max(9.7 / (reach * this.camera.aspect), 6.2 / reach), 90));
 		// Resizing clears the canvas: draw in the same frame, so dragging the panel never flashes.
 		this.draw(0);
 		this.invalidate();
 	};
 
-	private readonly takeOver = (): void => {
-		this.flight = undefined;
-		this.followed = undefined;
-		this.atHome = false;
-		this.events.onMoved();
-		this.invalidate();
-	};
-
-	/** Moves the camera along; true while it is still going somewhere. */
-	private moveCamera(seconds: number): boolean {
-		let moving = false;
-		if (this.flight) {
-			const { from, to, turn, targetFrom, targetTo, started, lasts } = this.flight;
-			const k = Math.min(1, (performance.now() - started) / lasts);
-			const e = ease(k);
-			this.controls.target.lerpVectors(targetFrom, targetTo, e);
-			this.camera.position.setFromSphericalCoords(from.radius + (to.radius - from.radius) * e, from.phi + (to.phi - from.phi) * e, from.theta + turn * e).add(this.controls.target);
-			if (k >= 1) this.flight = undefined;
-			moving = true;
-		} else if (this.followed) {
-			const actor = this.actors.get(this.followed);
-			if (actor?.walk) {
-				const { x, z } = actor.person.root.position;
-				const step = new THREE.Vector3(x, 0.85, z).sub(this.controls.target).multiplyScalar(approach(seconds, 5));
-				this.controls.target.add(step);
-				this.camera.position.add(step);
-			}
-		}
-		const { target } = this.controls;
-		const kept = new THREE.Vector3(clamp(target.x, -ROOM_HALF.x, ROOM_HALF.x), clamp(target.y, 0, 2), clamp(target.z, -ROOM_HALF.z, ROOM_HALF.z)).sub(target);
-		target.add(kept);
-		this.camera.position.add(kept);
-		this.controls.enableDamping = !this.still.matches;
-		return this.controls.update() || moving;
-	}
-
 	// ---------------------------------------------------------------- the pointer
 
-	private hitAt(event: PointerEvent | MouseEvent): { pick: RoomPick | null; floor?: THREE.Vector3 } {
+	private hitAt(event: MouseEvent): { pick: RoomPick | null; floor?: THREE.Vector3 } {
 		const box = this.renderer.domElement.getBoundingClientRect();
 		this.raycaster.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), this.camera);
 		// What hangs on a lowered wall can't be pointed at.
@@ -494,40 +380,11 @@ export class RoomStage {
 		return { pick: null, ...(floor ? { floor } : {}) };
 	}
 
-	private readonly press = (event: PointerEvent): void => {
-		this.pressed = { x: event.clientX, y: event.clientY };
-	};
-
-	private readonly release = (event: PointerEvent): void => {
-		const from = this.pressed;
-		this.pressed = undefined;
-		if (!from || event.button !== 0 || Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4) return;
-		const { pick } = this.hitAt(event);
-		if (pick) this.events.onPick(pick);
-	};
-
-	private readonly hover = (event: PointerEvent): void => {
-		if (event.buttons) return;
-		this.setHovered(this.hitAt(event).pick, event);
-	};
-
-	private readonly leave = (event: PointerEvent): void => this.setHovered(null, event);
-
-	private setHovered(pick: RoomPick | null, event: PointerEvent): void {
-		const changed = !samePick(pick, this.hovered);
-		this.hovered = pick;
-		const box = this.host.getBoundingClientRect();
-		if (changed || (pick && pick.kind !== "member")) this.events.onHover(pick, { x: event.clientX - box.left, y: event.clientY - box.top });
-		if (!changed) return;
-		this.paint();
-		this.invalidate();
-	}
-
 	private readonly stepIn = (event: MouseEvent): void => {
 		const { pick, floor } = this.hitAt(event);
 		if (pick || !floor || Math.abs(floor.x) > ROOM_HALF.x || Math.abs(floor.z) > ROOM_HALF.z) return;
-		const view = this.viewFrom();
-		this.around(floor.setY(0.5), view.theta, view.phi, 7);
+		const view = this.orbit.from();
+		this.orbit.around(floor.setY(0.5), view.theta, view.phi, 7);
 	};
 
 	// ---------------------------------------------------------------- drawing
@@ -567,7 +424,7 @@ export class RoomStage {
 		this.blink = { at: now + 1.6 + Math.random() * 2.8, until: now + 0.13, who: Math.floor(Math.random() * Math.max(1, this.actors.size)) };
 	}
 
-	private walk(actor: Actor, seconds: number): void {
+	private step(actor: Actor, seconds: number): void {
 		const { walk, person } = actor;
 		if (!walk) return;
 		if (walk.wait > 0) {
@@ -600,13 +457,14 @@ export class RoomStage {
 		let moving = false;
 		let busy = false;
 		const typing = new Set<string>();
+		const { hovered } = this.pointer;
 		for (const [index, [memberId, actor]] of [...this.actors].entries()) {
 			const { person, ring, target } = actor;
 			if (actor.walk && still) {
 				actor.walk = undefined;
 				this.arrive(actor);
 			}
-			this.walk(actor, seconds);
+			this.step(actor, seconds);
 			const turn = shortestTurn(actor.facing - person.root.rotation.y);
 			if (Math.abs(turn) > 0.003) {
 				person.root.rotation.y += turn * approach(seconds, 11, still);
@@ -624,7 +482,7 @@ export class RoomStage {
 			ring.position.set(person.root.position.x, 0.032, person.root.position.z);
 			const selected = this.view?.selectedId === memberId;
 			const asking = actor.mark === "waiting";
-			const pointed = this.hovered?.kind === "member" && this.hovered.memberId === memberId;
+			const pointed = hovered?.kind === "member" && hovered.memberId === memberId;
 			const goal = selected ? 0.95 : asking ? (still ? 0.8 : 0.55 + Math.sin(now * 4) * 0.35) : pointed ? 0.5 : 0;
 			const gap = goal - ring.material.opacity;
 			ring.material.color.set(asking && !selected ? RING.ask : RING.select);
@@ -656,9 +514,9 @@ export class RoomStage {
 
 	private draw(seconds: number, now = performance.now() / 1000): Pace {
 		if (!this.view) return "rest";
-		const camera = this.moveCamera(seconds);
+		const camera = this.orbit.update(seconds, !this.still.matches);
 		this.fill.position.copy(this.camera.position);
-		this.fill.target.position.copy(this.controls.target);
+		this.fill.target.position.copy(this.orbit.target);
 		const walls = this.room.updateWalls(this.camera.position, seconds, this.still.matches);
 		if (walls) this.castShadows();
 		// The lamps would hang in front of whoever you came close to see.
@@ -671,7 +529,6 @@ export class RoomStage {
 		return camera || walls || moving || pen ? "now" : busy ? "soon" : "rest";
 	}
 
-	/** Where a member's name tag stands, in the host's pixels; undefined behind the camera or off the floor. */
 	tagPoint(memberId: string): { x: number; y: number } | undefined {
 		const actor = this.actors.get(memberId);
 		if (!actor) return undefined;
@@ -686,7 +543,8 @@ export class RoomStage {
 		this.observer.disconnect();
 		document.removeEventListener("visibilitychange", this.invalidate);
 		this.still.removeEventListener("change", this.invalidate);
-		this.controls.dispose();
+		this.orbit.dispose();
+		this.pointer.dispose();
 		for (const id of [...this.actors.keys()]) this.removeActor(id);
 		this.room.dispose();
 		disposeTree(this.scene);

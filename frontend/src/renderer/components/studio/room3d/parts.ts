@@ -69,3 +69,12 @@ export const ring = (radius: number, thickness: number, arc = Math.PI * 2) => ne
 export function block(width: number, height: number, depth: number, radius = 0.03): THREE.BufferGeometry {
 	return new RoundedBoxGeometry(width, height, depth, 2, Math.min(radius, width / 2.01, height / 2.01, depth / 2.01));
 }
+
+/** The pen that floats by whoever is editing. */
+export function pencil(): THREE.BufferGeometry {
+	return new Parts()
+		.add(tube(0.032, 0.032, 0.26, 6), "#ffd98a", { at: [0, 0.03, 0] })
+		.add(new THREE.ConeGeometry(0.032, 0.075, 6), "#3a2a16", { at: [0, -0.137, 0], turn: [Math.PI, 0, 0] })
+		.add(tube(0.033, 0.033, 0.045, 10), "#ff7a8e", { at: [0, 0.18, 0] })
+		.build();
+}

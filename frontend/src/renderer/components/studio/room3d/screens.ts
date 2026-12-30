@@ -28,14 +28,14 @@ export interface RoomWords {
 }
 
 const TONE = { waiting: "#ffb648", ready: "#5cffb0", quiet: "#8fa3b3" } as const;
-const SCREEN = "#0c1420";
+export const SCREEN = "#0c1420";
 const CARD = "#162131";
-const TEXT = "#e9f5fb";
-const SOFT = "#9fb2c0";
+export const TEXT = "#e9f5fb";
+export const SOFT = "#9fb2c0";
 const NO_OWNER = "#c9d2da";
 const HOVER = "#5ef0ff";
 
-type Paint = CanvasRenderingContext2D;
+export type Paint = CanvasRenderingContext2D;
 
 export class Surface {
 	readonly material: THREE.MeshBasicMaterial;
@@ -43,12 +43,13 @@ export class Surface {
 	private readonly texture: THREE.CanvasTexture;
 	private shown = "";
 
-	constructor(private readonly width: number, private readonly height: number, private readonly font: string, { transparent = false } = {}) {
+	constructor(private readonly width: number, private readonly height: number, private readonly font: string, { transparent = false, flipY = true } = {}) {
 		this.canvas.width = width;
 		this.canvas.height = height;
 		this.texture = new THREE.CanvasTexture(this.canvas);
 		this.texture.colorSpace = THREE.SRGBColorSpace;
 		this.texture.anisotropy = 8;
+		this.texture.flipY = flipY;
 		this.material = new THREE.MeshBasicMaterial({ map: this.texture, toneMapped: false, transparent });
 	}
 
@@ -72,14 +73,14 @@ export class Surface {
 	}
 }
 
-function card(paint: Paint, x: number, y: number, width: number, height: number, radius: number, fill: string): void {
+export function card(paint: Paint, x: number, y: number, width: number, height: number, radius: number, fill: string): void {
 	paint.fillStyle = fill;
 	paint.beginPath();
 	paint.roundRect(x, y, width, height, radius);
 	paint.fill();
 }
 
-function clipped(paint: Paint, text: string, width: number): string {
+export function clipped(paint: Paint, text: string, width: number): string {
 	if (paint.measureText(text).width <= width) return text;
 	let fits = 1;
 	let over = text.length;
@@ -92,7 +93,7 @@ function clipped(paint: Paint, text: string, width: number): string {
 }
 
 /** The text over at most `lines` lines, the last one cut to fit. */
-function lines(paint: Paint, text: string, width: number, max: number): string[] {
+export function lines(paint: Paint, text: string, width: number, max: number): string[] {
 	const out: string[] = [];
 	let row = "";
 	// Languages written without spaces break between any two characters.
@@ -108,7 +109,7 @@ function lines(paint: Paint, text: string, width: number, max: number): string[]
 	return [...out, clipped(paint, row, width)];
 }
 
-function badge(paint: Paint, owner: BoardOwner | undefined, x: number, y: number, radius: number, font: string): void {
+export function badge(paint: Paint, owner: BoardOwner | undefined, x: number, y: number, radius: number, font: string): void {
 	if (!owner) {
 		paint.strokeStyle = "#5d6a75";
 		paint.lineWidth = 4;
@@ -129,7 +130,7 @@ function badge(paint: Paint, owner: BoardOwner | undefined, x: number, y: number
 	paint.textBaseline = "alphabetic";
 }
 
-const COLUMN_TONE: Record<RoomTask["column"], string> = { todo: "#8fa3b3", doing: "#5ef0ff", done: "#5cffb0" };
+export const COLUMN_TONE: Record<RoomTask["column"], string> = { todo: "#8fa3b3", doing: "#5ef0ff", done: "#5cffb0" };
 const CARDS = 4;
 
 export function paintBoard(tasks: readonly RoomTask[], words: RoomWords, owners: ReadonlyMap<string, BoardOwner>) {
