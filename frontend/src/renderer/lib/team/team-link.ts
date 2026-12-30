@@ -50,9 +50,7 @@ export const useTeamLink = create<TeamLinkState>((set, get) => {
 		},
 		disconnect: () => save(null),
 		working: 0,
-		setWorking: (working) => {
-			if (get().working !== working) set({ working });
-		},
+		setWorking: (working) => set({ working }),
 	};
 });
 
@@ -80,16 +78,16 @@ export async function findProgram(address: string, signal?: AbortSignal): Promis
 }
 
 /** While something shows the team, this notices the program closing, and coming back. */
-export function teamProgramQuery(link: TeamLink | null) {
+export function teamProgramQuery(address = "") {
 	return queryOptions<TeamProgram>({
-		queryKey: ["team-program", link?.address],
-		enabled: link !== null,
+		queryKey: ["team-program", address],
+		enabled: address !== "",
 		retry: false,
 		refetchInterval: ({ state }) => (state.status === "error" ? LOOK_AGAIN_MS : STILL_THERE_MS),
 		queryFn: async ({ signal }) => {
-			const { address } = link as TeamLink;
 			const program = await findProgram(address, signal);
-			if (useTeamLink.getState().link?.address === address) useTeamLink.getState().keep(address, program);
+			const { link, keep } = useTeamLink.getState();
+			if (link?.address === address) keep(address, program);
 			return program;
 		},
 	});

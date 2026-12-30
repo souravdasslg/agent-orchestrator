@@ -113,13 +113,14 @@ function mergeSaveStates(
 const SECTION_DEFS: ReadonlyArray<{
 	id: ProjectSettingsTabSection;
 	labelKey: MessageKey;
-	autosaves: boolean;
+	/** Left out for a page that saves itself, such as a team program's. */
+	autosaves?: boolean;
 }> = [
 	{ id: "general", labelKey: "shell.projectSettings.sectionGeneral", autosaves: true },
 	{ id: "agents", labelKey: "shell.projectSettings.sectionAgents", autosaves: true },
 	{ id: "scripts", labelKey: "shell.projectSettings.sectionScripts", autosaves: false },
 	{ id: "environment", labelKey: "shell.projectSettings.sectionEnvironment", autosaves: true },
-	{ id: "team", labelKey: "settings.bhq.nav.team", autosaves: true },
+	{ id: "team", labelKey: "settings.bhq.nav.team" },
 ];
 
 function sectionIcon(id: ProjectSettingsTabSection) {
@@ -286,8 +287,7 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 									))}
 								</div>
 
-								{/* The team program saves its own page. */}
-								{section === "team" ? null : (
+								{currentDef.autosaves === undefined ? null : (
 									<span
 										className="bhq-ps-status"
 										data-phase={effectiveSaveState.phase}

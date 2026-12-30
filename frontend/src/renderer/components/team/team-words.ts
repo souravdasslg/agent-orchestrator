@@ -1,9 +1,16 @@
 // Fork addition (Team). The team's activity in plain words and local times.
 import type { TFunction } from "i18next";
-import type { Doing } from "../../lib/team/team-events";
+import type { Doing, TeamActivity } from "../../lib/team/team-events";
 import type { Presence, Teammate } from "../../lib/team/team-memory";
 
 export const doingWord = (doing: Doing, t: TFunction): string => t(`team.doing.${doing}`);
+
+export const presenceWord = (presence: Presence, t: TFunction): string => t(`team.presence.${presence}`);
+
+/** One step, in a word or two. */
+export const stepWord = ({ state, doing }: TeamActivity, t: TFunction): string => (state === "waiting" ? presenceWord("waiting", t) : doingWord(doing, t));
+
+export const nameOf = ({ you, name }: { you: boolean; name: string }, t: TFunction): string => (you ? t("team.you") : name);
 
 const DAY = 86_400_000;
 
@@ -20,8 +27,6 @@ export function shortAge(ms: number): string {
 	if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
 	return ms < DAY ? `${Math.floor(seconds / 3600)}h` : `${Math.floor(ms / DAY)}d`;
 }
-
-export const presenceWord = (presence: Presence, t: TFunction): string => t(`team.presence.${presence}`);
 
 /** What a teammate is doing, in one line. */
 export function saysNow({ presence, last }: Teammate, now: number, t: TFunction): string {

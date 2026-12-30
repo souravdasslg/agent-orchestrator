@@ -1,6 +1,6 @@
 // Fork addition (Team). What we remember of the team while its page is open:
 // the last hour, and the last thing each agent did. Nothing is saved.
-import { CREW_COLORS, CREW_HATS, CREW_SKINS } from "../crew/crew-looks";
+import { CREW_COLORS, CREW_HATS, CREW_SKINS, crewLookToken, parseCrewLook } from "../crew/crew-looks";
 import type { TeamActivity } from "./team-events";
 
 const MINUTE = 60_000;
@@ -66,9 +66,9 @@ export function lookFor(id: string, taken: ReadonlySet<string>): string {
 	let hash = 7;
 	for (const char of id) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
 	const colors = CREW_COLORS.map((_, index) => CREW_COLORS[(hash + index) % CREW_COLORS.length]);
-	const used = new Set([...taken].map((look) => look.split(".")[0]));
+	const used = new Set([...taken].map((look) => parseCrewLook(look).color));
 	const color = colors.find((each) => !used.has(each)) ?? colors[0];
-	return `${color}.conductor.${CREW_HATS[(hash >>> 4) % CREW_HATS.length]}.${CREW_SKINS[(hash >>> 8) % CREW_SKINS.length]}`;
+	return crewLookToken({ color, character: "conductor", hat: CREW_HATS[(hash >>> 4) % CREW_HATS.length], skin: CREW_SKINS[(hash >>> 8) % CREW_SKINS.length] });
 }
 
 function keepNewest<Value>(map: Map<string, Value>, limit: number, ageOf: (value: Value) => number): void {

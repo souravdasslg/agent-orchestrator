@@ -4,9 +4,9 @@ import { act } from "@testing-library/react";
 import { vi } from "vitest";
 import type { TeamActivity } from "../lib/team/team-events";
 import { useTeamLink } from "../lib/team/team-link";
+import { TEAM_PROGRAM, teamHello, toldStep } from "./team-fixtures";
 
 export const TEAM_ADDRESS = "http://127.0.0.1:47800";
-export const TEAM_PROGRAM = { team: 1, name: "Night shift", events: "/team/events", settings: "/ui/settings", projectSettings: "/ui/project/{projectId}" };
 
 export class FakeStream extends EventTarget {
 	static readonly CLOSED = 2;
@@ -28,12 +28,12 @@ export class FakeStream extends EventTarget {
 	/** Tells everything it remembers, as a program does for each new reader. */
 	begin(steps: readonly TeamActivity[] = [], hello: Record<string, unknown> = {}) {
 		this.say("open");
-		this.say("team", { team: 1, name: "Night shift", you: "Me", sharing: false, listening: "on", since: "2026-12-30T09:12:00.000Z", ...hello });
+		this.say("team", { ...teamHello(), ...hello });
 		for (const step of steps) this.tell(step);
 		this.say("ready", {});
 	}
 	tell(step: TeamActivity) {
-		this.say("activity", { v: 1, ...step, at: new Date(step.at).toISOString() });
+		this.say("activity", toldStep(step));
 	}
 	breakDown() {
 		this.say("error");

@@ -12,7 +12,7 @@ import { StudioCrewRow } from "../studio/StudioCrewRow";
 import type { StudioTag } from "../studio/StudioRoom";
 import { useRoomKeys } from "../studio/useRoomKeys";
 import { TeamPersonPanel } from "./TeamPersonPanel";
-import { clockTime, doingWord, presenceWord, saysNow } from "./team-words";
+import { clockTime, nameOf, presenceWord, saysNow, stepWord } from "./team-words";
 import "../studio/studio.css";
 
 const StudioRoom = lazy(() => import("../studio/StudioRoom"));
@@ -35,9 +35,10 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 	const stageRef = useRef<RoomStage | null>(null);
 	const panelRef = useRef<HTMLElement>(null);
 	const [picked, setPicked] = useState<string>();
-	const selectedId = picked === YOU || others.some(({ id }) => id === picked) ? picked : undefined;
 
 	const members = useMemo(() => [{ id: YOU, name: t("team.you"), look: YOUR_LOOK }, ...others.map(({ id, name, look }) => ({ id, name, look }))], [others, t]);
+	const selected = members.find(({ id }) => id === picked);
+	const selectedId = selected?.id;
 	const lineOf = useCallback((mate: Teammate) => (lost ? t("team.lastSeen", { time: clockTime(mate.last.at, i18n.language, { now }) }) : saysNow(mate, now, t)), [i18n.language, lost, now, t]);
 	const model = useMemo(() => buildTeamRoom(others, you, (mate) => (mate.presence === "paused" ? t("team.room.taking") : saysNow(mate, now, t))), [now, others, t, you]);
 
@@ -63,15 +64,13 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 			plan: t("team.now.title"),
 			planState: lost ? "" : t("team.count.working", { count: working }),
 			planTone: working > 0 && !lost ? "ready" : "quiet",
-			planSteps: lines.map(({ person, state, doing }) => ({
-				text: `${person.you ? t("team.you") : person.name}: ${state === "waiting" ? presenceWord("waiting", t) : doingWord(doing, t)}`,
-				ownerId: person.you ? YOU : person.id,
-			})),
+			planSteps: lines.map((step) => ({ text: `${nameOf(step.person, t)}: ${stepWord(step, t)}`, ownerId: step.person.you ? YOU : step.person.id })),
 			monitor: { lead: t(sharing ? "team.room.sharing" : "team.room.notSharing"), tone: "ready" },
+			point: { board: t("team.room.seeBoard"), plan: t("team.room.seeNow"), changes: t("team.room.chooseSharing") },
+			hint: t("team.room.hint"),
 		};
 	}, [lost, others, sharing, steps, t, teamName]);
 	const roomView = useMemo(() => ({ members, model, words, selectedId }), [members, model, selectedId, words]);
-	const labels = useMemo(() => ({ hint: t("team.room.hint"), point: { board: t("team.room.seeBoard"), plan: t("team.room.seeNow"), changes: t("team.room.chooseSharing") } }), [t]);
 
 	const select = useCallback((id: string) => {
 		setPicked(id);
@@ -100,23 +99,23 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 	const ids = useMemo(() => members.map(({ id }) => id), [members]);
 	useRoomKeys({ within: "[data-testid=team-page]", stageRef, panelRef, ids, selectedId, onSelect: select, onLetGo: letGo });
 
-	const selected = selectedId === YOU ? you : others.find(({ id }) => id === selectedId);
+	const mate = selectedId === YOU ? you : others.find(({ id }) => id === selectedId);
 	return (
 		<div className="studio-body relative flex min-h-0 flex-1 overflow-hidden">
 			<section aria-label={t("team.room.label")} className="studio-stage relative min-w-0 flex-1 overflow-hidden">
 				<Suspense fallback={null}>
-					<StudioRoom view={roomView} tags={tags} jobId={undefined} messages={undefined} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} labels={labels} />
+					<StudioRoom view={roomView} tags={tags} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} />
 				</Suspense>
 				<StudioCrewRow members={members} tags={tags} selectedId={selectedId} onSelect={(id) => (id === selectedId ? letGo() : select(id))} label={t("team.everyone")} />
 			</section>
-			{selectedId ? (
+			{selected ? (
 				<TeamPersonPanel
 					ref={panelRef}
-					name={selectedId === YOU ? t("team.you") : (selected?.name ?? "")}
-					look={selectedId === YOU ? YOUR_LOOK : (selected?.look ?? YOUR_LOOK)}
+					name={selected.name}
+					look={selected.look}
 					line={tags.find(({ memberId }) => memberId === selectedId)?.doing ?? ""}
-					agent={selected?.presence === "working" && !lost ? selected.last.agent.name : ""}
-					steps={selected ? steps.filter(({ person }) => person.id === selected.id) : []}
+					agent={mate?.presence === "working" && !lost ? mate.last.agent.name : ""}
+					steps={mate ? steps.filter(({ person }) => person.id === mate.id) : []}
 					you={selectedId === YOU ? { sharing, onOpenSharing } : undefined}
 					onBack={letGo}
 				/>

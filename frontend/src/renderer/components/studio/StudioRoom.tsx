@@ -75,25 +75,19 @@ function useBubbles(jobId: string | undefined, messages: readonly CrewRoomMessag
 	return bubbles;
 }
 
-/** The room's own words, for a room that is not the crew's. */
-export interface StudioRoomLabels {
-	hint: string;
-	point: Record<Exclude<RoomPick["kind"], "member">, string>;
-}
-
 export interface StudioRoomProps {
 	view: Omit<RoomView, "light">;
 	tags: readonly StudioTag[];
-	jobId: string | undefined;
-	messages: readonly CrewRoomMessage[] | undefined;
+	/** The crew session whose messages are shown as they are said. */
+	jobId?: string;
+	messages?: readonly CrewRoomMessage[];
 	stageRef: RefObject<RoomStage | null>;
 	onPick: (pick: RoomPick) => void;
 	/** Shows the whole room, letting go of whoever is selected. */
 	onWholeRoom: () => void;
-	labels?: StudioRoomLabels;
 }
 
-export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPick, onWholeRoom, labels }: StudioRoomProps) {
+export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPick, onWholeRoom }: StudioRoomProps) {
 	const { t } = useTranslation();
 	const hostRef = useRef<HTMLDivElement>(null);
 	const tagRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -191,8 +185,7 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 		return <p role="status" className="absolute inset-0 grid place-items-center p-8 text-center text-sm text-muted-foreground">{t("studio.noRoom")}</p>;
 	}
 
-	const place = hovered && hovered.pick.kind !== "member" ? hovered.pick.kind : undefined;
-	const pointedAt = place && (labels?.point[place] ?? t(`studio.point.${place}`));
+	const pointedAt = hovered && hovered.pick.kind !== "member" ? view.words.point[hovered.pick.kind] : undefined;
 	return (
 		<div className="studio-room absolute inset-0 overflow-hidden" data-testid="studio-room">
 			<div ref={hostRef} className="absolute inset-0" data-testid="studio-room-view" />
@@ -245,7 +238,7 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 				<StudioIconAction size="icon" side="left" label={t("studio.view.turnRight")} onClick={() => stageRef.current?.turn(0.6)}><RotateCw className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 				<StudioIconAction size="icon" side="left" label={t("studio.view.whole")} onClick={onWholeRoom}><Maximize2 className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 			</div>
-			{hint ? <p className="studio-hint" data-testid="studio-view-hint">{labels?.hint ?? t("studio.view.hint")}</p> : null}
+			{hint ? <p className="studio-hint" data-testid="studio-view-hint">{view.words.hint}</p> : null}
 		</div>
 	);
 }

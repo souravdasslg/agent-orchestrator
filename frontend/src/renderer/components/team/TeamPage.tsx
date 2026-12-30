@@ -44,13 +44,13 @@ export function TeamPage() {
 	const setWorking = useTeamLink((state) => state.setWorking);
 	const openGlobalSettings = useUiStore((state) => state.openGlobalSettings);
 	const [view, setView] = useState<TeamView>(() => (readCrewPref(VIEW_KEY) === "list" ? "list" : "studio"));
-	const program = useQuery(teamProgramQuery(link));
+	const program = useQuery(teamProgramQuery(link?.address));
 	const feed = useTeamFeed(program.data?.events);
 	const { status, lostAt, hello, memory } = feed;
 	const lost = status === "lost";
 	// Ages are counted in seconds in the list, and the room only needs to notice a pause.
 	const clock = useClockNowMs(!lost, view === "list" ? 1_000 : 10_000);
-	const now = lost && lostAt ? lostAt : clock;
+	const now = lostAt ?? clock;
 
 	const everyone = useMemo(() => teammates(memory, now), [memory, now]);
 	const others = useMemo(() => everyone.filter(({ you }) => !you), [everyone]);
@@ -66,7 +66,7 @@ export function TeamPage() {
 	};
 	const openSharing = () => openGlobalSettings("teams");
 
-	const name = hello?.name || program.data?.name || link?.name || "";
+	const name = hello?.name || link?.name || "";
 	const closed = !program.data && program.isError;
 	const listening = hello?.listening;
 	const trouble = !lost && listening && listening !== "on" ? listening : undefined;
@@ -104,7 +104,7 @@ export function TeamPage() {
 				</div>
 			) : (
 				<>
-					{lost && lostAt ? (
+					{lostAt ? (
 						<div className="team-lost" role="status" data-testid="team-lost">
 							<p>{hello ? t("team.lost", { time: clockTime(lostAt, i18n.language) }) : t("team.trouble.connecting")}</p>
 							<Button type="button" size="sm" variant="secondary" onClick={feed.tryNow}>{t("team.tryNow")}</Button>
@@ -129,7 +129,7 @@ export function TeamPage() {
 						/>
 					) : (
 						<TeamList everyone={everyone} steps={steps} now={now} lost={lost} since={hello?.since}>
-							{status === "live" && everyone.length === 0 && !trouble ? <TeamNote title={t("team.empty.title")} body={t("team.empty.body")} /> : null}
+							{status === "live" && !trouble ? <TeamNote title={t("team.empty.title")} body={t("team.empty.body")} /> : null}
 						</TeamList>
 					)}
 				</>

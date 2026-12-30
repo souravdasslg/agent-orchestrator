@@ -73,7 +73,7 @@ function ConnectTeam() {
 		setProblem(undefined);
 		try {
 			const program = await findProgram(address);
-			queryClient.setQueryData(teamProgramQuery({ address, name: program.name, projectPages: false }).queryKey, program);
+			queryClient.setQueryData(teamProgramQuery(address).queryKey, program);
 			keep(address, program);
 		} catch (error) {
 			setProblem(error instanceof NoTeamError ? error.why : "silent");

@@ -3,15 +3,7 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Page } from "@playwright/test";
-
-export interface TeamStep {
-	person: string;
-	you?: boolean;
-	agent?: string;
-	state?: "started" | "finished" | "waiting";
-	doing: string;
-	minutesAgo?: number;
-}
+import { TEAM_PROGRAM, teamHello, teamStep, toldStep } from "../../src/renderer/test/team-fixtures";
 
 const SETTINGS_PAGE = `<!doctype html><title>Settings</title><body style="margin:0"><h2>What you share</h2><button>Share</button>
 <script>
@@ -44,16 +36,8 @@ export class TeamProgramStub {
 		return `http://127.0.0.1:${this.port}`;
 	}
 
-	tell({ person, you, agent = "Claude", state = "started", doing, minutesAgo = 0 }: TeamStep) {
-		const step = {
-			v: 1,
-			id: `step-${this.heard.length}`,
-			at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
-			person: { id: person.toLowerCase(), name: person, you },
-			agent: { id: agent, name: agent },
-			state,
-			doing,
-		};
+	tell(told: Parameters<typeof teamStep>[0]) {
+		const step = toldStep(teamStep(told));
 		this.heard.push(step);
 		for (const reader of this.readers) reader.write(`event: activity\ndata: ${JSON.stringify(step)}\n\n`);
 	}
@@ -64,11 +48,11 @@ export class TeamProgramStub {
 			const path = request.url ?? "";
 			if (path === "/team.json") {
 				response.setHeader("Content-Type", "application/json");
-				response.end(JSON.stringify({ team: 1, name: "Night shift", events: "/team/events", settings: "/ui/settings", projectSettings: "/ui/project/{projectId}" }));
+				response.end(JSON.stringify(TEAM_PROGRAM));
 			} else if (path === "/team/events") {
 				response.writeHead(200, { "Content-Type": "text/event-stream" });
 				const say = (event: string, data: object) => response.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-				say("team", { team: 1, name: "Night shift", you: "Me", sharing: false, listening: "on", since: new Date().toISOString() });
+				say("team", teamHello());
 				for (const step of this.heard) say("activity", step);
 				say("ready", {});
 				this.readers.add(response);

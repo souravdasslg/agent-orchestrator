@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useTeamLink } from "../../../../lib/team/team-link";
-import { connectTeam, disconnectTeam, nothingRunning, stubTeamProgram, TEAM_ADDRESS, TEAM_PROGRAM } from "../../../../test/team-program";
+import { TEAM_PROGRAM } from "../../../../test/team-fixtures";
+import { connectTeam, disconnectTeam, nothingRunning, stubTeamProgram, TEAM_ADDRESS } from "../../../../test/team-program";
 import { TeamSection } from "./TeamSection";
 
 function openSection(answer?: () => unknown) {
@@ -63,7 +64,7 @@ describe("Settings > Team", () => {
 		openSection(nothingRunning);
 		expect(await screen.findByTestId("team-program-closed")).toHaveTextContent("Night shift isn't running");
 		fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-		expect(await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"))).toHaveTextContent("what you share doesn't change");
+		expect(await screen.findByRole("dialog")).toHaveTextContent("what you share doesn't change");
 		const buttons = screen.getAllByRole("button", { name: "Disconnect" });
 		fireEvent.click(buttons[buttons.length - 1]);
 		await waitFor(() => expect(useTeamLink.getState().link).toBeNull());

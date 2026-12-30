@@ -9,14 +9,14 @@ import { CrewFace } from "../crew/CrewFace";
 import { BridgePanel } from "../fork/BridgePanel";
 import { Button } from "../ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
-import { clockTime, doingWord, presenceWord, shortAge } from "./team-words";
+import { clockTime, doingWord, nameOf, presenceWord, shortAge, stepWord } from "./team-words";
 
 /** Two minutes each. */
 const BARS = 30;
 const AGENTS = 4;
 const STEPS = 100;
-const EVERYONE = "";
-const EVERYONE_VALUE = "*";
+/** Names never start with a space here, so nobody's id can be this. */
+const EVERYONE = " everyone";
 
 const ORDER = { working: 0, waiting: 0, paused: 1, quiet: 2 } as const;
 
@@ -54,7 +54,7 @@ export function TeamList({ everyone, steps, now, lost, since, children }: {
 								</ul>
 							</BridgePanel>
 						</section>
-						<TeamNow people={people} steps={steps} now={now} />
+						<TeamNow people={people} steps={steps} />
 					</div>
 				)}
 			</div>
@@ -81,7 +81,7 @@ function TeamListRow({ mate, counts, tallest, now, lost }: { mate: Teammate; cou
 			<CrewFace member={mate} size="md" />
 			<div className="min-w-0">
 				<div className="flex flex-wrap items-center gap-x-2.5 text-control">
-					<span className="truncate text-sm font-medium text-foreground">{mate.you ? t("team.you") : mate.name}</span>
+					<span className="truncate text-sm font-medium text-foreground">{nameOf(mate, t)}</span>
 					<span className="inline-flex items-center gap-1.5 text-muted-foreground">
 						<span className="team-dot" data-presence={lost ? "quiet" : presence} aria-hidden="true" />
 						{status}
@@ -116,7 +116,7 @@ function TeamListRow({ mate, counts, tallest, now, lost }: { mate: Teammate; cou
 
 const lowerFirst = (text: string, locale: string) => text.charAt(0).toLocaleLowerCase(locale) + text.slice(1);
 
-function TeamNow({ people, steps, now }: { people: readonly Teammate[]; steps: readonly TeamActivity[]; now: number }) {
+function TeamNow({ people, steps }: { people: readonly Teammate[]; steps: readonly TeamActivity[] }) {
 	const { t, i18n } = useTranslation();
 	const [paused, setPaused] = useState<readonly TeamActivity[]>();
 	const [chosen, setChosen] = useState(EVERYONE);
@@ -128,14 +128,14 @@ function TeamNow({ people, steps, now }: { people: readonly Teammate[]; steps: r
 			<p className="team-sub" data-bhq-mono="">{t("team.now.note")}</p>
 			<BridgePanel faceClassName="team-panel-face">
 				<div className="flex items-center gap-2 py-3">
-					<Select value={personId || EVERYONE_VALUE} onValueChange={(value) => setChosen(value === EVERYONE_VALUE ? EVERYONE : value)}>
+					<Select value={personId} onValueChange={setChosen}>
 						<SelectTrigger aria-label={t("team.now.filter")} size="sm" className="min-w-0 flex-1">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value={EVERYONE_VALUE}>{t("team.now.everyone")}</SelectItem>
-							{people.map(({ id, name, you }) => (
-								<SelectItem key={id} value={id}>{you ? t("team.you") : name}</SelectItem>
+							<SelectItem value={EVERYONE}>{t("team.now.everyone")}</SelectItem>
+							{people.map((mate) => (
+								<SelectItem key={mate.id} value={mate.id}>{nameOf(mate, t)}</SelectItem>
 							))}
 						</SelectContent>
 					</Select>
@@ -144,11 +144,11 @@ function TeamNow({ people, steps, now }: { people: readonly Teammate[]; steps: r
 					</Button>
 				</div>
 				<ol className="team-steps">
-					{shown.map(({ id, at, person, state, doing }) => (
-						<li key={id}>
-							<time dateTime={new Date(at).toISOString()} data-bhq-mono="">{clockTime(at, i18n.language, { seconds: true, now })}</time>
-							<span className="team-step-name truncate font-medium text-foreground">{person.you ? t("team.you") : person.name}</span>
-							<span className="min-w-0 flex-1 truncate">{state === "waiting" ? presenceWord("waiting", t) : doingWord(doing, t)}</span>
+					{shown.map((step) => (
+						<li key={step.id}>
+							<time dateTime={new Date(step.at).toISOString()} data-bhq-mono="">{clockTime(step.at, i18n.language, { seconds: true })}</time>
+							<span className="team-step-name truncate font-medium text-foreground">{nameOf(step.person, t)}</span>
+							<span className="min-w-0 flex-1 truncate">{stepWord(step, t)}</span>
 						</li>
 					))}
 				</ol>

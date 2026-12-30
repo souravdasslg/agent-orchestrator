@@ -4,7 +4,7 @@ import { type RefObject, useEffect } from "react";
 import { isEditableElement, isManagedOverlayOpen } from "../../lib/shell/page-escape";
 import type { RoomStage } from "./room3d/stage";
 
-export function useRoomKeys({ within, stageRef, panelRef, ids, selectedId, onSelect, onLetGo, enabled = true }: {
+export function useRoomKeys({ within, stageRef, panelRef, ids, selectedId, onSelect, onLetGo }: {
 	/** Selects the page the keys belong to. */
 	within: string;
 	stageRef: RefObject<RoomStage | null>;
@@ -14,10 +14,8 @@ export function useRoomKeys({ within, stageRef, panelRef, ids, selectedId, onSel
 	selectedId: string | undefined;
 	onSelect: (id: string) => void;
 	onLetGo: () => void;
-	enabled?: boolean;
 }): void {
 	useEffect(() => {
-		if (!enabled) return;
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target) || isManagedOverlayOpen()) return;
 			// The same keys move through the panel's tabs and lists while focus is in there.
@@ -46,5 +44,5 @@ export function useRoomKeys({ within, stageRef, panelRef, ids, selectedId, onSel
 		};
 		document.addEventListener("keydown", onKeyDown);
 		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [enabled, ids, onLetGo, onSelect, panelRef, selectedId, stageRef, within]);
+	}, [ids, onLetGo, onSelect, panelRef, selectedId, stageRef, within]);
 }
