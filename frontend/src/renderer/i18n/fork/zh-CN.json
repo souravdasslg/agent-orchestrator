@@ -1499,6 +1499,7 @@
 	"team.room.sharing": "你正在共享",
 	"team.room.taking": "正在休息",
 	"team.room.waiting": "等待中",
+	"team.room.wereWorking": "刚才在工作",
 	"team.room.working": "正在工作",
 	"team.settings.badAddress": "请使用这台电脑上的地址，例如 http://127.0.0.1:47800。",
 	"team.settings.connect": "连接",

@@ -1499,6 +1499,7 @@
 	"team.room.sharing": "공유 중",
 	"team.room.taking": "잠시 쉬는 중",
 	"team.room.waiting": "기다리는 중",
+	"team.room.wereWorking": "작업 중이었음",
 	"team.room.working": "지금 작업 중",
 	"team.settings.badAddress": "http://127.0.0.1:47800 처럼 이 컴퓨터의 주소를 사용하세요.",
 	"team.settings.connect": "연결",

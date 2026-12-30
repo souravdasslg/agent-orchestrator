@@ -1499,6 +1499,7 @@
 	"team.room.sharing": "共有しています",
 	"team.room.taking": "休憩しています",
 	"team.room.waiting": "待機中",
+	"team.room.wereWorking": "作業していました",
 	"team.room.working": "作業中",
 	"team.settings.badAddress": "http://127.0.0.1:47800 のような、このコンピューターのアドレスを使ってください。",
 	"team.settings.connect": "接続",

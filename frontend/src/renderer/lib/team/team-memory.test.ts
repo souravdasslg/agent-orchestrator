@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { teamStep } from "../../test/team-fixtures";
-import { HOUR, hear, hearAgain, lastHour, lookFor, NOBODY, stepsIn, teammates } from "./team-memory";
+import { HOUR, hear, hearAgain, lastHour, lookFor, NOBODY, stepsIn, teammates, YOUR_LOOK } from "./team-memory";
 
 const MINUTE = 60_000;
 const T = Date.parse("2026-12-30T10:00:00.000Z");
@@ -66,6 +66,12 @@ describe("what is remembered", () => {
 		for (let index = 0; index < 6; index += 1) taken.add(lookFor(`person ${index}`, taken));
 		expect(new Set([...taken].map((look) => look.split(".")[0])).size).toBe(6);
 		expect(lookFor("sam", new Set())).toBe(lookFor("sam", new Set()));
+	});
+
+	it("keeps your colour for you", () => {
+		const { people } = hear(NOBODY, [teamStep({ at: T, person: "Me", you: true }), ...Array.from({ length: 5 }, (_, index) => teamStep({ at: T, person: `P${index}` }))], T);
+		expect(people.get("me")?.look).toBe(YOUR_LOOK);
+		expect([...people.values()].filter(({ look }) => look.startsWith("gold"))).toHaveLength(1);
 	});
 });
 

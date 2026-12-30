@@ -136,6 +136,15 @@ describe("when the team can't be seen", () => {
 		expect(row("sam")).toHaveTextContent("Working");
 	});
 
+	it("doesn't say in the room that anyone is at work", async () => {
+		await openTeam("studio", [teamStep({ person: "Sam", doing: "writing" })]);
+		const sam = () => within(screen.getByTestId("studio-crew-row")).getByRole("button", { name: /^Sam/ });
+		await waitFor(() => expect(sam()).toHaveAttribute("data-mark", "working"));
+		FakeStream.current.breakDown();
+		expect(sam()).toHaveAttribute("data-mark", "off");
+		expect(sam()).toHaveTextContent(/Last seen \d\d:\d\d/);
+	});
+
 	it("says when its program is closed, and comes back by itself", async () => {
 		let running = false;
 		stubTeamProgram(() => (running ? TEAM_PROGRAM : nothingRunning()));

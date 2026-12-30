@@ -1499,6 +1499,7 @@
 	"team.room.sharing": "Paylaşıyorsun",
 	"team.room.taking": "Mola veriyor",
 	"team.room.waiting": "Bekliyor",
+	"team.room.wereWorking": "Çalışıyordu",
 	"team.room.working": "Şu an çalışıyor",
 	"team.settings.badAddress": "Bu bilgisayardaki bir adres kullan, örneğin http://127.0.0.1:47800.",
 	"team.settings.connect": "Bağlan",

@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import type { TeamActivity } from "../../lib/team/team-events";
-import type { Teammate } from "../../lib/team/team-memory";
+import { type Teammate, YOUR_LOOK } from "../../lib/team/team-memory";
 import { buildTeamRoom, PRESENCE_MARK, YOU } from "../../lib/team/team-room";
 import type { RoomPick } from "../studio/room3d/room";
 import type { RoomWords } from "../studio/room3d/screens";
@@ -17,7 +17,6 @@ import "../studio/studio.css";
 
 const StudioRoom = lazy(() => import("../studio/StudioRoom"));
 
-const YOUR_LOOK = "gold.conductor";
 /** How many steps the screen in the meeting room has lines for. */
 const SCREEN_LINES = 5;
 
@@ -45,28 +44,32 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 	const tags = useMemo<StudioTag[]>(() => {
 		const yours = you && you.presence !== "quiet" ? lineOf(you) : t("team.youHere");
 		return [
-			{ memberId: YOU, name: t("team.you"), mark: you && you.presence !== "quiet" ? PRESENCE_MARK[you.presence] : "idle", markLabel: t("team.youHere"), doing: yours, holdsPen: false },
-			...others.map((mate) => ({ memberId: mate.id, name: mate.name, mark: PRESENCE_MARK[mate.presence], markLabel: presenceWord(mate.presence, t), doing: lineOf(mate), holdsPen: false })),
+			{ memberId: YOU, name: t("team.you"), mark: you && you.presence !== "quiet" && !lost ? PRESENCE_MARK[you.presence] : "idle", markLabel: t("team.youHere"), doing: yours, holdsPen: false },
+			...others.map((mate) => {
+				// Without a connection nobody can be said to be at work.
+				const doing = lineOf(mate);
+				return { memberId: mate.id, name: mate.name, mark: lost ? "off" as const : PRESENCE_MARK[mate.presence], markLabel: lost ? doing : presenceWord(mate.presence, t), doing, holdsPen: false };
+			}),
 		];
-	}, [lineOf, others, t, you]);
+	}, [lineOf, lost, others, t, you]);
 
 	const words = useMemo<RoomWords>(() => {
 		const working = others.filter(({ presence }) => presence === "working").length;
 		const lines = steps.slice(-SCREEN_LINES).reverse();
 		return {
 			title: teamName,
-			columns: { todo: t("team.room.waiting"), doing: t("team.room.working"), done: t("team.room.break") },
+			columns: { todo: t("team.room.waiting"), doing: t(lost ? "team.room.wereWorking" : "team.room.working"), done: t("team.room.break") },
 			more: (count) => t("studio.more", { count }),
 			plan: t("team.now.title"),
-			planState: t("team.count.working", { count: working }),
-			planTone: working > 0 ? "ready" : "quiet",
+			planState: lost ? "" : t("team.count.working", { count: working }),
+			planTone: working > 0 && !lost ? "ready" : "quiet",
 			planSteps: lines.map(({ person, state, doing }) => ({
 				text: `${person.you ? t("team.you") : person.name}: ${state === "waiting" ? presenceWord("waiting", t) : doingWord(doing, t)}`,
 				ownerId: person.you ? YOU : person.id,
 			})),
 			monitor: { lead: t(sharing ? "team.room.sharing" : "team.room.notSharing"), tone: "ready" },
 		};
-	}, [others, sharing, steps, t, teamName]);
+	}, [lost, others, sharing, steps, t, teamName]);
 	const roomView = useMemo(() => ({ members, model, words, selectedId }), [members, model, selectedId, words]);
 	const labels = useMemo(() => ({ hint: t("team.room.hint"), point: { board: t("team.room.seeBoard"), plan: t("team.room.seeNow"), changes: t("team.room.chooseSharing") } }), [t]);
 

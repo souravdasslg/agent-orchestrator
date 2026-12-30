@@ -58,6 +58,9 @@ export interface Teammate {
 	agents: readonly TeamAgent[];
 }
 
+/** Always yours, so nobody else gets its colour while there are others left. */
+export const YOUR_LOOK = "gold.conductor";
+
 /** The same person gets the same look every time, unless someone here already has that colour. */
 export function lookFor(id: string, taken: ReadonlySet<string>): string {
 	let hash = 7;
@@ -81,7 +84,7 @@ const lastSeen = ({ agents }: PersonRecord) => Math.max(...[...agents.values()].
 export function hear(memory: TeamMemory, activities: readonly TeamActivity[], now: number): TeamMemory {
 	if (activities.length === 0) return memory;
 	const people = new Map(memory.people);
-	const looks = new Set([...people.values()].map(({ look }) => look));
+	const looks = new Set([YOUR_LOOK, ...[...people.values()].map(({ look }) => look)]);
 	const heard = new Set(memory.recent.map(({ id }) => id));
 	const recent = memory.recent.filter(({ at }) => now - at < HOUR);
 	for (const activity of activities) {
@@ -89,7 +92,7 @@ export function hear(memory: TeamMemory, activities: readonly TeamActivity[], no
 		heard.add(activity.id);
 		const { person, agent } = activity;
 		const known = people.get(person.id);
-		const look = known?.look ?? lookFor(person.id, looks);
+		const look = person.you ? YOUR_LOOK : (known?.look ?? lookFor(person.id, looks));
 		looks.add(look);
 		const agents = new Map(known?.agents);
 		agents.set(agent.id, { last: activity, finishes: activity.state === "finished" || (agents.get(agent.id)?.finishes ?? false) });

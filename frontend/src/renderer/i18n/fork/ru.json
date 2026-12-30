@@ -1599,6 +1599,7 @@
 	"team.room.sharing": "Вы делитесь",
 	"team.room.taking": "Делает перерыв",
 	"team.room.waiting": "Ждут",
+	"team.room.wereWorking": "Работали",
 	"team.room.working": "Работают сейчас",
 	"team.settings.badAddress": "Укажите адрес на этом компьютере, например http://127.0.0.1:47800.",
 	"team.settings.connect": "Подключить",

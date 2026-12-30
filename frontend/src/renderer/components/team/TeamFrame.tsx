@@ -13,19 +13,24 @@ const COLORS = {
 	ok: "--bhq-ok-text", warn: "--bhq-warn-text", hot: "--bhq-hot-text",
 } as const;
 
+const themeMode = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+
 function themeMessage() {
-	const root = document.documentElement;
-	const styles = getComputedStyle(root);
+	const styles = getComputedStyle(document.documentElement);
 	const tokens = Object.fromEntries(Object.entries(COLORS).map(([name, variable]) => [name, styles.getPropertyValue(variable).trim()]));
-	return { type: "team:theme", mode: root.dataset.theme === "light" ? "light" : "dark", tokens };
+	return { type: "team:theme", mode: themeMode(), tokens };
 }
 
 export function TeamFrame({ url, title }: { url: string; title: string }) {
 	const frameRef = useRef<HTMLIFrameElement>(null);
 	const [height, setHeight] = useState(HEIGHT.start);
+	const [mode, setMode] = useState(themeMode);
 	const origin = new URL(url).origin;
 
-	const tellTheme = useCallback(() => frameRef.current?.contentWindow?.postMessage(themeMessage(), origin), [origin]);
+	const tellTheme = useCallback(() => {
+		setMode(themeMode());
+		frameRef.current?.contentWindow?.postMessage(themeMessage(), origin);
+	}, [origin]);
 
 	useEffect(() => {
 		const onMessage = (event: MessageEvent) => {
@@ -59,7 +64,8 @@ export function TeamFrame({ url, title }: { url: string; title: string }) {
 			allow=""
 			referrerPolicy="no-referrer"
 			className="block w-full border-0"
-			style={{ height, colorScheme: "auto" }}
+			// The frame is only see-through while both sides agree on dark or light.
+			style={{ height, colorScheme: mode }}
 			data-testid="team-frame"
 		/>
 	);
