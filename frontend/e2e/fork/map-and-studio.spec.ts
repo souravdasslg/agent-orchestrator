@@ -1,7 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type Page } from "@playwright/test";
 import { setupCodemap } from "../support/codemap";
 import { fakeCrew, setupCrewStudio } from "../support/crew-studio";
 import { installFakeAgent } from "../support/fake-bridge";
+
+// The test browser draws the 3D room without a graphics card, which holds the page up while other specs run beside it.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 test.use({ viewport: { width: 1440, height: 900 } });
 

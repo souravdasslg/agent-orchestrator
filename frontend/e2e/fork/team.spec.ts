@@ -1,8 +1,11 @@
 // Fork addition (Team). Connecting a team, seeing it in the room and in the
 // list, and what happens when its program closes.
-import { expect, test } from "@playwright/test";
+import { expect as baseExpect, test } from "@playwright/test";
 import { installFakeAgent } from "../support/fake-bridge";
 import { keepTeamStream, TeamProgramStub } from "../support/team-program";
+
+// The test browser draws the 3D room without a graphics card, which holds the page up while other specs run beside it.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
