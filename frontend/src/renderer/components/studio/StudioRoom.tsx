@@ -26,6 +26,8 @@ export interface StudioTag {
 	memberId: string;
 	name: string;
 	mark: CrewMark;
+	/** Said for the glyph instead of the crew's own word. */
+	markLabel?: string;
 	doing: string;
 	holdsPen: boolean;
 }
@@ -73,6 +75,12 @@ function useBubbles(jobId: string | undefined, messages: readonly CrewRoomMessag
 	return bubbles;
 }
 
+/** The room's own words, for a room that is not the crew's. */
+export interface StudioRoomLabels {
+	hint: string;
+	point: Record<Exclude<RoomPick["kind"], "member">, string>;
+}
+
 export interface StudioRoomProps {
 	view: Omit<RoomView, "light">;
 	tags: readonly StudioTag[];
@@ -82,9 +90,10 @@ export interface StudioRoomProps {
 	onPick: (pick: RoomPick) => void;
 	/** Shows the whole room, letting go of whoever is selected. */
 	onWholeRoom: () => void;
+	labels?: StudioRoomLabels;
 }
 
-export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPick, onWholeRoom }: StudioRoomProps) {
+export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPick, onWholeRoom, labels }: StudioRoomProps) {
 	const { t } = useTranslation();
 	const hostRef = useRef<HTMLDivElement>(null);
 	const tagRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -182,12 +191,13 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 		return <p role="status" className="absolute inset-0 grid place-items-center p-8 text-center text-sm text-muted-foreground">{t("studio.noRoom")}</p>;
 	}
 
-	const pointedAt = hovered && hovered.pick.kind !== "member" ? t(`studio.point.${hovered.pick.kind}`) : undefined;
+	const place = hovered && hovered.pick.kind !== "member" ? hovered.pick.kind : undefined;
+	const pointedAt = place && (labels?.point[place] ?? t(`studio.point.${place}`));
 	return (
 		<div className="studio-room absolute inset-0 overflow-hidden" data-testid="studio-room">
 			<div ref={hostRef} className="absolute inset-0" data-testid="studio-room-view" />
 			<div className="pointer-events-none absolute inset-0 overflow-hidden">
-				{tags.map(({ memberId, name, mark, doing, holdsPen }) => (
+				{tags.map(({ memberId, name, mark, markLabel, doing, holdsPen }) => (
 					<Pressable
 						key={memberId}
 						ref={(element) => {
@@ -206,7 +216,7 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 						onWheel={(event) => hostRef.current?.firstElementChild?.dispatchEvent(new WheelEvent("wheel", event.nativeEvent))}
 						onClick={() => onPick({ kind: "member", memberId })}
 					>
-						<CrewStateGlyph state={mark} />
+						<CrewStateGlyph state={mark} label={markLabel} />
 						<span className="font-medium">{name}</span>
 						{holdsPen ? <Pencil className="size-icon-xs text-accent-strong" data-studio-pen={memberId} aria-hidden="true" /> : null}
 						<span className="studio-tag-doing">{doing}</span>
@@ -235,7 +245,7 @@ export default function StudioRoom({ view, tags, jobId, messages, stageRef, onPi
 				<StudioIconAction size="icon" side="left" label={t("studio.view.turnRight")} onClick={() => stageRef.current?.turn(0.6)}><RotateCw className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 				<StudioIconAction size="icon" side="left" label={t("studio.view.whole")} onClick={onWholeRoom}><Maximize2 className="size-icon-md" aria-hidden="true" /></StudioIconAction>
 			</div>
-			{hint ? <p className="studio-hint" data-testid="studio-view-hint">{t("studio.view.hint")}</p> : null}
+			{hint ? <p className="studio-hint" data-testid="studio-view-hint">{labels?.hint ?? t("studio.view.hint")}</p> : null}
 		</div>
 	);
 }

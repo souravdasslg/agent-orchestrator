@@ -8,6 +8,7 @@ import {
 	Keyboard,
 	Laptop,
 	MessagesSquare,
+	Users,
 } from "@/components/app-icons";
 import type { AppIcon } from "../../icons";
 import type { UiSurface } from "../../../lib/ui-surfaces";
@@ -22,6 +23,7 @@ export type ForkSettingsSectionId =
 	| "browser"
 	| "shortcuts"
 	| "thisMac"
+	| "team"
 	| "labs"
 	| "about";
 
@@ -80,6 +82,13 @@ export const FORK_SETTINGS_SECTIONS: readonly ForkSettingsSectionDef[] = [
 		labelKey: "settings.bhq.nav.thisMac",
 		icon: Laptop,
 		wide: false,
+		telemetrySurface: "settings_general",
+	},
+	{
+		id: "team",
+		labelKey: "settings.bhq.nav.team",
+		icon: Users,
+		wide: true,
 		telemetrySurface: "settings_general",
 	},
 	{
@@ -182,9 +191,11 @@ export function resolveForkSettingsTarget(
 				return { section: "thisMac", focusSetting };
 			}
 			return { section: "appearance" };
+		// Upstream's cloud teams are hidden in this app, so the only team here is the one on this computer.
+		case "teams":
+			return { section: "team", focusSetting };
 		case "remoteHosts":
 		case "billing":
-		case "teams":
 		case "compute":
 		case "apiKeys":
 		case "notifications":
@@ -436,6 +447,14 @@ const FORK_SEARCH_ENTRIES: readonly SearchCatalogEntry[] = [
 		subtitle: (t) => t("settings.bhq.mac.groupApps"),
 		focus: (t) => t("settings.defaultEditor.label"),
 		keywords: ["editor", "cursor", "vscode", "zed", "ide", "open in"],
+	},
+	{
+		id: "team",
+		section: "team",
+		title: (t) => t("settings.bhq.nav.team"),
+		subtitle: (t) => t("team.settings.connectTitle"),
+		focus: (t) => t("team.settings.connectTitle"),
+		keywords: ["team", "teammates", "share", "sharing", "activity", "live", "colleagues", "privacy"],
 	},
 	{
 		id: "show-experiments",

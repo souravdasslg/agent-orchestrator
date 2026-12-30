@@ -1,4 +1,4 @@
-// Fork addition (Crew). Everyone on the crew along the bottom of the Studio,
+// Fork addition (Crew). Everyone in the room along the bottom of the Studio,
 // with what they are doing: the same whichever way the room is turned, and
 // the way in from the keyboard.
 import { useTranslation } from "react-i18next";
@@ -10,16 +10,18 @@ import { CrewStateGlyph } from "../crew/CrewStateGlyph";
 import { Pressable } from "../ui/pressable";
 import type { StudioTag } from "./StudioRoom";
 
-export function StudioCrewRow({ members, tags, selectedId, onSelect }: {
-	members: readonly CrewMember[];
+export function StudioCrewRow({ members, tags, selectedId, onSelect, label }: {
+	members: ReadonlyArray<Pick<CrewMember, "id" | "look">>;
 	tags: readonly StudioTag[];
 	selectedId?: string;
 	onSelect: (memberId: string) => void;
+	/** Names the row when it is not the crew. */
+	label?: string;
 }) {
 	const { t } = useTranslation();
 	return (
-		<ul aria-label={t("crew.session.members")} className="studio-crew-row scrollbar-none" data-many={tags.length > 6 || undefined} data-testid="studio-crew-row">
-			{tags.map(({ memberId, name, mark, doing, holdsPen }) => {
+		<ul aria-label={label ?? t("crew.session.members")} className="studio-crew-row scrollbar-none" data-many={tags.length > 6 || undefined} data-testid="studio-crew-row">
+			{tags.map(({ memberId, name, mark, markLabel, doing, holdsPen }) => {
 				const member = membersById(members).get(memberId);
 				return (
 					<li key={memberId} className="min-w-0">
@@ -35,7 +37,7 @@ export function StudioCrewRow({ members, tags, selectedId, onSelect }: {
 							<span className="flex min-w-0 flex-col">
 								<span className="flex items-center gap-1.5 text-control font-medium text-foreground">
 									<span className="truncate">{name}</span>
-									<CrewStateGlyph state={mark} />
+									<CrewStateGlyph state={mark} label={markLabel} />
 									{holdsPen ? <Pencil className="size-icon-xs shrink-0 text-accent-strong" aria-label={t("crew.panel.editing")} /> : null}
 								</span>
 								<span className="studio-crew-doing truncate text-xs text-muted-foreground">{doing}</span>

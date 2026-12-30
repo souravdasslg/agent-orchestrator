@@ -268,7 +268,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/lib/use-session-link-navigation.ts` | Open feature spec links | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
-| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +299/-105 |
+| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +320/-105 |
 | `frontend/src/renderer/routes/_shell.artifacts.tsx` | Delegate Artifacts route to Bridge `ShellArtifactsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.automations.tsx` | Delegate Automations route to Bridge `ShellAutomationsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |

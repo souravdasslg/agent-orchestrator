@@ -3,7 +3,7 @@
 // shows who is where, the crew stands along the bottom, and the side panel
 // holds the conversation, the plan and the changes.
 import { useRouter } from "@tanstack/react-router";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, CircleX, Ellipsis, GitPullRequest, LogOut, PanelBottomClose, PanelRight, PictureInPicture2, Pin, Users } from "@/components/app-icons";
@@ -27,7 +27,7 @@ import { useClockNowMs } from "../../lib/format-time";
 import { clientForSessionHost } from "../../lib/host-clients";
 import { isMacPlatform } from "../../lib/platform";
 import { type NeedsYouItem, selectNeedsYou } from "../../lib/shell/needs-you";
-import { isEditableElement, isManagedOverlayOpen, usePageEscape } from "../../lib/shell/page-escape";
+import { usePageEscape } from "../../lib/shell/page-escape";
 import { sessionsByIdFrom } from "../../lib/shell/sessions-by-id";
 import { shellEnabled } from "../../lib/shell/shell-flag";
 import { buildRoom, type RoomPerson } from "../../lib/studio/room-model";
@@ -51,6 +51,7 @@ import { StudioIconAction } from "./StudioIconAction";
 import { type StudioChatViews, StudioMemberPanel, StudioSessionPanel, type StudioTab } from "./StudioPanel";
 import type { StudioTag } from "./StudioRoom";
 import { StudioStatusLine } from "./StudioStatusLine";
+import { useRoomKeys } from "./useRoomKeys";
 import { useSessionChanges } from "./useSessionChanges";
 import "./studio.css";
 
@@ -230,36 +231,8 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		onNavigateBack: mode === "main" ? (embeddedInShell && router ? undefined : onExit) : () => undefined,
 	});
 
-	useEffect(() => {
-		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isEditableElement(event.target) || isManagedOverlayOpen()) return;
-			// The same keys move through the panel's tabs and lists while focus is in there.
-			if (event.target instanceof Element && event.target !== document.body && (!event.target.closest("[data-studio-mode]") || panelRef.current?.contains(event.target))) return;
-			const stage = stageRef.current;
-			const step = (by: number) => {
-				if (members.length === 0) return;
-				const from = members.findIndex((member) => member.id === selectedId);
-				selectMember(members[(from + by + members.length) % members.length].id);
-			};
-			const keys: Record<string, () => void> = {
-				ArrowLeft: () => stage?.turn(-0.4),
-				ArrowRight: () => stage?.turn(0.4),
-				ArrowUp: () => stage?.tilt(-0.18),
-				ArrowDown: () => stage?.tilt(0.18),
-				"+": () => stage?.zoom(0.78),
-				"=": () => stage?.zoom(0.78),
-				"-": () => stage?.zoom(1.28),
-				"0": letGo,
-				"[": () => step(selectedId ? -1 : 0),
-				"]": () => step(1),
-			};
-			if (!Object.hasOwn(keys, event.key)) return;
-			event.preventDefault();
-			keys[event.key]();
-		};
-		document.addEventListener("keydown", onKeyDown);
-		return () => document.removeEventListener("keydown", onKeyDown);
-	}, [letGo, members, selectMember, selectedId]);
+	const memberIds = useMemo(() => members.map(({ id }) => id), [members]);
+	useRoomKeys({ within: "[data-studio-mode]", stageRef, panelRef, ids: memberIds, selectedId, onSelect: selectMember, onLetGo: letGo });
 
 	const { onPointerDown, onDoubleClick } = useResizable({
 		cssVar: "--studio-panel-width",

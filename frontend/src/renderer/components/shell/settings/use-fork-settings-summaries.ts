@@ -10,6 +10,7 @@ import { useUpdateStatus } from "../../../hooks/useUpdateStatus";
 import { aoBridge } from "../../../lib/bridge";
 import { isMacPlatform } from "../../../lib/platform";
 import { useSplitPanesEnabled } from "../../../lib/split-panes";
+import { useTeamLink } from "../../../lib/team/team-link";
 import { useUiStore } from "../../../stores/ui-store";
 import type { ForkSettingsSectionId } from "./settings-model";
 
@@ -80,6 +81,7 @@ export function useForkSettingsSummaries(): {
 	const updateStatus = useUpdateStatus();
 	const readinessQuery = useAgentReadinessQuery(true);
 	const profileCount = useBrowserProfilesCount();
+	const teamName = useTeamLink((state) => state.link?.name);
 
 	const agentCounts = useMemo(
 		() => countAgentReadiness(readinessQuery.data?.agents),
@@ -133,6 +135,7 @@ export function useForkSettingsSummaries(): {
 		browser: profileCount !== null ? t("settings.bhq.summary.profiles", { count: profileCount }) : "",
 		shortcuts: String(visibleShortcutsCount),
 		thisMac: stayAwake.on || stayAwake.lidOn ? t("settings.bhq.summary.staysAwake") : offLabel,
+		team: teamName ?? offLabel,
 		labs: developerMode ? t("settings.bhq.summary.onCount", { count: activeLabsCount }) : offLabel,
 		about: updateSummary,
 	};

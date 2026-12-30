@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Check, ChevronRight, Gauge } from "@/components/app-icons";
 import { findSession, titleHighlights, type CommandItem } from "../../lib/command-palette";
 import { plansEnabled } from "../../lib/plans/plans-flag";
+import { useTeamLink } from "../../lib/team/team-link";
 import { getSessionRowIndicator, isSessionRowWorkingIndicator } from "../../lib/session-presentation";
 import type { ForkCommandBarMeta } from "../../lib/shell/command-bar";
 import { classifySessionNeedsYou } from "../../lib/shell/needs-you";
@@ -81,6 +82,7 @@ export function useForkCommandBarMeta(
 		() => needsYou.items.filter((item) => item.group === "review").length,
 		[needsYou.items],
 	);
+	const teamName = useTeamLink((state) => state.link?.name);
 	const sessionsById = useMemo(() => sessionsByIdFrom(enabled ? workspaces : EMPTY_WORKSPACES), [enabled, workspaces]);
 	const crewJobsById = useMemo(() => {
 		const map = new Map<string, CrewJob>();
@@ -99,13 +101,14 @@ export function useForkCommandBarMeta(
 						needsYouCount: needsYou.count,
 						plansCount,
 						pullRequestsCount,
+						teamName,
 						crewJobsByProject: needsYou.crewJobsByProject,
 						sessionsById,
 						crewJobsById,
 						copyPath,
 					}
 				: undefined,
-		[copyPath, crewJobsById, enabled, needsYou.count, needsYou.crewJobsByProject, plansCount, pullRequestsCount, sessionsById],
+		[copyPath, crewJobsById, enabled, needsYou.count, needsYou.crewJobsByProject, plansCount, pullRequestsCount, sessionsById, teamName],
 	);
 }
 
@@ -311,6 +314,7 @@ export function forkCommandIcon(item: CommandItem): ReactNode | undefined {
 	if (item.id === "fork-go-pull-requests") return <ShellIcons.GitPullRequest aria-hidden="true" />;
 	if (item.id === "fork-go-automations") return <ShellIcons.CalendarSync aria-hidden="true" />;
 	if (item.id === "fork-go-artifacts") return <ShellIcons.Shapes aria-hidden="true" />;
+	if (item.id === "fork-go-team") return <ShellIcons.Users aria-hidden="true" />;
 	if (item.id === "fork-go-archive" || item.id.startsWith("fork-go-archive:")) {
 		return <ShellIcons.Archive aria-hidden="true" />;
 	}

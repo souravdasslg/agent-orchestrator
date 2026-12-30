@@ -54,6 +54,8 @@ export interface ForkCommandBarMeta {
 	needsYouCount?: number;
 	plansCount?: number;
 	pullRequestsCount?: number;
+	/** The connected team, if there is one. */
+	teamName?: string;
 	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
 	sessionsById?: ReadonlyMap<string, WorkspaceSession>;
 	crewJobsById?: ReadonlyMap<string, CrewJob>;
@@ -439,6 +441,16 @@ export function buildForkCommands(
 		keywords: ["artifacts", "deliverables", "outputs", "files"],
 		action: { kind: "navigate", target: { to: "/artifacts" } },
 	});
+	if (meta.teamName !== undefined) {
+		items.push({
+			id: "fork-go-team",
+			group: "global",
+			title: t("team.title"),
+			state: meta.teamName || undefined,
+			keywords: ["team", "teammates", "colleagues", "people", "live"],
+			action: { kind: "navigate", target: { to: "/team" } },
+		});
+	}
 	items.push({
 		id: "fork-go-archive",
 		group: "global",
@@ -999,6 +1011,7 @@ export function navigateForkTarget(
 	switch (target.to) {
 		case "/needs-you":
 		case "/pull-requests":
+		case "/team":
 			void go({ to: target.to });
 			return true;
 		case "/plans":

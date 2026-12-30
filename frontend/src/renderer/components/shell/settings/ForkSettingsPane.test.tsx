@@ -293,7 +293,7 @@ afterEach(() => {
 });
 
 describe("Bridge Settings model & deep links", () => {
-	it("maps upstream section ids and focus labels to the 8 Bridge Settings sections", () => {
+	it("maps upstream section ids and focus labels to the Bridge Settings sections", () => {
 		expect(resolveForkSettingsTarget({ scope: "global" })).toEqual({ section: "appearance", focusSetting: undefined });
 		expect(resolveForkSettingsTarget({ scope: "global", section: "harness" })).toEqual({ section: "agents", focusSetting: undefined });
 		expect(resolveForkSettingsTarget({ scope: "global", section: "browserProfiles" })).toEqual({ section: "browser", focusSetting: undefined });
@@ -308,7 +308,8 @@ describe("Bridge Settings model & deep links", () => {
 		expect(resolveForkSettingsTarget({ scope: "global", section: "general", focusSetting: "Developer mode" })).toEqual({ section: "labs", focusSetting: "Show experiments" });
 		expect(resolveForkSettingsTarget({ scope: "global", section: "general", focusSetting: "Share usage analytics" })).toEqual({ section: "about", focusSetting: "Share usage analytics" });
 
-		for (const hidden of ["mobile", "remoteHosts", "billing", "teams", "compute", "apiKeys", "notifications", "coder"] as const) {
+		expect(resolveForkSettingsTarget({ scope: "global", section: "teams" }).section).toBe("team");
+		for (const hidden of ["mobile", "remoteHosts", "billing", "compute", "apiKeys", "notifications", "coder"] as const) {
 			expect(resolveForkSettingsTarget({ scope: "global", section: hidden }).section).toBe("appearance");
 		}
 	});
@@ -336,13 +337,13 @@ describe("Bridge Settings model & deep links", () => {
 });
 
 describe("ForkSettingsPane & ForkSettingsSidebarNav", () => {
-	it("renders exactly 8 app-only sections, excludes hidden sections, and closes on Back or Escape", async () => {
+	it("renders exactly 9 app-only sections, excludes hidden sections, and closes on Back or Escape", async () => {
 		useUiStore.getState().openGlobalSettings();
 		renderForkSettings();
 
 		const nav = screen.getByRole("navigation", { name: "Settings sections" });
 		const buttons = within(nav).getAllByRole("button");
-		expect(buttons).toHaveLength(8);
+		expect(buttons).toHaveLength(9);
 		expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
 			"Appearance",
 			"Agents",
@@ -350,6 +351,7 @@ describe("ForkSettingsPane & ForkSettingsSidebarNav", () => {
 			"Browser and computer use",
 			"Shortcuts",
 			expect.stringMatching(/^This (Mac|computer)$/),
+			"Team",
 			"Labs",
 			"Updates and about",
 		]);
@@ -386,14 +388,14 @@ describe("ForkSettingsPane & ForkSettingsSidebarNav", () => {
 		expect(search).toHaveValue("");
 	});
 
-	it("handles Cmd+1..8 section jumps across all 8 sections", () => {
+	it("handles Cmd+1..9 section jumps across all 9 sections", () => {
 		useUiStore.getState().openGlobalSettings();
 		renderForkSettings();
 
 		act(() => appShortcutBus.emit({ id: "jump-to-session", index: 4 }));
 		expect(screen.getByTestId("fork-settings-section-shortcuts")).toBeInTheDocument();
 
-		act(() => appShortcutBus.emit({ id: "jump-to-session", index: 7 }));
+		act(() => appShortcutBus.emit({ id: "jump-to-session", index: 8 }));
 		expect(screen.getByTestId("fork-settings-section-about")).toBeInTheDocument();
 	});
 

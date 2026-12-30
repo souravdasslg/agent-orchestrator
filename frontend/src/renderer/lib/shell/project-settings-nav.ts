@@ -5,7 +5,7 @@
 
 import { shellEnabled } from "./shell-flag";
 
-export type ProjectSettingsTabSection = "general" | "agents" | "scripts" | "environment";
+export type ProjectSettingsTabSection = "general" | "agents" | "scripts" | "environment" | "team";
 export type CrewManageSubTab = "members" | "rules" | "context" | "memory";
 
 export type ProjectSettingsNavigateTarget =
@@ -69,6 +69,7 @@ export function normalizeProjectSettingsSection(section?: string): ProjectSettin
 	if (section === "agents" || section === "instructions") return "agents";
 	if (section === "scripts") return "scripts";
 	if (section === "environment") return "environment";
+	if (section === "team") return "team";
 	return "general";
 }
 
