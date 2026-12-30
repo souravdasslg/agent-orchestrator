@@ -2,14 +2,17 @@
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePageEscape } from "../../lib/shell/page-escape";
+import { opensOffice } from "../../lib/studio/office-choice";
+import type { InReach, OfficeApp } from "../../lib/studio/office-things";
 import type { TeamActivity } from "../../lib/team/team-events";
 import { type Teammate, YOUR_LOOK } from "../../lib/team/team-memory";
 import { buildTeamRoom, PRESENCE_MARK, YOU } from "../../lib/team/team-room";
 import type { RoomPick } from "../studio/room3d/room";
 import type { RoomWords } from "../studio/room3d/screens";
-import type { RoomStage } from "../studio/room3d/stage";
+import type { StudioStage, Vantage } from "../studio/studio-stage";
 import { StudioCrewRow } from "../studio/StudioCrewRow";
 import type { StudioTag } from "../studio/StudioRoom";
+import { useOfficeSettings } from "../studio/useOfficeSettings";
 import { useRoomKeys } from "../studio/useRoomKeys";
 import { TeamPersonPanel } from "./TeamPersonPanel";
 import { clockTime, nameOf, presenceWord, saysNow, stepWord } from "./team-words";
@@ -19,6 +22,7 @@ const StudioRoom = lazy(() => import("../studio/StudioRoom"));
 
 /** How many steps the screen in the meeting room has lines for. */
 const SCREEN_LINES = 5;
+const APPS: readonly OfficeApp[] = ["board", "plan", "changes"];
 
 export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, onOpenSharing }: {
 	teamName: string;
@@ -32,9 +36,11 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 	onOpenSharing: () => void;
 }) {
 	const { t, i18n } = useTranslation();
-	const stageRef = useRef<RoomStage | null>(null);
+	const stageRef = useRef<StudioStage | null>(null);
 	const panelRef = useRef<HTMLElement>(null);
 	const [picked, setPicked] = useState<string>();
+	const [vantage, setVantage] = useState<Vantage | undefined>(() => (opensOffice() ? "inside" : undefined));
+	const settings = useOfficeSettings();
 
 	const members = useMemo(() => [{ id: YOU, name: t("team.you"), look: YOUR_LOOK }, ...others.map(({ id, name, look }) => ({ id, name, look }))], [others, t]);
 	const selected = members.find(({ id }) => id === picked);
@@ -70,7 +76,7 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 			hint: t("team.room.hint"),
 		};
 	}, [lost, others, sharing, steps, t, teamName]);
-	const roomView = useMemo(() => ({ members, model, words, selectedId }), [members, model, selectedId, words]);
+	const roomView = useMemo(() => ({ members, model, words, selectedId, apps: APPS, youId: YOU }), [members, model, selectedId, words]);
 
 	const select = useCallback((id: string) => {
 		setPicked(id);
@@ -89,10 +95,17 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 		}
 	};
 
+	const use = (used: InReach) => {
+		if (used.kind === "member") select(used.id);
+		else if (used.kind === "app" && (used.id === "board" || used.id === "plan" || used.id === "changes")) pick({ kind: used.id });
+	};
+
 	usePageEscape({
 		onDismissLayer: () => {
-			if (!selectedId) return false;
-			letGo();
+			if (stageRef.current?.walk?.leave()) return true;
+			if (selectedId) letGo();
+			else if (vantage === "above") stageRef.current?.walk?.start();
+			else return false;
 			return true;
 		},
 	});
@@ -104,9 +117,9 @@ export function TeamStudio({ teamName, others, you, sharing, steps, now, lost, o
 		<div className="studio-body relative flex min-h-0 flex-1 overflow-hidden">
 			<section aria-label={t("team.room.label")} className="studio-stage relative min-w-0 flex-1 overflow-hidden">
 				<Suspense fallback={null}>
-					<StudioRoom view={roomView} tags={tags} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} />
+					<StudioRoom view={roomView} tags={tags} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} office onVantage={setVantage} settings={settings} onUse={use} />
 				</Suspense>
-				<StudioCrewRow members={members} tags={tags} selectedId={selectedId} onSelect={(id) => (id === selectedId ? letGo() : select(id))} label={t("team.everyone")} />
+				<StudioCrewRow members={members} tags={tags} selectedId={selectedId} onSelect={(id) => (id === selectedId ? letGo() : select(id))} label={t("team.everyone")} brief={vantage === "inside"} />
 			</section>
 			{selected ? (
 				<TeamPersonPanel

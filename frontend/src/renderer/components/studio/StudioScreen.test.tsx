@@ -2,10 +2,11 @@
 // and does, who the side panel talks to, Escape, and its own window.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_STUDIO_WINDOW, type AoStudioBridge, type StudioWindowState } from "../../../shared/studio-window";
 import { CrewClientContext } from "../../lib/crew/crew-client";
 import { createCrewFake, type CrewFake, type CrewFakeScenario } from "../../lib/crew/crew-fake";
+import { rememberOffice } from "../../lib/studio/office-choice";
 import { TooltipProvider } from "../ui/tooltip";
 import { StudioScreen, type StudioScreenProps } from "./StudioScreen";
 
@@ -67,6 +68,8 @@ function changed(fake: CrewFake, change: (job: Awaited<ReturnType<CrewFake["list
 
 const member = (name: string) => within(screen.getByTestId("studio-crew-row")).getByRole("button", { name: new RegExp(`^${name}`) });
 
+beforeEach(() => rememberOffice(false));
+
 afterEach(() => {
 	delete window.aoStudio;
 	mockWorkspaces = NO_SESSIONS;
@@ -115,6 +118,17 @@ describe("the Studio's first line", () => {
 });
 
 describe("the Studio's side panel", () => {
+	it("stays away inside the office until you ask for it", async () => {
+		rememberOffice(true);
+		renderStudio(engine("awaiting"));
+		const review = await screen.findByRole("button", { name: "Review plan" });
+		expect(screen.queryByTestId("studio-panel")).toBeNull();
+		fireEvent.click(review);
+		expect(await screen.findByRole("button", { name: "Approve plan" })).toBeTruthy();
+		fireEvent.keyDown(document.body, { key: "Escape" });
+		expect(screen.queryByTestId("studio-panel")).toBeNull();
+	});
+
 	it("keeps what was typed to the crew and to a member apart", async () => {
 		renderStudio(engine("running"));
 		fireEvent.change(await screen.findByRole("textbox", { name: "Message the crew team" }), { target: { value: "for everyone" } });

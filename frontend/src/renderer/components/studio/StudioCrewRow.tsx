@@ -10,17 +10,19 @@ import { CrewStateGlyph } from "../crew/CrewStateGlyph";
 import { Pressable } from "../ui/pressable";
 import type { StudioTag } from "./StudioRoom";
 
-export function StudioCrewRow({ members, tags, selectedId, onSelect, label }: {
+export function StudioCrewRow({ members, tags, selectedId, onSelect, label, brief = false }: {
 	members: ReadonlyArray<Pick<CrewMember, "id" | "look">>;
 	tags: readonly StudioTag[];
 	selectedId?: string;
 	onSelect: (memberId: string) => void;
 	/** Names the row when it is not the crew. */
 	label?: string;
+	/** Leaves out what everyone is doing, for more room to look at. */
+	brief?: boolean;
 }) {
 	const { t } = useTranslation();
 	return (
-		<ul aria-label={label ?? t("crew.session.members")} className="studio-crew-row scrollbar-none" data-many={tags.length > 6 || undefined} data-testid="studio-crew-row">
+		<ul aria-label={label ?? t("crew.session.members")} className="studio-crew-row scrollbar-none" data-many={tags.length > 6 || undefined} data-brief={brief || undefined} data-testid="studio-crew-row">
 			{tags.map(({ memberId, name, mark, markLabel, doing, holdsPen }) => {
 				const member = membersById(members).get(memberId);
 				return (

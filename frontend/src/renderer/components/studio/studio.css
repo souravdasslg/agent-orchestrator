@@ -183,19 +183,138 @@ html[data-bhq] .studio-bar {
 	transform: translateY(-60%);
 }
 
-.studio-hint {
+.studio-office-controls {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	display: flex;
+	gap: 6px;
+}
+
+/* Over a picture, a see-through button is hard to read. */
+html .studio-office-controls > [data-slot="button"][data-variant="secondary"]:not(:hover, :active) {
+	background-color: var(--popover);
+}
+
+.studio-opening {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	gap: 10px;
+	color: var(--muted-foreground);
+	font-size: var(--font-size-sm);
+	text-align: center;
+	pointer-events: none;
+}
+
+.studio-opening > div {
+	width: 180px;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 9999px;
+	background: var(--border);
+}
+
+.studio-opening i {
+	display: block;
+	height: 100%;
+	background: var(--bhq-accent, var(--ring));
+	transform-origin: left;
+	transition: transform 0.2s ease-out;
+}
+
+/* The inside of the telescope, around what it shows. */
+.studio-scope {
+	position: absolute;
+	inset: 0;
+	background: radial-gradient(circle closest-side at 50% 46%, transparent 86%, rgb(0 0 0 / 0.94) 90%);
+	pointer-events: none;
+}
+
+/* What the room has to say to you, low in the middle, above the crew. */
+.studio-low {
 	position: absolute;
 	bottom: 76px;
 	left: 50%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
 	width: max-content;
 	max-width: calc(100% - 32px);
+	pointer-events: none;
+	transform: translateX(-50%);
+}
+
+.studio-hint {
 	padding: 6px 12px;
 	border-radius: 9999px;
 	background: var(--popover);
 	color: var(--muted-foreground);
 	font-size: var(--font-size-sm);
-	pointer-events: none;
-	transform: translateX(-50%);
+	text-align: center;
+}
+
+.studio-hint.text-foreground {
+	color: var(--foreground);
+}
+
+.studio-use {
+	pointer-events: auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 14px 6px 8px;
+	border-radius: 9999px;
+	background: var(--popover);
+	box-shadow:
+		0 0 0 1px var(--bhq-edge, var(--border)),
+		0 3px 12px rgb(0 0 0 / 0.28);
+	color: var(--foreground);
+}
+
+.studio-aim {
+	position: relative;
+	width: 180px;
+	height: 8px;
+	overflow: hidden;
+	border-radius: 9999px;
+	background: linear-gradient(90deg, transparent 66%, var(--bhq-accent, var(--ring)) 66% 78%, transparent 78%), var(--popover);
+	box-shadow: 0 0 0 1px var(--bhq-edge, var(--border));
+}
+
+.studio-aim > i {
+	position: absolute;
+	inset: 0 auto 0 calc(var(--aim, 0) * 100% - 2px);
+	width: 4px;
+	background: var(--foreground);
+}
+
+.studio-floors {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 320px;
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.studio-floor {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 36px;
+	padding: 0 10px;
+	border-radius: 8px;
+	color: var(--foreground);
+}
+
+.studio-floor:is(:hover, :focus-visible) {
+	background: var(--bhq-raised, var(--muted));
 }
 
 .studio-crew-row {
@@ -214,6 +333,14 @@ html[data-bhq] .studio-bar {
 .studio-crew-row > li {
 	flex: 0 1 176px;
 	min-width: 46px;
+}
+
+.studio-crew-row[data-brief] > li {
+	flex: 0 1 auto;
+}
+
+.studio-crew-row[data-brief] .studio-crew-doing {
+	display: none;
 }
 
 .studio-crew-chip {

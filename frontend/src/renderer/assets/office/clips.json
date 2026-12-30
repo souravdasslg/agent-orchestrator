@@ -1,0 +1,147 @@
+{
+	"f_dancing_affective": {
+		"speed": 0,
+		"hip": 0.9,
+		"once": false
+	},
+	"f_dancing_cool": {
+		"speed": 0,
+		"hip": 0.919,
+		"once": false
+	},
+	"f_dancing_silly": {
+		"speed": 0,
+		"hip": 0.899,
+		"once": false
+	},
+	"f_idle_neutral_01": {
+		"speed": 0,
+		"hip": 0.919,
+		"once": false
+	},
+	"f_run_neutral": {
+		"speed": 3.15,
+		"hip": 0.916,
+		"once": false
+	},
+	"f_sit_chair_idle_relaxed_01": {
+		"speed": 0,
+		"hip": 0.609,
+		"once": false
+	},
+	"f_sit_table_idle_neutral_01": {
+		"speed": 0,
+		"hip": 0.611,
+		"once": false
+	},
+	"f_walk_cool_01": {
+		"speed": 0.87,
+		"hip": 0.911,
+		"once": false
+	},
+	"f_walk_neutral": {
+		"speed": 1.34,
+		"hip": 0.915,
+		"once": false
+	},
+	"f_walk_self-assured": {
+		"speed": 1.15,
+		"hip": 0.92,
+		"once": false
+	},
+	"m_cell_phone_textmessage": {
+		"speed": 0,
+		"hip": 0.896,
+		"once": false
+	},
+	"m_cheer_03": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": true
+	},
+	"m_dancing_cool": {
+		"speed": 0,
+		"hip": 0.853,
+		"once": false
+	},
+	"m_dancing_neutral": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": false
+	},
+	"m_dancing_silly": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": false
+	},
+	"m_drink_idle": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": false
+	},
+	"m_gestic_presentation_left_01": {
+		"speed": 0,
+		"hip": 0.893,
+		"once": false
+	},
+	"m_gestic_talk_neutral_01": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": false
+	},
+	"m_idle_neutral_01": {
+		"speed": 0,
+		"hip": 0.894,
+		"once": false
+	},
+	"m_run_neutral": {
+		"speed": 3.06,
+		"hip": 0.915,
+		"once": false
+	},
+	"m_sit_chair_idle_neutral_01": {
+		"speed": 0,
+		"hip": 0.591,
+		"once": false
+	},
+	"m_sit_chair_idle_relaxed_01": {
+		"speed": 0,
+		"hip": 0.591,
+		"once": false
+	},
+	"m_sit_table_idle_neutral_01": {
+		"speed": 0,
+		"hip": 0.579,
+		"once": false
+	},
+	"m_walk_cool_01": {
+		"speed": 1.06,
+		"hip": 0.875,
+		"once": false
+	},
+	"m_walk_neutral": {
+		"speed": 1.42,
+		"hip": 0.872,
+		"once": false
+	},
+	"m_walk_slow_01": {
+		"speed": 0.85,
+		"hip": 0.894,
+		"once": false
+	},
+	"m_walk_stroll_01": {
+		"speed": 0.71,
+		"hip": 0.884,
+		"once": false
+	},
+	"m_wave_01": {
+		"speed": 0,
+		"hip": 0.895,
+		"once": true
+	},
+	"m_work_mid": {
+		"speed": 0,
+		"hip": 0.882,
+		"once": false
+	}
+}

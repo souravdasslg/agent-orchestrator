@@ -30,8 +30,11 @@ import { type NeedsYouItem, selectNeedsYou } from "../../lib/shell/needs-you";
 import { usePageEscape } from "../../lib/shell/page-escape";
 import { sessionsByIdFrom } from "../../lib/shell/sessions-by-id";
 import { shellEnabled } from "../../lib/shell/shell-flag";
+import { opensOffice } from "../../lib/studio/office-choice";
+import type { InReach, OfficeApp } from "../../lib/studio/office-things";
 import { buildRoom, type RoomPerson } from "../../lib/studio/room-model";
 import { studioBridge, useStudioWindow } from "../../lib/studio/studio-window";
+import { takeTheLift } from "../../lib/studio/your-place";
 import { cn } from "../../lib/utils";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { ConfirmDialog } from "../ConfirmDialog";
@@ -45,12 +48,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { ShortcutCaps } from "../ui/kbd";
 import type { RoomPick } from "./room3d/room";
 import type { RoomWords } from "./room3d/screens";
-import type { RoomStage } from "./room3d/stage";
+import type { StudioStage, Vantage } from "./studio-stage";
 import { StudioCrewRow } from "./StudioCrewRow";
 import { StudioIconAction } from "./StudioIconAction";
+import { StudioLift } from "./StudioLift";
 import { type StudioChatViews, StudioMemberPanel, StudioSessionPanel, type StudioTab } from "./StudioPanel";
 import type { StudioTag } from "./StudioRoom";
 import { StudioStatusLine } from "./StudioStatusLine";
+import { useOfficeSettings } from "./useOfficeSettings";
 import { useRoomKeys } from "./useRoomKeys";
 import { useSessionChanges } from "./useSessionChanges";
 import "./studio.css";
@@ -82,9 +87,13 @@ export interface StudioScreenProps {
 	onStartJob: () => void;
 	onSwitchProject: (projectId: string) => void;
 	onOpenPlan?: (planId: string) => void;
+	/** The project's other pages that have a place in the office. */
+	onOpenPlace?: (place: StudioPlace) => void;
 }
 
-export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit, onOpenRoom, onOpenSession, onStartJob, onSwitchProject, onOpenPlan }: StudioScreenProps) {
+export type StudioPlace = Extract<OfficeApp, "specs" | "map" | "artifacts">;
+
+export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit, onOpenRoom, onOpenSession, onStartJob, onSwitchProject, onOpenPlan, onOpenPlace }: StudioScreenProps) {
 	const { t } = useTranslation();
 	const workspaces = useWorkspaceQuery().data;
 	const jobs = useCrewJobs(projectId).data ?? NO_JOBS;
@@ -92,10 +101,16 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 	const [pickedJobId, setPickedJobId] = useState<string>();
 	const [selectedId, setSelectedId] = useState<string>();
 	const [pickedTab, setTab] = useState<StudioTab>();
-	const [panelOpen, setPanelOpen] = useState(true);
+	const [panelPicked, setPanelOpen] = useState<boolean>();
 	const [confirmCancel, setConfirmCancel] = useState(false);
 	const [needsIndex, setNeedsIndex] = useState(0);
-	const stageRef = useRef<RoomStage | null>(null);
+	const [vantage, setVantage] = useState<Vantage | undefined>(() => (opensOffice() ? "inside" : undefined));
+	const inside = vantage === "inside";
+	// Inside, the office has the whole width until you ask for more.
+	const panelOpen = panelPicked ?? !inside;
+	const [liftOpen, setLiftOpen] = useState(false);
+	const settings = useOfficeSettings();
+	const stageRef = useRef<StudioStage | null>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const panelRef = useRef<HTMLElement>(null);
 	const [chatViews] = useState<StudioChatViews>(() => new Map());
@@ -171,7 +186,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 			hint: t("studio.view.hint"),
 		};
 	}, [changes, job, members, needsUser, projectName, t]);
-	const roomView = useMemo(() => ({ members, model, words, selectedId }), [members, model, selectedId, words]);
+	const doing = useMemo(() => new Map(tags.map((tag) => [tag.memberId, tag.doing])), [tags]);
 
 	const selectedMember = selectedId ? byId.get(selectedId) : undefined;
 	const selectedTag = tags.find((each) => each.memberId === selectedId);
@@ -185,14 +200,19 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 	}, []);
 	const letGo = useCallback(() => {
 		setSelectedId(undefined);
+		if (inside) setPanelOpen(undefined);
 		stageRef.current?.home();
-	}, []);
+	}, [inside]);
 	const openTab = useCallback((next: StudioTab, place?: "board" | "plan" | "changes") => {
 		setSelectedId(undefined);
 		setTab(next);
 		setPanelOpen(true);
 		if (place) stageRef.current?.lookAt(place);
 	}, []);
+	const seeFrom = useCallback((next: Vantage | undefined) => {
+		setVantage(next);
+		if (next !== vantage) setPanelOpen(undefined);
+	}, [vantage]);
 	const toggleMember = (memberId: string) => (memberId === selectedId ? letGo() : selectMember(memberId));
 	const pick = (picked: RoomPick) => {
 		if (picked.kind === "member") selectMember(picked.memberId);
@@ -202,6 +222,35 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 		setPickedJobId(jobId);
 		setSelectedId(undefined);
 		stageRef.current?.home();
+	};
+
+	const floors = useMemo(() => (workspaces ?? []).filter(crewAvailable).map(({ id, name }) => ({ id, name })), [workspaces]);
+	const toFloor = (id: string) => {
+		setLiftOpen(false);
+		if (id === projectId) return;
+		takeTheLift();
+		onSwitchProject(id);
+	};
+	const openApp = (app: OfficeApp) => {
+		if (app === "board" || app === "plan" || app === "changes") openTab(app === "changes" ? "changes" : "plan", app);
+		else if (app === "lift") setLiftOpen(true);
+		else if (app !== "session") onOpenPlace?.(app);
+		else if (job) onOpenRoom(job.id);
+	};
+
+	const apps = useMemo<OfficeApp[]>(() => [
+		"board", "plan", "changes",
+		...(onOpenPlace ? ["specs", "map", "artifacts"] as const : []),
+		...(job ? ["session"] as const : []),
+		...(floors.length > 1 ? ["lift"] as const : []),
+	], [floors.length, job, onOpenPlace]);
+	const roomView = useMemo(
+		() => ({ members, model, words, selectedId, doing, apps, ...(job ? { job: { id: job.id, title: job.title, done: job.phase === "done" } } : {}) }),
+		[apps, doing, job, members, model, selectedId, words],
+	);
+	const use = (used: InReach) => {
+		if (used.kind === "member") selectMember(used.id);
+		else if (used.kind === "app") openApp(used.id);
 	};
 
 	const error = actions.actionError ?? resumeError;
@@ -224,10 +273,12 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 
 	const router = useRouter({ warn: false });
 	usePageEscape({
-		enabled: mode === "main" || Boolean(selectedId),
+		enabled: mode === "main" || Boolean(selectedId) || vantage !== undefined,
 		onDismissLayer: () => {
-			if (!selectedId) return false;
-			letGo();
+			if (stageRef.current?.walk?.leave()) return true;
+			if (selectedId || (inside && panelOpen)) letGo();
+			else if (vantage === "above") stageRef.current?.walk?.start();
+			else return false;
 			return true;
 		},
 		onNavigateBack: mode === "main" ? (embeddedInShell && router ? undefined : onExit) : () => undefined,
@@ -260,7 +311,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				layout="panel"
 				onApprove={() => actions.approve(() => {
 					setTab("chat");
-					stageRef.current?.home();
+					letGo();
 				})}
 				onChange={(text, clientMessageId) => post.mutateAsync({ text: `${mentionText(captain)} ${text}`, mentions: [captain.id], clientMessageId })}
 			/>
@@ -352,9 +403,9 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 			<div ref={bodyRef} className="studio-body relative flex min-h-0 flex-1 overflow-hidden">
 				<section aria-label={t("studio.view.room")} className="studio-stage relative min-w-0 flex-1 overflow-hidden">
 					<Suspense fallback={null}>
-						<StudioRoom view={roomView} tags={tags} jobId={job?.id} messages={messages} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} />
+						<StudioRoom view={roomView} tags={tags} jobId={job?.id} messages={messages} stageRef={stageRef} onPick={pick} onWholeRoom={letGo} office onVantage={seeFrom} settings={settings} onUse={use} />
 					</Suspense>
-					<StudioCrewRow members={members} tags={tags} selectedId={selectedId} onSelect={toggleMember} />
+					<StudioCrewRow members={members} tags={tags} selectedId={selectedId} onSelect={toggleMember} brief={inside} />
 				</section>
 				{panelOpen ? (
 					<aside ref={panelRef} aria-label={selectedMember?.name ?? t("studio.session.tabsAria")} className="studio-panel relative shrink-0 border-l border-border" data-testid="studio-panel">
@@ -402,6 +453,7 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				) : null}
 			</div>
 
+			<StudioLift open={liftOpen} onOpenChange={setLiftOpen} projects={floors} projectId={projectId} onGo={toFloor} />
 			{job ? (
 				<ConfirmDialog
 					open={confirmCancel}

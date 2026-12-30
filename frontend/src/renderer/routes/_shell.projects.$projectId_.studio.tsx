@@ -4,7 +4,7 @@
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ProjectHeader } from "../components/shell/ProjectHeader";
-import { StudioScreen } from "../components/studio/StudioScreen";
+import { type StudioPlace, StudioScreen } from "../components/studio/StudioScreen";
 import { useCrewJobsAvailable } from "../hooks/useCrew";
 import { usePageEscape } from "../lib/shell/page-escape";
 import { shellEnabled } from "../lib/shell/shell-flag";
@@ -41,6 +41,10 @@ function StudioRoute() {
 	}
 	// Nothing to draw for the moment the project list takes to load.
 	if (!available) return null;
+	const openPlace = (place: StudioPlace) => {
+		if (place === "artifacts") void navigate({ to: "/artifacts" });
+		else void navigate({ to: `/projects/$projectId/${place}`, params: { projectId } });
+	};
 	const studio = (
 		<StudioScreen
 			key={projectId}
@@ -53,6 +57,7 @@ function StudioRoute() {
 			onStartJob={() => startCrewJob(projectId)}
 			onSwitchProject={(id) => showStudio(navigate, id)}
 			onOpenPlan={(plan) => void navigate({ to: "/plans", search: { plan } })}
+			onOpenPlace={openPlace}
 		/>
 	);
 	if (!embeddedInShell) return studio;

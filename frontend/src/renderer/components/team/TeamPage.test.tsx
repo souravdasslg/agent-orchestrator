@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberOffice } from "../../lib/studio/office-choice";
 import { useTeamLink } from "../../lib/team/team-link";
 import { TEAM_PROGRAM, teamStep } from "../../test/team-fixtures";
 import { connectTeam, disconnectTeam, FakeStream, nothingRunning, stubTeamProgram, TEAM_ADDRESS } from "../../test/team-program";
@@ -23,6 +24,7 @@ const MINUTE = 60_000;
 
 async function openPage(view: "studio" | "list") {
 	window.localStorage.setItem("ao.team.view", view);
+	rememberOffice(false);
 	render(
 		<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
 			<TooltipProvider>

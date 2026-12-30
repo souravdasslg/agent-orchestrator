@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import { crewJob, crewOf, crewTasks, type SeatSpec } from "../../test/studio-fixtures";
 import type { CrewJob, CrewMember } from "../../types/crew";
 import { crewSeatActivity } from "../crew/crew-jobs";
+import { officePlace, SEATS, YOUR_START } from "./office-plan";
+import { OfficePaths } from "./office-paths";
+import { SEAT_REACH, THINGS } from "./office-things";
+import type { RoomPoint } from "./room-plan";
 import { buildRoom } from "./room-model";
 
 const room = (crew: CrewMember[], job: CrewJob | undefined) => buildRoom(job, crew, job ? crewSeatActivity(job) : []);
@@ -51,5 +55,34 @@ describe("who is where in the Studio", () => {
 	it("shows every step, naming its owner from its words when nobody was assigned", () => {
 		const tasks = crewTasks("job", [["QA runs the checks", undefined, "done"], ["Write the specs", undefined, "in_progress"], ["Read the code", "builder", "pending"]]);
 		expect(room(crewOf(6), crewJob("job", "running", 1, { captain: "idle" }, { tasks })).tasks.map(({ column, ownerId }) => [column, ownerId])).toEqual([["done", "qa"], ["doing", undefined], ["todo", "builder"]]);
+	});
+
+	it("has a place in the office for everyone, with a way to walk there", () => {
+		const paths = new OfficePaths();
+		const crew = crewOf(24);
+		const spots = new Set<string>();
+		for (const phase of ["planning", "awaiting_approval", "running", "done"] as const) {
+			for (const state of ["working", { state: "waiting", waiting: { kind: "input" } }] satisfies SeatSpec[]) {
+				const { people } = room(crew, crewJob("job", phase, 1, Object.fromEntries(crew.slice(0, 10).map(({ id }) => [id, state]))));
+				for (const { spot } of people) if (spot) spots.add(spot.id);
+			}
+		}
+		expect(spots.size).toBeGreaterThan(20);
+		for (const id of spots) {
+			const { at } = officePlace(id);
+			expect(at, id).not.toEqual(YOUR_START.at);
+			expect(paths.route(YOUR_START.at, at), id).toBeDefined();
+		}
+	});
+
+	it("lets you walk up to everything there is to use, and to every seat", () => {
+		const paths = new OfficePaths();
+		const nearest = (point: RoomPoint) => {
+			const free = paths.freeNear(point);
+			expect(paths.route(YOUR_START.at, free), String(point)).toBeDefined();
+			return Math.hypot(free[0] - point[0], free[1] - point[1]);
+		};
+		for (const { is, at, reach } of THINGS) expect(nearest(at), is.id).toBeLessThan(reach);
+		for (const { at } of SEATS) expect(nearest(at), String(at)).toBeLessThan(SEAT_REACH);
 	});
 });

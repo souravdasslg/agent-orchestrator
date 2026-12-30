@@ -1,6 +1,8 @@
 // Fork addition (Crew): Studio on the preview's fake crew engine, in a real
 // browser: the 3D room answers the pointer and the keyboard, follows the
-// crew, gives back its graphics memory, and works in its own window.
+// crew, gives back its graphics memory, and works in its own window. The same
+// holds for the office: AO_STUDIO_OFFICE=1 plays this file in there, on a
+// computer with a graphics chip.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { crewOf } from "../src/renderer/test/studio-fixtures";
 import { MEMBERS_KEY } from "../src/renderer/lib/crew/crew-fixtures";
@@ -10,7 +12,25 @@ import { installFakeAgent } from "./support/fake-bridge";
 const projectId = "notes-app";
 const shellOn = process.env.VITE_AO_SHELL === "1";
 
-test.use({ channel: "chrome", viewport: { width: 1440, height: 900 } });
+const office = process.env.AO_STUDIO_OFFICE === "1";
+/** How far below their name tag someone stands. */
+const BELOW_TAG = office ? 22 : 42;
+
+test.use({
+	channel: "chrome",
+	viewport: { width: 1440, height: 900 },
+	...(office ? { launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] } } : {}),
+});
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript((room) => localStorage.setItem("ao.studio.office", localStorage.getItem("ao.studio.office") ?? room), office ? "on" : "off");
+});
+
+/** The office opens with you in it; from above it is looked at like the simple room. */
+async function fromAbove(page: Page) {
+	if (!office) return;
+	await page.getByRole("button", { name: "Overview" }).and(page.locator(":enabled")).click({ timeout: 25_000 });
+	await expect(page.getByRole("button", { name: "Walk in" })).toBeVisible();
+}
 
 const tagOf = (page: Page, memberId: string) => page.locator(`[data-studio-tag="${memberId}"]`);
 
@@ -20,8 +40,26 @@ async function centre(target: Locator) {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2, width: box.width, height: box.height };
 }
 
+/** The largest difference between two pictures in any colour of any pixel, from 0 to 255. */
+async function shadesApart(page: Page, one: Buffer, other: Buffer): Promise<number> {
+	return page.evaluate(async (pictures) => {
+		const [a, b] = await Promise.all(pictures.map(async (picture) => {
+			const image = new Image();
+			image.src = `data:image/png;base64,${picture}`;
+			await image.decode();
+			const canvas = new OffscreenCanvas(image.width, image.height);
+			const context = canvas.getContext("2d");
+			context?.drawImage(image, 0, 0);
+			return context?.getImageData(0, 0, image.width, image.height).data ?? new Uint8ClampedArray();
+		}));
+		return a.length === b.length ? a.reduce((most, shade, index) => Math.max(most, Math.abs(shade - b[index])), 0) : 255;
+	}, [one.toString("base64"), other.toString("base64")]);
+}
+
 /** Waits until nobody walks and the view stands still. */
 async function settled(page: Page, memberId = "captain") {
+	// The office takes a moment to open.
+	await expect(tagOf(page, memberId)).toBeVisible({ timeout: 25_000 });
 	let last = "";
 	await expect.poll(async () => {
 		const now = JSON.stringify(await tagOf(page, memberId).boundingBox());
@@ -40,6 +78,8 @@ test("Studio opens from the board, answers a waiting plan and exits back @T0", a
 	const studio = page.getByRole(shellOn ? "main" : "dialog", { name: "Studio" });
 	await expect(studio.getByTestId("studio-room-view").locator("canvas")).toHaveCount(1);
 	await expect(studio.getByTestId("studio-status")).toContainText("The plan is ready.");
+	await fromAbove(page);
+	await settled(page);
 	for (const memberId of ["captain", "designer", "builder", "qa", "reviewer", "pm"]) await expect(tagOf(page, memberId)).toBeVisible();
 
 	await studio.getByRole("button", { name: "Review plan" }).click();
@@ -47,6 +87,7 @@ test("Studio opens from the board, answers a waiting plan and exits back @T0", a
 	await expect(studio.getByTestId("studio-status")).toContainText("working.");
 	await expect(studio.getByRole("textbox", { name: "Message the crew team" })).toBeVisible();
 
+	if (office) await page.keyboard.press("m");
 	await page.locator("body").press("Escape");
 	await expect(studio).toBeHidden();
 	await expect(page).toHaveURL(/#\/projects\/notes-app$/);
@@ -58,6 +99,7 @@ test("the room turns, zooms and moves, and shows whole again @T0", async ({ page
 	await page.goto(`/#/projects/${projectId}/studio`);
 	await fake(page, (engine) => engine.setScenario("running"));
 	await expect(page.getByTestId("studio-status")).toContainText("working.");
+	await fromAbove(page);
 	await settled(page);
 	const room = await centre(page.getByTestId("studio-room-view"));
 	const gap = async () => {
@@ -105,10 +147,11 @@ test("clicking a person in the room opens them, and a click on the wall opens th
 	await page.goto(`/#/projects/${projectId}/studio`);
 	await fake(page, (engine) => engine.setScenario("running"));
 	await expect(page.getByTestId("studio-status")).toContainText("working.");
+	await fromAbove(page);
 	await settled(page);
 	// Below the name tag stands the person.
 	const qa = await centre(tagOf(page, "qa"));
-	await page.mouse.click(qa.x, qa.y + 42);
+	await page.mouse.click(qa.x, qa.y + BELOW_TAG);
 	await expect(page.getByTestId("studio-member-panel")).toHaveAttribute("data-studio-selected", "qa");
 	await page.keyboard.press("]");
 	await expect(page.getByTestId("studio-member-panel")).not.toHaveAttribute("data-studio-selected", "qa");
@@ -118,8 +161,8 @@ test("clicking a person in the room opens them, and a click on the wall opens th
 	await settled(page);
 	const room = await centre(page.getByTestId("studio-room-view"));
 	await expect(async () => {
-		for (let x = 0.45; x < 0.75; x += 0.05) {
-			await page.mouse.move(room.x - room.width / 2 + room.width * x, room.y - room.height * 0.2);
+		for (const y of [0.18, 0.24, 0.3]) for (let x = 0.4; x < 0.75; x += 0.05) {
+			await page.mouse.move(room.x - room.width / 2 + room.width * x, room.y - room.height / 2 + room.height * y);
 			if (await page.getByText("Open the steps").isVisible()) return;
 		}
 		throw new Error("no board under the pointer");
@@ -129,11 +172,12 @@ test("clicking a person in the room opens them, and a click on the wall opens th
 	await expect(page.getByTestId("studio-plan")).toBeVisible();
 });
 
-test("someone with a question walks to your desk and back @T0", async ({ page }) => {
+test("someone with a question walks to you @T0", async ({ page }) => {
 	// Below 20 frames a second people walk slower.
 	test.slow();
 	await setupCrewStudio(page, projectId);
 	await page.goto(`/#/projects/${projectId}/studio`);
+	await fromAbove(page);
 	await settled(page, "qa");
 	const lounge = await centre(tagOf(page, "qa"));
 	await fake(page, (engine) => engine.setScenario("running"));
@@ -147,16 +191,29 @@ test("someone with a question walks to your desk and back @T0", async ({ page })
 	});
 	await expect(page.getByTestId("studio-status")).toContainText("QA needs an answer.");
 	await expect(tagOf(page, "qa")).toHaveAttribute("data-mark", "waiting");
-	await expect.poll(async () => Math.abs((await centre(tagOf(page, "qa"))).y - desk.y), { timeout: 45_000 }).toBeGreaterThan(80);
+	await expect.poll(async () => {
+		const now = await centre(tagOf(page, "qa"));
+		return Math.hypot(now.x - desk.x, now.y - desk.y);
+	}, { timeout: 45_000 }).toBeGreaterThan(80);
 });
 
 test("the room draws again after its graphics context is lost @T0", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "reduce" });
+	// The light in the office follows the clock.
+	await page.clock.setFixedTime(new Date(2026, 5, 10, 12, 30));
 	await setupCrewStudio(page, projectId);
 	await page.goto(`/#/projects/${projectId}/studio`);
+	await fromAbove(page);
 	await settled(page);
 	const view = page.getByTestId("studio-room-view");
-	const before = await view.screenshot();
+	let before = await view.screenshot();
+	// The last furniture may still be coming in.
+	await expect.poll(async () => {
+		const now = await view.screenshot();
+		const same = now.equals(before);
+		before = now;
+		return same;
+	}, { intervals: [1_500], timeout: 15_000 }).toBe(true);
 	await page.evaluate(async () => {
 		const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="studio-room-view"] canvas');
 		const lose = canvas?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
@@ -169,7 +226,8 @@ test("the room draws again after its graphics context is lost @T0", async ({ pag
 		lose.restoreContext();
 		await restored;
 	});
-	await expect.poll(async () => (await view.screenshot()).equals(before), { timeout: 10_000 }).toBe(true);
+	// A graphics chip may round a shade differently the second time.
+	await expect.poll(async () => shadesApart(page, before, await view.screenshot()), { timeout: 10_000 }).toBeLessThanOrEqual(office ? 2 : 0);
 });
 
 test("the page works where WebGL doesn't @T0", async ({ page }) => {
@@ -225,6 +283,7 @@ test("the Studio window has the same page, and sends you to the main window for 
 	await page.goto(`/studio.html#/studio/${projectId}`);
 	const studio = page.getByRole("main", { name: "Studio" });
 	await expect(studio.getByTestId("studio-status")).toContainText("The plan is ready.");
+	if (office) await studio.getByRole("button", { name: "Review plan" }).click();
 	await studio.getByRole("button", { name: "Approve plan" }).click();
 	await expect(studio.getByTestId("studio-status")).toContainText("working.");
 	await fake(page, (engine) => engine.setScenario("running"));
@@ -254,6 +313,7 @@ test("a Studio left open holds no more graphics memory over time, and closing it
 	});
 	await setupCrewStudio(page, projectId);
 	await page.goto(`/#/projects/${projectId}/studio`);
+	await fromAbove(page);
 	const canvas = await page.getByTestId("studio-room-view").locator("canvas").elementHandle();
 	/** Everyone changes clothes, walks to work and back to a meeting. */
 	const day = async () => {
@@ -273,7 +333,78 @@ test("a Studio left open holds no more graphics memory over time, and closing it
 	for (let i = 0; i < 4; i += 1) await day();
 	expect(await day()).toEqual(early);
 
+	if (office) await page.keyboard.press("m");
 	await page.locator("body").press("Escape");
 	await expect(page.getByTestId("studio-room")).toHaveCount(0);
 	expect(await canvas?.evaluate((element) => (element as HTMLCanvasElement).getContext("webgl2")?.isContextLost())).toBe(true);
+});
+
+test("the office opens with you in it, and the overview is one key away", async ({ page }) => {
+	test.skip(!office, "requires the office");
+	await setupCrewStudio(page, projectId);
+	await page.goto(`/#/projects/${projectId}`);
+	await page.getByTestId(shellOn ? "project-tab-studio" : "studio-button").click();
+	const [overview, walkIn] = ["Overview", "Walk in"].map((name) => page.getByRole("button", { name }));
+	await expect(overview).toBeEnabled({ timeout: 25_000 });
+	// Nothing but the room: no panel and no buttons that turn it.
+	await expect(page.getByTestId("studio-panel")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Show the whole room" })).toHaveCount(0);
+	await expect(page.getByText("W A S D to walk")).toBeVisible();
+	// The keys walk at once. Straight ahead, along the windows, the DJ looks up.
+	await page.keyboard.down("Shift");
+	await page.keyboard.down("w");
+	await expect(page.locator('[data-studio-small-talk="dj"]')).toBeVisible({ timeout: 20_000 });
+	await page.keyboard.up("w");
+	await page.keyboard.up("Shift");
+
+	await page.getByRole("button", { name: "Review plan" }).click();
+	await expect(page.getByTestId("studio-plan")).toBeVisible();
+	await page.locator("body").press("Escape");
+	await expect(page.getByTestId("studio-panel")).toHaveCount(0);
+
+	await page.keyboard.press("m");
+	await expect(walkIn).toBeVisible();
+	await expect(page.getByRole("button", { name: "Show the whole room" })).toBeVisible();
+	// Escape leads back in first, and only then out of the Studio.
+	await page.keyboard.press("Escape");
+	await expect(overview).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("studio")).toBeHidden();
+});
+
+test("E uses what you stand at", async ({ page }) => {
+	test.skip(!office, "requires the office");
+	await setupCrewStudio(page, projectId);
+	await page.goto(`/#/projects/${projectId}/studio`);
+	// You arrive next to your own desk, whose screen shows the changes.
+	const use = page.getByTestId("studio-use");
+	await expect(use).toContainText("Open the changes", { timeout: 25_000 });
+	await page.keyboard.press("e");
+	await expect(page.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
+	await page.locator("body").press("Escape");
+	await expect(page.getByTestId("studio-panel")).toHaveCount(0);
+	// From above there is nothing within reach.
+	await page.keyboard.press("m");
+	await expect(page.getByRole("button", { name: "Walk in" })).toBeVisible();
+	await expect(use).toHaveCount(0);
+});
+
+test("the simple room is one choice away, and stays chosen", async ({ page }) => {
+	test.skip(!office, "requires the office");
+	await setupCrewStudio(page, projectId);
+	await page.goto(`/#/projects/${projectId}/studio`);
+	const overview = page.getByRole("button", { name: "Overview" });
+	await expect(overview).toBeEnabled({ timeout: 25_000 });
+	await page.getByRole("button", { name: "Office options" }).click();
+	await page.getByRole("menuitemradio", { name: "Simple room" }).click();
+	await expect(overview).toHaveCount(0);
+	await expect(page.getByTestId("studio-panel")).toBeVisible();
+	await settled(page);
+	await page.locator("body").press("Escape");
+	await expect(page.getByTestId("studio")).toBeHidden();
+	await page.goto(`/#/projects/${projectId}/studio`);
+	await page.reload();
+	await settled(page);
+	await expect(overview).toHaveCount(0);
+	await expect(page.getByTestId("studio-room-view").locator("canvas")).toHaveCount(1);
 });
