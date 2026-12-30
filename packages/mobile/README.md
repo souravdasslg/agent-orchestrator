@@ -9,7 +9,7 @@ worktree-shell escape hatch. It is a **thin client**: it talks to the Orchestrat
 computer through the endpoints advertised by the desktop pairing offer. It never runs agents itself.
 
 > **Development builds only — Expo Go is not supported.** The app depends on native modules,
-> so it must be compiled onto the device (`npx expo run:ios|run:android`). Expo Go can't load
+> so it must be compiled onto the device (`bunx expo run:ios|run:android`). Expo Go can't load
 > it; don't file bugs from it.
 
 - [How the phone reaches your machine](#how-the-phone-reaches-your-machine)
@@ -107,17 +107,17 @@ must be removed from the desktop, rather than sending credentials to an unverifi
 
 ## Install
 
-This package is **not** part of an npm workspace — install from inside it:
+This package is **not** part of a workspace — install from inside it:
 
 ```bash
 cd packages/mobile
-npm install       # .npmrc sets legacy-peer-deps; postinstall runs patch-package
+bun install       # bunfig.toml sets the install options; postinstall runs patch-package
 ```
 
 Two rules worth knowing before you fight an install:
 
-- **Do not run `npm install --force` here.** It hoists SDK-incompatible transitive Expo deps
-  and the app crashes on launch. Plain `npm install` in this directory is correct.
+- **Do not run `bun install --force` here.** It hoists SDK-incompatible transitive Expo deps
+  and the app crashes on launch. Plain `bun install` in this directory is correct.
 - `metro.config.js` pins `react` and `react-native` to this package's copies. Don't remove
   that — two React instances kill the app at startup with _"main has not been registered"_.
 
@@ -129,7 +129,7 @@ Nothing on the phone works until the desktop opens the LAN bridge. Do this first
 (it starts its own daemon):
 
 ```bash
-cd frontend && npm run dev      # Electron supervisor + daemon
+cd frontend && bun run dev      # Electron supervisor + daemon
 ```
 
 **2. Open the pairing page:** in the desktop app, **Settings → Mobile**.
@@ -175,7 +175,7 @@ gitignored** — the run commands prebuild them for you.
 3. Build and install:
 
    ```bash
-   npx expo run:ios --device      # pick your iPhone from the list
+   bunx expo run:ios --device      # pick your iPhone from the list
    ```
 
    If Xcode rejects the bundle identifier or team, open `ios/Orchestrator.xcworkspace`, select the
@@ -197,7 +197,7 @@ gitignored** — the run commands prebuild them for you.
 3. Build and install:
 
    ```bash
-   npx expo run:android --device
+   bunx expo run:android --device
    ```
 
 4. Let the phone reach Metro through the cable:
@@ -224,8 +224,8 @@ iOS or Android result from source inspection.
 > **On `expo-dev-client`:** this package doesn't depend on it today, so the debug build
 > connects straight to Metro and has no in-app launcher or URL switcher. If you want the
 > launcher UI (scan a Metro QR from inside the app, switch bundler URLs), run
-> `npx expo install expo-dev-client`, rebuild with `npx expo run:*`, and serve with
-> `npx expo start --dev-client`.
+> `bunx expo install expo-dev-client`, rebuild with `bunx expo run:*`, and serve with
+> `bunx expo start --dev-client`.
 
 ### On a simulator / emulator
 
@@ -233,8 +233,8 @@ Same build commands without `--device`. The daemon host differs — a simulator 
 Wi-Fi" the way a phone is:
 
 ```bash
-npx expo run:ios         # iOS Simulator    → daemon host 127.0.0.1
-npx expo run:android     # Android emulator → daemon host 10.0.2.2
+bunx expo run:ios         # iOS Simulator    → daemon host 127.0.0.1
+bunx expo run:android     # Android emulator → daemon host 10.0.2.2
 ```
 
 Port is `3011` either way. The pairing QR advertises all current endpoint records. If the
@@ -272,12 +272,12 @@ With the dev build installed on the device, JS changes need no rebuild — just 
 and launch the app from the home screen:
 
 ```bash
-npm start        # Metro; save a file and the phone hot-reloads
+bun run start        # Metro; save a file and the phone hot-reloads
 ```
 
-Rebuild with `npx expo run:ios|run:android` only when **native** config changes: `app.json`
+Rebuild with `bunx expo run:ios|run:android` only when **native** config changes: `app.json`
 plugins or permissions, native dependencies, `expo-build-properties`. After dependency
-surgery, regenerate the native projects from scratch with `npx expo prebuild --clean`.
+surgery, regenerate the native projects from scratch with `bunx expo prebuild --clean`.
 
 ## Over-the-air updates
 
@@ -288,13 +288,13 @@ background and applies on the next launch. When the app comes back after 15+ min
 in the background it applies a downloaded update (a quick reload; sessions live in the
 daemon) or checks for one. **Settings → About → App updates** checks on demand,
 restarts into a pending update and shows what is running. Dev builds
-(`npx expo run:*`) never take updates — they load from Metro.
+(`bunx expo run:*`) never take updates — they load from Metro.
 
 - **Runtime version** is a
   [fingerprint](https://docs.expo.dev/eas-update/runtime-versions/#fingerprint-runtime-version-policy)
   of the native inputs (dependencies, config plugins, patches; see `fingerprint.config.js`).
   Any native change produces a new runtime, so an update can never land on a build that
-  lacks the native code it needs. `npx expo-updates runtimeversion:resolve --platform ios`
+  lacks the native code it needs. `bunx expo-updates runtimeversion:resolve --platform ios`
   prints the current value.
 - **Channels** follow the `eas.json` build profiles: `preview` and `production`.
 - **Publishing** is a deliberate local step, like builds. There is no CI publish, so
@@ -302,13 +302,13 @@ restarts into a pending update and shows what is running. Dev builds
 
   ```bash
   eas update --channel preview --environment preview -m "fix: ..."
-  npm run update:production -- -m "fix: ..." --rollout-percentage 10
+  bun run update:production -m "fix: ..." --rollout-percentage 10
   ```
 
   `--environment` selects the EAS environment variables and is required from SDK 55.
   Set `EXPO_PUBLIC_POSTHOG_KEY` and `EXPO_PUBLIC_AO_OFFICIAL_BUILD=true` in the
   production EAS environment as plaintext variables. Keep both out of preview.
-  Use the production npm command so that both values are checked in EAS
+  Use the production command above so that both values are checked in EAS
   before publishing. A direct `eas update` bypasses this check.
   Start production at a partial rollout and widen it from the EAS dashboard once it looks healthy.
   Publish from the machine that builds, so the fingerprint is computed with the same
@@ -347,10 +347,10 @@ even its comments moves the runtime version.
   once for Android. Rolling back one platform turns the dashboard green while half your
   users stay broken.
 - **Don't change dependencies between a build and the updates published against it.**
-  `npx expo install --check` moves the fingerprint. Run it before a build, never after.
+  `bunx expo install --check` moves the fingerprint. Run it before a build, never after.
   `expo-doctor` reporting patch drift a week after shipping is normal and is not a reason
   to rebuild.
-- **Start Metro with `--clear` after any `npm ci` or dependency change**, or you get
+- **Start Metro with `--clear` after any `bun install` or dependency change**, or you get
   "Unable to resolve module X" for a package that is demonstrably installed.
 - **`eas.json` is `skip-worktree`** on the publishing machine so local App Store Connect
   submit credentials stay out of the public repo. EAS Build reads the committed file, so
@@ -414,7 +414,7 @@ Play Store** checks on demand.
 
   ```bash
   eas env:create --environment production --name EXPO_PUBLIC_AO_MIN_APP_VERSION --value 1.3.0 --visibility plaintext
-  npm run update:production -- -m "raise the floor to 1.3.0" --rollout-percentage 10
+  bun run update:production -m "raise the floor to 1.3.0" --rollout-percentage 10
   ```
 
   Four things to know before you do:
@@ -444,16 +444,16 @@ Play Store** checks on demand.
 
 | Symptom                                           | Fix                                                                                                                                                          |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Crash at launch, _"main has not been registered"_ | Two React copies. Keep `metro.config.js` intact, reinstall with plain `npm install` (never `--force`), then `npx expo prebuild --clean`.                     |
+| Crash at launch, _"main has not been registered"_ | Two React copies. Keep `metro.config.js` intact, reinstall with plain `bun install` (never `--force`), then `bunx expo prebuild --clean`.                     |
 | **Connect** fails, everything times out            | Connect Mobile is off on the desktop, wrong port (`3011`, not `3001`), phone on a different network, or the macOS firewall is blocking incoming connections. |
 | 401 / invalid password                            | The password was regenerated on the desktop. Re-scan the QR.                                                                                                 |
 | Locked out after repeated failures                | The bridge locks out a source after 5 wrong passwords. Wait it out, or toggle Connect Mobile off and on.                                                     |
 | `adb devices` shows `unauthorized`                | Re-accept the USB debugging prompt on the phone.                                                                                                             |
 | iOS app installs, then closes immediately         | Untrusted developer profile: **Settings → General → VPN & Device Management → trust your Apple ID**.                                                         |
 | App runs but can't reach the daemon (iOS)         | The Local Network prompt was denied: **Settings → Privacy & Security → Local Network → Orchestrator** → on.                                                            |
-| Phone can't reach Metro                           | `adb reverse tcp:8081 tcp:8081` (Android), or `npx expo start --tunnel` (either platform).                                                                   |
+| Phone can't reach Metro                           | `adb reverse tcp:8081 tcp:8081` (Android), or `bunx expo start --tunnel` (either platform).                                                                   |
 | An update never arrives                           | Its runtime version differs from the build's — a native change since that build. Compare `runtimeversion:resolve` with the runtime shown in a bug-report body. |
-| Terminal renders blank                            | The xterm WebView is patched via `patch-package`; confirm `postinstall` ran (`npx patch-package`).                                                           |
+| Terminal renders blank                            | The xterm WebView is patched via `patch-package`; confirm `postinstall` ran (`bunx patch-package`).                                                           |
 
 ## Project layout
 
@@ -482,8 +482,8 @@ scripts/             ao-phone-proxy.js — superseded by Connect Mobile, kept fo
 ## Verify
 
 ```bash
-npm run typecheck    # tsgo --noEmit
-npm test             # pure state/API/parser regression suite
-npx expo export --platform ios
-npx expo export --platform android
+bun run typecheck    # tsgo --noEmit
+bun run test             # pure state/API/parser regression suite
+bunx expo export --platform ios
+bunx expo export --platform android
 ```

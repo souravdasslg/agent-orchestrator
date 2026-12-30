@@ -327,10 +327,10 @@ function reuseDaemon(binary, platform) {
 	if (missing.length > 0) log(`AO_DEV_DAEMON_REUSE: no ${missing.join(" or ")} beside ${source}; the daemon falls back to running ao for those`);
 }
 
-// `npm run dev` after a merge that added or bumped a package would otherwise
+// `bun run dev` after a merge that added or bumped a package would otherwise
 // start Electron on the old node_modules, and Vite fails to resolve the import.
 // Bring node_modules back in line first: dev:warm clones a cached install for
-// this lockfile, or runs npm ci.
+// this lockfile, or runs bun install.
 function ensureDependencies({ dryRun, env }) {
 	const drift = nodeModulesDrift(frontend);
 	if (drift.length === 0) return true;

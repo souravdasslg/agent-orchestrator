@@ -12,6 +12,7 @@ import {
 	resetProjectSettingsNavForTests,
 } from "../../lib/shell/project-settings-nav";
 import type { ProjectSettingsSaveState } from "../ProjectSettingsForm";
+import { connectTeam, disconnectTeam, stubTeamProgram, TEAM_ADDRESS } from "../../test/team-program";
 import { TooltipProvider } from "../ui/tooltip";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 
@@ -179,6 +180,8 @@ afterEach(() => {
 	mocks.workspaces.isLoading = false;
 	mocks.workspaces.error = null;
 	resetProjectSettingsNavForTests();
+	disconnectTeam();
+	vi.unstubAllGlobals();
 });
 
 describe("ProjectSettingsPage", () => {
@@ -221,6 +224,22 @@ describe("ProjectSettingsPage", () => {
 		fireEvent.click(screen.getByTestId("project-settings-section-environment"));
 		expect(screen.getByTestId("upstream-environment")).toBeTruthy();
 		expect(screen.getByText(/Builder HQ does not create or auto-read a \.env file\./)).toBeTruthy();
+	});
+
+	it("shows the team program's page for this project, only while a team is connected", async () => {
+		stubTeamProgram();
+		requestProjectSettingsSection("ao-demo", "team");
+		renderPage();
+		expect(screen.queryByTestId("project-settings-section-team")).toBeNull();
+		expect(screen.getByTestId("upstream-form-general")).toBeTruthy();
+
+		act(() => connectTeam());
+		expect(screen.getByTestId("project-settings-section-team")).toBeTruthy();
+		expect(await screen.findByTestId("team-frame")).toHaveAttribute("src", `${TEAM_ADDRESS}/ui/project/ao-demo`);
+		expect(screen.queryByTestId("project-settings-save-status")).toBeNull();
+
+		act(() => disconnectTeam());
+		expect(screen.getByTestId("upstream-form-general")).toBeTruthy();
 	});
 
 	it("flushes a dirty form before switching sections and reacts to requested section changes", async () => {

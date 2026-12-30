@@ -21,6 +21,7 @@ import { Route as ShellPullRequestsRouteImport } from './routes/_shell.pull-requ
 import { Route as ShellSearchRouteImport } from './routes/_shell.search'
 import { Route as ShellSessionsRouteImport } from './routes/_shell.sessions'
 import { Route as ShellSettingsRouteImport } from './routes/_shell.settings'
+import { Route as ShellTeamRouteImport } from './routes/_shell.team'
 import { Route as ShellThreadsRouteImport } from './routes/_shell.threads'
 import { Route as ShellUsageRouteImport } from './routes/_shell.usage'
 import { Route as ShellBotsBotIdRouteImport } from './routes/_shell.bots.$botId'
@@ -95,6 +96,11 @@ const ShellSessionsRoute = ShellSessionsRouteImport.update({
 const ShellSettingsRoute = ShellSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => ShellRoute,
+} as any)
+const ShellTeamRoute = ShellTeamRouteImport.update({
+  id: '/team',
+  path: '/team',
   getParentRoute: () => ShellRoute,
 } as any)
 const ShellThreadsRoute = ShellThreadsRouteImport.update({
@@ -200,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof ShellSearchRoute
   '/sessions': typeof ShellSessionsRouteWithChildren
   '/settings': typeof ShellSettingsRoute
+  '/team': typeof ShellTeamRoute
   '/threads': typeof ShellThreadsRoute
   '/usage': typeof ShellUsageRoute
   '/bots/$botId': typeof ShellBotsBotIdRoute
@@ -227,6 +234,7 @@ export interface FileRoutesByTo {
   '/pull-requests': typeof ShellPullRequestsRoute
   '/search': typeof ShellSearchRoute
   '/settings': typeof ShellSettingsRoute
+  '/team': typeof ShellTeamRoute
   '/threads': typeof ShellThreadsRoute
   '/usage': typeof ShellUsageRoute
   '/': typeof ShellIndexRoute
@@ -258,6 +266,7 @@ export interface FileRoutesById {
   '/_shell/search': typeof ShellSearchRoute
   '/_shell/sessions': typeof ShellSessionsRouteWithChildren
   '/_shell/settings': typeof ShellSettingsRoute
+  '/_shell/team': typeof ShellTeamRoute
   '/_shell/threads': typeof ShellThreadsRoute
   '/_shell/usage': typeof ShellUsageRoute
   '/_shell/': typeof ShellIndexRoute
@@ -290,6 +299,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/sessions'
     | '/settings'
+    | '/team'
     | '/threads'
     | '/usage'
     | '/bots/$botId'
@@ -317,6 +327,7 @@ export interface FileRouteTypes {
     | '/pull-requests'
     | '/search'
     | '/settings'
+    | '/team'
     | '/threads'
     | '/usage'
     | '/'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/_shell/search'
     | '/_shell/sessions'
     | '/_shell/settings'
+    | '/_shell/team'
     | '/_shell/threads'
     | '/_shell/usage'
     | '/_shell/'
@@ -454,6 +466,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof ShellSettingsRouteImport
+      parentRoute: typeof ShellRoute
+    }
+    '/_shell/team': {
+      id: '/_shell/team'
+      path: '/team'
+      fullPath: '/team'
+      preLoaderRoute: typeof ShellTeamRouteImport
       parentRoute: typeof ShellRoute
     }
     '/_shell/threads': {
@@ -596,6 +615,7 @@ interface ShellRouteChildren {
   ShellSearchRoute: typeof ShellSearchRoute
   ShellSessionsRoute: typeof ShellSessionsRouteWithChildren
   ShellSettingsRoute: typeof ShellSettingsRoute
+  ShellTeamRoute: typeof ShellTeamRoute
   ShellThreadsRoute: typeof ShellThreadsRoute
   ShellUsageRoute: typeof ShellUsageRoute
   ShellIndexRoute: typeof ShellIndexRoute
@@ -624,6 +644,7 @@ const ShellRouteChildren: ShellRouteChildren = {
   ShellSearchRoute: ShellSearchRoute,
   ShellSessionsRoute: ShellSessionsRouteWithChildren,
   ShellSettingsRoute: ShellSettingsRoute,
+  ShellTeamRoute: ShellTeamRoute,
   ShellThreadsRoute: ShellThreadsRoute,
   ShellUsageRoute: ShellUsageRoute,
   ShellIndexRoute: ShellIndexRoute,

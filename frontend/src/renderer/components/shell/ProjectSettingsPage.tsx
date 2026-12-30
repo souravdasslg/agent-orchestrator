@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import type { i18n as I18nInstance, TFunction } from "i18next";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
-import { ArrowRight, Bot, Check, KeyRound, SlidersHorizontal, Terminal } from "@/components/app-icons";
+import { ArrowRight, Bot, Check, KeyRound, SlidersHorizontal, Terminal, Users } from "@/components/app-icons";
 import { useCrewMembers } from "../../hooks/useCrew";
 import { useWorkspaceQuery } from "../../hooks/useWorkspaceQuery";
 import type { MessageKey } from "../../i18n";
@@ -18,6 +18,8 @@ import {
 	subscribeProjectSettingsSection,
 	type ProjectSettingsTabSection,
 } from "../../lib/shell/project-settings-nav";
+import { projectPageUrl } from "../../lib/team/team-events";
+import { useTeamLink } from "../../lib/team/team-link";
 import { CrewFaceStack } from "../crew/CrewFace";
 import { BridgeHorizon } from "../fork/BridgeHorizon";
 import { BridgePanel } from "../fork/BridgePanel";
@@ -25,6 +27,7 @@ import { ProjectEnvironmentSettings } from "../ProjectEnvironmentSettings";
 import { ProjectInstructionsSettings } from "../ProjectInstructionsSettings";
 import { ProjectScriptsSettings } from "../ProjectScriptsSettings";
 import { ProjectSettingsForm, type ProjectSettingsSaveState } from "../ProjectSettingsForm";
+import { TeamProgramFrame } from "../team/TeamProgramFrame";
 import { Button } from "../ui/button";
 import { Pressable } from "../ui/pressable";
 import { ProjectHeader } from "./ProjectHeader";
@@ -116,6 +119,7 @@ const SECTION_DEFS: ReadonlyArray<{
 	{ id: "agents", labelKey: "shell.projectSettings.sectionAgents", autosaves: true },
 	{ id: "scripts", labelKey: "shell.projectSettings.sectionScripts", autosaves: false },
 	{ id: "environment", labelKey: "shell.projectSettings.sectionEnvironment", autosaves: true },
+	{ id: "team", labelKey: "settings.bhq.nav.team", autosaves: true },
 ];
 
 function sectionIcon(id: ProjectSettingsTabSection) {
@@ -129,6 +133,8 @@ function sectionIcon(id: ProjectSettingsTabSection) {
 			return <Terminal className={cls} aria-hidden="true" />;
 		case "environment":
 			return <KeyRound className={cls} aria-hidden="true" />;
+		case "team":
+			return <Users className={cls} aria-hidden="true" />;
 	}
 }
 
@@ -139,9 +145,12 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 	const workspace = workspaces.data?.find((item) => item.id === projectId);
 	const error = workspaces.error;
 
-	const [section, setSection] = useState<ProjectSettingsTabSection>(
+	const teamLink = useTeamLink((state) => (state.link?.projectPages ? state.link : null));
+	const sections = SECTION_DEFS.filter(({ id }) => id !== "team" || teamLink);
+	const [picked, setSection] = useState<ProjectSettingsTabSection>(
 		() => consumeProjectSettingsSection(projectId) ?? "general",
 	);
+	const section = picked === "team" && !teamLink ? "general" : picked;
 	const [pendingSection, setPendingSection] = useState<ProjectSettingsTabSection | null>(null);
 	const [primarySaveState, setPrimarySaveState] = useState<ProjectSettingsSaveState>(INITIAL_SAVE_STATE);
 	const [instructionsSaveState, setInstructionsSaveState] = useState<ProjectSettingsSaveState>(INITIAL_SAVE_STATE);
@@ -262,7 +271,7 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 									className="bhq-ps-segg"
 									data-testid="project-settings-sections"
 								>
-									{SECTION_DEFS.map((item) => (
+									{sections.map((item) => (
 										<Pressable
 											key={item.id}
 											role="tab"
@@ -277,17 +286,20 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 									))}
 								</div>
 
-								<span
-									className="bhq-ps-status"
-									data-phase={effectiveSaveState.phase}
-									data-testid="project-settings-save-status"
-									role={effectiveSaveState.phase === "failed" ? "alert" : "status"}
-								>
-									{effectiveSaveState.phase === "saved" || effectiveSaveState.phase === "idle" ? (
-										<Check className="bhq-ps-status-check size-icon-xs" aria-hidden="true" />
-									) : null}
-									<span>{statusText}</span>
-								</span>
+								{/* The team program saves its own page. */}
+								{section === "team" ? null : (
+									<span
+										className="bhq-ps-status"
+										data-phase={effectiveSaveState.phase}
+										data-testid="project-settings-save-status"
+										role={effectiveSaveState.phase === "failed" ? "alert" : "status"}
+									>
+										{effectiveSaveState.phase === "saved" || effectiveSaveState.phase === "idle" ? (
+											<Check className="bhq-ps-status-check size-icon-xs" aria-hidden="true" />
+										) : null}
+										<span>{statusText}</span>
+									</span>
+								)}
 							</div>
 
 							<div
@@ -368,6 +380,10 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
 												onSaveState={setPrimarySaveState}
 											/>
 										</div>
+									) : null}
+
+									{section === "team" && teamLink ? (
+										<TeamProgramFrame link={teamLink} urlOf={({ projectSettings }) => projectSettings && projectPageUrl(projectSettings, projectId)} />
 									) : null}
 								</ProjectSettingsVocabularyProvider>
 							</div>

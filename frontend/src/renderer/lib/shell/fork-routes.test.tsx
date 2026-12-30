@@ -52,6 +52,7 @@ describe("fork route validators and navigation targets", () => {
 			{ to: "/needs-you" },
 			{ to: "/plans" },
 			{ to: "/pull-requests" },
+			{ to: "/team" },
 			{ to: "/archive", search: { project: "ao-demo" } },
 			{ to: "/search", search: { q: "login" } },
 			{ to: "/projects/$projectId/map", params: { projectId: "ao-demo" } },

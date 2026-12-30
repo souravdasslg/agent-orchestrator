@@ -6,6 +6,7 @@ export type ForkNavigateTarget =
 	| { to: "/needs-you" }
 	| { to: "/plans"; search?: { plan?: string; project?: string } }
 	| { to: "/pull-requests" }
+	| { to: "/team" }
 	| { to: "/archive"; search?: { project?: string } }
 	| { to: "/search"; search?: { q?: string } }
 	| { to: "/projects/$projectId/map"; params: { projectId: string }; search?: { tab?: MapTab; job?: string } }
@@ -38,6 +39,7 @@ const FORK_NAVIGATE_PATH_MAP: Record<ForkNavigateTarget["to"], true> = {
 	"/needs-you": true,
 	"/plans": true,
 	"/pull-requests": true,
+	"/team": true,
 	"/archive": true,
 	"/search": true,
 	"/projects/$projectId/map": true,

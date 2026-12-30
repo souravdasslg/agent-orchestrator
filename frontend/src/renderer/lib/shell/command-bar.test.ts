@@ -225,6 +225,17 @@ describe("command-bar model", () => {
 		expect(map.has("project:cloud-proj")).toBe(false);
 	});
 
+	it("goes to the team only once one is connected", () => {
+		shellState.enabled = true;
+		const context = { workspaces: makeWorkspaces(), currentProjectId: "ao-demo" };
+		expect(byId(buildForkCommands(context, appI18n.t, {})).has("fork-go-team")).toBe(false);
+		expect(byId(buildForkCommands(context, appI18n.t, { teamName: "Night shift" })).get("fork-go-team")).toMatchObject({
+			title: "Team",
+			state: "Night shift",
+			action: { kind: "navigate", target: { to: "/team" } },
+		});
+	});
+
 	it("shows Recent sessions and Go to on empty query with no Needs attention group", () => {
 		shellState.enabled = true;
 		const crewJob: CrewJob = {

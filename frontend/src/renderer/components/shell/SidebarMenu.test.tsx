@@ -93,6 +93,29 @@ describe("SidebarMenu", () => {
 		expect(screen.getByTestId("shell-menu-search")).toHaveAttribute("aria-current", "page");
 	});
 
+	it("has a Team row once a team is connected, with how many teammates are at work", () => {
+		const onTeam = vi.fn();
+		render(
+			<SidebarMenu
+				activeItem="team"
+				needsYouCount={0}
+				teamWorkingCount={2}
+				onHome={vi.fn()}
+				onNeedsYou={vi.fn()}
+				onSearch={vi.fn()}
+				onPlans={vi.fn()}
+				onPullRequests={vi.fn()}
+				onAutomations={vi.fn()}
+				onArtifacts={vi.fn()}
+				onTeam={onTeam}
+			/>,
+		);
+		expect(screen.getByTestId("shell-menu-team")).toHaveAttribute("aria-current", "page");
+		expect(screen.getByTestId("shell-menu-team-count")).toHaveTextContent("2");
+		fireEvent.click(screen.getByTestId("shell-menu-team"));
+		expect(onTeam).toHaveBeenCalledOnce();
+	});
+
 	it("sidebar running plans count queries AO plans only and subscribes with source=ao", async () => {
 		const list = vi.fn(async () => [
 			{ id: "session.s1", source: "session" as const, title: "Active", state: "running" as const, done: 1, total: 2 },

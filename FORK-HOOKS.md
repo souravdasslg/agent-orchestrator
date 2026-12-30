@@ -12,7 +12,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `.github/workflows/linux-arm64-host.yml` | Use Bun 1.5 and compiled AOT claude-agent-acp binary for Linux arm64 host packages | +13/-13 |
 | `.github/workflows/mobile.yml` | Use Bun 1.5 instead of npm for mobile CI checks | +5/-8 |
 | `.github/workflows/pr-review-leaderboard.yml` | Guard leaderboard job to upstream repository only | +1/-0 |
-| `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +8/-7 |
+| `AGENTS.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +19/-18 |
 | `CLAUDE.md` | Point fork screens to `DESIGN-BUILDER-HQ.md` on top of `DESIGN.md` | +1/-0 |
 | `README.md` | Builder HQ top header and Apache-2.0 upstream credit | +7/-8 |
 | `backend/go.mod` | Add gotreesitter dependency for code map | +33/-34 |
@@ -118,11 +118,11 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/scripts/build-acp-runtime-helpers.test.mjs` | Update ACP runtime helper tests for Bun invocation and bun.lock | +37/-21 |
 | `frontend/scripts/build-acp-runtime.mjs` | Compile patched claude-agent-acp to standalone AOT binary via `bun compile --trim` | +96/-113 |
 | `frontend/scripts/build-host-bundle.mjs` | Package compiled AOT `claude-agent-acp` binary alongside legacy Node layout | +10/-2 |
-| `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +2/-2 |
+| `frontend/scripts/build-mac-dmg.mjs` | Point DMG volume icon to `assets/fork/icon.icns` | +3/-3 |
 | `frontend/scripts/build-mac-dmg.test.mjs` | Expect fork volume icon path in DMG test | +2/-2 |
 | `frontend/scripts/dev-cache.mjs` | Detect `node_modules` drift against `bun.lock` and `.ao-warm.json` | +35/-16 |
-| `frontend/scripts/dev-prepare.mjs` | Key predev steps on `bun.lock` and compiled `claude-agent-acp` binary | +8/-10 |
-| `frontend/scripts/dev-warm.mjs` | Replace `npm ci` and `package-lock.json` caching with `bun install --frozen-lockfile` and `bun.lock` | +39/-41 |
+| `frontend/scripts/dev-prepare.mjs` | Key predev steps on `bun.lock` and compiled `claude-agent-acp` binary | +10/-12 |
+| `frontend/scripts/dev-warm.mjs` | Replace `npm ci` and `package-lock.json` caching with `bun install --frozen-lockfile` and `bun.lock` | +40/-42 |
 | `frontend/scripts/dev-web.test.mjs` | Expect `bun ./scripts/dev-web.mjs` after Bun migration | +1/-1 |
 | `frontend/scripts/release-telemetry.test.ts` | Match Electron Forge 8 `.vite/build/main.cjs` output path | +2/-2 |
 | `frontend/scripts/smoke-web.mjs` | Ask the smoke build for the terminal's test seam | +1/-0 |
@@ -268,7 +268,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/renderer/lib/ui-usage-registry.ts` | Map `inspector_plan` telemetry surface | +2/-0 |
 | `frontend/src/renderer/lib/use-session-link-navigation.ts` | Open feature spec links | +2/-0 |
 | `frontend/src/renderer/main.tsx` | Import fork stylesheet after upstream stylesheet | +1/-0 |
-| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +299/-105 |
+| `frontend/src/renderer/routeTree.gen.ts` | Generated TanStack route tree with fork routes | +320/-105 |
 | `frontend/src/renderer/routes/_shell.artifacts.tsx` | Delegate Artifacts route to Bridge `ShellArtifactsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.automations.tsx` | Delegate Automations route to Bridge `ShellAutomationsPage` when shell is enabled | +7/-1 |
 | `frontend/src/renderer/routes/_shell.bots.$botId.tsx` | Redirect bot route home when fork shell hides bots | +3/-1 |
@@ -284,7 +284,7 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `frontend/src/shared/shortcuts.ts` | Merge fork navigation and project tab shortcuts into shortcut catalog and matchers | +7/-2 |
 | `frontend/tsconfig.json` | Set explicit `ES2024` lib matching Electron runtime APIs used in frontend | +1/-1 |
 | `frontend/vite.main.config.ts` | Register `forkBrandText` plugin in main build | +3/-1 |
-| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +9/-1 |
+| `frontend/vite.renderer.config.ts` | Register `forkBrandText` and Studio, Plans, Map HTML entries; run tests in en-US | +10/-2 |
 | `go.work.sum` | Workspace checksum entries for gotreesitter | +405/-13 |
 | `package-lock.json` | Replaced npm lockfile with `bun.lock` | +0/-382 |
 | `package.json` | Add `fork:check`/`fork:brand-sweep` and migrate root scripts from npm to Bun | +9/-7 |
@@ -307,3 +307,17 @@ Every upstream-owned file modified on this fork is registered here. `scripts/for
 | `scripts/package-lock.json` | Replaced npm lockfile with `scripts/bun.lock` | +0/-2490 |
 | `scripts/setup-self-hosted.sh` | Accept AOT compiled `claude-agent-acp` runtime and guard optional `node/bin` PATH entry | +18/-5 |
 | `scripts/setup-self-hosted.test.sh` | Add AOT bundle and `unzip` bootstrap coverage to self-hosted setup tests | +44/-2 |
+| `CONTRIBUTING.md` | Use Bun instead of npm in the setup notes | +1/-1 |
+| `docs/STATUS.md` | Use Bun instead of npm in the listed commands | +3/-3 |
+| `docs/development.md` | Use Bun instead of npm in the development guide | +37/-37 |
+| `docs/documentation-map.md` | Use Bun instead of npm in the listed commands | +5/-5 |
+| `docs/onboarding-recovery-testing.md` | Use Bun instead of npm in the test commands | +4/-4 |
+| `.agents/skills/ao-desktop-dev/SKILL.md` | Use Bun instead of npm in the launch commands | +11/-11 |
+| `frontend/e2e/chat-performance.spec.ts` | Use Bun in the run command in the header comment | +1/-1 |
+| `frontend/e2e/chat-send-performance.spec.ts` | Use Bun in the run command in the header comment | +1/-1 |
+| `frontend/e2e/session-switch-performance.spec.ts` | Use Bun in the run command in the header comment | +1/-1 |
+| `frontend/playwright.config.ts` | Start the e2e web server with Bun instead of npm | +1/-1 |
+| `packages/cloud-client/README.md` | Use Bun instead of npm in the commands | +1/-1 |
+| `packages/mobile/README.md` | Use Bun instead of npm in the commands | +29/-29 |
+| `packages/product-ui/README.md` | Use Bun instead of npm in the commands | +4/-4 |
+| `test/credential-vault/run-e2e.md` | Use Bun instead of npm in the commands | +1/-1 |

@@ -9,7 +9,7 @@ From the repository root:
 
 ```bash
 go -C backend test ./internal/service/project ./internal/httpd/...
-npm --prefix frontend run test -- src/renderer/hooks/usePreparedClone.test.ts src/renderer/components/CloneRepositoryDialog.test.ts src/renderer/components/CreateProjectFlow.test.tsx src/renderer/components/CreateProjectAgentSheet.test.tsx src/renderer/i18n/instance.test.ts
+bun --cwd frontend run test -- src/renderer/hooks/usePreparedClone.test.ts src/renderer/components/CloneRepositoryDialog.test.ts src/renderer/components/CreateProjectFlow.test.tsx src/renderer/components/CreateProjectAgentSheet.test.tsx src/renderer/i18n/instance.test.ts
 ```
 
 The Go tests use local repositories and a test Git executable. They cover temporary
@@ -21,8 +21,8 @@ To watch the renderer flows in a browser:
 ```bash
 cd frontend
 export PLAYWRIGHT_BROWSERS_PATH="$HOME/.ao/dev/onboarding-recovery/browsers"
-npx playwright install chromium
-AO_E2E_PORT=5876 npm run test:e2e -- e2e/clone-recovery.spec.ts --headed --workers=1
+bunx playwright install chromium
+AO_E2E_PORT=5876 bun run test:e2e e2e/clone-recovery.spec.ts --headed --workers=1
 ```
 
 Add `--debug` to step through each interaction. These browser tests inject HTTP
@@ -72,7 +72,7 @@ env -u AO_PORT \
   AO_DATA_DIR="$HOME/.ao/dev/onboarding-recovery/data" \
   AO_RUN_FILE="$HOME/.ao/dev/onboarding-recovery/running.json" \
   AO_DEV_ELECTRON_DIR="$HOME/.ao/dev/onboarding-recovery/electron" \
-  npm run dev
+  bun run dev
 ```
 
 Use a fresh fixture directory for another `retry` test, because its counter records

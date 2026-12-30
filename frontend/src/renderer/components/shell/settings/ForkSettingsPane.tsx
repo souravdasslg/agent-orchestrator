@@ -17,6 +17,7 @@ import { BrowserAndComputerUseSection } from "./sections/BrowserAndComputerUseSe
 import { LabsSection } from "./sections/LabsSection";
 import { SessionsAndChatSection } from "./sections/SessionsAndChatSection";
 import { ShortcutsSection } from "./sections/ShortcutsSection";
+import { TeamSection } from "./sections/TeamSection";
 import { ThisMacSection } from "./sections/ThisMacSection";
 import { UpdatesAndAboutSection } from "./sections/UpdatesAndAboutSection";
 import "./fork-settings.css";
@@ -169,6 +170,7 @@ export function ForkSettingsPane() {
 						{activeSection === "browser" ? <BrowserAndComputerUseSection /> : null}
 						{activeSection === "shortcuts" ? <ShortcutsSection /> : null}
 						{activeSection === "thisMac" ? <ThisMacSection /> : null}
+						{activeSection === "team" ? <TeamSection /> : null}
 						{activeSection === "labs" ? <LabsSection /> : null}
 						{activeSection === "about" ? <UpdatesAndAboutSection /> : null}
 					</div>

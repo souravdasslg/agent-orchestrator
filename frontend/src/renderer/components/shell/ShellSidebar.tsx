@@ -19,6 +19,7 @@ import { projectTabFromPathname } from "../../lib/shell/project-tab-prefs";
 import { availableProjectTabs, lastProjectTabTarget, writeLastProjectTab } from "../../lib/shell/project-tabs";
 import { pullRequestsWaitingOnYouCount } from "../../lib/shell/rollups";
 import { useNeedsYouForWorkspaces } from "../../lib/shell/use-needs-you";
+import { useTeamLink } from "../../lib/team/team-link";
 import { cn } from "../../lib/utils";
 import { useSidebarOrderStore } from "../../stores/sidebar-order-store";
 import { useUiStore } from "../../stores/ui-store";
@@ -207,6 +208,7 @@ export function ShellSidebar({
 		if (pathname === "/pull-requests" || pathname.startsWith("/pull-requests/")) return "prs";
 		if (pathname === "/automations" || pathname.startsWith("/automations/")) return "automations";
 		if (pathname === "/artifacts" || pathname.startsWith("/artifacts/")) return "artifacts";
+		if (pathname === "/team") return "team";
 		return "";
 	}, [pathname]);
 
@@ -236,6 +238,10 @@ export function ShellSidebar({
 		settingsPage?.close();
 		void navigate({ to: "/plans" });
 	}, [navigate, settingsPage]);
+
+	const teamConnected = useTeamLink((state) => state.link !== null);
+	const teamWorkingCount = useTeamLink((state) => state.working);
+	const goTeam = teamConnected ? () => void navigate({ to: "/team" }) : undefined;
 
 	const goPullRequests = useCallback(() => {
 		void navigate({ to: "/pull-requests" });
@@ -356,6 +362,8 @@ export function ShellSidebar({
 							onPullRequests={goPullRequests}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
+							teamWorkingCount={teamWorkingCount}
+							onTeam={goTeam}
 							onSelectProject={handleOpenProjectById}
 							onOpenSettings={() => openGlobalSettings()}
 						/>
@@ -376,6 +384,8 @@ export function ShellSidebar({
 							onPullRequests={goPullRequests}
 							onAutomations={() => void navigate({ to: "/automations" })}
 							onArtifacts={() => void navigate({ to: "/artifacts" })}
+							teamWorkingCount={teamWorkingCount}
+							onTeam={goTeam}
 						/>
 						{projectsSlot ?? (
 							<ProjectRows

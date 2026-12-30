@@ -1,5 +1,6 @@
 // Fork addition (Shell). The sharp-list sidebar primary navigation menu:
-// Home, Needs you, Search, Plans, Pull requests, Automations, Artifacts.
+// Home, Needs you, Search, Plans, Pull requests, Automations, Artifacts, and
+// Team once one is connected.
 
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,7 @@ import { ShellIcons } from "./shell-icons";
 import { NAV_ROW_HIGHLIGHT_HOST_CLASS, NavRowHighlight } from "../NavRowHighlight";
 import "./shell.css";
 
-export type SidebarMenuItemId = "home" | "needs" | "search" | "plans" | "prs" | "automations" | "artifacts";
+export type SidebarMenuItemId = "home" | "needs" | "search" | "plans" | "prs" | "automations" | "artifacts" | "team";
 
 export interface SidebarMenuProps {
 	activeItem: SidebarMenuItemId | "";
@@ -17,6 +18,8 @@ export interface SidebarMenuProps {
 	plansEnabled?: boolean;
 	runningPlansCount?: number;
 	pullRequestsCount?: number;
+	/** Teammates at work, known while the Team page is open. */
+	teamWorkingCount?: number;
 	onHome: () => void;
 	onNeedsYou: () => void;
 	onSearch: () => void;
@@ -24,6 +27,8 @@ export interface SidebarMenuProps {
 	onPullRequests: () => void;
 	onAutomations: () => void;
 	onArtifacts: () => void;
+	/** Set once a team is connected. */
+	onTeam?: () => void;
 }
 
 interface MenuRowProps {
@@ -73,6 +78,7 @@ export function SidebarMenu({
 	plansEnabled = false,
 	runningPlansCount = 0,
 	pullRequestsCount = 0,
+	teamWorkingCount = 0,
 	onHome,
 	onNeedsYou,
 	onSearch,
@@ -80,6 +86,7 @@ export function SidebarMenu({
 	onPullRequests,
 	onAutomations,
 	onArtifacts,
+	onTeam,
 }: SidebarMenuProps) {
 	const { t } = useTranslation();
 
@@ -169,6 +176,22 @@ export function SidebarMenu({
 				label={t("shell.menu.artifacts", "Artifacts")}
 				onClick={onArtifacts}
 			/>
+			{onTeam ? (
+				<MenuRow
+					id="team"
+					active={activeItem === "team"}
+					icon={<ShellIcons.Users className="size-icon-md" />}
+					label={t("team.title")}
+					end={
+						teamWorkingCount > 0 ? (
+							<span className="shell-tabular text-xs text-[var(--color-status-working)]" data-testid="shell-menu-team-count">
+								{teamWorkingCount}
+							</span>
+						) : undefined
+					}
+					onClick={onTeam}
+				/>
+			) : null}
 		</nav>
 	);
 }

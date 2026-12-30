@@ -15,7 +15,7 @@
 // The dmg has to be built after the app is stapled (a read-only image cannot be
 // re-signed), so the conductor needs a builder it can call on its stapled app;
 // --app is that builder, and --check is the gate that keeps the layout from
-// silently disappearing again. MakerDMG (local `npm run make`) uses the same
+// silently disappearing again. MakerDMG (local `bun run make`) uses the same
 // macDmgLayout() so both paths produce the same window.
 //
 // The layout is written by electron-builder's dmg target (app-builder-lib's

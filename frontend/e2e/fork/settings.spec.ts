@@ -7,7 +7,7 @@ test.use({
 });
 
 test.describe("Bridge app Settings", () => {
-	test("opens app-only Settings from a session, navigates all 8 sections, searches, and closes back to the session", async ({
+	test("opens app-only Settings from a session, navigates all 9 sections, searches, and closes back to the session", async ({
 		page,
 	}) => {
 		test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
@@ -83,7 +83,7 @@ test.describe("Bridge app Settings", () => {
 		await expect(sidebar.getByTestId("fork-settings-footer")).toContainText("builder hq");
 
 		const navButtons = sidebar.getByRole("navigation", { name: "Settings sections" }).getByRole("button");
-		await expect(navButtons).toHaveCount(8);
+		await expect(navButtons).toHaveCount(9);
 
 		for (const hidden of ["Mobile", "Remote hosts", "Upgrade", "Teams", "Compute", "API keys", "Notifications", "Coder"]) {
 			await expect(sidebar.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);

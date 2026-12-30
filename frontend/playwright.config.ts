@@ -22,7 +22,7 @@ export default defineConfig({
 			? "node scripts/performance-web.mjs"
 			: process.env.AO_SMOKE_BUILT === "1"
 				? "node scripts/smoke-web.mjs"
-				: `npm run dev:web -- --port ${port} --host 127.0.0.1`,
+				: `bun run dev:web --port ${port} --host 127.0.0.1`,
 		port,
 		timeout: process.env.AO_SMOKE_BUILT === "1" ? 120_000 : 60_000,
 		reuseExistingServer: !process.env.CI,

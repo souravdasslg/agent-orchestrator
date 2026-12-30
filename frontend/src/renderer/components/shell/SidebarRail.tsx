@@ -24,6 +24,7 @@ export interface ShellSidebarRailProps {
 	crewJobsByProject?: Readonly<Record<string, readonly CrewJob[]>>;
 	plansEnabled?: boolean;
 	runningPlansCount?: number;
+	teamWorkingCount?: number;
 	workspaces: WorkspaceSummary[];
 	onHome: () => void;
 	onNeedsYou: () => void;
@@ -32,6 +33,8 @@ export interface ShellSidebarRailProps {
 	onPullRequests: () => void;
 	onAutomations: () => void;
 	onArtifacts: () => void;
+	/** Set once a team is connected. */
+	onTeam?: () => void;
 	onSelectProject: (projectId: string) => void;
 	onOpenSettings: () => void;
 }
@@ -90,6 +93,7 @@ export function ShellSidebarRail({
 	crewJobsByProject,
 	plansEnabled = false,
 	runningPlansCount = 0,
+	teamWorkingCount = 0,
 	workspaces,
 	onHome,
 	onNeedsYou,
@@ -98,6 +102,7 @@ export function ShellSidebarRail({
 	onPullRequests,
 	onAutomations,
 	onArtifacts,
+	onTeam,
 	onSelectProject,
 	onOpenSettings,
 }: ShellSidebarRailProps) {
@@ -162,6 +167,11 @@ export function ShellSidebarRail({
 				<RailSquare label={t("shell.menu.artifacts", "Artifacts")} active={activeItem === "artifacts"} onClick={onArtifacts}>
 					<ShellIcons.Shapes size={16} />
 				</RailSquare>
+				{onTeam ? (
+					<RailSquare label={t("team.title")} active={activeItem === "team"} dot={teamWorkingCount > 0 ? "working" : undefined} onClick={onTeam}>
+						<ShellIcons.Users className="size-icon-md" />
+					</RailSquare>
+				) : null}
 
 				{projects.length > 0 ? <div className="mx-3 my-2.5 h-px bg-border" /> : null}
 

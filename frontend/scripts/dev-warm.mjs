@@ -67,7 +67,7 @@ export function parseArgs(argv) {
 	return options;
 }
 
-// The part of package.json that decides what `npm ci` installs.
+// The part of package.json that decides what `bun install` installs.
 export function dependencyFields(packageJSON) {
 	const picked = {};
 	for (const field of DEPENDENCY_FIELDS) if (packageJSON[field] !== undefined) picked[field] = packageJSON[field];
