@@ -10,7 +10,7 @@ export interface BoardOwner {
 	paper: string;
 }
 
-/** Everything the room writes on its surfaces, worded by the app. */
+/** Everything the room says, worded by the app: on its surfaces, and over what is pointed at. */
 export interface RoomWords {
 	title: string;
 	columns: Record<RoomTask["column"], string>;
@@ -21,6 +21,10 @@ export interface RoomWords {
 	planSteps: ReadonlyArray<{ text: string; ownerId?: string }>;
 	/** Your monitor's lines, the first one large. */
 	monitor: { lead: string; tone: "waiting" | "ready"; additions?: string; deletions?: string; files?: string };
+	/** Said over each place, for what a click there opens. */
+	point: Record<"board" | "plan" | "changes", string>;
+	/** How to look around, until it has been done once. */
+	hint: string;
 }
 
 const TONE = { waiting: "#ffb648", ready: "#5cffb0", quiet: "#8fa3b3" } as const;

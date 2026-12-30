@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { TeamActivity } from "../../lib/team/team-events";
 import { CrewFace } from "../crew/CrewFace";
 import { Button } from "../ui/button";
-import { clockTime, doingWord, presenceWord } from "./team-words";
+import { clockTime, stepWord } from "./team-words";
 
 const STEPS = 30;
 
@@ -43,10 +43,10 @@ export function TeamPersonPanel({ ref, name, look, line, agent, steps, you, onBa
 				<section className="flex min-h-0 flex-1 flex-col gap-2">
 					<h3 data-bhq-section-label="">{t("team.person.steps")}</h3>
 					<ol className="team-steps">
-						{shown.map(({ id, at, state, doing }) => (
-							<li key={id}>
-								<span className="min-w-0 flex-1 truncate">{state === "waiting" ? presenceWord("waiting", t) : doingWord(doing, t)}</span>
-								<time dateTime={new Date(at).toISOString()} data-bhq-mono="">{clockTime(at, i18n.language, { seconds: true })}</time>
+						{shown.map((step) => (
+							<li key={step.id}>
+								<span className="min-w-0 flex-1 truncate">{stepWord(step, t)}</span>
+								<time dateTime={new Date(step.at).toISOString()} data-bhq-mono="">{clockTime(step.at, i18n.language, { seconds: true })}</time>
 							</li>
 						))}
 					</ol>

@@ -56,17 +56,28 @@ function deskPose(mark: CrewMark, member: CrewMember, stopped: boolean): RoomPos
 	return stopped && mark !== "done" ? "rest" : "sit";
 }
 
-/** Gives every member a desk of their own while there are enough, so nobody moves when someone else is called in. */
-function assignDesks(crew: readonly CrewMember[], captainId: string | undefined, onSession: ReadonlySet<string>): OwnedDesk[] {
-	const desks = desksFor(crew.length);
-	const others = crew.filter((member) => member.id !== captainId).map((member) => member.id);
-	const owners: Array<string | undefined> = [captainId, ...others.slice(0, desks.length - 1)];
-	for (const guest of others.slice(desks.length - 1).filter((id) => onSession.has(id))) {
-		const free = owners.findIndex((owner, index) => index > 0 && !(owner && onSession.has(owner)));
+/**
+ * Gives everyone a desk of their own while there are enough, so nobody moves when someone else comes in. Whoever is
+ * left over borrows one from someone who doesn't need theirs now. The first desk is never lent.
+ */
+export function assignDesks(desks: readonly RoomDesk[], firstId: string | undefined, others: readonly string[], needsDesk: ReadonlySet<string>): OwnedDesk[] {
+	const owners: Array<string | undefined> = [firstId, ...others.slice(0, desks.length - 1)];
+	for (const guest of others.slice(desks.length - 1).filter((id) => needsDesk.has(id))) {
+		const free = owners.findIndex((owner, index) => index > 0 && !(owner && needsDesk.has(owner)));
 		if (free < 0) break;
 		owners[free] = guest;
 	}
 	return desks.map((desk, index) => ({ desk, ownerId: owners[index] }));
+}
+
+/** Hands out places: the first of `from` that nobody has yet. */
+export function placeTaker(): (from: readonly RoomSpot[]) => RoomSpot | undefined {
+	const taken = new Set<string>();
+	return (from) => {
+		const spot = from.find(({ id }) => !taken.has(id));
+		if (spot) taken.add(spot.id);
+		return spot;
+	};
 }
 
 export function buildRoom(job: CrewJob | undefined, crew: readonly CrewMember[], activity: readonly CrewSeatActivity[], elsewhere: ReadonlyMap<string, string> = new Map()): RoomModel {
@@ -75,17 +86,11 @@ export function buildRoom(job: CrewJob | undefined, crew: readonly CrewMember[],
 	const asking = new Set(facts?.asking);
 	const seatOf = new Map(activity.map((item) => [item.seat.memberId, item]));
 	const onSession = new Set(activity.filter(({ seat }) => !seat.standby).map(({ seat }) => seat.memberId));
-	const desks = assignDesks(crew, captainId, onSession);
+	const desks = assignDesks(desksFor(crew.length), captainId, crew.flatMap(({ id }) => (id === captainId ? [] : [id])), onSession);
 	const planning = job?.phase === "planning" || job?.phase === "awaiting_approval";
 	const stopped = Boolean(facts && job && isOpenJob(job) && facts.working.length === 0);
 
-	const taken = new Set<string>();
-	const take = (from: readonly RoomSpot[]) => {
-		const spot = from.find((each) => !taken.has(each.id));
-		if (spot) taken.add(spot.id);
-		return spot;
-	};
-
+	const take = placeTaker();
 	const people = crew.map((member): RoomPerson => {
 		const seat = seatOf.get(member.id);
 		const holdsPen = job?.phase === "running" && job.pen === member.id;

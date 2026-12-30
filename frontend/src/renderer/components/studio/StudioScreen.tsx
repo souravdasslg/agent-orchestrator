@@ -167,6 +167,8 @@ export function StudioScreen({ projectId, mode, embeddedInShell = false, onExit,
 				tone: needsUser > 0 ? "waiting" : "ready",
 				...(changes?.files ? { additions: `+${changes.additions}`, deletions: `−${changes.deletions}`, files: t("quickDetails.filesChanged", { count: changes.files }) } : {}),
 			},
+			point: { board: t("studio.point.board"), plan: t("studio.point.plan"), changes: t("studio.point.changes") },
+			hint: t("studio.view.hint"),
 		};
 	}, [changes, job, members, needsUser, projectName, t]);
 	const roomView = useMemo(() => ({ members, model, words, selectedId }), [members, model, selectedId, words]);

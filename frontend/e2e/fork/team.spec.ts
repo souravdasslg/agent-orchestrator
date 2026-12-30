@@ -11,7 +11,7 @@ test.afterEach(() => team.close());
 
 test("a team is connected in Settings, seen in the Studio and the list, and comes back after its program was closed", async ({ page }) => {
 	test.skip(process.env.VITE_AO_SHELL !== "1", "requires VITE_AO_SHELL=1");
-	team.tell({ person: "Kim", doing: "running", minutesAgo: 40 });
+	team.tell({ person: "Kim", doing: "running", at: Date.now() - 40 * 60_000 });
 	team.tell({ person: "Sam", doing: "writing" });
 	team.tell({ person: "Ada", doing: "other", state: "waiting" });
 	await team.open();

@@ -2,7 +2,7 @@
 // Builder HQ. Everything here was written by someone else, so it is read field
 // by field, cut to size, and anything unknown is left out.
 
-export const DOINGS = ["reading", "searching", "browsing", "writing", "running", "planning", "helping", "other"] as const;
+const DOINGS = ["reading", "searching", "browsing", "writing", "running", "planning", "helping", "other"] as const;
 export type Doing = (typeof DOINGS)[number];
 
 const STATES = ["started", "finished", "waiting"] as const;
