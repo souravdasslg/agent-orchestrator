@@ -1339,6 +1339,18 @@ type BrowserChromeStatusResponse struct {
 	Channels         []BrowserChromeChannel `json:"channels"`
 }
 
+// BrowserOpenInChromeRequest asks the daemon to launch a visible isolated Chrome
+// window showing the session's active browser URL.
+type BrowserOpenInChromeRequest struct {
+	SessionID domain.SessionID `json:"sessionId"`
+}
+
+// BrowserOpenInChromeResponse returns the URL opened in the isolated Chrome window.
+type BrowserOpenInChromeResponse struct {
+	SessionID domain.SessionID `json:"sessionId"`
+	URL       string           `json:"url"`
+}
+
 // BrowserCommandRequest is the stable daemon-facing command envelope. Action
 // arguments remain action-specific JSON so new target-scoped operations do not
 // require a new transport or Electron IPC surface.

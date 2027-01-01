@@ -49,6 +49,7 @@ import (
 	"github.com/aoagents/agent-orchestrator/backend/internal/attachmentstore"
 	"github.com/aoagents/agent-orchestrator/backend/internal/attention"
 	"github.com/aoagents/agent-orchestrator/backend/internal/autoreview"
+	"github.com/aoagents/agent-orchestrator/backend/internal/browsercdp"
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserruntime"
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserstream"
 	"github.com/aoagents/agent-orchestrator/backend/internal/caller"
@@ -268,12 +269,20 @@ func Run(buildVersion string) (retErr error) {
 	}
 	browserAuthority := browsersvc.NewAuthority()
 	browserBroker := browserruntime.New(log, browserRuntimeToken)
+	cdpBrowserRuntime := browsercdp.NewRuntime(browsercdp.ProcessConfig{
+		DataDir: cfg.DataDir,
+		Log:     log,
+	})
+	defer func() { _ = cdpBrowserRuntime.Close() }()
+	browserRouter := &browserRuntimeRouter{electron: browserBroker, cdp: cdpBrowserRuntime}
 	chrome := newChromeMode(cfg, log)
-	var browserLifecycle sessionmanager.BrowserLifecycle = browserBroker
+	lifecycles := []sessionmanager.BrowserLifecycle{browserBroker, cdpBrowserRuntime}
 	if chrome != nil {
-		browserLifecycle = chrome.lifecycle(browserBroker)
+		lifecycles = append(lifecycles, chrome.lifecycle(browserBroker))
 	}
+	var browserLifecycle sessionmanager.BrowserLifecycle = &browserLifecycleMux{lifecycles: lifecycles}
 	browserStreamBroker := browserstream.New(log, browserRuntimeToken)
+	browserStream := &browserStreamRouter{electron: browserStreamBroker, cdp: cdpBrowserRuntime}
 
 	// Fail fast only if a daemon is genuinely still serving the recorded port.
 	// CheckStale confirms the run-file's PID is alive, but that alone is not
@@ -647,8 +656,8 @@ func Run(buildVersion string) (retErr error) {
 			}
 		},
 	})
-	chatSvc.SetRenderCheck(renderViaDesktop(browserBroker, "__render-check"))
-	chatSvc.SetRenderMeasure(renderViaDesktop(browserBroker, "__render-measure"))
+	chatSvc.SetRenderCheck(renderViaDesktopOrFallback(browserBroker, "__render-check", cdpBrowserRuntime.RenderCheck))
+	chatSvc.SetRenderMeasure(renderViaDesktopOrFallback(browserBroker, "__render-measure", cdpBrowserRuntime.RenderMeasure))
 
 	if err := chatSvc.InitializeSideChats(ctx); err != nil {
 		log.Warn("side chat initialization failed", "error", err)
@@ -1122,7 +1131,7 @@ func Run(buildVersion string) (retErr error) {
 	// its own bounded backfill and sweep, so a slow transcript read can never
 	// delay the daemon's first response.
 	sessionSearchSvc := startSessionSearch(ctx, store, cfg.StateDir, log)
-	browserService := browsersvc.New(sessionSvc, browserBroker, browserAuthority)
+	browserService := browsersvc.New(sessionSvc, browserRouter, browserAuthority)
 	// Consequential agent browser actions wait for the user; the policy and
 	// audit log live under the data dir.
 	var approvals controllers.ApprovalService
@@ -1163,10 +1172,11 @@ func Run(buildVersion string) (retErr error) {
 		browserService.UseChrome(chrome.broker, chrome.targets, log)
 		browserChrome = chrome
 	}
-	browserLive := httpd.NewBrowserLiveHub(browserStreamBroker, sessionSvc, func() bool {
+	browserLive := httpd.NewBrowserLiveHub(browserStream, sessionSvc, func() bool {
 		state, err := mobilebridge.Load(bs.ConfigPath)
 		return err == nil && state.Enabled && state.BrowserRemoteAccess
 	}, log)
+	browserLive.SetDesktopBroker(cdpBrowserRuntime)
 	bs.OnBrowserRemoteAccessDisabled = browserLive.CloseAll
 
 	// Standalone shell terminals: user-opened shells with no agent session
@@ -1617,6 +1627,7 @@ func Run(buildVersion string) (retErr error) {
 		}),
 		Browser:                  browserService,
 		BrowserChrome:            browserChrome,
+		BrowserLauncher:          cdpBrowserRuntime,
 		Approvals:                approvals,
 		Panes:                    paneBroker,
 		CloudSuggestions:         cloudsuggest.NewBroker(),

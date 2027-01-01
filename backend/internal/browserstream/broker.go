@@ -49,6 +49,16 @@ type Subscription struct {
 	close    func()
 }
 
+// NewSubscription constructs a Subscription with a custom release callback.
+func NewSubscription(streamID uint32, events, frames <-chan Event, closeFn func()) *Subscription {
+	return &Subscription{
+		StreamID: streamID,
+		Events:   events,
+		Frames:   frames,
+		close:    closeFn,
+	}
+}
+
 // Close releases this subscriber and stops the host capture when it was the last one.
 func (s *Subscription) Close() {
 	if s != nil && s.close != nil {

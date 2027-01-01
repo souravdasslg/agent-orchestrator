@@ -185,20 +185,23 @@ func TestLoadInvalid(t *testing.T) {
 }
 
 func TestLoadAllowedOrigins(t *testing.T) {
-	t.Run("default includes the packaged renderer origin", func(t *testing.T) {
+	t.Run("default includes the packaged Electron and Tauri renderer origins", func(t *testing.T) {
 		t.Setenv("AO_ALLOWED_ORIGINS", "")
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("Load: %v", err)
 		}
-		found := false
+		got := make(map[string]bool, len(cfg.AllowedOrigins))
 		for _, origin := range cfg.AllowedOrigins {
-			if origin == "app://renderer" {
-				found = true
+			got[origin] = true
+		}
+		for _, want := range []string{"app://renderer", "tauri://localhost", "https://tauri.localhost"} {
+			if !got[want] {
+				t.Errorf("AllowedOrigins = %v, want %q included", cfg.AllowedOrigins, want)
 			}
 		}
-		if !found {
-			t.Errorf("AllowedOrigins = %v, want app://renderer included", cfg.AllowedOrigins)
+		if got["http://tauri.localhost"] {
+			t.Errorf("AllowedOrigins = %v, must not include plaintext http://tauri.localhost by default", cfg.AllowedOrigins)
 		}
 	})
 

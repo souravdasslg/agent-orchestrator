@@ -106,11 +106,12 @@ type APIDeps struct {
 	// LifetimeWork counts worker and standalone sessions ever started.
 	LifetimeWork func(context.Context) (int64, error)
 	// DaemonVersion is this daemon's release, reported to a paired phone.
-	DaemonVersion string
-	Mobile        *controllers.MobileController
-	BrowserLive   *BrowserLiveHub
-	Browser       controllers.BrowserService
-	BrowserChrome controllers.BrowserChromeService
+	DaemonVersion   string
+	Mobile          *controllers.MobileController
+	BrowserLive     *BrowserLiveHub
+	Browser         controllers.BrowserService
+	BrowserChrome   controllers.BrowserChromeService
+	BrowserLauncher controllers.BrowserChromeLauncher
 	// Approvals is the gate that holds consequential agent actions for the user.
 	Approvals controllers.ApprovalService
 	// Panes relays split-pane requests from agents to the desktop window.
@@ -330,7 +331,7 @@ func newAPIWithLogger(cfg config.Config, deps APIDeps, log *slog.Logger) *API {
 		settings:        &controllers.SettingsController{Svc: deps.Settings},
 		access:          &controllers.AccessController{Registry: deps.Access},
 		dev:             &controllers.DevController{Import: deps.DevImport},
-		browser:         &controllers.BrowserController{Svc: deps.Browser, Chrome: deps.BrowserChrome},
+		browser:         &controllers.BrowserController{Svc: deps.Browser, Chrome: deps.BrowserChrome, Launcher: deps.BrowserLauncher},
 		devices:         &controllers.DevicesController{Svc: deps.Devices, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},
 		panes:           &controllers.PanesController{Svc: deps.Panes, Terminals: deps.PaneTerminals, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},
 		cloudSuggest:    &controllers.CloudSuggestionsController{Svc: deps.CloudSuggestions, Sessions: deps.Sessions, Capabilities: deps.SessionCapabilities},

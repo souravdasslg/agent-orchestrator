@@ -42,20 +42,52 @@ type BrowserChromeService interface {
 	RemoveChrome() (BrowserChromeStatusResponse, error)
 }
 
+// BrowserChromeLauncher opens a visible isolated Chrome window for a session.
+type BrowserChromeLauncher interface {
+	OpenInChrome(ctx context.Context, sessionID domain.SessionID) (string, error)
+}
+
 // BrowserController exposes the loopback-only browser command API.
 type BrowserController struct {
-	Svc    BrowserService
-	Chrome BrowserChromeService
+	Svc      BrowserService
+	Chrome   BrowserChromeService
+	Launcher BrowserChromeLauncher
 }
 
 // Register adds browser status, command, and Chrome-mode routes to the API router.
 func (c *BrowserController) Register(r chi.Router) {
 	r.Post("/browser/remote-commands", c.executeRemote)
+	r.Post("/browser/open-in-chrome", c.openInChrome)
 	r.Get("/browser/status", c.status)
 	r.Post("/browser/commands", c.execute)
 	r.Get("/browser/chrome", c.chromeStatus)
 	r.Post("/browser/chrome", c.chromeSetup)
 	r.Delete("/browser/chrome", c.chromeRemove)
+}
+
+func (c *BrowserController) openInChrome(w http.ResponseWriter, r *http.Request) {
+	if c.Launcher == nil {
+		apispec.NotImplemented(w, r, http.MethodPost, "/api/v1/browser/open-in-chrome")
+		return
+	}
+	var in BrowserOpenInChromeRequest
+	if err := decodeJSON(r, &in); err != nil {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "INVALID_JSON", "Invalid JSON body", nil)
+		return
+	}
+	if in.SessionID == "" {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "SESSION_ID_REQUIRED", "sessionId is required", nil)
+		return
+	}
+	openedURL, err := c.Launcher.OpenInChrome(r.Context(), in.SessionID)
+	if err != nil {
+		envelope.WriteAPIError(w, r, http.StatusServiceUnavailable, "unavailable", "BROWSER_TARGET_UNAVAILABLE", err.Error(), nil)
+		return
+	}
+	envelope.WriteJSON(w, http.StatusOK, BrowserOpenInChromeResponse{
+		SessionID: in.SessionID,
+		URL:       openedURL,
+	})
 }
 
 func (c *BrowserController) chromeStatus(w http.ResponseWriter, r *http.Request) {

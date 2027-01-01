@@ -5283,6 +5283,50 @@ paths:
       summary: Execute a target-scoped command in a session's desktop browser
       tags:
       - browser
+  /api/v1/browser/open-in-chrome:
+    post:
+      operationId: openSessionInChrome
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrowserOpenInChromeRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrowserOpenInChromeResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Bad Request
+        "403":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Forbidden
+        "501":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Not Implemented
+        "503":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIError'
+          description: Service Unavailable
+      summary: Open a visible isolated Chrome window at the session's active browser
+        URL
+      tags:
+      - browser
   /api/v1/browser/remote-commands:
     post:
       operationId: executeRemoteBrowserCommand
@@ -30355,6 +30399,23 @@ components:
       - sessionId
       - action
       - result
+      type: object
+    BrowserOpenInChromeRequest:
+      properties:
+        sessionId:
+          type: string
+      required:
+      - sessionId
+      type: object
+    BrowserOpenInChromeResponse:
+      properties:
+        sessionId:
+          type: string
+        url:
+          type: string
+      required:
+      - sessionId
+      - url
       type: object
     BrowserRemoteCommandRequest:
       properties:

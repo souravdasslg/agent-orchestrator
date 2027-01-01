@@ -20,11 +20,26 @@ type renderCheckBroker interface {
 // them. No desktop app, or no window for it to load the page in, means the
 // action is unavailable rather than failed.
 func renderViaDesktop(broker renderCheckBroker, action string) func(context.Context, domain.SessionID, map[string]any) (any, error) {
+	return renderViaDesktopOrFallback(broker, action, nil)
+}
+
+func renderViaDesktopOrFallback(
+	broker renderCheckBroker,
+	action string,
+	fallback func(context.Context, domain.SessionID, map[string]any) (any, error),
+) func(context.Context, domain.SessionID, map[string]any) (any, error) {
 	return func(ctx context.Context, id domain.SessionID, args map[string]any) (any, error) {
 		result, err := broker.Execute(ctx, id, action, args)
 		var commandErr browserruntime.CommandError
 		if errors.Is(err, browserruntime.ErrUnavailable) ||
 			(errors.As(err, &commandErr) && commandErr.Code == "BROWSER_TARGET_UNAVAILABLE") {
+			if fallback != nil {
+				val, fbErr := fallback(ctx, id, args)
+				if fbErr == nil {
+					return val, nil
+				}
+				return nil, chatsvc.ErrRenderCheckUnavailable
+			}
 			return nil, chatsvc.ErrRenderCheckUnavailable
 		}
 		return result.Value, err

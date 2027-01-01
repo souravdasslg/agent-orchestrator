@@ -521,3 +521,28 @@ func TestSessionMoveRoutesAreRendererOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTauriOriginBoundary(t *testing.T) {
+	router := newTestRouter(config.Config{AllowedOrigins: config.DefaultAllowedOrigins}, discardLogger(), nil)
+	for _, tc := range []struct {
+		origin     string
+		wantStatus int
+		wantACAO   string
+	}{
+		{"tauri://localhost", http.StatusOK, "tauri://localhost"},
+		{"https://tauri.localhost", http.StatusOK, "https://tauri.localhost"},
+		{"tauri://evil", http.StatusForbidden, ""},
+		{"http://tauri.localhost", http.StatusForbidden, ""},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		req.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != tc.wantStatus {
+			t.Errorf("GET /healthz origin=%q: status=%d want=%d", tc.origin, w.Code, tc.wantStatus)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != tc.wantACAO {
+			t.Errorf("GET /healthz origin=%q: ACAO=%q want=%q", tc.origin, got, tc.wantACAO)
+		}
+	}
+}

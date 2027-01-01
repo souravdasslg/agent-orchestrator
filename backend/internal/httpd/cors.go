@@ -103,7 +103,7 @@ func exactAllowedOrigins(origins []string) map[string]struct{} {
 	for _, origin := range origins {
 		origin = strings.TrimSpace(origin)
 		u, err := url.Parse(origin)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "app") || u.Host == "" ||
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "app" && u.Scheme != "tauri") || u.Host == "" ||
 			u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(origin, " ,\t\r\n") {
 			continue
 		}
@@ -149,6 +149,9 @@ func rendererOnlyArea(path string) string {
 			"/api/v1/computer-use",
 			"/api/v1/settings/computer-use",
 			"/api/v1/remote-computer-use",
+		}},
+		{"desktop browser launcher", []string{
+			"/api/v1/browser/open-in-chrome",
 		}},
 	} {
 		for _, prefix := range area.prefixes {

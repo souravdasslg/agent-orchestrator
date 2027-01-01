@@ -39,6 +39,13 @@ type browserLiveBroker interface {
 	Send(context.Context, string, string, any) error
 }
 
+// browserDesktopBroker serves the desktop's own Browser tab, which the daemon's
+// Chrome draws when no Electron window does.
+type browserDesktopBroker interface {
+	SubscribeDesktop(context.Context, string) (*browserstream.Subscription, error)
+	Send(context.Context, string, string, any) error
+}
+
 type browserLiveSessionReader interface {
 	Get(context.Context, domain.SessionID) (domain.Session, error)
 }
@@ -49,6 +56,7 @@ type browserLiveSessionReader interface {
 // is disabled.
 type BrowserLiveHub struct {
 	broker   browserLiveBroker
+	desktop  browserDesktopBroker
 	sessions browserLiveSessionReader
 	enabled  func() bool
 	log      *slog.Logger
@@ -63,6 +71,11 @@ type BrowserLiveHub struct {
 // NewBrowserLiveHub creates the authenticated LAN WebSocket bridge.
 func NewBrowserLiveHub(broker browserLiveBroker, sessions browserLiveSessionReader, enabled func() bool, log *slog.Logger) *BrowserLiveHub {
 	return &BrowserLiveHub{broker: broker, sessions: sessions, enabled: enabled, log: loggerOrDefault(log), leases: map[string]context.CancelFunc{}, heartbeatEvery: browserLiveAppHeartbeat}
+}
+
+// SetDesktopBroker enables the loopback stream for the desktop's Browser tab.
+func (h *BrowserLiveHub) SetDesktopBroker(broker browserDesktopBroker) {
+	h.desktop = broker
 }
 
 // SetLoopbackBaseURL records the daemon's own loopback origin. The desktop
@@ -149,6 +162,109 @@ func mountBrowserLive(r chi.Router, hub *BrowserLiveHub) {
 		return
 	}
 	r.Get("/api/v1/sessions/{id}/browser/live", hub.serve)
+}
+
+func mountBrowserDesktopLive(r chi.Router, hub *BrowserLiveHub, allowedOrigins []string) {
+	if hub == nil || hub.desktop == nil {
+		return
+	}
+	allowed := exactAllowedOrigins(allowedOrigins)
+	r.Get("/api/v1/sessions/{id}/browser/desktop-live", func(w http.ResponseWriter, req *http.Request) {
+		hub.serveDesktop(w, req, allowed)
+	})
+}
+
+func (h *BrowserLiveHub) serveDesktop(w http.ResponseWriter, r *http.Request, allowed map[string]struct{}) {
+	if requestscope.IsLAN(r.Context()) {
+		notFoundJSON(w, r)
+		return
+	}
+	origins := r.Header.Values("Origin")
+	trusted := len(origins) == 0 && r.Header.Get("Sec-Fetch-Site") == ""
+	if len(origins) == 1 && origins[0] != "" {
+		_, trusted = allowed[origins[0]]
+	}
+	if !trusted {
+		w.Header().Add("Vary", "Origin")
+		w.Header().Add("Vary", "Sec-Fetch-Site")
+		envelope.WriteAPIError(w, r, http.StatusForbidden, "forbidden", "ORIGIN_FORBIDDEN", "Origin is not allowed to view the desktop browser stream", nil)
+		return
+	}
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		envelope.WriteAPIError(w, r, http.StatusUpgradeRequired, "upgrade_required", "WEBSOCKET_REQUIRED", "A WebSocket connection is required", nil)
+		return
+	}
+	sessionID := strings.TrimSpace(chi.URLParam(r, "id"))
+	if sessionID == "" {
+		envelope.WriteAPIError(w, r, http.StatusBadRequest, "bad_request", "SESSION_ID_REQUIRED", "session id is required", nil)
+		return
+	}
+	session, err := h.sessions.Get(r.Context(), domain.SessionID(sessionID))
+	if err != nil {
+		envelope.WriteError(w, r, err)
+		return
+	}
+	if session.IsTerminated {
+		envelope.WriteAPIError(w, r, http.StatusConflict, "conflict", "SESSION_TERMINATED", "Session is terminated", nil)
+		return
+	}
+	sub, err := h.desktop.SubscribeDesktop(r.Context(), sessionID)
+	if err != nil {
+		envelope.WriteAPIError(w, r, http.StatusServiceUnavailable, "unavailable", "BROWSER_HOST_UNAVAILABLE", "Desktop browser host is unavailable", nil)
+		return
+	}
+	defer sub.Close()
+
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		h.log.Warn("browser desktop live: websocket upgrade failed", "err", err)
+		return
+	}
+	defer func() {
+		if closeErr := c.Close(websocket.StatusNormalClosure, "browser stream closed"); closeErr != nil {
+			h.log.Debug("browser desktop live: websocket close failed", "err", closeErr)
+		}
+	}()
+	c.SetReadLimit(browserLiveReadLimit)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	writeDone := make(chan error, 1)
+	go func() { writeDone <- h.writeBrowserEvents(ctx, c, sub.Events, sub.Frames) }()
+	readDone := make(chan error, 1)
+	go func() { readDone <- h.readDesktopCommands(ctx, c, sessionID) }()
+	select {
+	case err = <-writeDone:
+	case err = <-readDone:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	cancel()
+	if err != nil && !errors.Is(err, context.Canceled) && websocket.CloseStatus(err) == -1 {
+		h.log.Debug("browser desktop live connection ended", "session", sessionID, "err", err)
+	}
+}
+
+func (h *BrowserLiveHub) readDesktopCommands(ctx context.Context, c *websocket.Conn, sessionID string) error {
+	for {
+		messageType, payload, err := c.Read(ctx)
+		if err != nil {
+			return err
+		}
+		var command browserLiveCommand
+		if messageType != websocket.MessageText || json.Unmarshal(payload, &command) != nil {
+			return c.Close(websocket.StatusInvalidFramePayloadData, "invalid browser command")
+		}
+		if command.Type == "preview" {
+			return c.Close(websocket.StatusPolicyViolation, "unsupported browser command")
+		}
+		commandCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err = h.desktop.Send(commandCtx, sessionID, command.Type, command.Payload)
+		cancel()
+		if err != nil {
+			h.log.Debug("browser desktop live: command failed", "session", sessionID, "type", command.Type, "err", err)
+		}
+	}
 }
 
 func (h *BrowserLiveHub) serve(w http.ResponseWriter, r *http.Request) {

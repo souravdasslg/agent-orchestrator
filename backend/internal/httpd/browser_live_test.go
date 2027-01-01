@@ -15,6 +15,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/aoagents/agent-orchestrator/backend/internal/browsercdp"
 	"github.com/aoagents/agent-orchestrator/backend/internal/browserstream"
 	"github.com/aoagents/agent-orchestrator/backend/internal/domain"
 	"github.com/aoagents/agent-orchestrator/backend/internal/httpd/requestscope"
@@ -313,5 +314,41 @@ func TestBrowserWriterSendsControlsBeforePendingFrame(t *testing.T) {
 	kind, _, err := conn.Read(ctx)
 	if err != nil || kind != websocket.MessageBinary {
 		t.Fatalf("frame kind=%v err=%v", kind, err)
+	}
+}
+
+func TestBrowserDesktopLiveBoundary(t *testing.T) {
+	sessions := &browserLiveSessionStub{}
+	hub := NewBrowserLiveHub(nil, sessions, func() bool { return false }, nil)
+	hub.SetDesktopBroker(browsercdp.NewRuntime(browsercdp.ProcessConfig{DataDir: t.TempDir()}))
+	r := chi.NewRouter()
+	mountBrowserDesktopLive(r, hub, []string{"app://renderer", "tauri://localhost"})
+
+	// LAN callers are rejected even if mobile opt-in is ignored on loopback.
+	lanReq := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/s1/browser/desktop-live", nil)
+	lanReq.Header.Set("Origin", "tauri://localhost")
+	lanReq = lanReq.WithContext(requestscope.WithLAN(lanReq.Context()))
+	lanRes := httptest.NewRecorder()
+	r.ServeHTTP(lanRes, lanReq)
+	if lanRes.Code != http.StatusNotFound {
+		t.Fatalf("LAN desktop-live status = %d, want 404", lanRes.Code)
+	}
+
+	// Hostile browser origins are rejected on loopback.
+	badReq := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/s1/browser/desktop-live", nil)
+	badReq.Header.Set("Origin", "http://evil.localhost")
+	badRes := httptest.NewRecorder()
+	r.ServeHTTP(badRes, badReq)
+	if badRes.Code != http.StatusForbidden {
+		t.Fatalf("hostile origin desktop-live status = %d, want 403", badRes.Code)
+	}
+
+	// Allowed Tauri origin passes origin gate and hits WebSocket upgrade check.
+	okReq := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/s1/browser/desktop-live", nil)
+	okReq.Header.Set("Origin", "tauri://localhost")
+	okRes := httptest.NewRecorder()
+	r.ServeHTTP(okRes, okReq)
+	if okRes.Code != http.StatusUpgradeRequired {
+		t.Fatalf("tauri origin plain HTTP desktop-live status = %d, want 426", okRes.Code)
 	}
 }
