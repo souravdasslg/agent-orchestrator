@@ -1,6 +1,7 @@
 import { sessionBrowserUnavailable } from "../lib/artifact-preview";
 import { BrowserIcon } from "./icons";
 import { BrowserSiteBlockRow, continueLabel, useUserBrowser } from "./BrowserContinueElsewhere";
+import { DesktopLiveBrowserView } from "./DesktopLiveBrowserView";
 import { canOpenInUserBrowser } from "../../shared/browser-site-block";
 import {
 	memo,
@@ -104,6 +105,7 @@ import { useBrowserDownloads } from "../hooks/useBrowserDownloads";
 import { BrowserDownloadsList } from "./BrowserDownloadsList";
 import { isWebLink, openLinkInSystemBrowser } from "../lib/external-link-policy";
 import { aoBridge } from "../lib/bridge";
+import { isTauriRuntime } from "../lib/tauri-bridge";
 import { bridgeErrorMessage, CloudSigninsDialog } from "./CloudSigninsDialog";
 import { uiUsage } from "../lib/ui-usage-telemetry";
 import { hostLoopbackUrl, isHostLocalWebLink } from "../lib/loopback";
@@ -494,11 +496,12 @@ export const BrowserPanelView = memo(function BrowserPanelView({
 	const [urlEditing, setUrlEditing] = useState(false);
 	const { beginPicking, cancelPicking, enqueue, error, failPicking, queuedCount, retryQueued, status } =
 		annotationQueue;
-	const hasNativeBrowser = Boolean(window.ao?.browser);
-	const showStaticPreview = !hasNativeBrowser && navState.url !== "";
+	const hasNativeBrowser = Boolean(window.ao?.browser?.nativeCompositionEnabled);
+	const showDaemonBrowser = isTauriRuntime() && Boolean(session) && !browserUnavailable && navState.url !== "";
+	const showStaticPreview = !hasNativeBrowser && !isTauriRuntime() && navState.url !== "";
 	// Not on an agent tab: its page is its viewer's picture of the agent's page.
 	const onAgentTab = Boolean(tabs.find((tab) => tab.active)?.remote);
-	const canAnnotate = Boolean(session && window.ao?.browser && viewId && navState.url && !onAgentTab);
+	const canAnnotate = Boolean(session && hasNativeBrowser && viewId && navState.url && !onAgentTab);
 	// An agent tab's localhost page is the host's: opened here it would be this
 	// computer's own. Before the viewer's first report the tab shows the viewer
 	// itself, an ao-preview-….localhost address, so that is held back too.
@@ -1910,6 +1913,7 @@ export const BrowserPanelView = memo(function BrowserPanelView({
 							data-testid="browser-device-frame"
 							ref={slotRef}
 						/>
+						{showDaemonBrowser && session ? <DesktopLiveBrowserView sessionId={session.id} /> : null}
 					</div>
 					{showStaticPreview ? <StaticPreview url={navState.url} /> : null}
 					{navState.url === "" ? (

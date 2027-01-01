@@ -24,6 +24,8 @@
 		"build:browser-extension": "bun ./scripts/build-browser-extension.mjs",
 		"predev": "bun ./scripts/dev-prepare.mjs",
 		"dev": "VITE_AO_SHELL=${VITE_AO_SHELL:-1} electron-forge start",
+		"predev:tauri": "bun ./scripts/dev-prepare.mjs",
+		"dev:tauri": "VITE_AO_SHELL=${VITE_AO_SHELL:-1} bun ./scripts/dev-tauri.mjs",
 		"dev:web": "bun ./scripts/dev-web.mjs",
 		"dev:warm": "bun ./scripts/dev-warm.mjs",
 		"build": "bun run package",

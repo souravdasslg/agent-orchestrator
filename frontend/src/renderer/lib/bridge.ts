@@ -2,6 +2,7 @@ import { AoError } from "../../../../packages/shared/telemetry/ao-error";
 import type { AoBridge } from "../../preload";
 import { coerceUiSettings, DEFAULT_UI_SETTINGS } from "../../shared/ui-locale";
 import { createWebSideCloseBridge } from "./web-side-close";
+import { createTauriBridge, isTauriRuntime } from "./tauri-bridge";
 import { SIDE_CLOSE_PROTOCOL_VERSION } from "../../shared/side-close";
 export type { FeatureBuild } from "../../main/feature-builds";
 
@@ -10,9 +11,7 @@ async function desktopIssueArtifactRequired(): Promise<never> {
 	throw new Error("Open the desktop app to add an issue artifact.");
 }
 
-export const aoBridge: AoBridge =
-	window.ao ??
-	({
+const fallbackBridge: AoBridge = {
 		triage: {
 			launch: async () => ({ ok: false, error: "report.desktopRequired" as const }),
 		},
@@ -594,4 +593,11 @@ export const aoBridge: AoBridge =
 			onStreamEvent: () => () => undefined,
 			agentBrowserUrl: async () => "",
 		},
-	} satisfies AoBridge);
+	};
+
+const tauriBridge = !window.ao && isTauriRuntime() ? createTauriBridge(fallbackBridge) : undefined;
+// Components check window.ao to tell the desktop app from a plain browser, and
+// window.ao.localFile for opening local files, which the Tauri shell lacks.
+if (tauriBridge) window.ao = { ...tauriBridge, localFile: undefined } as unknown as AoBridge;
+
+export const aoBridge: AoBridge = tauriBridge ?? window.ao ?? fallbackBridge;
