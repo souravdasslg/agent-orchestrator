@@ -95,7 +95,9 @@ export class Executor {
 		// it fail anyway).
 		this.deps.chrome.tabs.onRemoved.addListener((tabId) => {
 			this.navigationCounts.delete(tabId);
+			this.pendingPressChecks.delete(tabId);
 			this.pendingReleaseDisarms.delete(tabId);
+			this.deps.trusted.forgetTab(tabId);
 			for (const key of this.frameCommits.keys()) if (key.startsWith(`${tabId}:`)) this.frameCommits.delete(key);
 		});
 		// Disarm the release guards a dialog kept armed as soon as it closes,
@@ -135,6 +137,14 @@ export class Executor {
 		if (action === "__destroy-session") {
 			this.deps.network.dispose(sessionId);
 			this.extras.delete(sessionId);
+			const existing = await this.deps.sessions.get(sessionId);
+			if (existing) {
+				for (const tabId of Object.values(existing.tabs)) {
+					this.pendingPressChecks.delete(tabId);
+					this.pendingReleaseDisarms.delete(tabId);
+					this.deps.trusted.forgetTab(tabId);
+				}
+			}
 			await this.deps.sessions.destroy(sessionId);
 			await this.deps.consent.revoke(sessionId);
 			return {};

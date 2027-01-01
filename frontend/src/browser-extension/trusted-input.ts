@@ -87,6 +87,14 @@ export class TrustedInput {
 		return this.pendingDialogs.get(tabId);
 	}
 
+	forgetTab(tabId: number): void {
+		this.lastPointer.delete(tabId);
+		this.dialogWaiters.delete(tabId);
+		if (this.pendingDialogs.delete(tabId)) {
+			void this.chrome.debugger.detach({ tabId }).catch(() => undefined);
+		}
+	}
+
 	/** Run fn with the debugger attached to tabId, serialized per tab. */
 	async withDebugger<T>(tabId: number, fn: (send: Send) => Promise<T>, signal?: AbortSignal): Promise<T> {
 		this.listen();
@@ -189,6 +197,7 @@ export class TrustedInput {
 			return late === DIALOG_OPENED ? { dialogOpened: true, dialog: this.pendingDialogs.get(tabId) } : {};
 		} finally {
 			waiters.delete(opened);
+			if (waiters.size === 0) this.dialogWaiters.delete(tabId);
 		}
 	}
 

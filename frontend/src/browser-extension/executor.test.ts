@@ -29,6 +29,7 @@ function event() {
 		addListener: (callback: Callback) => listeners.add(callback),
 		removeListener: (callback: Callback) => listeners.delete(callback),
 		fire: (...args: unknown[]) => [...listeners].map((listener) => (listener as (...a: unknown[]) => unknown)(...args)),
+		count: () => listeners.size,
 	};
 }
 
@@ -371,6 +372,23 @@ describe("Executor", () => {
 		expect(result).toMatchObject({ active: false, stopReason: "ownership-lost", requestCount: 1 });
 		expect(result.requests).toEqual([expect.objectContaining({ url: "https://shop.test/public" })]);
 		expect((result.requests as Record<string, unknown>[])[0]).not.toHaveProperty("status");
+		expect(fake.events.requestStarted.count()).toBe(0);
+		expect(fake.events.requestCompleted.count()).toBe(0);
+	});
+
+	it("unregisters webRequest listeners when idle and reattaches on restart", async () => {
+		const { fake, run, approve } = setup();
+		await approve();
+		await run("open", { url: "https://shop.test/" });
+		expect(fake.events.requestStarted.count()).toBe(0);
+		await run("network-start", { durationSeconds: 30 });
+		expect(fake.events.requestStarted.count()).toBe(1);
+		expect(fake.events.requestCompleted.count()).toBe(1);
+		await run("network-stop");
+		expect(fake.events.requestStarted.count()).toBe(0);
+		expect(fake.events.requestCompleted.count()).toBe(0);
+		await run("network-start", { durationSeconds: 30 });
+		expect(fake.events.requestStarted.count()).toBe(1);
 	});
 
 	it("does not navigate when cancellation happens during policy lookup", async () => {

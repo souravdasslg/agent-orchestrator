@@ -210,4 +210,29 @@ describe("TrustedInput without the tab in front", () => {
 		await expect(input.screenshot(7)).rejects.toMatchObject({ code: "SCREENSHOT_UNAVAILABLE" });
 		expect(fake.counts()).toEqual({ attaches: 1, detaches: 1 });
 	});
+
+	it("detaches a stuck dialog debugger when forgetting a tab", async () => {
+		const listeners: Array<(source: { tabId: number }, method: string, params: unknown) => void> = [];
+		const fake = fakeDebugger();
+		fake.chrome.debugger.onEvent = {
+			addListener: (cb) => void listeners.push(cb),
+			removeListener: () => undefined,
+		};
+		const send = fake.chrome.debugger.sendCommand;
+		fake.chrome.debugger.sendCommand = (async (target: { tabId: number }, method: string, params?: Record<string, unknown>) => {
+			await send(target as never, method, params);
+			if (method === "Input.dispatchMouseEvent" && params?.type === "mouseReleased") {
+				for (const cb of listeners) cb(target, "Page.javascriptDialogOpening", { type: "alert", message: "wait" });
+			}
+			return {};
+		}) as never;
+		const input = new TrustedInput(fake.chrome);
+		const result = await input.click(7, { x: 5, y: 5 });
+		expect(result.dialogOpened).toBe(true);
+		expect(input.pendingDialog(7)).toMatchObject({ type: "alert", message: "wait" });
+		expect(fake.counts()).toEqual({ attaches: 1, detaches: 0 });
+		input.forgetTab(7);
+		expect(input.pendingDialog(7)).toBeUndefined();
+		expect(fake.counts()).toEqual({ attaches: 1, detaches: 1 });
+	});
 });

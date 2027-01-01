@@ -39,6 +39,9 @@ const RESOURCE_TYPES: Record<string, string> = { main_frame: "document", sub_fra
 export class NetworkCapture {
 	private readonly captures = new Map<string, Capture>();
 	private listening = false;
+	private readonly onBeforeRequest = (details: WebRequestDetails) => this.started(details);
+	private readonly onCompleted = (details: WebRequestDetails) => this.finished(details, false);
+	private readonly onErrorOccurred = (details: WebRequestDetails) => this.finished(details, true);
 
 	constructor(private readonly chrome: ChromeApi, private readonly sessions: SessionTabRegistry) {
 		sessions.onOwnershipChanged(() => {
@@ -52,9 +55,20 @@ export class NetworkCapture {
 		if (this.listening) return;
 		this.listening = true;
 		const filter = { urls: ["<all_urls>"] };
-		this.chrome.webRequest.onBeforeRequest.addListener((details) => this.started(details), filter);
-		this.chrome.webRequest.onCompleted.addListener((details) => this.finished(details, false), filter);
-		this.chrome.webRequest.onErrorOccurred.addListener((details) => this.finished(details, true), filter);
+		this.chrome.webRequest.onBeforeRequest.addListener(this.onBeforeRequest, filter);
+		this.chrome.webRequest.onCompleted.addListener(this.onCompleted, filter);
+		this.chrome.webRequest.onErrorOccurred.addListener(this.onErrorOccurred, filter);
+	}
+
+	private unlistenIfIdle(): void {
+		if (!this.listening) return;
+		for (const capture of this.captures.values()) {
+			if (capture.active) return;
+		}
+		this.listening = false;
+		this.chrome.webRequest.onBeforeRequest.removeListener(this.onBeforeRequest);
+		this.chrome.webRequest.onCompleted.removeListener(this.onCompleted);
+		this.chrome.webRequest.onErrorOccurred.removeListener(this.onErrorOccurred);
 	}
 
 	private captureFor(chromeTabId: number): Capture | undefined {
@@ -147,7 +161,9 @@ export class NetworkCapture {
 			capture.active = false;
 			capture.stoppedAt = new Date().toISOString();
 			capture.stopReason = reason;
+			capture.byId.clear();
 		}
+		this.unlistenIfIdle();
 		return this.list(sessionId);
 	}
 
@@ -163,5 +179,6 @@ export class NetworkCapture {
 	dispose(sessionId: string): void {
 		this.stop(sessionId, "session-ended");
 		this.captures.delete(sessionId);
+		this.unlistenIfIdle();
 	}
 }
